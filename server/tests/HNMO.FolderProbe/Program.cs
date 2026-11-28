@@ -21,10 +21,14 @@ switch (command)
         Console.WriteLine(FolderIdentity.ReadOrCreateInstallId(args[1]));
         return 0;
     case "seats":
-        WaitFor(args[6]);
         var started = args.Length > 7 ? new DateTime(long.Parse(args[7]), DateTimeKind.Utc) : (DateTime?)null;
         var seats = new FolderSeats(args[1], args[2], args[3], "/probe/" + args[3], null, started);
         var allowed = int.Parse(args[4]);
+
+        // One beat before the start signal: this program's start is in the files (and the runtime is warm) before any
+        // program begins, so a program that is slow to get going can't leave the others to line up without it.
+        seats.Refresh(allowed);
+        WaitFor(args[6]);
         for (var round = 0; round < int.Parse(args[5]); round++)
         {
             var result = seats.Refresh(allowed);
