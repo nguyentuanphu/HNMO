@@ -167,14 +167,16 @@ public sealed class FolderSeats
     {
         try
         {
-            if (!OperatingSystem.IsWindows() && !File.Exists(this.LockFile) && System.IO.Directory.Exists(this.Directory))
+            // SharedStateFile.Lock takes <file>.lock of the file it is given, so that is the file every user must be able to open.
+            var taken = SharedStateFile.LockFileOf(this.LockFile);
+            if (!OperatingSystem.IsWindows() && !File.Exists(taken) && System.IO.Directory.Exists(this.Directory))
             {
                 // Made by one user, taken by every user of the computer: rw for all (best effort).
-                using (new FileStream(this.LockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+                using (new FileStream(taken, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
                 {
                 }
 
-                File.SetUnixFileMode(this.LockFile, (UnixFileMode)0b110_110_110);
+                File.SetUnixFileMode(taken, (UnixFileMode)0b110_110_110);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)

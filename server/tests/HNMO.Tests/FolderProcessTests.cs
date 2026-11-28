@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using NUnit.Framework;
@@ -18,6 +19,9 @@ using NUnit.Framework;
 [NonParallelizable]
 public class FolderProcessTests
 {
+    /// <summary>Stands for the start barrier in a probe's arguments: every probe is up before any of them begins.</summary>
+    private const string StartSignal = "START";
+
     private DirectoryInfo _dir = null!;
 
     /// <summary>A fresh directory.</summary>
@@ -45,8 +49,7 @@ public class FolderProcessTests
         for (var round = 0; round < 6; round++)
         {
             var save = Path.Combine(this._dir.FullName, $"save{round}");
-            var go = DateTime.UtcNow.AddSeconds(4).Ticks;
-            var outputs = RunProbes(Enumerable.Range(0, 8).Select(_ => new[] { "installid", save, go.ToString() }).ToList());
+            var outputs = RunProbes(Enumerable.Range(0, 8).Select(_ => new[] { "installid", save, StartSignal }).ToList());
             var ids = outputs.Select(o => o.Trim()).Distinct().ToList();
             Assert.That(ids, Has.Count.EqualTo(1), $"round {round}: the programs got different ids: {string.Join(", ", ids)}");
             Assert.That(File.ReadAllText(Path.Combine(save, FolderIdentity.InstallIdFileName)).Trim(), Is.EqualTo(ids[0]), $"round {round}: the file holds another id");
@@ -62,9 +65,8 @@ public class FolderProcessTests
     public void TheFolderRunningLongestKeepsItsSeatWhileProgramsBeatTogether()
     {
         var now = DateTime.UtcNow;
-        var go = now.AddSeconds(4).Ticks;
         const int rounds = 300;
-        string[] Beat(string folder, DateTime started) => new[] { "seats", this._dir.FullName, "machine1", folder, "1", rounds.ToString(), go.ToString(), started.Ticks.ToString() };
+        string[] Beat(string folder, DateTime started) => new[] { "seats", this._dir.FullName, "machine1", folder, "1", rounds.ToString(), StartSignal, started.Ticks.ToString() };
         var outputs = RunProbes(new List<string[]>
         {
             Beat("aaaa", now.AddMinutes(-10)),
@@ -99,19 +101,31 @@ public class FolderProcessTests
     private static List<string> RunProbes(List<string[]> commands)
     {
         var probe = ProbeDll();
+        var barrier = Path.Combine(Path.GetTempPath(), "hnmo-probe-" + Guid.NewGuid().ToString("N"));
         var processes = commands.Select(arguments =>
         {
             var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             info.ArgumentList.Add(probe);
             foreach (var argument in arguments)
             {
-                info.ArgumentList.Add(argument);
+                info.ArgumentList.Add(argument == StartSignal ? barrier : argument);
             }
 
             info.Environment["HNMO_DEVELOPER_HUB"] = "off";
             return Process.Start(info)!;
         }).ToList();
         var outputs = processes.Select(p => p.StandardOutput.ReadToEndAsync()).ToList();
+
+        // A start time fixed in advance fails on a busy machine (a probe starts late and the others are done by then):
+        // each probe says it is ready, and none begins before all of them are.
+        var waited = Stopwatch.StartNew();
+        while (Directory.GetFiles(Path.GetDirectoryName(barrier)!, Path.GetFileName(barrier) + ".ready.*").Length < processes.Count)
+        {
+            Assert.That(waited.Elapsed, Is.LessThan(TimeSpan.FromSeconds(90)), "the probes did not all start");
+            Thread.Sleep(20);
+        }
+
+        File.WriteAllText(barrier, "go");
         var errors = processes.Select(p => p.StandardError.ReadToEndAsync()).ToList();
         var results = new List<string>();
         for (var i = 0; i < processes.Count; i++)
@@ -120,6 +134,11 @@ public class FolderProcessTests
             Assert.That(processes[i].ExitCode, Is.EqualTo(0), $"probe {i} failed: {errors[i].Result}");
             results.Add(outputs[i].Result);
             processes[i].Dispose();
+        }
+
+        foreach (var leftover in Directory.GetFiles(Path.GetDirectoryName(barrier)!, Path.GetFileName(barrier) + "*"))
+        {
+            File.Delete(leftover);
         }
 
         return results;
