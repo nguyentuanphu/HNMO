@@ -381,16 +381,21 @@ export class CharacterStage {
       const y = canvasRect.top + ((1 - point.y) / 2) * canvasRect.height - parentRect.top;
       placed.push({ label: entry.label, x, y, half, height: entry.label.offsetHeight });
     }
-    // Names that would touch (five or more characters on a narrow screen) go up one row each, left to right,
-    // so every name stays readable.
+    // Names that would touch (five or more characters on a narrow screen) go up, left to right, until they clear every
+    // name already placed. The heads are at different heights on the screen, so this compares the real boxes (not "one
+    // row up"): a name lifted one row can still land on a neighbour whose head is a few pixels higher.
     placed.sort((a, b) => a.x - b.x);
-    const rows: { right: number }[][] = [];
+    const boxes: { left: number; right: number; top: number; bottom: number }[] = [];
     for (const item of placed) {
-      let row = 0;
-      while (rows[row]?.some((other) => other.right + 2 > item.x - item.half)) row++;
-      (rows[row] ??= []).push({ right: item.x + item.half });
-      const lift = row * (item.height + 2);
-      item.label.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y - lift)}px) translate(-50%, -100%)`;
+      let bottom = item.y;
+      for (let pass = 0; pass <= placed.length; pass++) {
+        const top = bottom - item.height;
+        const hit = boxes.find((b) => b.right + 2 > item.x - item.half && item.x + item.half + 2 > b.left && b.bottom + 2 > top && bottom + 2 > b.top);
+        if (!hit) break;
+        bottom = hit.top - 2;
+      }
+      boxes.push({ left: item.x - item.half, right: item.x + item.half, top: bottom - item.height, bottom });
+      item.label.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(bottom)}px) translate(-50%, -100%)`;
     }
   }
 
