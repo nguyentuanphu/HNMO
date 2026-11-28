@@ -67,17 +67,28 @@ public static class FolderIdentity
         }
 
         Directory.CreateDirectory(saveDirectory);
+
+        // Everything below runs under the file's lock (the same one the shared state files use), so two programs starting
+        // together (Season 6.3, Season 9 and the Arena from one launcher) never both decide "there is none" and make two
+        // ids: the second one waits, reads the first one's id and returns it. When the lock can't be had (read-only
+        // folder, odd file system) it goes on without, as before.
+        using var guard = SharedStateFile.Lock(file);
+        if (TryRead(file) is { } afterLock)
+        {
+            return afterLock;
+        }
+
         var made = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var temporary = $"{file}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         File.WriteAllText(temporary, made);
         try
         {
-            File.Move(temporary, file, overwrite: File.Exists(file) && TryRead(file) is null);
+            File.Move(temporary, file, overwrite: guard is not null || (File.Exists(file) && TryRead(file) is null));
             return made;
         }
         catch (IOException) when (TryRead(file) is { } other)
         {
-            // Another program of the folder made it first.
+            // Another program of the folder made it first (only without the lock).
             return other;
         }
         finally
@@ -88,14 +99,32 @@ public static class FolderIdentity
 
     private static string? TryRead(string file)
     {
-        try
+        // A read may meet a rename in progress or a virus scanner: look again a few times before "there is none", or a
+        // folder would swap its id for a new one (and so its folder code) over a passing sharing violation.
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            var text = File.Exists(file) ? File.ReadAllText(file).Trim() : null;
-            return text is { Length: >= 16 and <= 64 } && text.All(char.IsAsciiHexDigit) ? text : null;
+            try
+            {
+                if (!File.Exists(file))
+                {
+                    return null;
+                }
+
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                var text = reader.ReadToEnd().Trim();
+                return text is { Length: >= 16 and <= 64 } && text.All(char.IsAsciiHexDigit) ? text : null;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                System.Threading.Thread.Sleep(20);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
-        catch (IOException)
-        {
-            return null;
-        }
+
+        return null;
     }
 }
