@@ -107,25 +107,40 @@ public static partial class DeveloperHub
 
     /// <summary>Reads the saved state.</summary>
     /// <returns>The state.</returns>
-    public static DeveloperHubState ReadState()
+    public static DeveloperHubState ReadState() => TryReadState(out var state) ? state : new DeveloperHubState();
+
+    /// <summary>Reads the saved state; says when the file exists but couldn't be read right now.</summary>
+    /// <param name="state">The state (empty when it couldn't be read).</param>
+    /// <returns><c>false</c>, if the file couldn't be read (locked, no permission): its content is not known.</returns>
+    private static bool TryReadState(out DeveloperHubState state)
     {
         lock (StateLock)
         {
             if (StateFile is null)
             {
                 // No file (tests, a server without a save folder): the state lives as long as the program.
-                return _memoryState ??= new DeveloperHubState();
+                state = _memoryState ??= new DeveloperHubState();
+                return true;
             }
 
             try
             {
-                return File.Exists(StateFile)
+                state = File.Exists(StateFile)
                     ? JsonSerializer.Deserialize<DeveloperHubState>(File.ReadAllText(StateFile)) ?? new DeveloperHubState()
                     : new DeveloperHubState();
+                return true;
             }
             catch (JsonException)
             {
-                return new DeveloperHubState();
+                state = new DeveloperHubState();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Briefly locked by another program of the folder, or not readable: never a crash, and never a reason
+                // to write an empty state over what is really there (see ChangeState).
+                state = new DeveloperHubState();
+                return false;
             }
         }
     }
@@ -143,9 +158,9 @@ public static partial class DeveloperHub
         {
             var file = StateFile;
             using var fileLock = file is null ? null : HNMO.Interfaces.SharedStateFile.Lock(file);
-            var state = ReadState();
+            var readable = TryReadState(out var state);
             change(state);
-            if (file is not null)
+            if (file is not null && readable)
             {
                 HNMO.Interfaces.SharedStateFile.Replace(file, JsonSerializer.Serialize(state, JsonOptions));
             }
