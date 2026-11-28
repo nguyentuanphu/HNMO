@@ -70,6 +70,24 @@ public class FolderLimitTests
         this._dir.Delete(recursive: true);
     }
 
+    /// <summary>A state file that can't be read right now is never replaced by an empty state with only the new change.</summary>
+    [Test]
+    public void AChangeWhileTheStateFileIsUnreadableDoesNotReplaceIt()
+    {
+        var file = Path.Combine(this._dir.FullName, "developer-hub.json");
+        DeveloperHub.StateFile = file;
+        DeveloperHub.ChangeState(s => s.GraceStartedUtc = this._now);
+        var before = File.ReadAllText(file);
+
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.DoesNotThrow(() => DeveloperHub.RememberFolderLimits(new System.Text.Json.Nodes.JsonObject { ["limits"] = new System.Text.Json.Nodes.JsonObject { ["enforce"] = true } }, this._now));
+        }
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo(before), "the file keeps what was there");
+        Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.EqualTo(this._now));
+    }
+
     /// <summary>A state file another program holds open is the same as no state: no exception, so the seat timer can't end the server.</summary>
     [Test]
     public void ALockedStateFileIsReadAsNoStateAndTheSeatCheckSurvives()
