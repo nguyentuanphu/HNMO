@@ -65,6 +65,11 @@ export class Connection {
   }
 
   dispatch(bytes: Uint8Array): void {
+    // The game server's keep-alive probe (PingRequest, C1 71) is answered at once in every stage: choosing a character
+    // and loading a map on a slow device send nothing else, and the server closes a connection that stays silent.
+    if (bytes[0] === 0xc1 && bytes[2] === 0x71 && !this.closed && this.socket?.readyState === WebSocket.OPEN) {
+      try { this.send('ClientToServer', 'PingResponse'); } catch { /* the socket is closing */ }
+    }
     // One handler's error mustn't keep the packet from the others.
     for (const handler of this.handlers) {
       try { handler(bytes); } catch (error) { console.error('Packet handler failed', bytes[0].toString(16), bytes[2].toString(16), error); }
