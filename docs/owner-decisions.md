@@ -63,6 +63,12 @@ decision. Add new decisions here as they are made; never turn an agent's habit i
 | 28 Nov | Updates per package | "Tất cả các gói đều nhận dc updates em nhé, vì chỉ có updates như một kiểu mình có thể check dc người ta và biết license như thế nào" |
 | 28 Nov | A shop signing key on the hub (licences issued right after payment) and VN bank transfer | "Đồng ý cả hai, làm luôn đi em" |
 | 28 Nov | Calls to the hub (each one a paid function call) | As few as possible (relayed by the main session; its words to be copied here) |
+| 28 Nov | Skill ranges 263 Dark Side, 559 Dark Side Strengthener, 336 Death Stab Strengthener (client data 5/5/3, server 4/4/2) | Popup answer: "Giữ giá trị server" (4/4/2 in both seasons) |
+| 28 Nov | Main may be updated overnight when the release checklist is met | "Nếu trong đêm nay em và local làm xong hết thì tự deploy lên main luôn nhé" |
+| 29 Nov | Folder-seat P1 fix (two folder codes when the seasons start together) before `main` | Popup answer: "Chờ sửa lỗi P1 rồi mới gộp" |
+| 29 Nov | `arena-herald.spec.ts:13` red after one rerun on a server-only PR | Popup answer: "Coi là flaky, vẫn gộp" |
+| 29 Nov | Waiting for the Windows re-run of the folder-seat fix | "Nếu có gộp thì báo cho local sớm" (merge by the CI rule; tell local right away) |
+| 29 Nov | #439 easier timeouts (`social:52` 1/3, cause unexplained) | Popup answer: "Để sau 1.0.1" (1.0.1 keeps the present timeouts) |
 
 Earlier decisions (Maya's body, Fenrir, `/move` in events, the skill sweep points, the socket weapon mix in
 Season 6 and 9, the MUVIETNAM2 purge after the merge into `main`) are summarized in
