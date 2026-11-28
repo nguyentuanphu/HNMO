@@ -1,6 +1,6 @@
 // Lorencia: can the web game's pathfinder reach new-skills' goals from the bridge cell where /move drops the hero?
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-t110/client/web/package.json');
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const b = await chromium.launch({ headless: true });
 const p = await b.newPage();

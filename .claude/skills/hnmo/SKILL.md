@@ -402,8 +402,8 @@ The desktop code stays the reference for how the classic game behaves (parity ru
 
 ## Handover and re-audit (2026-11-19)
 - Roles: main Claude audits, fixes, merges into `main`, ships; Antigravity does the Windows-only work on
-  `antigravity-*` branches with full prompts; the first helper stopped on 2026-11-18. See
-  `docs/HANDOVER-2026-11-19.md`, `docs/WORKBOARD.md`, `docs/audit-2026-11-19.md`.
+  `antigravity-*` branches with full prompts; the first helper stopped on 2026-11-18. The hand-over notes and the work
+  board are kept in the private notes archive; the first audit is `docs/audit-2026-11-19.md`.
 - A fresh cloud container has no .NET and no `hnmo` user: install with `dotnet-install.sh --channel 10.0
   --install-dir ~/.dotnet`, `useradd -m hnmo`, package to `/home/hnmo/HNMO`, `chown -R hnmo`, start with
   `su hnmo -c ./start-hnmo.sh` (ready in under a minute). PostgreSQL 16 and ffmpeg are there.

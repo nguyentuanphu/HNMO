@@ -3,7 +3,7 @@
 // Usage: node offline.mjs <s6|s9> <maps comma list> <out json>
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-maps/client/web/package.json');
+const require = createRequire(new URL('../../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [SEASON, MAPS, OUT] = process.argv.slice(2);
 const b = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

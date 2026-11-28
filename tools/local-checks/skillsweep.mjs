@@ -2,7 +2,7 @@
 // many effect objects it makes, and the frame times while it plays. Usage: node skillsweep.mjs <account> <slot> <label>
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-t110/client/web/package.json');
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [ACCOUNT, SLOT, LABEL] = [process.argv[2] ?? 'testgm', Number(process.argv[3] ?? 0), process.argv[4] ?? 'run'];
 const OUT = `${process.env.HNMO_WORK || 'C:/hnmo-work'}/skillsweep/${LABEL}`; fs.mkdirSync(OUT, { recursive: true });

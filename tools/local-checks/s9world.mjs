@@ -1,7 +1,7 @@
 // Sets the demo's first world to a season on the admin panel's Worlds page (test admin from a local file, never printed).
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-t110/client/web/package.json');
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [ADMIN, SEASON] = [process.argv[2] ?? 'http://127.0.0.1:8095', process.argv[3] ?? 'Season9'];
 const password = fs.readFileSync(`${process.env.HNMO_WORK || 'C:/hnmo-work'}/demo-admin-pass.txt`, 'utf8').trim();
