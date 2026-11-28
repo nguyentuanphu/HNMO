@@ -2673,4 +2673,16 @@
   <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
     <value>Verarbeitet Keep-Alive-Ping-Antworten (0x71) des Spielclients.</value>
   </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO: Season-9-Client-Einstellungen senden</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Description" xml:space="preserve">
+    <value>Sendet die Client-Einstellungen eines Season-9-Realms (die Season-9-Minimap-Marker) als Antwort auf die Anfrage an das Webspiel.</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: Anfrage der Season-9-Client-Einstellungen</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Beantwortet die Anfrage des Webspiels mit den Client-Einstellungen des Season-9-Realms; außerhalb eines aktiven Season-9-Realms nichts.</value>
+  </data>
 </root>

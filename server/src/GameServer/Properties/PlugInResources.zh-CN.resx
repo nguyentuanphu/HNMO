@@ -2534,4 +2534,16 @@
   <data name="IllusionTempleSkillRequestHandlerPlugIn_Description" xml:space="preserve"><value>处理幻影寺院特殊技能请求数据包。</value></data>
   <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve"><value>Ping 响应处理器</value></data>
   <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve"><value>处理客户端返回的保活 Ping 响应（0x71）。</value></data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO 第9季客户端设置视图</value>
+  </data>
+  <data name="HnmoSeasonNineClientViewPlugIn_Description" xml:space="preserve">
+    <value>应网页游戏请求，发送第9季服务器的客户端设置（第9季小地图标记）。</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO 第9季客户端设置请求处理</value>
+  </data>
+  <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>以第9季服务器的客户端设置回应网页游戏的请求；非启用的第9季服务器则不回应。</value>
+  </data>
 </root>
