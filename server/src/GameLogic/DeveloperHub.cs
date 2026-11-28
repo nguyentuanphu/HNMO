@@ -1,14 +1,16 @@
 // <copyright file="DeveloperHub.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic;
 
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -21,7 +23,7 @@ using System.Threading;
 /// and the hub keeps the IP it came from with it. All of it is sent silently: the host isn't told or reminded (owner,
 /// 2026-11-21); the host's name and contact come from a licence request.
 /// </summary>
-public static class DeveloperHub
+public static partial class DeveloperHub
 {
     /// <summary>The hub's address unless <c>HNMO_DEVELOPER_HUB</c> names another.</summary>
     public const string DefaultUrl = HNMO.Interfaces.DeveloperHubAddress.Default;
@@ -32,7 +34,11 @@ public static class DeveloperHub
     /// <summary>The days more players than allowed may play once the limit was first passed (owner, 2026-11-20).</summary>
     public const int GraceDays = 7;
 
+    /// <summary>The hub's error when the automatic error credential doesn't match this computer.</summary>
+    private const string AutomaticCredentialRefused = "automatic report credential";
+
     private static readonly HttpClient DefaultClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient AutoErrorClient = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly Lock StateLock = new();
     private static int _peakPlayers;
@@ -166,10 +172,140 @@ public static class DeveloperHub
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the hub has been unreachable without any response for at least <see cref="GraceDays"/>.
+    /// </summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> if unreachability has persisted past <see cref="GraceDays"/>.</returns>
+    public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
+        => ReadState().FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <returns><c>true</c>, if withdrawn.</returns>
     public static bool IsWithdrawn(string? licenceFile) => LicenceIdOf(licenceFile) is { } id && ReadState().WithdrawnLicences.Contains(id);
+
+    /// <summary>One update file returned by <c>POST /api/update-check</c>.</summary>
+    /// <param name="Path">Relative target path inside the HNMO folder.</param>
+    /// <param name="Sha256">Expected lower-case SHA-256 hex digest.</param>
+    /// <param name="Size">Optional file size in bytes.</param>
+    /// <param name="Exec">Whether Unix execute permission should be applied.</param>
+    public sealed record HubUpdateFile(string Path, string Sha256, long Size = 0, bool Exec = false);
+
+    /// <summary>Result of asking the hub (<c>POST /api/update-check</c>) whether this licensed server may update.</summary>
+    /// <param name="Authorized">Whether the hub authorized an update manifest and download token.</param>
+    /// <param name="Denied">Whether the hub explicitly denied authorization (HTTP 403 / invalid / withdrawn).</param>
+    /// <param name="ManifestVersion">The offered version.</param>
+    /// <param name="Notes">Release notes, if any.</param>
+    /// <param name="Files">The authorized manifest files returned by the hub.</param>
+    /// <param name="DownloadBase">Base URL for content-addressed file downloads.</param>
+    /// <param name="Token">Short-lived download bearer token.</param>
+    /// <param name="Error">Human-readable failure note when not authorized.</param>
+    public sealed record HubUpdateCheckResult(
+        bool Authorized,
+        bool Denied,
+        string? ManifestVersion,
+        string? Notes,
+        IReadOnlyList<HubUpdateFile> Files,
+        string? DownloadBase,
+        string? Token,
+        string Error);
+
+    /// <summary>
+    /// Calls <c>POST /api/update-check</c> with this folder's licence, machine id, and build stamp before any
+    /// update download. Never throws and never touches local files when denied, missing, or unreachable.
+    /// </summary>
+    /// <param name="buildStamp">This folder's build stamp.</param>
+    /// <param name="licenceFile">Optional licence text (defaults to <see cref="LicenceFile"/>).</param>
+    /// <param name="client">Optional HTTP client (tests).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The authorization result.</returns>
+    public static async Task<HubUpdateCheckResult> CheckForUpdateAsync(
+        string buildStamp,
+        string? licenceFile = null,
+        HttpClient? client = null,
+        CancellationToken cancellationToken = default)
+    {
+        var hub = Url;
+        var text = licenceFile ?? LicenceFile;
+        if (hub.Length == 0 || MachineId.Length == 0)
+        {
+            return new HubUpdateCheckResult(false, true, null, null, [], null, null, "No hub or machine id.");
+        }
+
+        // Without a licence the folder asks as a free host (owner, 2026-11-27: the free build updates itself too).
+        var payload = new JsonObject
+        {
+            ["machineId"] = MachineId,
+            ["legacyMachineId"] = LegacyMachineId,
+            ["buildStamp"] = buildStamp,
+        };
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            payload["licenceId"] = LicenceIdOf(text) ?? string.Empty;
+            payload["licence"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+        }
+
+        try
+        {
+            using var response = await (client ?? DefaultClient)
+                .PostAsJsonAsync($"{hub}/api/update-check", payload, cancellationToken)
+                .ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+            {
+                return new HubUpdateCheckResult(false, true, null, null, [], null, null, "Hub denied update authorization (403).");
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return new HubUpdateCheckResult(false, false, null, null, [], null, null, "No release offered (404).");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new HubUpdateCheckResult(false, false, null, null, [], null, null, $"Hub returned {(int)response.StatusCode}.");
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var manifestVersion = root.TryGetProperty("manifestVersion", out var mv) && mv.ValueKind == JsonValueKind.String ? mv.GetString() : null;
+            var notes = root.TryGetProperty("notes", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+            var downloadBase = root.TryGetProperty("downloadBase", out var db) && db.ValueKind == JsonValueKind.String ? db.GetString() : null;
+            var token = root.TryGetProperty("token", out var tok) && tok.ValueKind == JsonValueKind.String ? tok.GetString() : null;
+            if (string.IsNullOrWhiteSpace(manifestVersion) || string.IsNullOrWhiteSpace(downloadBase) || string.IsNullOrWhiteSpace(token)
+                || !root.TryGetProperty("files", out var filesEl) || filesEl.ValueKind != JsonValueKind.Array)
+            {
+                return new HubUpdateCheckResult(false, false, null, null, [], null, null, "Invalid update-check response.");
+            }
+
+            var files = new List<HubUpdateFile>();
+            foreach (var item in filesEl.EnumerateArray())
+            {
+                var path = item.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+                var sha = item.TryGetProperty("sha256", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+                if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sha))
+                {
+                    continue;
+                }
+
+                var size = item.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number ? sz.GetInt64() : 0;
+                var exec = item.TryGetProperty("exec", out var ex) && ex.ValueKind == JsonValueKind.True;
+                files.Add(new HubUpdateFile(path, sha, size, exec));
+            }
+
+            if (files.Count == 0)
+            {
+                return new HubUpdateCheckResult(false, false, null, null, [], null, null, "Update-check returned no files.");
+            }
+
+            return new HubUpdateCheckResult(true, false, manifestVersion, notes, files, downloadBase, token, string.Empty);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException)
+        {
+            return new HubUpdateCheckResult(false, false, null, null, [], null, null, ex.Message);
+        }
+    }
 
     /// <summary>The id the hub gave a licence, if it has one.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
@@ -234,15 +370,43 @@ public static class DeveloperHub
     /// <returns>The status (open, issued, declined; null when there is no request or no answer) and the licence file once issued.</returns>
     public static async Task<(string? Status, string? Licence)> FetchLicenceAsync(HttpClient? client = null)
     {
-        if (ReadState().Request is not { Status: "open" } request)
+        var (status, licence, _) = await FetchLicenceAnswerAsync(client).ConfigureAwait(false);
+        return (status, licence);
+    }
+
+    /// <summary>Asks the hub for the answer to the last licence request, with the wait it asks for before the next ask.</summary>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>The status, the licence file once issued, and the hub's <c>retryAfterSeconds</c> when it gave one.</returns>
+    internal static async Task<(string? Status, string? Licence, int? RetryAfterSeconds)> FetchLicenceAnswerAsync(HttpClient? client = null)
+    {
+        // An open request, or any request while a purchase or trial waits for its licence.
+        var state = ReadState();
+        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null))
         {
-            return (null, null);
+            return (null, null, null);
         }
 
-        var (ok, answer, _, _) = await PostAsync("api/licence", new JsonObject { ["request"] = request.Id, ["token"] = request.Token }, client).ConfigureAwait(false);
+        var ask = new JsonObject { ["request"] = request.Id, ["token"] = request.Token };
+        if (!IsForwardingKey(state.AutoErrorKey))
+        {
+            ask["needAutoErrorKey"] = true;
+        }
+
+        var (ok, answer, _, _) = await PostAsync("api/licence", ask, client).ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        var retryAfter = answer?["retryAfterSeconds"] is JsonValue r && r.TryGetValue<int>(out var seconds) ? seconds : (int?)null;
+        ChangeState(s =>
+        {
+            if (s.Request is { } kept)
+            {
+                kept.LastCheckUtc = now;
+                kept.NotBeforeUtc = retryAfter is > 0 and <= 86_400 ? now.AddSeconds(retryAfter.Value) : null;
+            }
+        });
+        KeepAutoErrorKey(answer);
         if (!ok || answer?["status"]?.GetValue<string>() is not { } status)
         {
-            return (null, null);
+            return (null, null, retryAfter);
         }
 
         var licence = answer["licence"]?.GetValue<string>();
@@ -251,16 +415,61 @@ public static class DeveloperHub
             ChangeState(s => s.Request?.Status = status);
         }
 
-        return (status, licence);
+        return (status, licence, retryAfter);
+    }
+
+    /// <summary>Gets whether a host credential is configured for forwarding automatic errors.</summary>
+    public static bool CanForwardAutomaticErrors => AutomaticErrorForwardingKey() is not null;
+
+    private static string? AutomaticErrorForwardingKey()
+    {
+        if (!Uri.TryCreate(Url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && !(uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)))
+        {
+            return null;
+        }
+
+        // The host's own setting first; else the key the hub gave this computer (it asks for one with the licence).
+        var key = Environment.GetEnvironmentVariable("HNMO_AUTO_ERROR_FORWARD_KEY");
+        return IsForwardingKey(key) ? key : IsForwardingKey(ReadState().AutoErrorKey) ? ReadState().AutoErrorKey : null;
+    }
+
+    private static bool IsForwardingKey(string? key) =>
+        key is { Length: >= 32 and <= 256 } && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>Keeps the automatic error key the hub sent in an answer, if any.</summary>
+    /// <param name="answer">The hub's answer.</param>
+    private static void KeepAutoErrorKey(JsonNode? answer)
+    {
+        if (answer?["autoErrorKey"] is JsonValue value && value.TryGetValue<string>(out var key) && IsForwardingKey(key) && ReadState().AutoErrorKey != key)
+        {
+            ChangeState(s => s.AutoErrorKey = key);
+        }
     }
 
     /// <summary>Sends the weekly report.</summary>
     /// <param name="weekly">The report: version, system, players, health, features and bug reports.</param>
     /// <param name="client">The HTTP client (tests).</param>
+    /// <param name="acceptAuto">Handles acknowledgements for individually persisted automatic reports.</param>
     /// <returns>Whether it was taken, whether the licence was withdrawn, and the EN text of a refusal.</returns>
-    public static async Task<(bool Ok, bool Withdrawn, string Error)> SendWeeklyAsync(JsonObject weekly, HttpClient? client = null)
+    public static async Task<(bool Ok, bool Withdrawn, string Error)> SendWeeklyAsync(JsonObject weekly, HttpClient? client = null, Action<IReadOnlySet<Guid>>? acceptAuto = null)
     {
-        var (ok, answer, en, _) = await PostAsync("api/weekly", weekly, client).ConfigureAwait(false);
+        var key = weekly["autoErrors"] is JsonArray { Count: > 0 } ? AutomaticErrorForwardingKey() : null;
+        if (key is null)
+        {
+            weekly.Remove("autoErrors");
+        }
+
+        var (ok, answer, en, _) = await PostAsync("api/weekly", weekly, client, key).ConfigureAwait(false);
+        if (!ok && key is not null && answer?["error"]?.GetValue<string>() == AutomaticCredentialRefused)
+        {
+            // The hub refuses the whole report before it writes anything when the automatic error credential is wrong;
+            // the weekly report and the players' reports go without the automatic errors, which stay in the outbox.
+            weekly.Remove("autoErrors");
+            acceptAuto = null;
+            (ok, answer, en, _) = await PostAsync("api/weekly", weekly, client).ConfigureAwait(false);
+        }
+
         var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
         var now = DateTime.UtcNow;
         ChangeState(s =>
@@ -276,6 +485,20 @@ public static class DeveloperHub
                 s.WithdrawnLicences.Add(id);
             }
         });
+        if (ok && acceptAuto is not null && answer?["autoAccepted"] is JsonArray approvals)
+        {
+            var accepted = new HashSet<Guid>();
+            foreach (var item in approvals.Take(50).OfType<JsonValue>())
+            {
+                if (item.TryGetValue<string>(out var id) && Guid.TryParseExact(id, "N", out var parsed))
+                {
+                    accepted.Add(parsed);
+                }
+            }
+
+            acceptAuto(accepted);
+        }
+
         return (ok, withdrawn, ok ? string.Empty : en);
     }
 
@@ -288,7 +511,13 @@ public static class DeveloperHub
         ArgumentNullException.ThrowIfNull(setup);
         var state = ReadState();
         setup["host"] = new JsonObject { ["name"] = state.HostName, ["contact"] = state.HostContact };
-        var (ok, _, en, _) = await PostAsync("api/setup", setup, client).ConfigureAwait(false);
+        if (!IsForwardingKey(state.AutoErrorKey))
+        {
+            setup["needAutoErrorKey"] = true;
+        }
+
+        var (ok, answer, en, _) = await PostAsync("api/setup", setup, client).ConfigureAwait(false);
+        KeepAutoErrorKey(answer);
         var now = DateTime.UtcNow;
         ChangeState(s =>
         {
@@ -304,7 +533,7 @@ public static class DeveloperHub
     /// <summary>For tests: forgets the state kept without a file.</summary>
     internal static void ResetMemoryState() => _memoryState = null;
 
-    private static async Task<(bool Ok, JsonNode? Answer, string En, string Vi)> PostAsync(string path, JsonObject message, HttpClient? client)
+    private static async Task<(bool Ok, JsonNode? Answer, string En, string Vi)> PostAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -334,7 +563,20 @@ public static class DeveloperHub
         message["licence"] = LicenceFile;
         try
         {
-            using var response = await (client ?? DefaultClient).PostAsJsonAsync($"{hub}/{path}", message).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{hub}/{path}") { Content = JsonContent.Create(message) };
+            if (autoErrorKey is not null)
+            {
+                request.Headers.Add("X-Hnmo-Auto-Error-Key", autoErrorKey);
+            }
+
+            using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);
+            var now = DateTime.UtcNow;
+            ChangeState(s =>
+            {
+                s.LastHubReachUtc = now;
+                s.FirstHubUnreachableUtc = null;
+            });
+
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             JsonNode? answer = null;
             try
@@ -360,6 +602,8 @@ public static class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            var now = DateTime.UtcNow;
+            ChangeState(s => s.FirstHubUnreachableUtc ??= now);
             return (false, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}");
         }
     }

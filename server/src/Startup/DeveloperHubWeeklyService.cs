@@ -1,16 +1,18 @@
 // <copyright file="DeveloperHubWeeklyService.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.Startup;
 
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BugReports;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -83,9 +85,13 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     {
         try
         {
-            await this.FetchLicenceAsync().ConfigureAwait(false);
-            var state = DeveloperHub.ReadState();
             var now = DateTime.UtcNow;
+            if (DeveloperHub.IsRequestCheckDue(now))
+            {
+                await this.FetchLicenceAsync().ConfigureAwait(false);
+            }
+
+            var state = DeveloperHub.ReadState();
             if (state.SetupReportedUtc is null && (state.SetupTriedUtc is not { } setupTried || now - setupTried >= TimeSpan.FromHours(6)))
             {
                 await this.SendSetupAsync().ConfigureAwait(false);
@@ -107,23 +113,10 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     private async Task FetchLicenceAsync()
     {
         var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(false);
-        if (status != "issued" || licence is null)
+        if (status == "issued" && licence is not null)
         {
-            return;
+            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false);
         }
-
-        var check = this._licences.Check(System.Text.Encoding.UTF8.GetBytes(licence));
-        if (!check.IsValid)
-        {
-            this._logger.LogWarning("HNMO developer hub: the issued licence can't be used here: {Message}", check.Message);
-            return;
-        }
-
-        var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        var path = this._licences.GetStatus(settings?.LicenseFilePath).ResolvedPath;
-        await File.WriteAllTextAsync(path, licence).ConfigureAwait(false);
-        var applied = this._licences.Apply(settings?.LicenseFilePath);
-        this._logger.LogInformation("HNMO developer hub: the licence for {Licensee} arrived and is in use (up to {Players} players).", applied.Licensee, applied.MaximumPlayers);
     }
 
     private async Task SendSetupAsync()
@@ -142,8 +135,9 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
     }
 
-    private async Task SendWeeklyAsync(DateTime? since)
+    internal async Task SendWeeklyAsync(DateTime? since, HttpClient? client = null)
     {
+        var enforcedLimit = LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
         var contexts = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).ToList();
         var first = contexts.FirstOrDefault();
         var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
@@ -178,6 +172,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
         var bugReports = first is null ? null : BugReportsPlugIn.Get(first);
         var queued = bugReports?.QueuedForDeveloper() ?? [];
+        var autoErrors = AutoErrorOutbox.ReadPending();
         var bugs = new JsonArray();
         foreach (var (_, message) in queued)
         {
@@ -186,12 +181,13 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
         var weekly = new JsonObject
         {
+            ["buildStamp"] = HnmoBuildStamp.Resolve(),
             ["os"] = RuntimeInformation.OSDescription,
             ["uptimeHours"] = (int)(DateTime.UtcNow - (TryStartTime() ?? this._startedUtc)).TotalHours,
             ["players"] = new JsonObject
             {
                 ["peak"] = DeveloperHub.TakePeak(online),
-                ["limit"] = LicensedPlayerLimit.Maximum,
+                ["limit"] = enforcedLimit,
                 ["online"] = online,
                 ["accounts"] = accounts,
                 ["characters"] = characters,
@@ -207,13 +203,15 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 ["plugins"] = plugins,
             },
             ["bugs"] = bugs,
+            ["autoErrors"] = new JsonArray(autoErrors.Select(report => (JsonNode?)report.Message).ToArray()),
         };
 
         // The MU's name and its host (owner, 2026-11-21: the console shows every server by them).
         var hubState = DeveloperHub.ReadState();
         weekly["game"] = new JsonObject { ["name"] = first is null ? string.Empty : HostSetupReport.GameName(first) };
         weekly["host"] = new JsonObject { ["name"] = hubState.HostName, ["contact"] = hubState.HostContact };
-        var (ok, withdrawn, error) = await DeveloperHub.SendWeeklyAsync(weekly).ConfigureAwait(false);
+        var (ok, withdrawn, error) = await DeveloperHub.SendWeeklyAsync(weekly, client, accepted => AutoErrorOutbox.MarkAccepted(autoErrors, accepted)).ConfigureAwait(false);
+        LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
         if (!ok)
         {
             this._logger.LogInformation("HNMO developer hub: the weekly report wasn't taken ({Error}); it is tried again later.", error);
@@ -224,8 +222,6 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         this._logger.LogInformation("HNMO developer hub: the weekly report was sent ({Bugs} bug reports).", queued.Count);
         if (withdrawn)
         {
-            LicensedPlayerLimit.Maximum = LicensedPlayerLimit.DefaultMaximum;
-            LicensedPlayerLimit.Licensee = null;
             this._logger.LogWarning("HNMO developer hub: the developer withdrew this server's licence; up to {Players} players at once now.", LicensedPlayerLimit.DefaultMaximum);
         }
     }

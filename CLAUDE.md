@@ -14,6 +14,7 @@ when you learn something new about how they work (see the `hnmo` skill).
   Never hard-code a name in visible text: use `gameName()` / `data-game-name`. Code, commits and
   docs still say HNMO.
 - **Time:** read and report all times in Sydney time (Australia/Sydney).
+- **Desktop client paused (owner, 2026-11-28):** do not work on the C++ client and do not mention it in reports. Anything it needs goes into `docs/desktop-client-backlog.md`; the owner will say when to do them all in one pass.
 - **Same as the desktop:** the web game must do everything the desktop client does, the same
   way. Check each feature against the desktop client's code and data before calling it done.
 - **TypeScript:** all web client code is strict TypeScript (`client/web/src`); no `any`
@@ -24,6 +25,10 @@ when you learn something new about how they work (see the `hnmo` skill).
   draft PR per area (each fix still with its test); GitHub runs every suite on the PR; main merges only on green checks
   and runs the full suites once per merge batch. Details: `docs/handover-2026-11-21.md` rule 4.
 - **Report:** say what was verified and what wasn't; give download links for builds.
+- **No hub reports from tests:** before running the HNMO server in tests, set `HNMO_DEVELOPER_HUB` to empty (`off` on
+  Windows, which drops empty variables). That covers the packaged folder, the demo server, the bridge, CI and every
+  headless Chromium run. A server that runs more than 10 minutes otherwise sends setup and weekly reports to the real
+  hub as if it were a host. Real hosts' `start-hnmo.sh` / `Start HNMO.bat` don't set it and keep reporting.
 
 ## Layout
 
@@ -51,3 +56,4 @@ start PostgreSQL (port 55432, data in `save/`), the server (admin panel on
 127.0.0.1:8095, connect server 44406) and the web game (port 8080).
 Test accounts: test0…test9, test300, test400 (password = name).
 PostgreSQL refuses to run as root: test as a normal user.
+Test runs first: `export HNMO_DEVELOPER_HUB=off` (PowerShell `$env:HNMO_DEVELOPER_HUB='off'`).

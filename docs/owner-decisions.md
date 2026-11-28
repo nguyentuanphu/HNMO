@@ -35,6 +35,7 @@ decision. Add new decisions here as they are made; never turn an agent's habit i
 | 26 Nov | Q13 Season 9 data set | "Làm tất cả cùng lúc" (items, events, combat/progression systems) |
 | 26 Nov | Mac app: Apple signing and notarization | The owner says he already told main that the Mac app may run without notarization ("anh đã báo là chạy ko công chứng app mac dc"; not found in this file before, recorded now): ship it unsigned, Gatekeeper asks once; no Apple Developer account needed for now |
 | 26 Nov | #381 Arena Home | Fix the PR text (Home is only the standing and respawn rectangle, walkable, not a safe zone); no new protection rule ("Sửa mô tả PR cho đúng") |
+| 26 Nov | Autoplay tiers & floating HUD bar (#367) | Keep Extras town automation at VIP Lv 1+ (`VipOnly`), keep the 3-tier Free / VIP Lv 1+ / Higher VIP Lv 2+ split (Sparkle, Stats, Auto-Pick Free; 6 Ultimate groups + Presets at Higher VIP Lv 2+), and keep the floating Ultimate HUD bar hidden by default (`showUltimateHud: false`, opt-in in Tab 4) |
 | 27 Nov | Two local branches (asset integrity in the database, Season 9 part c) | Popup answer: "Push cả hai" — draft PRs #423 and #424 |
 | 27 Nov | How skills 618–621 are learned | Popup answer: "Qua master tree" |
 | 27 Nov | Effects of skills 618–620 | Popup answer: "Theo client desktop S9" |
@@ -57,6 +58,10 @@ decision. Add new decisions here as they are made; never turn an agent's habit i
 | 26 Nov | Vault zen with several vault pages | "Mỗi trang một két Zen riêng" (one purse per page; a zen box belongs to its page) |
 | 26 Nov | Gens defaults on servers already running | "Áp cho mọi server" |
 | 26 Nov | #377 master experience at the maximum level waits for the Season Plan | "Bỏ điều kiện Season Plan" (solo and party alike) |
+| 28 Nov | Licence packages and how hosts buy | "Có thêm gói gì nữa không, anh muốn mọi thứ tự động và nhanh, kể cả bên host mình phải làm càng dễ càng tốt cho người ta" |
+| 28 Nov | Updates per package | "Tất cả các gói đều nhận dc updates em nhé, vì chỉ có updates như một kiểu mình có thể check dc người ta và biết license như thế nào" |
+| 28 Nov | A shop signing key on the hub (licences issued right after payment) and VN bank transfer | "Đồng ý cả hai, làm luôn đi em" |
+| 28 Nov | Calls to the hub (each one a paid function call) | As few as possible (relayed by the main session; its words to be copied here) |
 
 Earlier decisions (Maya's body, Fenrir, `/move` in events, the skill sweep points, the socket weapon mix in
 Season 6 and 9, the MUVIETNAM2 purge after the merge into `main`) are summarized in
