@@ -4,7 +4,7 @@
 // Usage: node fxprobe.mjs <account> <slot> <label> <skill,skill,...> [port]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-fx/client/web/package.json');
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [ACCOUNT, SLOT, LABEL, SKILLS, PORT] = [process.argv[2], Number(process.argv[3]), process.argv[4], process.argv[5].split(',').map(Number), process.argv[6] ?? '8083'];
 const OUT = `${process.env.HNMO_WORK || 'C:/hnmo-work'}/skillsweep/${LABEL}`; fs.mkdirSync(OUT, { recursive: true });

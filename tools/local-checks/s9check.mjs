@@ -1,6 +1,6 @@
 // Which season the test login lands in: the server columns, the season the page sets, and whether /data/s9/ files load.
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-t110/client/web/package.json');
+const require = createRequire(new URL('../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const b = await chromium.launch({ headless: true });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });

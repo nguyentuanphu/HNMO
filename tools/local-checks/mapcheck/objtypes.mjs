@@ -1,7 +1,6 @@
 // Object types a map's EncTerrainN.obj places, and which model files its object folder lacks. Usage: node objtypes.mjs <obj file> <object folder>
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
-const { parseWorldObjects } = await import(pathToFileURL('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-maps/client/web/public/js/formats.js').href);
+const { parseWorldObjects } = await import(new URL('../../../client/web/public/js/formats.js', import.meta.url).href);
 const [objFile, folder] = process.argv.slice(2);
 const { objects } = parseWorldObjects(new Uint8Array(fs.readFileSync(objFile)));
 const types = new Map();

@@ -6,7 +6,7 @@
 // Usage: node mapcheck.mjs <s6|s9> <account> <out dir> [maps comma list] [base url]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-maps/client/web/package.json');
+const require = createRequire(new URL('../../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [SEASON, ACCOUNT, OUT, MAPS, BASE] = [process.argv[2], process.argv[3], process.argv[4], process.argv[5], process.argv[6] ?? 'http://127.0.0.1:8084'];
 fs.mkdirSync(OUT, { recursive: true });

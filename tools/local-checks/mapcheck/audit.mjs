@@ -3,7 +3,7 @@
 //   node audit.mjs <s6|s9> <out.json> [base url]
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-const require = createRequire('C:/Users/nguye/.gemini/antigravity/scratch/HNMO-maps/client/web/package.json');
+const require = createRequire(new URL('../../../client/web/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const [SEASON, OUT, BASE] = [process.argv[2] ?? 's6', process.argv[3] ?? 'audit.json', process.argv[4] ?? 'http://127.0.0.1:8084'];
 const b = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
