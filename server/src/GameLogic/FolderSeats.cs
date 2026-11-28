@@ -11,6 +11,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The seats of one computer: at most as many HNMO folders as the licence allows hold one at the same time. A seat is a
@@ -112,6 +113,11 @@ public sealed class FolderSeats
     {
         allowed = Math.Max(1, allowed);
         EnsureDirectory(this.Directory);
+
+        // The computer's lock is held from the first read to the last delete: two programs (of one folder or of two) never
+        // read the same files, decide, and then write over each other's newer heartbeat or earlier start, and a stale
+        // file removed here is never a fresh one written meanwhile. Not had within its wait: go on without (fail open).
+        using var guard = this.TakeLock();
         var now = this._utcNow();
         if (this._lastBeat is { } last && !(now - last < Expiry))
         {
@@ -145,12 +151,40 @@ public sealed class FolderSeats
         this._started = this._processStart;
         try
         {
+            using var guard = this.TakeLock();
             File.Delete(this.OwnFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // It ends by itself after the expiry.
         }
+    }
+
+    /// <summary>The computer's lock file (beside the seats; its name doesn't end in <c>.seat</c>).</summary>
+    internal string LockFile => Path.Combine(this.Directory, $"{this.MachineId}.lock");
+
+    private IDisposable? TakeLock()
+    {
+        try
+        {
+            // SharedStateFile.Lock takes <file>.lock of the file it is given, so that is the file every user must be able to open.
+            var taken = SharedStateFile.LockFileOf(this.LockFile);
+            if (!OperatingSystem.IsWindows() && !File.Exists(taken) && System.IO.Directory.Exists(this.Directory))
+            {
+                // Made by one user, taken by every user of the computer: rw for all (best effort).
+                using (new FileStream(taken, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                }
+
+                File.SetUnixFileMode(taken, (UnixFileMode)0b110_110_110);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            // The lock below still works for this user.
+        }
+
+        return SharedStateFile.Lock(this.LockFile);
     }
 
     /// <summary>The live seat files of this computer.</summary>
@@ -222,15 +256,34 @@ public sealed class FolderSeats
 
     private static SeatRecord? ReadSeat(string file)
     {
-        try
+        // A read can meet a file the system holds for a moment (a rename, a virus scanner): look again a few times, or the
+        // seat's start would be lost to "no file" and the folder would line up behind the others.
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return JsonSerializer.Deserialize<SeatRecord>(stream, JsonOptions);
+            try
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                return JsonSerializer.Deserialize<SeatRecord>(stream, JsonOptions);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                System.Threading.Thread.Sleep(20);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
+
+        return null;
     }
 
     private static string SafeName(string value)
