@@ -22,22 +22,24 @@ using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 
 /// <summary>
-/// Tests for shorter idle connection detection and socket timeouts (no silent multi-minute hangs).
+/// Tests for idle connection detection and socket timeouts: lenient defaults, a keep-alive probe before closing, and a
+/// silent socket closed once its timeout passes.
 /// </summary>
 [TestFixture]
 public class IdleConnectionTimeoutTests
 {
     /// <summary>
-    /// Verifies that the default idle and lost-connection timeouts are shortened below one minute.
+    /// Verifies that the default idle and lost-connection timeouts are lenient (owner 2026-11-28): two minutes, so a
+    /// weak device loading a map isn't dropped; a dead network is found by the socket's keep-alive instead.
     /// </summary>
     [Test]
-    public void DefaultsAreShortenedBelowOneMinute()
+    public void DefaultsAreLenientForWeakDevices()
     {
         var hostSettings = new HostSettings();
         var lostConnectionConfig = new LostConnectionDetectionConfiguration();
 
-        Assert.That(hostSettings.ConnectionIdleTimeoutSeconds, Is.EqualTo(30));
-        Assert.That(lostConnectionConfig.Timeout, Is.EqualTo(TimeSpan.FromSeconds(45)));
+        Assert.That(hostSettings.ConnectionIdleTimeoutSeconds, Is.EqualTo(120));
+        Assert.That(lostConnectionConfig.Timeout, Is.EqualTo(TimeSpan.FromMinutes(2)));
     }
 
     /// <summary>

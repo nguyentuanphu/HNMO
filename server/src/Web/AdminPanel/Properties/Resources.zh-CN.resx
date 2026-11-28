@@ -3029,7 +3029,7 @@
     <value>空闲连接超时（秒）</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
-    <value>在未收到客户端数据包多少秒后，GameServer 和 ConnectServer 关闭静默连接（5-600，默认 30）。需要重启 HNMO。</value>
+    <value>在未收到客户端数据包多少秒后，GameServer 和 ConnectServer 关闭静默连接（5-600，默认 120）。需要重启 HNMO。</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
     <value>宝石银行近期数据库回执（悉尼时间）</value>

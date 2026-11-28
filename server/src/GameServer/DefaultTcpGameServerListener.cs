@@ -320,7 +320,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
         var seconds = hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 }
             ? hostSettings.ConnectionIdleTimeoutSeconds
-            : 30;
+            : new HostSettings().ConnectionIdleTimeoutSeconds;
         return TimeSpan.FromSeconds(seconds);
     }
 

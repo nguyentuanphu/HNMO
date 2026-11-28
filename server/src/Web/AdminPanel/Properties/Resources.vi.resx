@@ -5343,7 +5343,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Thời gian chờ kết nối im lặng (giây)</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
-    <value>Số giây không nhận được gói tin trước khi GameServer và ConnectServer đóng kết nối im lặng (5-600, mặc định 30). Cần Khởi động lại HNMO.</value>
+    <value>Số giây không nhận được gói tin trước khi GameServer và ConnectServer đóng kết nối im lặng (5-600, mặc định 120). Cần Khởi động lại HNMO.</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
     <value>Biên lai cơ sở dữ liệu Ngân hàng ngọc gần đây (giờ Sydney)</value>

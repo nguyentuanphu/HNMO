@@ -2854,7 +2854,7 @@
     <value>Socket-Leerlauf-Timeout (s)</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
-    <value>Sekunden ohne Client-Pakete, bis GameServer und ConnectServer eine stumme Verbindung schließen (5-600, Standard 30). Erfordert einen HNMO-Neustart.</value>
+    <value>Sekunden ohne Client-Pakete, bis GameServer und ConnectServer eine stumme Verbindung schließen (5-600, Standard 120). Erfordert einen HNMO-Neustart.</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
     <value>Aktuelle Datenbank-Belege der Juwelenbank (Sydney-Zeit)</value>
