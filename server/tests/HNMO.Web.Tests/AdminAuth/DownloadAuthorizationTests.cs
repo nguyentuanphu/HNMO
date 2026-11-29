@@ -233,6 +233,72 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
+    /// A well-formed id which doesn't exist is "not found" and not a server error, and it doesn't break the
+    /// next download of the real object.
+    /// </summary>
+    [Test]
+    public async Task DownloadOfUnknownObjectIsNotFoundAndKeepsWorkingAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var unknownId = Guid.NewGuid();
+
+        var unknown = await GetAllAsync(
+            http,
+            [$"/download/{nameof(Account)}/{nameof(Account)}_{unknownId}.json", $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{unknownId}.json"]).ConfigureAwait(false);
+        var real = await GetAllAsync(http, [this._configurationUri, this._accountUri]).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (uri, status, _, content) in unknown)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.NotFound), $"{uri}: {content}");
+            }
+
+            foreach (var (uri, status, _, content) in real)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.OK), $"{uri}: {content}");
+            }
+        });
+    }
+
+    /// <summary>
+    /// The unknown id gives "not found" to every role which may call the download, and the roles which may not
+    /// call it still get refused for the real object afterwards.
+    /// </summary>
+    /// <param name="role">The role of the admin user.</param>
+    [TestCase(nameof(AdminRole.Viewer))]
+    [TestCase(nameof(AdminRole.Operator))]
+    public async Task UnknownObjectDoesNotOpenTheDownloadForLowerRolesAsync(string role)
+    {
+        var http = await this.StartHostAsync(role).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        await GetAllAsync(http, [$"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{Guid.NewGuid()}.json"]).ConfigureAwait(false);
+        var configuration = (await GetAllAsync(http, [this._configurationUri]).ConfigureAwait(false)).Single();
+
+        Assert.That(configuration.Status, Is.EqualTo(HttpStatusCode.Redirect), configuration.Content);
+        Assert.That(configuration.Content, Does.Not.Contain(PlugInSecret));
+    }
+
+    /// <summary>
+    /// A controller which fails to load discards the shared data source, so that the failure isn't kept for everybody.
+    /// </summary>
+    [Test]
+    public async Task FailedLoadDiscardsTheDataSourceAsync()
+    {
+        var dataSource = new Mock<IDataSource<Account>>();
+        dataSource.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid _, CancellationToken _) => throw new InvalidOperationException("cannot be tracked"));
+        var controller = new JsonDownloadController<Account, Account>(dataSource.Object);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await controller.GetConfigurationByIdAsync(Guid.NewGuid(), CancellationToken.None).ConfigureAwait(false));
+
+        dataSource.Verify(source => source.ForceDiscardChangesAsync(), Times.Once);
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Every controller action of the admin panel declares whether it requires an authorization,
     /// because a host may map the controllers without requiring it.
     /// </summary>
@@ -278,6 +344,10 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
         // Like the real data source, an empty id returns the first owner.
         dataSource.Setup(source => source.GetOwnerAsync(Guid.Empty, It.IsAny<CancellationToken>())).ReturnsAsync(owner);
+
+        // Like the real data source, an id which doesn't exist throws.
+        dataSource.Setup(source => source.GetOwnerAsync(It.Is<Guid>(id => id != Guid.Empty && id != owner.GetId()), It.IsAny<CancellationToken>()))
+            .Returns((Guid id, CancellationToken _) => throw new OwnerNotFoundException(typeof(T), id));
         return dataSource.Object;
     }
 

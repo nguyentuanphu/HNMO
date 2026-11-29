@@ -64,7 +64,22 @@ public class JsonDownloadController<T, TSerializable> : ControllerBase
         }
 
         await this._dataSource.DiscardChangesAsync().ConfigureAwait(false);
-        var owner = await this._dataSource.GetOwnerAsync(objectId, cancellationToken).ConfigureAwait(false);
+        T owner;
+        try
+        {
+            owner = await this._dataSource.GetOwnerAsync(objectId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OwnerNotFoundException)
+        {
+            // The data source has already thrown its half-loaded context away.
+            return this.NotFound();
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Never leave a failed load behind: the shared data source would fail for everybody afterwards.
+            await this._dataSource.ForceDiscardChangesAsync().ConfigureAwait(false);
+            throw;
+        }
 
         if (owner is IConvertibleTo<TSerializable> convertibleTo)
         {

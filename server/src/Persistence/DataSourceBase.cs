@@ -93,24 +93,41 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
             return owner;
         }
 
-        var context = await this.GetContextAsync(cancellationToken).ConfigureAwait(false);
         this._logger.LogDebug("Loading owner ...");
         var stopwatch = new Stopwatch();
         stopwatch.Start();
-        if (ownerId == Guid.Empty)
+        try
         {
-            owner = (await context.GetAsync<TOwner>().ConfigureAwait(false)).FirstOrDefault();
+            var context = await this.GetContextAsync(cancellationToken).ConfigureAwait(false);
+            if (ownerId == Guid.Empty)
+            {
+                owner = (await context.GetAsync<TOwner>().ConfigureAwait(false)).FirstOrDefault();
+            }
+            else
+            {
+                owner = await context.GetByIdAsync<TOwner>(ownerId, cancellationToken).ConfigureAwait(false);
+            }
         }
-        else
+        catch
         {
-            owner = await context.GetByIdAsync<TOwner>(ownerId, cancellationToken).ConfigureAwait(false);
+            // A failed load can leave half-tracked entities in the context; keeping it would make
+            // every later load of the same type fail ("cannot be tracked ... same key").
+            this.Reset();
+            throw;
+        }
+
+        stopwatch.Stop();
+        if (owner is null)
+        {
+            // The context of a lookup which found nothing must not be reused either.
+            this.Reset();
+            throw new OwnerNotFoundException(typeof(TOwner), ownerId);
         }
 
         this._owner = owner;
         this._subObjects = null;
-        stopwatch.Stop();
         this._logger.LogDebug("Loaded owner in {duration}", stopwatch.Elapsed);
-        return owner ?? throw new InvalidOperationException("Owner not found");
+        return owner;
     }
 
     /// <inheritdoc />
