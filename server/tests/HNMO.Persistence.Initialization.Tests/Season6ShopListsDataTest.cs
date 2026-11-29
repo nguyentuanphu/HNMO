@@ -77,7 +77,7 @@ internal class Season6ShopListsDataTest
 
             var lumen = Npc(gameConfiguration, 255).MerchantStore!.Items;
             Assert.That(lumen.Count(i => i.Level == 6 && i.Definition!.Group == 13 && i.Definition.Number == 49), Is.EqualTo(1), "Old Scroll + 6");
-            Assert.That(lumen.Count(i => i.Level == 6 && i.Definition!.Group == 13 && i.Definition.Number == 50), Is.EqualTo(1), "Illusion Sorcerer Covenant + 6");
+            Assert.That(lumen.Count(i => i.Level == 6 && i.Definition!.Group == 13 && i.Definition.Number == 50 && i.Definition.Name.ValueInNeutralLanguage == "Illusion Sorcerer Covenant"), Is.EqualTo(1), "Illusion Sorcerer Covenant + 6");
         });
     }
 }
