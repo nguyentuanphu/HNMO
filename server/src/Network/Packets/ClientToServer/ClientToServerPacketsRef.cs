@@ -20791,7 +20791,7 @@ public readonly ref struct HnmoMuunCommandRef
     public C1HeaderWithSubCodeRef Header => new (this._data);
 
     /// <summary>
-    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot).
+    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot; the web client appends 16 random bytes naming its intent, so a repeat of the same intent changes nothing, and an older client may send none).
     /// </summary>
     public byte Action
     {
