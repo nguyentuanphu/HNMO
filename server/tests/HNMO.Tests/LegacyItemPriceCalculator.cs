@@ -96,22 +96,23 @@ internal class LegacyItemPriceCalculator
                 return gold;
             }
         },
-        { (int)SpecialItems.Bless, _ => 9000000 },
+        // HNMO: Bless, Life, Creation and Guardian cost what the Season 6/9 server suites charge (owner, 21 Nov 2026).
+        { (int)SpecialItems.Bless, _ => 3000000 },
         { (int)SpecialItems.Soul, _ => 6000000 },
         { (int)SpecialItems.Chaos, _ => 810000 },
-        { (int)SpecialItems.Life, _ => 45000000 },
-        { (int)SpecialItems.Creation, _ => 36000000 },
-        { (int)SpecialItems.Guardian, _ => 60000000 },
+        { (int)SpecialItems.Life, _ => 16000000 },
+        { (int)SpecialItems.Creation, _ => 15000000 },
+        { (int)SpecialItems.Guardian, _ => 15000000 },
         { (int)SpecialItems.Gemstone, _ => 18600 },
         { (int)SpecialItems.Harmony, _ => 18600 },
         { (int)SpecialItems.LowerRefineStone, _ => 18600 },
         { (int)SpecialItems.HigherRefineStone, _ => 18600 },
-        { (int)SpecialItems.PackedBless, item => (item.Level + 1) * 9000000 * 10 },
+        { (int)SpecialItems.PackedBless, item => (item.Level + 1) * 3000000 * 10 },
         { (int)SpecialItems.PackedSoul, item => (item.Level + 1) * 6000000 * 10 },
         { (int)SpecialItems.PackedChaos, item => (item.Level + 1) * 810000 * 10 },
-        { (int)SpecialItems.PackedLife, item => (item.Level + 1) * 45000000 * 10 },
-        { (int)SpecialItems.PackedCreation, item => (item.Level + 1) * 36000000 * 10 },
-        { (int)SpecialItems.PackedGuardian, item => (item.Level + 1) * 60000000 * 10 },
+        { (int)SpecialItems.PackedLife, item => (item.Level + 1) * 16000000 * 10 },
+        { (int)SpecialItems.PackedCreation, item => (item.Level + 1) * 15000000 * 10 },
+        { (int)SpecialItems.PackedGuardian, item => (item.Level + 1) * 15000000 * 10 },
         { (int)SpecialItems.PackedGemstone, item => (item.Level + 1) * 18600 * 10 },
         { (int)SpecialItems.PackedHarmony, item => (item.Level + 1) * 18600 * 10 },
         { (int)SpecialItems.PackedLowerRefineStone, item => (item.Level + 1) * 18600 * 10 },
@@ -217,6 +218,11 @@ internal class LegacyItemPriceCalculator
         { (int)SpecialItems.CherryBlossomRiceCake, item => 300 * item.Durability() },
         { (int)SpecialItems.CherryBlossomFlowerPetal, item => 300 * item.Durability() },
         { (int)SpecialItems.GoldenCherryBlossomBranch, item => 300 * item.Durability() },
+        { (int)SpecialItems.GambleSwordMaceSpear, _ => 2_000_000 },
+        { (int)SpecialItems.GambleStaff, _ => 2_000_000 },
+        { (int)SpecialItems.GambleBowCrossbow, _ => 2_000_000 },
+        { (int)SpecialItems.GambleScepter, _ => 2_000_000 },
+        { (int)SpecialItems.GambleStick, _ => 2_000_000 },
     };
 
     private enum SpecialItems
@@ -304,6 +310,11 @@ internal class LegacyItemPriceCalculator
         CherryBlossomRiceCake = 0x560E,
         CherryBlossomFlowerPetal = 0x570E,
         GoldenCherryBlossomBranch = 0x5A0E,
+        GambleSwordMaceSpear = 0x470D,
+        GambleStaff = 0x480D,
+        GambleBowCrossbow = 0x490D,
+        GambleScepter = 0x4A0D,
+        GambleStick = 0x4B0D,
     }
 
     /// <summary>

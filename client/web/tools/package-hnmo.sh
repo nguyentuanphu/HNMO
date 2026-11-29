@@ -7,6 +7,7 @@
 #   runtime: portable (one folder for Windows, Linux and macOS), or one system: win-x64 (default), linux-x64, osx-arm64, ...
 #   --no-data: leave the game data out (copy src/bin/Data into HNMO/Data yourself)
 # Environment:
+#   POSTGRES_UNIX_DIR: portable PostgreSQL folders named by .NET runtime identifier.
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
@@ -47,7 +48,7 @@ if [ "$RUNTIME" = portable ]; then
   ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
   if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
   echo "Adding the .NET runtime $ASPNET_VERSION for Windows, Linux and macOS"
-  for rid in win-x64 linux-x64 osx-arm64 osx-x64; do
+  for rid in win-x64 linux-x64 linux-arm64 osx-arm64 osx-x64; do
     ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
     url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
     mkdir -p "$OUT/runtime/$rid"
@@ -57,20 +58,103 @@ if [ "$RUNTIME" = portable ]; then
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
   done
 else
-  # The game server as a single self-contained executable (plus the Blazor static-web-assets
-  # manifest, wwwroot and a couple of config files), instead of hundreds of loose DLLs. Plugin
-  # discovery scans the assemblies loaded into the process (AppDomain.GetAssemblies), which load
-  # transparently from the bundle, so [PlugIn] discovery and the admin panel keep working.
-  # .pdb / .xml are dropped to keep the folder small.
+  # The game server with loose HNMO.*.dll files on disk so Obfuscar can harden
+  # HNMO.GameLogic / HNMO.Startup / HNMO.Persistence before the integrity manifest signs them.
+  # Plugin discovery scans loaded assemblies in AppContext/AppDomain, so [PlugIn] and the admin
+  # panel continue to work cleanly. .pdb / .xml are dropped to keep the folder small.
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:PublishSingleFile=false \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -o "$OUT/server" -v quiet
-  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained -o "$OUT/web" -v quiet \
+  find "$OUT/server" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" \) -delete
+  dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
-    -p:AllowedReferenceRelatedFileExtensions=.no-related-files
+    -p:AllowedReferenceRelatedFileExtensions=.no-related-files -o "$OUT/web" -v quiet
   find "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "*.xml" \) -delete
+fi
+
+# Layer 3 hardening: obfuscate internal/private symbols in HNMO.GameLogic, HNMO.Startup and
+# HNMO.Persistence while excluding EF Core entities/models/migrations, Blazor components,
+# packet handlers, and plug-in types/configurations/strategies.
+if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+  echo "Obfuscating server assemblies (Obfuscar)"
+  to_native_path() {
+    if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
+  }
+
+  OBFUSCAR_BIN=""
+  OBFUSCAR_TMP_TOOL=""
+  if command -v obfuscar.console >/dev/null 2>&1; then
+    OBFUSCAR_BIN="$(command -v obfuscar.console)"
+  elif [ -x "$HOME/.dotnet/tools/obfuscar.console" ] || [ -x "$HOME/.dotnet/tools/obfuscar.console.exe" ]; then
+    OBFUSCAR_BIN="$HOME/.dotnet/tools/obfuscar.console"
+  else
+    OBFUSCAR_TMP_TOOL="$(mktemp -d)"
+    dotnet tool install --tool-path "$OBFUSCAR_TMP_TOOL" Obfuscar.GlobalTool --version 2.2.50 >/dev/null
+    OBFUSCAR_BIN="$OBFUSCAR_TMP_TOOL/obfuscar.console"
+  fi
+
+  OBF_WORK="$(mktemp -d)"
+  OBF_OUT="$OBF_WORK/out"
+  mkdir -p "$OBF_OUT"
+  SEARCH_XML="  <AssemblySearchPath path=\"$(to_native_path "$OUT/server")\" />"
+  if [ "$RUNTIME" = portable ]; then
+    NET_BASE="$(dirname "$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.NETCore.App" && index($2, major ".") == 1 {p=$NF; sub(/\[/,"",p); gsub(/\]/,"",p); dir=p} END{print dir}')" 2>/dev/null || true)"
+    # A portable server has no framework assemblies of its own: Obfuscar reads them from the newest installed .NET and
+    # ASP.NET Core runtimes of this major version, one of each (a machine with two .NET runtimes of the major version
+    # would otherwise give two .NET folders and no ASP.NET Core one).
+    for fwname in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+      fwline="$(dotnet --list-runtimes | awk -v name="$fwname" -v major="$NET_MAJOR" '$1 == name && index($2, major ".") == 1' | sort -V -k2,2 | tail -n 1)"
+      [ -n "$fwline" ] || { echo "ERROR: no $fwname $NET_MAJOR runtime for Obfuscar" >&2; exit 1; }
+      fwver="$(printf '%s' "$fwline" | awk '{print $2}')"
+      fwdir="$(printf '%s' "$fwline" | sed -n 's#.*\[\(.*\)\].*#\1#p')/$fwver"
+      [ -d "$fwdir" ] || { echo "ERROR: $fwdir not found for Obfuscar" >&2; exit 1; }
+      SEARCH_XML="$SEARCH_XML"$'\n'"  <AssemblySearchPath path=\"$(to_native_path "$fwdir")\" />"
+    done
+  fi
+
+  IN_NATIVE="$(to_native_path "$OUT/server")"
+  OUT_NATIVE="$(to_native_path "$OBF_OUT")"
+  export OBF_IN_NATIVE="$IN_NATIVE" OBF_OUT_NATIVE="$OUT_NATIVE" OBF_SEARCH_XML="$SEARCH_XML"
+  node -e '
+const fs = require("fs");
+let tpl = fs.readFileSync(process.argv[1], "utf8");
+tpl = tpl.replace("__IN_PATH__", () => process.env.OBF_IN_NATIVE);
+tpl = tpl.replace("__OUT_PATH__", () => process.env.OBF_OUT_NATIVE);
+tpl = tpl.replace("__SEARCH_PATHS__", () => process.env.OBF_SEARCH_XML);
+fs.writeFileSync(process.argv[2], tpl, "utf8");
+' "$WEB/tools/hnmo/obfuscar.xml.in" "$OBF_WORK/obfuscar.xml"
+
+  "$OBFUSCAR_BIN" "$(to_native_path "$OBF_WORK/obfuscar.xml")"
+  for asm in HNMO.GameLogic.dll HNMO.Startup.dll HNMO.Persistence.dll; do
+    if [ ! -f "$OBF_OUT/$asm" ]; then
+      echo "ERROR: Obfuscar did not produce $asm" >&2
+      exit 1
+    fi
+    cp -f "$OBF_OUT/$asm" "$OUT/server/$asm"
+  done
+  rm -rf "$OBF_WORK" ${OBFUSCAR_TMP_TOOL:+"$OBFUSCAR_TMP_TOOL"}
+fi
+
+# Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
+if [ -d "$OUT/server/wwwroot" ]; then
+  SERVER_WWWROOT_BEFORE_FILES="$(find "$OUT/server/wwwroot" -type f | wc -l | tr -d ' ')"
+  SERVER_WWWROOT_BEFORE_MB="$(du -sm "$OUT/server/wwwroot" | awk '{print $1}')"
+  find "$OUT/server/wwwroot" -type f \( -name '*.br' -o -name '*.gz' \) -delete
+  ITEM_ICONS_DIR="$OUT/server/wwwroot/_content/HNMO.Web.ItemEditor/img/items"
+  if [ -d "$ITEM_ICONS_DIR" ]; then
+    echo "Packing ItemEditor icons"
+    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+      --pack-icons "$ITEM_ICONS_DIR" "$OUT/server/wwwroot/_content/HNMO.Web.ItemEditor/img/items.zip"
+    rm -rf "$ITEM_ICONS_DIR"
+  fi
+  # The server's static asset manifest still names the deleted files; without this the admin panel
+  # gets empty scripts (integrity error, no styles, nothing saves).
+  node "$WEB/tools/prune-static-endpoints.mjs" "$OUT/server"
+  SERVER_WWWROOT_AFTER_FILES="$(find "$OUT/server/wwwroot" -type f | wc -l | tr -d ' ')"
+  SERVER_WWWROOT_AFTER_MB="$(du -sm "$OUT/server/wwwroot" | awk '{print $1}')"
 fi
 
 # The web client (TypeScript, built and type-checked here; a type error stops the build) and its library
@@ -81,24 +165,10 @@ cp -r "$WEB/public/." "$OUT/web/wwwroot/"
 find "$OUT/web/wwwroot" -name '*.js.map' -delete
 cp -r "$WEB/node_modules/three/build" "$OUT/web/vendor/three/build"
 
-# Bundle + minify the web client into a single file for the package (dev keeps the
-# unbundled public/js). three stays external (resolved by the page's import map), and
-# the Data files stay separate. The individual modules are then dropped from the folder.
+# Bundle the page entry points together so they can share modules for language,
+# themes and site navigation. The packaged pages use the generated bundles.
 echo "Bundling the web client (esbuild)"
-# The game keeps its function names (no identifier minifying), so the performance report's profile
-# (Settings, "Performance report") names the functions that take the time.
-"$WEB/node_modules/.bin/esbuild" "$OUT/web/wwwroot/js/main.js" \
-  --bundle --minify-whitespace --minify-syntax --format=esm --external:three \
-  --outfile="$OUT/web/wwwroot/js/main.min.js" --log-level=warning
-# The website (home.html) has its own script: bundled the same way.
-"$WEB/node_modules/.bin/esbuild" "$OUT/web/wwwroot/js/website.js" \
-  --bundle --minify --format=esm --external:three \
-  --outfile="$OUT/web/wwwroot/js/website.min.js" --log-level=warning
-find "$OUT/web/wwwroot/js" -name '*.js' ! -name 'main.min.js' ! -name 'website.min.js' -delete
-find "$OUT/web/wwwroot/js" -mindepth 1 -type d -empty -delete
-# Point the packaged pages at the bundles (dev pages are untouched).
-sed -i 's#src="/js/main.js"#src="/js/main.min.js"#' "$OUT/web/wwwroot/index.html"
-sed -i 's#src="/js/website.js"#src="/js/website.min.js"#' "$OUT/web/wwwroot/home.html"
+node "$WEB/tools/hnmo/bundle-web.mjs" "$OUT/web/wwwroot"
 # Every script a page loads must be in the folder (a missing one leaves the page empty).
 missing=0
 for page in "$OUT/web/wwwroot"/*.html; do
@@ -120,8 +190,31 @@ else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
 
+if [ -n "${POSTGRES_UNIX_DIR:-}" ]; then
+  POSTGRES_BIN_IN_FOLDER="../postgres/bin"
+  mkdir -p "$OUT/postgres"
+  for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+    if [ -d "$POSTGRES_UNIX_DIR/$rid" ]; then
+      test -x "$POSTGRES_UNIX_DIR/$rid/bin/pg_ctl"
+      cp -R "$POSTGRES_UNIX_DIR/$rid" "$OUT/postgres/"
+    fi
+  done
+fi
+
 # The game server talks to the folder's own database on its own port
 sed -i 's/Port=5432;/Port=55432;/g' "$OUT/server/ConnectionSettings.xml"
+
+# A shipped build is signed: a changed file in it must stop the server (not just warn). The dev
+# appsettings keeps "warn" so a local unsigned build still runs; here it is forced to refuse.
+if [ -f "$OUT/server/appsettings.json" ]; then
+  node -e '
+    const fs = require("fs");
+    const file = process.argv[1];
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    data.Integrity = { ...(data.Integrity || {}), OnMismatch: "refuse" };
+    fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+  ' "$OUT/server/appsettings.json"
+fi
 
 cat > "$OUT/web/appsettings.json" <<JSON
 {
@@ -144,6 +237,16 @@ JSON
 if [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
+  # A Season 9 data pack (HNMO_S9_DATA_DIR, never part of the repository) gets its own folder, Data_S9,
+  # served under /data/s9/ to players of Season 9 worlds only. It must never be copied into Data: files of
+  # the same name would replace what Season 6 worlds show.
+  S9_SOUND_DIRS=()
+  if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
+    echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
+    mkdir -p "$OUT/Data_S9"
+    cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
+    for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
+  fi
   # Sounds and music as Opus: about 250 MB less (WAV effects shrink ~95 %). The web game asks for
   # the .opus names when Data/Audio/Opus.json is there and the browser plays Opus. Set
   # HNMO_KEEP_WAV=1 to keep the original files.
@@ -161,7 +264,7 @@ if [ "$WITH_DATA" = 1 ]; then
     }
     export -f convert_audio
     # The web game's own sounds (the HNMO skills', web/wwwroot/data/Sound) go with them.
-    find "$OUT/Data/Sound" "$OUT/Data/Music" "$OUT/web/wwwroot/data/Sound" -type f \( -iname '*.wav' -o -iname '*.mp3' -o -iname '*.ogg' \) -print0 \
+    find "$OUT/Data/Sound" "$OUT/Data/Music" "$OUT/web/wwwroot/data/Sound" ${S9_SOUND_DIRS[@]+"${S9_SOUND_DIRS[@]}"} -type f \( -iname '*.wav' -o -iname '*.mp3' -o -iname '*.ogg' \) -print0 \
       | xargs -0 -P "$(nproc)" -I{} bash -c 'convert_audio "$1"' _ {}
     mkdir -p "$OUT/Data/Audio"
     printf '{ "opus": true }\n' > "$OUT/Data/Audio/Opus.json"
@@ -169,6 +272,22 @@ if [ "$WITH_DATA" = 1 ]; then
   elif [ "${HNMO_KEEP_WAV:-0}" != 1 ]; then
     echo "WARNING: ffmpeg not found: the sounds stay WAV / MP3 (about 250 MB more)."
   fi
+
+  DATA_BEFORE_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
+  DATA_BEFORE_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
+  ALLOWLIST_FILE="$(mktemp)"
+  echo "Building web Data allowlist and packing Data/packs"
+  node "$WEB/tools/build-allowlist.mjs" "$OUT/Data" "$ALLOWLIST_FILE"
+  if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+    echo "Converting 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+    node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data" "$ALLOWLIST_FILE"
+  fi
+  dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+    --pack "$OUT/Data" "$OUT/Data/packs" --allowlist "$ALLOWLIST_FILE"
+  rm -f "$ALLOWLIST_FILE"
+  find "$OUT/Data" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
+  DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
+  DATA_AFTER_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
 else
   mkdir -p "$OUT/Data"
 fi
@@ -191,16 +310,21 @@ notice() { printf '=============================================================
   cat "$WEB/node_modules/three/LICENSE"; printf '\n\n'
   notice 'DejaVu fonts (Bitstream Vera / DejaVu licence), the text of the web game'
   cat "$WEB/public/fonts/DejaVuSans-LICENSE"; printf '\n\n'
-  if [ -n "${POSTGRES_DIR:-}" ]; then
+  if [ -n "${POSTGRES_DIR:-}${POSTGRES_UNIX_DIR:-}" ]; then
     notice 'PostgreSQL (PostgreSQL License), the save game database'
     printf 'PostgreSQL is released under the PostgreSQL License: https://www.postgresql.org/about/licence/\n'
   fi
 } > "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 cp "$WEB/tools/hnmo/README.txt" "$OUT/README.txt"
-cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
-# Windows reads batch files reliably only with Windows line endings (CRLF), whatever the checkout has.
-sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat"
-chmod +x "$OUT/start-hnmo.sh"
+cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+# Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
+# launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
+mkdir -p "$OUT/launcher"
+cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
+# Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
+sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
@@ -282,4 +406,30 @@ if [ -n "$LEAKED" ]; then
   exit 1
 fi
 
+# The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
+# the files that changed (owner, 2026-11-21). Written last, after everything else is in place.
+HNMO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP"
+
+echo ""
+echo "Package summary ($OUT):"
+printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
+for dir in Data server web postgres licenses; do
+  if [ -d "$OUT/$dir" ]; then
+    fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
+    mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
+    printf '  %-16s %10s %10s\n' "$dir" "$fcount" "${mb} MB"
+  fi
+done
+if [ -n "${DATA_BEFORE_FILES:-}" ]; then
+  printf '  Data before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
+    "$DATA_BEFORE_FILES" "$DATA_BEFORE_MB" "$DATA_AFTER_FILES" "$DATA_AFTER_MB"
+fi
+if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then
+  printf '  server/wwwroot before: %s files, %s MB -> after: %s files, %s MB\n' \
+    "$SERVER_WWWROOT_BEFORE_FILES" "$SERVER_WWWROOT_BEFORE_MB" "$SERVER_WWWROOT_AFTER_FILES" "$SERVER_WWWROOT_AFTER_MB"
+fi
+TOTAL_FILES="$(find "$OUT" -type f | wc -l | tr -d ' ')"
+TOTAL_MB="$(du -sm "$OUT" | awk '{print $1}')"
+printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${TOTAL_MB} MB"
 echo "Done: $OUT"

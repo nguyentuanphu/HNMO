@@ -151,23 +151,34 @@ internal sealed class MiniGameRewardService
         switch (reward.RewardType)
         {
             case MiniGameRewardType.Experience:
-                await player.AddExperienceAsync(reward.RewardAmount, null).ConfigureAwait(false);
+                // Times the server's experience rate, and master experience at the maximum level, as in the classic
+                // events; it was the plain amount, and lost at the maximum level.
+                await player.AddRewardExperienceAsync(reward.RewardAmount).ConfigureAwait(false);
                 break;
             case MiniGameRewardType.ExperiencePerRemainingSeconds:
                 var seconds = (int)this._remainingTimeProvider().TotalSeconds;
                 if (seconds > 0)
                 {
-                    await player.AddExperienceAsync(seconds * reward.RewardAmount, null).ConfigureAwait(false);
+                    await player.AddRewardExperienceAsync((long)seconds * reward.RewardAmount).ConfigureAwait(false);
                 }
 
                 break;
             case MiniGameRewardType.Money:
-                if (!player.TryAddMoney(reward.RewardAmount))
+                // When the whole amount doesn't fit, the player gets as much as fits up to the maximum
+                // inventory money. The score table shows what was actually paid.
+                var maximumMoney = player.GameContext.Configuration?.MaximumInventoryMoney ?? int.MaxValue;
+                var paidMoney = (int)Math.Clamp((long)maximumMoney - player.Money, 0, Math.Max(0, reward.RewardAmount));
+                if (paidMoney > 0 && !player.TryAddMoney(paidMoney))
+                {
+                    paidMoney = 0;
+                }
+
+                if (paidMoney < reward.RewardAmount)
                 {
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AwardMoneyFailByFullInventory)).ConfigureAwait(false);
                 }
 
-                return (0, reward.RewardAmount);
+                return (0, paidMoney);
             case MiniGameRewardType.Item:
                 await this.GiveItemRewardAsync(player, reward).ConfigureAwait(false);
                 break;
@@ -212,11 +223,18 @@ internal sealed class MiniGameRewardService
                 return;
             }
 
+            var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
+            if (activity?.IsEnabled == true)
+            {
+                item.EnsureSerial();
+            }
+
             if (!drop && player.Inventory is { } inventory
                 && inventory.CheckInvSpace(item) is { } slot
                 && await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
             {
                 var inventoryItem = inventory.GetItem(slot)!;
+                activity?.RecordGrant(player, inventoryItem, "MiniGame");
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
                 continue;
             }
@@ -224,6 +242,7 @@ internal sealed class MiniGameRewardService
             var droppedItem = new DroppedItem(item, player.RandomPosition, this._map, player, player.GetAsEnumerable());
             this._logger.LogDebug("{context}: Reward {item} for {player} has been dropped by players coordinates {position}.", this._owner, item, player, player.Position);
             await this._map.AddAsync(droppedItem).ConfigureAwait(false);
+            activity?.RecordGrant(player, item, "MiniGame");
         }
     }
 

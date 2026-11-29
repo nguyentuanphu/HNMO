@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Quest;
@@ -31,6 +33,14 @@ public class QuestCompletionAction
         if (activeQuest is null)
         {
             player.Logger.LogDebug("Failed, no active quest");
+            return;
+        }
+
+        if (player.OpenedNpc?.Definition is not { } openedNpc
+            || (!openedNpc.Quests.Contains(activeQuest)
+                && (activeQuest.QuestGiver is null || !Equals(openedNpc, activeQuest.QuestGiver) || openedNpc.Number != activeQuest.QuestGiver.Number)))
+        {
+            player.Logger.LogDebug("Failed, quest giver NPC dialog is not open.");
             return;
         }
 
@@ -125,13 +135,19 @@ public class QuestCompletionAction
             case QuestRewardType.Item:
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.AssignValues(reward.ItemReward ?? throw new InvalidOperationException($"Reward {reward.GetId()} is defined as item reward, but has no item assigned"));
+                // The definition is a reusable template. Each reward delivery is a separate item.
+                item.Serial = null;
+                item.EnsureSerial();
+                var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
                 if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
                 {
+                    activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
                     await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
                 }
                 else if (player.CurrentMap is { } currentMap)
                 {
                     await currentMap.AddAsync(new DroppedItem(item, player.Position, currentMap, player, player.GetAsEnumerable())).ConfigureAwait(false);
+                    activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
                 }
                 else
                 {
@@ -174,7 +190,36 @@ public class QuestCompletionAction
                 await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
                 break;
             case QuestRewardType.GensAttribution:
-                // not yet implemented.
+                if (reward.Value <= 0)
+                {
+                    break;
+                }
+
+                var gensConfig = GensFeaturePlugIn.GetConfiguration(player.GameContext);
+                var gainedGens = await player.RunPersistenceExclusiveAsync(async () =>
+                {
+                    if (await player.GetGensMemberAsync().ConfigureAwait(false) is not { Gens: not GensType.None } member)
+                    {
+                        return 0;
+                    }
+
+                    var previousContribution = member.Contribution;
+                    member.Contribution = Math.Max(member.Contribution + reward.Value, 0);
+                    if (gensConfig is not null)
+                    {
+                        member.Rank = gensConfig.GetRank(member.Contribution, member.RankingPosition);
+                    }
+
+                    await player.SaveProgressAsync().ConfigureAwait(false);
+                    return member.Contribution - previousContribution;
+                }).ConfigureAwait(false);
+
+                if (gainedGens > 0)
+                {
+                    await player.ShowChangedGensAsync().ConfigureAwait(false);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GensContributionGainedFormat), gainedGens).ConfigureAwait(false);
+                }
+
                 break;
             case QuestRewardType.Skill:
                 if (reward.SkillReward is not { } skill)

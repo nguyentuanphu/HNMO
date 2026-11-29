@@ -279,6 +279,7 @@ public class ItemRules : InitializerBase
         Rule(14, 51, Blocked.Repair), // Chistmas Star
         Rule(14, 52, Blocked.Trade, Blocked.Repair), // GM Gift
         Rule(14, 53, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Talisman of Luck
+        Rule(14, 54, Blocked.Drop, Blocked.PersonalStore, Blocked.SellToNpc, Blocked.Repair), // Chaos Card
         Rule(14, 63, Blocked.Repair), // Firecracker
         Rule(14, 65, Blocked.Trade, Blocked.Drop, Blocked.Store, Blocked.PersonalStore, Blocked.Repair), // Death-beam Knight Flame
         Rule(14, 66, Blocked.Trade, Blocked.Drop, Blocked.Store, Blocked.PersonalStore, Blocked.Repair), // Hell-Miner Horn
@@ -302,7 +303,10 @@ public class ItemRules : InitializerBase
         Rule(14, 86, Blocked.Repair), // Cherry Blossom Rice Cake
         Rule(14, 87, Blocked.Repair), // Cherry Blossom Flower Petal
         Rule(14, 90, Blocked.Repair), // Golden Cherry Blossom Branch
+        Rule(14, 92, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Gold
+        Rule(14, 93, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Rare
         Rule(14, 94, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Medium Elite Healing Potion
+        Rule(14, 95, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Chaos Card Mini
         Rule(14, 96, Blocked.Trade, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Talisman of Chaos Assembly
         Rule(14, 97, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Battle
         Rule(14, 98, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Strength
@@ -326,6 +330,19 @@ public class ItemRules : InitializerBase
         Rule(14, 140, Blocked.Trade, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Scroll of Healing
         Rule(14, 160, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Jewel of Extension
         Rule(14, 161, Blocked.Drop, Blocked.SellToNpc, Blocked.PersonalStore, Blocked.Repair), // Jewel of Elevation
+        Rule(14, 191, Blocked.SellToNpc, Blocked.Repair), // Sonic Combination Note
+        Rule(14, 192, Blocked.SellToNpc, Blocked.Repair), // Cyclone Combination Note
+        Rule(14, 193, Blocked.SellToNpc, Blocked.Repair), // Blast Combination Note
+        Rule(14, 194, Blocked.SellToNpc, Blocked.Repair), // Magma Combination Note
+        Rule(14, 195, Blocked.SellToNpc, Blocked.Repair), // Horn Combination Note
+        Rule(14, 196, Blocked.SellToNpc, Blocked.Repair), // Angelic Combination Note
+        Rule(14, 197, Blocked.SellToNpc, Blocked.Repair), // Devil Cross Combination Note
+        Rule(14, 198, Blocked.SellToNpc, Blocked.Repair), // Miracle Combination Note
+        Rule(14, 199, Blocked.SellToNpc, Blocked.Repair), // Spite Combination Note
+        Rule(14, 200, Blocked.SellToNpc, Blocked.Repair), // Asura Combination Note
+        Rule(14, 201, Blocked.SellToNpc, Blocked.Repair), // Thunder Combination Note
+        Rule(14, 202, Blocked.SellToNpc, Blocked.Repair), // Soul Combination Note
+        Rule(14, 203, Blocked.SellToNpc, Blocked.Repair), // Greater Combination Note
         Rule(15, 0, Blocked.Repair), // Scroll of Poison
         Rule(15, 1, Blocked.Repair), // Scroll of Meteorite
         Rule(15, 2, Blocked.Repair), // Scroll of Lighting

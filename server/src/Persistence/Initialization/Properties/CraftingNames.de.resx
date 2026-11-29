@@ -111,6 +111,9 @@
   <data name="MountSeedSphere" xml:space="preserve">
     <value>Samensphäre einsetzen</value>
   </data>
+  <data name="SocketWeapon" xml:space="preserve">
+    <value>Sockelwaffe herstellen</value>
+  </data>
   <data name="SeedSphereCreation" xml:space="preserve">
     <value>Samensphären-Herstellung</value>
   </data>
@@ -134,5 +137,8 @@
   </data>
   <data name="LuckyItemExchange" xml:space="preserve">
     <value>Glücksgegenstand-Tausch</value>
+  </data>
+  <data name="ChaosCardCombination" xml:space="preserve">
+    <value>Chaos-Karten-Kombination</value>
   </data>
 </root>

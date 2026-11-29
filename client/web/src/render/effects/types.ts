@@ -21,6 +21,8 @@ export interface EffectOwner {
   readonly light?: THREE.Vector3;
   /** Whether it is alive and shown (o->Live && o->Visible). Effects that track it end when it isn't. */
   isLive?(): boolean;
+  /** Whether it is still visible and mounted in the scene (o->Live), including during a death animation. */
+  isPresent?(): boolean;
   /**
    * The world position of the bone a weapon hangs on (c->Weapon[hand].LinkBone, 33 and 42 on the
    * player model). Lightning starts there; without it the start is 130 units over the feet.
@@ -131,6 +133,7 @@ export type EffectType =
   | 'feather' // MODEL_FEATHER: their feathers (Skill/darkwing_hetachi.bmd)
   | 'windForceMirror' // MODEL_WINDFOCE_MIRROR: Increase Defense's passing wind (Effect/wind_foce_mirror.bmd)
   | 'dragonKickDummy' // MODEL_DRAGON_KICK_DUMMY: Dragon Slasher's timing
+  | 'phoenixShot' // MODEL_PHOENIX_SHOT: Phoenix Shot's burning wings at the target (Effect/phoenix_shot_effect.bmd, bones only)
   | 'bladeSkill' // MODEL_BLADE_SKILL: Multi-Shot's fan (Effect/bladetonedo.bmd)
   | 'skillBlast' // MODEL_SKILL_BLAST: Cometfall's comets (Skill/Blast01.bmd)
   | 'blowOfDestruction' // MODEL_BLOW_OF_DESTRUCTION: Strike of Destruction (no model)

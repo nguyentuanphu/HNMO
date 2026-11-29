@@ -6023,6 +6023,36 @@ public static class ConnectionExtensions
     }
 
     /// <summary>
+    /// Sends a <see cref="HnmoGiftCodeRedeemExtended" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="giftCode">The gift code.</param>
+    /// <param name="deviceId">The device id.</param>
+    /// <remarks>
+    /// Is sent by the client when: A web player enters a gift code, including the persistent browser device UUID.
+    /// Causes reaction on server side: The server checks the account, network and optional device limits and sends HnmoGiftCodesState with the result.
+    /// </remarks>
+    public static async ValueTask SendHnmoGiftCodeRedeemExtendedAsync(this IConnection? connection, string @giftCode, string @deviceId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoGiftCodeRedeemExtendedRef.Length;
+            var packet = new HnmoGiftCodeRedeemExtendedRef(connection.Output.GetSpan(length)[..length]);
+            packet.GiftCode = @giftCode;
+            packet.DeviceId = @deviceId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends a <see cref="HnmoGiftCodesRequest" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>
@@ -6190,6 +6220,192 @@ public static class ConnectionExtensions
     }
 
     /// <summary>
+    /// Sends a <see cref="HnmoTicketLogin" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="username">The account login name.</param>
+    /// <param name="ticket">The one-time login ticket issued on the website.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game connects with a one-time login ticket issued on the website.
+    /// Causes reaction on server side: The server redeems the ticket once and logs the player in without a password.
+    /// </remarks>
+    public static async ValueTask SendHnmoTicketLoginAsync(this IConnection? connection, string @username, string @ticket)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoTicketLoginRef.Length;
+            var packet = new HnmoTicketLoginRef(connection.Output.GetSpan(length)[..length]);
+            packet.Username = @username;
+            packet.Ticket = @ticket;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoTopUpMilestonesCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="argument">Milestone step id when Claim; empty otherwise.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game enters the world, opens the top-up milestones window, claims a milestone step, or takes waiting rewards.
+    /// Causes reaction on server side: The server performs the action and replies with HnmoTopUpMilestonesState.
+    /// </remarks>
+    public static async ValueTask SendHnmoTopUpMilestonesCommandAsync(this IConnection? connection, HnmoTopUpMilestonesCommand.HnmoTopUpMilestonesActionType @action, string @argument)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoTopUpMilestonesCommandRef.GetRequiredSize(argument);
+            var packet = new HnmoTopUpMilestonesCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Argument = @argument;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoTimetableCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="argument">Optional filter or payload string.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game enters the world or opens the Event and Boss Timetable window.
+    /// Causes reaction on server side: The server replies with HnmoTimetableState (F5 33).
+    /// </remarks>
+    public static async ValueTask SendHnmoTimetableCommandAsync(this IConnection? connection, HnmoTimetableCommand.HnmoTimetableActionType @action, string @argument)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoTimetableCommandRef.Length;
+            var packet = new HnmoTimetableCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Argument = @argument;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoLuckyNumberCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="number">The picked lucky number when Action is Pick.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game enters the world, opens Daily Lucky Number (L), picks a number, or claims waiting prizes.
+    /// Causes reaction on server side: The server updates the player's pick or claims owed rewards and answers with HnmoLuckyNumberState (F5 35).
+    /// </remarks>
+    public static async ValueTask SendHnmoLuckyNumberCommandAsync(this IConnection? connection, HnmoLuckyNumberCommand.HnmoLuckyNumberActionType @action, uint @number)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoLuckyNumberCommandRef.Length;
+            var packet = new HnmoLuckyNumberCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Number = @number;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMarriageCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="argument">Partner character name or custom couple title.</param>
+    /// <remarks>
+    /// Is sent by the client when: The player opens the Marriage window (Shift+M), proposes, accepts/declines, edits couple title, warps to spouse, or divorces.
+    /// Causes reaction on server side: The server validates the ceremony/marriage action and sends HnmoMarriageState (F5 37).
+    /// </remarks>
+    public static async ValueTask SendHnmoMarriageCommandAsync(this IConnection? connection, HnmoMarriageCommand.HnmoMarriageActionType @action, string @argument)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMarriageCommandRef.Length;
+            var packet = new HnmoMarriageCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Argument = @argument;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMarketCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="slot">Inventory slot when listing an item.</param>
+    /// <param name="currency">0=Zen, 1=WCoinC, 2=WCoinP, 3=GoblinPoints.</param>
+    /// <param name="price">Asking price in the selected currency.</param>
+    /// <param name="listingId">Target listing identifier when buying or canceling.</param>
+    /// <remarks>
+    /// Is sent by the client when: The player opens the Item Market (F6 or Julia NPC), lists a bag item, buys or cancels a listing, or claims deliveries/payouts.
+    /// Causes reaction on server side: The server performs the atomic escrow market action and replies with HnmoMarketState (F5 39).
+    /// </remarks>
+    public static async ValueTask SendHnmoMarketCommandAsync(this IConnection? connection, HnmoMarketCommand.HnmoMarketActionType @action, byte @slot, byte @currency, uint @price, string @listingId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMarketCommandRef.Length;
+            var packet = new HnmoMarketCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Slot = @slot;
+            packet.Currency = @currency;
+            packet.Price = @price;
+            packet.ListingId = @listingId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends a <see cref="CharacterRenameRequest" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>
@@ -6323,6 +6539,626 @@ public static class ConnectionExtensions
             var length = GameGuardAuthResponseRef.Length;
             var packet = new GameGuardAuthResponseRef(connection.Output.GetSpan(length)[..length]);
             @data.Span.CopyTo(packet.Data);
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoPentagramCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot with a second one.</param>
+    /// <param name="slot">The bag slot of the pentagram or errtel.</param>
+    /// <param name="index">The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client in a Season 9 realm to open the pentagram window, wear or take off the pentagram, put an errtel into a slot or take it out, or mix an errtel.
+    /// Causes reaction on server side: The server performs the action and responds with HnmoPentagramState (F5 5C).
+    /// </remarks>
+    public static async ValueTask SendHnmoPentagramCommandAsync(this IConnection? connection, byte @action, byte @slot, byte @index)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoPentagramCommandRef.Length;
+            var packet = new HnmoPentagramCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Slot = @slot;
+            packet.Index = @index;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoJewelBankCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">1 = Request state, 2 = Deposit single bag slot, 3 = Deposit all jewels, 4 = Withdraw jewel, 5 = Clear master skill points.</param>
+    /// <param name="slot">Bag slot index when depositing a single slot.</param>
+    /// <param name="amount">Withdrawal quantity.</param>
+    /// <param name="key">Jewel key (e.g. bless, soul, life, creation, chaos, harmony, guardian).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to open the Jewel Bank, deposit or withdraw jewels, or clear master skill points.
+    /// Causes reaction on server side: The server performs the action and responds with HnmoJewelBankState (F5 3B).
+    /// </remarks>
+    public static async ValueTask SendHnmoJewelBankCommandAsync(this IConnection? connection, byte @action, byte @slot, uint @amount, string @key)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoJewelBankCommandRef.GetRequiredSize(key);
+            var packet = new HnmoJewelBankCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Slot = @slot;
+            packet.Amount = @amount;
+            packet.Key = @key;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMuunCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot.</param>
+    /// <param name="slot">Inventory slot of the Muun for actions 2 and 5.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy or level up the active Muun.
+    /// Causes reaction on server side: The server performs the action and responds with HnmoMuunState (F5 2C).
+    /// </remarks>
+    public static async ValueTask SendHnmoMuunCommandAsync(this IConnection? connection, byte @action, byte @slot)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMuunCommandRef.Length;
+            var packet = new HnmoMuunCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Slot = @slot;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoCatchupCapRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to query today's Catch-up Level and Reset Cap state.
+    /// Causes reaction on server side: The server responds with HnmoCatchupCapState (F5 3D).
+    /// </remarks>
+    public static async ValueTask SendHnmoCatchupCapRequestAsync(this IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoCatchupCapRequestRef.Length;
+            var packet = new HnmoCatchupCapRequestRef(connection.Output.GetSpan(length)[..length]);
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoSeasonNineClientRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client after entering the world in a Season 9 realm.
+    /// Causes reaction on server side: The server responds with HnmoSeasonNineClientState (F5 59).
+    /// </remarks>
+    public static async ValueTask SendHnmoSeasonNineClientRequestAsync(this IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoSeasonNineClientRequestRef.Length;
+            var packet = new HnmoSeasonNineClientRequestRef(connection.Output.GetSpan(length)[..length]);
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoSeasonPlanRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to open or refresh the Season Plan timeline (F8).
+    /// Causes reaction on server side: The server replies with HnmoSeasonPlanState (F5 3F).
+    /// </remarks>
+    public static async ValueTask SendHnmoSeasonPlanRequestAsync(this IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoSeasonPlanRequestRef.Length;
+            var packet = new HnmoSeasonPlanRequestRef(connection.Output.GetSpan(length)[..length]);
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoLeftoversCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">1 = RequestState, 2 = CombineRecipe, 3 = ExchangeOffer.</param>
+    /// <param name="id">Target recipe or exchange offer identifier.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to open Combining Leftovers / Exchange NPC (F10), run a combine recipe, or exchange surplus materials.
+    /// Causes reaction on server side: The server performs the recipe/exchange and sends HnmoLeftoversState (F5 41).
+    /// </remarks>
+    public static async ValueTask SendHnmoLeftoversCommandAsync(this IConnection? connection, byte @action, string @id)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoLeftoversCommandRef.GetRequiredSize(id);
+            var packet = new HnmoLeftoversCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Id = @id;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMountChainCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = CraftOrUpgrade, 2 = SummonUnlocked.</param>
+    /// <param name="id">Target mount tier or recipe identifier.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to open the Mount Chain collection (Shift+U), craft/upgrade a mount step, or claim/summon a collected mount.
+    /// Causes reaction on server side: The server processes the mount chain action and sends HnmoMountChainState (F5 43).
+    /// </remarks>
+    public static async ValueTask SendHnmoMountChainCommandAsync(this IConnection? connection, byte @action, string @id)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMountChainCommandRef.GetRequiredSize(id);
+            var packet = new HnmoMountChainCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Id = @id;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoPartyOptionsCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = AdvertiseSpotOrPass, 2 = JoinByPassword, 3 = JoinSpot, 4 = StopAdvertising.</param>
+    /// <param name="payload">JSON string containing password, spot, leader, minLevel, maxLevel.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to request party options, advertise a hunting spot party/password, or auto-join a spot/password party.
+    /// Causes reaction on server side: The server processes the request and replies with HnmoPartyOptionsState (F5 45).
+    /// </remarks>
+    public static async ValueTask SendHnmoPartyOptionsCommandAsync(this IConnection? connection, byte @action, string @payload)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoPartyOptionsCommandRef.GetRequiredSize(payload);
+            var packet = new HnmoPartyOptionsCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Payload = @payload;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoRankingCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestRankings, 1 = BulkAddStats.</param>
+    /// <param name="payload">Optional category filter or JSON stat allocation map (str, agi, vit, ene, cmd).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to request the in-game player, guild, online, and event rankings or submit a bulk stat-point distribution.
+    /// Causes reaction on server side: The server processes the command and replies with HnmoRankingState (F5 47).
+    /// </remarks>
+    public static async ValueTask SendHnmoRankingCommandAsync(this IConnection? connection, byte @action, string @payload)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoRankingCommandRef.GetRequiredSize(payload);
+            var packet = new HnmoRankingCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Payload = @payload;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoCustomRanksCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = SelectRank (empty RankId restores automatic highest rank).</param>
+    /// <param name="rankId">The rank tier identifier to equip, or empty for automatic highest tier.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to request custom rank definitions and active player titles, or to equip/reset a player's displayed title.
+    /// Causes reaction on server side: The server processes the command and replies with HnmoCustomRanksState (F5 49).
+    /// </remarks>
+    public static async ValueTask SendHnmoCustomRanksCommandAsync(this IConnection? connection, byte @action, string @rankId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoCustomRanksCommandRef.GetRequiredSize(rankId);
+            var packet = new HnmoCustomRanksCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.RankId = @rankId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoTeleportNpcCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestMenu, 1 = WarpToDestination.</param>
+    /// <param name="destinationId">Target destination identifier from HnmoTeleportNpcState.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to request the Teleport NPC destination list or warp to a selected destination.
+    /// Causes reaction on server side: The server validates requirements and Zen fee, warps the character if eligible, and replies with HnmoTeleportNpcState (F5 4B).
+    /// </remarks>
+    public static async ValueTask SendHnmoTeleportNpcCommandAsync(this IConnection? connection, byte @action, string @destinationId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoTeleportNpcCommandRef.GetRequiredSize(destinationId);
+            var packet = new HnmoTeleportNpcCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.DestinationId = @destinationId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoEscrowCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = CreateContract, 2 = AcceptContract, 3 = CancelContract, 4 = ClaimOwed.</param>
+    /// <param name="payload">JSON command payload (contract details, contractId, pin, confirmHighValue).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to request or mutate escrow contracts or trade credit actions.
+    /// Causes reaction on server side: The server validates safety, balance, and concurrency rules and replies with HnmoEscrowState (F5 4D).
+    /// </remarks>
+    public static async ValueTask SendHnmoEscrowCommandAsync(this IConnection? connection, byte @action, string @payload)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoEscrowCommandRef.GetRequiredSize(payload);
+            var packet = new HnmoEscrowCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Payload = @payload;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoVaultPageCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = SwitchPage, 2 = BuyPage.</param>
+    /// <param name="page">The page (0-based) for SwitchPage; 0 otherwise.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client when its vault window opens, when the player picks a vault page, or buys one more page.
+    /// Causes reaction on server side: The server answers with HnmoVaultPageState (F5 4F); a switch also sends the new page's items to the open vault window.
+    /// </remarks>
+    public static async ValueTask SendHnmoVaultPageCommandAsync(this IConnection? connection, byte @action, byte @page)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoVaultPageCommandRef.Length;
+            var packet = new HnmoVaultPageCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Page = @page;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoUltimateAutoPlayRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client on login or when opening Ultimate Autoplay to fetch the current policy.
+    /// Causes reaction on server side: The server answers with HnmoUltimateAutoPlayPolicy (F5 57).
+    /// </remarks>
+    public static async ValueTask SendHnmoUltimateAutoPlayRequestAsync(this IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoUltimateAutoPlayRequestRef.Length;
+            var packet = new HnmoUltimateAutoPlayRequestRef(connection.Output.GetSpan(length)[..length]);
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoBugReportCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = Send.</param>
+    /// <param name="json">For Send: plain-ASCII JSON with category, text and info (what the game adds: version, browser, device, recent errors); empty otherwise.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client when the player opens the bug report window or sends a bug report.
+    /// Causes reaction on server side: The server keeps the report for the server's owner and answers with HnmoBugReportState (F5 55).
+    /// </remarks>
+    public static async ValueTask SendHnmoBugReportCommandAsync(this IConnection? connection, byte @action, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoBugReportCommandRef.GetRequiredSize(json);
+            var packet = new HnmoBugReportCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoAutoErrorReport" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Flat plain-ASCII JSON of strings, no terminator from the web client (the C# writer adds one NUL; both are read): fingerprint (kind|file|line), kind, version, browser, os. Older clients' message, stack, device, map and gpu are accepted and dropped; any other field, a repeated field or more than 16 KiB rejects the packet. Never the login, ticket, password or chat text.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client on its own when the page meets an error: an uncaught error, an unhandled promise rejection, a packet its handlers failed on, a lost WebGL context or an unexpected disconnect (each kind of error once per page load, at most 5 an hour per browser).
+    /// Causes reaction on server side: The server groups it by its fingerprint for the server's owner (admin panel, Bug reports, Automatic); no answer.
+    /// </remarks>
+    public static async ValueTask SendHnmoAutoErrorReportAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoAutoErrorReportRef.GetRequiredSize(json);
+            var packet = new HnmoAutoErrorReportRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoArenaTravelRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = Travel (a one-time ticket for the other side), 2 = JoinRankedQueue (in the Arena), 3 = LeaveRankedQueue, 4 = BuyFromPointsShop (at home), 5 = JoinTeamQueue (in the Arena, alone or the leader with the party), 6 = LeaveTeamQueue, 7 = SignUpForBattleRoyale, 8 = CancelBattleRoyaleSignUp, 9 = SignUpForGuildWar, 10 = CancelGuildWarSignUp.</param>
+    /// <param name="index">For BuyFromPointsShop: the item's index in the shop.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to ask about the HNMO Arena, or for a one-time ticket to travel to the Arena (or from the Arena back home).
+    /// Causes reaction on server side: The server answers with HnmoArenaTravelState (F5 53).
+    /// </remarks>
+    public static async ValueTask SendHnmoArenaTravelRequestAsync(this IConnection? connection, byte @action, byte @index)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoArenaTravelRequestRef.Length;
+            var packet = new HnmoArenaTravelRequestRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Index = @index;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoItemStackCommand" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="action">0 = RequestState, 1 = Split, 2 = Unlock.</param>
+    /// <param name="storage">For Split: 0 = the bag, 1 = the open vault.</param>
+    /// <param name="slot">For Split: the stack's slot.</param>
+    /// <param name="count">For Split: how many pieces to split off.</param>
+    /// <param name="kind">For Unlock: the stack kind's key.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the web client to ask for the item stack kinds, to split a stack, or to unlock a stack kind with coins.
+    /// Causes reaction on server side: The server answers with HnmoItemStackState (F5 51); a split also sends the bag or the open vault again.
+    /// </remarks>
+    public static async ValueTask SendHnmoItemStackCommandAsync(this IConnection? connection, byte @action, byte @storage, byte @slot, byte @count, string @kind)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoItemStackCommandRef.GetRequiredSize(kind);
+            var packet = new HnmoItemStackCommandRef(connection.Output.GetSpan(length)[..length]);
+            packet.Action = @action;
+            packet.Storage = @storage;
+            packet.Slot = @slot;
+            packet.Count = @count;
+            packet.Kind = @kind;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoVipRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="requestId">A nonzero request correlation identifier; not an authentication token.</param>
+    /// <param name="json">ASCII JSON with action, optional operationId, levelId, days and offerToken; at most 247 bytes.</param>
+    /// <remarks>
+    /// Is sent by the client when: The signed-in player opens the VIP window, confirms an offer or claims daily coins.
+    /// Causes reaction on server side: The server validates the session and sends HnmoVipState without accepting client prices or account identity.
+    /// </remarks>
+    public static async ValueTask SendHnmoVipRequestAsync(this IConnection? connection, uint @requestId, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoVipRequestRef.GetRequiredSize(json);
+            var packet = new HnmoVipRequestRef(connection.Output.GetSpan(length)[..length]);
+            packet.RequestId = @requestId;
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGiftBoxRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="requestId">A nonzero request correlation identifier; not an authentication token.</param>
+    /// <param name="json">ASCII JSON with action, offset, optional letterId and language; at most 247 bytes.</param>
+    /// <remarks>
+    /// Is sent by the client when: The signed-in player opens the mailbox window, browses a page/letter or collects a reward.
+    /// Causes reaction on server side: The server validates the session, collects safely under the player lock if requested and sends HnmoGiftBoxState.
+    /// </remarks>
+    public static async ValueTask SendHnmoGiftBoxRequestAsync(this IConnection? connection, uint @requestId, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoGiftBoxRequestRef.GetRequiredSize(json);
+            var packet = new HnmoGiftBoxRequestRef(connection.Output.GetSpan(length)[..length]);
+            packet.RequestId = @requestId;
+            packet.Json = @json;
 
             return packet.Header.Length;
         }

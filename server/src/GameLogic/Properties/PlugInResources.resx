@@ -148,10 +148,10 @@
     <value>Shows Land of Trials availability and its applicable entry fee.</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Name" xml:space="preserve">
-    <value>MU Helper Feature</value>
+    <value>Auto Play</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Description" xml:space="preserve">
-    <value>Provides configuration for the MU Helper feature.</value>
+    <value>Provides configuration for auto play.</value>
   </data>
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
     <value>Update Pet Command Manager On Item Move</value>
@@ -1131,6 +1131,9 @@
   <data name="MuHelperConfiguration_MinLevel_Name" xml:space="preserve">
     <value>Minimum character level</value>
   </data>
+  <data name="MuHelperConfiguration_VipMinLevel_Name" xml:space="preserve">
+    <value>Minimum character level for VIP accounts</value>
+  </data>
   <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
     <value>Maximum character level</value>
   </data>
@@ -1287,6 +1290,12 @@
   <data name="HappyHourConfiguration_ExperienceMultiplier_Name" xml:space="preserve">
     <value>Experience multiplier</value>
   </data>
+  <data name="HappyHourConfiguration_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>Extra item drops (%)</value>
+  </data>
+  <data name="HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name" xml:space="preserve">
+    <value>Extra excellent drop chance (1/10000)</value>
+  </data>
   <data name="WanderingMerchantsConfiguration_MinimumSpawnDuration_Name" xml:space="preserve">
     <value>Minimum spawn duration</value>
   </data>
@@ -1389,7 +1398,7 @@
   <data name="BotConfiguration_BotsPayResetCosts_Name" xml:space="preserve"><value>Bots pay reset costs</value></data>
   <data name="BotConfiguration_BotsPayResetCosts_Description" xml:space="preserve"><value>If enabled, bots consume the configured zen/item costs for their resets like human players (default: free bot resets).</value></data>
   <data name="BotConfiguration_JewelStockPerKind_Name" xml:space="preserve"><value>Jewel stock per kind</value></data>
-  <data name="BotConfiguration_JewelStockPerKind_Description" xml:space="preserve"><value>How many Jewels of Bless/Soul/Life a bot keeps of each kind; above this it stops picking them up and sells the surplus.</value></data>
+  <data name="BotConfiguration_JewelStockPerKind_Description" xml:space="preserve"><value>How many Jewels of Bless/Soul/Life/Chaos a bot keeps of each kind; above this it stops picking them up and sells the surplus.</value></data>
   <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve"><value>Potion stock (charges)</value></data>
   <data name="BotConfiguration_PotionStockCharges_Description" xml:space="preserve"><value>How many healing and mana potion charges a bot buys up to at a merchant.</value></data>
   <data name="BotConfiguration_ProofOfConceptAccounts_Name" xml:space="preserve"><value>Extra accounts to animate</value></data>
@@ -1412,6 +1421,16 @@
   <data name="KanturuGatewayPlugIn_Description" xml:space="preserve"><value>Handles the Kanturu Gateway Machine NPC for event entry.</value></data>
   <data name="SymbolOfKundunStackedPlugIn_Name" xml:space="preserve"><value>SymbolOfKundunStackedPlugIn</value></data>
   <data name="SymbolOfKundunStackedPlugIn_Description" xml:space="preserve"><value>This plugin transforms a stack of symbol of kundun into a lost map.</value></data>
+  <data name="KundunHealthRefillPlugIn_Name" xml:space="preserve"><value>Kundun health refill</value></data>
+  <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve"><value>Kundun (Kalima 7) gets health back: 400 every second and 15,000 every 10 minutes, as in the Season 6/9 server suites.</value></data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Caption" xml:space="preserve"><value>Monster number</value></data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Description" xml:space="preserve"><value>The monster which gets health back; 275 is Kundun of Kalima 7.</value></data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Caption" xml:space="preserve"><value>Health per second</value></data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Description" xml:space="preserve"><value>The health Kundun gets back every second (KundunRefillHPSec: 400).</value></data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Caption" xml:space="preserve"><value>Health per interval</value></data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Description" xml:space="preserve"><value>The health Kundun gets back at each interval (KundunRefillHP: 15,000).</value></data>
+  <data name="KundunHealthRefillConfiguration_Interval_Caption" xml:space="preserve"><value>Interval</value></data>
+  <data name="KundunHealthRefillConfiguration_Interval_Description" xml:space="preserve"><value>How often Kundun gets the health per interval (KundunRefillHPTime: 600 seconds). Zero turns it off.</value></data>
   <data name="DuelSpawnGatePlugIn_Name" xml:space="preserve"><value>DuelSpawnGatePlugIn</value></data>
   <data name="DuelSpawnGatePlugIn_Description" xml:space="preserve"><value>Spawns a player which is in a duel at its side of the duel area.</value></data>
   <data name="SoccerSpawnGatePlugIn_Name" xml:space="preserve"><value>SoccerSpawnGatePlugIn</value></data>
@@ -2044,6 +2063,18 @@
   <data name="WebsiteConfiguration_GoogleClientId_Description" xml:space="preserve">
     <value>The client id of a Google Cloud OAuth client (type: Web application, with your website address as an authorized JavaScript origin). Empty: no "Sign in with Google".</value>
   </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Caption" xml:space="preserve">
+    <value>Web game: require website login</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Description" xml:space="preserve">
+    <value>When on, the web game hides its own password form and players sign in on the website first (then click Play now).</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Name" xml:space="preserve">
+    <value>Web login ticket handler</value>
+  </data>
+  <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles one-time web login tickets issued on the website.</value>
+  </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple</value>
   </data>
@@ -2211,5 +2242,89 @@
   </data>
   <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Asks the unlock of a bag item with the second password: /unlockitem CELL PIN.</value>
+  </data>
+  <data name="VipPlugIn_Name" xml:space="preserve"><value>VIP memberships</value></data>
+  <data name="VipPlugIn_Description" xml:space="preserve"><value>Optional paid VIP time, experience and zen bonuses, and daily coins. Disabled until the host enables it.</value></data>
+  <data name="GiftBoxActivityPlugIn_Name" xml:space="preserve"><value>Gift box activity tracking</value></data>
+  <data name="GiftBoxActivityPlugIn_Description" xml:space="preserve"><value>Records observed player world entry and departure timestamps for gift box recent-player audiences.</value></data>
+  <data name="DuplicateItemsPlugIn_Name" xml:space="preserve"><value>Duplicate item check</value></data>
+  <data name="DuplicateItemsPlugIn_Description" xml:space="preserve"><value>Gives every item an origin serial and scans the database for two items with one serial; both are frozen until an administrator decides on the Duplicate items page.</value></data>
+  <data name="DuplicateItemsConfiguration_ScanIntervalMinutes_Caption" xml:space="preserve"><value>Scan every (minutes)</value></data>
+  <data name="DuplicateItemsConfiguration_ScanIntervalMinutes_Description" xml:space="preserve"><value>How often the database is scanned for duplicate items.</value></data>
+  <data name="DuplicateItemsConfiguration_FreezeDuplicates_Caption" xml:space="preserve"><value>Freeze duplicates</value></data>
+  <data name="DuplicateItemsConfiguration_FreezeDuplicates_Description" xml:space="preserve"><value>Found duplicates can not be traded, sold, dropped, stored, listed or mixed until an administrator decides.</value></data>
+  <data name="ArenaPlugIn_Name" xml:space="preserve"><value>HNMO Arena characters</value></data>
+  <data name="ArenaPlugIn_Description" xml:space="preserve"><value>In the Arena program: the picked character becomes the arena character of its class (level, stats, gear and potions from the templates) on the arena map. Does nothing on other servers.</value></data>
+  <data name="ArenaShopPlugIn_Name" xml:space="preserve"><value>HNMO Arena points shop</value></data>
+  <data name="ArenaShopPlugIn_Description" xml:space="preserve"><value>On the home servers: arena points, earned in the Arena's ranked duels, buy jewels, charms, event tickets and cosmetics (made new here). Items and prices are set here.</value></data>
+  <data name="BugReportsPlugIn_Name" xml:space="preserve"><value>HNMO bug reports</value></data>
+  <data name="BugReportsPlugIn_Description" xml:space="preserve"><value>Players send bug reports from the game (up to the daily limit); the owner reads, answers and decides them on the "Bug reports" page, may reward confirmed bugs with coins and may send a report to the HNMO developer (filed as an issue; a Discord link can also get a notice).</value></data>
+  <data name="ArenaTeamRulesPlugIn_Name" xml:space="preserve"><value>HNMO Arena team battle rules</value></data>
+  <data name="ArenaTeamRulesPlugIn_Description" xml:space="preserve"><value>In the Arena program, during a 5v5 team battle: only the other team can be hurt, no player-kill penalty, kills are counted, and the fallen come back at their team's gate.</value></data>
+  <data name="StartRoyaleChatCommandPlugIn_Name" xml:space="preserve"><value>Chat command: /startroyale (HNMO Arena)</value></data>
+  <data name="StartRoyaleChatCommandPlugIn_Description" xml:space="preserve"><value>A game master in the Arena opens the battle royale's sign-up now: /startroyale [seconds until the start, default 120].</value></data>
+  <data name="ArenaHeraldPlugIn_Name" xml:space="preserve"><value>HNMO Arena Herald</value></data>
+  <data name="ArenaHeraldPlugIn_Description" xml:space="preserve"><value>Talking to the Arena Herald (NPC 900, in the main towns) opens the Arena window in the web game.</value></data>
+  <data name="StartGuildWarChatCommandPlugIn_Name" xml:space="preserve"><value>Chat command: /startguildwar (HNMO Arena)</value></data>
+  <data name="StartGuildWarChatCommandPlugIn_Description" xml:space="preserve"><value>A game master in the Arena opens the guild war's sign-up now, until the start: /startguildwar [seconds until the start, default 120].</value></data>
+  <data name="ArenaScheduleNoticesPlugIn_Name" xml:space="preserve"><value>HNMO Arena battle notices</value></data>
+  <data name="ArenaScheduleNoticesPlugIn_Description" xml:space="preserve"><value>On the home servers: announces the Arena's battle royale and guild war in the game 10 minutes before and at the start, from the schedule the Arena publishes.</value></data>
+  <data name="CrossSeasonFriendsPlugIn_Name" xml:space="preserve"><value>HNMO friends across seasons</value></data>
+  <data name="CrossSeasonFriendsPlugIn_Description" xml:space="preserve"><value>Friends playing in another HNMO program (Season 6.3, Season 9, the Arena) show where they play in the friend list, and whispers reach them there. No trading between seasons.</value></data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Caption" xml:space="preserve">
+    <value>Level to create a guild</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Description" xml:space="preserve">
+    <value>The level a character needs to create a guild (0: any level). 150 like the Season 6/9 server suites.</value>
+  </data>
+  <data name="MonsterAiPlugIn_Name" xml:space="preserve"><value>Monster AI Rules</value></data>
+  <data name="MonsterAiPlugIn_Description" xml:space="preserve"><value>Configures monster attacker chasing, spawn-area leashing, and heal-on-leash behavior.</value></data>
+  <data name="MossGamblePlugIn_Name" xml:space="preserve"><value>Moss the Merchant gamble shop</value></data>
+  <data name="MossGamblePlugIn_Description" xml:space="preserve"><value>Replaces Moss the Merchant (492) gamble vouchers (13-71..75) with randomly rolled weapons or talismans and configures the Zen fee.</value></data>
+  <data name="MossGambleConfiguration_Enabled_Name" xml:space="preserve"><value>Enable Moss gambling</value></data>
+  <data name="MossGambleConfiguration_Enabled_Description" xml:space="preserve"><value>When turned off, buying gamble vouchers at Moss (492) is refused without charging Zen.</value></data>
+  <data name="MossGambleConfiguration_PriceZen_Name" xml:space="preserve"><value>Gamble price (Zen)</value></data>
+  <data name="MossGambleConfiguration_PriceZen_Description" xml:space="preserve"><value>Zen charged per gamble roll at Moss the Merchant (default 2,000,000 Zen).</value></data>
+  <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve"><value>Season 9 Events &amp; Uruk Mountain</value></data>
+  <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve"><value>Schedules and rewards Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasion Manager, and Uruk Mountain boss encounters (669-729).</value></data>
+  <data name="AcheronChatCommandPlugIn_Name" xml:space="preserve"><value>Acheron Guardian Command (/acheron)</value></data>
+  <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks the Acheron Guardian event schedule.</value></data>
+  <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve"><value>Arca Battle Command (/arcabattle)</value></data>
+  <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks the Arca Battle schedule.</value></data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve"><value>Chaos Castle Survival Command (/ccs)</value></data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks Chaos Castle Survival and tournament stage.</value></data>
+  <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve"><value>Tormented Square Command (/tsquare)</value></data>
+  <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve"><value>Enters or checks Tormented Square rounds and schedule.</value></data>
+  <data name="SeasonNineSystemsPlugIn_Name" xml:space="preserve"><value>Season 9 Systems (Muun, Pentagram, 330 Master)</value></data>
+  <data name="SeasonNineSystemsPlugIn_Description" xml:space="preserve"><value>Configures Muun companion scaling, Pentagram elemental advantage, Errtel extraction/mix rates, skills 618-621, 330 Master cap, and Minimap.</value></data>
+  <data name="MuunChatCommandPlugIn_Name" xml:space="preserve"><value>Muun Status Command (/muun)</value></data>
+  <data name="MuunChatCommandPlugIn_Description" xml:space="preserve"><value>Displays active Season 9 Muun companion settings and evolution multipliers.</value></data>
+  <data name="PentagramChatCommandPlugIn_Name" xml:space="preserve"><value>Pentagram Status Command (/pentagram)</value></data>
+  <data name="PentagramChatCommandPlugIn_Description" xml:space="preserve"><value>Displays active Season 9 Pentagram elemental and Errtel mix bonus settings.</value></data>
+  <data name="ShieldBurnSkillPlugIn_Name" xml:space="preserve">
+    <value>Season 9 skill: Shield-Burn</value>
+  </data>
+  <data name="ShieldBurnSkillPlugIn_Description" xml:space="preserve">
+    <value>Burns a part of the target player's shield (SD) and leaves the health as it is. Only in a Season 9 realm with the Season 9 systems and their skills switched on.</value>
+  </data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Name" xml:space="preserve"><value>Use suite weighted Excellent option odds</value></data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Description" xml:space="preserve"><value>Selects Excellent options using the Season 6/9 server suites weights (10% / 20% / 20% / 20% / 20% / 10%) instead of uniform random picks.</value></data>
+  <data name="SpellOfProtectionSkillPlugIn_Name" xml:space="preserve">
+    <value>Season 9 skill: Spell of Protection</value>
+  </data>
+  <data name="SpellOfProtectionSkillPlugIn_Description" xml:space="preserve">
+    <value>Grants a temporary damage-reduction barrier when Season 9 systems and skills are active.</value>
+  </data>
+  <data name="SpellOfRestrictionSkillPlugIn_Name" xml:space="preserve">
+    <value>Season 9 skill: Spell of Restriction</value>
+  </data>
+  <data name="SpellOfRestrictionSkillPlugIn_Description" xml:space="preserve">
+    <value>Binds a target in place temporarily when Season 9 systems and skills are active.</value>
+  </data>
+  <data name="SpellOfPursuitSkillPlugIn_Name" xml:space="preserve">
+    <value>Season 9 skill: Spell of Pursuit</value>
+  </data>
+  <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
+    <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
 </root>

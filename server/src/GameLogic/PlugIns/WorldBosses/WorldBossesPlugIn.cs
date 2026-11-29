@@ -1,5 +1,5 @@
 // <copyright file="WorldBossesPlugIn.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.WorldBosses;
@@ -118,6 +118,12 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         return engine;
     }
 
+    /// <summary>Gets the enabled boss definitions using the same host selection as the scheduler.</summary>
+    /// <param name="serverId">The hosting game server.</param>
+    /// <returns>The definitions without player or encounter data.</returns>
+    public IEnumerable<WorldBossDefinition> GetHostedBosses(byte serverId)
+        => this.GetHostedBosses(this.Configuration ?? new WorldBossesConfiguration(), serverId);
+
     /// <summary>
     /// Sends the state to the player.
     /// </summary>
@@ -165,7 +171,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             var engine = this.GetEngine();
             await this.CheckMonstersAsync(gameContext, serverId, now).ConfigureAwait(false);
 
-            var hosted = engine.Configuration.EnabledBosses().Where(b => this.HostOf(b) == serverId).ToList();
+            var hosted = this.GetHostedBosses(engine.Configuration, serverId).ToList();
             foreach (var action in engine.Plan(hosted, serverId, now))
             {
                 try
@@ -482,6 +488,9 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         }
     }
 
+    private IEnumerable<WorldBossDefinition> GetHostedBosses(WorldBossesConfiguration configuration, byte serverId)
+        => configuration.EnabledBosses().Where(boss => this.HostOf(boss) == serverId);
+
     private byte HostOf(WorldBossDefinition boss) =>
         boss.GameServerId >= 0 ? (byte)boss.GameServerId : (Contexts.IsEmpty ? (byte)0 : Contexts.Keys.Min());
 
@@ -646,6 +655,8 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             }
         }
 
+        await HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanPlugIn.NotifyBossKilledAsync(gameContext, record.BossId).ConfigureAwait(false);
+
         if (gameContext is not null && HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn.Get(gameContext) is { } guilds)
         {
             try
@@ -685,7 +696,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         {
             if (!reward.CoinsGiven && reward.Reward.Coins > 0)
             {
-                await MissionCoinGranter.GrantAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
+                await MissionCoinGranter.GrantRewardAsync(gameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
                 reward.CoinsGiven = true;
             }
 
@@ -719,7 +730,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             {
                 if (!reward.CoinsGiven && reward.Reward.Coins > 0)
                 {
-                    await MissionCoinGranter.GrantAsync(player.GameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
+                    await MissionCoinGranter.GrantRewardAsync(player.GameContext, new CoinGrant(reward.Login, reward.Reward.CoinType, reward.Reward.Coins, reward.Reason, reward.Reference), GrantedBy).ConfigureAwait(false);
                     reward.CoinsGiven = true;
                 }
 
@@ -835,7 +846,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         {
             foreach (var grant in WorldBossEngine.RankingGrants(week))
             {
-                await MissionCoinGranter.GrantAsync(gameContext, grant, GrantedBy).ConfigureAwait(false);
+                await MissionCoinGranter.GrantRewardAsync(gameContext, grant, GrantedBy).ConfigureAwait(false);
             }
 
             var siege = engine.Configuration.CastleSiege;
@@ -884,7 +895,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
                 continue;
             }
 
-            await MissionCoinGranter.GrantAsync(
+            await MissionCoinGranter.GrantRewardAsync(
                 gameContext,
                 new CoinGrant(login, siege.CoinType, coins, $"Castle siege winners, week of {week} ({name})", $"hnmo-week:{week}:CastleSiege:{memberId}"),
                 GrantedBy).ConfigureAwait(false);

@@ -1,5 +1,5 @@
 // <copyright file="OnboardingPlugIn.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.Onboarding;
@@ -32,12 +32,16 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     ISupportCustomConfiguration<OnboardingConfiguration>, ISupportDefaultCustomConfiguration
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
+
     private static readonly TimeSpan DeliverInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>The players with a running guide and the kind of their current step, so the hooks stay cheap.</summary>
     private readonly ConcurrentDictionary<Player, OnboardingStepKind?> _current = new();
+
     private DateTime _nextCheckUtc = DateTime.UtcNow;
+
     private DateTime _nextDeliverUtc = DateTime.UtcNow + DeliverInterval;
+
     private (OnboardingConfiguration Configuration, OnboardingEngine Engine)? _engine;
 
     /// <inheritdoc />
@@ -375,135 +379,6 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             player.IsCashShopOpen);
     }
 
-    private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;
-
-    private void Fire(Player player, Func<ValueTask> action) => _ = Task.Run(async () =>
-    {
-        try
-        {
-            await action().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "Onboarding: a step of {Player} wasn't counted.", player);
-        }
-    });
-
-    /// <summary>Remembers the kind of the player's current step (or forgets the player when the guide doesn't run).</summary>
-    private void Refresh(Player player)
-    {
-        if (!TryGetKeys(player, out var characterId, out _) || this.GetEngine().CurrentStep(characterId) is not { } step)
-        {
-            this._current.TryRemove(player, out _);
-            return;
-        }
-
-        this._current[player] = step.Kind;
-    }
-
-    private async ValueTask ReportAsync(Player player, OnboardingStepKind kind, int amount, Func<OnboardingStep, bool>? matches)
-    {
-        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
-        {
-            return;
-        }
-
-        var engine = this.GetEngine();
-        var before = engine.Progress(characterId, null);
-        var advance = engine.Report(characterId, kind, amount, matches, DateTime.UtcNow);
-        if (advance.Any)
-        {
-            await this.AfterAdvanceAsync(player, advance).ConfigureAwait(false);
-            return;
-        }
-
-        var after = engine.Progress(characterId, null);
-        if (after is { } a && before is { } b && a.Step.Id == b.Step.Id && a.Value != b.Value)
-        {
-            // A count went up: the panel shows it.
-            await this.SendStateAsync(player, false).ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask CheckAsync(Player player)
-    {
-        if (!TryGetKeys(player, out var characterId, out _) || FactsOf(player) is not { } facts)
-        {
-            return;
-        }
-
-        var advance = this.GetEngine().Check(characterId, facts, DateTime.UtcNow);
-        if (advance.Any)
-        {
-            await this.AfterAdvanceAsync(player, advance).ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask AfterAdvanceAsync(Player player, OnboardingAdvance advance)
-    {
-        this.Refresh(player);
-        if (advance.Completed.Count > 0)
-        {
-            player.Logger.LogInformation("Onboarding: {Player} did {Steps}.", player, string.Join(", ", advance.Completed.Select(s => s.Id)));
-        }
-
-        var (given, left) = await this.DeliverAsync(player).ConfigureAwait(false);
-        var ids = advance.Completed.Select(s => s.Id).ToList();
-        await this.SendStateAsync(player, false, new OnboardingBoardEvent(advance.Finished ? "final" : "step", left > 0 ? "BagFull" : "Ok", ids, given)).ConfigureAwait(false);
-        if (!advance.Finished)
-        {
-            // The next step may be done already (e.g. the level is reached).
-            await this.CheckAsync(player).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Gives the waiting rewards of a player: the coins at once, the rest (zen, items, stat points, the buff) when it fits.
-    /// </summary>
-    /// <returns>The rewards given completely and the ones which still wait.</returns>
-    private async ValueTask<(int Given, int Left)> DeliverAsync(Player player)
-    {
-        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
-        {
-            return (0, 0);
-        }
-
-        var engine = this.GetEngine();
-        var owed = engine.TakeOwed(characterId);
-        var keep = new List<OnboardingOwedReward>();
-        var given = 0;
-        foreach (var reward in owed)
-        {
-            try
-            {
-                if (!reward.CoinsGiven && reward.Coins > 0)
-                {
-                    await MissionCoinGranter.GrantAsync(player.GameContext, new CoinGrant(reward.Login, reward.CoinType, reward.Coins, reward.Reason, reward.Reference), OnboardingEngine.GrantedBy).ConfigureAwait(false);
-                    reward.CoinsGiven = true;
-                }
-
-                if (!reward.HasGoods || await GiveGoodsAsync(player, reward).ConfigureAwait(false))
-                {
-                    given++;
-                    player.Logger.LogInformation("Onboarding: {Player} got the reward {Reference}.", player, reward.Reference);
-                }
-                else
-                {
-                    keep.Add(reward);
-                }
-            }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "Onboarding: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
-            }
-        }
-
-        engine.ReturnOwed(characterId, keep);
-        this.Save();
-        return (given, keep.Count);
-    }
-
     /// <summary>
     /// Gives the zen, items and buff of a reward, all or nothing.
     /// </summary>
@@ -622,6 +497,135 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         }
 
         await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(reward.BuffMinutes), effectDefinition, boosts)).ConfigureAwait(false);
+    }
+
+    private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;
+
+    private void Fire(Player player, Func<ValueTask> action) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "Onboarding: a step of {Player} wasn't counted.", player);
+        }
+    });
+
+    /// <summary>Remembers the kind of the player's current step (or forgets the player when the guide doesn't run).</summary>
+    private void Refresh(Player player)
+    {
+        if (!TryGetKeys(player, out var characterId, out _) || this.GetEngine().CurrentStep(characterId) is not { } step)
+        {
+            this._current.TryRemove(player, out _);
+            return;
+        }
+
+        this._current[player] = step.Kind;
+    }
+
+    private async ValueTask ReportAsync(Player player, OnboardingStepKind kind, int amount, Func<OnboardingStep, bool>? matches)
+    {
+        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
+        {
+            return;
+        }
+
+        var engine = this.GetEngine();
+        var before = engine.Progress(characterId, null);
+        var advance = engine.Report(characterId, kind, amount, matches, DateTime.UtcNow);
+        if (advance.Any)
+        {
+            await this.AfterAdvanceAsync(player, advance).ConfigureAwait(false);
+            return;
+        }
+
+        var after = engine.Progress(characterId, null);
+        if (after is { } a && before is { } b && a.Step.Id == b.Step.Id && a.Value != b.Value)
+        {
+            // A count went up: the panel shows it.
+            await this.SendStateAsync(player, false).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask CheckAsync(Player player)
+    {
+        if (!TryGetKeys(player, out var characterId, out _) || FactsOf(player) is not { } facts)
+        {
+            return;
+        }
+
+        var advance = this.GetEngine().Check(characterId, facts, DateTime.UtcNow);
+        if (advance.Any)
+        {
+            await this.AfterAdvanceAsync(player, advance).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask AfterAdvanceAsync(Player player, OnboardingAdvance advance)
+    {
+        this.Refresh(player);
+        if (advance.Completed.Count > 0)
+        {
+            player.Logger.LogInformation("Onboarding: {Player} did {Steps}.", player, string.Join(", ", advance.Completed.Select(s => s.Id)));
+        }
+
+        var (given, left) = await this.DeliverAsync(player).ConfigureAwait(false);
+        var ids = advance.Completed.Select(s => s.Id).ToList();
+        await this.SendStateAsync(player, false, new OnboardingBoardEvent(advance.Finished ? "final" : "step", left > 0 ? "BagFull" : "Ok", ids, given)).ConfigureAwait(false);
+        if (!advance.Finished)
+        {
+            // The next step may be done already (e.g. the level is reached).
+            await this.CheckAsync(player).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Gives the waiting rewards of a player: the coins at once, the rest (zen, items, stat points, the buff) when it fits.
+    /// </summary>
+    /// <returns>The rewards given completely and the ones which still wait.</returns>
+    private async ValueTask<(int Given, int Left)> DeliverAsync(Player player)
+    {
+        if (!IsCounted(player) || !TryGetKeys(player, out var characterId, out _))
+        {
+            return (0, 0);
+        }
+
+        var engine = this.GetEngine();
+        var owed = engine.TakeOwed(characterId);
+        var keep = new List<OnboardingOwedReward>();
+        var given = 0;
+        foreach (var reward in owed)
+        {
+            try
+            {
+                if (!reward.CoinsGiven && reward.Coins > 0)
+                {
+                    await MissionCoinGranter.GrantRewardAsync(player.GameContext, new CoinGrant(reward.Login, reward.CoinType, reward.Coins, reward.Reason, reward.Reference), OnboardingEngine.GrantedBy).ConfigureAwait(false);
+                    reward.CoinsGiven = true;
+                }
+
+                if (!reward.HasGoods || await GiveGoodsAsync(player, reward).ConfigureAwait(false))
+                {
+                    given++;
+                    player.Logger.LogInformation("Onboarding: {Player} got the reward {Reference}.", player, reward.Reference);
+                }
+                else
+                {
+                    keep.Add(reward);
+                }
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Onboarding: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
+                keep.Add(reward);
+            }
+        }
+
+        engine.ReturnOwed(characterId, keep);
+        this.Save();
+        return (given, keep.Count);
     }
 
     /// <summary>

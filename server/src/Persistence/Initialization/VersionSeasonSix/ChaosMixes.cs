@@ -65,6 +65,8 @@ public class ChaosMixes : InitializerBase
         chaosGoblin.ItemCraftings.Add(this.Level380OptionCrafting());
         chaosGoblin.ItemCraftings.Add(this.SecromiconCrafting());
         new GoblinBoxItems(this.Context, this.GameConfiguration).AddCraftings();
+        new ChaosCardItems(this.Context, this.GameConfiguration).AddCraftings();
+        new SocketWeaponMixItems(this.Context, this.GameConfiguration).Initialize();
 
         var elphis = this.GameConfiguration.Monsters.Single(m => m.NpcWindow == NpcWindow.ElphisRefinery);
         elphis.ItemCraftings.Add(this.GemstoneRefinery());
@@ -515,7 +517,7 @@ public class ChaosMixes : InitializerBase
 
         // Result:
         craftingSettings.ResultItemSelect = ResultItemSelection.Any;
-        craftingSettings.ResultItemLuckOptionChance = 5;
+        craftingSettings.ResultItemLuckOptionChance = 10; // the Season 6 server suite's chaos box settings
 
         var wingsOfStorm = this.Context.CreateNew<ItemCraftingResultItem>();
         wingsOfStorm.ItemDefinition = this.GameConfiguration.Items.First(i => i.Group == 12 && i.Number == 36);

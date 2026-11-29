@@ -4,8 +4,8 @@
 
 namespace HNMO.GameLogic.Bots;
 
-using Microsoft.Extensions.Logging;
 using HNMO.DataModel.Configuration;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Splits the bot population over the game servers of the deployment, so a server does not animate the
@@ -64,7 +64,7 @@ internal sealed class BotServerPartition
     public static async ValueTask<BotServerPartition> CreateAsync(IGameContext gameContext, BotConfiguration configuration, ILogger logger)
     {
         var requestedAccounts = Math.Max(configuration.NumberOfAccounts, 0);
-        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount();
+        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
         var capacities = await GetAccountCapacitiesAsync(gameContext, configuration, charactersPerAccount, logger).ConfigureAwait(false);
         if (gameContext is not IGameServerContext serverContext || capacities.Count == 0)
         {

@@ -82,6 +82,39 @@ public partial class Item
     public int PetExperience { get; set; }
 
     /// <summary>
+    /// Gets or sets the item's origin serial (HNMO): given once to every item and kept by every move and copy, so two
+    /// live items with one serial are a duplicate. Empty for an item that hasn't been given one yet.
+    /// </summary>
+    public Guid? Serial { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Season 9 element of a pentagram or an errtel (0: none, 1: fire, 2: water, 3: earth, 4: wind,
+    /// 5: darkness).
+    /// </summary>
+    public byte PentagramElement { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Season 9 errtel data, empty for other items. An errtel: its options, one per rank, as
+    /// <c>option index:level</c> separated by commas. A pentagram: its five errtel slots separated by <c>|</c>, each
+    /// empty or <c>errtel number=element=options</c>.
+    /// </summary>
+    public string? PentagramErrtels { get; set; }
+
+    /// <summary>Assigns the origin serial if the item has none, while the caller owns the item.</summary>
+    /// <returns>The serial retained across changes of ownership and persistence.</returns>
+    public Guid EnsureSerial()
+    {
+        if (this.Serial is { } serial && serial != Guid.Empty)
+        {
+            return serial;
+        }
+
+        var assigned = Guid.NewGuid();
+        this.Serial = assigned;
+        return assigned;
+    }
+
+    /// <summary>
     /// Assigns the values of another item to this item.
     /// </summary>
     /// <param name="otherItem">The other item.</param>
@@ -93,6 +126,9 @@ public partial class Item
         this.HasSkill = otherItem.HasSkill;
         this.SocketCount = otherItem.SocketCount;
         this.PetExperience = otherItem.PetExperience;
+        this.Serial = otherItem.Serial;
+        this.PentagramElement = otherItem.PentagramElement;
+        this.PentagramErrtels = otherItem.PentagramErrtels;
         if (otherItem.ItemOptions != null && otherItem.ItemOptions.Any())
         {
             this.ItemOptions.Clear();

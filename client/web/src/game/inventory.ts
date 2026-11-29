@@ -3,6 +3,7 @@
 // Follows the server's packets like the desktop client's InventoryUpdates / StorageUpdates.
 
 import { itemDefinition } from './items.js';
+import { socketBytes } from './socketBytes.js';
 import type { Connection } from '../net/connection.js';
 
 export const EQUIPMENT_SLOTS = 12;
@@ -101,7 +102,7 @@ export function decodeItem(bytes: Uint8Array, at = 0): Item {
     const count = bytes[next] & 0x0f;
     item.socketBonus = bytes[next] >> 4;
     next++;
-    item.sockets = [...bytes.slice(next, next + count)];
+    item.sockets = socketBytes([...bytes.slice(next, next + count)]);
     next += count;
   }
   item.length = next - at;
@@ -355,5 +356,23 @@ export class Inventory {
       for (const cell of Inventory.cellsOf(grid, s, other) ?? []) occupied.add(cell);
     }
     return cells.every((cell) => !occupied.has(cell));
+  }
+
+  // Counts free 1x1 cells across the main bag and any unlocked inventory extensions (0..4, 8x4 each).
+  countFreeBagCells(extensions = 0): number {
+    let free = 0;
+    const grids: ItemGrid[] = [BAG];
+    const unlocked = Math.max(0, Math.min(4, Math.floor(extensions)));
+    for (let page = 0; page < unlocked; page++) {
+      grids.push({ firstSlot: BAG.firstSlot + BAG.columns * BAG.rows + page * 32, columns: 8, rows: 4 });
+    }
+    const oneCell = { width: 1, height: 1 };
+    for (const grid of grids) {
+      const total = grid.columns * grid.rows;
+      for (let i = 0; i < total; i++) {
+        if (this.fits(this.items, grid, grid.firstSlot + i, oneCell, null)) free++;
+      }
+    }
+    return free;
   }
 }

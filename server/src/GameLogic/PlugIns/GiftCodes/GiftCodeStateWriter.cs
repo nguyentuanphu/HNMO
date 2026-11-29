@@ -1,5 +1,5 @@
 // <copyright file="GiftCodeStateWriter.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.GiftCodes;
@@ -123,6 +123,8 @@ public static class GiftCodeStateWriter
     private static object Rules(GiftCodeEngine engine, GiftCodeDefinition code) => new
     {
         limit = code.Limit,
+        oncePerNetwork = code.OncePerNetwork,
+        oncePerDevice = code.OncePerDevice,
         start = engine.StartUtc(code) is { } start ? ToMs(start) : (long?)null,
         end = engine.EndUtc(code) is { } end ? ToMs(end) : (long?)null,
         minLevel = code.MinLevel,

@@ -108,6 +108,9 @@ export const SkillId = {
   ALICE_BLIND: 220,
   ALICE_WEAKNESS: 221,
   ALICE_ENERVATION: 222,
+  SUMMON_EXPLOSION: 223,
+  SUMMON_REQUIEM: 224,
+  SUMMON_POLLUTION: 225,
   LIGHTNING_SHOCK: 230,
   STRIKE_OF_DESTRUCTION: 232,
   EXPANSION_OF_WIZARDRY: 233,
@@ -171,9 +174,7 @@ export type SkillSpecial =
    * Dark Side: RageAttackRangeRequest (C1 4B) and RageAttackRequest (C3 4A); the server's target list (C1 4B) then
    * drives the dash (CMonkSystem::SetDarksideTargetIndex), or a TargetedSkill at the hero when it names nobody.
    */
-  | 'darkSide'
-  /** Phoenix Shot: AttackRagefighter walks into its range, but UseSkillRagefighter has no case for it and sends nothing. */
-  | 'phoenixShot';
+  | 'darkSide';
 
 export interface SkillCastPlan {
   /** What the hero sends when casting. */
@@ -641,7 +642,7 @@ const RAGE_TARGET_SKILLS: readonly number[] = [
 /** CMonkSystem::IsRideNotUseSkill: not while a horn mount (Uniria, Dinorant, Fenrir) is worn. */
 const RAGE_NOT_RIDING: readonly number[] = [...KILLING_BLOWS, ...BEAST_UPPERCUTS, ...CHAIN_DRIVES, S.DRAGON_KICK, S.OCCUPY];
 /** CMonkSystem::IsSwordformGlovesUseSkill: only with sword-form gloves in either hand. */
-const RAGE_GLOVE_SKILLS: readonly number[] = [S.CHAIN_DRIVE, ...DRAGON_ROARS, S.DRAGON_KICK];
+const RAGE_GLOVE_SKILLS: readonly number[] = [...CHAIN_DRIVES, ...DRAGON_ROARS, S.DRAGON_KICK];
 
 /** The skills whose 4A (ReceiveStraightAttack) plays the action half way (CMonkSystem::IsRageHalfwaySkillAni). */
 export function isRageHalfwaySkill(skill: number): boolean {
@@ -651,7 +652,7 @@ export const isDarkSide = (skill: number): boolean => DARK_SIDES.includes(skill)
 export const isKillingBlow = (skill: number): boolean => KILLING_BLOWS.includes(skill);
 export const isBeastUppercut = (skill: number): boolean => BEAST_UPPERCUTS.includes(skill);
 
-/** CMonkSystem::SetRageSkillAni: the action a Rage Fighter skill plays (null: none). */
+/** CMonkSystem::SetRageSkillAni, plus the HNMO Phoenix Shot cast action (null: none). */
 export function rageSkillAction(skill: number): number | null {
   if (KILLING_BLOWS.includes(skill)) return A.SKILL_THRUST;
   if (BEAST_UPPERCUTS.includes(skill)) return A.SKILL_STAMP;
@@ -659,19 +660,31 @@ export function rageSkillAction(skill: number): number | null {
   if (DARK_SIDES.includes(skill)) return A.SKILL_DARKSIDE_READY;
   if (DRAGON_ROARS.includes(skill)) return A.SKILL_DRAGONLORE;
   if (skill === S.DRAGON_KICK) return A.SKILL_DRAGONKICK;
+  if (skill === S.PHOENIX_SHOT) return A.SKILL_PHOENIX_SHOT;
   return null;
 }
 
-/** CMonkSystem::IsSwordformGlovesItemType: Sacred Glove, Storm Hard Glove, Piercing Blade Glove, Phoenix Soul Star. */
+/** CMonkSystem::IsSwordformGlovesItemType: Sacred Glove, Storm Hard Glove, Piercing Blade Glove, Phoenix Soul Star, Frick Large Glove. */
 export function isSwordformGloves(item: Pick<HandItem, 'group' | 'number'> | null | undefined): boolean {
-  return !!item && item.group === 0 && item.number >= 32 && item.number <= 35;
+  return !!item && item.group === 0 && ((item.number >= 32 && item.number <= 35) || item.number === 38);
+}
+
+/**
+ * Why UseSkillRagefighter drops a fighter's skill with this equipment: a horn mount (Uniria, Dinorant, Fenrir) is worn
+ * (CMonkSystem::IsRideNotUseSkill), or no sword-form gloves are held (IsSwordformGlovesUseSkill); null when it casts.
+ */
+export function rageRefusal(skill: number, ctx: SkillCastContext): 'riding' | 'gloves' | null {
+  const mount = gearOf(ctx).mount;
+  if ((mount === 'uniria' || mount === 'dinorant' || mount === 'fenrir') && RAGE_NOT_RIDING.includes(skill)) return 'riding';
+  const hasGloves = isSwordformGloves(ctx.rightHand) || ctx.rightHandKind === 'glove'
+    || isSwordformGloves(ctx.leftHand) || ctx.leftHandKind === 'glove';
+  if (RAGE_GLOVE_SKILLS.includes(skill) && !hasGloves) return 'gloves';
+  return null;
 }
 
 function rageFighterPlan(skill: number, ctx: SkillCastContext, g: Gear, plan: (p: PlanParts) => SkillCastPlan): SkillCastPlan | null {
   if (skill === S.PLASMA_STORM_FENRIR) return plasmaStorm(C.RAGE_FIGHTER, ctx, g, plan, 'AttackRagefighter AT_SKILL_PLASMA_STORM_FENRIR');
-  const hornMount = g.mount === 'uniria' || g.mount === 'dinorant' || g.mount === 'fenrir';
-  const gloves = isSwordformGloves(ctx.rightHand) || isSwordformGloves(ctx.leftHand);
-  const equipmentOk = !(hornMount && RAGE_NOT_RIDING.includes(skill)) && (!RAGE_GLOVE_SKILLS.includes(skill) || gloves);
+  const equipmentOk = rageRefusal(skill, ctx) === null;
   const atTarget = { needsTarget: true, equipmentOk, heroAction: rageSkillAction(skill) };
   if (KILLING_BLOWS.includes(skill) || skill === S.OCCUPY) {
     // SendRequestMagic at the target with an instant move before it; Occupy's rush comes with ReceiveMagic.
@@ -692,7 +705,8 @@ function rageFighterPlan(skill: number, ctx: SkillCastContext, g: Gear, plan: (p
     return plan({ packet: 'area', ...atTarget, areaAt: 'self', rotationScale: 255, source: 'UseSkillRagefighter AT_SKILL_DRAGON_ROAR' });
   }
   if (skill === S.PHOENIX_SHOT) {
-    return plan({ packet: 'none', ...atTarget, special: 'phoenixShot', source: 'AttackRagefighter AT_SKILL_PHOENIX_SHOT (UseSkillRagefighter sends nothing)' });
+    // Owner decision (2026-11-16): HNMO sends the area cast at action start, like Dragon Roar.
+    return plan({ packet: 'area', ...atTarget, areaAt: 'self', rotationScale: 255, source: 'HNMO Phoenix Shot area cast (owner decision 2026-11-16)' });
   }
   if (DARK_SIDES.includes(skill)) {
     return plan({ packet: 'targeted', heroAction: A.SKILL_DARKSIDE_READY, special: 'darkSide', ignoresRange: true, source: 'UseSkillRagefighter AT_SKILL_DARKSIDE' });
@@ -749,6 +763,9 @@ function knightPlan(
       case S.FIREBURST:
       case S.SPACE_SPLIT: return null; // The SkillAnimation from the server plays the strike.
       case S.RUSH: return A.ATTACK_RUSH;
+      // UseSkillWarrior leaves Spiral Slash to its default; ReceiveMagic AT_SKILL_SPIRAL_SLASH then plays the swing. The
+      // web hero skips its own SkillAnimation, so the swing plays at the cast.
+      case S.SPIRAL_SLASH: return A.ATTACK_ONE_FLASH;
       default:
         if (g.mount === 'fenrir' && g.riding) return A.FENRIR_ATTACK_MAGIC;
         // PLAYER_ATTACK_SKILL_SWORD1 + skill - AT_SKILL_FALLING_SLASH (Falling Slash..Slash: SWORD1..SWORD5).
@@ -775,6 +792,7 @@ function knightPlan(
     case S.FORCE_WAVE:
     case S.FIREBURST:
     case S.RUSH:
+    case S.SPIRAL_SLASH:
     case S.SPACE_SPLIT:
       // SkillWarrior first list -> CastWarriorSkill -> UseSkillWarrior: SendRequestMagic(skill, target).
       return plan({ packet: 'targeted', needsTarget: true, heroAction: warriorAction(), equipmentOk: warriorTargetOk(), source: 'SkillWarrior -> CastWarriorSkill -> UseSkillWarrior' });
@@ -916,6 +934,10 @@ function wizardPlan(
     case S.ALICE_WEAKNESS:
     case S.ALICE_ENERVATION:
       return plan({ packet: 'area', areaExtraTarget: false, heroAction: summonerAction(ctx, A.SKILL_SLEEP), source: 'UseSkillSummon AT_SKILL_ALICE_WEAKNESS / AT_SKILL_ALICE_ENERVATION' });
+    case S.SUMMON_EXPLOSION:
+    case S.SUMMON_REQUIEM:
+    case S.SUMMON_POLLUTION:
+      return plan({ packet: 'area', areaAt: 'target', heroAction: summonerAction(ctx, A.SKILL_SUMMON), source: 'CSummonSystem::SendRequestSummonSkill AT_SKILL_SUMMON_EXPLOSION / _REQUIEM / _POLLUTION' });
     case S.LIGHTNING_SHOCK:
       return plan({ packet: 'area', heroAction: A.SKILL_LIGHTNING_SHOCK, rotationScale: 255, turnFirst: true, source: 'AttackWizard AT_SKILL_LIGHTNING_SHOCK' });
     default:
@@ -1068,10 +1090,10 @@ function areaAnimationAction(skill: number, classIndex: number, ctx: SkillAnimat
     case S.ALICE_WEAKNESS:
     case S.ALICE_ENERVATION:
       return summonerAction(ctx, A.SKILL_SLEEP);
-    case 223: // AT_SKILL_SUMMON_EXPLOSION, _REQUIEM, _POLLUTION: the summon system's own animation.
-    case 224:
-    case 225:
-      return null;
+    case S.SUMMON_EXPLOSION:
+    case S.SUMMON_REQUIEM:
+    case S.SUMMON_POLLUTION:
+      return summonerAction(ctx, A.SKILL_SUMMON); // ReceiveMagicContinue -> CastSummonSkill -> SetPlayerSummon.
     case S.FLAME_STRIKE:
       return A.SKILL_FLAMESTRIKE;
     case S.GIGANTIC_STORM:

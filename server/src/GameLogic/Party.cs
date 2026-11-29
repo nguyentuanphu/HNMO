@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Party;
 using HNMO.Persistence;
@@ -159,6 +160,11 @@ public sealed class Party : AsyncDisposable
     /// <param name="index">The party list index of the member to kick.</param>
     public async ValueTask KickPlayerAsync(byte index)
     {
+        if (index >= this._partyMembers.Length)
+        {
+            return;
+        }
+
         var toKick = this._partyMembers[index];
         await this.ExitPartyAsync(toKick, index).ConfigureAwait(false);
     }
@@ -202,13 +208,14 @@ public sealed class Party : AsyncDisposable
     /// </summary>
     /// <param name="killedObject">The object that was killed.</param>
     /// <param name="killer">The killer who is a party member.</param>
+    /// <param name="damageShare">The share of damage dealt by the party (0..1, default 1).</param>
     /// <returns>The experience which each party member gained, with all experience rates applied.</returns>
-    public async ValueTask<IReadOnlyList<ExperienceShare>> DistributeExperienceAfterKillAsync(IAttackable killedObject, IObservable killer)
+    public async ValueTask<IReadOnlyList<ExperienceShare>> DistributeExperienceAfterKillAsync(IAttackable killedObject, IObservable killer, double damageShare = 1.0)
     {
         using var l = await this._distributionLock.LockAsync().ConfigureAwait(false);
         try
         {
-            return await this.InternalDistributeExperienceAfterKillAsync(killedObject, killer).ConfigureAwait(false);
+            return await this.InternalDistributeExperienceAfterKillAsync(killedObject, killer, damageShare).ConfigureAwait(false);
         }
         finally
         {
@@ -343,9 +350,11 @@ public sealed class Party : AsyncDisposable
         var averageLevel = totalLevel / memberCount;
         var baseExperience = killed.CalculateBaseExperience(averageLevel);
 
-        var partyBonusMultiplier = Math.Pow(1.05, memberCount - 1);
+        // The party gets the kill's EXP times the bonus of its size (160 % for two ..., more for a set party), shared by
+        // level: the host's bonuses (rate tuning) or those of the Season 6/9 server suites.
+        var partyMultiplier = PlugIns.GameplayRules.RateTuningPlugIn.GetPartyExpMultiplierOrDefault(recipients);
         var mapExperienceMultiplier = killed.CurrentMap?.Definition.ExpMultiplier ?? 1;
-        var totalBaseExperience = baseExperience * memberCount * partyBonusMultiplier * mapExperienceMultiplier;
+        var totalBaseExperience = baseExperience * partyMultiplier * mapExperienceMultiplier;
 
         var attributes = recipients[0].Attributes!;
         var randomMinMultiplier = attributes[Stats.RandomExperienceMinMultiplier];
@@ -375,10 +384,14 @@ public sealed class Party : AsyncDisposable
     private static async ValueTask<int> AwardExperienceAsync(Player player, float perLevel, IAttackable killed)
     {
         var attributes = player.Attributes!;
-        var isAtMaxLevel = (short)attributes[Stats.Level] == player.GameContext.Configuration.MaximumLevel;
+        var currentLevel = (short)attributes[Stats.Level];
+        var isAtCatchupCap = currentLevel >= CatchupCapPlugIn.GetEffectiveMaximumLevel(player.GameContext);
+        var isAtConfigMax = currentLevel >= player.GameContext.Configuration.MaximumLevel;
         var isMasterClass = player.SelectedCharacter?.CharacterClass?.IsMasterClass ?? false;
 
-        if (isAtMaxLevel && isMasterClass)
+        if (isAtCatchupCap
+            && isAtConfigMax
+            && isMasterClass)
         {
             var masterExperience = perLevel
                                    * attributes[Stats.TotalLevel]
@@ -400,7 +413,7 @@ public sealed class Party : AsyncDisposable
                                    * (attributes[Stats.ExperienceRate] + attributes[Stats.BonusExperienceRate]);
         var normalExperience = await ApplyExperienceCalculationPlugInsAsync(player, killed, false, calculatedExperience).ConfigureAwait(false);
 
-        if (!isAtMaxLevel)
+        if (!isAtCatchupCap)
         {
             await player.AddExperienceAsync(normalExperience, killed).ConfigureAwait(false);
             await NotifyGainedExperienceAsync(player, normalExperience, killed, false).ConfigureAwait(false);
@@ -502,7 +515,7 @@ public sealed class Party : AsyncDisposable
         }
     }
 
-    private async ValueTask<IReadOnlyList<ExperienceShare>> InternalDistributeExperienceAfterKillAsync(IAttackable killedObject, IObservable killer)
+    private async ValueTask<IReadOnlyList<ExperienceShare>> InternalDistributeExperienceAfterKillAsync(IAttackable killedObject, IObservable killer, double damageShare = 1.0)
     {
         if (killedObject.IsSummonedMonster)
         {
@@ -522,7 +535,8 @@ public sealed class Party : AsyncDisposable
             return [];
         }
 
-        var perLevel = CalculatePartyExperiencePerLevel(this._distributionList, killedObject);
+        var perLevel = CalculatePartyExperiencePerLevel(this._distributionList, killedObject)
+                       * (float)Math.Clamp(damageShare, 0.0, 1.0);
 
         // The shares are copied into their own list, because _distributionList is reused and cleared by the caller.
         var shares = new List<ExperienceShare>(this._distributionList.Count);

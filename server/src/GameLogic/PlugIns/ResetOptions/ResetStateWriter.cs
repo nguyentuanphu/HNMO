@@ -1,5 +1,5 @@
 // <copyright file="ResetStateWriter.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.ResetOptions;
@@ -131,7 +131,8 @@ public static class ResetStateWriter
                     coinsDiscount = configuration.Vip.CoinsDiscountPercent,
                     extraDaily = configuration.Vip.ExtraDailyResets,
                     extraPoints = configuration.Vip.ExtraPointsPercent,
-                } : null,
+                }
+                : null,
                 relife = configuration.Relife.Enabled ? new
                 {
                     resetsNeeded = configuration.Relife.ResetsNeeded,
@@ -143,7 +144,8 @@ public static class ResetStateWriter
                     pointsPerRelife = configuration.Relife.PointsPerRelife,
                     maximum = configuration.Relife.MaximumRelifes,
                     dailyLimit = configuration.Relife.DailyLimit,
-                } : null,
+                }
+                : null,
                 delegated = configuration.Delegated.Enabled,
             },
         };

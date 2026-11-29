@@ -1,5 +1,5 @@
 // <copyright file="AccountSafetyPlugIn.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.AccountSafety;
@@ -30,6 +30,7 @@ using HNMO.PlugIns;
 public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, IItemMovedPlugIn, ISupportCustomConfiguration<AccountSafetyConfiguration>, ISupportDefaultCustomConfiguration
 {
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
+
     private static readonly ConditionalWeakTable<Player, Session> Sessions = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -87,7 +88,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             text += " +Skill";
         }
 
-        if (item.ItemOptions.Any(o => o.ItemOption?.OptionType == DataModel.Configuration.Items.ItemOptionTypes.Luck))
+        if (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == DataModel.Configuration.Items.ItemOptionTypes.Luck) == true)
         {
             text += " +Luck";
         }
@@ -115,6 +116,38 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         var engine = plugIn.GetEngine();
         engine.RecordLogin(login, (player as IHasIpAddress)?.IpAddress, "game", false, DateTime.UtcNow);
         Save(engine);
+    }
+
+    /// <summary>
+    /// Finds a player of an account who is in a game of this process (in the game or offline leveling).
+    /// </summary>
+    /// <param name="contexts">The game contexts.</param>
+    /// <param name="login">The login name.</param>
+    /// <returns>The player, if any.</returns>
+    public static async ValueTask<Player?> FindPlayerAsync(IEnumerable<IGameContext> contexts, string login)
+    {
+        foreach (var context in contexts.Distinct())
+        {
+            var players = await context.GetPlayersAsync().ConfigureAwait(false);
+            if (players.FirstOrDefault(p => !p.IsTemplatePlayer && string.Equals(p.Account?.LoginName, login, StringComparison.OrdinalIgnoreCase)) is { } player)
+            {
+                return player;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Forgets that a player entered the second password (it was changed or cleared elsewhere).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    public static void ForgetEntered(Player player)
+    {
+        if (Sessions.TryGetValue(player, out var session))
+        {
+            session.EnteredAtUtc = null;
+        }
     }
 
     /// <inheritdoc />
@@ -196,6 +229,11 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     /// <returns><c>true</c>, if the item is locked.</returns>
     public async ValueTask<bool> RefuseLockedItemAsync(Player player, Item item)
     {
+        if (await DuplicateItems.DuplicateItemsPlugIn.RefuseFrozenAsync(player, item).ConfigureAwait(false))
+        {
+            return true;
+        }
+
         if (player.Account?.LoginName is not { Length: > 0 } login || !this.GetEngine().IsLocked(login, HNMO.Persistence.ObjectExtensions.GetId(item), DateTime.UtcNow))
         {
             return false;
@@ -258,6 +296,33 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
 
         await this.SendStateAsync(player, false, new { type = "pin", result = ResultName(check.Result), triesLeft = check.TriesLeft, until = Iso(check.LockedOutUntilUtc) }).ConfigureAwait(false);
         return check;
+    }
+
+    /// <summary>
+    /// Verifies the second password and immediately re-locks protected actions for this session (<c>/lock PIN</c>).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="pin">The PIN; <c>null</c> when not four digits.</param>
+    /// <returns><see langword="true"/> when locked cleanly.</returns>
+    public async ValueTask<bool> LockPinAsync(Player player, string? pin)
+    {
+        var vietnamese = IsVietnamese(player);
+        var engine = this.GetEngine();
+        var login = player.Account?.LoginName ?? string.Empty;
+        var check = engine.CheckPin(login, player.Account?.VaultPassword, pin, DateTime.UtcNow);
+        Save(engine);
+        if (check.Result != PinCheckResult.Ok)
+        {
+            await player.ShowBlueMessageAsync(this.PinText(check, vietnamese)).ConfigureAwait(false);
+            return false;
+        }
+
+        Sessions.Remove(player);
+        await player.ShowBlueMessageAsync(vietnamese
+            ? "Đã khóa ngay mật khẩu cấp 2: hòm đồ, giao dịch và cửa hàng đã được bảo vệ."
+            : "Second password locked: vault, trades and personal store now require /unlock.").ConfigureAwait(false);
+        await this.SendStateAsync(player, false, new { type = "locked" }).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>
@@ -565,38 +630,6 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         if (player.Account?.LoginName is { Length: > 0 } login && this.GetEngine().IsLocked(login, HNMO.Persistence.ObjectExtensions.GetId(item), DateTime.UtcNow))
         {
             await this.SendStateAsync(player, false).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Finds a player of an account who is in a game of this process (in the game or offline leveling).
-    /// </summary>
-    /// <param name="contexts">The game contexts.</param>
-    /// <param name="login">The login name.</param>
-    /// <returns>The player, if any.</returns>
-    public static async ValueTask<Player?> FindPlayerAsync(IEnumerable<IGameContext> contexts, string login)
-    {
-        foreach (var context in contexts.Distinct())
-        {
-            var players = await context.GetPlayersAsync().ConfigureAwait(false);
-            if (players.FirstOrDefault(p => !p.IsTemplatePlayer && string.Equals(p.Account?.LoginName, login, StringComparison.OrdinalIgnoreCase)) is { } player)
-            {
-                return player;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Forgets that a player entered the second password (it was changed or cleared elsewhere).
-    /// </summary>
-    /// <param name="player">The player.</param>
-    public static void ForgetEntered(Player player)
-    {
-        if (Sessions.TryGetValue(player, out var session))
-        {
-            session.EnteredAtUtc = null;
         }
     }
 

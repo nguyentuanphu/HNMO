@@ -8,10 +8,10 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
-using Microsoft.Extensions.Logging;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Feature plugin that spawns and maintains server-side bots.
@@ -301,6 +301,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
         }
 
+        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
+
         if (partition.IsGenerator)
         {
             try
@@ -309,7 +311,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 // server does it - see BotServerPartition.IsGenerator; the others find the accounts once
                 // they exist and retry the spawns of their own share meanwhile.
                 var profile = BotStartupProfile.For(configuration.StartAsFreshCharacters);
-                var created = await generator.EnsureBotsAsync(configuration.NumberOfAccounts, configuration.MaxCharactersPerAccount, profile).ConfigureAwait(false);
+                var created = await generator.EnsureBotsAsync(configuration.NumberOfAccounts, charactersPerAccount, profile).ConfigureAwait(false);
                 if (created > 0)
                 {
                     logger.LogInformation("Generated {Created} new bot account(s).", created);
@@ -320,11 +322,6 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 logger.LogError(ex, "Failed to generate the bot population.");
             }
         }
-
-        var charactersPerAccount = Math.Clamp(
-            Math.Min(configuration.MaxCharactersPerAccount, gameContext.Configuration.MaximumCharactersPerAccount),
-            1,
-            BotConfiguration.MaxCharactersPerAccountLimit);
 
         var started = 0;
         var total = 0;
@@ -362,7 +359,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             {
                 try
                 {
-                    if (await state.Manager.SpawnBotAsync(gameContext, loginName).ConfigureAwait(false))
+                    if (await state.Manager.SpawnBotAsync(gameContext, loginName, allowNonBotAccount: true).ConfigureAwait(false))
                     {
                         started++;
                     }
@@ -581,6 +578,13 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// </summary>
     private async ValueTask RespawnPendingAsync(GameContext gameContext, ServerState state)
     {
+        var failedDisconnected = new List<(string Login, byte Slot)>();
+        await state.Manager.RespawnDisconnectedAsync(gameContext, failedDisconnected).ConfigureAwait(false);
+        foreach (var entry in failedDisconnected)
+        {
+            state.PendingRespawns.Enqueue(entry);
+        }
+
         var count = state.PendingRespawns.Count;
         for (var i = 0; i < count && state.PendingRespawns.TryDequeue(out var entry); i++)
         {
@@ -607,7 +611,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             return;
         }
 
-        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount();
+        var charactersPerAccount = configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
         var totalPopulation = partition.AccountCount * charactersPerAccount;
         if (totalPopulation <= 0)
         {

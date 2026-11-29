@@ -5,11 +5,14 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 using System.IO;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.Worlds;
 using HNMO.Web.AdminPanel.Operations.ItemExchange;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 /// <summary>Registers UI independent admin read operations.</summary>
 public static class AdminOperationsExtensions
@@ -22,10 +25,14 @@ public static class AdminOperationsExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AdminChangeConfirmation>();
         services.AddScoped<ConfigurationWriteOperations>();
+        services.AddScoped<ShopEditorOperations>();
         services.AddScoped<PluginWriteOperations>();
+        services.AddScoped<VipAdminOperations>();
         services.AddScoped<ContentActivationOperations>();
         services.AddScoped<ConfigurationTaskOperations>();
         services.AddScoped<CharacterWriteOperations>();
+        services.AddScoped<CharacterToolsOperations>();
+        services.AddScoped<GmManagerOperations>();
         services.AddScoped<AccountReadOperations>();
         services.AddScoped<ServerReadOperations>();
         services.AddScoped<GuildReadOperations>();
@@ -49,11 +56,31 @@ public static class AdminOperationsExtensions
         services.AddScoped<CastleSiegeOperations>();
         services.AddScoped<LogOperations>();
         services.AddScoped<AuditReadOperations>();
+        services.TryAddSingleton(_ => new WorldRegistryService(ResolveWorldsFile(), HnmoSeasonInstance.IsSeasonNine ? WorldSeason.Season9 : WorldSeason.Season6));
+        services.AddScoped<WorldsOperations>();
         services.AddScoped<CashShopCoinService>();
         services.AddScoped<CashShopCoinDelivery>();
         services.AddScoped<HnmoSkillService>();
         services.AddScoped<BankTopUpService>();
         services.AddScoped<CastleSiegeManagementService>();
+        services.AddScoped<MaintenanceToolsOperations>();
+        services.AddScoped<JewelBankOperations>();
+        services.AddScoped<EconomyDashboardOperations>();
+        services.AddScoped<EventRewardsOperations>();
+        services.AddScoped<ServerSettingsOperations>();
+        services.AddScoped<GiftBoxAdminOperations>();
+        services.AddScoped<BanAdminOperations>();
+        services.AddScoped<NewsAdminOperations>();
         return services;
     }
+
+    /// <summary>
+    /// The worlds list lives with the other saved state in the package's <c>save</c> folder, not in the program folder,
+    /// which a new version of the package replaces. Older copies in the program folder are taken once at start
+    /// (<see cref="HnmoSaveFolder.MoveOldStateFiles"/>). Season 9's and the Arena's programs keep their own list (in
+    /// <c>save/s9</c> or <c>save/arena</c>), because their server ids start at 0 too.
+    /// </summary>
+    private static string ResolveWorldsFile() => Path.Combine(
+        HnmoSaveFolder.Default.Directory,
+        HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, HnmoSaveFolder.WorldsFileName));
 }

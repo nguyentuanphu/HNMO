@@ -20,13 +20,14 @@ const UNKNOWN_LOOKS: Record<number, string> = { 76: 'noModel', 252: 'noModel', 2
 /** Models whose data names textures their folders lack (the same files on the desktop): Life Stone, Selupan, Jeweler Raul. */
 const KNOWN_UNTEXTURED = [278, 459, 546];
 /** Player-shaped transformation looks: their skin is drawn for a (transformed) player only, so as monsters they show no body. */
-const PLAYER_ONLY_LOOKS = [372, 373, 374, 378, 404, 405, 503, 548];
+const PLAYER_ONLY_LOOKS = [372, 373, 374, 378, 404, 405, 503, 548, 616, 617, 625, 626, 642, 646, 706];
 /**
  * Bodies the desktop does not draw either: the Crywolf altars (an effect of the map), Maya (the map's own code), and
  * the Laser Trap in Kanturu, whose map object (Object39/Object52.bmd) the data lacks; the Imperial Guardian's trap
- * (model "none"); and Trap 104, a map object of no listed map (drawn on the map the server places it on).
+ * (model "none"); Trap 104, a map object of no listed map (drawn on the map the server places it on); and
+ * Season 9 mining/flame/placeholder entries (model "none").
  */
-const NO_BODY = [104, 106, 205, 206, 207, 208, 209, 364, 523];
+const NO_BODY = [104, 106, 205, 206, 207, 208, 209, 284, 364, 523, 605, 606, 607, 689];
 
 const VIEWER_PAGE = '/monster-viewer.html';
 
@@ -34,7 +35,7 @@ async function openViewer(page: Page): Promise<void> {
   // A page of the web game's origin with three.js mapped, as the game's own page has it.
   await page.route(`**${VIEWER_PAGE}`, (route) => route.fulfill({
     contentType: 'text/html',
-    body: '<!doctype html><html><head><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script></head>'
+    body: '<!doctype html><html><head><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/":"/vendor/three/"}}</script></head>'
       + '<body style="margin:0;background:#000"><canvas id="c" width="1280" height="720"></canvas></body></html>',
   }));
   await page.addInitScript(() => {
@@ -58,6 +59,10 @@ const audit = (page: Page, numbers?: number[]): Promise<AuditRow[]> => page.eval
   for (const number of ${JSON.stringify(numbers ?? [])}) { const { row, character } = await viewer.auditOne(number); character?.release(); rows.push(row); }
   return rows;
 })()`);
+
+/** The numbers of the web's Season 9 list (public/data/Monsters/Season9.json). */
+const season9Numbers = (page: Page): Promise<number[]> => page.evaluate(() => fetch('/data/Monsters/Season9.json').then((r) => r.json())
+  .then((file: { monsters: { numbers: { number: number }[] }[] }) => file.monsters.flatMap((monster) => monster.numbers.map((own) => own.number))));
 
 test.describe('monster looks', () => {
   test.beforeEach(async ({ page }) => {
@@ -89,7 +94,9 @@ test.describe('monster looks', () => {
 
   test('every monster and NPC of the list is drawn, none falls back without a reason', async ({ page }) => {
     test.setTimeout(10 * 60_000);
-    const rows = await audit(page);
+    // The Season 9 list's numbers have their own test below (their files are in the Season 9 pack only).
+    const season9 = new Set(await season9Numbers(page));
+    const rows = (await audit(page)).filter((row) => !season9.has(row.number));
     expect(rows.length).toBeGreaterThan(500);
     const errors = rows.filter((row) => row.error).map((row) => `${row.number} ${row.name}: ${row.error}`);
     expect(errors).toEqual([]);
@@ -105,6 +112,43 @@ test.describe('monster looks', () => {
     console.log(`monster looks: ${rows.length} looks, ${new Set(rows.map((row) => row.number)).size} numbers, `
       + `${rows.filter((row) => row.playerShaped).length} player-shaped`);
     for (const [field, numbers] of [...ignored].sort()) console.log(`  not drawn by the web: ${field} (${numbers.length}: ${numbers.slice(0, 12).join(', ')}${numbers.length > 12 ? ', …' : ''})`);
+  });
+
+  // The map check of 2026-11-20: the Season 9 monsters and NPCs (Nars, Ferea, Uruk Mountain, Loren Market, ...)
+  // had no entry, so every one was the unknown monsters' ghost. They are drawn with their Season 9 models now.
+  test('the Season 9 monsters and NPCs are drawn with their Season 9 models, not the ghost', async ({ page }) => {
+    const seasons = await page.evaluate(() => fetch('/data/seasons.json').then((r) => r.json())) as { s9?: boolean };
+    const numbers = await season9Numbers(page);
+    expect(numbers.length).toBeGreaterThanOrEqual(30);
+    for (const season of ['s9', 's6']) {
+      const rows = await page.evaluate(`(async () => {
+        (await import('/js/dataRoot.js')).setSeason(${JSON.stringify(season)});
+        const viewer = await import('/js/dev/monsterViewer.js');
+        const { describeMonster } = await import('/js/game/monsterData.js');
+        await viewer.ready();
+        const rows = [];
+        for (const number of ${JSON.stringify(numbers)}) {
+          const { row, character } = await viewer.auditOne(number);
+          character?.release();
+          rows.push({ ...row, catalogModel: describeMonster(number).model });
+        }
+        return rows;
+      })()`) as (AuditRow & { catalogModel: string })[];
+      for (const row of rows) {
+        // Every number has an entry and a model (no "noEntry" or "noModel" ghost in either season).
+        expect(row.unknown === null || row.unknown === 'missingFile', `${season} ${row.number} ${row.name}: ${row.unknown}`).toBe(true);
+        expect(row.catalogModel, `${row.number}`).toMatch(/^(MONSTER_)?MODEL_S9_/);
+        expect(row.error, `${row.number}`).toBeNull();
+        if (!seasons.s9) continue; // without the Season 9 pack the files are missing: the ghost, for a reason
+        // With the pack (both seasons: the files are Season 9's own, whichever season plays): its body, textured.
+        expect(row.model, `${row.number}`).toMatch(/^(MONSTER_)?MODEL_S9_/);
+        expect(row.unknown, `${season} ${row.number} ${row.name}`).toBeNull();
+        expect(row.playerShaped, `${row.number}`).toBe(false);
+        expect(row.visibleMeshes, `${season} ${row.number} ${row.name}`).toBeGreaterThan(0);
+        expect(row.untextured, `${season} ${row.number} ${row.name}: ${row.warnings.join('; ')}`).toBe(0);
+      }
+    }
+    test.info().annotations.push({ type: 'season 9 pack', description: seasons.s9 ? 'served: bodies checked' : 'not served: entries only' });
   });
 
   test('a monster that comes back into view reuses its buffers, textures and programs', async ({ page }) => {

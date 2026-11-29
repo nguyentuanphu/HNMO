@@ -5,11 +5,13 @@
 namespace HNMO.Persistence.Initialization.VersionSeasonSix;
 
 // ReSharper disable StringLiteralTypo
+using System.Linq.Expressions;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.CharacterClasses;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
 
 /// <summary>
@@ -43,6 +45,11 @@ internal class SkillsInitializer : SkillsInitializerBase
     internal const string Formula4319 = "52 / (1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6))))"; // 6
     internal const string Formula914 = "11 / (1 + (((((((level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12))"; // 11
     internal const string Formula3822 = "40 / (1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) + 5"; // 20
+    internal const string FormulaRate6 = "0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))"; // 38
+    internal const string FormulaRate6Value = "(0.94 + (((((((level - 30) ^ 3) + 25000) / 499) / 20)))) * 0.01"; // 38
+    internal const string Formula963 = "(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) * 8"; // 36
+    internal const string Formula1806Skill37 = "(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 15"; // 37
+    internal const string Formula2769 = "(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 23"; // 8
     internal const string Formula25587 = "(1 + ( ( ( ( ( ( (level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 85 * 2.5"; // 29
     internal const string Formula30704 = "(1 + ( ( ( ( ( ((level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 85 * 3"; // 33
     internal const string Formula3371 = "(1 + ( ( ( ( ( ( (level - 30) ^ 3) + 25000) / 499) / 6) ) ) ) * 28"; // 35
@@ -51,6 +58,122 @@ internal class SkillsInitializer : SkillsInitializerBase
     internal const string Formula32751 = "(1 + ( ( ( ( ( ( (level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 85 * 3.2"; // 31
     internal const string Formula5418 = "(1 + ( ( ( ( ( ( (level - 30) ^ 3) + 25000) / 499) / 50) * 100) / 12)) * 45"; // 34
 #pragma warning restore SA1600
+
+    private static readonly (SkillNumber Number, Expression<Func<string>> NameResource, CharacterClasses Classes, byte SkillId)[] SeasonSixRankSixToNinePassiveSkills =
+    [
+        (SkillNumber.CastInvincibility, () => SkillNames.CastInvincibility, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.ArmorSetBonusInc, () => SkillNames.ArmorSetBonusIncrease, CharacterClasses.AllMastersExceptFistMaster, 3),
+        (SkillNumber.Vengeance, () => SkillNames.Vengeance, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.EnergyIncrease, () => SkillNames.EnergyIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
+        (SkillNumber.StaminaIncrease, () => SkillNames.StaminaIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
+        (SkillNumber.AgilityIncrease, () => SkillNames.AgilityIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
+        (SkillNumber.StrengthIncrease, () => SkillNames.StrengthIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
+        (SkillNumber.WingofStormAbsPowUp, () => SkillNames.WingOfStormAbsPowUp, CharacterClasses.BladeMaster, 38),
+        (SkillNumber.WingofStormDefPowUp, () => SkillNames.WingOfStormDefPowUp, CharacterClasses.BladeMaster, 17),
+        (SkillNumber.WingofStormAttPowUp, () => SkillNames.WingOfStormAttPowUp, CharacterClasses.BladeMaster, 17),
+        (SkillNumber.MaximumAgIncrease, () => SkillNames.MaximumAgIncrease, CharacterClasses.AllMastersExceptFistMaster, 8),
+        (SkillNumber.MaximumAttackPowerInc, () => SkillNames.MaximumAttackPowerIncrease, CharacterClasses.BladeMaster | CharacterClasses.DuelMaster | CharacterClasses.LordEmperor, 3),
+        (SkillNumber.Inccritdamagerate, () => SkillNames.IncreaseCriticalDamageRate, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.RestoresallMana, () => SkillNames.RestoresAllMana, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.RestoresallHp, () => SkillNames.RestoresAllHp, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.Incexcdamagerate, () => SkillNames.IncreaseExcellentDamageRate, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.Incdoubledamagerate, () => SkillNames.IncreaseDoubleDamageRate, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.IncchanceofignoreDef, () => SkillNames.IncreaseChanceOfIgnoreDef, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.RestoresallSd, () => SkillNames.RestoresAllSd, CharacterClasses.AllMastersExceptFistMaster, 38),
+        (SkillNumber.EternalWingsAbsPowUp, () => SkillNames.EternalWingsAbsPowUp, CharacterClasses.GrandMaster, 38),
+        (SkillNumber.EternalWingsDefPowUp, () => SkillNames.EternalWingsDefPowUp, CharacterClasses.GrandMaster, 17),
+        (SkillNumber.EternalWingsAttPowUp, () => SkillNames.EternalWingsAttPowUp, CharacterClasses.GrandMaster, 17),
+        (SkillNumber.MaximumWizardryInc, () => SkillNames.MaximumWizardryIncrease, CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, 3),
+        (SkillNumber.IllusionWingsAbsPowUp, () => SkillNames.IllusionWingsAbsPowUp, CharacterClasses.HighElf, 38),
+        (SkillNumber.IllusionWingsDefPowUp, () => SkillNames.IllusionWingsDefPowUp, CharacterClasses.HighElf, 17),
+        (SkillNumber.IllusionWingsAttPowUp, () => SkillNames.IllusionWingsAttPowUp, CharacterClasses.HighElf, 17),
+        (SkillNumber.MaximumAttPowerInc, () => SkillNames.MaximumAttackPowerIncrease, CharacterClasses.HighElf, 3),
+        (SkillNumber.DimensionWingsDefPowUp, () => SkillNames.DimensionWingsDefPowUp, CharacterClasses.DimensionMaster, 17),
+        (SkillNumber.DimensionWingsAttPowUp, () => SkillNames.DimensionWingsAttPowUp, CharacterClasses.DimensionMaster, 17),
+        (SkillNumber.MaximumWizCurseInc, () => SkillNames.MaximumWizCurseIncrease, CharacterClasses.DimensionMaster, 3),
+        (SkillNumber.WingofRuinDefPowUp, () => SkillNames.WingOfRuinDefPowUp, CharacterClasses.DuelMaster, 17),
+        (SkillNumber.WingofRuinAttPowUp, () => SkillNames.WingOfRuinAttPowUp, CharacterClasses.DuelMaster, 17),
+        (SkillNumber.EmperorCapeDefPowUp, () => SkillNames.EmperorCapeDefPowUp, CharacterClasses.LordEmperor, 17),
+        (SkillNumber.AddsCommandStat, () => SkillNames.AddsCommandStat, CharacterClasses.LordEmperor, 17),
+        (SkillNumber.EmperorCapeAttPowUp, () => SkillNames.EmperorCapeAttPowUp, CharacterClasses.LordEmperor, 17),
+        (SkillNumber.ReigningCloakAbsPowUp, () => SkillNames.ReigningCloakAbsPowUp, CharacterClasses.FistMaster, 38),
+        (SkillNumber.ReigningCloakDefPowUp, () => SkillNames.ReigningCloakDefPowUp, CharacterClasses.FistMaster, 17),
+        (SkillNumber.ReigningCloakAttPowUp, () => SkillNames.ReigningCloakAttPowUp, CharacterClasses.FistMaster, 17),
+        (SkillNumber.CastInvincibilityFistMaster, () => SkillNames.CastInvincibility, CharacterClasses.FistMaster, 38),
+        (SkillNumber.IncreaseSetDefenseFistMaster, () => SkillNames.ArmorSetBonusIncrease, CharacterClasses.FistMaster, 3),
+        (SkillNumber.VengeanceFistMaster, () => SkillNames.Vengeance, CharacterClasses.FistMaster, 38),
+        (SkillNumber.IncreaseEnergyFistMaster, () => SkillNames.EnergyIncrease, CharacterClasses.FistMaster, 36),
+        (SkillNumber.IncreaseHpFistMaster, () => SkillNames.StaminaIncrease, CharacterClasses.FistMaster, 36),
+        (SkillNumber.IncreaseAgilityFistMaster, () => SkillNames.AgilityIncrease, CharacterClasses.FistMaster, 36),
+        (SkillNumber.IncreaseStrengthFistMaster, () => SkillNames.StrengthIncrease, CharacterClasses.FistMaster, 36),
+        (SkillNumber.IncreaseMaximumAg, () => SkillNames.MaximumAgIncrease, CharacterClasses.FistMaster, 37),
+        (SkillNumber.IncreaseMaximumAttackPower, () => SkillNames.MaximumAttackPowerIncrease, CharacterClasses.FistMaster, 3),
+        (SkillNumber.IncreasesCritDamageChance, () => SkillNames.IncreaseCriticalDamageRate, CharacterClasses.FistMaster, 38),
+        (SkillNumber.RecoverManaFully, () => SkillNames.RestoresAllMana, CharacterClasses.FistMaster, 38),
+        (SkillNumber.RecoversHpFully, () => SkillNames.RestoresAllHp, CharacterClasses.FistMaster, 38),
+        (SkillNumber.IncreaseExcDamageChance, () => SkillNames.IncreaseExcellentDamageRate, CharacterClasses.FistMaster, 38),
+        (SkillNumber.IncreaseDoubleDamageChance, () => SkillNames.IncreaseDoubleDamageRate, CharacterClasses.FistMaster, 38),
+        (SkillNumber.IncreaseIgnoreDefChance, () => SkillNames.IncreaseChanceOfIgnoreDef, CharacterClasses.FistMaster, 38),
+        (SkillNumber.RecoversSdFully, () => SkillNames.RestoresAllSd, CharacterClasses.FistMaster, 38),
+    ];
+
+    private static readonly (SkillNumber Number, AttributeDefinition TargetAttribute, string ValueFormula, string DisplayFormula, byte Rank, byte Root, SkillNumber RequiredSkill)[] SeasonSixRankSixToNineMasterDefinitions =
+    [
+        (SkillNumber.CastInvincibility, Stats.CastInvincibilityChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.DefenseSuccessRateInc),
+        (SkillNumber.ArmorSetBonusInc, Stats.ArmorSetDefenseBonus, Formula632, Formula632, 6, 1, SkillNumber.Undefined),
+        (SkillNumber.Vengeance, Stats.FullyReflectDamageAfterHitChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.ArmorSetBonusInc),
+        (SkillNumber.EnergyIncrease, Stats.TotalEnergy, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.StaminaIncrease, Stats.TotalVitality, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.AgilityIncrease, Stats.TotalAgility, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.StrengthIncrease, Stats.TotalStrength, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.WingofStormAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.WingofStormDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.WingofStormAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.WingofStormDefPowUp),
+        (SkillNumber.EternalWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.EternalWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.EternalWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.EternalWingsDefPowUp),
+        (SkillNumber.IllusionWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.IllusionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.IllusionWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.IllusionWingsDefPowUp),
+        (SkillNumber.DimensionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.DimensionWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.DimensionWingsDefPowUp),
+        (SkillNumber.WingofRuinDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.WingofRuinAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.WingofRuinDefPowUp),
+        (SkillNumber.EmperorCapeDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.AddsCommandStat, Stats.TotalLeadership, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.EmperorCapeAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.EmperorCapeDefPowUp),
+        (SkillNumber.ReigningCloakAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.ReigningCloakDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
+        (SkillNumber.ReigningCloakAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.ReigningCloakDefPowUp),
+        (SkillNumber.MaximumAgIncrease, Stats.MaximumAbility, Formula2769, Formula2769, 6, 2, SkillNumber.MaximumManaIncrease),
+        (SkillNumber.MaximumAttackPowerInc, Stats.MaximumPhysBaseDmg, Formula632, Formula632, 6, 3, SkillNumber.MinimumAttackPowerInc),
+        (SkillNumber.MaximumWizardryInc, Stats.MaximumWizBaseDmg, Formula632, Formula632, 6, 3, SkillNumber.MinimumWizardryInc),
+        (SkillNumber.MaximumAttPowerInc, Stats.MaximumPhysBaseDmg, Formula632, Formula632, 6, 3, SkillNumber.MinimumAttPowerInc),
+        (SkillNumber.MaximumWizCurseInc, Stats.MaxWizardryAndCurseDmgBonus, Formula632, Formula632, 6, 3, SkillNumber.MinimumWizCurseInc),
+        (SkillNumber.Inccritdamagerate, Stats.CriticalDamageChance, FormulaRate6Value, FormulaRate6, 6, 3, SkillNumber.Undefined),
+        (SkillNumber.RestoresallMana, Stats.FullyRecoverManaAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
+        (SkillNumber.RestoresallHp, Stats.FullyRecoverHealthAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
+        (SkillNumber.Incexcdamagerate, Stats.ExcellentDamageChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Inccritdamagerate),
+        (SkillNumber.Incdoubledamagerate, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
+        (SkillNumber.IncchanceofignoreDef, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Incdoubledamagerate),
+        (SkillNumber.RestoresallSd, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RestoresallHp),
+        (SkillNumber.CastInvincibilityFistMaster, Stats.CastInvincibilityChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.IncreaseDefenseSuccessRate),
+        (SkillNumber.IncreaseSetDefenseFistMaster, Stats.ArmorSetDefenseBonus, Formula632, Formula632, 6, 1, SkillNumber.Undefined),
+        (SkillNumber.VengeanceFistMaster, Stats.FullyReflectDamageAfterHitChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.IncreaseSetDefenseFistMaster),
+        (SkillNumber.IncreaseEnergyFistMaster, Stats.TotalEnergy, Formula963, Formula963, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.IncreaseHpFistMaster, Stats.TotalVitality, Formula963, Formula963, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.IncreaseAgilityFistMaster, Stats.TotalAgility, Formula963, Formula963, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.IncreaseStrengthFistMaster, Stats.TotalStrength, Formula963, Formula963, 7, 1, SkillNumber.Undefined),
+        (SkillNumber.IncreaseMaximumAg, Stats.MaximumAbility, Formula1806Skill37, Formula1806Skill37, 6, 2, SkillNumber.IncreaseMaximumMana),
+        (SkillNumber.IncreaseMaximumAttackPower, Stats.MaximumPhysBaseDmg, Formula632, Formula632, 6, 3, SkillNumber.IncreaseMinimumAttackPower),
+        (SkillNumber.IncreasesCritDamageChance, Stats.CriticalDamageChance, FormulaRate6Value, FormulaRate6, 6, 3, SkillNumber.Undefined),
+        (SkillNumber.RecoverManaFully, Stats.FullyRecoverManaAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
+        (SkillNumber.RecoversHpFully, Stats.FullyRecoverHealthAfterHitChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.Undefined),
+        (SkillNumber.IncreaseExcDamageChance, Stats.ExcellentDamageChance, FormulaRate6Value, FormulaRate6, 7, 3, SkillNumber.IncreasesCritDamageChance),
+        (SkillNumber.IncreaseDoubleDamageChance, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
+        (SkillNumber.IncreaseIgnoreDefChance, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 9, 3, SkillNumber.IncreaseDoubleDamageChance),
+        (SkillNumber.RecoversSdFully, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RecoversHpFully),
+    ];
 
     private static readonly IDictionary<SkillNumber, MagicEffectNumber> EffectsOfSkills = new Dictionary<SkillNumber, MagicEffectNumber>
     {
@@ -117,22 +240,23 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.FireBall, LocalizedString.FromResource(() => SkillNames.FireBall), CharacterClasses.AllMagicians | CharacterClasses.AllSummoners, DamageType.Wizardry, 8, 6, manaConsumption: 3, energyRequirement: 40, elementalModifier: ElementalType.Fire);
         this.CreateSkill(SkillNumber.Flame, LocalizedString.FromResource(() => SkillNames.Flame), CharacterClasses.AllMagicians, DamageType.Wizardry, 25, 6, manaConsumption: 50, energyRequirement: 160, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.Flame, false, default, default, default, true, TimeSpan.Zero, TimeSpan.FromMilliseconds(500), 1, 2, default, default, 0.5f, targetAreaDiameter: 2, useTargetAreaFilter: true);
-        this.CreateSkill(SkillNumber.Teleport, LocalizedString.FromResource(() => SkillNames.Teleport), CharacterClasses.SoulMasterAndGrandMaster, DamageType.Wizardry, distance: 6, manaConsumption: 30, energyRequirement: 88, skillType: SkillType.Other);
+        this.CreateSkill(SkillNumber.Teleport, LocalizedString.FromResource(() => SkillNames.Teleport), CharacterClasses.AllWizards, DamageType.Wizardry, distance: 6, manaConsumption: 30, energyRequirement: 88, skillType: SkillType.Other);
         this.CreateSkill(SkillNumber.Ice, LocalizedString.FromResource(() => SkillNames.Ice), CharacterClasses.AllMagicians | CharacterClasses.AllSummoners, DamageType.Wizardry, 10, 6, manaConsumption: 38, energyRequirement: 120, elementalModifier: ElementalType.Ice);
         this.CreateSkill(SkillNumber.Twister, LocalizedString.FromResource(() => SkillNames.Twister), CharacterClasses.AllMagicians, DamageType.Wizardry, 35, 6, manaConsumption: 60, energyRequirement: 180, elementalModifier: ElementalType.Wind, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.Twister, true, 1.5f, 1.5f, 6f, true, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(1000), 1, 2, default, default, 0.7f);
-        this.CreateSkill(SkillNumber.EvilSpirit, LocalizedString.FromResource(() => SkillNames.EvilSpirit), CharacterClasses.AllMagicians, DamageType.Wizardry, 45, 7, manaConsumption: 90, energyRequirement: 220, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.EvilSpirit, LocalizedString.FromResource(() => SkillNames.EvilSpirit), CharacterClasses.AllMagicians, DamageType.Wizardry, 45, 6, manaConsumption: 90, energyRequirement: 220, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.EvilSpirit, false, default, default, default, true, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(1000), 1, 2, default, default, 0.7f);
-        this.CreateSkill(SkillNumber.Hellfire, LocalizedString.FromResource(() => SkillNames.Hellfire), CharacterClasses.AllMagicians, DamageType.Wizardry, 120, 4, manaConsumption: 160, energyRequirement: 260, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.Hellfire, LocalizedString.FromResource(() => SkillNames.Hellfire), CharacterClasses.AllMagicians, DamageType.Wizardry, 120, 0, manaConsumption: 160, energyRequirement: 260, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.Hellfire, false, 0, 0, 0, effectRange: 2);
         this.CreateSkill(SkillNumber.PowerWave, LocalizedString.FromResource(() => SkillNames.PowerWave), CharacterClasses.AllMagicians | CharacterClasses.AllSummoners, DamageType.Wizardry, 14, 6, manaConsumption: 5, energyRequirement: 56);
         this.CreateSkill(SkillNumber.AquaBeam, LocalizedString.FromResource(() => SkillNames.AquaBeam), CharacterClasses.AllMagicians, DamageType.Wizardry, 80, 6, manaConsumption: 140, energyRequirement: 345, elementalModifier: ElementalType.Water, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.AquaBeam, true, 1.5f, 1.5f, 8f);
-        this.CreateSkill(SkillNumber.Cometfall, LocalizedString.FromResource(() => SkillNames.Cometfall), CharacterClasses.AllMagicians, DamageType.Wizardry, 70, 3, manaConsumption: 150, energyRequirement: 436, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.Cometfall, LocalizedString.FromResource(() => SkillNames.Cometfall), CharacterClasses.AllMagicians, DamageType.Wizardry, 70, 6, manaConsumption: 150, energyRequirement: 436, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.Cometfall, false, default, default, default, targetAreaDiameter: 2, useTargetAreaFilter: true);
-        this.CreateSkill(SkillNumber.Inferno, LocalizedString.FromResource(() => SkillNames.Inferno), CharacterClasses.AllMagicians, DamageType.Wizardry, 100, 4, manaConsumption: 200, energyRequirement: 578, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.Inferno, LocalizedString.FromResource(() => SkillNames.Inferno), CharacterClasses.AllMagicians, DamageType.Wizardry, 100, 0, manaConsumption: 200, energyRequirement: 578, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.Inferno, false, 0, 0, 0, effectRange: 4);
         this.CreateSkill(SkillNumber.TeleportAlly, LocalizedString.FromResource(() => SkillNames.TeleportAlly), CharacterClasses.SoulMasterAndGrandMaster, distance: 6, abilityConsumption: 25, manaConsumption: 90, energyRequirement: 644, skillType: SkillType.Other);
-        this.CreateSkill(SkillNumber.SoulBarrier, LocalizedString.FromResource(() => SkillNames.SoulBarrier), CharacterClasses.SoulMasterAndGrandMaster, distance: 6, abilityConsumption: 22, manaConsumption: 70, energyRequirement: 408, skillType: SkillType.Buff, implicitTargetRange: 0, targetRestriction: SkillTargetRestriction.Party);
+        this.CreateSkill(SkillNumber.SoulBarrier, LocalizedString.FromResource(() => SkillNames.SoulBarrier), CharacterClasses.AllWizards, distance: 6, abilityConsumption: 22, manaConsumption: 70, energyRequirement: 408, skillType: SkillType.Buff, implicitTargetRange: 0, targetRestriction: SkillTargetRestriction.Party);
         this.CreateSkill(SkillNumber.EnergyBall, LocalizedString.FromResource(() => SkillNames.EnergyBall), CharacterClasses.AllMagicians, DamageType.Wizardry, 3, 6, manaConsumption: 1);
         this.CreateSkill(SkillNumber.Defense, LocalizedString.FromResource(() => SkillNames.Defense), CharacterClasses.AllKnightsLordsAndMGs, manaConsumption: 30, skillType: SkillType.Buff, implicitTargetRange: 0, targetRestriction: SkillTargetRestriction.Self);
         this.CreateSkill(SkillNumber.FallingSlash, LocalizedString.FromResource(() => SkillNames.FallingSlash), CharacterClasses.AllKnightsLordsAndMGs | CharacterClasses.AllFighters, DamageType.Physical, distance: 3, manaConsumption: 9, movesToTarget: true, movesTarget: true);
@@ -156,8 +280,8 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddAreaSkillSettings(SkillNumber.Decay, false, 0, 0, 0, effectRange: 2);
         this.CreateSkill(SkillNumber.IceStorm, LocalizedString.FromResource(() => SkillNames.IceStorm), CharacterClasses.SoulMasterAndGrandMaster, DamageType.Wizardry, 80, 6, 5, 100, energyRequirement: 849, elementalModifier: ElementalType.Ice, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.IceStorm, false, default, default, default, true, TimeSpan.Zero, TimeSpan.Zero, targetAreaDiameter: 3, useTargetAreaFilter: true);
-        this.CreateSkill(SkillNumber.Nova, LocalizedString.FromResource(() => SkillNames.Nova), CharacterClasses.SoulMasterAndGrandMaster, DamageType.Wizardry, distance: 6, manaConsumption: 180 / 12 /* mana per stage */, levelRequirement: 100, energyRequirement: 1052, elementalModifier: ElementalType.Fire);
-        this.CreateSkill(SkillNumber.NovaStart, LocalizedString.FromResource(() => SkillNames.NovaStart), CharacterClasses.SoulMasterAndGrandMaster, DamageType.None, abilityConsumption: 45, levelRequirement: 100, energyRequirement: 1052, skillType: SkillType.Other);
+        this.CreateSkill(SkillNumber.Nova, LocalizedString.FromResource(() => SkillNames.Nova), CharacterClasses.SoulMasterAndGrandMaster, DamageType.Wizardry, distance: 6, abilityConsumption: 45, manaConsumption: 180 / 12 /* mana per stage */, levelRequirement: 100, energyRequirement: 1052, elementalModifier: ElementalType.Fire);
+        this.CreateSkill(SkillNumber.NovaStart, LocalizedString.FromResource(() => SkillNames.NovaStart), CharacterClasses.SoulMasterAndGrandMaster, DamageType.None, levelRequirement: 100, energyRequirement: 1052, skillType: SkillType.Other);
         this.CreateSkill(SkillNumber.TwistingSlash, LocalizedString.FromResource(() => SkillNames.TwistingSlash), CharacterClasses.AllKnights | CharacterClasses.AllMGs, DamageType.Physical, distance: 2, abilityConsumption: 10, manaConsumption: 10, elementalModifier: ElementalType.Wind, skillType: SkillType.AreaSkillAutomaticHits);
         this.CreateSkill(SkillNumber.RagefulBlow, LocalizedString.FromResource(() => SkillNames.RagefulBlow), CharacterClasses.BladeKnightAndBladeMaster, DamageType.Physical, 60, 3, 20, 25, 170, elementalModifier: ElementalType.Earth, skillType: SkillType.AreaSkillAutomaticHits);
         this.CreateSkill(SkillNumber.DeathStab, LocalizedString.FromResource(() => SkillNames.DeathStab), CharacterClasses.BladeKnightAndBladeMaster, DamageType.Physical, 70, 2, 12, 15, 160, elementalModifier: ElementalType.Wind, skillType: SkillType.DirectHit, skillTarget: SkillTarget.ExplicitWithImplicitInRange, implicitTargetRange: 1);
@@ -173,7 +297,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddAreaSkillSettings(SkillNumber.Penetration, true, 1.1f, 1.2f, 8f, useDeferredHits: true, delayPerOneDistance: TimeSpan.FromMilliseconds(50));
         this.CreateSkill(SkillNumber.FireSlash, LocalizedString.FromResource(() => SkillNames.FireSlash), CharacterClasses.AllMGs, DamageType.Physical, 80, 2, 20, 15, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.FireSlash, true, 1.5f, 2, 2);
-        this.CreateSkill(SkillNumber.PowerSlash, LocalizedString.FromResource(() => SkillNames.PowerSlash), CharacterClasses.AllMGs, DamageType.Physical, distance: 5, manaConsumption: 15, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.PowerSlash, LocalizedString.FromResource(() => SkillNames.PowerSlash), CharacterClasses.AllMGs, DamageType.Physical, distance: 5, manaConsumption: 15, energyRequirement: 100, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.PowerSlash, true, 1.0f, 6.0f, 6.0f);
         this.CreateSkill(SkillNumber.SpiralSlash, LocalizedString.FromResource(() => SkillNames.SpiralSlash), CharacterClasses.AllMGs, DamageType.Physical, 75, 5, 15, 20);
         this.CreateSkill(SkillNumber.Force, LocalizedString.FromResource(() => SkillNames.Force), CharacterClasses.AllLords, DamageType.Physical, 10, 4, manaConsumption: 10);
@@ -192,7 +316,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.SwellMana, LocalizedString.FromResource(() => SkillNames.SwellMana), CharacterClasses.All, abilityConsumption: 30, manaConsumption: 35, cooldownMinutes: 4);
         this.CreateSkill(SkillNumber.Invisibility, LocalizedString.FromResource(() => SkillNames.Invisibility), CharacterClasses.All, abilityConsumption: 60, manaConsumption: 80, cooldownMinutes: 5);
         this.CreateSkill(SkillNumber.CancelInvisibility, LocalizedString.FromResource(() => SkillNames.CancelInvisibility), CharacterClasses.All, abilityConsumption: 30, manaConsumption: 40, cooldownMinutes: 2);
-        this.CreateSkill(SkillNumber.AbolishMagic, LocalizedString.FromResource(() => SkillNames.AbolishMagic), CharacterClasses.AllLords, abilityConsumption: 70, manaConsumption: 90, cooldownMinutes: 8);
+        this.CreateSkill(SkillNumber.AbolishMagic, LocalizedString.FromResource(() => SkillNames.AbolishMagic), CharacterClasses.AllLords, abilityConsumption: 70, manaConsumption: 90, skillType: SkillType.Other, cooldownMinutes: 8);
         this.CreateSkill(SkillNumber.ManaRays, LocalizedString.FromResource(() => SkillNames.ManaRays), CharacterClasses.AllMGs, DamageType.Wizardry, 85, 6, 7, 130);
         this.CreateSkill(SkillNumber.FireBlast, LocalizedString.FromResource(() => SkillNames.FireBlast), CharacterClasses.AllLords, DamageType.Physical, 150, 6, 10, 30);
         this.CreateSkill(SkillNumber.PlasmaStorm, LocalizedString.FromResource(() => SkillNames.PlasmaStorm), CharacterClasses.AllMastersAndSecondClass, DamageType.Fenrir, damage: 60, distance: 6, abilityConsumption: 20, manaConsumption: 50, levelRequirement: 110, skillType: SkillType.AreaSkillAutomaticHits);
@@ -228,7 +352,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddAreaSkillSettings(SkillNumber.LightningShock, false, 0, 0, 0, minimumHitsPerAttack: 5, maximumHitsPerAttack: 12, useTargetAreaFilter: true, targetAreaDiameter: 14);
         this.CreateSkill(SkillNumber.StrikeofDestruction, LocalizedString.FromResource(() => SkillNames.StrikeOfDestruction), CharacterClasses.BladeKnightAndBladeMaster, DamageType.Physical, 110, 5, 24, 30, 100, elementalModifier: ElementalType.Ice, skillType: SkillType.AreaSkillAutomaticHits);
         this.CreateSkill(SkillNumber.ExpansionofWizardry, LocalizedString.FromResource(() => SkillNames.ExpansionOfWizardry), CharacterClasses.SoulMasterAndGrandMaster, distance: 6, abilityConsumption: 50, manaConsumption: 200, levelRequirement: 220, energyRequirement: 118, skillType: SkillType.Buff, targetRestriction: SkillTargetRestriction.Player, skillTarget: SkillTarget.ImplicitPlayer);
-        this.CreateSkill(SkillNumber.Recovery, LocalizedString.FromResource(() => SkillNames.Recovery), CharacterClasses.MuseElfAndHighElf, distance: 6, abilityConsumption: 10, manaConsumption: 40, levelRequirement: 100, energyRequirement: 37, skillType: SkillType.Regeneration, targetRestriction: SkillTargetRestriction.Player);
+        this.CreateSkill(SkillNumber.Recovery, LocalizedString.FromResource(() => SkillNames.Recovery), CharacterClasses.MuseElfAndHighElf, distance: 6, abilityConsumption: 10, manaConsumption: 40, levelRequirement: 100, energyRequirement: 168, skillType: SkillType.Regeneration, targetRestriction: SkillTargetRestriction.Player);
         this.CreateSkill(SkillNumber.MultiShot, LocalizedString.FromResource(() => SkillNames.MultiShot), CharacterClasses.MuseElfAndHighElf, DamageType.Physical, 40, 6, 7, 10, 100, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.MultiShot, true, 1f, 6f, 7f, true, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), projectileCount: 5);
         this.CreateSkill(SkillNumber.FlameStrike, LocalizedString.FromResource(() => SkillNames.FlameStrike), CharacterClasses.AllMGs, DamageType.Physical, 140, 3, 25, 20, 100, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
@@ -312,14 +436,14 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.LightningStrengthener, LocalizedString.FromResource(() => SkillNames.LightningStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 3, 6, manaConsumption: 20, levelRequirement: 13, energyRequirement: 100, elementalModifier: ElementalType.Lightning);
         this.CreateSkill(SkillNumber.ExpansionofWizStreng, LocalizedString.FromResource(() => SkillNames.ExpansionOfWizStreng), CharacterClasses.GrandMaster, DamageType.Wizardry, 1, 6, 55, 220, 220, 118);
         this.CreateSkill(SkillNumber.InfernoStrengthener, LocalizedString.FromResource(() => SkillNames.InfernoStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 22, manaConsumption: 220, levelRequirement: 88, energyRequirement: 200, elementalModifier: ElementalType.Fire);
-        this.CreateSkill(SkillNumber.BlastStrengthener, LocalizedString.FromResource(() => SkillNames.BlastStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 22, 3, manaConsumption: 165, levelRequirement: 80, energyRequirement: 150, elementalModifier: ElementalType.Lightning);
+        this.CreateSkill(SkillNumber.BlastStrengthener, LocalizedString.FromResource(() => SkillNames.BlastStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 22, 6, manaConsumption: 165, levelRequirement: 80, energyRequirement: 150, elementalModifier: ElementalType.Lightning);
         this.CreateSkill(SkillNumber.ExpansionofWizMas, LocalizedString.FromResource(() => SkillNames.ExpansionOfWizMas), CharacterClasses.GrandMaster, DamageType.Wizardry, 1, 6, 55, 220, 220, 118);
         this.CreateSkill(SkillNumber.PoisonStrengthener, LocalizedString.FromResource(() => SkillNames.PoisonStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 3, 6, manaConsumption: 46, levelRequirement: 30, energyRequirement: 100, elementalModifier: ElementalType.Poison);
         this.CreateSkill(SkillNumber.EvilSpiritStreng, LocalizedString.FromResource(() => SkillNames.EvilSpiritStreng), CharacterClasses.GrandMaster, DamageType.Wizardry, 22, 6, manaConsumption: 108, levelRequirement: 50, energyRequirement: 100);
         this.CreateSkill(SkillNumber.MagicMasteryGrandMaster, LocalizedString.FromResource(() => SkillNames.MagicMastery), CharacterClasses.GrandMaster, damage: 22, levelRequirement: 50, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.DecayStrengthener, LocalizedString.FromResource(() => SkillNames.DecayStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 22, 6, 10, 120, 96, 243, elementalModifier: ElementalType.Poison, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.DecayStrengthener, false, 0, 0, 0, effectRange: 2);
-        this.CreateSkill(SkillNumber.HellfireStrengthener, LocalizedString.FromResource(() => SkillNames.HellfireStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 3, 4, manaConsumption: 176, levelRequirement: 60, energyRequirement: 100, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.CreateSkill(SkillNumber.HellfireStrengthener, LocalizedString.FromResource(() => SkillNames.HellfireStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 3, 0, manaConsumption: 176, levelRequirement: 60, energyRequirement: 100, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
         this.AddAreaSkillSettings(SkillNumber.HellfireStrengthener, false, 0, 0, 0, effectRange: 2);
         this.CreateSkill(SkillNumber.IceStrengthener, LocalizedString.FromResource(() => SkillNames.IceStrengthener), CharacterClasses.GrandMaster, DamageType.Wizardry, 3, 6, manaConsumption: 42, levelRequirement: 25, energyRequirement: 100, elementalModifier: ElementalType.Ice);
         this.CreateSkill(SkillNumber.OneHandedStaffStrengthener, LocalizedString.FromResource(() => SkillNames.OneHandedStaffStren), CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, DamageType.Wizardry, 22, skillType: SkillType.PassiveBoost);
@@ -380,7 +504,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.TwistingSlashStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.TwistingSlashStren), CharacterClasses.DuelMaster, DamageType.Physical, 3, 2, 10, 10);
         this.CreateSkill(SkillNumber.PowerSlashStreng, LocalizedString.FromResource(() => SkillNames.PowerSlashStreng), CharacterClasses.DuelMaster, damage: 3, distance: 5, manaConsumption: 15);
         this.CreateSkill(SkillNumber.FlameStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.FlameStrengthener), CharacterClasses.DuelMaster, DamageType.Physical, 3, 6, manaConsumption: 55, levelRequirement: 35, energyRequirement: 100, elementalModifier: ElementalType.Fire);
-        this.CreateSkill(SkillNumber.BlastStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.BlastStrengthener), CharacterClasses.DuelMaster, DamageType.Physical, 22, 3, manaConsumption: 165, levelRequirement: 80, energyRequirement: 150, elementalModifier: ElementalType.Lightning);
+        this.CreateSkill(SkillNumber.BlastStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.BlastStrengthener), CharacterClasses.DuelMaster, DamageType.Physical, 22, 6, manaConsumption: 165, levelRequirement: 80, energyRequirement: 150, elementalModifier: ElementalType.Lightning);
         this.CreateSkill(SkillNumber.WeaponMasteryDuelMaster, LocalizedString.FromResource(() => SkillNames.WeaponMastery), CharacterClasses.DuelMaster, damage: 22, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.InfernoStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.InfernoStrengthener), CharacterClasses.DuelMaster, DamageType.Physical, 22, manaConsumption: 220, levelRequirement: 88, energyRequirement: 200, elementalModifier: ElementalType.Fire);
         this.CreateSkill(SkillNumber.EvilSpiritStrengthenerDuelMaster, LocalizedString.FromResource(() => SkillNames.EvilSpiritStrengthen), CharacterClasses.DuelMaster, DamageType.Physical, 22, 6, manaConsumption: 108, levelRequirement: 50, energyRequirement: 100);
@@ -417,7 +541,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.KillingBlowMastery, LocalizedString.FromResource(() => SkillNames.KillingBlowMastery), CharacterClasses.FistMaster, DamageType.Physical, 1, 2, manaConsumption: 10, elementalModifier: ElementalType.Earth, hitsPerAttack: 4);
         this.CreateSkill(SkillNumber.BeastUppercutMastery, LocalizedString.FromResource(() => SkillNames.BeastUppercutMastery), CharacterClasses.FistMaster, DamageType.Physical, 1, 2, manaConsumption: 10, elementalModifier: ElementalType.Fire, hitsPerAttack: 2);
         this.CreateSkill(SkillNumber.WeaponMasteryFistMaster, LocalizedString.FromResource(() => SkillNames.WeaponMastery), CharacterClasses.FistMaster, damage: 22, skillType: SkillType.PassiveBoost);
-        this.CreateSkill(SkillNumber.ChainDriveStrengthener, LocalizedString.FromResource(() => SkillNames.ChainDriveStrengthener), CharacterClasses.FistMaster, DamageType.Physical, 22, 4, 22, 22, 150, elementalModifier: ElementalType.Ice, hitsPerAttack: 4);
+        this.CreateSkill(SkillNumber.ChainDriveStrengthener, LocalizedString.FromResource(() => SkillNames.ChainDriveStrengthener), CharacterClasses.FistMaster, DamageType.Physical, 22, 4, 20, 22, 150, elementalModifier: ElementalType.Ice, hitsPerAttack: 4);
         this.CreateSkill(SkillNumber.DarkSideStrengthener, LocalizedString.FromResource(() => SkillNames.DarkSideStrengthener), CharacterClasses.FistMaster, DamageType.Physical, 22, 4, manaConsumption: 84, levelRequirement: 180, elementalModifier: ElementalType.Wind);
         this.CreateSkill(SkillNumber.DragonRoarStrengthener, LocalizedString.FromResource(() => SkillNames.DragonRoarStrengthener), CharacterClasses.FistMaster, DamageType.Physical, 22, 3, 33, 60, 150, elementalModifier: ElementalType.Earth, skillType: SkillType.AreaSkillExplicitTarget, hitsPerAttack: 4);
         this.CreateSkill(SkillNumber.EquippedWeaponStrengthener, LocalizedString.FromResource(() => SkillNames.EquippedWeaponStrengthener), CharacterClasses.FistMaster, damage: 22, skillType: SkillType.PassiveBoost);
@@ -449,6 +573,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.IncreaseMinimumAttackPower, LocalizedString.FromResource(() => SkillNames.IncreaseMinimumAttackPower), CharacterClasses.FistMaster, damage: 22, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.RecoverManaMonsterKills, LocalizedString.FromResource(() => SkillNames.RecoverManaMonsterKills), CharacterClasses.FistMaster, damage: 6, skillType: SkillType.PassiveBoost);
 
+        this.CreateSeasonSixRankSixToNinePassiveSkills();
         this.InitializeEffects();
         this.MapSkillsToEffects();
         this.InitializeMasterSkillData();
@@ -456,6 +581,26 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.CreateSpecialSummonMonsters();
         this.CreateSkillCombos();
         this.InitializeSkillAttributes();
+    }
+
+    /// <summary>
+    /// Adds missing Season 6 rank 6-9 passive master skills, their persistent target attributes, and passive power-ups
+    /// to an existing configuration, leaving already initialized skills and master definitions untouched.
+    /// </summary>
+    internal void AddMissingSeasonSixRankSixToNinePassives()
+    {
+        if (this._masterSkillRoots.Count == 0 && this.GameConfiguration.MasterSkillRoots.Count >= 3)
+        {
+            var roots = this.GameConfiguration.MasterSkillRoots.ToList();
+            for (byte i = 0; i < 3; i++)
+            {
+                this._masterSkillRoots[(byte)(i + 1)] = roots[i];
+            }
+        }
+
+        this.CreateSeasonSixRankSixToNinePassiveSkills();
+        this.InitializeSeasonSixRankSixToNineMasterData();
+        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
     // ReSharper disable once UnusedMember.Local
@@ -797,10 +942,10 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 3, 1, SkillNumber.DurabilityReduction1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.SdRecoverySpeedInc, Stats.ShieldRecoveryMultiplier, AggregateType.Multiplicate, $"1 + {FormulaRecoveryIncrease120}", Formula120, 3, 1, SkillNumber.MaximumSDincrease, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.AutomaticHpRecInc, Stats.HealthRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 3, 1, SkillNumber.AutomaticManaRecInc, SkillNumber.Undefined, 20);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.LightningResistanceInc, Stats.LightningResistance, AggregateType.AddRaw, Formula120, Formula120, 2, 1, requiredSkill1: SkillNumber.PoisonResistanceInc);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.LightningResistanceInc, Stats.LightningResistance, AggregateType.AddRaw, Formula120, Formula120, 3, 1, requiredSkill1: SkillNumber.PoisonResistanceInc);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DefenseIncrease, Stats.DefenseBase, AggregateType.AddFinal, Formula6020, 4, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.AutomaticAgRecInc, Stats.AbilityRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 4, 1, SkillNumber.AutomaticHpRecInc, SkillNumber.Undefined, 20);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.IceResistanceIncrease, Stats.IceResistance, AggregateType.AddRaw, Formula120, Formula120, 2, 1, requiredSkill1: SkillNumber.LightningResistanceInc);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.IceResistanceIncrease, Stats.IceResistance, AggregateType.AddRaw, Formula120, Formula120, 4, 1, requiredSkill1: SkillNumber.LightningResistanceInc);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction3, Stats.PetDurationIncrease, AggregateType.AddRaw, Formula1204, 5, 1, SkillNumber.DurabilityReduction2);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DefenseSuccessRateInc, Stats.DefenseRatePvm, AggregateType.Multiplicate, $"1 + {Formula120} / 100", 5, 1, SkillNumber.DefenseIncrease);
 
@@ -866,7 +1011,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddMasterSkillDefinition(SkillNumber.PenetrationStrengthener, SkillNumber.Penetration, SkillNumber.Undefined, 2, 3, SkillNumber.Penetration, 20, Formula502);
         this.AddMasterSkillDefinition(SkillNumber.DefenseIncreaseStr, SkillNumber.GreaterDefense, SkillNumber.Undefined, 2, 3, SkillNumber.GreaterDefense, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDefenseBonus, AggregateType.Multiplicate);
         this.AddMasterSkillDefinition(SkillNumber.TripleShotMastery, SkillNumber.TripleShotStrengthener, SkillNumber.Undefined, 2, 3, SkillNumber.TripleShotStrengthener, 10, Formula1WhenComplete, Formula1WhenComplete, Stats.TripleShotExtraProjectiles, AggregateType.AddRaw);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.SummonedMonsterStr2, Stats.SummonedMonsterDefenseIncrease, AggregateType.AddRaw, Formula6020Value, 3, 2, SkillNumber.SummonGoblin);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.SummonedMonsterStr2, Stats.SummonedMonsterDefenseIncrease, AggregateType.AddRaw, Formula6020Value, 3, 2, SkillNumber.SummonedMonsterStr1);
         this.AddMasterSkillDefinition(SkillNumber.AttackIncreaseStr, SkillNumber.GreaterDamage, SkillNumber.Undefined, 2, 4, SkillNumber.GreaterDamage, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDamageBonus, AggregateType.Multiplicate);
         this.AddPassiveMasterSkillDefinition(SkillNumber.WeaponMasteryHighElf, Stats.MasterSkillPhysBonusDmg, AggregateType.AddRaw, Formula502, 4, 2);
         this.AddMasterSkillDefinition(SkillNumber.AttackIncreaseMastery, SkillNumber.AttackIncreaseStr, SkillNumber.Undefined, 2, 5, SkillNumber.AttackIncreaseStr, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDamageBonus, AggregateType.Multiplicate, true);
@@ -934,7 +1079,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.DarkSpiritStr2, Stats.RavenCriticalDamageChance, AggregateType.AddRaw, $"{Formula181} / 100", Formula181, 3, 3, SkillNumber.DarkSpiritStr);
         this.AddPassiveMasterSkillDefinition(SkillNumber.ScepterMastery, Stats.ScepterMasteryBonusDamage, AggregateType.AddRaw, Formula1154, 3, 3, SkillNumber.ScepterStrengthener);
         this.AddPassiveMasterSkillDefinition(SkillNumber.ShieldMastery, Stats.BonusDefenseRateWithShield, AggregateType.AddRaw, Formula1204, 3, 3, SkillNumber.ShieldStrengthenerLordEmperor);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.CommandAttackInc, Stats.BonusDamageWithScepterCmdDiv, AggregateType.AddRaw, $"1 / ({Formula3822})", Formula3822, 3, 3);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.CommandAttackInc, Stats.BonusDamageWithScepterCmdDiv, AggregateType.AddRaw, $"1 / ({Formula3822})", Formula3822, 3, 3, SkillNumber.UseScepterPetStr);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DarkSpiritStr3, Stats.RavenExcDamageChance, AggregateType.AddRaw, $"{Formula120} / 100", Formula120, 5, 3, SkillNumber.DarkSpiritStr2);
         this.AddPassiveMasterSkillDefinition(SkillNumber.PetDurabilityStr, Stats.TrainablePetDurationIncrease, AggregateType.AddRaw, Formula1204, 5, 3);
 
@@ -943,14 +1088,14 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePvPDefenseRate, Stats.DefenseRatePvp, AggregateType.AddRaw, Formula25587, 1, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseMaximumSd, Stats.MaximumShield, AggregateType.AddRaw, Formula30704, 2, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseManaRecoveryRate, Stats.ManaRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease181, Formula181, 2, 1, SkillNumber.Undefined, SkillNumber.Undefined, 20);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePoisonResistance, Stats.PoisonResistance, AggregateType.AddRaw, Formula120Value, Formula120, 2, 1);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePoisonResistance, Stats.PoisonResistance, AggregateType.AddRaw, Formula120, Formula120, 2, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2FistMaster, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 3, 1, SkillNumber.DurabilityReduction1FistMaster);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseSdRecoveryRate, Stats.ShieldRecoveryMultiplier, AggregateType.Multiplicate, $"1 + {FormulaRecoveryIncrease120}", Formula120, 3, 1, SkillNumber.IncreaseMaximumSd, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseHpRecoveryRate, Stats.HealthRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 3, 1, SkillNumber.IncreaseManaRecoveryRate, SkillNumber.Undefined, 20);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseLightningResistance, Stats.LightningResistance, AggregateType.AddRaw, Formula120Value, Formula120, 3, 1, requiredSkill1: SkillNumber.IncreasePoisonResistance);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseLightningResistance, Stats.LightningResistance, AggregateType.AddRaw, Formula120, Formula120, 3, 1, requiredSkill1: SkillNumber.IncreasePoisonResistance);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasesDefense, Stats.DefenseBase, AggregateType.AddFinal, Formula3371, 4, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasesAgRecoveryRate, Stats.AbilityRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 4, 1, SkillNumber.IncreaseHpRecoveryRate, SkillNumber.Undefined, 20);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseIceResistance, Stats.IceResistance, AggregateType.AddRaw, Formula120Value, Formula120, 4, 1, requiredSkill1: SkillNumber.IncreaseLightningResistance);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseIceResistance, Stats.IceResistance, AggregateType.AddRaw, Formula120, Formula120, 4, 1, requiredSkill1: SkillNumber.IncreaseLightningResistance);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction3FistMaster, Stats.PetDurationIncrease, AggregateType.AddRaw, Formula1204, 5, 1, SkillNumber.DurabilityReduction2FistMaster);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseDefenseSuccessRate, Stats.DefenseRatePvm, AggregateType.Multiplicate, FormulaIncreaseMultiplicator120, Formula120, 5, 1, SkillNumber.IncreasesDefense, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseAttackSuccessRate, Stats.AttackRatePvm, AggregateType.AddRaw, Formula20469, 1, 2);
@@ -966,8 +1111,8 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddMasterSkillDefinition(SkillNumber.DragonRoarStrengthener, SkillNumber.DragonRoar, SkillNumber.Undefined, 2, 5, SkillNumber.DragonRoar, 20, Formula502);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePvPAttackRate, Stats.AttackRatePvp, AggregateType.AddRaw, Formula32751, 1, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.EquippedWeaponStrengthener, Stats.GloveWeaponBonusDamage, AggregateType.AddRaw, Formula502, 2, 3);
-        this.AddMasterSkillDefinition(SkillNumber.DefSuccessRateIncPowUp, SkillNumber.IncreaseBlock, SkillNumber.Undefined, 3, 2, SkillNumber.IncreaseBlock, 20, $"{Formula502} / 100", Formula502, Stats.IncreaseBlockBonus, AggregateType.AddRaw);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.EquippedWeaponMastery, Stats.GloveWeaponMasteryDoubleDamageChance, AggregateType.AddRaw, Formula120Value, Formula120, 3, 3, SkillNumber.EquippedWeaponStrengthener);
+        this.AddMasterSkillDefinition(SkillNumber.DefSuccessRateIncPowUp, SkillNumber.IncreaseBlock, SkillNumber.Undefined, 3, 2, SkillNumber.IncreaseBlock, 20, Formula502, Formula502, Stats.IncreaseBlockBonus, AggregateType.AddFinal);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.EquippedWeaponMastery, Stats.GloveWeaponMasteryDoubleDamageChance, AggregateType.AddRaw, Formula120Value, Formula120, 3, 3, SkillNumber.EquippedWeaponStrengthener, SkillNumber.Undefined, 10);
         this.AddMasterSkillDefinition(SkillNumber.DefSuccessRateIncMastery, SkillNumber.DefSuccessRateIncPowUp, SkillNumber.Undefined, 3, 3, SkillNumber.DefSuccessRateIncPowUp, 20, Formula502, Formula502, Stats.DefenseFinal, AggregateType.AddFinal);
         this.AddMasterSkillDefinition(SkillNumber.StaminaIncreaseStrengthener, SkillNumber.IncreaseHealth, SkillNumber.Undefined, 3, 4, SkillNumber.IncreaseHealth, 20, Formula1154, Formula1154, Stats.TotalVitality, AggregateType.AddFinal);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DecreaseMana, Stats.ManaUsageReduction, AggregateType.AddRaw, Formula722Value, Formula722, 4, 3);
@@ -975,6 +1120,45 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.RecoverHPfromMonsterKills, Stats.HealthAfterMonsterKillMultiplier, AggregateType.AddFinal, Formula4319, 4, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseMinimumAttackPower, Stats.MinimumPhysBaseDmg, AggregateType.AddRaw, Formula502, 5, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.RecoverManaMonsterKills, Stats.ManaAfterMonsterKillMultiplier, AggregateType.AddFinal, Formula4319, 5, 3, SkillNumber.RecoverHPfromMonsterKills);
+
+        this.InitializeSeasonSixRankSixToNineMasterData();
+    }
+
+    private void CreateSeasonSixRankSixToNinePassiveSkills()
+    {
+        foreach (var (number, nameResource, classes, skillId) in SeasonSixRankSixToNinePassiveSkills)
+        {
+            if (this.GameConfiguration.Skills.Any(s => s.Number == (short)number))
+            {
+                continue;
+            }
+
+            this.CreateSkill(number, LocalizedString.FromResource(nameResource), classes, damage: skillId, skillType: SkillType.PassiveBoost);
+        }
+    }
+
+    private void InitializeSeasonSixRankSixToNineMasterData()
+    {
+        foreach (var (_, targetAttribute, _, _, _, _, _) in SeasonSixRankSixToNineMasterDefinitions)
+        {
+            if (this.GameConfiguration.Attributes.All(a => a.Id != targetAttribute.Id))
+            {
+                var persistent = this.Context.CreateNew<AttributeDefinition>(targetAttribute.Id, targetAttribute.Designation, targetAttribute.Description);
+                persistent.MaximumValue = targetAttribute.MaximumValue;
+                this.GameConfiguration.Attributes.Add(persistent);
+            }
+        }
+
+        foreach (var (number, targetAttribute, valueFormula, displayFormula, rank, root, requiredSkill) in SeasonSixRankSixToNineMasterDefinitions)
+        {
+            var skill = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)number);
+            if (skill is null || skill.MasterDefinition is not null || !this._masterSkillRoots.ContainsKey(root))
+            {
+                continue;
+            }
+
+            this.AddPassiveMasterSkillDefinition(number, targetAttribute, AggregateType.AddRaw, valueFormula, displayFormula, rank, root, requiredSkill);
+        }
     }
 
     private void AddPassiveMasterSkillDefinition(SkillNumber skillNumber, AttributeDefinition targetAttribute, AggregateType aggregateType, string valueFormula, string displayValueFormula, byte rank, byte root, SkillNumber requiredSkill1 = SkillNumber.Undefined, SkillNumber requiredSkill2 = SkillNumber.Undefined, byte maximumLevel = 20)
@@ -1081,7 +1265,7 @@ internal class SkillsInitializer : SkillsInitializerBase
                 { Stats.DefenseRatePvm, 75 },
                 { Stats.PoisonResistance, 6f / 255 },
                 { Stats.IceResistance, 6f / 255 },
-                { Stats.WaterResistance, 6f / 255 },
+                { Stats.LightningResistance, 6f / 255 },
                 { Stats.FireResistance, 6f / 255 },
             };
 
@@ -1113,7 +1297,7 @@ internal class SkillsInitializer : SkillsInitializerBase
                 { Stats.DefenseRatePvm, 86 },
                 { Stats.PoisonResistance, 6f / 255 },
                 { Stats.IceResistance, 6f / 255 },
-                { Stats.WaterResistance, 6f / 255 },
+                { Stats.LightningResistance, 6f / 255 },
                 { Stats.FireResistance, 6f / 255 },
             };
 

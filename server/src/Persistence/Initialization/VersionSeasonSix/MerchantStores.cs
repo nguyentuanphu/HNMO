@@ -131,7 +131,7 @@ internal partial class NpcInitialization
 
             this.ItemHelper.CreateWeapon(48, ItemGroups.Swords, 1, 0, 1, true, false, null),  // Short Sword  +0+4+L
             this.ItemHelper.CreateWeapon(49, ItemGroups.Axes, 1, 1, 1, true, false, null),  // Hand Axe     +1+4+L
-            this.ItemHelper.CreateWeapon(50, ItemGroups.Scepters, 1, 2, 1, true, false, null),  // Mace         +2+4+L
+            this.ItemHelper.CreateWeapon(50, ItemGroups.Scepters, 0, 2, 1, true, false, null),  // Mace         +2+4+L
             this.ItemHelper.CreateWeapon(51, ItemGroups.Swords, 2, 2, 1, true, false, null),  // Rapier       +2+4+L
             this.ItemHelper.CreateWeapon(52, ItemGroups.Axes, 2, 2, 1, true, false, null),  // Double Axe   +2+4+L
             this.ItemHelper.CreateWeapon(53, ItemGroups.Swords, 4, 3, 1, true, true, null),   // Assassin     +3+4+L
@@ -140,9 +140,9 @@ internal partial class NpcInitialization
 
             this.ItemHelper.CreateWeapon(72, ItemGroups.Swords, 0, 2, 1, true, false, null),  // Kris             +2+4+L
             this.ItemHelper.CreateWeapon(73, ItemGroups.Swords, 6, 3, 1, true, true, null),   // Gladius          +3+4+L+S
-            this.ItemHelper.CreateWeapon(73, ItemGroups.Swords, 7, 3, 1, true, true, null),   // Falchion         +3+4+L+S
-            this.ItemHelper.CreateWeapon(74, ItemGroups.Swords, 8, 3, 1, true, false, null),  // Serpent Sword    +3+4+L
-            this.ItemHelper.CreateWeapon(75, ItemGroups.Swords, 5, 3, 1, true, true, null),   // Blade            +3+4+L+S
+            this.ItemHelper.CreateWeapon(74, ItemGroups.Swords, 7, 3, 1, true, true, null),   // Falchion         +3+4+L+S
+            this.ItemHelper.CreateWeapon(75, ItemGroups.Swords, 8, 3, 1, true, false, null),  // Serpent Sword    +3+4+L
+            this.ItemHelper.CreateWeapon(76, ItemGroups.Swords, 5, 3, 1, true, true, null),   // Blade            +3+4+L+S
         };
 
         var storage = this.CreateMerchantStore(itemList);
@@ -456,12 +456,14 @@ internal partial class NpcInitialization
             this.ItemHelper.CreateItem(50, 50, 13, 1, 3), // Illusion Sorcerer Covenant
             this.ItemHelper.CreateItem(51, 50, 13, 1, 4), // Illusion Sorcerer Covenant
             this.ItemHelper.CreateItem(52, 50, 13, 1, 5), // Illusion Sorcerer Covenant
+            this.ItemHelper.CreateItem(58, 50, 13, 1, 6), // Illusion Sorcerer Covenant + 6 (Season 6 server suite)
 
             this.ItemHelper.CreateItem(53, 49, 13, 1, 1), // Old Scroll
             this.ItemHelper.CreateItem(54, 49, 13, 1, 2), // Old Scroll
             this.ItemHelper.CreateItem(55, 49, 13, 1, 3), // Old Scroll
             this.ItemHelper.CreateItem(61, 49, 13, 1, 4), // Old Scroll
             this.ItemHelper.CreateItem(62, 49, 13, 1, 5), // Old Scroll
+            this.ItemHelper.CreateItem(63, 49, 13, 1, 6), // Old Scroll + 6 (Season 6 server suite)
             this.ItemHelper.CreatePotion(64, 9, 1, 0), // Ale
             this.ItemHelper.CreateItem(65, 29, 13, 1, 0), // Armor of Guardsman
         };

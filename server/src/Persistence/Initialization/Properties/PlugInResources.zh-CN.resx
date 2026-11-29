@@ -177,8 +177,6 @@
   <data name="RegenerationsRefactorPlugInBase_Description" xml:space="preserve"><value>修正并调整生命值、魔力值和技能值的部分恢复属性。</value></data>
   <data name="AddDuelConfigurationPlugIn_Name" xml:space="preserve"><value>添加决斗配置</value></data>
   <data name="AddDuelConfigurationPlugIn_Description" xml:space="preserve"><value>添加决斗配置数据。</value></data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Name" xml:space="preserve"><value>修正血色城堡 7、8 层怪物属性</value></data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Description" xml:space="preserve"><value>交换血色城堡 7 层（怪物 138–143）和 8 层（怪物 428–433）的属性，使强度按 6、7、8 层递增。</value></data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Name" xml:space="preserve"><value>添加镜像世界数据</value></data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Description" xml:space="preserve"><value>添加镜像世界的副本配置。</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Name" xml:space="preserve"><value>补全召唤术师大师技能树</value></data>
@@ -287,6 +285,8 @@
   <data name="SystemConfigurationAddedPlugInBase_Description" xml:space="preserve"><value>添加新的系统配置。</value></data>
   <data name="AddKanturuDataUpdatePlugIn_Name" xml:space="preserve"><value>添加坎特鲁副本数据</value></data>
   <data name="AddKanturuDataUpdatePlugIn_Description" xml:space="preserve"><value>添加坎特鲁提炼之塔副本配置。</value></data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Name" xml:space="preserve"><value>使玛雅本体无法被攻击</value></data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Description" xml:space="preserve"><value>将坎特鲁副本中玛雅本体（#364）设为 PassiveNpc 且掉落数量为 0，使其遵循经典设定无法被击中，并保留已自定义的值。</value></data>
   <data name="StandardizeEventEnterDurationPlugInBase_Name" xml:space="preserve"><value>统一活动入口持续时间</value></data>
   <data name="StandardizeEventEnterDurationPlugInBase_Description" xml:space="preserve"><value>此更新将共用入口的活动（如血色城堡、恶魔广场和坎特鲁）的入口持续时间统一为所有活动入口公告的五分钟。</value></data>
   <data name="FixDrainLifeSkillUpdate_Name" xml:space="preserve"><value>修正摄魂咒</value></data>
@@ -493,4 +493,44 @@
   <data name="StrongerHnmoSkillsUpdatePlugIn_Description" xml:space="preserve">
     <value>将 28 个 HNMO 技能增强 20%（伤害、增益和减益效果；消耗和冷却时间不变），并将精灵士兵的试炼任务改为击杀 200 个怪物并上交五颗玛雅之石。</value>
   </data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>修复 Recovery 与 Power Slash 的智力要求</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>将 Recovery 的智力要求设为 168（与 Season 6 / Season 9 服务端套件及 Crystal of Recovery 一致），并将 Power Slash 的智力要求设为 100。</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>炎狼兽之角：二转及以上职业可用</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>将炎狼兽之角 (13, 37) 限制为二转及以上职业使用（当四个一转职业仍全部在列时予以移除），与 Season 6 及 Season 9 服务端套件一致。</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>按 Season 6 套件调整生命之光持续时间</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>将生命之光与生命之光熟练的持续时间从 60 + 智力 / 180 秒（上限 180 秒）更新为无上限的 60 + 智力 / 10 秒，与 Season 6 服务端套件一致。</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Name" xml:space="preserve"><value>将斗神-御强化大师加成设为固定值</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>将格斗家的斗神-御强化大师技能从按 PvM 防御成功率百分比加成改为固定防御成功率加成，与 Season 6 服务端套件一致。</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：共享物品规则</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时应用共享物品的第 9 赛季数值（斗士披风掉落等级 150、领主披风需求等级 150、药水原生叠加 255）；已自定义的值保持不变。</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：添加第 9 赛季专属物品</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时添加 279 项第 9 赛季专属物品定义（镶嵌武器、盾牌、防具套装、翅膀、五芒星、饰品、萌宠与合成材料）；已存在的物品保持不变。</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Name" xml:space="preserve"><value>添加玛雅哥布林镶嵌武器合成公式</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Description" xml:space="preserve"><value>为第 6 和第 9 赛季补充 13 张合成笔记（14-191..203）、对应的 5 孔镶嵌武器及玛雅哥布林镶嵌武器合成公式（40 %，1,000,000 金币）。</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：镶嵌属性数值</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时将水属性盾牌防御保护 5 级设为 30 %、风属性最大 AG 设为 50/70/90/110/130、风属性 AG 恢复设为 5/7/9/11/13；已自定义的值保持不变。</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：怪物与 NPC</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时添加第 6 赛季目录中缺少的 111 个第 9 赛季怪物和 NPC 定义，并将暗黑精灵见习士兵的重生时间更新为 10800 秒。</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Name" xml:space="preserve"><value>竞技场守卫（239）商店</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Description" xml:space="preserve"><value>在竞技场为竞技场守卫（239）启用包含 32 件药水、弓箭弹药、回城卷轴及卫兵护甲的商店。</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：Jin 商店（583、604）</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为阿卡伦（583）及阿卡伦阿卡战争（604）的 Jin 商人添加 32 件药水与箭矢商店。</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：地图与传送门</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时添加 10 张第 9 赛季地图、地形文件、传送门（417-461、474-482）以及第 9 赛季刷怪/NPC 点位。</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：商人莫斯抽奖商店</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>添加 5 种 2,000,000 金币的莫斯抽奖券（13-71..75），并在商人莫斯（492）商店为空时为其配备抽奖商店。</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：扩展共享物品规则</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时应用第 9 赛季的 Sphere (4) 掉落等级（132）与洗点果实耐久（10）；已自定义的值保持不变。</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：330 级大师与技能 618-621</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时将大师等级上限从 200 提升至 330 并添加第 9 赛季专属技能（618-621）。</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：活动怪物、采矿点与卡牌物品</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Description" xml:space="preserve"><value>补充缺少的罗兰深渊怪物（300-303）、被诅咒的哥布林（466）、采矿点（605-607）、潘多拉矿镐（0-41）和拉米卡牌道具（14-215..216）。</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：6-9 阶被动大师技能</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Description" xml:space="preserve"><value>添加第 6 赛季 6-9 阶被动大师技能及被动增益（钢铁意志、套装防御强化、复仇、四维/统率增加、三代翅膀攻防吸收强化、最大 AG/攻击/魔攻、受击回蓝红盾以及会心/卓越/双倍/无视防御概率）。</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Name" xml:space="preserve"><value>2026年11月25日审计的数据修正</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>将2026年11月25日审计的数据修正应用到已有服务器（之前只对新服务器生效）：铁匠汉佐的商店（两件武器占同一格，晨星占了钉锤的格子）；第6季另修正坎塔塔套装的卓越伤害几率（每次攻击都是卓越）和靴子守护选项的SD（700）；在第6季还补上了蓝色巧克力盒和深蓝糖果盒的普通物品（以前只开出金币或卓越物品）。</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>祝福药水仅用于攻城</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>祝福药水不再提高对怪物和玩家的伤害，只对攻城战的城门和雕像有效。</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>添加玛雅卡片与合成配方</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
 </root>

@@ -1,9 +1,11 @@
-﻿// <copyright file="TradeButtonAction.cs" company="HNMO">
+// <copyright file="TradeButtonAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.GameLogic.PlayerActions.Trade;
 
+using System.Runtime.CompilerServices;
+using System.Threading;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Persistence;
@@ -14,11 +16,27 @@ using HNMO.Persistence;
 public class TradeButtonAction : BaseTradeAction
 {
     /// <summary>
-    /// Tries to change the trade button change to the new <paramref name="tradeButtonState"/>.
+    /// A number per trader which gives every pair of traders the same order to lock their state machines in.
+    /// </summary>
+    private static readonly ConditionalWeakTable<ITrader, StrongBox<long>> LockOrder = new();
+
+    private static long _lockOrderCounter;
+
+    /// <summary>
+    /// Tries to change the trade button state to the new <paramref name="tradeButtonState"/>.
     /// </summary>
     /// <param name="trader">The trader.</param>
     /// <param name="tradeButtonState">The new state of the trade button.</param>
-    public async ValueTask TradeButtonChangedAsync(ITrader trader, TradeButtonState tradeButtonState)
+    public ValueTask TradeButtonChangedAsync(ITrader trader, TradeButtonState tradeButtonState)
+        => this.TradeButtonChangedAsync(trader, tradeButtonState, operationId: null);
+
+    /// <summary>
+    /// Tries to change the trade button state to the new <paramref name="tradeButtonState"/> with an explicit operation id.
+    /// </summary>
+    /// <param name="trader">The trader.</param>
+    /// <param name="tradeButtonState">The new state of the trade button.</param>
+    /// <param name="operationId">Optional idempotent asset operation id for crash recovery tests.</param>
+    internal async ValueTask TradeButtonChangedAsync(ITrader trader, TradeButtonState tradeButtonState, Guid? operationId)
     {
         using var loggerScope = (trader as Player)?.Logger.BeginScope(this.GetType());
         var success = (tradeButtonState == TradeButtonState.Checked && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeButtonPressed).ConfigureAwait(false))
@@ -34,7 +52,16 @@ public class TradeButtonAction : BaseTradeAction
             && tradingPartner is not null
             && tradingPartner.PlayerState.CurrentState == PlayerState.TradeButtonPressed)
         {
-            TradeResult result = await this.InternalFinishTradeAsync(trader, tradingPartner).ConfigureAwait(false);
+            // Both traders may press the button at the same time, on two connections: then both
+            // see the other as pressed and both get here. The two state machines are locked in the
+            // same order for both, so the second waits instead of deadlocking (each holding its own
+            // lock and waiting for the other's), and then finds the trade finished.
+            var (first, second) = InLockOrder(trader, tradingPartner);
+            if (await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false) is not { } result)
+            {
+                return;
+            }
+
             if (result != TradeResult.Success)
             {
                 await this.CancelTradeAsync(tradingPartner, false).ConfigureAwait(false);
@@ -55,6 +82,27 @@ public class TradeButtonAction : BaseTradeAction
         }
     }
 
+    private static (ITrader First, ITrader Second) InLockOrder(ITrader trader, ITrader partner)
+    {
+        return LockOrder.GetValue(trader, _ => new StrongBox<long>(Interlocked.Increment(ref _lockOrderCounter))).Value
+               < LockOrder.GetValue(partner, _ => new StrongBox<long>(Interlocked.Increment(ref _lockOrderCounter))).Value
+            ? (trader, partner)
+            : (partner, trader);
+    }
+
+    private static bool ExceedsMaximumMoney(ITrader receiver, int receivedMoney)
+    {
+        // A trader who receives no zen keeps their money, so an item-only trade is never refused,
+        // even if the money is already above a limit which was lowered afterwards.
+        if (receivedMoney <= 0)
+        {
+            return false;
+        }
+
+        var maximumMoney = receiver.GameContext?.Configuration?.MaximumInventoryMoney ?? int.MaxValue;
+        return (long)receiver.Money + receivedMoney > maximumMoney;
+    }
+
     private static async ValueTask<bool> TryAddItemsOfTradingPartnerAsync(ITrader trader)
     {
         if (trader.TradingPartner?.TemporaryStorage?.Items.Any() ?? false)
@@ -65,10 +113,27 @@ public class TradeButtonAction : BaseTradeAction
         return true;
     }
 
-    private async ValueTask<TradeResult> InternalFinishTradeAsync(ITrader trader, ITrader tradingPartner)
+    /// <summary>
+    /// Finishes the trade: checks it, moves the items and the zen and saves it.
+    /// </summary>
+    /// <param name="trader">The trader whose state machine is locked first.</param>
+    /// <param name="tradingPartner">The other trader.</param>
+    /// <returns>The result, or <c>null</c> if the other trader finished the trade in the meantime.</returns>
+    // The inventory's storage is an adapter around the character's stored storage; the database row is the wrapped one.
+    private static ItemStorage? ActualStorageOf(ItemStorage? storage) => storage is ItemStorageAdapter adapter ? adapter.ActualStorage : storage;
+
+    private async ValueTask<TradeResult?> InternalFinishTradeAsync(ITrader trader, ITrader tradingPartner, Guid? operationId = null)
     {
         await using var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         await using var partnerContext = await tradingPartner.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        if (!ReferenceEquals(trader.TradingPartner, tradingPartner) || !ReferenceEquals(tradingPartner.TradingPartner, trader))
+        {
+            // The other trader's press finished (or cancelled) this trade while we waited for the locks.
+            context.Allowed = false;
+            partnerContext.Allowed = false;
+            return null;
+        }
+
         if (!context.Allowed || !partnerContext.Allowed)
         {
             context.Allowed = false;
@@ -93,6 +158,16 @@ public class TradeButtonAction : BaseTradeAction
             return TradeResult.Cancelled;
         }
 
+        // The escrowed zen is added to the inventory money of the partner below. Like in classic MU,
+        // the trade fails when that would exceed the maximum inventory money - otherwise the money
+        // grows past the configured limit, or even wraps around to a negative amount.
+        if (ExceedsMaximumMoney(trader, partnerMoney) || ExceedsMaximumMoney(tradingPartner, traderMoney))
+        {
+            await this.SendMessageAsync(trader, nameof(PlayerMessage.TradeMoneyExceedsMaximum)).ConfigureAwait(false);
+            await this.SendMessageAsync(tradingPartner, nameof(PlayerMessage.TradeMoneyExceedsMaximum)).ConfigureAwait(false);
+            return TradeResult.Cancelled;
+        }
+
         this.AttachItemsToPersistenceContext(traderItems, itemContext);
         this.AttachItemsToPersistenceContext(tradePartnerItems, itemContext);
 
@@ -109,7 +184,36 @@ public class TradeButtonAction : BaseTradeAction
         {
             this.DetachItemsFromPersistenceContext(traderItems, trader.PersistenceContext);
             this.DetachItemsFromPersistenceContext(tradePartnerItems, trader.TradingPartner!.PersistenceContext);
-            if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
+            if (itemContext is IAtomicTradeContext atomicTradeContext
+                && ActualStorageOf(trader.Inventory?.ItemStorage) is { } traderStorage
+                && ActualStorageOf(tradingPartner.Inventory?.ItemStorage) is { } partnerStorage
+                && traderStorage.GetId() != Guid.Empty
+                && partnerStorage.GetId() != Guid.Empty
+                && ((trader as Player)?.Account?.GetId() ?? (tradingPartner as Player)?.Account?.GetId()) is { } receiptAccountId
+                && receiptAccountId != Guid.Empty)
+            {
+                var opId = operationId ?? Guid.NewGuid();
+                var payload = $"{traderStorage.GetId():N}|{partnerStorage.GetId():N}|{traderMoney}|{partnerMoney}|{string.Join(",", traderItems.Concat(tradePartnerItems).Select(i => i.GetId().ToString("N")).OrderBy(s => s))}";
+                var request = new AssetOperationRequest(
+                    opId,
+                    receiptAccountId,
+                    "trade",
+                    AssetOperationCommitter.PayloadHash(payload),
+                    "game",
+                    null,
+                    []);
+                TradeMoneyDelta[] moneyChanges =
+                [
+                    new(traderStorage.GetId(), partnerMoney - traderMoney),
+                    new(partnerStorage.GetId(), traderMoney - partnerMoney),
+                ];
+                var commitStatus = await atomicTradeContext.SaveTradeWithAssetOperationAsync(request, moneyChanges).ConfigureAwait(false);
+                if (commitStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                {
+                    throw new InvalidOperationException($"Trade asset transaction was not committed ({commitStatus}).");
+                }
+            }
+            else if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
             {
                 throw new InvalidOperationException("Trade item changes were not saved.");
             }
@@ -131,6 +235,7 @@ public class TradeButtonAction : BaseTradeAction
             this.CallPlugIn(traderItems, trader, tradingPartner);
             this.CallPlugIn(tradePartnerItems, tradingPartner, trader);
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
+            PlugIns.ActivityLog.ActivityLogPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
             FinishedTrades.Add(1);
             return TradeResult.Success;
         }
@@ -170,6 +275,21 @@ public class TradeButtonAction : BaseTradeAction
             foreach (var item in items)
             {
                 if (await safety.RefuseLockedItemAsync(player, item).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                if (await PlugIns.Escrow.EscrowContractsPlugIn.RefuseCooldownItemAsync(player, item).ConfigureAwait(false))
+                {
+                    return false;
+                }
+            }
+        }
+        else if (trader is Player escrowPlayer)
+        {
+            foreach (var item in items)
+            {
+                if (await PlugIns.Escrow.EscrowContractsPlugIn.RefuseCooldownItemAsync(escrowPlayer, item).ConfigureAwait(false))
                 {
                     return false;
                 }

@@ -263,6 +263,15 @@ public class GameContext : AsyncDisposable, IGameContext
     internal bool ShouldExecutePeriodicTasks => !this.IsDisposed && !this.IsDisposing && !this.ArePeriodicTasksStopped;
 
     /// <summary>
+    /// Evaluates the configured (or default) level experience table up to <paramref name="maximumLevel"/>.
+    /// </summary>
+    /// <param name="experienceFormula">Optional formula override.</param>
+    /// <param name="maximumLevel">Maximum level.</param>
+    /// <returns>The cumulative experience table indexed by level.</returns>
+    public static long[] BuildExperienceTable(string? experienceFormula, short maximumLevel) =>
+        CreateExpTable(string.IsNullOrWhiteSpace(experienceFormula) ? DefaultExperienceFormula : experienceFormula, maximumLevel);
+
+    /// <summary>
     /// Stops the periodic tasks of this context (the per-second plug-in tasks and the recovery
     /// timer), so that no periodic plug-in runs concurrently with a subsequent teardown, such as
     /// the player disconnect loop of a shutting-down game server. The timers are also stopped on
@@ -383,15 +392,20 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         lock (this._loginStateLock)
         {
+            // Bots count in LoggedInPlayerCount so they show in online totals, but they never consume
+            // login capacity or prevent real players from entering.
+            var nonBotLoggedInCount = this._loggedInPlayers.Count(static player => player.Account?.IsBot != true);
+
             // The place of the replaced player is taken over while it's logged in, unless another login
             // takes it over already.
             var takesOver = replacedPlayer is not null
+                && replacedPlayer.Account?.IsBot != true
                 && this._loggedInPlayers.Contains(replacedPlayer)
                 && !this._takeovers.ContainsKey(replacedPlayer);
 
             // A login adds itself to the logged in players before it releases its reservation, and the
             // logged in players only get fewer otherwise. So, this sum never misses a login which passed.
-            var occupiedPlaces = this._loggedInPlayerCount + this._reservedLoginPlaces - (takesOver ? 1 : 0);
+            var occupiedPlaces = nonBotLoggedInCount + this._reservedLoginPlaces - (takesOver ? 1 : 0);
             if (occupiedPlaces >= maximumPlayers)
             {
                 return (null, occupiedPlaces);
@@ -585,6 +599,7 @@ public class GameContext : AsyncDisposable, IGameContext
         this._configChangeHandlerRegistration.Dispose();
         await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
         await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
+        PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -703,6 +718,17 @@ public class GameContext : AsyncDisposable, IGameContext
                 this._logger.LogError(ex, "A subscriber of the changed number of logged in players failed.");
             }
         }
+    }
+
+    /// <summary>
+    /// Builds the experience tables again from the configuration's formulas and maximum levels. A plug-in which changes
+    /// <see cref="GameConfiguration.MaximumMasterLevel"/> or <see cref="GameConfiguration.MaximumLevel"/> at run time
+    /// calls it: the tables hold one entry per level, so a higher maximum level needs longer tables.
+    /// </summary>
+    internal void RefreshExperienceTables()
+    {
+        this.ExperienceTable = CreateExpTable(this.Configuration.ExperienceFormula ?? DefaultExperienceFormula, this.Configuration.MaximumLevel);
+        this.MasterExperienceTable = CreateExpTable(this.Configuration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, this.Configuration.MaximumMasterLevel);
     }
 
     private ValueTask OnGameConfigurationChangeAsync(Action unregisterAction, GameConfiguration gameConfiguration, GameContext context)

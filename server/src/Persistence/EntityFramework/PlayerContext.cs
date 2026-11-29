@@ -6,9 +6,10 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using HNMO.Persistence.EntityFramework.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Persistence context which is used by in-game players.
@@ -61,6 +62,15 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         // Just the foreign key is required to save the letter, so we don't load and track the whole receiver.
         persistentHeader.ReceiverId = id;
         return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> GetLetterCountAsync(string receiverName, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.Context.Set<LetterHeader>()
+            .CountAsync(letter => letter.Receiver!.Name == receiverName, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -161,6 +171,19 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlySet<string>> ReadEligibleAccountKeysAsync(IEnumerable<string> loginNames, CancellationToken cancellationToken = default)
+    {
+        var keys = loginNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var eligible = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => keys.Contains(account.LoginName) && !account.IsBot && !account.IsTemplate
+                && account.State != DataModel.Entities.AccountState.Banned && account.State != DataModel.Entities.AccountState.TemporarilyBanned)
+            .Select(account => account.LoginName)
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        return eligible.ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IEnumerable<DataModel.Entities.Account>> SearchAccountsAsync(string searchTerm, int skip, int count, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -246,6 +269,20 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<(string Character, string Account, DataModel.Entities.AccountState State)>> ReadRankingOwnersAsync(
+        IEnumerable<string> characterNames, CancellationToken cancellationToken = default)
+    {
+        var names = characterNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var owners = await this.Context.Set<Account>().AsNoTracking()
+            .Where(account => !account.IsBot && !account.IsTemplate)
+            .SelectMany(account => account.RawCharacters.Where(character => names.Contains(character.Name)),
+                (account, character) => new { character.Name, account.LoginName, account.State })
+            .Take(100).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return owners.Select(owner => (owner.Name, owner.LoginName, owner.State)).ToArray();
+    }
+
+    /// <inheritdoc />
     public async ValueTask<Guid?> GetAccountIdByCharacterNameAsync(string characterName, CancellationToken cancellationToken = default)
     {
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
@@ -326,6 +363,26 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.CashShopCoinGrant>> GetCashShopCoinHistoryAsync(Guid accountId, int offset, int maximumCount, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumCount, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumCount, 101);
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<CashShopCoinGrant>()
+                .Where(grant => grant.AccountId == accountId)
+                .OrderByDescending(grant => grant.CreatedAt)
+                .ThenByDescending(grant => grant.Id)
+                .Skip(offset)
+                .Take(maximumCount)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<DataModel.Entities.CashShopCoinGrant?> GetCashShopCoinGrantByReferenceAsync(
         string reference,
         CancellationToken cancellationToken = default)
@@ -338,6 +395,208 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
                 .ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyDictionary<string, int>> GetJewelBankBalancesAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.Context.Set<JewelBankBalance>().AsNoTracking()
+            .Where(balance => balance.AccountId == accountId && balance.Count > 0)
+            .ToDictionaryAsync(balance => balance.JewelKey, balance => balance.Count, StringComparer.OrdinalIgnoreCase, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DataModel.Entities.AssetOperation?> GetAssetOperationAsync(Guid operationId, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.Context.Set<AssetOperation>().AsNoTracking()
+            .FirstOrDefaultAsync(operation => operation.Id == operationId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<DataModel.Entities.AssetOperation>> GetPendingAssetOperationsAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.Context.Set<AssetOperation>().AsNoTracking()
+            .Where(operation => operation.AccountId == accountId && operation.PendingCount > 0)
+            .OrderBy(operation => operation.CreatedAt)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<AssetOperationSummary>> GetRecentAssetOperationsAsync(int maximumCount, IReadOnlyCollection<string>? kinds = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumCount, 1);
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var query = this.Context.Set<AssetOperation>().AsNoTracking();
+        if (kinds is { Count: > 0 })
+        {
+            query = query.Where(operation => kinds.Contains(operation.Kind));
+        }
+
+        var rows = await (from operation in query
+                          join account in this.Context.Set<Account>().AsNoTracking() on operation.AccountId equals account.Id into accounts
+                          from account in accounts.DefaultIfEmpty()
+                          orderby operation.CreatedAt descending, operation.Id descending
+                          select new
+                          {
+                              operation.Id,
+                              operation.AccountId,
+                              LoginName = account != null ? account.LoginName : operation.AccountId.ToString("N"),
+                              operation.Kind,
+                              operation.Detail,
+                              operation.PendingKey,
+                              operation.PendingCount,
+                              operation.Source,
+                              operation.CreatedAt,
+                          })
+            .Take(maximumCount)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return rows
+            .Select(r => new AssetOperationSummary(r.Id, r.AccountId, r.LoginName, r.Kind, r.Detail, r.PendingKey, r.PendingCount, r.Source, r.CreatedAt))
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, CancellationToken cancellationToken = default)
+    {
+        var status = AssetCommitStatus.Refused;
+        var added = new List<object>();
+        async ValueTask<bool> WriteFirstAsync(EntityDataContext context, CancellationToken token)
+        {
+            if (await context.Set<AssetOperation>().AsNoTracking()
+                    .FirstOrDefaultAsync(operation => operation.Id == request.OperationId, token).ConfigureAwait(false) is { } earlier)
+            {
+                status = earlier.PayloadHash == request.PayloadHash && earlier.AccountId == request.AccountId
+                    ? AssetCommitStatus.AlreadyCommitted
+                    : AssetCommitStatus.Conflict;
+                return false;
+            }
+
+            foreach (var delta in request.JewelDeltas)
+            {
+                var key = delta.JewelKey;
+                var change = delta.Delta;
+                var capacity = delta.Capacity;
+
+                // Relative and conditional: a concurrent writer can't be overwritten, and the row stays locked until
+                // the commit.
+                var changed = await context.Set<JewelBankBalance>()
+                    .Where(balance => balance.AccountId == request.AccountId && balance.JewelKey == key
+                                      && balance.Count + change >= 0 && balance.Count + change <= capacity)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(balance => balance.Count, balance => balance.Count + change), token)
+                    .ConfigureAwait(false);
+                if (changed == 1)
+                {
+                    continue;
+                }
+
+                var exists = await context.Set<JewelBankBalance>().AsNoTracking()
+                    .AnyAsync(balance => balance.AccountId == request.AccountId && balance.JewelKey == key, token).ConfigureAwait(false);
+                if (exists || change < 0 || change > capacity)
+                {
+                    status = AssetCommitStatus.Refused;
+                    return false;
+                }
+
+                // The first deposit of this kind: a concurrent first deposit fails on the unique index, and the caller
+                // reads the outcome and tries again.
+                var balanceRow = new JewelBankBalance { Id = GuidV7.NewGuid() };
+                context.Add(balanceRow);
+                balanceRow.AccountId = request.AccountId;
+                balanceRow.JewelKey = key;
+                balanceRow.Count = change;
+                added.Add(balanceRow);
+            }
+
+            if (request.DeliveredOperationId is { } deliveredId && request.DeliveredCount > 0)
+            {
+                var count = request.DeliveredCount;
+                var taken = await context.Set<AssetOperation>()
+                    .Where(operation => operation.Id == deliveredId && operation.AccountId == request.AccountId && operation.PendingCount >= count)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(operation => operation.PendingCount, operation => operation.PendingCount - count), token)
+                    .ConfigureAwait(false);
+                if (taken != 1)
+                {
+                    status = AssetCommitStatus.Refused;
+                    return false;
+                }
+            }
+
+            var receipt = new AssetOperation { Id = request.OperationId };
+            context.Add(receipt);
+            receipt.AccountId = request.AccountId;
+            receipt.Kind = request.Kind;
+            receipt.PayloadHash = request.PayloadHash;
+            receipt.Source = request.Source;
+            receipt.Detail = request.Detail;
+            receipt.PendingKey = request.PendingKey;
+            receipt.PendingCount = Math.Max(0, request.PendingCount);
+            receipt.CreatedAt = DateTime.UtcNow;
+            added.Add(receipt);
+
+            if (request.FeatureState is { } featureState)
+            {
+                await UpsertFeatureStateInTransactionAsync(context, featureState, token).ConfigureAwait(false);
+            }
+
+            status = AssetCommitStatus.Committed;
+            return true;
+        }
+
+        if (request.FeatureState is not null && PersistenceContextProvider.ResolveConnectionString() is { } connStr)
+        {
+            new PostgresHnmoPlayerStateRowBackend(connStr).EnsureSchema();
+        }
+
+        return await this.SaveChangesInTransactionAsync(WriteFirstAsync, added, cancellationToken).ConfigureAwait(false)
+            ? AssetCommitStatus.Committed
+            : status;
+    }
+
+    private static async ValueTask UpsertFeatureStateInTransactionAsync(EntityDataContext context, FeatureStateWrite fs, CancellationToken token)
+    {
+        var conn = context.Database.GetDbConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+        cmd.CommandText = """
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
+            VALUES (@f, @s, @p::jsonb, @u, @e)
+            ON CONFLICT (feature, scope_id) DO UPDATE
+            SET payload_json = EXCLUDED.payload_json,
+                updated_at_utc = EXCLUDED.updated_at_utc,
+                expires_at_utc = EXCLUDED.expires_at_utc
+            """;
+        var pF = cmd.CreateParameter();
+        pF.ParameterName = "@f";
+        pF.Value = fs.Feature;
+        cmd.Parameters.Add(pF);
+        var pS = cmd.CreateParameter();
+        pS.ParameterName = "@s";
+        pS.Value = fs.ScopeId;
+        cmd.Parameters.Add(pS);
+        var pP = cmd.CreateParameter();
+        pP.ParameterName = "@p";
+        pP.Value = fs.PayloadJson;
+        cmd.Parameters.Add(pP);
+        var pU = cmd.CreateParameter();
+        pU.ParameterName = "@u";
+        pU.Value = DateTime.SpecifyKind(fs.UpdatedAtUtc, DateTimeKind.Utc);
+        cmd.Parameters.Add(pU);
+        var pE = cmd.CreateParameter();
+        pE.ParameterName = "@e";
+        pE.Value = fs.ExpiresAtUtc is { } exp ? DateTime.SpecifyKind(exp, DateTimeKind.Utc) : DBNull.Value;
+        cmd.Parameters.Add(pE);
+        await cmd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public void AcceptChangesOfCommittedOperation() => this.AcceptAllChanges();
 
     /// <inheritdoc />
     public async ValueTask<Guid?> GetAccountIdByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
@@ -396,54 +655,6 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
-    }
-
-    /// <summary>
-    /// Creates the query of <see cref="GetGuildChatBindingsAsync"/>.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="guildId">The persistent identifier of the guild.</param>
-    /// <param name="allianceMasterGuildId">The persistent identifier of the master guild of the alliance.</param>
-    /// <returns>The query.</returns>
-    internal static IQueryable<GuildChatBinding> CreateGuildChatBindingsQuery(DbContext context, Guid guildId, Guid allianceMasterGuildId)
-    {
-        return context.Set<GuildChatBinding>()
-            .Where(binding => (binding.GuildId == guildId && binding.Scope == DataModel.Entities.GuildChatScope.Guild)
-                              || (binding.GuildId == allianceMasterGuildId && binding.Scope == DataModel.Entities.GuildChatScope.Alliance));
-    }
-
-    /// <summary>
-    /// Creates the query of <see cref="GetMiniGameLeaderboardAsync"/>.
-    /// </summary>
-    /// <param name="context">The database context.</param>
-    /// <param name="miniGameIds">The identifiers of the mini game definitions.</param>
-    /// <param name="since">The optional point in time (UTC) since which finished games are counted.</param>
-    /// <param name="count">The maximum number of characters.</param>
-    /// <returns>The query.</returns>
-    internal static IQueryable<MiniGameRankingSummary> CreateMiniGameLeaderboardQuery(DbContext context, IReadOnlyCollection<Guid> miniGameIds, DateTime? since, int count)
-    {
-        var characters = context.Set<Account>()
-            .Where(account => !account.IsTemplate && !account.IsBot)
-            .SelectMany(account => account.RawCharacters);
-        var scores = context.Set<MiniGameRankingEntry>()
-            .Where(entry => entry.MiniGameId != null && miniGameIds.Contains(entry.MiniGameId.Value) && (since == null || entry.Timestamp >= since))
-            .GroupBy(entry => entry.CharacterId)
-            .Select(group => new
-            {
-                CharacterId = group.Key,
-                TotalScore = group.Sum(entry => (long)entry.Score),
-                BestScore = group.Max(entry => entry.Score),
-                GameCount = group.Count(),
-            });
-
-        // EF can't order by the members of the projected record, so the ordering happens before the projection.
-        return (from score in scores
-                join character in characters on score.CharacterId equals (Guid?)character.Id
-                orderby score.TotalScore descending, score.BestScore descending, character.Name
-                select new { score, character.Id, character.Name, character.CharacterClassId })
-            .Take(count)
-            .Select(row => new MiniGameRankingSummary(row.Id, row.Name, row.CharacterClassId, row.score.TotalScore, row.score.BestScore, row.score.GameCount))
-            .AsNoTracking();
     }
 
     /// <inheritdoc />
@@ -520,20 +731,6 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
-    }
-
-    /// <summary>
-    /// Creates the query of the identifiers of the accounts of characters.
-    /// </summary>
-    /// <param name="accounts">The accounts.</param>
-    /// <param name="characterNames">The names of the characters.</param>
-    /// <returns>The query.</returns>
-    internal static IQueryable<CharacterAccountRow> CreateAccountIdsByCharacterNamesQuery(IQueryable<Account> accounts, IReadOnlyCollection<string> characterNames)
-    {
-        return from account in accounts
-               from character in account.RawCharacters
-               where characterNames.Contains(character.Name)
-               select new CharacterAccountRow(character.Name, account.Id);
     }
 
     /// <inheritdoc />
@@ -628,18 +825,66 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         }
     }
 
-    private static string ClassNameOf(IReadOnlyDictionary<Guid, string> classNames, Guid? classId)
-        => classId is { } id && classNames.TryGetValue(id, out var name) ? name : string.Empty;
-
-    // The character classes are configuration, not part of this context's model: their names come from the
-    // game configuration this context was created with (empty names for an empty configuration).
-    private ValueTask<IReadOnlyDictionary<Guid, string>> GetCharacterClassNamesAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates the query of <see cref="GetGuildChatBindingsAsync"/>.
+    /// </summary>
+    /// <param name="context">The database context.</param>
+    /// <param name="guildId">The persistent identifier of the guild.</param>
+    /// <param name="allianceMasterGuildId">The persistent identifier of the master guild of the alliance.</param>
+    /// <returns>The query.</returns>
+    internal static IQueryable<GuildChatBinding> CreateGuildChatBindingsQuery(DbContext context, Guid guildId, Guid allianceMasterGuildId)
     {
-        var classes = (this.Context as AccountContext)?.CurrentGameConfiguration?.RawCharacterClasses;
-        IReadOnlyDictionary<Guid, string> names = classes is null
-            ? new Dictionary<Guid, string>()
-            : classes.GroupBy(characterClass => characterClass.Id).ToDictionary(group => group.Key, group => group.First().Name.ToString() ?? string.Empty);
-        return ValueTask.FromResult(names);
+        return context.Set<GuildChatBinding>()
+            .Where(binding => (binding.GuildId == guildId && binding.Scope == DataModel.Entities.GuildChatScope.Guild)
+                              || (binding.GuildId == allianceMasterGuildId && binding.Scope == DataModel.Entities.GuildChatScope.Alliance));
+    }
+
+    /// <summary>
+    /// Creates the query of <see cref="GetMiniGameLeaderboardAsync"/>.
+    /// </summary>
+    /// <param name="context">The database context.</param>
+    /// <param name="miniGameIds">The identifiers of the mini game definitions.</param>
+    /// <param name="since">The optional point in time (UTC) since which finished games are counted.</param>
+    /// <param name="count">The maximum number of characters.</param>
+    /// <returns>The query.</returns>
+    internal static IQueryable<MiniGameRankingSummary> CreateMiniGameLeaderboardQuery(DbContext context, IReadOnlyCollection<Guid> miniGameIds, DateTime? since, int count)
+    {
+        var characters = context.Set<Account>()
+            .Where(account => !account.IsTemplate && !account.IsBot)
+            .SelectMany(account => account.RawCharacters);
+        var scores = context.Set<MiniGameRankingEntry>()
+            .Where(entry => entry.MiniGameId != null && miniGameIds.Contains(entry.MiniGameId.Value) && (since == null || entry.Timestamp >= since))
+            .GroupBy(entry => entry.CharacterId)
+            .Select(group => new
+            {
+                CharacterId = group.Key,
+                TotalScore = group.Sum(entry => (long)entry.Score),
+                BestScore = group.Max(entry => entry.Score),
+                GameCount = group.Count(),
+            });
+
+        // EF can't order by the members of the projected record, so the ordering happens before the projection.
+        return (from score in scores
+                join character in characters on score.CharacterId equals (Guid?)character.Id
+                orderby score.TotalScore descending, score.BestScore descending, character.Name
+                select new { score, character.Id, character.Name, character.CharacterClassId })
+            .Take(count)
+            .Select(row => new MiniGameRankingSummary(row.Id, row.Name, row.CharacterClassId, row.score.TotalScore, row.score.BestScore, row.score.GameCount))
+            .AsNoTracking();
+    }
+
+    /// <summary>
+    /// Creates the query of the identifiers of the accounts of characters.
+    /// </summary>
+    /// <param name="accounts">The accounts.</param>
+    /// <param name="characterNames">The names of the characters.</param>
+    /// <returns>The query.</returns>
+    internal static IQueryable<CharacterAccountRow> CreateAccountIdsByCharacterNamesQuery(IQueryable<Account> accounts, IReadOnlyCollection<string> characterNames)
+    {
+        return from account in accounts
+               from character in account.RawCharacters
+               where characterNames.Contains(character.Name)
+               select new CharacterAccountRow(character.Name, account.Id);
     }
 
     /// <summary>
@@ -693,5 +938,19 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             character.RawAttributes.Where(a => a.DefinitionId == levelAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f,
             character.RawAttributes.Where(a => a.DefinitionId == masterLevelAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f,
             character.RawAttributes.Where(a => a.DefinitionId == resetsAttributeId).Select(a => (float?)a.Value).FirstOrDefault() ?? 0f));
+    }
+
+    private static string ClassNameOf(IReadOnlyDictionary<Guid, string> classNames, Guid? classId)
+        => classId is { } id && classNames.TryGetValue(id, out var name) ? name : string.Empty;
+
+    // The character classes are configuration, not part of this context's model: their names come from the
+    // game configuration this context was created with (empty names for an empty configuration).
+    private ValueTask<IReadOnlyDictionary<Guid, string>> GetCharacterClassNamesAsync(CancellationToken cancellationToken)
+    {
+        var classes = (this.Context as AccountContext)?.CurrentGameConfiguration?.RawCharacterClasses;
+        IReadOnlyDictionary<Guid, string> names = classes is null
+            ? new Dictionary<Guid, string>()
+            : classes.GroupBy(characterClass => characterClass.Id).ToDictionary(group => group.Key, group => group.First().Name.ToString() ?? string.Empty);
+        return ValueTask.FromResult(names);
     }
 }

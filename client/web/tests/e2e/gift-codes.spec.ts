@@ -1,3 +1,4 @@
+import { websiteAccountFixture, signInWebsiteFixture } from './fixtures/websiteAccount.js';
 // HNMO's gift codes in the web game and on the website. The gift code window (the community window's button, the touch
 // "more" menu, /code without a code) sends the code (HnmoGiftCodesAction) and shows the state the server sends
 // (HnmoGiftCodesState, C2 F5 1B): the result of the code, the rewards waiting for room in the bag with Take, and the
@@ -59,7 +60,7 @@ async function onlyFedStates(page: Page): Promise<void> {
   });
 }
 
-const sent = (page: Page) => page.evaluate(() => (window as unknown as Win).__sent.filter((s) => s.name.startsWith('HnmoGiftCodes')));
+const sent = (page: Page) => page.evaluate(() => (window as unknown as Win).__sent.filter((s) => s.name.startsWith('HnmoGiftCode')));
 const chat = (page: Page) => page.evaluate(() => ((window as unknown as Win).__game.chat?.entries ?? []).map((e) => e.text));
 
 function gameServerUp(): Promise<boolean> {
@@ -85,7 +86,7 @@ test('in the game: the gift code window, /code, the results in the chat, waiting
       // The gift code actions are only recorded: the shared test server must not get test codes. Later requests too:
       // a server with the gift codes would answer them with its own states.
       connection.send = (group, name, fields) => {
-        const recordOnly = name === 'HnmoGiftCodesAction' || (name === 'HnmoGiftCodesRequest' && w.__sent.some((s) => s.name === name));
+        const recordOnly = (name === 'HnmoGiftCodesAction' || name === 'HnmoGiftCodeRedeemExtended') || (name === 'HnmoGiftCodesRequest' && w.__sent.some((s) => s.name === name));
         w.__sent.push({ name, fields: { ...(fields ?? {}) } });
         if (!recordOnly) send(group, name, fields);
       };
@@ -117,7 +118,7 @@ test('in the game: the gift code window, /code, the results in the chat, waiting
   await input.click();
   await input.fill('xmas2026');
   await input.press('Enter');
-  await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoGiftCodesAction')?.fields)).toEqual({ Action: 1, Argument: 'xmas2026' });
+  await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoGiftCodeRedeemExtended')?.fields)).toEqual({ GiftCode: 'xmas2026', DeviceId: expect.any(String) });
 
   // The answer: accepted with a full bag; the window and the chat tell it, the waiting rewards show with Take.
   await feed(page, STATE({ type: 'redeem', result: 'Ok', code: 'XMAS2026', reward: { coins: 250, coinType: 'GoblinPoints', zen: 50000, items: [{ group: 14, number: 13, level: 0, count: 2, name: 'Jewel of Bless' }] }, waiting: true, triesLeft: 5 }, true));
@@ -142,6 +143,7 @@ test('in the game: the gift code window, /code, the results in the chat, waiting
   await expect(panel.locator('.gc-result')).toHaveText('This gift code needs level 50.');
 
   // Vietnamese.
+  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
   await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
   await expect(panel.locator('.gc-send')).toHaveText('Nhập mã');
   await feed(page, STATE({ type: 'redeem', result: 'AlreadyUsedAccount' }));
@@ -161,7 +163,9 @@ test('in the game: the gift code window, /code, the results in the chat, waiting
   await expect(community).toHaveCount(1, { timeout: 90_000 });
   await community.locator('.cm-gift').click();
   await expect(panel).toHaveCount(1, { timeout: 90_000 });
-  expect((await sent(page)).filter((s) => s.name === 'HnmoGiftCodesAction')).toHaveLength(2);
+  const actions = await sent(page);
+  expect(actions.filter((s) => s.name === 'HnmoGiftCodesAction')).toHaveLength(1);
+  expect(actions.filter((s) => s.name === 'HnmoGiftCodeRedeemExtended')).toHaveLength(1);
   await page.goto('about:blank');
   await expectNoPageErrors(errors);
 });
@@ -203,7 +207,7 @@ test('the website: the public codes on the home page and a code entered on the a
   await page.route('**/portal/gift-codes/characters', async (route) => {
     const body = route.request().postDataJSON() as Record<string, string>;
     calls.push({ url: 'characters', body });
-    if (body.password !== 'test7') return route.fulfill({ status: 401, json: { error: 'login' } });
+    expect(route.request().headers()['x-hnmo-session']).toBe('1'); expect(body).not.toHaveProperty('password');
     return route.fulfill({ json: { loginName: 'test7', characters: [{ name: 'test7Dk', level: 60, resets: 1, cls: 4, className: 'Dark Knight' }, { name: 'test7Elf', level: 12, resets: 0, cls: 8, className: 'Fairy Elf' }] } });
   });
   await page.route('**/portal/gift-codes/redeem', async (route) => {
@@ -213,16 +217,14 @@ test('the website: the public codes on the home page and a code entered on the a
     return route.fulfill({ json: { v: 1, result: 'Invalid', character: body.character, triesLeft: 4 } });
   });
   await page.evaluate(() => { try { localStorage.setItem('hnmo.language', 'en'); } catch { /* none */ } });
+  await websiteAccountFixture(page, 'test7', 'test7');
   await page.goto('/account.html#gift');
   const gift = page.locator('#gift');
   await expect(gift.locator('h2')).toHaveText('Gift code');
-  await page.fill('#giftAccount', 'test7');
-  await page.fill('#giftPassword', 'wrong');
-  await gift.locator('#giftLogin button').click();
-  await expect(page.locator('#giftMessage')).toHaveText('Wrong account name or password.');
-  await expect(page.locator('#giftForm')).toBeHidden();
-  await page.fill('#giftPassword', 'test7');
-  await gift.locator('#giftLogin button').click();
+  await page.fill('#accountUser', 'test7'); await page.fill('#accountSecret', 'wrong');
+  await page.locator('#accountSignInButton').click();
+  await expect(page.locator('#accountMessage')).toContainText('incorrect');
+  await signInWebsiteFixture(page, 'test7', 'test7');
   await expect(page.locator('#giftForm')).toBeVisible();
   await expect(page.locator('#giftCharacter option')).toHaveText(['test7Dk (level 60, resets 1)', 'test7Elf (level 12, resets 0)']);
   await page.selectOption('#giftCharacter', 'test7Elf');
@@ -232,11 +234,11 @@ test('the website: the public codes on the home page and a code entered on the a
   await page.fill('#giftCode', 'welcome2026');
   await gift.locator('#giftForm button').click();
   await expect(page.locator('#giftMessage')).toHaveText('Gift code WELCOME2026 accepted for test7Elf: 100 Goblin Points + 20,000 zen + Jewel of Bless x1.');
-  expect(calls.at(-1)).toEqual({ url: 'redeem', body: { loginName: 'test7', password: 'test7', character: 'test7Elf', code: 'welcome2026' } });
+  expect(calls.at(-1)).toEqual({ url: 'redeem', body: { character: 'test7Elf', code: 'welcome2026', deviceId: expect.any(String) } });
   await gift.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/gift-codes-account.png' });
 
-  await gift.locator('[data-gift-lang="vi"]').click();
+  await page.locator('header [data-account-language="vi"]').click();
   await expect(page.locator('#giftMessage')).toHaveText('Đã nhận gift code WELCOME2026 cho test7Elf: 100 Goblin Points + 20.000 zen + Jewel of Bless x1.');
   await expect(gift.locator('#giftForm button')).toHaveText('Dùng mã');
   await expect(page.locator('#giftCharacter option').first()).toHaveText('test7Dk (cấp 60, reset 1)');

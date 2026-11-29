@@ -2,53 +2,75 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#11110e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/images/icon-192.png" />
     <link rel="apple-touch-icon" href="/images/icon-192.png" />
     <title>{game}</title>
     <link rel="stylesheet" href="/home.css" />
-  </head>
-  <body>
+    <link rel="stylesheet" href="/website-server-guide.css" />
+    <script type="module" src="/js/websiteServerGuide.js"></script>
+    <link rel="stylesheet" href="/website-themes.css" />
+    <script type="module" src="/js/websiteThemeEntry.js"></script>
+  <link rel="stylesheet" href="/website-shell.css">
+<script type="module" src="/js/websiteShellEntry.js"></script>
+</head>
+  <body data-website-page="home">
     <header>
       <a class="brand" href="#"
-        ><span class="crest">H</span><span data-game-name></span
+        ><img data-brand-logo alt="" width="48" height="48" hidden><span class="crest">H</span><span data-game-name></span
       ></a>
       <nav>
         <a href="#realm" data-t="realm"></a
+        ><a href="#news" data-t="newsNav"></a
         ><a href="#schedule" data-t="scheduleNav"></a
         ><a href="#newplayers" data-t="newNav"></a
         ><a href="#missions" data-t="missionsNav"></a
         ><a href="#bosses" data-t="bossesNav"></a
-        ><a href="#guilds" data-t="guildsNav"></a
-        ><a href="#social" data-t="communityNav"></a
-        ><a href="#races" data-t="racesNav"></a
-        ><a href="#gifts" data-t="giftNav"></a
-        ><a href="#resets" data-t="resetsNav"></a
         ><a href="#rankings" data-t="rankingsNav"></a
-        ><a href="#events" data-t="events"></a
-        ><a href="#world" data-t="world"></a
-        ><a href="#account" data-t="accountNav"></a
-        ><a href="#phone" data-t="phoneNav"></a
-        ><a href="#start" data-t="start"></a>
+        ><a href="/account.html" data-t="accountNav"></a
+        ><a href="#start" data-t="start"></a
+        ><details class="nav-more">
+          <summary data-t="explore"></summary>
+          <div class="nav-more-menu">
+            <a href="#guilds" data-t="guildsNav"></a>
+            <a href="#social" data-t="communityNav"></a>
+            <a href="#races" data-t="racesNav"></a>
+            <a href="#gifts" data-t="giftNav"></a>
+            <a href="#resets" data-t="resetsNav"></a>
+            <a href="#market" data-t="marketNav"></a>
+            <a href="#arena" data-t="arenaNav" id="arena-nav" hidden></a>
+            <a href="#jewel-bank" data-t="jbNav"></a>
+            <a href="#catchup" data-t="cuNav"></a>
+            <a href="#season-plan" data-t="spNav"></a>
+            <a href="#leftovers" data-t="leftoversNav"></a>
+            <a href="#mounts" data-t="mountsNav"></a>
+            <a href="#party-spots" data-t="partySpotsNav"></a>
+            <a href="#events" data-t="events"></a>
+            <a href="#world" data-t="world"></a>
+            <a href="#phone" data-t="phoneNav"></a>
+          </div>
+        </details>
       </nav>
       <div class="languages">
         <button id="en" lang="en">EN</button
         ><button id="vi" lang="vi">VI</button>
       </div>
-      <a class="small-button" href="/account.html" data-t="account"></a>
+
     </header>
     <main>
       <section class="hero">
         <div class="hero-art" aria-hidden="true"></div>
         <div class="hero-content">
           <p class="eyebrow" data-t="eyebrow"></p>
+          <p class="server-hero-brand"><span data-game-name></span><span id="server-guide-season"></span></p>
           <h1 data-t="hero"></h1>
           <p class="intro" data-t="intro"></p>
           <div class="actions">
-            <a class="primary" href="/index.html" data-t="play"></a
+            <a class="primary" href="/account.html?play=1" data-enter-game data-t="play"></a
             ><a class="secondary" href="#realm" data-t="explore"></a>
+            <a class="secondary" id="home-item-history" href="/tracker.html" data-t="itemHistoryNav" hidden></a>
           </div>
           <p class="caption" data-t="browser"></p>
         </div>
@@ -69,11 +91,28 @@
           ></label>
         </div>
         <p id="notice" role="status"></p>
+        <div id="worlds-group" class="worlds-group"></div>
         <div class="stats" id="stats"></div>
+        <div class="realm-rules" id="realm-rules-box">
+          <h3 class="realm-rules-title" data-t="realmRulesTitle"></h3>
+          <ul class="realm-rules-list" id="realm-rules"></ul>
+        </div>
         <div class="realm-bottom">
           <p data-t="truth"></p>
           <span id="updated"></span>
         </div>
+      </section>
+      <section id="server-guide"></section>
+      <section id="news">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="newsNav"></span></p>
+            <h2 data-t="newsTitle"></h2>
+          </div>
+        </div>
+        <p class="muted" data-t="newsHint"></p>
+        <p class="muted" id="news-notice" role="status"></p>
+        <div id="news-list" class="event-list"></div>
       </section>
       <section id="events">
         <div class="section-head">
@@ -95,6 +134,10 @@
         </div>
         <p class="muted" id="details-notice" role="status"></p>
         <div id="upcoming" class="upcoming"></div>
+        <div id="timetable-filters" class="row" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap"></div>
+        <p class="muted" id="timetable-notice" role="status"></p>
+        <table id="timetable-table"></table>
+        <p class="muted" id="timetable-gm-winners"></p>
       </section>
       <section id="newplayers">
         <div class="section-head">
@@ -146,6 +189,29 @@
         <h3 class="mission-period" data-t="bossesLastWeek"></h3>
         <div id="bosses-last-week" class="boss-rankings"></div>
         <p class="muted" id="bosses-siege"></p>
+      </section>
+      <section id="lucky-number">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="luckyNav"></span></p>
+            <h2 data-t="luckyTitle"></h2>
+          </div>
+          <span class="muted" id="lucky-draw-time"></span>
+        </div>
+        <p class="muted" id="lucky-summary"></p>
+        <p class="muted" id="lucky-notice" role="status"></p>
+        <div class="table-wrap"><table id="lucky-draws" class="table"></table></div>
+      </section>
+      <section id="marriage">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="marriageNav"></span></p>
+            <h2 data-t="marriageTitle"></h2>
+          </div>
+          <span class="muted" id="marriage-rules"></span>
+        </div>
+        <p class="muted" id="marriage-notice" role="status"></p>
+        <div class="table-wrap"><table id="marriage-couples" class="table"></table></div>
       </section>
       <section id="guilds">
         <div class="section-head">
@@ -269,6 +335,114 @@
           </article>
         </div>
       </section>
+      <section id="market">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="marketNav"></span></p>
+            <h2 data-t="marketTitle"></h2>
+          </div>
+        </div>
+        <div id="market-seasons" class="season-picker" role="group" hidden></div>
+        <p class="muted" data-t="marketHint"></p>
+        <p class="muted" id="market-fees"></p>
+        <p class="muted" id="market-notice" role="status"></p>
+        <div class="table-wrap"><table id="market-table" class="table"></table></div>
+      </section>
+      <section id="arena" hidden>
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="arenaNav"></span></p>
+            <h2 data-t="arenaTitle"></h2>
+          </div>
+        </div>
+        <p class="muted" data-t="arenaHint"></p>
+        <h3 data-t="arenaWeek"></h3>
+        <div class="table-wrap"><table id="arena-week-table" class="table"></table></div>
+        <h3 data-t="arenaAllTime"></h3>
+        <div class="table-wrap"><table id="arena-all-table" class="table"></table></div>
+        <h3 data-t="arenaGuildWar"></h3>
+        <p class="muted" id="arena-guild-champion"></p>
+        <div class="table-wrap"><table id="arena-guild-table" class="table"></table></div>
+      </section>
+      <section id="jewel-bank">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="jbNav"></span></p>
+            <h2 data-t="jbTitle"></h2>
+          </div>
+        </div>
+        <p class="muted" data-t="jbHint"></p>
+        <p class="muted" id="jb-notice" role="status"></p>
+        <div class="table-wrap"><table id="jb-table" class="table"></table></div>
+      </section>
+      <section id="catchup">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="cuNav"></span></p>
+            <h2 data-t="cuTitle"></h2>
+          </div>
+        </div>
+        <p class="muted" data-t="cuHint"></p>
+        <p class="muted" id="catchup-notice" role="status"></p>
+        <div id="catchup-cards" class="boss-list"></div>
+      </section>
+      <section id="season-plan">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="spNav"></span></p>
+            <h2 data-t="spTitle"></h2>
+          </div>
+        </div>
+        <p class="muted" data-t="spHint"></p>
+        <p class="muted" id="sp-notice" role="status"></p>
+        <div id="sp-timeline" class="boss-list"></div>
+      </section>
+      <section id="leftovers">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="leftoversNav"></span></p>
+            <h2 data-t="leftoversTitle"></h2>
+          </div>
+          <p class="section-note" id="leftovers-note"></p>
+        </div>
+        <p id="leftovers-empty" class="empty" hidden></p>
+        <div id="leftovers-body" class="world-grid">
+          <article class="panel">
+            <h3 data-t="leftoversRecipesTitle"></h3>
+            <div class="table-wrap"><table id="leftovers-recipes" class="table"></table></div>
+          </article>
+          <article class="panel">
+            <h3 data-t="leftoversOffersTitle"></h3>
+            <div class="table-wrap"><table id="leftovers-offers" class="table"></table></div>
+          </article>
+        </div>
+      </section>
+      <section id="mounts">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="mountsNav"></span></p>
+            <h2 data-t="mountsTitle"></h2>
+          </div>
+          <p class="section-note" id="mounts-note"></p>
+        </div>
+        <p id="mounts-empty" class="empty" hidden></p>
+        <div id="mounts-body" class="panel">
+          <div class="table-wrap"><table id="mounts-table" class="table"></table></div>
+        </div>
+      </section>
+      <section id="party-spots">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span data-t="partySpotsNav"></span></p>
+            <h2 data-t="partySpotsTitle"></h2>
+          </div>
+          <p class="section-note" id="party-spots-note"></p>
+        </div>
+        <p id="party-spots-empty" class="empty" hidden></p>
+        <div id="party-spots-body" class="panel">
+          <div class="table-wrap"><table id="party-spots-table" class="table"></table></div>
+        </div>
+      </section>
       <section id="rankings">
         <div class="section-head">
           <div>
@@ -287,6 +461,11 @@
               <select id="event-ranking" aria-label="Event"></select>
             </div>
             <div class="table-wrap"><table id="event-table" class="table"></table></div>
+          </article>
+          <article class="panel" id="banned-characters" hidden>
+            <h3 id="banned-characters-title"></h3>
+            <ul id="banned-characters-list"></ul>
+            <p id="banned-characters-empty"></p>
           </article>
         </div>
       </section>
@@ -327,44 +506,6 @@
           </article>
         </div>
       </section>
-      <section id="account" class="account">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">03 / <span data-t="accountNav"></span></p>
-            <h2 data-t="accountTitle"></h2>
-          </div>
-        </div>
-        <div class="world-grid">
-          <article class="panel">
-            <h3 data-t="registerTitle"></h3>
-            <form id="register" class="form" autocomplete="on">
-              <label><span data-t="loginName"></span><input name="loginName" required minlength="3" maxlength="10" pattern="[A-Za-z0-9]+" autocomplete="username" /></label>
-              <label><span data-t="password"></span><input name="password" type="password" required minlength="3" maxlength="20" autocomplete="new-password" /></label>
-              <label><span data-t="email"></span><input name="email" type="email" maxlength="60" autocomplete="email" /></label>
-              <button class="primary" type="submit" data-t="registerButton"></button>
-              <p class="form-message" id="register-message" role="status"></p>
-            </form>
-          </article>
-          <article class="panel">
-            <h3 data-t="googleTitle"></h3>
-            <p class="muted" id="google-off" data-t="googleOff"></p>
-            <div id="google-button" hidden></div>
-            <form id="google-account" class="form" hidden>
-              <p class="muted" data-t="googleNew"></p>
-              <label><span data-t="loginName"></span><input name="loginName" required minlength="3" maxlength="10" pattern="[A-Za-z0-9]+" /></label>
-              <label><span data-t="password"></span><input name="password" type="password" required minlength="3" maxlength="20" autocomplete="new-password" /></label>
-              <button class="primary" type="submit" data-t="registerButton"></button>
-            </form>
-            <form id="google-linked" class="form" hidden>
-              <p><span data-t="googleLinked"></span> <strong id="google-login"></strong></p>
-              <label><span data-t="newPassword"></span><input name="newPassword" type="password" minlength="3" maxlength="20" autocomplete="new-password" /></label>
-              <button type="submit" data-t="setPassword"></button>
-              <a class="primary" href="/index.html" data-t="play"></a>
-            </form>
-            <p class="form-message" id="google-message" role="status"></p>
-          </article>
-        </div>
-      </section>
       <section id="phone" class="start">
         <p class="eyebrow" data-t="phoneNav"></p>
         <h2 data-t="phoneTitle"></h2>
@@ -374,7 +515,7 @@
             <b>01</b>
             <h3 data-t="phoneOpen"></h3>
             <p data-t="phoneOpenText"></p>
-            <a href="/index.html" data-t="play"></a>
+            <a href="/account.html?play=1" data-enter-game data-t="play"></a>
           </article>
           <article>
             <b>02</b>
@@ -396,31 +537,45 @@
             <b>01</b>
             <h3 data-t="create"></h3>
             <p data-t="createText"></p>
-            <a href="/account.html" data-t="account"></a>
+            <a href="/account.html" data-t="accountNav"></a>
           </article>
           <article>
             <b>02</b>
             <h3 data-t="choose"></h3>
             <p data-t="chooseText"></p>
-            <a href="/index.html" data-t="play"></a>
+            <a href="/account.html?play=1" data-enter-game data-t="play"></a>
           </article>
           <article>
             <b>03</b>
             <h3 data-t="download"></h3>
             <p data-t="downloadText"></p>
             <a
-              href="https://github.com/nguyentuanphu/HNMO/releases/latest/download/HNMO.zip"
+              href="/download"
               data-t="downloadLink"
             ></a>
           </article>
         </div>
+      </section>
+
+      <section class="panel" id="topup-milestones-section" hidden>
+        <h2 id="topup-milestones-heading">Top-up milestones</h2>
+        <p id="topup-milestones-notice" class="muted"></p>
+        <div id="topup-milestones-list" class="grid"></div>
       </section>
     </main>
     <footer>
       <div id="community" data-community-links hidden></div>
       <span data-game-name></span><span data-t="footer"></span
       ><a href="#" data-t="top"></a>
+      <span data-information-footer data-no-i18n>
+        <a href="/information.html?page=roadmap" data-information-label="roadmap">Roadmap</a>
+        <a href="/information.html?page=about" data-information-label="about">About</a>
+        <a href="/information.html?page=terms" data-information-label="terms">Terms of use</a>
+        <a href="/information.html?page=privacy" data-information-label="privacy">Privacy policy</a>
+      </span>
     </footer>
     <script type="module" src="/js/website.js"></script>
-  </body>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
+    <script type="module" src="/js/websiteInformation.js"></script>
+</body>
 </html>

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Talismans;
 using HNMO.GameLogic.Views.World;
 using HNMO.PlugIns;
 using static HNMO.DataModel.InventoryConstants;
@@ -113,6 +114,8 @@ public class InventoryStorage : Storage, IInventoryStorage
             {
                 await this.RaiseEquippedItemsChangedAsync(convertedItem ?? item, true).ConfigureAwait(false);
             }
+
+            await TalismanPlugIn.RefreshAsync(this._player).ConfigureAwait(false);
         }
 
         return success;
@@ -127,6 +130,8 @@ public class InventoryStorage : Storage, IInventoryStorage
         {
             await this.RaiseEquippedItemsChangedAsync(item, false).ConfigureAwait(false);
         }
+
+        await TalismanPlugIn.RefreshAsync(this._player).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -191,6 +196,29 @@ public class InventoryStorage : Storage, IInventoryStorage
                 this._player.Attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
             }
         }
+    }
+
+    /// <summary>
+    /// Refreshes the power-ups of an equipped item after passive skill attributes change.
+    /// </summary>
+    /// <param name="item">The equipped item.</param>
+    internal void RefreshEquippedItemPowerUps(Item item)
+    {
+        if (this._player.Attributes is null || !this.EquippedItems.Contains(item))
+        {
+            return;
+        }
+
+        if (this._player.Attributes.ItemPowerUps.Remove(item, out var existing))
+        {
+            foreach (var powerUp in existing)
+            {
+                powerUp.Dispose();
+            }
+        }
+
+        var factory = this._gameContext.ItemPowerUpFactory;
+        this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
     }
 
     private void InitializePowerUps()

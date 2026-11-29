@@ -5,12 +5,12 @@
 namespace HNMO.Persistence.EntityFramework;
 
 using System.Threading;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using HNMO.AttributeSystem;
 using HNMO.Persistence.EntityFramework.Extensions;
 using HNMO.Persistence.EntityFramework.Extensions.ModelBuilder;
 using HNMO.Persistence.EntityFramework.Model;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 /// <summary>
 /// Context for all types of the data model.
@@ -74,6 +74,16 @@ public class EntityDataContext : ExtendedTypeContext
     /// Gets the grants of cash shop coins to the accounts.
     /// </summary>
     internal DbSet<CashShopCoinGrant> CashShopCoinGrants => this.Set<CashShopCoinGrant>();
+
+    /// <summary>
+    /// Gets the Jewel Bank balances of the accounts.
+    /// </summary>
+    internal DbSet<JewelBankBalance> JewelBankBalances => this.Set<JewelBankBalance>();
+
+    /// <summary>
+    /// Gets the receipts of the operations on the assets of the accounts.
+    /// </summary>
+    internal DbSet<AssetOperation> AssetOperations => this.Set<AssetOperation>();
 
     /// <summary>
     /// Gets the links of the accounts to users of external services.
@@ -142,6 +152,8 @@ public class EntityDataContext : ExtendedTypeContext
         modelBuilder.Entity<CashShopPackage>().Apply();
         modelBuilder.Entity<CashShopStorageItem>().Apply();
         modelBuilder.Entity<CashShopCoinGrant>().Apply();
+        modelBuilder.Entity<JewelBankBalance>().Apply();
+        modelBuilder.Entity<AssetOperation>().Apply();
         modelBuilder.Entity<AccountExternalLink>().Apply();
         modelBuilder.Entity<GuildChatBinding>().Apply();
         modelBuilder.Entity<DropItemGroup>().Apply();
@@ -164,6 +176,9 @@ public class EntityDataContext : ExtendedTypeContext
         modelBuilder.Entity<ItemStatTerms>().Apply();
         modelBuilder.Entity<ItemRequirementFormula>().Apply();
         modelBuilder.Entity<ItemStorage>().Apply();
+
+        // HNMO's duplicate scan groups the items by their origin serial.
+        modelBuilder.Entity<Item>().HasIndex(item => item.Serial);
         modelBuilder.Entity<ItemBasePowerUpDefinition>();
         modelBuilder.Entity<LevelBonus>().Apply();
         modelBuilder.Entity<MagicEffectDefinition>().Apply();

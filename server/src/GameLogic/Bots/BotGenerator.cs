@@ -6,13 +6,13 @@ namespace HNMO.GameLogic.Bots;
 
 using System.Linq;
 using System.Threading;
-using Microsoft.Extensions.Logging;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Resets;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Generates and maintains the persistent population of bot accounts and their characters.
@@ -106,10 +106,9 @@ internal sealed class BotGenerator
             return 0;
         }
 
-        var perAccount = Math.Clamp(
-            Math.Min(charactersPerAccount, this._gameContext.Configuration.MaximumCharactersPerAccount),
-            1,
-            BotConfiguration.MaxCharactersPerAccountLimit);
+        var perAccount = BotConfiguration.ClampCharactersPerAccount(
+            charactersPerAccount,
+            this._gameContext.Configuration.MaximumCharactersPerAccount);
 
         var experienceTable = this._gameContext.ExperienceTable;
         var maxLevel = Math.Min(profile.MaxLevel, experienceTable.Length - 1);
@@ -151,7 +150,10 @@ internal sealed class BotGenerator
             var existing = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
             if (existing is not null)
             {
-                buffersAssigned += existing.Characters.Count(c => BotBuild.IsSupportElf(c.CharacterClass, c.Name));
+                if (existing.IsBot)
+                {
+                    buffersAssigned += existing.Characters.Count(c => BotBuild.IsSupportElf(c.CharacterClass, c.Name));
+                }
 
                 // Skip the slots this account drew when it was created, so new
                 // accounts continue the queue instead of redrawing its head.
@@ -551,6 +553,14 @@ internal sealed class BotGenerator
         character.Name = name;
         character.CharacterSlot = slot;
         context.InitializeNewCharacter(character, characterClass);
+        var botConfiguration = BotFeaturePlugIn.GetConfiguration(this._gameContext);
+        if (botConfiguration?.IsMapForbidden(character.CurrentMap) == true
+            && BotConfiguration.FindAllowedSpawnGate(this._gameContext.Configuration, botConfiguration) is { Map: { } allowedMap } fallbackGate)
+        {
+            character.CurrentMap = allowedMap;
+            character.PositionX = (byte)((fallbackGate.X1 + fallbackGate.X2) / 2);
+            character.PositionY = (byte)((fallbackGate.Y1 + fallbackGate.Y2) / 2);
+        }
 
         var levelAttribute = character.Attributes.First(a => a.Definition == Stats.Level);
         levelAttribute.Value = level;

@@ -16,6 +16,9 @@ import { loadMonsterCatalog, localName } from './monsterData.js';
 import type { MonsterCatalog } from './monsterData.js';
 import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
+import { pentagramTooltipFor } from './pentagram.js';
+import { currentLanguage } from '../i18n.js';
+import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 
 /** A row of the tooltip. */
 export interface TooltipLine {
@@ -49,7 +52,6 @@ const ITEMS_PER_GROUP = 512;
 const LEVEL_COUNT = 16;
 const MAX_VALUE = 65535;
 const MAX_SOCKETS = 5;
-const SOCKET_EMPTY = 0xfe;
 const MAX_SOCKET_OPTION = 50;
 const MAX_DESCRIPTION_ROWS = 32;
 const MAX_ADDED_ROWS = 16;
@@ -328,7 +330,12 @@ async function load(): Promise<TooltipData> {
 
 // ---------- text helpers ----------
 
-const english = (text: Text | undefined): string => (typeof text === 'string' ? text : text?.en ?? '');
+const english = (text: Text | undefined): string => {
+  if (typeof text === 'string') return text;
+  if (!text) return '';
+  const lang = currentLanguage();
+  return (text[lang] || text.en) ?? '';
+};
 
 // "%d" and "%%" of a desktop UI text.
 function format(text: string, ...numbers: number[]): string {
@@ -807,7 +814,7 @@ const isSocketItem = (item: Item) => (SOCKET_ITEMS[item.group]?.includes(item.nu
 interface Socket { seed: number; sphereLevel: number }
 
 function socketsOf(item: Item): (Socket | null)[] {
-  return item.sockets.slice(0, MAX_SOCKETS).map((byte) => (byte === SOCKET_EMPTY ? null
+  return socketBytes(item.sockets).slice(0, MAX_SOCKETS).map((byte) => (byte === SOCKET_EMPTY ? null
     : { seed: byte % MAX_SOCKET_OPTION, sphereLevel: Math.floor(byte / MAX_SOCKET_OPTION) + 1 }));
 }
 
@@ -1274,6 +1281,18 @@ class TooltipWriter {
     for (const ownLine of this.definition?.description ?? []) {
       if ((ownLine.after === 'options') === afterOptions) this.descriptionRows = this.writeOwnLine(ownLine, this.descriptionRows);
     }
+    if (afterOptions && this.definition?.tooltip) {
+      const note = english(this.definition.tooltip).trim();
+      if (note) {
+        for (const textLine of note.split(/\r?\n/)) {
+          const trimmed = textLine.trim();
+          if (trimmed && this.descriptionRows > 0) {
+            this.lines.push(line(trimmed, 'yellow', false));
+            this.descriptionRows--;
+          }
+        }
+      }
+    }
   }
 }
 
@@ -1408,6 +1427,7 @@ export function tooltipLines(item: Item, character: TooltipCharacter | null = nu
   writer.writeDescription(true);
   writer.writeLayoutLines('afterOptions');
   writer.lines.push(...hellasTooltipLines(item, character)); // RenderHellasItemInfo: the Lost Map, the Symbol of Kundun
+  writer.lines.push(...pentagramTooltipFor(item).map((entry) => line(entry.text, entry.color))); // Season 9 element, errtels
   setLines(item, writer.lines);
   socketLines(item, character, writer.lines);
   return writer.lines;

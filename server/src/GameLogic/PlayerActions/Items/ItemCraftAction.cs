@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 using System.Collections.Concurrent;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
@@ -48,6 +50,17 @@ public class ItemCraftAction
 
         var craftingHandler = this.GetCraftingHandler(crafting);
 
+        if (RequiredSeasonGate(craftingHandler, crafting) is { } gate
+            && !SeasonPlanPlugIn.IsFeatureUnlocked(player.GameContext, gate))
+        {
+            await player.InvokeViewPlugInAsync<IShowItemCraftingResultPlugIn>(p => p.ShowResultAsync(CraftingResult.IncorrectMixItems, null)).ConfigureAwait(false);
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi ? "Tính năng ép đồ này chưa mở khóa ở giai đoạn mùa giải hiện tại." : $"That Chaos mix ({gate}) is locked until its Season stage opens.").ConfigureAwait(false);
+            return;
+        }
+
+        var activity = ActivityLogPlugIn.Get(player.GameContext);
+        var before = activity?.IsEnabled == true ? ActivityLogPlugIn.CaptureItems(player.TemporaryStorage?.Items) : null;
         (CraftingResult, Item?) result;
         try
         {
@@ -61,6 +74,22 @@ public class ItemCraftAction
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemCraftedPlugIn>() is { } craftedPlugIns)
         {
             await craftedPlugIns.ItemCraftedAsync(player, result.Item1).ConfigureAwait(false);
+        }
+
+        if (activity is not null && before is not null)
+        {
+            var finished = player.TemporaryStorage?.Items.AsEnumerable() ?? [];
+            if (result.Item2 is { } item && !finished.Contains(item))
+            {
+                finished = finished.Append(item);
+            }
+
+            activity.RecordCraft(player, result.Item1, crafting.Name.ValueInNeutralLanguage ?? string.Empty, before, finished);
+        }
+
+        if (result.Item1 == CraftingResult.Success)
+        {
+            await PlugIns.GameplayRules.RateTuningPlugIn.TryBroadcastChaosMixSuccessAsync(player, result.Item2).ConfigureAwait(false);
         }
 
         var itemList = player.TemporaryStorage?.Items.ToList() ?? new List<Item>();
@@ -125,6 +154,42 @@ public class ItemCraftAction
         await previewPlugIn.ShowCraftingPreviewAsync(null, 0, 0).ConfigureAwait(false);
     }
 
+    private static SeasonFeatureGate? RequiredSeasonGate(IItemCraftingHandler handler, ItemCrafting crafting)
+    {
+        var typeName = handler.GetType().Name;
+        if (typeName.Contains("SecondWings", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeasonFeatureGate.Wing2;
+        }
+
+        if (typeName.Contains("ThirdWings", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeasonFeatureGate.Wing3;
+        }
+
+        if (typeName.Contains("Fenrir", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeasonFeatureGate.Fenrir;
+        }
+
+        if (typeName.Contains("GuardianOption", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeasonFeatureGate.Items380;
+        }
+
+        if (typeName.Contains("RefineStone", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeasonFeatureGate.Harmony;
+        }
+
+        if (crafting.SimpleCraftingSettings?.RequiredItems.Any(r => r.Reference != 0 && r.MinimumItemLevel >= 9 && r.MaximumItemLevel <= 14) == true)
+        {
+            return SeasonFeatureGate.ItemPlus10To15;
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Finds the crafting of the npc with the mix type identifier which the client sent.
     /// </summary>
@@ -152,7 +217,13 @@ public class ItemCraftAction
     private IItemCraftingHandler GetCraftingHandler(ItemCrafting crafting)
     {
         // This action may be shared between players, e.g. by the message handlers, so the cache must be thread-safe.
-        return this._craftingHandlerCache.GetOrAdd(crafting, this.CreateCraftingHandler);
+        var handler = this._craftingHandlerCache.GetOrAdd(crafting, this.CreateCraftingHandler);
+        if (handler is BaseItemCraftingHandler baseHandler)
+        {
+            baseHandler.CraftingNumber = crafting.Number;
+        }
+
+        return handler;
     }
 
     private IItemCraftingHandler CreateCraftingHandler(ItemCrafting crafting)

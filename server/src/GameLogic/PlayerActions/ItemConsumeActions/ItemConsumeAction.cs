@@ -6,6 +6,9 @@ namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
 using System.ComponentModel;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.PlugIns.SeasonPlan;
+using HNMO.GameLogic.PlugIns.Talismans;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
@@ -28,6 +31,44 @@ public class ItemConsumeAction
         if (item?.Definition is null)
         {
             await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
+            return;
+        }
+
+        if (item.Definition.Group == 14 && item.Definition.Number is 42 or 43 or 44
+            && !SeasonPlanPlugIn.IsFeatureUnlocked(player.GameContext, SeasonFeatureGate.Harmony))
+        {
+            await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi ? "Đá Tạo Hóa hiện chưa mở ở giai đoạn mùa giải này." : "Harmony & Refining Stones are locked until their Season stage opens.").ConfigureAwait(false);
+            return;
+        }
+
+        var activity = ActivityLogPlugIn.Get(player.GameContext);
+        var itemBefore = activity?.IsEnabled == true ? ActivityItemState.Capture(item) : null;
+        var (talismanHandled, talismanSucceeded) = await TalismanPlugIn.TryConsumeStatItemAsync(player, item).ConfigureAwait(false);
+        if (talismanHandled)
+        {
+            if (!talismanSucceeded)
+            {
+                await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
+                return;
+            }
+
+            if (item.Durability == 0)
+            {
+                await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
+            }
+            else
+            {
+                await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(item, true)).ConfigureAwait(false);
+            }
+
+            if (itemBefore is not null)
+            {
+                activity?.RecordConsumption(player, itemBefore, item.Durability == 0 ? null : item, null, null);
+            }
+
+            player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>()?.ItemConsumed(player, item, player.Inventory!.GetItem(inventoryTargetSlot));
             return;
         }
 
@@ -63,6 +104,7 @@ public class ItemConsumeAction
             }
         }
 
+        var targetBefore = itemBefore is not null && targetItem != item ? ActivityItemState.Capture(targetItem) : null;
         if (!await consumeHandler.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
         {
             await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
@@ -76,6 +118,12 @@ public class ItemConsumeAction
         else
         {
             await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(item, true)).ConfigureAwait(false);
+        }
+
+        if (itemBefore is not null)
+        {
+            var targetAfter = player.Inventory?.GetItem(inventoryTargetSlot);
+            activity?.RecordConsumption(player, itemBefore, item.Durability == 0 ? null : item, targetBefore, targetAfter == targetItem ? targetAfter : null);
         }
 
         player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>()?.ItemConsumed(player, item, targetItem);

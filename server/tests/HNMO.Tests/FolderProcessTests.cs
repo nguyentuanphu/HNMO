@@ -1,0 +1,146 @@
+// <copyright file="FolderProcessTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using HNMO.GameLogic;
+using HNMO.Interfaces;
+using NUnit.Framework;
+
+/// <summary>
+/// The folder's install id and the computer's seats with several REAL processes at once (the programs of one launcher
+/// start together: Season 6.3, Season 9, the Arena). Each process is <c>HNMO.FolderProbe</c>; nothing is mocked.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class FolderProcessTests
+{
+    /// <summary>Stands for the start barrier in a probe's arguments: every probe is up before any of them begins.</summary>
+    private const string StartSignal = "START";
+
+    private DirectoryInfo _dir = null!;
+
+    /// <summary>A fresh directory.</summary>
+    [SetUp]
+    public void SetUp() => this._dir = Directory.CreateTempSubdirectory("hnmo-folder-proc-");
+
+    /// <summary>Removes it.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        try
+        {
+            this._dir.Delete(true);
+        }
+        catch (IOException)
+        {
+            // left behind in the temp folder
+        }
+    }
+
+    /// <summary>Programs starting at the same moment all get the one install id, which is the one in the file.</summary>
+    [Test]
+    public void ProgramsStartingTogetherAgreeOnOneInstallId()
+    {
+        for (var round = 0; round < 6; round++)
+        {
+            var save = Path.Combine(this._dir.FullName, $"save{round}");
+            var outputs = RunProbes(Enumerable.Range(0, 8).Select(_ => new[] { "installid", save, StartSignal }).ToList());
+            var ids = outputs.Select(o => o.Trim()).Distinct().ToList();
+            Assert.That(ids, Has.Count.EqualTo(1), $"round {round}: the programs got different ids: {string.Join(", ", ids)}");
+            Assert.That(File.ReadAllText(Path.Combine(save, FolderIdentity.InstallIdFileName)).Trim(), Is.EqualTo(ids[0]), $"round {round}: the file holds another id");
+        }
+    }
+
+    /// <summary>
+    /// Two programs of one folder (one started earlier) and another folder, beating together at full speed: the earlier
+    /// program's start is never lost to the later one, so the folder which started first always holds the seat and
+    /// the other one never does.
+    /// </summary>
+    [Test]
+    public void TheFolderRunningLongestKeepsItsSeatWhileProgramsBeatTogether()
+    {
+        var now = DateTime.UtcNow;
+        const int rounds = 300;
+        string[] Beat(string folder, DateTime started) => new[] { "seats", this._dir.FullName, "machine1", folder, "1", rounds.ToString(), StartSignal, started.Ticks.ToString() };
+        var outputs = RunProbes(new List<string[]>
+        {
+            Beat("aaaa", now.AddMinutes(-10)),
+            Beat("aaaa", now.AddMinutes(-1)),
+            Beat("bbbb", now.AddMinutes(-5)),
+        });
+
+        for (var i = 0; i < 2; i++)
+        {
+            var lost = outputs[i].Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim().Split(',')).Where(f => f[1] != "1").ToList();
+            Assert.That(lost, Is.Empty, $"program {i} of the longest running folder was told it has no seat in {lost.Count} of {rounds} beats (first: round {lost.FirstOrDefault()?[0]})");
+        }
+
+        var waiting = outputs[2].Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim().Split(',')).Where(f => f[1] != "0").ToList();
+        Assert.That(waiting, Is.Empty, $"the later folder held the seat in {waiting.Count} of {rounds} beats");
+        foreach (var output in outputs)
+        {
+            Assert.That(output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim().Split(',')).Where(f => f[2] != "1"), Is.Empty, "a program's own seat file was missing right after its beat");
+        }
+    }
+
+    private static string ProbeDll()
+    {
+        var baseDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var configuration = Path.GetFileName(baseDirectory);
+        var probe = Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "HNMO.FolderProbe", "bin", configuration, "HNMO.FolderProbe.dll"));
+        Assert.That(File.Exists(probe), $"the probe program is not built: {probe}");
+        return probe;
+    }
+
+    /// <summary>Starts the probes together and returns each one's output.</summary>
+    private static List<string> RunProbes(List<string[]> commands)
+    {
+        var probe = ProbeDll();
+        var barrier = Path.Combine(Path.GetTempPath(), "hnmo-probe-" + Guid.NewGuid().ToString("N"));
+        var processes = commands.Select(arguments =>
+        {
+            var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            info.ArgumentList.Add(probe);
+            foreach (var argument in arguments)
+            {
+                info.ArgumentList.Add(argument == StartSignal ? barrier : argument);
+            }
+
+            info.Environment["HNMO_DEVELOPER_HUB"] = "off";
+            return Process.Start(info)!;
+        }).ToList();
+        var outputs = processes.Select(p => p.StandardOutput.ReadToEndAsync()).ToList();
+
+        // A start time fixed in advance fails on a busy machine (a probe starts late and the others are done by then):
+        // each probe says it is ready, and none begins before all of them are.
+        var waited = Stopwatch.StartNew();
+        while (Directory.GetFiles(Path.GetDirectoryName(barrier)!, Path.GetFileName(barrier) + ".ready.*").Length < processes.Count)
+        {
+            Assert.That(waited.Elapsed, Is.LessThan(TimeSpan.FromSeconds(90)), "the probes did not all start");
+            Thread.Sleep(20);
+        }
+
+        File.WriteAllText(barrier, "go");
+        var errors = processes.Select(p => p.StandardError.ReadToEndAsync()).ToList();
+        var results = new List<string>();
+        for (var i = 0; i < processes.Count; i++)
+        {
+            Assert.That(processes[i].WaitForExit(120_000), Is.True, "a probe did not finish");
+            Assert.That(processes[i].ExitCode, Is.EqualTo(0), $"probe {i} failed: {errors[i].Result}");
+            results.Add(outputs[i].Result);
+            processes[i].Dispose();
+        }
+
+        foreach (var leftover in Directory.GetFiles(Path.GetDirectoryName(barrier)!, Path.GetFileName(barrier) + "*"))
+        {
+            File.Delete(leftover);
+        }
+
+        return results;
+    }
+}

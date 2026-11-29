@@ -9,6 +9,7 @@ using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Pet;
 using HNMO.GameLogic.Views.World;
@@ -19,6 +20,35 @@ using HNMO.Pathfinding;
 /// </summary>
 public static class AttackableExtensions
 {
+    /// <summary>
+    /// The number of the magic effect of the Potion of Bless.
+    /// </summary>
+    internal const short BlessPotionEffectNumber = 10;
+
+    /// <summary>
+    /// The damage multiplier of the Potion of Bless against Castle Siege gates and statues (owner, 26 Nov 2026: only there).
+    /// </summary>
+    internal const float BlessPotionDamageMultiplier = 1.2f;
+
+    /// <summary>
+    /// Determines whether the damage is raised by the Potion of Bless: the attacker has its effect and the defender is a Castle Siege gate or statue.
+    /// </summary>
+    /// <param name="attackerHasBless">Whether the attacker has the Potion of Bless effect.</param>
+    /// <param name="defenderIsSiegeStructure">Whether the defender is a Castle Siege gate or statue.</param>
+    /// <returns><c>true</c>, if the damage is raised.</returns>
+    internal static bool IsBlessBoosted(bool attackerHasBless, bool defenderIsSiegeStructure) => attackerHasBless && defenderIsSiegeStructure;
+
+    /// <summary>The factor applied to damage dealt to a duel opponent.</summary>
+    public const double DuelDamageFactor = 0.6;
+
+    /// <summary>The multiplier applied to the two shares in the PvP hit formula.</summary>
+    public const float PvpHitMultiplier = 2f;
+
+    /// <summary>The share used when the two rates or levels sum to zero.</summary>
+    public const float PvpHitEmptyShare = 0.5f;
+
+    private static readonly (int LevelGap, float Penalty)[] HitPenalties = [(300, 0.15f), (200, 0.10f), (100, 0.05f)];
+
     private const short ExplosionMagicEffectNumber = 75;   // 0x4B
     private const short StunnedMagicEffectNumber = 61;     // 0x3D
 
@@ -75,11 +105,13 @@ public static class AttackableExtensions
         Player? attackerPlayer = attacker is AttackerSurrogate surrogate ? surrogate.Owner : (attacker is Player player ? player : null);
         bool isPvp = attackerPlayer is not null && defender is Player;
         bool isClassicPvp = isPvp && defender.Attributes[Stats.MaximumShield] == 0;
-        bool isClassicPvpDuel = isClassicPvp && attackerPlayer!.DuelRoom?.Opponent == defender;
-        var duelDmgDec = isClassicPvpDuel ? 0.6 : 1;
+        var duelDmgDec = GetDuelDamageFactor(attackerPlayer, defender);
 
         DamageAttributes attributes = DamageAttributes.Undefined;
-        bool isCriticalHit = Rand.NextRandomBool(attacker.Attributes[Stats.CriticalDamageChance]);
+
+        // The PvM bonuses (Stats.*Pvm) count only on a hit on a monster, like Stats.FinalDamageIncreasePvp only on a player.
+        bool isCriticalHit = Rand.NextRandomBool(attacker.Attributes[Stats.CriticalDamageChance] + (isPvp ? 0 : attacker.Attributes[Stats.CriticalDamageChancePvm]));
+        var excellentDamageBonus = attacker.Attributes[Stats.ExcellentDamageBonus] + (isPvp ? 0 : attacker.Attributes[Stats.ExcellentDamageBonusPvm]);
         bool isExcellentHit = Rand.NextRandomBool(attacker.Attributes[Stats.ExcellentDamageChance]);
         bool isIgnoringDefense = Rand.NextRandomBool(attacker.Attributes[Stats.DefenseIgnoreChance]);
 
@@ -99,12 +131,19 @@ public static class AttackableExtensions
         }
 
         attacker.GetBaseDmg(skill, out int baseMinDamage, out int baseMaxDamage, out DamageType damageType);
+        if (!isPvp)
+        {
+            var pvmBonus = attacker.Attributes[Stats.BaseDamageBonusPvm] + (skill is not null ? attacker.Attributes[Stats.SkillDamageBonusPvm] : 0);
+            baseMinDamage += (int)pvmBonus;
+            baseMaxDamage += (int)(pvmBonus + attacker.Attributes[Stats.BaseMaxDamageBonusPvm]);
+        }
+
         int dmg;
         if (damageType == DamageType.Physical)
         {
             if (isExcellentHit)
             {
-                dmg = (int)((baseMaxDamage * 1.2) + attacker.Attributes[Stats.ExcellentDamageBonus]);
+                dmg = (int)((baseMaxDamage * 1.2) + excellentDamageBonus);
                 dmg += (int)(attacker.Attributes[Stats.CriticalDamageBonus] + attacker.Attributes[Stats.BerserkerMaxPhysDmgBonus]);
                 attributes |= DamageAttributes.Excellent;
             }
@@ -158,7 +197,7 @@ public static class AttackableExtensions
             if (isExcellentHit)
             {
                 dmg = (int)((baseMaxDamage * duelDmgDec) - defense);
-                dmg = (int)((dmg * 1.2) + attacker.Attributes[Stats.ExcellentDamageBonus]);
+                dmg = (int)((dmg * 1.2) + excellentDamageBonus);
                 attributes |= DamageAttributes.Excellent;
             }
             else if (isCriticalHit)
@@ -186,18 +225,10 @@ public static class AttackableExtensions
 
         /*Scroll of Wrath/Wizardry and Remedy of Love go here (but for now they don't exist)*/
 
-        if (damageType == DamageType.Wizardry || damageType == DamageType.Curse)
-        {
-            dmg += (int)(dmg * attacker.Attributes[Stats.BerserkerProficiencyMultiplier]);
-        }
-        else if (damageType == DamageType.Physical)
+        if (damageType == DamageType.Physical)
         {
             dmg -= (int)(dmg * attacker.Attributes[Stats.WeaknessPhysDmgDecrement]);
             dmg += GetMasterSkillTreePhysicalPassiveDamageBonus(attacker, false);
-        }
-        else
-        {
-            // nothing to do
         }
 
         /*Scroll of Battle (crit dmg)/Strengthener (exc dmg) go here (but for now they don't exist)*/
@@ -220,6 +251,11 @@ public static class AttackableExtensions
         var petDamage = dmg;
 
         dmg = (int)(dmg * attacker.Attributes[Stats.AttackDamageIncrease]);
+        if (IsBlessBoosted(attackerPlayer?.MagicEffectList.ContainsEffect(BlessPotionEffectNumber) ?? false, defender is CastleSiegeGate or CastleSiegeStatue))
+        {
+            dmg = (int)(dmg * BlessPotionDamageMultiplier);
+        }
+
         if (dmg > 1)
         {
             dmg = (int)(dmg * defender.Attributes[Stats.DamageReceiveDecrement]);
@@ -272,6 +308,14 @@ public static class AttackableExtensions
 
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
 
+        // Season 9: the elemental damage of the attacker's pentagram and errtels (none outside Season 9 realms).
+        var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp);
+        if (elemental > 0 && attacker is Player elementalAttacker && PlugIns.SeasonNineSystems.Pentagram.Worn(elementalAttacker) is { } worn)
+        {
+            dmg += elemental;
+            await elementalAttacker.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowElementalHitAsync(defender.Id, elemental, worn.PentagramElement)).ConfigureAwait(false);
+        }
+
         if (isPvp && attacker is not AttackerSurrogate)
         {
             dmg += (int)attacker.Attributes[Stats.FinalDamageIncreasePvp];
@@ -306,7 +350,23 @@ public static class AttackableExtensions
             }
         }
 
+        dmg = PlugIns.GameplayRules.RateTuningPlugIn.ApplyClassDamageMultiplier(attacker, isPvp, dmg);
+        dmg = PlugIns.GameplayRules.CombatLimitsPlugIn.ApplyDamageLimits(attacker, defender, isPvp, dmg);
         return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage);
+    }
+
+    /// <summary>
+    /// Gets the factor of the damage of a hit in a duel: duel hits do 60 % damage, with or without shield
+    /// (Season 6/9 server suites: DamageReduction 60, all damage types).
+    /// </summary>
+    /// <param name="attackerPlayer">The attacking player (the owner of a pet), if any.</param>
+    /// <param name="defender">The defender.</param>
+    /// <returns>0.6 for a hit at the duel opponent; otherwise 1.</returns>
+    internal static double GetDuelDamageFactor(Player? attackerPlayer, IAttackable defender)
+    {
+        var isDuel = attackerPlayer is not null && defender is Player && attackerPlayer.DuelRoom is { } room
+                     && (room.Opponent == defender || room.Requester == defender);
+        return isDuel ? DuelDamageFactor : 1;
     }
 
     /// <summary>
@@ -331,8 +391,10 @@ public static class AttackableExtensions
             return new HitInfo(damage, (uint)shieldDamage, attributes, manaToll, petDamage, skill, triggersHitShock);
         }
 
+        // Classic MU Season 6: the shield (SD) only takes hits of players (and their pets); monsters hit the life directly.
+        var attackerIsPlayer = attacker is Player or IPlayerSurrogate;
         var shieldBypass = Rand.NextRandomBool(attacker.Attributes[Stats.ShieldBypassChance]);
-        if (shieldBypass || defender.Attributes[Stats.CurrentShield] < 1)
+        if (!attackerIsPlayer || shieldBypass || defender.Attributes[Stats.CurrentShield] < 1)
         {
             return new HitInfo(damage, 0, attributes, manaToll, petDamage, skill, triggersHitShock);
         }
@@ -738,8 +800,11 @@ public static class AttackableExtensions
         float attackRate;
         if (defender is Player && attacker is Player)
         {
-            defenseRate = defender.Attributes[Stats.DefenseRatePvp];
-            attackRate = attacker.Attributes[Stats.AttackRatePvp];
+            return GetPvpHitChance(
+                attacker.Attributes[Stats.AttackRatePvp],
+                defender.Attributes[Stats.DefenseRatePvp],
+                attacker.Attributes[Stats.TotalLevel],
+                defender.Attributes[Stats.TotalLevel]);
         }
         else
         {
@@ -754,6 +819,35 @@ public static class AttackableExtensions
         }
 
         return hitChance;
+    }
+
+    /// <summary>Gets defender level gaps and their absolute hit chance penalties in descending order.</summary>
+    /// <returns>The active thresholds used in the hit calculation.</returns>
+    public static ReadOnlySpan<(int LevelGap, float Penalty)> GetPvpHitPenalties() => HitPenalties;
+
+    /// <summary>Gets the chance that a player hits another player.</summary>
+    /// <param name="attackRate">The attacker's PvP attack rate.</param>
+    /// <param name="defenseRate">The defender's PvP defense rate.</param>
+    /// <param name="attackLevel">The attacker's total level (with master level).</param>
+    /// <param name="defenseLevel">The defender's total level (with master level).</param>
+    /// <returns>The hit chance between 0 and 1.</returns>
+    public static float GetPvpHitChance(float attackRate, float defenseRate, float attackLevel, float defenseLevel)
+    {
+        var rateFactor = attackRate + defenseRate > 0 ? attackRate / (attackRate + defenseRate) : PvpHitEmptyShare;
+        var levelFactor = attackLevel + defenseLevel > 0 ? attackLevel / (attackLevel + defenseLevel) : PvpHitEmptyShare;
+        var hitChance = rateFactor * PvpHitMultiplier * levelFactor;
+
+        var levelGap = defenseLevel - attackLevel;
+        foreach (var (minimumGap, penalty) in HitPenalties)
+        {
+            if (levelGap >= minimumGap)
+            {
+                hitChance -= penalty;
+                break;
+            }
+        }
+
+        return Math.Clamp(hitChance, 0f, 1f);
     }
 
     private static AttributeDefinition GetDefenseAttribute(this IAttackable defender, IAttacker attacker)
@@ -803,7 +897,7 @@ public static class AttackableExtensions
         skillMaximumDamage = 0;
         var attackerStats = attacker.Attributes;
         damageType = DamageType.Physical;
-        isSummonerSkill = attackerStats[Stats.MinimumCurseBaseDmg] > 0 && damageType != DamageType.Fenrir;
+        isSummonerSkill = false;
 
         if (skillEntry?.Skill is not { } skill)
         {
@@ -811,6 +905,7 @@ public static class AttackableExtensions
         }
 
         damageType = skill.DamageType;
+        isSummonerSkill = attackerStats[Stats.MinimumCurseBaseDmg] > 0 && damageType != DamageType.Fenrir;
         var skillDamage = skillEntry.GetDamage(attacker);
         skillMinimumDamage += skillDamage;
         skillMaximumDamage += skillDamage + (skillDamage / 2);
@@ -852,7 +947,7 @@ public static class AttackableExtensions
         if (isSummonerSkill)
         {
             skillMinimumDamage += (int)(attackerStats[Stats.WizardryAndCurseBaseDmgBonus] + attackerStats[Stats.MinWizardryAndCurseDmgBonus]);
-            skillMaximumDamage += (int)attackerStats[Stats.WizardryAndCurseBaseDmgBonus];
+            skillMaximumDamage += (int)(attackerStats[Stats.WizardryAndCurseBaseDmgBonus] + attackerStats[Stats.MaxWizardryAndCurseDmgBonus]);
 
             if (damageType == DamageType.Wizardry)
             {

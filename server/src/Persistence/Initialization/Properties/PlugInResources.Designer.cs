@@ -413,12 +413,6 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized AddDuelConfigurationPlugIn_Description text.</summary>
         public static string AddDuelConfigurationPlugIn_Description => ResourceManager.GetString("AddDuelConfigurationPlugIn_Description", resourceCulture)!;
 
-        /// <summary>Gets the localized FixBloodCastleMonsterAttributesUpdatePlugIn_Name text.</summary>
-        public static string FixBloodCastleMonsterAttributesUpdatePlugIn_Name => ResourceManager.GetString("FixBloodCastleMonsterAttributesUpdatePlugIn_Name", resourceCulture)!;
-
-        /// <summary>Gets the localized FixBloodCastleMonsterAttributesUpdatePlugIn_Description text.</summary>
-        public static string FixBloodCastleMonsterAttributesUpdatePlugIn_Description => ResourceManager.GetString("FixBloodCastleMonsterAttributesUpdatePlugIn_Description", resourceCulture)!;
-
         /// <summary>Gets the localized AddDoppelgangerDataUpdatePlugIn_Name text.</summary>
         public static string AddDoppelgangerDataUpdatePlugIn_Name => ResourceManager.GetString("AddDoppelgangerDataUpdatePlugIn_Name", resourceCulture)!;
 
@@ -466,6 +460,18 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized FixChaosMixesPlugInBase_Description text.</summary>
         public static string FixChaosMixesPlugInBase_Description => ResourceManager.GetString("FixChaosMixesPlugInBase_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BlessPotionSiegeOnlyUpdatePlugIn_Name text.</summary>
+        public static string BlessPotionSiegeOnlyUpdatePlugIn_Name => ResourceManager.GetString("BlessPotionSiegeOnlyUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BlessPotionSiegeOnlyUpdatePlugIn_Description text.</summary>
+        public static string BlessPotionSiegeOnlyUpdatePlugIn_Description => ResourceManager.GetString("BlessPotionSiegeOnlyUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AuditDataFixesUpdatePlugIn_Name text.</summary>
+        public static string AuditDataFixesUpdatePlugIn_Name => ResourceManager.GetString("AuditDataFixesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AuditDataFixesUpdatePlugIn_Description text.</summary>
+        public static string AuditDataFixesUpdatePlugIn_Description => ResourceManager.GetString("AuditDataFixesUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized FixDamageAbsorbItemsUpdatePlugIn_Name text.</summary>
         public static string FixDamageAbsorbItemsUpdatePlugIn_Name => ResourceManager.GetString("FixDamageAbsorbItemsUpdatePlugIn_Name", resourceCulture)!;
@@ -526,6 +532,12 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AddRenaItemUpdatePlugIn_Description text.</summary>
         public static string AddRenaItemUpdatePlugIn_Description => ResourceManager.GetString("AddRenaItemUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AddStardustItemUpdatePlugIn_Name text.</summary>
+        public static string AddStardustItemUpdatePlugIn_Name => ResourceManager.GetString("AddStardustItemUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AddStardustItemUpdatePlugIn_Description text.</summary>
+        public static string AddStardustItemUpdatePlugIn_Description => ResourceManager.GetString("AddStardustItemUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized AddCrestOfMonarchDropGroupUpdateSeason6_Name text.</summary>
         public static string AddCrestOfMonarchDropGroupUpdateSeason6_Name => ResourceManager.GetString("AddCrestOfMonarchDropGroupUpdateSeason6_Name", resourceCulture)!;
@@ -766,6 +778,12 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AddKanturuDataUpdatePlugIn_Description text.</summary>
         public static string AddKanturuDataUpdatePlugIn_Description => ResourceManager.GetString("AddKanturuDataUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MayaBodyNonAttackableUpdatePlugIn_Name text.</summary>
+        public static string MayaBodyNonAttackableUpdatePlugIn_Name => ResourceManager.GetString("MayaBodyNonAttackableUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MayaBodyNonAttackableUpdatePlugIn_Description text.</summary>
+        public static string MayaBodyNonAttackableUpdatePlugIn_Description => ResourceManager.GetString("MayaBodyNonAttackableUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized StandardizeEventEnterDurationPlugInBase_Name text.</summary>
         public static string StandardizeEventEnterDurationPlugInBase_Name => ResourceManager.GetString("StandardizeEventEnterDurationPlugInBase_Name", resourceCulture)!;
@@ -1091,6 +1109,18 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized AddProtectionTalismansUpdatePlugIn_Description text.</summary>
         public static string AddProtectionTalismansUpdatePlugIn_Description => ResourceManager.GetString("AddProtectionTalismansUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized RenumberArenaHeraldUpdatePlugIn_Name text.</summary>
+        public static string RenumberArenaHeraldUpdatePlugIn_Name => ResourceManager.GetString("RenumberArenaHeraldUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized RenumberArenaHeraldUpdatePlugIn_Description text.</summary>
+        public static string RenumberArenaHeraldUpdatePlugIn_Description => ResourceManager.GetString("RenumberArenaHeraldUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AddArenaHeraldUpdatePlugIn_Name text.</summary>
+        public static string AddArenaHeraldUpdatePlugIn_Name => ResourceManager.GetString("AddArenaHeraldUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AddArenaHeraldUpdatePlugIn_Description text.</summary>
+        public static string AddArenaHeraldUpdatePlugIn_Description => ResourceManager.GetString("AddArenaHeraldUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized AddHnmoSkillsUpdatePlugIn_Name text.</summary>
         public static string AddHnmoSkillsUpdatePlugIn_Name => ResourceManager.GetString("AddHnmoSkillsUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1102,5 +1132,110 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized StrongerHnmoSkillsUpdatePlugIn_Description text.</summary>
         public static string StrongerHnmoSkillsUpdatePlugIn_Description => ResourceManager.GetString("StrongerHnmoSkillsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Name text.</summary>
+        public static string SkillEnergyRequirementsUpdatePlugIn_Name => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Description text.</summary>
+        public static string SkillEnergyRequirementsUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
+        public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Description text.</summary>
+        public static string FenrirSecondClassUpdatePlugIn_Description => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SwellLifeDurationUpdatePlugIn_Name text.</summary>
+        public static string SwellLifeDurationUpdatePlugIn_Name => ResourceManager.GetString("SwellLifeDurationUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SwellLifeDurationUpdatePlugIn_Description text.</summary>
+        public static string SwellLifeDurationUpdatePlugIn_Description => ResourceManager.GetString("SwellLifeDurationUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized IncreaseBlockMasterFlatUpdatePlugIn_Name text.</summary>
+        public static string IncreaseBlockMasterFlatUpdatePlugIn_Name => ResourceManager.GetString("IncreaseBlockMasterFlatUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized IncreaseBlockMasterFlatUpdatePlugIn_Description text.</summary>
+        public static string IncreaseBlockMasterFlatUpdatePlugIn_Description => ResourceManager.GetString("IncreaseBlockMasterFlatUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSharedItemsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineSharedItemsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineSharedItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSharedItemsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineSharedItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineSharedItemsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineOnlyItemsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineOnlyItemsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineOnlyItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineOnlyItemsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineOnlyItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineOnlyItemsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SocketWeaponMixUpdatePlugIn_Name text.</summary>
+        public static string SocketWeaponMixUpdatePlugIn_Name => ResourceManager.GetString("SocketWeaponMixUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SocketWeaponMixUpdatePlugIn_Description text.</summary>
+        public static string SocketWeaponMixUpdatePlugIn_Description => ResourceManager.GetString("SocketWeaponMixUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSocketOptionsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineSocketOptionsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineSocketOptionsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSocketOptionsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineSocketOptionsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineSocketOptionsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineMonstersUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineMonstersUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineMonstersUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineMonstersUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineMonstersUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMonstersUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ArenaGuardShopUpdatePlugIn_Name text.</summary>
+        public static string ArenaGuardShopUpdatePlugIn_Name => ResourceManager.GetString("ArenaGuardShopUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ArenaGuardShopUpdatePlugIn_Description text.</summary>
+        public static string ArenaGuardShopUpdatePlugIn_Description => ResourceManager.GetString("ArenaGuardShopUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineJinShopsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineJinShopsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineJinShopsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineJinShopsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineJinShopsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineJinShopsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineMapsAndGatesUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineMapsAndGatesUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineMapsAndGatesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineMapsAndGatesUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineMapsAndGatesUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMapsAndGatesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MossMerchantShopUpdatePlugIn_Name text.</summary>
+        public static string MossMerchantShopUpdatePlugIn_Name => ResourceManager.GetString("MossMerchantShopUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MossMerchantShopUpdatePlugIn_Description text.</summary>
+        public static string MossMerchantShopUpdatePlugIn_Description => ResourceManager.GetString("MossMerchantShopUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineExtendedSharedItemsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineExtendedSharedItemsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineExtendedSharedItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineExtendedSharedItemsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineExtendedSharedItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineExtendedSharedItemsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSystemsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineSystemsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineSystemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineSystemsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineSystemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineSystemsUpdatePlugIn_Description", resourceCulture)!;
+        /// <summary>Gets the localized S6EventsMonstersAndItemsUpdatePlugIn_Name text.</summary>
+        public static string S6EventsMonstersAndItemsUpdatePlugIn_Name => ResourceManager.GetString("S6EventsMonstersAndItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized S6EventsMonstersAndItemsUpdatePlugIn_Description text.</summary>
+        public static string S6EventsMonstersAndItemsUpdatePlugIn_Description => ResourceManager.GetString("S6EventsMonstersAndItemsUpdatePlugIn_Description", resourceCulture)!;
+        /// <summary>Gets the localized MasterPassives314To324UpdatePlugIn_Name text.</summary>
+        public static string MasterPassives314To324UpdatePlugIn_Name => ResourceManager.GetString("MasterPassives314To324UpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MasterPassives314To324UpdatePlugIn_Description text.</summary>
+        public static string MasterPassives314To324UpdatePlugIn_Description => ResourceManager.GetString("MasterPassives314To324UpdatePlugIn_Description", resourceCulture)!;
+        /// <summary>Gets the localized AddChaosCardMixesUpdatePlugIn_Name text.</summary>
+        public static string AddChaosCardMixesUpdatePlugIn_Name => ResourceManager.GetString("AddChaosCardMixesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AddChaosCardMixesUpdatePlugIn_Description text.</summary>
+        public static string AddChaosCardMixesUpdatePlugIn_Description => ResourceManager.GetString("AddChaosCardMixesUpdatePlugIn_Description", resourceCulture)!;
     }
 }

@@ -287,6 +287,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets SocketWeapon from the configuration name resources.</summary>
+        public static string SocketWeapon {
+            get {
+                return ResourceManager.GetString("SocketWeapon", resourceCulture);
+            }
+        }
+
         /// <summary>Gets SeedSphereCreation from the configuration name resources.</summary>
         public static string SeedSphereCreation {
             get {
@@ -340,6 +347,13 @@ namespace HNMO.Persistence.Initialization.Properties {
         public static string LuckyItemExchange {
             get {
                 return ResourceManager.GetString("LuckyItemExchange", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ChaosCardCombination from the configuration name resources.</summary>
+        public static string ChaosCardCombination {
+            get {
+                return ResourceManager.GetString("ChaosCardCombination", resourceCulture);
             }
         }
     }

@@ -181,7 +181,7 @@
     <value>Berserker Proficiency Multiplier (MST)</value>
   </data>
   <data name="Description_BerserkerProficiencyMultiplierMST" xml:space="preserve">
-    <value>The berserker proficiency damage multiplier which is added to the wizardry multiplier but also by itself is multiplied by the wizardry/curse final damage and added to it.</value>
+    <value>The berserker proficiency damage multiplier added to the wizardry multiplier.</value>
   </data>
   <data name="Name_BerserkerWizardryMultiplier" xml:space="preserve">
     <value>Berserker Wizardry Multiplier</value>
@@ -523,7 +523,7 @@
     <value>Is Mace Equipped</value>
   </data>
   <data name="Name_IsMUHelperactive" xml:space="preserve">
-    <value>Is MU Helper active</value>
+    <value>Is auto play active</value>
   </data>
   <data name="Name_IsOneHandedStaffEquipped" xml:space="preserve">
     <value>Is One Handed Staff Equipped</value>

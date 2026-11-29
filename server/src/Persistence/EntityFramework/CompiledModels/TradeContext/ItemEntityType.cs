@@ -22,8 +22,9 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
                 "HNMO.Persistence.EntityFramework.Model.Item",
                 typeof(HNMO.Persistence.EntityFramework.Model.Item),
                 baseEntityType,
-                propertyCount: 12,
+                propertyCount: 15,
                 navigationCount: 2,
+                unnamedIndexCount: 1,
                 keyCount: 1);
 
             var id = runtimeEntityType.AddProperty(
@@ -85,6 +86,22 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
                 sentinel: (byte)0);
             level.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+            var pentagramElement = runtimeEntityType.AddProperty(
+                "PentagramElement",
+                typeof(byte),
+                propertyInfo: typeof(HNMO.DataModel.Entities.Item).GetProperty("PentagramElement", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<PentagramElement>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: (byte)0);
+            pentagramElement.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var pentagramErrtels = runtimeEntityType.AddProperty(
+                "PentagramErrtels",
+                typeof(string),
+                propertyInfo: typeof(HNMO.DataModel.Entities.Item).GetProperty("PentagramErrtels", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<PentagramErrtels>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            pentagramErrtels.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
             var petExperience = runtimeEntityType.AddProperty(
                 "PetExperience",
                 typeof(int),
@@ -92,6 +109,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
                 fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<PetExperience>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 sentinel: 0);
             petExperience.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var serial = runtimeEntityType.AddProperty(
+                "Serial",
+                typeof(Guid?),
+                propertyInfo: typeof(HNMO.DataModel.Entities.Item).GetProperty("Serial", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Entities.Item).GetField("<Serial>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                nullable: true);
+            serial.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var socketCount = runtimeEntityType.AddProperty(
                 "SocketCount",
@@ -128,6 +153,9 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
             var key = runtimeEntityType.AddKey(
                 new[] { id });
             runtimeEntityType.SetPrimaryKey(key);
+
+            var index = runtimeEntityType.AddIndex(
+                new[] { serial });
 
             return runtimeEntityType;
         }

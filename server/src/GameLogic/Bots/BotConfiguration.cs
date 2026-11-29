@@ -142,6 +142,22 @@ public class BotConfiguration
     public string ProofOfConceptAccounts { get; set; } = string.Empty;
 
     /// <summary>
+    /// Clamps a requested characters-per-account count to <c>[1..MaxCharactersPerAccountLimit]</c> and,
+    /// when a positive <see cref="DataModel.Configuration.GameConfiguration.MaximumCharactersPerAccount"/>
+    /// is supplied, never above that game configuration limit.
+    /// </summary>
+    /// <param name="requested">The requested number of characters per account.</param>
+    /// <param name="gameConfigurationLimit">Optional limit from the game configuration.</param>
+    /// <returns>The effective characters per account.</returns>
+    public static int ClampCharactersPerAccount(int requested, int? gameConfigurationLimit = null)
+    {
+        var limit = gameConfigurationLimit is > 0
+            ? Math.Min(MaxCharactersPerAccountLimit, gameConfigurationLimit.Value)
+            : MaxCharactersPerAccountLimit;
+        return Math.Clamp(requested, 1, limit);
+    }
+
+    /// <summary>
     /// Whether bots may not warp to the map. Compared by map number: the definitions of the running maps
     /// and the ones referenced by this configuration aren't always the same instances.
     /// </summary>
@@ -154,10 +170,14 @@ public class BotConfiguration
     /// <summary>
     /// Gets the effective, clamped number of characters per account.
     /// </summary>
+    /// <param name="gameConfigurationLimit">
+    /// Optional <see cref="DataModel.Configuration.GameConfiguration.MaximumCharactersPerAccount"/> limit;
+    /// when positive, the returned count never exceeds it.
+    /// </param>
     /// <returns>A value between 1 and <see cref="MaxCharactersPerAccountLimit"/>.</returns>
     /// <remarks>Deliberately a method: a get-only property would end up in the serialized plugin configuration JSON.</remarks>
-    public int GetEffectiveCharactersPerAccount()
-        => Math.Clamp(this.MaxCharactersPerAccount, 1, MaxCharactersPerAccountLimit);
+    public int GetEffectiveCharactersPerAccount(int? gameConfigurationLimit = null)
+        => ClampCharactersPerAccount(this.MaxCharactersPerAccount, gameConfigurationLimit);
 
     /// <summary>
     /// Gets the effective, clamped share of a server's player capacity which its bots may occupy.
@@ -193,4 +213,37 @@ public class BotConfiguration
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+    /// <summary>
+    /// Picks a spawn gate on an allowed map when a class's home map is forbidden for bots.
+    /// Prefers the lowest-level allowed warp destination, then any allowed class home map, and
+    /// finally any active allowed map with a spawn gate.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="botConfiguration">The bot configuration.</param>
+    /// <returns>An allowed spawn gate, or <c>null</c> if none exists.</returns>
+    internal static ExitGate? FindAllowedSpawnGate(GameConfiguration configuration, BotConfiguration? botConfiguration)
+    {
+        if (configuration.WarpList
+            .Where(w => w.Gate?.Map is { } map && botConfiguration?.IsMapForbidden(map) != true)
+            .OrderBy(w => w.LevelRequirement)
+            .Select(w => w.Gate!.Map!.ExitGates.FirstOrDefault(g => g.IsSpawnGate) ?? w.Gate)
+            .FirstOrDefault() is { } warpMapGate)
+        {
+            return warpMapGate;
+        }
+
+        if (configuration.CharacterClasses
+            .Where(c => c.HomeMap is { IsActive: true } map && botConfiguration?.IsMapForbidden(map) != true)
+            .Select(c => c.HomeMap!.ExitGates.FirstOrDefault(g => g.IsSpawnGate))
+            .FirstOrDefault(g => g is not null) is { } homeMapGate)
+        {
+            return homeMapGate;
+        }
+
+        return configuration.Maps
+            .Where(m => m.IsActive && botConfiguration?.IsMapForbidden(m) != true)
+            .Select(m => m.ExitGates.FirstOrDefault(g => g.IsSpawnGate))
+            .FirstOrDefault(g => g is not null);
+    }
 }

@@ -28,10 +28,40 @@ export async function enterWorld(page: Page, account: string): Promise<void> {
   await page.fill('#password', account);
   await page.click('button.primary');
   await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  // HNMO_SEASON_COLUMN=s9 (or arena) picks the first server of that season's column on the start screen; default: the first server.
+  const column = process.env.HNMO_SEASON_COLUMN;
+  const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
+  if (await page.isVisible(server)) await page.click(server);
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+}
+
+/** Closes the new-player guide before testing a window which shares its screen position. */
+export async function dismissOnboarding(page: Page): Promise<void> {
+  const guide = page.locator('.rml-hnmo_onboarding');
+  await guide.waitFor({ state: 'attached', timeout: 3_000 }).catch(() => undefined);
+  if (await guide.count() > 0) await guide.locator('.ob-close').click();
+  await expect(guide).toHaveCount(0);
+}
+
+/** Ensures the hero is standing in Lorencia's safe zone (earlier tests on shared accounts may leave them outside town). */
+export async function ensureLorenciaSafeZone(page: Page): Promise<void> {
+  const isSafe = () => page.evaluate(() => {
+    const g = (window as unknown as {
+      __game: {
+        mapNumber: number | null;
+        world?: { flags: Uint8Array } | null;
+        online?: { hero: { cell: { x: number; y: number }; isWalking: boolean } };
+      };
+    }).__game;
+    const cell = g.online?.hero.cell;
+    if (!g.world || !cell || g.online?.hero.isWalking) return false;
+    return g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+  });
+  if (await isSafe()) return;
+  await page.evaluate(() => (window as unknown as { __game: GameView }).__game.online.say('/move lorencia'));
+  await expect.poll(isSafe, { timeout: 90_000 }).toBe(true);
 }
 
 export async function openInventory(page: Page): Promise<void> {
@@ -98,4 +128,20 @@ export function screenPointOf(page: Page, name: string): Promise<{ x: number; y:
     const r = document.querySelector('#view')!.getBoundingClientRect();
     return { x: r.left + (s.x + 1) / 2 * r.width, y: r.top + (1 - s.y) / 2 * r.height };
   }, name);
+}
+
+/** Expands the touch-expandable top tools bar (#hudTools) if currently collapsed to the cog icon. */
+export async function expandHudTools(page: Page): Promise<void> {
+  const toggle = page.locator('#hudToolsToggle');
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+    await expect(page.locator('#hudToolsDrawer')).toBeVisible();
+  }
+}
+
+/** Switches UI language via the top expandable tools bar in-world. */
+export async function pickHudLanguage(page: Page, lang: 'en' | 'vi'): Promise<void> {
+  await expandHudTools(page);
+  await page.locator(`#hudToolsDrawer .language-picker button[data-lang="${lang}"]`).click();
 }

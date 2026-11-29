@@ -216,8 +216,6 @@
   <data name="RegenerationsRefactorPlugInBase_Description" xml:space="preserve"><value>This update fixes and reworks some regeneration attributes (health, mana, ability).</value></data>
   <data name="AddDuelConfigurationPlugIn_Name" xml:space="preserve"><value>Add duel configuration</value></data>
   <data name="AddDuelConfigurationPlugIn_Description" xml:space="preserve"><value>This update adds data for the duel configuration</value></data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Name" xml:space="preserve"><value>Fix Blood Castle 7/8 Monster Attributes</value></data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Description" xml:space="preserve"><value>Swaps attribute values between BC7 (monsters 138-143) and BC8 (monsters 428-433) so progression is correct: BC6 → BC7 → BC8.</value></data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Name" xml:space="preserve"><value>Add Doppelganger data</value></data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the doppelganger event configuration.</value></data>
   <data name="FinishSummonerMasterTreePlugIn_Name" xml:space="preserve"><value>Finish Summoner Master Tree PlugIn</value></data>
@@ -254,6 +252,8 @@
   <data name="FixWingsAndCapesCraftingsUpdatePlugIn_Description" xml:space="preserve"><value>This update sets the right settings for the wings and capes craftings.</value></data>
   <data name="AddRenaItemUpdatePlugIn_Name" xml:space="preserve"><value>Add Rena Item</value></data>
   <data name="AddRenaItemUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the missing Rena item, which is required for the item registration feature.</value></data>
+  <data name="AddStardustItemUpdatePlugIn_Name" xml:space="preserve"><value>Add Stardust Item</value></data>
+  <data name="AddStardustItemUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the Stardust item (14:153), which the game's item list has.</value></data>
   <data name="AddCrestOfMonarchDropGroupUpdateSeason6_Name" xml:space="preserve"><value>Add Crest of Monarch Drop Group</value></data>
   <data name="AddCrestOfMonarchDropGroupUpdateSeason6_Description" xml:space="preserve"><value>Adds the Crest of Monarch (Loch's Feather +1) drop item group to Icarus.</value></data>
   <data name="FixSummonerCurseSkillsPlugIn_Name" xml:space="preserve"><value>Fix Summoner Curse Skills</value></data>
@@ -330,6 +330,8 @@
   <data name="SystemConfigurationAddedPlugInBase_Description" xml:space="preserve"><value>This update adds the new system configuration.</value></data>
   <data name="AddKanturuDataUpdatePlugIn_Name" xml:space="preserve"><value>Add Kanturu data</value></data>
   <data name="AddKanturuDataUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the Kanturu Refinery Tower event configuration.</value></data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Name" xml:space="preserve"><value>Make Maya's body non-attackable</value></data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Description" xml:space="preserve"><value>Sets Maya's body (#364) in Kanturu Event to PassiveNpc with zero item drops so it cannot be hit, matching the classic behavior while leaving customized values unchanged.</value></data>
   <data name="StandardizeEventEnterDurationPlugInBase_Name" xml:space="preserve"><value>Standardize event entrance duration</value></data>
   <data name="StandardizeEventEnterDurationPlugInBase_Description" xml:space="preserve"><value>This update raises the entrance duration of the events with a shared entrance, like Blood Castle, Devil Square and Kanturu, to the five minutes which every event entrance announces.</value></data>
   <data name="FixDrainLifeSkillUpdate_Name" xml:space="preserve"><value>Fix Drain Life Skill</value></data>
@@ -462,4 +464,48 @@
   <data name="StrongerHnmoSkillsUpdatePlugIn_Description" xml:space="preserve">
     <value>This update makes the 28 HNMO skills 20 % stronger (damage, buffs and debuffs; costs and cooldowns stay) and lets the trial quests of the Elf Soldier ask for 200 kills and five Jewels of Chaos.</value>
   </data>
+  <data name="AddArenaHeraldUpdatePlugIn_Name" xml:space="preserve"><value>Add the Arena Herald</value></data>
+  <data name="AddArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Adds the HNMO Arena Herald, an NPC in Lorencia, Devias, Noria and Elbeland which opens the Arena window.</value></data>
+  <data name="RenumberArenaHeraldUpdatePlugIn_Name" xml:space="preserve"><value>Arena Herald: its own NPC number</value></data>
+  <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Moves the Arena Herald of an older save from NPC 595 to 900, so the web game shows it again.</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Recovery and Power Slash energy requirements</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Sets the energy requirement of Recovery to 168 (matching the Season 6 and Season 9 server suites and the Crystal of Recovery) and of Power Slash to 100.</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: second class and up</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Restricts Horn of Fenrir (13, 37) to second class and up (removes Dark Wizard, Dark Knight, Fairy Elf, and Summoner when all four are still assigned), matching the Season 6 and Season 9 server suites.</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Align Swell Life duration with the Season 6 suite</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>Updates Swell Life and Swell Life Proficiency duration from 60 + Energy / 180 s (180 s cap) to 60 + Energy / 10 s without a cap, matching the Season 6 server suite.</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Name" xml:space="preserve"><value>Make Increase Block Power Up flat</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>Changes Rage Fighter's Increase Block Power Up master skill from a percentage of PvM defense rate to a flat defense rate bonus, matching the Season 6 server suite.</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: shared item rules</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Applies the Season 9 values on shared items (Cape of Fighter drop level 150, Cape of Lord level requirement 150, native 255 potion stacks) when running as Season 9, leaving customized values unchanged.</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: add Season 9 items</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 279 unique Season 9 item definitions (socket weapons, shields, armor sets, wings, pentagrams, accessories, Muun companions, and crafting materials) when running as Season 9, leaving existing items unchanged.</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Name" xml:space="preserve"><value>Add Chaos Machine socket weapon mix</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 13 Combination Notes (14-191..203), their matching 5-socket weapons, and the Chaos Machine socket weapon combination (40 %, 1,000,000 zen) for Season 6 and Season 9 if missing.</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: socket option values</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Sets Water socket shield protection level 5 to 30 %, Wind Maximum AG to 50/70/90/110/130, and Wind AG value to 5/7/9/11/13 when running as Season 9, leaving customized values unchanged.</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: monsters and NPCs</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 111 Season 9 monster and NPC definitions missing from the Season 6 catalog and updates Dark Elf trainee soldier respawn delay to 10800 seconds when running as Season 9.</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Name" xml:space="preserve"><value>Arena Guard (239) merchant shop</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Description" xml:space="preserve"><value>Equips Arena Guard (239) on Arena with the 32-item potion, bolt/arrow, Town Portal Scroll, and Armor of Guardsman shop.</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Jin (583, 604) merchant shops</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the Jin merchants on Acheron (583) and Acheron Arca War (604) with their 32-item potion and ammunition shop when running as Season 9.</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: maps and gates</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 10 Season 9 maps, terrain files, gates (417-461, 474-482), and Season 9 field spawns when running as Season 9.</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Moss the Merchant gamble shop</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 5 Moss gamble vouchers (13-71..75) at 2,000,000 Zen and equips Moss the Merchant (492) with his gamble shop when empty.</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: extended shared item rules</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Applies the Season 9 values for Sphere (4) drop level (132) and Reset Fruit stack durability (10) when running as Season 9, leaving customized values unchanged.</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Master 330 cap &amp; skills 618-621</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Description" xml:space="preserve"><value>Raises Maximum Master Level from 200 to 330 and registers Season 9 skills 618-621 (Spell of Protection, Restriction, Pursuit, Shield-Burn) when running as Season 9.</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: event monsters, mining nodes, and card items</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Description" xml:space="preserve"><value>Adds Loren Deep assault monsters (300-303), Cursed Goblin (466), Mining Area nodes (605-607), Pandora Pick (0-41), and Rummy card items (14-215..216) when missing.</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Rank 6-9 master passives</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Description" xml:space="preserve"><value>Adds the Season 6 rank 6-9 passive master skills (Cast Invincibility, Armor Set Bonus, Vengeance, stat increases, third-wing defense/attack/absorption bonuses, Maximum AG/Attack/Wizardry, hit recovery, and critical/excellent/double/ignore-def chances) with passive power-ups.</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Name" xml:space="preserve"><value>Audit data fixes of 25 Nov 2026</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Fixes data the 25 Nov 2026 audit corrected for new servers only: Hanzo the Blacksmith's store (two weapons in one slot, a Morning Star in the Mace's slot); in Season 6 also the excellent damage chance of the Kantata set (every hit was excellent) and the SD of the Guardian option on boots (700) and, in Season 6, the normal items of the Blue Chocolate Box and the Deep Blue Candy Box (they gave only Zen or excellent items).</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Potion of Bless only for the siege</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>The Potion of Bless no longer raises the damage against monsters and players; it only does against Castle Siege gates and statues.</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Add Chaos Card items and mixes</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Adds the four Chaos Cards (14-54, 14-92, 14-93, 14-95), wires the Chaos Card Master combination (MixType 40), and activates their in-game shop packages.</value></data>
 </root>

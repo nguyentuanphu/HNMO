@@ -6,8 +6,8 @@ namespace HNMO.Web.AdminPanel.API;
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Threading;
 using System.Text.Json.Serialization;
+using System.Threading;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -20,7 +20,7 @@ internal static class PlugInSettings
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter(), new HNMO.Interfaces.LocalizedStringJsonConverter() },
     };
 
     /// <summary>

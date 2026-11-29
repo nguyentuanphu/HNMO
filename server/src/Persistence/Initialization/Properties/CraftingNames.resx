@@ -114,6 +114,9 @@
   <data name="MountSeedSphere" xml:space="preserve">
     <value>Mount Seed Sphere</value>
   </data>
+  <data name="SocketWeapon" xml:space="preserve">
+    <value>Socket Weapon</value>
+  </data>
   <data name="SeedSphereCreation" xml:space="preserve">
     <value>Seed Sphere Creation</value>
   </data>
@@ -137,5 +140,8 @@
   </data>
   <data name="LuckyItemExchange" xml:space="preserve">
     <value>Lucky Item Exchange</value>
+  </data>
+  <data name="ChaosCardCombination" xml:space="preserve">
+    <value>Chaos Card Combination</value>
   </data>
 </root>

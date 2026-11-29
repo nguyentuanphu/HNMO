@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Skills;
+using HNMO.Persistence.Initialization.VersionSeasonSix.Items;
 
 /// <summary>
 /// The initialization of all NPCs, which are no monsters.
@@ -39,6 +40,12 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
     public override void Initialize()
     {
         base.Initialize();
+        if (this.GameConfiguration.Monsters.FirstOrDefault(m => m.Number == 239) is { } arenaGuard)
+        {
+            arenaGuard.NpcWindow = NpcWindow.Merchant;
+            arenaGuard.MerchantStore = this.CreatePotionGirlItemStorage(arenaGuard.Number);
+        }
+
         {
             var def = this.Context.CreateNew<MonsterDefinition>();
             def.Number = 226;
@@ -223,6 +230,8 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             def.Number = 379;
             def.Designation = LocalizedString.FromResource(() => MonsterNames.FireworksGirl);
             def.ObjectKind = NpcObjectKind.PassiveNpc;
+            def.NpcWindow = NpcWindow.Merchant;
+            def.MerchantStore = this.CreateRheaStore(def.Number); // armors and weapons (shop list of the Season 6 server suite)
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
         }
@@ -549,7 +558,7 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             def.Designation = LocalizedString.FromResource(() => MerchantNames.Silvia);
             def.ObjectKind = NpcObjectKind.PassiveNpc;
             def.NpcWindow = NpcWindow.Merchant;
-            def.MerchantStore = this.CreatePotionGirlItemStorage(def.Number);
+            def.MerchantStore = this.CreateMarceStore(def.Number); // the scrolls (shop list of the Season 6 server suite)
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
         }
@@ -560,7 +569,7 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             def.Designation = LocalizedString.FromResource(() => MerchantNames.Rhea);
             def.ObjectKind = NpcObjectKind.PassiveNpc;
             def.NpcWindow = NpcWindow.Merchant;
-            def.MerchantStore = this.CreateRheaStore(def.Number);
+            def.MerchantStore = this.CreatePotionGirlItemStorage(def.Number); // the potions (shop list of the Season 6 server suite)
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
         }
@@ -570,7 +579,7 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             def.Number = 417;
             def.Designation = LocalizedString.FromResource(() => MerchantNames.Marce);
             def.ObjectKind = NpcObjectKind.PassiveNpc;
-            def.MerchantStore = this.CreateMarceStore(def.Number);
+            def.MerchantStore = this.CreateBoloStore(def.Number); // weapons (shop list of the Season 6 server suite)
             def.NpcWindow = NpcWindow.Merchant;
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
@@ -739,6 +748,7 @@ internal partial class NpcInitialization : Version095d.NpcInitialization
             def.Designation = LocalizedString.FromResource(() => MonsterNames.MossTheMerchant);
             def.NpcWindow = NpcWindow.Merchant;
             def.ObjectKind = NpcObjectKind.PassiveNpc;
+            def.MerchantStore = MossGambleItemCatalog.CreateMerchantStore(this.Context, this.GameConfiguration);
             this.GameConfiguration.Monsters.Add(def);
             def.SetGuid(def.Number);
         }

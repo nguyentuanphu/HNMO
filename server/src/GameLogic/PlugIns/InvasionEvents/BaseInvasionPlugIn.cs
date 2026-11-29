@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlugIns.InvasionEvents;
 
-using Microsoft.Extensions.Logging;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
@@ -12,12 +11,13 @@ using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Base class for invasion plugins.
 /// </summary>
 /// <typeparam name="TConfiguration">The concrete configuration type.</typeparam>
-public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugIn<TConfiguration, InvasionGameServerState>, IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, ISupportCustomConfiguration<TConfiguration>
+public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugIn<TConfiguration, InvasionGameServerState>, IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, ISupportCustomConfiguration<TConfiguration>, IInvasionScheduleSpawns
     where TConfiguration : PeriodicInvasionConfiguration
 {
     /// <summary>
@@ -137,7 +137,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
 
         foreach (var spawn in spawns)
         {
-            if (gameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == spawn.MonsterId) is { } monsterDefinition)
+            if (this.ResolveMonsterDefinition(gameContext, spawn.MonsterId) is { } monsterDefinition)
             {
                 await this.CreateMonstersAsync(gameContext, logger, gameMap, monsterDefinition, spawn.Count, spawn.AnnounceDeath, spawn.X, spawn.Y).ConfigureAwait(false);
             }
@@ -147,6 +147,15 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
             }
         }
     }
+
+    /// <summary>
+    /// Resolves the <see cref="MonsterDefinition"/> for an invasion spawn.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="monsterId">The monster number.</param>
+    /// <returns>The resolved monster definition, or <c>null</c>.</returns>
+    protected virtual MonsterDefinition? ResolveMonsterDefinition(IGameContext gameContext, ushort monsterId) =>
+        gameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == monsterId);
 
     /// <inheritdoc />
     protected override async ValueTask OnPrepareEventAsync(InvasionGameServerState state)
@@ -374,10 +383,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     /// <param name="mobs">The mob spawn configurations.</param>
     private void SelectSingleMap(InvasionGameServerState state, IList<InvasionSpawnConfiguration> mobs)
     {
-        var source = this.AnnouncedMonsterId is { } announcedId
-            ? mobs.FirstOrDefault(m => m.MonsterId == announcedId)
-            : null;
-        source ??= mobs[0];
+        var source = this.SingleMapSource(mobs);
 
         if (source.MapIds.Count == 0)
         {
@@ -395,6 +401,21 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
 
         state.SetAnnouncedMaps([chosenMap]);
     }
+
+    IReadOnlyList<InvasionSpawnConfiguration> IInvasionScheduleSpawns.ActiveSpawns(IGameContext context)
+    {
+        var mobs = this.GetActiveMobs(context);
+        if (mobs.Count == 0 || this.Configuration?.ForceSingleMap is not true)
+        {
+            return mobs.ToArray();
+        }
+
+        var maps = this.SingleMapSource(mobs).MapIds;
+        return mobs.Select(mob => new InvasionSpawnConfiguration(mob.MonsterId, mob.Count, maps, SpawnMapStrategy.RandomMap)).ToArray();
+    }
+
+    private InvasionSpawnConfiguration SingleMapSource(IList<InvasionSpawnConfiguration> mobs)
+        => (this.AnnouncedMonsterId is { } announcedId ? mobs.FirstOrDefault(mob => mob.MonsterId == announcedId) : null) ?? mobs[0];
 
     /// <summary>
     /// Iterates the mob configurations and registers the selected spawn maps into the state.

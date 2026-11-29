@@ -266,12 +266,6 @@
   <data name="AddDuelConfigurationPlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung fügt Daten für die Duellkonfiguration hinzu</value>
   </data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Name" xml:space="preserve">
-    <value>Korrektur der Monsterattribute von Blutburg 7/8</value>
-  </data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Description" xml:space="preserve">
-    <value>Tauscht die Attributwerte zwischen BC7 (Monster 138-143) und BC8 (Monster 428-433), damit die Progression stimmt: BC6 → BC7 → BC8.</value>
-  </data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Name" xml:space="preserve">
     <value>Doppelgänger-Daten hinzufügen</value>
   </data>
@@ -644,6 +638,12 @@
   <data name="AddKanturuDataUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung fügt die Konfiguration des Events im Raffinerieturm von Kanturu hinzu.</value>
   </data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Mayas Körper nicht angreifbar machen</value>
+  </data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Setzt Mayas Körper (#364) im Kanturu-Event auf PassiveNpc mit null Drops, sodass er klassisch nicht getroffen werden kann; angepasste Werte bleiben unverändert.</value>
+  </data>
   <data name="StandardizeEventEnterDurationPlugInBase_Name" xml:space="preserve">
     <value>Eingangsdauer der Events vereinheitlichen</value>
   </data>
@@ -970,4 +970,44 @@
   <data name="StrongerHnmoSkillsUpdatePlugIn_Description" xml:space="preserve">
     <value>Dieses Update macht die 28 HNMO-Fertigkeiten um 20 % stärker (Schaden, Buffs und Debuffs; Kosten und Abklingzeiten bleiben) und lässt die Prüfungsquests des Elfensoldaten 200 Tötungen und fünf Juwelen des Chaos verlangen.</value>
   </data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Energieanforderungen von Recovery und Power Slash korrigieren</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Setzt die Energieanforderung von Recovery auf 168 (passend zu den Season-6-/Season-9-Serverpaketen und dem Crystal of Recovery) und die von Power Slash auf 100.</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: ab der zweiten Klasse</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Beschränkt Horn of Fenrir (13, 37) auf die zweite Klasse und höher (entfernt Dark Wizard, Dark Knight, Fairy Elf und Summoner, solange alle vier noch zugewiesen sind), passend zu den Season-6- und Season-9-Serverpaketen.</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Swell-Life-Dauer an das Season-6-Serverpaket anpassen</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>Aktualisiert die Dauer von Swell Life und Swell Life Proficiency von 60 + Energie / 180 s (Obergrenze 180 s) auf 60 + Energie / 10 s ohne Obergrenze, passend zum Season-6-Serverpaket.</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Name" xml:space="preserve"><value>Increase Block Power Up als festen Bonus festlegen</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>Ändert die Master-Fertigkeit Increase Block Power Up des Rage Fighters von einem Prozentsatz der PvM-Verteidigungsrate auf einen festen Verteidigungsratenbonus, passend zum Season-6-Serverpaket.</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Regeln gemeinsamer Gegenstände</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Wendet im Season-9-Betrieb die Season-9-Werte auf gemeinsame Gegenstände an (Cape of Fighter Drop-Stufe 150, Cape of Lord Stufenanforderung 150, native 255er-Trankstapel); angepasste Werte bleiben erhalten.</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Season-9-Gegenstände hinzufügen</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt im Season-9-Betrieb die 279 einzigartigen Season-9-Gegenstandsdefinitionen hinzu (Sockelwaffen, Schilde, Rüstungssets, Flügel, Pentagramme, Zubehör, Muun-Begleiter und Herstellungsmaterialien); vorhandene Gegenstände bleiben unverändert.</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Maschine: Sockelwaffen-Kombination hinzufügen</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 13 Kombinationsnotizen (14-191..203), die zugehörigen 5-Sockel-Waffen und das Chaos-Maschinen-Rezept (40 %, 1.000.000 Zen) für Season 6 und Season 9 hinzu, sofern sie fehlen.</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Sockeloptionswerte</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Setzt im Season-9-Betrieb Wasser-Schildschutz Stufe 5 auf 30 %, Wind-Max-AG auf 50/70/90/110/130 und Wind-AG-Erholung auf 5/7/9/11/13; angepasste Werte bleiben erhalten.</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Monster und NPCs</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 111 im Season-6-Katalog fehlenden Monster- und NPC-Definitionen von Season 9 hinzu und setzt die Wiederbelebungszeit des Dunkelelfen-Rekruten im Season-9-Betrieb auf 10800 Sekunden.</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Name" xml:space="preserve"><value>Händlerladen des Arena-Wächters (239)</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Description" xml:space="preserve"><value>Stattet den Arena-Wächter (239) in Arena mit dem 32-teiligen Trank-, Bolzen/Pfeil-, Stadtportalrollen- und Wachrüstung-Laden aus.</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Jin-Händlerläden (583, 604)</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die Jin-Händler in Acheron (583) und Acheron Arca War (604) im Season-9-Betrieb mit dem 32-teiligen Trank- und Munitionsladen aus.</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Karten und Tore</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 10 Season-9-Karten, Terraindateien, Tore (417-461, 474-482) und Season-9-Spawns im Season-9-Betrieb hinzu.</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Glücksspiel-Laden von Moss dem Händler</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 5 Moss-Glücksspielgutscheine (13-71..75) für 2.000.000 Zen hinzu und stattet Moss den Händler (492) mit seinem Laden aus, sofern leer.</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: erweiterte Regeln gemeinsamer Gegenstände</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Wendet im Season-9-Betrieb die Season-9-Werte für die Drop-Stufe von Sphere (4) (132) und die Haltbarkeit der Reset-Früchte (10) an; angepasste Werte bleiben erhalten.</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Master-Limit 330 &amp; Fertigkeiten 618-621</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Description" xml:space="preserve"><value>Erhöht das Master-Level-Limit im Season-9-Betrieb von 200 auf 330 und fügt die vier Season-9-Fertigkeiten (618-621) hinzu.</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Event-Monster, Bergbauknoten und Kartengegenstände</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt Loren-Deep-Monster (300-303), Verfluchten Goblin (466), Bergbauknoten (605-607), Pandora-Spitzhacke (0-41) und Rummy-Karten (14-215..216) hinzu, sofern sie fehlen.</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Passive Master-Fertigkeiten (Rang 6-9)</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Description" xml:space="preserve"><value>Fügt die passiven Master-Fertigkeiten der Ränge 6-9 aus Season 6 samt passiven Power-Ups hinzu (Unverwundbarkeit, Rüstungsset-Bonus, Vergeltung, Statuswert-Boni, Flügel-Boni der 3. Stufe, Max-AG/Angriff/Zauberkraft, Treffererholung und Trefferchancen).</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Name" xml:space="preserve"><value>Datenkorrekturen der Prüfung vom 25.11.2026</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Übernimmt Datenkorrekturen der Prüfung vom 25.11.2026, die bisher nur für neue Server galten: Laden von Hanzo dem Schmied (zwei Waffen auf einem Platz, ein Morgenstern auf dem Platz des Streitkolbens); in Season 6 außerdem die Chance auf exzellenten Schaden des Kantata-Sets (jeder Treffer war exzellent) und den SD der Guardian-Option auf Stiefeln (700) sowie in Season 6 die normalen Gegenstände der Blauen Schokoladenbox und der Tiefblauen Bonbonbox (sie gaben nur Zen oder exzellente Gegenstände).</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Segenstrank nur für die Belagerung</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Der Segenstrank erhöht den Schaden gegen Monster und Spieler nicht mehr; nur noch gegen Tore und Statuen der Burgbelagerung.</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Karten und Kombinationen hinzufügen</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die vier Chaos-Karten (14-54, 14-92, 14-93, 14-95) hinzu, verknüpft die Kombination beim Chaos-Karten-Meister (MixType 40) und aktiviert die zugehörigen Shop-Pakete.</value></data>
 </root>

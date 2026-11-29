@@ -23,6 +23,8 @@ using HNMO.GameLogic.Offline;
 public sealed class BotManager
 {
     private readonly ConcurrentDictionary<string, BotPlayer> _bots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<BotPlayer> _disconnectedToDispose = new();
+    private readonly ConcurrentQueue<(string Login, byte Slot)> _disconnectedRespawns = new();
 
     /// <summary>
     /// Gets a snapshot of the currently active bots.
@@ -41,8 +43,14 @@ public sealed class BotManager
     /// <param name="gameContext">The game context.</param>
     /// <param name="loginName">The login name of an existing account.</param>
     /// <param name="characterSlot">The character slot to drive; <c>null</c> drives the first character by slot.</param>
+    /// <param name="allowNonBotAccount">
+    /// Whether an account without <see cref="DataModel.Entities.Account.IsBot"/> set may be driven
+    /// (reserved exclusively for explicit proof-of-concept accounts). Generated bot slots leave this
+    /// <c>false</c> so a real player account whose login name collides with a generated name is never
+    /// taken over.
+    /// </param>
     /// <returns><c>true</c> if a bot was started; <c>false</c> if it could not be started or was already active.</returns>
-    public async ValueTask<bool> SpawnBotAsync(IGameContext gameContext, string loginName, byte? characterSlot = null)
+    public async ValueTask<bool> SpawnBotAsync(IGameContext gameContext, string loginName, byte? characterSlot = null, bool allowNonBotAccount = false)
     {
         if (string.IsNullOrWhiteSpace(loginName))
         {
@@ -56,12 +64,26 @@ public sealed class BotManager
         {
             // Load the account through the bot's OWN persistence context (no cross-context attach).
             var account = await bot.PersistenceContext.GetAccountByLoginNameAsync(loginName).ConfigureAwait(false);
+            if (account is { IsBot: false } && !allowNonBotAccount)
+            {
+                bot.Logger.LogWarning("Refusing to spawn generated bot on non-bot account '{LoginName}'.", loginName);
+                await bot.DisposeAsync().ConfigureAwait(false);
+                return false;
+            }
+
             var character = characterSlot is { } slot
                 ? account?.Characters.FirstOrDefault(c => c.CharacterSlot == slot)
                 : account?.Characters.OrderBy(c => c.CharacterSlot).FirstOrDefault();
             if (account is null || character is null)
             {
                 bot.Logger.LogWarning("Bot account '{LoginName}' (slot {Slot}) could not be loaded or has no character.", loginName, characterSlot);
+                await bot.DisposeAsync().ConfigureAwait(false);
+                return false;
+            }
+
+            if (!account.IsBot
+                && !await this.TryClaimNonBotSessionAsync(gameContext, bot, account.LoginName).ConfigureAwait(false))
+            {
                 await bot.DisposeAsync().ConfigureAwait(false);
                 return false;
             }
@@ -75,6 +97,21 @@ public sealed class BotManager
             }
 
             added = true;
+            var capturedKey = key;
+            var capturedSlot = character.CharacterSlot;
+            bot.PlayerDisconnected += _ =>
+            {
+                // Intentional stops (StopAllAsync, StopRandomBotAsync, RestartBotAsync) remove the key
+                // from _bots before disconnecting. An unexpected external disconnect finds it still present
+                // and queues delayed disposal plus a respawn on the next maintenance pass.
+                if (this._bots.TryRemove(capturedKey, out var current) && ReferenceEquals(current, bot))
+                {
+                    this._disconnectedToDispose.Enqueue(bot);
+                    this._disconnectedRespawns.Enqueue((loginName, capturedSlot));
+                }
+
+                return ValueTask.CompletedTask;
+            };
 
             // Provide AI settings so the bot actually hunts (a missing config means a single-tile range).
             bot.MuHelperSettings = new BotMuHelperSettings();
@@ -117,6 +154,22 @@ public sealed class BotManager
             if (this._bots.TryRemove(key, out var bot))
             {
                 await StopAndDisposeAsync(bot, key, "shutdown").ConfigureAwait(false);
+            }
+        }
+
+        while (this._disconnectedRespawns.TryDequeue(out _))
+        {
+        }
+
+        while (this._disconnectedToDispose.TryDequeue(out var disconnectedBot))
+        {
+            try
+            {
+                await disconnectedBot.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                disconnectedBot.Logger.LogWarning(ex, "Error while disposing disconnected bot '{Name}'.", disconnectedBot.Name);
             }
         }
     }
@@ -182,6 +235,7 @@ public sealed class BotManager
     {
         // Captured before the stop - the disposed bot loses its account and character.
         var loginName = bot.Account?.LoginName;
+        var allowNonBotAccount = bot.Account is { IsBot: false };
         var characterSlot = bot.SelectedCharacter?.CharacterSlot;
         if (loginName is null
             || characterSlot is not { } slot
@@ -194,7 +248,7 @@ public sealed class BotManager
         {
             // Already torn down concurrently (e.g. by the server shutdown disconnecting it) - no
             // stop or dispose left to do, just bring the character back online.
-            return await this.SpawnBotAsync(gameContext, loginName, slot).ConfigureAwait(false);
+            return await this.SpawnBotAsync(gameContext, loginName, slot, allowNonBotAccount).ConfigureAwait(false);
         }
 
         if (removed.Party is { } party)
@@ -236,7 +290,49 @@ public sealed class BotManager
             removed.Logger.LogWarning(ex, "Error while disposing bot '{Login}/{Slot}' for a restart; spawning a fresh instance anyway.", loginName, slot);
         }
 
-        return await this.SpawnBotAsync(gameContext, loginName, slot).ConfigureAwait(false);
+        return await this.SpawnBotAsync(gameContext, loginName, slot, allowNonBotAccount).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Disposes bots that disconnected unexpectedly and brings them back online.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="failedRespawns">Optional collection receiving any bots that could not be spawned yet.</param>
+    /// <returns>The number of disconnected bots brought back online.</returns>
+    public async ValueTask<int> RespawnDisconnectedAsync(IGameContext gameContext, ICollection<(string Login, byte Slot)>? failedRespawns = null)
+    {
+        while (this._disconnectedToDispose.TryDequeue(out var disconnectedBot))
+        {
+            try
+            {
+                await disconnectedBot.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                disconnectedBot.Logger.LogWarning(ex, "Error while disposing disconnected bot '{Name}'.", disconnectedBot.Name);
+            }
+        }
+
+        var respawned = 0;
+        var count = this._disconnectedRespawns.Count;
+        for (var i = 0; i < count && this._disconnectedRespawns.TryDequeue(out var entry); i++)
+        {
+            if (this.IsActive(entry.Login, entry.Slot))
+            {
+                continue;
+            }
+
+            if (await this.SpawnBotAsync(gameContext, entry.Login, entry.Slot).ConfigureAwait(false))
+            {
+                respawned++;
+            }
+            else
+            {
+                failedRespawns?.Add(entry);
+            }
+        }
+
+        return respawned;
     }
 
     /// <summary>
@@ -340,6 +436,43 @@ public sealed class BotManager
         {
             buffer.Logger.LogDebug("Buffer '{Name}' found no party and hunts solo.", buffer.Name);
         }
+    }
+
+    private async ValueTask<bool> TryClaimNonBotSessionAsync(IGameContext gameContext, BotPlayer bot, string loginName)
+    {
+        if (gameContext.OfflinePlayerManager.IsActive(loginName))
+        {
+            bot.Logger.LogInformation("Skipping PoC bot for '{LoginName}': an offline player session is already active.", loginName);
+            return false;
+        }
+
+        if (this._bots.Keys.Any(k => k.StartsWith($"{loginName}/", StringComparison.OrdinalIgnoreCase)))
+        {
+            bot.Logger.LogInformation("Skipping PoC bot for '{LoginName}': already animated by a bot.", loginName);
+            return false;
+        }
+
+        var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
+        if (players.Any(p =>
+            string.Equals(p.Account?.LoginName, loginName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.LoginServerRegistration, loginName, StringComparison.OrdinalIgnoreCase)))
+        {
+            bot.Logger.LogInformation("Skipping PoC bot for '{LoginName}': a session is already online.", loginName);
+            return false;
+        }
+
+        if (gameContext is IGameServerContext gameServerContext)
+        {
+            if (!await gameServerContext.LoginServer.TryLoginAsync(loginName, gameServerContext.Id).ConfigureAwait(false))
+            {
+                bot.Logger.LogInformation("Skipping PoC bot for '{LoginName}': login server reports the account is already connected.", loginName);
+                return false;
+            }
+
+            bot.SetLoginServerRegistration(loginName);
+        }
+
+        return true;
     }
 
     /// <summary>

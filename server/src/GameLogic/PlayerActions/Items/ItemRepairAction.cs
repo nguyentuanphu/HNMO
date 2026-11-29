@@ -27,6 +27,12 @@ public class ItemRepairAction
             return;
         }
 
+        // The repair in the inventory (without NPC) stays possible for outlaws.
+        if (player.OpenedNpc is not null && await OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var item = player.Inventory?.GetItem(slot);
         if (item is null)
         {
@@ -77,10 +83,9 @@ public class ItemRepairAction
     /// </remarks>
     public async ValueTask RepairAllItemsAsync(Player player)
     {
-        if (player.OpenedNpc is null)
+        if (player.OpenedNpc is not null && await OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
         {
-            // probably cheater
-            player.Logger.LogWarning("Cheater Warning: Player tried to repair all items, without opened NPC. Character: [{0}], Account: [{1}]", player.SelectedCharacter?.Name, player.Account?.LoginName);
+            return;
         }
 
         // TODO: Check if NPC is able to repair all items. Maybe specified by npc dialog type

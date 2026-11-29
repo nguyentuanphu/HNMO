@@ -174,12 +174,6 @@
   <data name="AddDuelConfigurationPlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm dữ liệu cho cấu hình đấu tay đôi</value>
   </data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Name" xml:space="preserve">
-    <value>Sửa thuộc tính quái Huyết Lâu 7/8</value>
-  </data>
-  <data name="FixBloodCastleMonsterAttributesUpdatePlugIn_Description" xml:space="preserve">
-    <value>Đổi giá trị thuộc tính giữa BC7 (quái 138-143) và BC8 (quái 428-433) để độ khó tăng đúng: BC6 → BC7 → BC8.</value>
-  </data>
   <data name="AddDoppelgangerDataUpdatePlugIn_Name" xml:space="preserve">
     <value>Thêm dữ liệu Doppelganger</value>
   </data>
@@ -287,6 +281,12 @@
   </data>
   <data name="AddRenaItemUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm vật phẩm Rena còn thiếu, cần cho tính năng đăng ký vật phẩm.</value>
+  </data>
+  <data name="AddStardustItemUpdatePlugIn_Name" xml:space="preserve">
+    <value>Thêm vật phẩm Stardust</value>
+  </data>
+  <data name="AddStardustItemUpdatePlugIn_Description" xml:space="preserve">
+    <value>Bản cập nhật này thêm vật phẩm Stardust (14:153) có trong danh sách vật phẩm của game.</value>
   </data>
   <data name="AddCrestOfMonarchDropGroupUpdateSeason6_Name" xml:space="preserve">
     <value>Thêm nhóm rơi Crest of Monarch</value>
@@ -515,6 +515,12 @@
   </data>
   <data name="AddKanturuDataUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm cấu hình sự kiện Tháp Tinh Luyện Kanturu.</value>
+  </data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Không thể tấn công thân Maya (#364)</value>
+  </data>
+  <data name="MayaBodyNonAttackableUpdatePlugIn_Description" xml:space="preserve">
+    <value>Chuyển thân Maya (#364) trong sự kiện Kanturu sang PassiveNpc với 0 lần rơi vật phẩm để không bị đánh trúng như bản cổ điển, giữ nguyên giá trị đã tùy chỉnh.</value>
   </data>
   <data name="StandardizeEventEnterDurationPlugInBase_Name" xml:space="preserve">
     <value>Thống nhất thời gian vào sự kiện</value>
@@ -778,7 +784,7 @@
     <value>Thêm vật phẩm may mắn</value>
   </data>
   <data name="AddLuckyItemsUpdatePlugIn_Description" xml:space="preserve">
-    <value>Bản cập nhật này thêm các bộ giáp may mắn, vé vật phẩm may mắn và ngọc mở rộng và nâng cấp. David ở Elveland đổi một vé lấy bộ giáp may mắn hợp với lớp nhân vật. Các gói của cửa hàng trong game chứa vé được mở bán.</value>
+    <value>Bản cập nhật này thêm các bộ giáp may mắn, vé vật phẩm may mắn và Ngọc Mở Rộng và nâng cấp. David ở Elveland đổi một vé lấy bộ giáp may mắn hợp với lớp nhân vật. Các gói của cửa hàng trong game chứa vé được mở bán.</value>
   </data>
   <data name="AddBuffItemsUpdatePlugIn_Name" xml:space="preserve">
     <value>Thêm vật phẩm buff</value>
@@ -864,4 +870,48 @@
   <data name="StrongerHnmoSkillsUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này làm 28 kỹ năng HNMO mạnh hơn 20 % (sát thương, buff và debuff; chi phí và thời gian hồi giữ nguyên) và cho nhiệm vụ thử thách của lính Elf yêu cầu 200 lần hạ quái và năm ngọc Chaos.</value>
   </data>
+  <data name="AddArenaHeraldUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Sứ giả Đấu trường</value></data>
+  <data name="AddArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Sứ giả Đấu trường HNMO, NPC ở Lorencia, Devias, Noria và Elbeland, mở cửa sổ Đấu trường.</value></data>
+  <data name="RenumberArenaHeraldUpdatePlugIn_Name" xml:space="preserve"><value>Sứ giả Đấu trường: số NPC riêng</value></data>
+  <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển Sứ giả Đấu trường của bản lưu cũ từ NPC 595 sang 900 để web game hiện lại.</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Sửa yêu cầu năng lượng của Recovery và Power Slash</value></data>
+  <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt yêu cầu năng lượng của Recovery thành 168 (khớp bộ máy chủ Season 6/9 và Crystal of Recovery) và của Power Slash thành 100.</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Sừng Fenrir: từ lớp nhân vật cấp 2 trở lên</value></data>
+  <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Giới hạn Sừng Fenrir (13, 37) cho nhân vật từ cấp 2 trở lên (gỡ Dark Wizard, Dark Knight, Fairy Elf và Summoner nếu cả bốn còn được gán), khớp bộ máy chủ Season 6 và Season 9.</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Chỉnh thời gian Swell Life theo bộ máy chủ Season 6</value></data>
+  <data name="SwellLifeDurationUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật thời gian duy trì của Swell Life và Swell Life Proficiency từ 60 + Energy / 180 giây (tối đa 180 giây) thành 60 + Energy / 10 giây không giới hạn trần, khớp bộ máy chủ Season 6.</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Name" xml:space="preserve"><value>Đặt thưởng master Increase Block thành giá trị cộng thẳng</value></data>
+  <data name="IncreaseBlockMasterFlatUpdatePlugIn_Description" xml:space="preserve"><value>Đổi kỹ năng master Increase Block Power Up của Rage Fighter từ phần trăm tỷ lệ né tránh PvM thành giá trị cộng thẳng, khớp bộ máy chủ Season 6.</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: quy tắc vật phẩm dùng chung</value></data>
+  <data name="SeasonNineSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Áp dụng thông số Season 9 cho các vật phẩm dùng chung (cấp rơi Cape of Fighter 150, cấp yêu cầu Cape of Lord 150, gộp tối đa 255 bình thuốc) khi chạy Season 9; giữ nguyên giá trị đã tùy chỉnh.</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thêm vật phẩm riêng Season 9</value></data>
+  <data name="SeasonNineOnlyItemsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 279 vật phẩm riêng của Season 9 (vũ khí, khiên, bộ giáp socket, cánh, Ngũ Hành, nhẫn/dây chuyền, thú Muun và nguyên liệu) khi chạy Season 9; giữ nguyên vật phẩm đã có.</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Name" xml:space="preserve"><value>Thêm công thức ép vũ khí socket tại Máy Hỗn Nguyên</value></data>
+  <data name="SocketWeaponMixUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 13 Ghi chú kết hợp (14-191..203), 13 vũ khí 5 socket tương ứng và công thức ép vũ khí socket (40 %, 1.000.000 zen) cho Season 6 và Season 9 nếu chưa có.</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: chỉ số ngọc socket</value></data>
+  <data name="SeasonNineSocketOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt dòng Nước tăng bảo vệ khiên cấp 5 lên 30 %, Gió AG tối đa lên 50/70/90/110/130 và Gió hồi AG lên 5/7/9/11/13 khi chạy Season 9; giữ nguyên giá trị đã tùy chỉnh.</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: quái vật và NPC</value></data>
+  <data name="SeasonNineMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 111 quái vật và NPC Season 9 còn thiếu so với danh mục Season 6 và cập nhật thời gian hồi sinh của lính tập sự Dark Elf thành 10800 giây khi chạy Season 9.</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Name" xml:space="preserve"><value>Cửa hàng Arena Guard (239)</value></data>
+  <data name="ArenaGuardShopUpdatePlugIn_Description" xml:space="preserve"><value>Mở cửa hàng 32 vật phẩm (bình thuốc, tên/nỏ, cuộn về thành, Giáp Vệ Sĩ) cho NPC Arena Guard (239) tại Arena.</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: cửa hàng Jin (583, 604)</value></data>
+  <data name="SeasonNineJinShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng 32 bình thuốc và đạn tên cho thương nhân Jin tại Acheron (583) và Acheron Arca War (604) khi chạy Season 9.</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bản đồ và cổng</value></data>
+  <data name="SeasonNineMapsAndGatesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 10 bản đồ Season 9, tệp địa hình, cổng dịch chuyển (417-461, 474-482) và điểm xuất hiện quái/NPC Season 9 khi chạy Season 9.</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: cửa hàng thử vận may của Moss</value></data>
+  <data name="MossMerchantShopUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 5 phiếu thử vận may của Moss (13-71..75) giá 2.000.000 Zen và trang bị cửa hàng cho Thương nhân Moss (492) nếu đang trống.</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: quy tắc vật phẩm dùng chung mở rộng</value></data>
+  <data name="SeasonNineExtendedSharedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Áp dụng giá trị Season 9 cho cấp rơi của Sphere (4) (132) và độ bền/chồng của Reset Fruit (10) khi chạy Season 9; giữ nguyên giá trị đã tùy chỉnh.</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Master 330 &amp; kỹ năng 618-621</value></data>
+  <data name="SeasonNineSystemsUpdatePlugIn_Description" xml:space="preserve"><value>Nâng giới hạn Master từ 200 lên 330 và thêm 4 kỹ năng Season 9 (618-621) khi chạy ở chế độ Season 9.</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: quái sự kiện, mỏ đào và vật phẩm bài</value></data>
+  <data name="S6EventsMonstersAndItemsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái Loren Deep (300-303), Yêu tinh Bị nguyền (466), mỏ khoáng sản (605-607), Cuốc Pandora (0-41) và bài Rummy (14-215..216) nếu chưa có.</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Name" xml:space="preserve"><value>Season 6: kỹ năng master bị động bậc 6-9</value></data>
+  <data name="MasterPassives314To324UpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các kỹ năng master bị động bậc 6-9 của Season 6 (Hộ thân bất tử, Tăng thủ bộ giáp, Báo thù, tăng chỉ số, thưởng công/thủ/hấp thụ cánh cấp 3, tăng AG/công/ma công tối đa, hồi phục khi bị đánh và tỷ lệ chí mạng/hoàn hảo/kép/bỏ qua phòng thủ).</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa dữ liệu theo audit ngày 25/11/2026</value></data>
+  <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Áp các chỗ sửa dữ liệu của audit ngày 25/11/2026 (trước chỉ có trên server mới): cửa hàng Hanzo the Blacksmith (hai vũ khí chung một ô, Morning Star nằm ở ô của Mace); ở Season 6 thêm tỉ lệ sát thương hoàn hảo của bộ Kantata (mọi đòn đều hoàn hảo) và SD của dòng Guardian trên giày (700); ở Season 6 còn có vật phẩm thường của Hộp Sô-cô-la Xanh và Hộp Kẹo Xanh Đậm (trước chỉ ra Zen hoặc đồ excellent).</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Thuốc Ban Phước chỉ dùng cho công thành</value></data>
+  <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Thuốc Ban Phước không còn tăng sát thương lên quái và người chơi; chỉ tăng khi đánh cổng và tượng trong Công thành chiến.</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Thẻ Hỗn Nguyên và công thức kết hợp</value></data>
+  <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm bốn loại Thẻ Hỗn Nguyên (14-54, 14-92, 14-93, 14-95), gắn công thức cho Bậc Thầy Thẻ Hỗn Nguyên (#375, MixType 40) và mở bán các gói tương ứng trong cửa hàng.</value></data>
 </root>

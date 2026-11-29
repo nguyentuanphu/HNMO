@@ -1069,6 +1069,9 @@
   <data name="MuHelperConfiguration_MinLevel_Name" xml:space="preserve">
     <value>最低角色等级</value>
   </data>
+  <data name="MuHelperConfiguration_VipMinLevel_Name" xml:space="preserve">
+    <value>VIP账号的最低角色等级</value>
+  </data>
   <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
     <value>最高角色等级</value>
   </data>
@@ -1206,6 +1209,12 @@
   </data>
   <data name="HappyHourConfiguration_ExperienceMultiplier_Name" xml:space="preserve">
     <value>经验倍率</value>
+  </data>
+  <data name="HappyHourConfiguration_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>额外物品掉落（%）</value>
+  </data>
+  <data name="HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name" xml:space="preserve">
+    <value>额外卓越掉落几率（1/10000）</value>
   </data>
   <data name="WanderingMerchantsConfiguration_MinimumSpawnDuration_Name" xml:space="preserve">
     <value>最短出现时间</value>
@@ -1419,6 +1428,36 @@
   </data>
   <data name="SymbolOfKundunStackedPlugIn_Description" xml:space="preserve">
     <value>将叠满的昆顿印记转换为失落的地图。</value>
+  </data>
+  <data name="KundunHealthRefillPlugIn_Name" xml:space="preserve">
+    <value>昆顿生命恢复</value>
+  </data>
+  <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
+    <value>昆顿（卡利玛 7）恢复生命：每秒 400，每 10 分钟 15,000，与 Season 6/9 服务器套件相同。</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Caption" xml:space="preserve">
+    <value>怪物编号</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Description" xml:space="preserve">
+    <value>恢复生命的怪物；275 是卡利玛 7 的昆顿。</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Caption" xml:space="preserve">
+    <value>每秒生命</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Description" xml:space="preserve">
+    <value>昆顿每秒恢复的生命（KundunRefillHPSec：400）。</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Caption" xml:space="preserve">
+    <value>每周期生命</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Description" xml:space="preserve">
+    <value>昆顿每个周期恢复的生命（KundunRefillHP：15,000）。</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Caption" xml:space="preserve">
+    <value>周期</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Description" xml:space="preserve">
+    <value>昆顿多久获得一次每周期生命（KundunRefillHPTime：600 秒）。0 表示关闭。</value>
   </data>
   <data name="DuelSpawnGatePlugIn_Name" xml:space="preserve">
     <value>决斗出生点选择</value>
@@ -1815,5 +1854,113 @@
   </data>
   <data name="CashShopCoinGrantsAdminOperationPlugIn_Description" xml:space="preserve">
     <value>允许管理面板立即为在线账号发放已授予的商城币，而不必等到玩家下次打开商城。</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Caption" xml:space="preserve">
+    <value>创建公会所需等级</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Description" xml:space="preserve">
+    <value>角色创建公会所需的等级（0：不限等级）。与 Season 6/9 服务端套件一样为 150。</value>
+  </data>
+  <data name="MonsterAiPlugIn_Name" xml:space="preserve"><value>怪物 AI 规则</value></data>
+  <data name="MonsterAiPlugIn_Description" xml:space="preserve"><value>配置怪物追击攻击者、脱离刷新范围脱战返回以及脱战回满生命值行为。</value></data>
+  <data name="MossGamblePlugIn_Name" xml:space="preserve"><value>摩斯商人抽奖商店</value></data>
+  <data name="MossGamblePlugIn_Description" xml:space="preserve"><value>在购买摩斯商人（492）的抽奖券（13-71..75）时随机抽取武器或护符，并可配置所需金币。</value></data>
+  <data name="MossGambleConfiguration_Enabled_Name" xml:space="preserve"><value>启用摩斯抽奖</value></data>
+  <data name="MossGambleConfiguration_Enabled_Description" xml:space="preserve"><value>关闭后，在摩斯（492）处购买抽奖券将被拒绝且不扣除金币。</value></data>
+  <data name="MossGambleConfiguration_PriceZen_Name" xml:space="preserve"><value>抽奖价格（金币）</value></data>
+  <data name="MossGambleConfiguration_PriceZen_Description" xml:space="preserve"><value>在摩斯商人处每次抽奖消耗的金币（默认 2,000,000 金币）。</value></data>
+  <data name="GameNameConfiguration_Name_Caption" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="GameNameConfiguration_Name_Description" xml:space="preserve">
+    <value>此名称将替换玩家看到的默认名称（1 至 60 个字符）。网页版游戏会在一分钟内更新。</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Caption" xml:space="preserve">
+    <value>Zalo</value>
+  </data>
+  <data name="GameNameConfiguration_ZaloLink_Description" xml:space="preserve">
+    <value>填写 Zalo 群组或联系人链接，方便玩家与您联系。留空则不显示。</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Caption" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="GameNameConfiguration_DiscordLink_Description" xml:space="preserve">
+    <value>填写 Discord 邀请链接。留空则不显示。</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Caption" xml:space="preserve">
+    <value>Facebook</value>
+  </data>
+  <data name="GameNameConfiguration_FacebookLink_Description" xml:space="preserve">
+    <value>填写 Facebook 主页或群组链接。留空则不显示。</value>
+  </data>
+  <data name="WebsitePlugIn_Name" xml:space="preserve">
+    <value>网站（管理面板地址、Google 登录）</value>
+  </data>
+  <data name="WebsitePlugIn_Description" xml:space="preserve">
+    <value>公共网站设置，包括管理面板的私有访问路径以及使用 Google 登录所需的客户端 ID。</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Caption" xml:space="preserve">
+    <value>管理面板地址</value>
+  </data>
+  <data name="WebsiteConfiguration_AdminPath_Description" xml:space="preserve">
+    <value>网站通过此路径打开管理面板。请使用 3 至 40 个难以猜测的字母、数字、连字符或下划线。留空时，只能从主机访问管理面板。更改会在 30 秒内生效。通过网站访问时需要管理员账号。</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Caption" xml:space="preserve">
+    <value>Google 客户端 ID</value>
+  </data>
+  <data name="WebsiteConfiguration_GoogleClientId_Description" xml:space="preserve">
+    <value>填写 Google Cloud 中类型为“Web 应用”的 OAuth 客户端 ID，并将网站地址添加为已获授权的 JavaScript 来源。留空则停用 Google 登录。</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Caption" xml:space="preserve">
+    <value>网页版游戏：要求先登录网站</value>
+  </data>
+  <data name="WebsiteConfiguration_RequireWebsiteLogin_Description" xml:space="preserve">
+    <value>启用后，网页版游戏会隐藏密码表单。玩家需先登录网站，再点击“立即开始”。</value>
+  </data>
+  <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve"><value>第 9 赛季活动与乌鲁克山</value></data>
+  <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve"><value>管理阿卡伦守护者、阿卡战争、生存赤色要塞、苦痛广场、入侵管理器及乌鲁克山首领事件（669-729）。</value></data>
+  <data name="AcheronChatCommandPlugIn_Name" xml:space="preserve"><value>阿卡伦守护者指令 (/acheron)</value></data>
+  <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve"><value>进入阿卡伦守护者活动或查看时间表。</value></data>
+  <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve"><value>阿卡战争指令 (/arcabattle)</value></data>
+  <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve"><value>进入阿卡战争或查看时间表。</value></data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve"><value>生存赤色要塞指令 (/ccs)</value></data>
+  <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve"><value>进入生存赤色要塞或查看赛程阶段。</value></data>
+  <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve"><value>苦痛广场指令 (/tsquare)</value></data>
+  <data name="TormentedSquareChatCommandPlugIn_Description" xml:space="preserve"><value>进入苦痛广场或查看时间表。</value></data>
+  <data name="SeasonNineSystemsPlugIn_Name" xml:space="preserve"><value>第 9 赛季系统 (萌宠、五芒星、330 级大师)</value></data>
+  <data name="SeasonNineSystemsPlugIn_Description" xml:space="preserve"><value>配置萌宠、五芒星元素克制、艾尔特合成与提取成功率、技能 618-621、330 级大师与小地图。</value></data>
+  <data name="MuunChatCommandPlugIn_Name" xml:space="preserve"><value>萌宠指令 (/muun)</value></data>
+  <data name="MuunChatCommandPlugIn_Description" xml:space="preserve"><value>查看第 9 赛季萌宠设置与进化倍率。</value></data>
+  <data name="PentagramChatCommandPlugIn_Name" xml:space="preserve"><value>五芒星指令 (/pentagram)</value></data>
+  <data name="PentagramChatCommandPlugIn_Description" xml:space="preserve"><value>查看第 9 赛季五芒星与艾尔特加成。</value></data>
+  <data name="ShieldBurnSkillPlugIn_Name" xml:space="preserve">
+    <value>第 9 赛季技能：护盾焚烧</value>
+  </data>
+  <data name="ShieldBurnSkillPlugIn_Description" xml:space="preserve">
+    <value>焚烧目标玩家的一部分护盾 (SD)，不减少生命值。仅在开启第 9 赛季系统及其技能的第 9 赛季服务器中生效。</value>
+  </data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Name" xml:space="preserve">
+    <value>使用套件卓越属性权重概率</value>
+  </data>
+  <data name="MossGambleConfiguration_UseWeightedExcellentSelection_Description" xml:space="preserve">
+    <value>按第 6/9 赛季服务端套件权重（10% / 20% / 20% / 20% / 20% / 10%）抽取卓越属性，而非均匀随机。</value>
+  </data>
+  <data name="SpellOfProtectionSkillPlugIn_Name" xml:space="preserve">
+    <value>第 9 赛季技能：守护咒语</value>
+  </data>
+  <data name="SpellOfProtectionSkillPlugIn_Description" xml:space="preserve">
+    <value>开启第 9 赛季系统及技能时提供临时减伤守护。</value>
+  </data>
+  <data name="SpellOfRestrictionSkillPlugIn_Name" xml:space="preserve">
+    <value>第 9 赛季技能：束缚咒语</value>
+  </data>
+  <data name="SpellOfRestrictionSkillPlugIn_Description" xml:space="preserve">
+    <value>开启第 9 赛季系统及技能时暂时束缚目标。</value>
+  </data>
+  <data name="SpellOfPursuitSkillPlugIn_Name" xml:space="preserve">
+    <value>第 9 赛季技能：追击咒语</value>
+  </data>
+  <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
+    <value>开启第 9 赛季系统及技能时将施法者传送到目标身旁。</value>
   </data>
 </root>

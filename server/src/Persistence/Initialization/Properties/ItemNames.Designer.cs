@@ -4193,6 +4193,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets Stardust from the configuration name resources.</summary>
+        public static string Stardust {
+            get {
+                return ResourceManager.GetString("Stardust", resourceCulture);
+            }
+        }
+
         /// <summary>Gets JewelOfCreation from the configuration name resources.</summary>
         public static string JewelOfCreation {
             get {
@@ -5474,6 +5481,41 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets GambleSwordMaceSpear from the configuration name resources.</summary>
+        public static string GambleSwordMaceSpear {
+            get {
+                return ResourceManager.GetString("GambleSwordMaceSpear", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GambleStaff from the configuration name resources.</summary>
+        public static string GambleStaff {
+            get {
+                return ResourceManager.GetString("GambleStaff", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GambleBowCrossbow from the configuration name resources.</summary>
+        public static string GambleBowCrossbow {
+            get {
+                return ResourceManager.GetString("GambleBowCrossbow", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GambleScepter from the configuration name resources.</summary>
+        public static string GambleScepter {
+            get {
+                return ResourceManager.GetString("GambleScepter", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets GambleStick from the configuration name resources.</summary>
+        public static string GambleStick {
+            get {
+                return ResourceManager.GetString("GambleStick", resourceCulture);
+            }
+        }
+
         /// <summary>Gets TalismanOfGuardian from the configuration name resources.</summary>
         public static string TalismanOfGuardian {
             get {
@@ -5485,6 +5527,55 @@ namespace HNMO.Persistence.Initialization.Properties {
         public static string TalismanOfItemProtection {
             get {
                 return ResourceManager.GetString("TalismanOfItemProtection", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets PandoraPick from the configuration name resources.</summary>
+        public static string PandoraPick {
+            get {
+                return ResourceManager.GetString("PandoraPick", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets CardPiece from the configuration name resources.</summary>
+        public static string CardPiece {
+            get {
+                return ResourceManager.GetString("CardPiece", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets CardDeck from the configuration name resources.</summary>
+        public static string CardDeck {
+            get {
+                return ResourceManager.GetString("CardDeck", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ChaosCard from the configuration name resources.</summary>
+        public static string ChaosCard {
+            get {
+                return ResourceManager.GetString("ChaosCard", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ChaosCardGold from the configuration name resources.</summary>
+        public static string ChaosCardGold {
+            get {
+                return ResourceManager.GetString("ChaosCardGold", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ChaosCardRare from the configuration name resources.</summary>
+        public static string ChaosCardRare {
+            get {
+                return ResourceManager.GetString("ChaosCardRare", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ChaosCardMini from the configuration name resources.</summary>
+        public static string ChaosCardMini {
+            get {
+                return ResourceManager.GetString("ChaosCardMini", resourceCulture);
             }
         }
     }

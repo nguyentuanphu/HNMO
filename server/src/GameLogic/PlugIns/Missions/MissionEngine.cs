@@ -1,5 +1,5 @@
 // <copyright file="MissionEngine.cs" company="HNMO">
-// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 
 namespace HNMO.GameLogic.PlugIns.Missions;
@@ -60,16 +60,6 @@ public enum InviteResult
     /// <summary>The account is already past the required level, so it can't be invited anymore.</summary>
     TooLate,
 }
-
-/// <summary>
-/// A coin grant which the engine decided on; the plug-in gives it.
-/// </summary>
-/// <param name="LoginName">The account.</param>
-/// <param name="CoinType">The coin type.</param>
-/// <param name="Amount">The amount.</param>
-/// <param name="Reason">The reason, for the coins history.</param>
-/// <param name="Reference">The unique reference, so it counts once.</param>
-public sealed record CoinGrant(string LoginName, CashShopCoinType CoinType, int Amount, string Reason, string Reference);
 
 /// <summary>
 /// The rules of the missions, the streak and the earned coins, without the game: it works on the
@@ -241,6 +231,22 @@ public sealed class MissionEngine
             this.RollPeriods(state, nowUtc);
             var progress = this.ProgressOf(state, mission, false);
             return (progress?.Value ?? 0, progress?.Claimed ?? false);
+        }
+    }
+
+    /// <summary>
+    /// Counts the claimed daily/weekly missions and level milestones for a character.
+    /// </summary>
+    /// <param name="characterId">The character id.</param>
+    /// <returns>The achievement count.</returns>
+    public int GetAchievementCount(string characterId)
+    {
+        lock (this.Store.Lock)
+        {
+            var state = this.Store.Character(characterId);
+            return state.Daily.Values.Count(p => p.Claimed)
+                + state.Weekly.Values.Count(p => p.Claimed)
+                + state.MilestonesRewarded.Count;
         }
     }
 
