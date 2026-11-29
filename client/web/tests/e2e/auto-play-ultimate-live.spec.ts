@@ -1,33 +1,52 @@
 // Ultimate Autoplay with a real server: a player without VIP gets the admin's Free/VIP policy on entering the world
 // (the VIP-only functions are locked in the Alt+Z panel), and when the admin panel's "Ultimate Autoplay" page
 // switches a function to Free and saves, the player in the game gets it at once, without entering again.
-// Needs the admin panel on the host computer (ADMIN_URL, default http://127.0.0.1:8095), signed in or open.
-import { test, expect, type Page } from '@playwright/test';
+// Run on a fresh, isolated demo server with the admin panel available.
+import { expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { formValues, openAdmin, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
 
 interface Extras { policy: { enabled: boolean; isVip: boolean }; isFeatureAllowed(key: string): boolean; isFeatureVipLocked(key: string): boolean }
 type Win = Window & { __game: { autoPlayExtras?: Extras } };
 
-const adminUrl = (process.env.ADMIN_URL ?? 'http://127.0.0.1:8095').replace(/\/$/, '');
+const autoplayPath = '/ultimate-autoplay';
+const saveButton = '#uap-admin-save';
+const potions = '#uap-mode-potions';
+const policy = '#uap-admin-settings input, #uap-admin-settings select';
+
+test.describe.configure({ retries: 0 });
+test.beforeEach(requireIsolatedDemo);
 const allowed = (page: Page, key: string) => page.evaluate((k) => (window as unknown as Win).__game.autoPlayExtras?.isFeatureAllowed(k) ?? null, key);
 const vipLocked = (page: Page, key: string) => page.evaluate((k) => (window as unknown as Win).__game.autoPlayExtras?.isFeatureVipLocked(k) ?? null, key);
 
-/** Sets the potions function on the admin page and saves; the page answers once its live connection is up. */
-async function setPotions(admin: Page, mode: 'Free' | 'VipOnly' | 'HigherVip'): Promise<void> {
-  await admin.goto(`${adminUrl}/ultimate-autoplay`, { waitUntil: 'networkidle' });
-  await expect(admin.locator('#uap-mode-potions')).toBeVisible({ timeout: 60_000 });
-  await admin.selectOption('#uap-mode-potions', mode === 'Free' ? '1' : mode === 'VipOnly' ? '2' : '3');
-  await admin.click('#uap-admin-save');
-  await expect(admin.locator('.blazored-toast, .toast, [role=alert]').filter({ hasText: /Saved|Đã lưu/ }).first()).toBeVisible({ timeout: 30_000 });
+async function setPotions(admin: Page, mode: string): Promise<void> {
+  const input = admin.locator(potions);
+  if (await input.inputValue() !== mode) {
+    await input.selectOption(mode);
+    await saveAdmin(admin, saveButton, /Saved Ultimate Autoplay settings|Đã lưu cài đặt Autoplay Toàn Diện/i);
+  }
+  await openAdmin(admin, autoplayPath, potions);
+  await expect(admin.locator(potions)).toHaveValue(mode);
 }
 
-test('the admin page sets Free or VIP, and a player in the game gets it at once', async ({ page, browser }) => {
+test('the admin page sets Free or VIP, and a player in the game gets it at once', async ({ page, browser, serverConfig }) => {
   test.setTimeout(6 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const admin = await (await browser.newContext()).newPage();
-  await setPotions(admin, 'HigherVip');
-  await admin.screenshot({ path: 'test-results/ultimate-autoplay-admin.png', fullPage: true });
+  const initial = await withAdminPage(browser, async admin => {
+    await openAdmin(admin, autoplayPath, potions);
+    return { potions: await admin.locator(potions).inputValue(), policy: await formValues(admin.locator(policy)) };
+  });
+  serverConfig.register(() => withAdminPage(browser, async admin => {
+    await openAdmin(admin, autoplayPath, potions);
+    await setPotions(admin, initial.potions);
+    expect(await formValues(admin.locator(policy)), 'saved Ultimate Autoplay policy').toEqual(initial.policy);
+  }));
+  await serverConfig.write(() => withAdminPage(browser, async admin => {
+    await openAdmin(admin, autoplayPath, potions);
+    await setPotions(admin, '3');
+    await admin.screenshot({ path: 'test-results/ultimate-autoplay-admin.png', fullPage: true });
+  }));
 
   await enterWorld(page, 'test9');
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.autoPlayExtras?.policy.enabled ?? false), { timeout: 30_000 }).toBe(true);
@@ -45,15 +64,11 @@ test('the admin page sets Free or VIP, and a player in the game gets it at once'
   await expect(helperCfg).toHaveCount(0);
 
   // The admin makes the potions free: the player gets it without entering the world again or opening the panel.
-  await setPotions(admin, 'Free');
+  await serverConfig.write(() => withAdminPage(browser, async admin => {
+    await openAdmin(admin, autoplayPath, potions);
+    await setPotions(admin, '1');
+  }));
   await expect.poll(() => allowed(page, 'manaSdPotions'), { timeout: 30_000 }).toBe(true);
   expect(await vipLocked(page, 'manaSdPotions')).toBe(false);
-
-  // Restore recommended 3-tier split (Higher VIP for Ultimate potions) so shared demo server stays clean.
-  await admin.click('#uap-preset-split');
-  await admin.click('#uap-admin-save');
-  await expect(admin.locator('.blazored-toast, .toast, [role=alert]').filter({ hasText: /Saved|Đã lưu/ }).first()).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => allowed(page, 'manaSdPotions'), { timeout: 30_000 }).toBe(false);
-  await admin.context().close();
   await expectNoPageErrors(errors);
 });
