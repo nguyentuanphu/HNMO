@@ -132,13 +132,39 @@ export async function fetchServerList(relayUrl: string, connectServer: ServerAdd
   }
 }
 
-export async function fetchGameServerAddress(relayUrl: string, connectServer: ServerAddress, serverId: number): Promise<ServerAddress> {
-  const connection = await new Connection(relayUrl, { ...connectServer, encrypted: false }).open();
-  try {
+export async function fetchGameServerAddress(relayUrl: string, connectServer: ServerAddress, serverId: number, signal?: AbortSignal): Promise<ServerAddress> {
+  return withProbeAbort(new Connection(relayUrl, { ...connectServer, encrypted: false }), signal, async (connection) => {
+    await connection.open();
     await connection.waitFor(...packetOf('ConnectServer', 'Hello'));
     const info = await connection.request<ConnectionInfo>('ConnectServer', 'ConnectionInfoRequest', { ServerId: serverId }, 'ConnectServer', 'ConnectionInfo');
     return { host: info.IpAddress, port: info.Port };
+  });
+}
+
+/**
+ * Runs `work` on a short-lived connection (a probe, an address lookup): `signal` aborting (Cancel) or `timeoutMs` ends it at
+ * once, and the connection is always closed and the listener removed, whatever happened (a socket that closes before it opens
+ * rejects open(), so nothing hangs).
+ */
+export async function withProbeAbort<T>(connection: Connection, signal: AbortSignal | undefined, work: (connection: Connection) => Promise<T>, timeoutMs = 0): Promise<T> {
+  if (signal?.aborted) { connection.close(); throw new DOMException('Aborted', 'AbortError'); }
+  let onAbort: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ended = new Promise<never>((_, reject) => {
+    if (signal) {
+      onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    if (timeoutMs > 0) timer = setTimeout(() => reject(new Error('No answer from the game server.')), timeoutMs);
+  });
+  ended.catch(() => undefined);
+  const task = work(connection);
+  task.catch(() => undefined);
+  try {
+    return await Promise.race([task, ended]);
   } finally {
+    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    clearTimeout(timer);
     connection.close();
   }
 }
@@ -212,10 +238,17 @@ export async function loginWithTicket(relayUrl: string, gameServer: ServerAddres
   }, 'ServerToClient', 'LoginResponse');
   if (response.Success !== LOGIN_OK) {
     connection.close();
-    throw new LoginRefusedError(response.Success, getBanNotice() ?? loginResultMessage(response.Success));
+    // A ticket has no password: "wrong password" would send the player to the wrong fix (a ban notice still goes first).
+    throw new LoginRefusedError(response.Success, getBanNotice() ?? (response.Success === 0 ? ticketRefusedMessage() : loginResultMessage(response.Success)));
   }
   connection.playerId = welcome.PlayerId;
   return connection;
+}
+
+function ticketRefusedMessage(): string {
+  return currentLanguage() === 'vi'
+    ? 'Vé vào game đã hết hạn hoặc không còn hợp lệ. Hãy vào lại từ trang web.'
+    : 'Your game entry ticket has expired or is no longer valid. Enter again from the website.';
 }
 
 // Character classes by the server's class number >> 2, with the body set the client draws.

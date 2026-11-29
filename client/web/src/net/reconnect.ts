@@ -1,0 +1,143 @@
+// Reconnect after a lost connection (HNMO, PARITY.md section 1): when the connection to the game server drops while in
+// the world (not a logout, a server's logout answer or a page being left), the game's reconnect box shows over the
+// world, and the game tries again until the player presses Cancel, as the game does, with growing waits (capped at
+// 16 seconds): it looks whether the server is back (the connect server knows it and the game server greets), takes a
+// one-time login ticket of the website session, and reloads the page into the same server and the same character with
+// it (the way the Arena travels). A try that fails after the reload goes on with the next one. Cancel goes back to the
+// server choice. The plan (server, character, which try) is kept in this tab's session storage; no password, no ticket.
+
+export interface ResumePlan {
+  account: string;
+  relay: string;
+  /** The connect server that lists the game server (its season's). */
+  connect: { host: string; port: number };
+  /** The start screen's column of the server and its id there. */
+  column: string;
+  serverId: number;
+  character: string;
+  /** The try the plan is at (0-based; its wait is retryDelay(attempt)). */
+  attempt: number;
+  /** When the connection was lost (ms since 1970). */
+  lostAt: number;
+}
+
+/** The waits before the first tries, in seconds: at once, then growing; every later try waits the last one. */
+export const RETRY_DELAYS_S = [0, 2, 4, 8, 16];
+
+/** The wait before a try, in seconds (capped at 16). */
+export function retryDelay(attempt: number): number {
+  return RETRY_DELAYS_S[Math.min(Math.max(attempt, 0), RETRY_DELAYS_S.length - 1)];
+}
+
+const STORAGE_KEY = 'hnmo.reconnect';
+/** A plan not saved again for this long is forgotten (a tab closed on the box, then opened much later). */
+const PLAN_LIFETIME_MS = 10 * 60_000;
+
+export function saveResumePlan(plan: ResumePlan, now = Date.now()): void {
+  try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...plan, savedAt: now })); } catch { /* private window: no resume after the reload */ }
+}
+
+export function clearResumePlan(): void {
+  try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* nothing kept */ }
+}
+
+/** The kept plan (of this account when given), or null. */
+export function loadResumePlan(account?: string, now = Date.now()): ResumePlan | null {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as (Partial<ResumePlan> & { savedAt?: number }) | null;
+    if (!raw || typeof raw.account !== 'string' || typeof raw.relay !== 'string' || typeof raw.column !== 'string'
+      || typeof raw.serverId !== 'number' || typeof raw.character !== 'string' || typeof raw.attempt !== 'number'
+      || typeof raw.lostAt !== 'number' || typeof raw.connect?.host !== 'string' || typeof raw.connect.port !== 'number') return null;
+    if (now - (raw.savedAt ?? raw.lostAt) > PLAN_LIFETIME_MS) { clearResumePlan(); return null; }
+    if (account !== undefined && raw.account.toLowerCase() !== account.toLowerCase()) return null;
+    const { account: a, relay, connect, column, serverId, character, attempt, lostAt } = raw as ResumePlan;
+    return { account: a, relay, connect, column, serverId, character, attempt, lostAt };
+  } catch {
+    return null;
+  }
+}
+
+export interface ReconnectDriver {
+  /** The step the box shows and the seconds to the next try. */
+  show(step: 'probing' | 'connecting', countdown: number): void;
+  /** Resolves when the game server is back (throws while it isn't). Cancel aborts the signal: stop work and answer nothing. */
+  probe(plan: ResumePlan, signal: AbortSignal): Promise<void>;
+  /** A login ticket for the plan's account, or 'signed-out' (no website session now: the next try asks again). */
+  ticket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'>;
+  /** Goes back in with the ticket (the page reloads). */
+  resume(plan: ResumePlan, ticket: { ticket: string; loginName: string }): void;
+  /** Cancel was pressed: the tries stop (called once per run). */
+  cancelled(): void;
+  /** Waits (tests and the page: a timer). It may ignore the signal: the run checks it after every wait. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** The clock of the waits in ms (tests; the page uses performance.now, which doesn't jump with the wall clock). */
+  now?: () => number;
+}
+
+/** A wait that ends early (resolving) when the signal aborts. */
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal.aborted) { resolve(); return; }
+  const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
+  const timer = setTimeout(done, ms);
+  signal.addEventListener('abort', done, { once: true });
+});
+
+/** Tries for a plan from its `attempt` until one goes back in or cancel() (the box's Cancel) stops them. */
+export class Reconnector {
+  private runController: AbortController | null = null;
+
+  constructor(private readonly driver: ReconnectDriver) {}
+
+  /** A run is going and was not cancelled or stopped. */
+  get active(): boolean { return this.runController !== null && !this.runController.signal.aborted; }
+
+  /** Stops the run without telling the driver (the page is being left). */
+  stop(): void {
+    this.runController?.abort();
+  }
+
+  /** Cancel: aborts what is in flight (waits, probe, ticket) and tells the driver once. */
+  cancel(): void {
+    const controller = this.runController;
+    if (!controller || controller.signal.aborted) return;
+    controller.abort();
+    this.driver.cancelled();
+  }
+
+  async run(plan: ResumePlan): Promise<void> {
+    if (this.active) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.runController = controller;
+    const sleep = this.driver.sleep ?? wait;
+    const now = this.driver.now ?? (() => performance.now());
+    try {
+      for (let attempt = plan.attempt; ; attempt++) {
+        // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
+        const deadline = now() + retryDelay(attempt) * 1000;
+        for (;;) {
+          if (signal.aborted) return;
+          const remaining = deadline - now();
+          if (remaining <= 0) break;
+          this.driver.show('probing', Math.ceil(remaining / 1000));
+          await sleep(Math.min(1000, remaining), signal);
+        }
+        if (signal.aborted) return;
+        this.driver.show('probing', 0);
+        try { await this.driver.probe(plan, signal); } catch { if (signal.aborted) return; continue; }
+        if (signal.aborted) return;
+        this.driver.show('connecting', 0);
+        let entry: { ticket: string; loginName: string } | 'signed-out';
+        try { entry = await this.driver.ticket(plan, signal); } catch { if (signal.aborted) return; continue; }
+        if (signal.aborted) return;
+        if (entry === 'signed-out') continue;
+        const next = { ...plan, attempt };
+        saveResumePlan(next);
+        this.driver.resume(next, entry);
+        return;
+      }
+    } finally {
+      if (this.runController === controller) this.runController = null;
+    }
+  }
+}
