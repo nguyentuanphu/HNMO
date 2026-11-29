@@ -44,6 +44,42 @@ NODE_PATH="$PWD/node_modules" npx playwright test --config ../../tools/local-che
 
 The whole set (16 maps, 109 NPCs) took about 22 minutes on the owner's PC (29 Nov run: 9 maps green, 7 red).
 
+## How to read the results
+
+One line per NPC: `CLASS map=.. npc=.. (name) :: reason [phases] noise=[..]`. First decide if the line is the game's or the tool's:
+
+- **Tool says something about the game** (real findings): `UNIMPLEMENTED` (the web opens nothing or says "not yet supported", or the
+  server says "not implemented yet"), `NO_CORRELATED_REPLY` (a request went out, nothing came back that belongs to this NPC; check
+  the server side before blaming the web), `RENDERING` (right packet, wrong or missing window / balloon), `PACKET_SEND`.
+- **Tool's own trouble** (look at the probe first): `PROBE_ERROR` (no trustworthy baseline: warp not confirmed, NPC not in view,
+  an old window open), `HITBOX` (the click landed on a monster standing in front of the NPC; move the camera or the cell, not a bug
+  until shown otherwise), `PATHFINDING`.
+- **Green on purpose**: `PASS`, `EXPECTED_REFUSAL`, `DEFERRED_INSTANCE`, `WANDERING_ABSENT` (a wandering merchant, spawned by the server
+  on a timer, was not in the world: Marlon 229, Zyro 568, the merchants 248 and 250).
+
+Window kinds (byte 3 of C3 30) and the UI the web shows are in `WINDOW_UI` (read from `ui/itemWindows.ts`, `ui/mixWindow.ts`,
+`ui/npcWindows.ts`, the event windows): shops 0/1 open `rml-npc_shop` beside the bag (`purchase_shop` is a player's store), vault 2
+`rml-storage`, mixes 3/7/17-19/21/22 `rml-mix_inventory`, 9/23/24/18/37 first a menu or a question (`rml-generic_menu_dialog`,
+`rml-generic_confirm_dialog`). `WINDOW_NOT_SUPPORTED` lists kinds the web answers with "not yet supported" (25 Stat Re-Initializer, 38
+Lucky Item). `CLIENT_DIALOG_NPCS` lists NPCs the server leaves silent because the desktop opens its own dialog (Quarrel 407, Gatekeeper
+408). Add a kind to the table only after reading what the web opens for it.
+
+Tool errors fixed on 30 Nov (they made good NPCs look red):
+- The render wait ended at the first new window; a shop opens the bag first and the shop 1-2 s later (Christine 545 "RENDERING").
+- The table said `purchase_shop` for shops and had no entries for kinds 7, 9, 17-19, 22-24; Julia 37 opens a confirm dialog.
+- A warp to an NPC standing on a blocked tile (Gatekeeper 408, 119,168) is undone by the server after about 0.5 s (it puts the hero
+  at the safezone); the old poll saw "arrived" once. The probe now checks the hero is still there 1.5 s later and otherwise
+  teleports to the nearest walkable tile. "Warp never confirmed" and `/move` over 15 s were this, not slow loading (a `/move` took
+  about 0.5 s here).
+
+## Results of 30 Nov (maps 0, 2, 3, 34, 41, 79; demo server, this branch)
+
+Map 79: 3/3 PASS. Map 41: Gatekeeper 408 UNIMPLEMENTED, a real gap: the desktop opens a confirm dialog on click and sends
+`EnterOnGatekeeperRequest`, the web has no dialog (PARITY.md lists the Balgass quest dialogs as not done). Quarrel 407 on map 34 is
+the same case but was not reached (HITBOX). Still red and not yet analysed one by one (check the server first): NO_CORRELATED_REPLY
+for 257 Shadow Phantom Soldier, 543/544 Gens stewards, 566 Tercia, 568 Zyro, 236 Golden Archer; UNIMPLEMENTED "not implemented yet" from
+the server for 247, 249, 224, 478 and the Crywolf altars 205-209; HITBOX for 230, 247, 250; PROBE_ERROR for 204 on map 34.
+
 ## Known results (not bugs of the probe)
 
 From the first sweep (PR #328, 23 Nov; some may be fixed since, so re-run before trusting this list):
