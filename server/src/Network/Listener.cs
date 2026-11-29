@@ -7,6 +7,7 @@ namespace HNMO.Network;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Pipelines.Sockets.Unofficial;
@@ -16,12 +17,16 @@ using Pipelines.Sockets.Unofficial;
 /// </summary>
 public class Listener
 {
+    private const long AcceptErrorLogIntervalMs = 10_000;
     private readonly ILogger _logger;
     private readonly int _port;
     private readonly Func<PipeReader, IPipelinedDecryptor?>? _decryptorCreator;
     private readonly Func<PipeWriter, IPipelinedEncryptor?>? _encryptorCreator;
     private readonly ILoggerFactory _loggerFactory;
     private TcpListener? _clientListener;
+    private int _consecutiveAcceptErrors;
+    private long _lastAcceptErrorLogTicks;
+    private long _suppressedAcceptErrors;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Listener" /> class.
@@ -75,6 +80,32 @@ public class Listener
     }
 
     /// <summary>
+    /// Gets the delay before the next accept is armed after <paramref name="consecutiveErrors"/> failed accepts in a row.
+    /// </summary>
+    /// <param name="consecutiveErrors">The number of failed accepts in a row.</param>
+    /// <returns>The delay, which is zero for the first error and then grows up to one second.</returns>
+    protected static TimeSpan GetRetryDelay(int consecutiveErrors)
+    {
+        if (consecutiveErrors <= 1)
+        {
+            return TimeSpan.Zero;
+        }
+
+        return TimeSpan.FromMilliseconds(Math.Min(1000, 25 * Math.Pow(2, Math.Min(consecutiveErrors, 10) - 2)));
+    }
+
+    /// <summary>
+    /// Completes an asynchronous accept operation. Virtual so that tests can simulate accept failures.
+    /// </summary>
+    /// <param name="listener">The tcp listener.</param>
+    /// <param name="result">The result of the accept operation.</param>
+    /// <returns>The accepted socket.</returns>
+    protected virtual Socket EndAcceptSocket(TcpListener listener, IAsyncResult result)
+    {
+        return listener.EndAcceptSocket(result);
+    }
+
+    /// <summary>
     /// Creates the decryptor for the specified reader.
     /// </summary>
     /// <param name="reader">The reader.</param>
@@ -100,6 +131,66 @@ public class Listener
         return new Connection(socketConnection, this.CreateDecryptor(socketConnection.Input), this.CreateEncryptor(socketConnection.Output), this._loggerFactory.CreateLogger<Connection>(), remoteEndPoint);
     }
 
+    private bool IsListening()
+    {
+        try
+        {
+            return this._clientListener?.Server.IsBound ?? false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    private void LogAcceptError(Exception ex)
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref this._lastAcceptErrorLogTicks);
+        if (last != 0 && now - last < AcceptErrorLogIntervalMs)
+        {
+            Interlocked.Increment(ref this._suppressedAcceptErrors);
+            return;
+        }
+
+        Interlocked.Exchange(ref this._lastAcceptErrorLogTicks, now == 0 ? 1 : now);
+        var suppressed = Interlocked.Exchange(ref this._suppressedAcceptErrors, 0);
+        this._logger.LogWarning(ex, "Error accepting the client socket on port {Port}; the listener keeps accepting ({Suppressed} similar errors not logged).", this._port, suppressed);
+    }
+
+    private async ValueTask ArmNextAcceptAfterErrorAsync()
+    {
+        var errors = Interlocked.Increment(ref this._consecutiveAcceptErrors);
+        var delay = GetRetryDelay(errors);
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay).ConfigureAwait(false);
+        }
+
+        this.TryBeginAccept();
+    }
+
+    private void TryBeginAccept()
+    {
+        try
+        {
+            if (this._clientListener is { } listener && this.IsListening())
+            {
+                listener.BeginAcceptSocket(this.OnAccept, null);
+            }
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            // the listener was stopped in the meantime.
+        }
+        catch (Exception ex)
+        {
+            // Could not arm the accept (e.g. out of resources): try again after a pause, never give up silently.
+            this.LogAcceptError(ex);
+            _ = this.ArmNextAcceptAfterErrorAsync().AsTask();
+        }
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Exceptions are catched.")]
     private async void OnAccept(IAsyncResult result)
     {
@@ -113,7 +204,7 @@ public class Listener
                     return;
                 }
 
-                socket = this._clientListener.EndAcceptSocket(result);
+                socket = this.EndAcceptSocket(this._clientListener, result);
             }
             catch (ObjectDisposedException)
             {
@@ -127,16 +218,16 @@ public class Listener
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "Error accepting the client socket");
+                // e.g. a connection reset (10054) while accepting: this must not stop the port.
+                this.LogAcceptError(ex);
+                await this.ArmNextAcceptAfterErrorAsync().ConfigureAwait(false);
                 return;
             }
 
+            Interlocked.Exchange(ref this._consecutiveAcceptErrors, 0);
+
             // Accept the next client:
-            if (this._clientListener?.Server.IsBound ?? false)
-            {
-                // todo: refactor to use AcceptSocketAsync
-                this._clientListener.BeginAcceptSocket(this.OnAccept, null);
-            }
+            this.TryBeginAccept();
 
             ClientAcceptingEventArgs? cancel = null;
             if (this.ClientAccepting is { } clientAccepting)

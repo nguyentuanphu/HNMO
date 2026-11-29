@@ -237,7 +237,7 @@ export class ArenaWindow {
   constructor(private readonly options: {
     send: Send;
     message: (text: string) => void;
-    /** Whether the Arena runs (the web server's seasons.json). */
+    /** Whether the Arena runs (the web server's seasons.json); rejects when that can't be read (after its own retries). */
     arenaRunning: () => Promise<boolean>;
     /** The server being played, to come back to. */
     home: () => ArenaHome | null;
@@ -364,11 +364,28 @@ export class ArenaWindow {
       const note = document.createElement('p');
       note.className = 'hnmo-muted';
       note.id = 'arena-closed';
-      void this.options.arenaRunning().then((running) => {
-        button.disabled = !running || this.travelling;
-        note.textContent = running ? '' : tx('The Arena isn\'t open right now.', 'Đấu trường hiện chưa mở.');
-      });
-      body.append(button, note);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'hnmo-btn';
+      retry.id = 'arena-retry';
+      retry.textContent = tx('Retry', 'Thử lại');
+      retry.hidden = true;
+      const check = (): void => {
+        button.disabled = true;
+        retry.hidden = true;
+        note.textContent = tx('Checking the Arena…', 'Đang kiểm tra Đấu trường…');
+        this.options.arenaRunning().then((running) => {
+          button.disabled = !running || this.travelling;
+          note.textContent = running ? '' : tx('The Arena isn\'t open right now.', 'Đấu trường hiện chưa mở.');
+        }, () => {
+          button.disabled = true;
+          retry.hidden = false;
+          note.textContent = tx('Couldn\'t load the Arena info. Check your connection and retry.', 'Không tải được thông tin Đấu trường. Kiểm tra kết nối rồi thử lại.');
+        });
+      };
+      retry.addEventListener('click', check);
+      check();
+      body.append(button, note, retry);
       if (state.shop) this.renderShop(body, state.shop);
     } else {
       body.append(button);
@@ -678,7 +695,13 @@ export class ArenaWindow {
 
   private async travel(): Promise<void> {
     if (this.travelling || !this.state) return;
-    if (!this.state.inArena && !(await this.options.arenaRunning())) return;
+    if (!this.state.inArena) {
+      try {
+        if (!(await this.options.arenaRunning())) return;
+      } catch {
+        return; // the window already says the info couldn't be loaded, with a Retry
+      }
+    }
     this.travelling = true;
     this.render();
     this.options.send('HnmoArenaTravelRequest', { Action: 1, Index: 0 });
