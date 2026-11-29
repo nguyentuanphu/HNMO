@@ -249,6 +249,7 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase, IUpdatePreflight
         if (analysis.State == TicketRoleState.LegacySwapped)
         {
             MoveTicketRoles(gameConfiguration, analysis);
+            MoveDisplacedShopItems(gameConfiguration, analysis);
         }
 
         this.RepairTicketBindings(gameConfiguration, analysis);
@@ -362,6 +363,32 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase, IUpdatePreflight
             foreach (var item in lumen.Items.Where(i => ReferenceEquals(i.Definition, oldTicket)).ToList())
             {
                 item.Definition = oldIngredient;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the shop items which the bigger Scroll of Blood displaces a free slot. Only the slot changes: the item keeps its
+    /// definition, price, level and options. The items are found by id, because the analysis may have been made in another context.
+    /// </summary>
+    private static void MoveDisplacedShopItems(GameConfiguration gameConfiguration, TicketRolesAnalysis analysis)
+    {
+        if (analysis.ShopRelocations.Count == 0)
+        {
+            return;
+        }
+
+        var shopItems = gameConfiguration.Monsters
+            .Select(monster => monster.MerchantStore)
+            .OfType<ItemStorage>()
+            .Distinct()
+            .SelectMany(store => store.Items)
+            .ToDictionary(item => item.GetId(), item => item);
+        foreach (var relocation in analysis.ShopRelocations)
+        {
+            if (shopItems.TryGetValue(relocation.ItemId, out var item) && item.ItemSlot == relocation.FromSlot)
+            {
+                item.ItemSlot = relocation.ToSlot;
             }
         }
     }

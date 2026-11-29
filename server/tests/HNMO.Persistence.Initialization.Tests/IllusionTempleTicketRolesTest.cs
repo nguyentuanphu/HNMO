@@ -53,7 +53,6 @@ internal class IllusionTempleTicketRolesTest
         yield return new TestCaseData("vault", (byte)(13 * Row + 7), Array.Empty<int>(), 0, new[] { 111 }, true).SetName("vault: last column");
         yield return new TestCaseData("vault page", (byte)(13 * Row + 7), Array.Empty<int>(), 0, new[] { 111 }, true).SetName("vault page of unknown owner: last column");
         yield return new TestCaseData("held", (byte)0, Array.Empty<int>(), 0, Array.Empty<int>(), true).SetName("held by the market or escrow: one item at slot 0 fits");
-        yield return new TestCaseData("shop", (byte)7, Array.Empty<int>(), 0, new[] { 7 }, true).SetName("another shop selling the old ticket: last column");
     }
 
     /// <summary>Items which would be displaced stop the move before anything is changed; every other grid case lets it run.</summary>
@@ -123,6 +122,183 @@ internal class IllusionTempleTicketRolesTest
 
         _ = owned;
         _ = fillers;
+    }
+
+    /// <summary>
+    /// A shop item which the bigger Scroll of Blood displaces is configuration, not a player's property: the update gives it a
+    /// free slot (only the slot changes) without the host's setting, and a second run changes nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DisplacedShopItemsAreMovedToFreeSlotsByDefaultAsync()
+    {
+        var fixture = await Fixture.CreateLegacyAsync(2).ConfigureAwait(false);
+        var storage = fixture.AddStorage("shop", 0, out _);
+        fixture.Put(storage, fixture.OldTicket, 7, 2); // last column: 2 wide does not fit any more
+        var neighbour = fixture.Put(storage, fixture.Filler, 15, 0); // a neighbour which stays where it is
+        var itemsBefore = storage.Items.Select(item => (item, item.Definition, item.Level, item.Durability)).ToList();
+        var slotsBefore = storage.Items.ToDictionary(item => item, item => item.ItemSlot);
+
+        var update = new IllusionTempleDataUpdatePlugIn { AllowRelocation = false };
+        await update.ApplyUpdateAsync(fixture.Context, fixture.Config).ConfigureAwait(false);
+
+        var slots = storage.Items.Select(item => item.ItemSlot).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fixture.Marker.Version, Is.EqualTo(4));
+            Assert.That(storage.Items, Has.Count.EqualTo(2), "every shop item is still there");
+            Assert.That(storage.Items.Select(item => (item, item.Definition, item.Level, item.Durability)), Is.EqualTo(itemsBefore), "only the slot may change");
+            Assert.That(slots, Is.Unique);
+            Assert.That(slots.All(slot => slot < 120), Is.True, "inside the shop");
+            Assert.That(storage.Items.Any(item => item.ItemSlot != slotsBefore[item]), Is.True, "the displaced item got another slot");
+            Assert.That(update.LastReport, Does.Contain("moves it to the free slot"));
+            Assert.That(update.LastReport.Split("item " + ((IIdentifiable)storage.Items.First(item => item.Definition == fixture.OldTicket)).Id).Length, Is.EqualTo(2), "each conflict is listed once");
+        });
+
+        // Placed one by one the way the server builds the shop, nothing overlaps: the 2x2 ticket and the filler.
+        var ticket = storage.Items.Single(item => item.Definition == fixture.OldTicket);
+        var cells = new HashSet<int>();
+        foreach (var item in storage.Items)
+        {
+            var width = item.Definition!.Width;
+            var height = item.Definition.Height;
+            if (item.Definition == fixture.OldTicket)
+            {
+                width = 2;
+                height = 2;
+            }
+
+            for (var row = 0; row < height; row++)
+            {
+                for (var column = 0; column < width; column++)
+                {
+                    Assert.That((item.ItemSlot % 8) + column, Is.LessThan(8), "not over the edge");
+                    Assert.That(cells.Add(((item.ItemSlot / 8) + row) * 8 + (item.ItemSlot % 8) + column), Is.True, "no overlap");
+                }
+            }
+        }
+
+        _ = ticket;
+        _ = neighbour;
+
+        // Again: nothing changes any more.
+        var after = fixture.Snapshot();
+        var slotsAfter = storage.Items.Select(item => item.ItemSlot).ToList();
+        await update.ApplyUpdateAsync(fixture.Context, fixture.Config).ConfigureAwait(false);
+        Assert.That(fixture.Snapshot(), Is.EqualTo(after));
+        Assert.That(storage.Items.Select(item => item.ItemSlot), Is.EqualTo(slotsAfter));
+    }
+
+    /// <summary>
+    /// The shop of Lumen of a default 1.0.1 database (the Scroll of Blood +6 at slot 58, an armor at slot 65 which then overlaps it)
+    /// no longer stops the update: the armor gets a free slot, the shop keeps all its items, and a second run changes nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LumensShopConflictOfADefaultLegacyDatabaseIsMovedAsync()
+    {
+        var fixture = await Fixture.CreateLegacyAsync(2).ConfigureAwait(false);
+        var lumen = fixture.Config.Monsters.Single(monster => monster.Number == 255).MerchantStore!;
+        var armor = fixture.Config.Items.Single(item => item is { Group: 13, Number: 29 });
+        foreach (var seeded in lumen.Items.ToList())
+        {
+            lumen.Items.Remove(seeded); // the layout which makes the conflict of a default 1.0.1 database
+        }
+
+        fixture.Put(lumen, fixture.Filler, 59, 0); // keeps the old 2x2 Scroll of Blood from fitting at 58 before the move
+        var scroll = fixture.Put(lumen, fixture.OldIngredient, 58, 6);
+        var guardsman = fixture.Put(lumen, armor, 65, 0);
+        var itemCount = lumen.Items.Count;
+        var priced = lumen.Items.Select(item => (item, item.Definition, item.Level, item.Durability)).ToList();
+
+        var update = new IllusionTempleDataUpdatePlugIn { AllowRelocation = false };
+        await update.ApplyUpdateAsync(fixture.Context, fixture.Config).ConfigureAwait(false);
+
+        var slots = lumen.Items.Select(item => item.ItemSlot).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(fixture.Marker.Version, Is.EqualTo(4));
+            Assert.That(lumen.Items, Has.Count.EqualTo(itemCount), "every shop item is still there");
+            Assert.That(guardsman.ItemSlot, Is.Not.EqualTo(65), "the displaced armor got a free slot");
+            Assert.That(scroll.ItemSlot, Is.EqualTo(58), "the item which stays is not moved");
+            Assert.That(slots, Is.Unique);
+            Assert.That(priced.All(entry => entry.item.Level == entry.Level && entry.item.Durability == entry.Durability), Is.True);
+        });
+
+        var report = update.LastReport;
+        var again = lumen.Items.Select(item => item.ItemSlot).ToList();
+        await update.ApplyUpdateAsync(fixture.Context, fixture.Config).ConfigureAwait(false);
+        Assert.That(lumen.Items.Select(item => item.ItemSlot), Is.EqualTo(again));
+        _ = report;
+    }
+
+    /// <summary>The report lists each conflict once and names the ones which stop the update.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EachConflictIsReportedOnceAsync()
+    {
+        var fixture = await Fixture.CreateLegacyAsync(2).ConfigureAwait(false);
+        var storage = fixture.AddStorage("inventory", 0, out _);
+        var ticket = fixture.Put(storage, fixture.OldTicket, 19, 1);
+
+        var ex = Assert.ThrowsAsync<ConfigurationUpdateBlockedException>(() => new IllusionTempleDataUpdatePlugIn().ApplyUpdateAsync(fixture.Context, fixture.Config).AsTask());
+
+        var id = ((IIdentifiable)ticket).Id.ToString();
+        Assert.That(ex!.Report.Split(id).Length - 1, Is.EqualTo(1), ex.Report);
+        Assert.That(ex.Report, Does.Contain("[stops the update]"));
+    }
+
+    /// <summary>A shop without any free slot for the displaced item still stops the update, and nothing is changed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AShopWithoutFreeSlotStillBlocksAsync()
+    {
+        var fixture = await Fixture.CreateLegacyAsync(2).ConfigureAwait(false);
+        var storage = fixture.AddStorage("shop", 0, out _);
+        fixture.Put(storage, fixture.OldTicket, 7, 1);
+        for (var slot = 0; slot < 120; slot++)
+        {
+            if (slot != 7)
+            {
+                fixture.Put(storage, fixture.Filler, (byte)slot, 0);
+            }
+        }
+
+        var before = fixture.Snapshot();
+        var slotsBefore = storage.Items.Select(item => item.ItemSlot).ToList();
+
+        var ex = Assert.ThrowsAsync<ConfigurationUpdateBlockedException>(() => new IllusionTempleDataUpdatePlugIn().ApplyUpdateAsync(fixture.Context, fixture.Config).AsTask());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Report, Does.Contain("no free place"));
+            Assert.That(fixture.Marker.Version, Is.EqualTo(2));
+            Assert.That(fixture.Snapshot(), Is.EqualTo(before));
+            Assert.That(storage.Items.Select(item => item.ItemSlot), Is.EqualTo(slotsBefore));
+        });
+    }
+
+    /// <summary>A player grid conflict still blocks by default, even when a shop conflict is moved automatically.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PlayerGridConflictStillBlocksWhileAShopIsMovedAsync()
+    {
+        var fixture = await Fixture.CreateLegacyAsync(2).ConfigureAwait(false);
+        var shop = fixture.AddStorage("shop", 0, out _);
+        fixture.Put(shop, fixture.OldTicket, 7, 2);
+        var inventory = fixture.AddStorage("inventory", 0, out _);
+        fixture.Put(inventory, fixture.OldTicket, 19, 1);
+        var before = fixture.Snapshot();
+        var shopSlots = shop.Items.Select(item => item.ItemSlot).ToList();
+
+        Assert.ThrowsAsync<ConfigurationUpdateBlockedException>(() => new IllusionTempleDataUpdatePlugIn { AllowRelocation = false }.ApplyUpdateAsync(fixture.Context, fixture.Config).AsTask());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fixture.Marker.Version, Is.EqualTo(2));
+            Assert.That(fixture.Snapshot(), Is.EqualTo(before));
+            Assert.That(shop.Items.Select(item => item.ItemSlot), Is.EqualTo(shopSlots), "a blocked update moves nothing, not even a shop item");
+        });
     }
 
     /// <summary>Two old tickets next to each other (1x2 each) can't both stay as 2x2.</summary>

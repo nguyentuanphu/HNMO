@@ -1274,9 +1274,13 @@ internal sealed class Program : IDisposable
             {
                 Console.WriteLine($"  - {blocked.UpdateName}: {blocked.Report}");
             }
-        }
 
-        Console.WriteLine("The mandatory configuration updates have been applied.");
+            Console.WriteLine("Only the updates which were not blocked have been applied; the blocked ones listed above are still pending.");
+        }
+        else
+        {
+            Console.WriteLine("The mandatory configuration updates have been applied.");
+        }
     }
 
     private async Task ReadSystemConfigurationAsync(IPersistenceContextProvider persistenceContextProvider)
