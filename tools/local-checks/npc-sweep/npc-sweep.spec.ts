@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, dismissOnboarding } from '../../../client/web/tests/e2e/helpers.js';
 import {
-  classifyAttempt, classifyDeferred, decodeWire,
+  classifyAttempt, classifyDeferred, decodeWire, WINDOW_UI, WANDERING_NPCS, CLIENT_DIALOG_NPCS,
   type Baseline, type Observation, type Pick, type SweepClass, type Target, type Verdict, type Wire,
 } from './response-evidence.ts';
 
@@ -21,6 +21,12 @@ const PATH_TIMEOUT = 20_000;
 /** The server answers a merchant 500 ms after the request (TalkNpcAction), so the response limit is well over that. */
 const RESPONSE_TIMEOUT = 5_000;
 const RENDER_TIMEOUT = 5_000;
+/** The hero must still be at the warp's target after this long (the server's recovery from a blocked tile takes about 0.5 s). */
+const WARP_SETTLE_MS = 1_500;
+/** The terrain flags that stop walking (pathfinding.ts BLOCKING). */
+const BLOCKING_FLAGS = 0x0004 | 0x0008;
+/** A window of a known kind: the longest the web gets to show it (the first load of a document is slow on a busy machine). */
+const RENDER_WINDOW_TIMEOUT = 15_000;
 
 interface AuditRow { number: number; name: string; kind: string }
 interface SpawnEntry { npc: number; x: number; y: number }
@@ -49,6 +55,7 @@ function collectMapGroups(): { mapId: number; mapFile: string; npcs: SweepTarget
       npcs.push({
         season: SEASON, map: mapId, instance: deferred ? `map ${mapId}` : null, spawnKey: `${mapId}:${s.npc}:${s.x},${s.y}`,
         x: s.x, y: s.y, npcType: s.npc, runtimeId: null, name: npcNames.get(s.npc)!, mapFile: entry.file, deferredInstance: deferred,
+        wandering: WANDERING_NPCS.has(s.npc), clientDialog: CLIENT_DIALOG_NPCS[s.npc],
       });
     }
     if (npcs.length > 0) groups.push({ mapId, mapFile: entry.file, npcs, deferred });
@@ -130,6 +137,7 @@ type GameWindow = Window & {
       talkTarget?: unknown;
       changingMap?: boolean;
       say(text: string): void;
+      world: { flags: ArrayLike<number> };
       connection: { send(group: string, name: string, values: Record<string, unknown>): void };
       characters: Map<number, {
         id: number; kind: string; name: string; monsterNumber: number | null; cell: { x: number; y: number };
@@ -200,22 +208,45 @@ async function linesAfter(page: Page, before: { chat: number; system: number }):
   }, before);
 }
 
-/** Warps to the spawn and waits until the map, the hero's cell and the loaded world agree; false when they never do. */
-async function warpTo(page: Page, t: Target): Promise<boolean> {
-  const sameMap = await page.evaluate((m) => (window as unknown as GameWindow).__game.mapNumber === m, t.map);
+/** Sends the warp (`/move` to another map, `/teleport` on the same one) and waits until the map, the hero's cell and the loaded world agree. */
+async function warpToCell(page: Page, map: number, x: number, y: number): Promise<boolean> {
+  const sameMap = await page.evaluate((m) => (window as unknown as GameWindow).__game.mapNumber === m, map);
   await page.evaluate(({ m, tx, ty, same }) => {
     const g = (window as unknown as GameWindow).__game;
     if (same) g.online.say(`/teleport ${tx} ${ty}`);
     else g.online.say(`/move ${g.online.hero.name} ${m} ${tx} ${ty}`);
-  }, { m: t.map, tx: t.x, ty: t.y, same: sameMap });
-  return expect.poll(
-    () => page.evaluate(({ m, tx, ty }) => {
-      const g = (window as unknown as GameWindow).__game;
-      if (g.mapNumber !== m || !g.online || g.online.changingMap) return false;
-      return Math.hypot(g.online.hero.cell.x - tx, g.online.hero.cell.y - ty) <= 6;
-    }, { m: t.map, tx: t.x, ty: t.y }),
-    { timeout: WARP_TIMEOUT },
-  ).toBe(true).then(() => true, () => false);
+  }, { m: map, tx: x, ty: y, same: sameMap });
+  const near = () => page.evaluate(({ m, tx, ty }) => {
+    const g = (window as unknown as GameWindow).__game;
+    if (g.mapNumber !== m || !g.online || g.online.changingMap) return false;
+    return Math.hypot(g.online.hero.cell.x - tx, g.online.hero.cell.y - ty) <= 6;
+  }, { m: map, tx: x, ty: y });
+  const arrived = await expect.poll(near, { timeout: WARP_TIMEOUT }).toBe(true).then(() => true, () => false);
+  if (!arrived) return false;
+  // The server puts a hero it placed on a blocked tile back at the map's safezone a moment later (the Barracks' Gatekeeper, 408, stands
+  // on one): "near the spawn once" is not a confirmed warp, the hero has to stay there.
+  await page.waitForTimeout(WARP_SETTLE_MS);
+  return near();
+}
+
+/** Warps to the spawn; a spawn on a blocked tile (the server moves the hero away again) gets the nearest walkable tile instead. */
+async function warpTo(page: Page, t: Target): Promise<boolean> {
+  if (await warpToCell(page, t.map, t.x, t.y)) return true;
+  const onMap = await page.evaluate((m) => { const g = (window as unknown as GameWindow).__game; return g.mapNumber === m && !g.online.changingMap; }, t.map);
+  if (!onMap) return false;
+  const alt = await page.evaluate(({ tx, ty, blocking }) => {
+    const g = (window as unknown as GameWindow).__game;
+    const flags = g.online.world.flags;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const x = tx + dx, y = ty + dy;
+      if (x < 0 || y < 0 || x > 255 || y > 255 || (flags[y * 256 + x] & blocking) !== 0 || (dx === 0 && dy === 0)) continue;
+      const d = Math.hypot(dx, dy);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    return best;
+  }, { tx: t.x, ty: t.y, blocking: BLOCKING_FLAGS });
+  return alt !== null && warpToCell(page, t.map, alt.x, alt.y);
 }
 
 /** The NPC of this type nearest to the spawn's cell (within 4 cells), by the game's own object id. */
@@ -361,11 +392,16 @@ async function probeNpc(page: Page, t: SweepTarget): Promise<Attempt> {
 
   // Render: the balloon or the window that goes with it.
   if (answered) {
-    await waitFor('render', RENDER_TIMEOUT, async () => {
+    // A window answer is only done when the UI that kind opens is there: the bag opens first beside a shop, the vault and the
+    // mix windows, so "any new window" ended the wait too early (Christine 545, 29 Nov: a tool error, the shop came 1-2 s later).
+    const answer = (await wireSince(page, baseline.seq)).map((f) => (f.dir === 'rx' ? decodeWire(f) : null)).find((d) => d?.kind === 'npcWindow');
+    const wanted = target.expectedUi ?? (answer?.kind === 'npcWindow' ? WINDOW_UI[answer.window] : undefined);
+    await waitFor('render', wanted ? RENDER_WINDOW_TIMEOUT : RENDER_TIMEOUT, async () => {
       const [bubbles, ui] = await Promise.all([
         page.evaluate(() => (window as unknown as GameWindow).__game.debug.speechBubbles().length),
         visibleUi(page),
       ]);
+      if (wanted) return ui.some((u) => wanted.includes(u));
       return bubbles > 0 || ui.some((u) => !staleUi.includes(u));
     });
     await sleep(page, 300); // the label follows the balloon by a frame
@@ -383,7 +419,7 @@ async function probeNpc(page: Page, t: SweepTarget): Promise<Attempt> {
   return { verdict: classifyAttempt(target, obs), phases: phases.join(', ') };
 }
 
-const GREEN: SweepClass[] = ['PASS', 'EXPECTED_REFUSAL', 'DEFERRED_INSTANCE'];
+const GREEN: SweepClass[] = ['PASS', 'EXPECTED_REFUSAL', 'DEFERRED_INSTANCE', 'WANDERING_ABSENT'];
 
 function line(t: Target, a: Attempt): string {
   const noise = a.verdict.noise.length > 0 ? ` noise=${JSON.stringify(a.verdict.noise.map((n) => `${n.kind}:${n.detail}`))}` : '';

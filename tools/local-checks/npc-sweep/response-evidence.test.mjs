@@ -2,7 +2,7 @@
 // (Node 22.18+ reads the TypeScript file directly.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyAttempt, classifyDeferred, decodeWire, WINDOW_UI } from './response-evidence.ts';
+import { classifyAttempt, classifyDeferred, decodeWire, WINDOW_UI, WINDOW_NOT_SUPPORTED, WANDERING_NPCS, CLIENT_DIALOG_NPCS } from './response-evidence.ts';
 
 const ID = 0x01f4;     // the target's runtime id (500)
 const OTHER = 0x01f5;  // a same-type NPC next to it
@@ -175,9 +175,9 @@ test('regression: the right packet but no UI, or the UI of another kind -> RENDE
   fresh();
   assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(2)], { uiAfter: ['rml-blood_castle_enter'] })).class, 'RENDERING');
   fresh();
-  assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(9)])).class, 'UNIMPLEMENTED');
+  assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(5)])).class, 'UNIMPLEMENTED');
   fresh();
-  assert.equal(classifyAttempt(target({ expectedUi: ['rml-my_shop'] }), obs([talk(), windowAnswer(9)], { uiAfter: ['rml-my_shop'] })).class, 'PASS');
+  assert.equal(classifyAttempt(target({ expectedUi: ['rml-my_shop'] }), obs([talk(), windowAnswer(5)], { uiAfter: ['rml-my_shop'] })).class, 'PASS');
 });
 
 test('UNIMPLEMENTED: the server says it is not implemented; EXPECTED_REFUSAL: the refusal this NPC gives on purpose', () => {
@@ -233,4 +233,75 @@ test('the Kanturu dialog: a D1 00 answer needs the expected UI', () => {
   fresh();
   const none = classifyAttempt(gateway, obs([talk(), frame('rx', [0xc1, 12, 0xd1, 0x00, 4, 1, 1, 0, 0, 0, 0, 0])], { pick: pick({ pickedNpcType: 367 }), uiAfter: [] }));
   assert.equal(none.class, 'RENDERING');
+});
+
+test('window kinds: the shop is rml-npc_shop (the bag beside it is not the answer), not the player store purchase_shop', () => {
+  fresh();
+  const shop = classifyAttempt(target(), obs([talk(), windowAnswer(0)], { uiAfter: ['rml-my_inventory', 'rml-npc_shop'] }));
+  assert.equal(shop.class, 'PASS', shop.reason);
+  fresh();
+  assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(1)], { uiAfter: ['rml-my_inventory', 'rml-npc_shop'] })).class, 'PASS');
+  fresh();
+  const bagOnly = classifyAttempt(target(), obs([talk(), windowAnswer(0)], { uiAfter: ['rml-my_inventory'] }));
+  assert.equal(bagOnly.class, 'RENDERING');
+  assert.match(bagOnly.reason, /rml-npc_shop/);
+  fresh();
+  assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(0)], { uiAfter: ['rml-my_inventory', 'rml-purchase_shop'] })).class, 'RENDERING');
+});
+
+test('window kind 7 (Trainer 226) opens the mix window; kind 22 (Cherry Blossom) too', () => {
+  fresh();
+  assert.deepEqual(WINDOW_UI[7], ['rml-mix_inventory']);
+  const trainer = classifyAttempt(target({ npcType: 226 }), obs([talk(), windowAnswer(7)], { uiAfter: ['rml-my_inventory', 'rml-mix_inventory'], pick: pick({ pickedNpcType: 226 }) }));
+  assert.equal(trainer.class, 'PASS', trainer.reason);
+  fresh();
+  assert.deepEqual(WINDOW_UI[22], ['rml-mix_inventory']);
+  assert.equal(classifyAttempt(target(), obs([talk(), windowAnswer(22)], { uiAfter: ['rml-mix_inventory'] })).class, 'PASS');
+  fresh();
+  const none = classifyAttempt(target(), obs([talk(), windowAnswer(22)], { uiAfter: [] }));
+  assert.equal(none.class, 'RENDERING');
+});
+
+test('window kinds that ask first (Lahap 9, Julia 37, the Seed NPCs 23/24) pass with their dialog; the refinery 18 with its warning', () => {
+  for (const [kind, ui] of [[9, 'rml-generic_menu_dialog'], [37, 'rml-generic_confirm_dialog'], [23, 'rml-generic_menu_dialog'], [24, 'rml-mix_inventory'], [18, 'rml-generic_confirm_dialog']]) {
+    fresh();
+    const v = classifyAttempt(target(), obs([talk(), windowAnswer(kind)], { uiAfter: [ui] }));
+    assert.equal(v.class, 'PASS', `kind ${kind}: ${v.reason}`);
+  }
+});
+
+test('window kinds the web does not support (Stat Re-Initializer 25, Lucky Item 38) are UNIMPLEMENTED with the reason, whatever opened', () => {
+  for (const kind of Object.keys(WINDOW_NOT_SUPPORTED).map(Number)) {
+    fresh();
+    const v = classifyAttempt(target(), obs([talk(), windowAnswer(kind)], { uiAfter: ['rml-generic_confirm_dialog'] }));
+    assert.equal(v.class, 'UNIMPLEMENTED');
+    assert.match(v.reason, /not yet supported/);
+  }
+  assert.deepEqual(Object.keys(WINDOW_NOT_SUPPORTED).map(Number), [25, 38]);
+});
+
+test('wandering merchants out of their window: WANDERING_ABSENT after a confirmed warp, still a probe error without one; normal NPCs stay a probe error', () => {
+  fresh();
+  const absent = classifyAttempt(target({ npcType: 229, runtimeId: null, wandering: true }), obs([], { baseline: baseline({ worldReady: false }) }));
+  assert.equal(absent.class, 'WANDERING_ABSENT', absent.reason);
+  fresh();
+  assert.equal(classifyAttempt(target({ npcType: 229, runtimeId: null, wandering: true }), obs([], { baseline: null })).class, 'PROBE_ERROR');
+  fresh();
+  assert.equal(classifyAttempt(target({ runtimeId: null }), obs([], { baseline: baseline({ worldReady: false }) })).class, 'PROBE_ERROR');
+  assert.deepEqual([...WANDERING_NPCS].sort((a, b) => a - b), [229, 248, 250, 568]);
+});
+
+test('client-side dialog NPCs (Gatekeeper 408, Quarrel 407): the desktop opens its own dialog, the server is silent', () => {
+  fresh();
+  const gate = { npcType: 408, clientDialog: CLIENT_DIALOG_NPCS[408] };
+  const ok = classifyAttempt(target(gate), obs([talk()], { uiAfter: ['rml-generic_confirm_dialog'], pick: pick({ pickedNpcType: 408 }) }));
+  assert.equal(ok.class, 'PASS', ok.reason);
+  fresh();
+  const none = classifyAttempt(target(gate), obs([talk()], { pick: pick({ pickedNpcType: 408 }) }));
+  assert.equal(none.class, 'UNIMPLEMENTED');
+  assert.match(none.reason, /desktop opens its own dialog/);
+  fresh();
+  // an old dialog at the baseline is not the answer
+  const stale = classifyAttempt(target(gate), obs([talk()], { baseline: baseline({ staleUi: ['rml-generic_confirm_dialog'] }), uiAfter: ['rml-generic_confirm_dialog'], pick: pick({ pickedNpcType: 408 }) }));
+  assert.equal(stale.class, 'PROBE_ERROR');
 });

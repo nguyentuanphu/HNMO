@@ -7,7 +7,7 @@
 
 export type SweepClass =
   | 'PASS' | 'PROBE_ERROR' | 'HITBOX' | 'PATHFINDING' | 'PACKET_SEND' | 'NO_CORRELATED_REPLY'
-  | 'RENDERING' | 'UNIMPLEMENTED' | 'EXPECTED_REFUSAL' | 'DEFERRED_INSTANCE';
+  | 'RENDERING' | 'UNIMPLEMENTED' | 'EXPECTED_REFUSAL' | 'DEFERRED_INSTANCE' | 'WANDERING_ABSENT';
 
 /** One frame of the game connection, as the observer saw it (a monotonic sequence number over the whole page). */
 export interface Wire {
@@ -40,6 +40,16 @@ export interface Target {
   expectedRefusal?: RegExp;
   /** The UI classes a reply may open instead of the table's (WINDOW_UI). */
   expectedUi?: string[];
+  /**
+   * A wandering merchant (the server spawns it on a timer, SpawnTrigger.Wandering): not being in view at its spawn is no finding.
+   * See WANDERING_NPCS.
+   */
+  wandering?: boolean;
+  /**
+   * The NPC is silent on the server on purpose and the desktop opens a dialog of its own on the click (the Barracks of Balgass
+   * Gatekeeper and Werewolf Quarrel): the UI classes that dialog has. See CLIENT_DIALOG_NPCS.
+   */
+  clientDialog?: string[];
   /** The map the NPC takes the hero to. */
   expectedTransition?: { toMap: number; toCell?: Cell; tolerance?: number };
 }
@@ -109,11 +119,51 @@ export type Decoded =
   | { kind: 'event'; code: number }
   | { kind: 'other'; code: number };
 
-/** Window kinds (NpcWindow of ServerToClientPackets.xml) and the windows the web opens for them (rml-<document> or #id). */
+/**
+ * Window kinds (NpcWindow of ServerToClientPackets.xml, byte 3 of C3 30) and the document the web game shows for each, as the
+ * host's class (`rml-<document>`, from `ui/rml.ts`; the game's dialogs are `rml-generic_menu_dialog` / `rml-generic_confirm_dialog`)
+ * or a panel id. A kind lists every UI the web may show first; the probe passes when one of them is open (the bag,
+ * `rml-my_inventory`, opens beside the shop, the vault and the mix windows and is not part of the answer). Read from the code:
+ *   0, 1     Merchant            ui/itemWindows.ts syncVault: bag + `npc_shop` (not `purchase_shop`: that is a player's store)
+ *   2        Vault               syncVault: bag + `storage`
+ *   3, 7, 17, 18 (confirm first), 19, 21, 22   ui/mixWindow.ts MIX_NPC_WINDOWS: `mix_inventory` (3 asks the method after it opens)
+ *   23, 24   Seed Master / Researcher: a method menu first (`chooseInGame`), then `mix_inventory`
+ *   9        Lahap: a menu (`chooseInGame`) of the jewel mixes
+ *   37       Julia: a question (`confirmInGame`) "warp to Loren Market?"
+ *   4, 6, 20, 33, 35, 36   the event entry windows (ui/eventWindows.ts, instanceEventWindows.ts, duelAndGens.ts)
+ */
 export const WINDOW_UI: Record<number, string[]> = {
-  0: ['rml-purchase_shop'], 1: ['rml-purchase_shop'], 2: ['rml-storage'], 3: ['rml-mix_inventory'],
-  4: ['rml-devil_square_enter'], 6: ['rml-blood_castle_enter'], 20: ['rml-cursed_temple_enter'], 21: ['rml-mix_inventory'],
-  33: ['rml-duel_watch'], 35: ['rml-doppelganger_enter'], 36: ['rml-empire_guardian_enter'], 37: ['#hnmo-market-panel'],
+  0: ['rml-npc_shop'], 1: ['rml-npc_shop'], 2: ['rml-storage'], 3: ['rml-mix_inventory'],
+  4: ['rml-devil_square_enter'], 6: ['rml-blood_castle_enter'], 7: ['rml-mix_inventory'], 9: ['rml-generic_menu_dialog'],
+  17: ['rml-mix_inventory'], 18: ['rml-generic_confirm_dialog', 'rml-mix_inventory'], 19: ['rml-mix_inventory'],
+  20: ['rml-cursed_temple_enter'], 21: ['rml-mix_inventory'], 22: ['rml-mix_inventory'],
+  23: ['rml-generic_menu_dialog', 'rml-mix_inventory'], 24: ['rml-generic_menu_dialog', 'rml-mix_inventory'],
+  33: ['rml-duel_watch'], 35: ['rml-doppelganger_enter'], 36: ['rml-empire_guardian_enter'], 37: ['rml-generic_confirm_dialog'],
+};
+
+/**
+ * Kinds the web answers with a chat line saying it is not supported (ui/npcWindows.ts): a real gap of the web game, not a
+ * probe error. The kind and what the web does are in the verdict.
+ */
+export const WINDOW_NOT_SUPPORTED: Record<number, string> = {
+  25: 'Stat Re-Initializer: the web only writes "not yet supported" and closes the NPC',
+  38: 'Lucky Item Combination: the web only writes "not yet supported" and closes the NPC',
+};
+
+/**
+ * NPC numbers the server spawns on a timer (SpawnTrigger.Wandering in Persistence/Initialization: Marlon 229, Zyro 568, the
+ * Crywolf merchant 248, the Lorencia merchant 250). Out of its window the NPC is not in the world, so "not in view" is expected.
+ */
+export const WANDERING_NPCS: ReadonlySet<number> = new Set([229, 248, 250, 568]);
+
+/**
+ * NPCs whose click the desktop answers with a local dialog and the server with nothing (ZzzInterface.cpp, the third class change
+ * quest: Quarrel 407 asks to enter the Barracks, the Gatekeeper 408 asks to enter the Refuge; the server plug-ins only mark the
+ * talk as handled). The web has to open the same confirm dialog.
+ */
+export const CLIENT_DIALOG_NPCS: Readonly<Record<number, string[]>> = {
+  407: ['rml-generic_confirm_dialog'],
+  408: ['rml-generic_confirm_dialog'],
 };
 
 const text = (bytes: ArrayLike<number>, from: number): string => {
@@ -183,6 +233,10 @@ export function classifyAttempt(target: Target, obs: Observation): Verdict {
 
   // 1. Can the probe be trusted at all?
   if (obs.observerLost) return verdict('PROBE_ERROR', 'the packet observer was lost during the probe', evidence, noise);
+  // A wandering merchant that is not there after a confirmed warp is no finding (a warp that never happened still is).
+  if (target.runtimeId === null && target.wandering && obs.baseline && obs.baseline.mapNumber === target.map) {
+    return verdict('WANDERING_ABSENT', `wandering NPC ${target.npcType} is not in the world at this moment (the server spawns it on a timer)`, evidence, noise);
+  }
   const problem = baselineProblem(target, obs.baseline);
   if (problem) return verdict('PROBE_ERROR', problem, evidence, noise);
   const baseline = obs.baseline as Baseline;
@@ -245,6 +299,13 @@ export function classifyAttempt(target: Target, obs: Observation): Verdict {
   evidence.replies = { objectMessages: mine.length, windows: windows.length, transitions: moved.length };
 
   if (mine.length === 0 && windows.length === 0 && !(target.expectedTransition && moved.length > 0)) {
+    if (target.clientDialog) {
+      const opened = obs.uiAfter.filter((ui) => !baseline.staleUi.includes(ui));
+      evidence.openedUi = opened;
+      return opened.some((ui) => (target.clientDialog as string[]).includes(ui))
+        ? verdict('PASS', `client-side dialog ${opened.join(', ')} (the server stays silent, as for the desktop)`, evidence, noise)
+        : verdict('UNIMPLEMENTED', `the desktop opens its own dialog (${target.clientDialog.join(' or ')}) and the server says nothing; the web opened ${opened.length > 0 ? opened.join(', ') : 'nothing'}`, evidence, noise);
+    }
     if (refusal) return verdict('EXPECTED_REFUSAL', `refused as expected: "${refusal}"`, evidence, noise);
     if (notImplemented) return verdict('UNIMPLEMENTED', `the server says: "${notImplemented}"`, evidence, noise);
     return verdict('NO_CORRELATED_REPLY', `no reply that belongs to NPC #${runtimeId} after the request (the page's own lines and other packets don't count)`, evidence, noise);
@@ -256,6 +317,9 @@ export function classifyAttempt(target: Target, obs: Observation): Verdict {
     if (first.kind === 'd1State' && !target.expectedUi) return verdict('PROBE_ERROR', 'a D1 00 dialog answer without an expected UI in the target', evidence, noise);
     const kind = first.kind === 'npcWindow' ? first.window : -1;
     evidence.windowKind = kind;
+    if (!target.expectedUi && WINDOW_NOT_SUPPORTED[kind]) {
+      return verdict('UNIMPLEMENTED', `window kind ${kind}: ${WINDOW_NOT_SUPPORTED[kind]}`, evidence, noise);
+    }
     const expected = target.expectedUi ?? WINDOW_UI[kind];
     const opened = obs.uiAfter.filter((ui) => !baseline.staleUi.includes(ui));
     evidence.openedUi = opened;
