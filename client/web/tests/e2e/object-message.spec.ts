@@ -70,8 +70,7 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   await expectNoPageErrors(errors);
 });
 
-// FIXME(local): written without a real browser run; failed or flaky on CI (balloon list/click point). Run it on a real stack and fix before enabling.
-test.fixme('two lines: the second message stacks under the first; both are in the balloon', async ({ page }) => {
+test('two lines: the second message stacks under the first; both are in the balloon', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -91,8 +90,7 @@ test.fixme('two lines: the second message stacks under the first; both are in th
   await expectNoPageErrors(errors);
 });
 
-// FIXME(local): written without a real browser run; failed or flaky on CI (balloon list/click point). Run it on a real stack and fix before enabling.
-test.fixme('the balloon expires: gone from the list and from the page after its lifetime', async ({ page }) => {
+test('the balloon expires: gone from the list and from the page after its lifetime', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -136,14 +134,13 @@ test('leaving the map while a balloon is open removes it (no balloon over the ne
   await expectNoPageErrors(errors);
 });
 
-// FIXME(local): written without a real browser run; failed or flaky on CI (balloon list/click point). Run it on a real stack and fix before enabling.
-test.fixme('a real click on an NPC that answers with C1 01 shows its balloon (the server\'s own reply)', async ({ page }) => {
+test('a real click on an NPC that answers with C1 01 shows its balloon (the server\'s own reply)', async ({ page }) => {
   test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'testgm');
   // Leo the Helper (371) in Lorencia answers with a spoken line (ObjectMessage), not a window.
-  await page.evaluate(() => { const g = (window as unknown as { __game: Game }).__game; g.online.say(`/move ${g.online.hero.name} 0 140 125`); });
+  await page.evaluate(() => { const g = (window as unknown as { __game: Game }).__game; g.online.say(`/move ${g.online.hero.name} 0 133 126`); });
   const npcId = await page.waitForFunction(() => {
     const g = (window as unknown as { __game: Game }).__game;
     return [...g.online.characters.values()].find((c) => c.kind === 'npc' && c.monsterNumber === 371)?.id ?? null;
@@ -172,7 +169,12 @@ test.fixme('a real click on an NPC that answers with C1 01 shows its balloon (th
   };
   // The game's own pick was this NPC, and the server's reply (not a dispatched one) put a balloon over it.
   await expect.poll(() => clickNpc(npcId), { timeout: 30_000, intervals: [500, 1_000, 2_000] }).toBe(npcId);
-  await expect.poll(async () => (await bubbleOf(page, npcId))?.text ?? '', { timeout: 15_000 }).not.toBe('');
+  // The first click may only walk the hero or be swallowed while the map loads: click again until the NPC speaks.
+  await expect.poll(async () => {
+    const said = (await bubbleOf(page, npcId))?.text ?? '';
+    if (!said) await clickNpc(npcId);
+    return said;
+  }, { timeout: 45_000, intervals: [1_000, 2_000, 3_000] }).not.toBe('');
   const text = (await bubbleOf(page, npcId))!.text;
   await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
   await expectNoPageErrors(errors);

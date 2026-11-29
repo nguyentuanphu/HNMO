@@ -134,6 +134,7 @@ export class OnlineWorld {
   /** Gets a new character ready to draw (uploads, programs) before it is added to the map. */
   prepare?: (character: Character) => Promise<void>;
   /** A character or NPC spoke above its head (ObjectMessage, C1 01). */
+  onCharactersCleared?: () => void;
   onObjectMessage?: (speaker: Character | null, id: number, message: string) => void;
   /** Also asked before TalkToNpcRequest: true when the click was handled otherwise (a Crywolf altar's contract). */
   beforeTalk?: (npc: Character) => boolean;
@@ -297,6 +298,7 @@ export class OnlineWorld {
     this.npcTypes.clear();
     this.pending.clear();
     this.pendingPlacements.clear();
+    this.onCharactersCleared?.();
     this.onChange?.();
   }
 

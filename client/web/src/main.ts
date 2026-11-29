@@ -2224,6 +2224,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   void loadItemValueData().then(() => { itemWindows.shop.repairAllCost = () => repairAllCost(inventory.items, false); itemWindows.refresh(); })
     .catch((error: unknown) => console.warn('Item prices', error));
   // The smiths and weapon merchants also repair (SetRepairShop: Eo, Zienna, Hanzo, Rhea, Bolo).
+  online.onCharactersCleared = () => speechBalloons.clear();
   online.onObjectMessage = (speaker, _id, message) => showSpeechBalloon(speaker, message);
   online.onTalk = (npc) => { itemWindows.shop.repairShop = [243, 246, 251, 416, 578].includes(npc.monsterNumber ?? -1); };
   inventory.onChange((what) => { if (what === 'buyFailed') chat.add('You cannot buy this item.', 'system'); });
