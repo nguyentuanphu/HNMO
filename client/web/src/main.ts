@@ -144,6 +144,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
+import { SeasonsLoader } from './net/seasonsData.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1627,12 +1628,10 @@ interface SeasonServer extends ServerListEntry {
  */
 async function otherConnectServers(seasonSix: { host: string; port: number }): Promise<{ s9: { host: string; port: number } | null; arena: { host: string; port: number } | null }> {
   try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    if (!response.ok) return { s9: null, arena: null };
-    const data: unknown = await response.json();
-    const connect = typeof data === 'object' && data !== null && 'connect' in data ? (data as { connect: unknown }).connect : null;
+    // The start screen must not wait long: one short try (a cached answer comes at once).
+    const { connect } = await seasonsLoader.get({ attempts: 1, timeoutMs: 1500 });
     const portOf = (key: 's9' | 'arena') => {
-      const port = typeof connect === 'object' && connect !== null && key in connect ? (connect as Record<string, unknown>)[key] : null;
+      const port = connect[key];
       return typeof port === 'number' && port > 0 && port !== seasonSix.port ? { host: seasonSix.host, port } : null;
     };
     return { s9: portOf('s9'), arena: portOf('arena') };
@@ -1641,18 +1640,19 @@ async function otherConnectServers(seasonSix: { host: string; port: number }): P
   }
 }
 
+/** seasons.json, loaded once and kept (the Arena window asks again with longer tries when this one was slow). */
+const seasonsLoader = new SeasonsLoader();
+
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
 
-/** Whether the HNMO Arena runs (the web server's seasons.json). */
+/**
+ * Whether the HNMO Arena runs (the web server's seasons.json), trying again when the answer is slow.
+ * Rejects (SeasonsUnavailableError) when the web server can't be reached at all, which is not the same as "closed".
+ */
 async function arenaRunning(): Promise<boolean> {
-  try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    const data = response.ok ? (await response.json()) as { connect?: { arena?: unknown } } : null;
-    return typeof data?.connect?.arena === 'number';
-  } catch {
-    return false;
-  }
+  const { connect } = await seasonsLoader.get();
+  return typeof connect.arena === 'number';
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan): Promise<void> {
