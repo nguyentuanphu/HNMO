@@ -146,19 +146,29 @@ test('a real click on an NPC that answers with C1 01 shows its balloon (the serv
     return [...g.online.characters.values()].find((c) => c.kind === 'npc' && c.monsterNumber === 371)?.id ?? null;
   }, null, { timeout: 90_000 }).then((h) => h.jsonValue()) as number;
 
-  const point = await page.evaluate(async (id) => {
-    const THREE = await import('three');
-    const g = (window as unknown as { __game: Game }).__game;
-    const box = new THREE.Box3();
-    g.online.characters.get(id)!.pickBounds(box);
-    const c = box.getCenter(new THREE.Vector3()).project(g.camera);
-    const rect = document.querySelector('#view')!.getBoundingClientRect();
-    return { x: rect.left + ((c.x + 1) / 2) * rect.width, y: rect.top + ((1 - c.y) / 2) * rect.height };
-  }, npcId);
-  await page.mouse.click(point.x, point.y);
-
+  // The NPC must be on screen and nothing (HUD, window) may cover its centre, or the canvas never gets the click:
+  // look for such a point, click it, and check the game's own pick was this NPC; try again if the camera was still moving.
+  const clickNpc = async (id: number): Promise<number | null> => {
+    const point = await page.evaluate(async (npc) => {
+      const THREE = await import('three');
+      const g = (window as unknown as { __game: Game }).__game;
+      const character = g.online.characters.get(npc);
+      if (!character) return null;
+      const box = new THREE.Box3();
+      character.pickBounds(box);
+      const c = box.getCenter(new THREE.Vector3()).project(g.camera);
+      const rect = document.querySelector('#view')!.getBoundingClientRect();
+      const x = rect.left + ((c.x + 1) / 2) * rect.width;
+      const y = rect.top + ((1 - c.y) / 2) * rect.height;
+      const top = document.elementFromPoint(x, y);
+      return top && top === document.querySelector('#view') ? { x, y } : null;
+    }, id);
+    if (!point) return null;
+    await page.mouse.click(point.x, point.y);
+    return page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.lastPick?.id ?? null);
+  };
   // The game's own pick was this NPC, and the server's reply (not a dispatched one) put a balloon over it.
-  expect((await page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.lastPick))?.id).toBe(npcId);
+  await expect.poll(() => clickNpc(npcId), { timeout: 30_000, intervals: [500, 1_000, 2_000] }).toBe(npcId);
   await expect.poll(async () => (await bubbleOf(page, npcId))?.text ?? '', { timeout: 15_000 }).not.toBe('');
   const text = (await bubbleOf(page, npcId))!.text;
   await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
