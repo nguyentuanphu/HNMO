@@ -394,6 +394,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             this.IsLaunching = true;
             this.LastError = null;
+            logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
             Directory.CreateDirectory(this.LogDirectory);
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
             if (await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false))
@@ -416,8 +417,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             this.StartServer();
-            logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes.");
-            await WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
+            await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
             foreach (var secondary in this._secondary)
             {
                 if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
@@ -464,7 +465,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             await File.WriteAllTextAsync(passwordFile, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
             try
             {
-                await RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken).ConfigureAwait(false);
+                await WithProgressAsync(logger, "Still creating the save game database (the first time can take a few minutes on Windows)", () => RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                logger.LogInformation("The save game database is created.");
             }
             finally
             {
@@ -477,6 +479,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
             this._databaseStarted = true;
+            await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -496,8 +499,61 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
             settings += $" -c unix_socket_directories='{this.DatabaseDirectory}'";
         }
-        await RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken).ConfigureAwait(false);
+        await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken)).ConfigureAwait(false);
         this._databaseStarted = true;
+        logger.LogInformation("The database is running.");
+        await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
+    }
+
+    // The game server asks for its database before it builds it (first start): without it PostgreSQL logs
+    // 'FATAL: database "hnmo" does not exist' for every try. An empty database is made here, through the
+    // maintenance database; the server then builds its schema in it as usual.
+    private async Task EnsureDatabaseExistsAsync(string database, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var psql = this.PostgresTool("psql");
+            var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+            if (found.Trim() != "1")
+            {
+                await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            // Not needed for the game: the server creates it itself (and the database log shows a few harmless notes).
+            logger.LogDebug(ex, "Couldn't make sure the {Database} database exists first.", database);
+        }
+    }
+
+    // Runs a long step and says every 15 seconds that it is still going, so the window never looks stuck.
+    private static async Task WithProgressAsync(ILogger log, string message, Func<Task> work)
+    {
+        var started = DateTime.UtcNow;
+        using var done = new CancellationTokenSource();
+        var ticker = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), done.Token).ConfigureAwait(false);
+                    log.LogInformation("{Message}... ({Seconds} s)", message, (int)(DateTime.UtcNow - started).TotalSeconds);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+        try
+        {
+            await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            await done.CancelAsync().ConfigureAwait(false);
+            await ticker.ConfigureAwait(false);
+        }
     }
 
     private async Task<bool> DatabaseRunningAsync(CancellationToken cancellationToken)
@@ -769,7 +825,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         lifetime.StopApplication();
     }
 
-    private static async Task RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
+    private static async Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo(psqlPath) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
         psi.ArgumentList.Add("-h");
@@ -794,6 +850,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             throw new InvalidOperationException($"psql failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");
         }
+
+        return await output.ConfigureAwait(false);
     }
 
     private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
