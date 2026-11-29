@@ -5,7 +5,7 @@
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
-import { elementName, optionText, setPentagramState, type PentagramBagItem, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
+import { elementName, extractCard, hasMixDetails, levelUpCard, optionText, rankUpCard, setPentagramState, type MixCard, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
 export interface PentagramWindowOptions {
@@ -39,6 +39,7 @@ export function pentagramResultText(result: string | null | undefined): string {
     case 'MaximumReached': return tx('It is already at its highest level or rank.', 'Đã đạt cấp hoặc bậc cao nhất.');
     case 'Failed': return tx('The mix failed.', 'Ghép thất bại.');
     case 'Broken': return tx('The errtel broke while being taken out.', 'Errtel đã vỡ khi tháo ra.');
+    case 'TermsChanged': return tx('The price, chance, place or items changed since you looked. Nothing was done; check the details again.', 'Giá, tỉ lệ, địa điểm hoặc vật phẩm đã thay đổi từ lúc bạn xem. Chưa làm gì; hãy xem lại chi tiết.');
     default: return '';
   }
 }
@@ -46,6 +47,8 @@ export function pentagramResultText(result: string | null | undefined): string {
 export class PentagramWindow {
   private readonly panel: HnmoPanel;
   private state: PentagramState | null = null;
+  /** The mix or extraction the player is looking at, not yet confirmed. */
+  private card: MixCard | null = null;
 
   constructor(private readonly options: PentagramWindowOptions) {
     this.panel = createHnmoPanel('hnmo-pentagram-panel', tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
@@ -85,6 +88,11 @@ export class PentagramWindow {
         setPentagramState(next);
         const text = pentagramResultText(next.result);
         if (text) this.options.message(text);
+        // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
+        if (next.result || !this.cardStillValid()) {
+          if (this.card && !next.result) this.options.message(pentagramResultText('TermsChanged'));
+          this.card = null;
+        }
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.
@@ -102,8 +110,65 @@ export class PentagramWindow {
     return false;
   }
 
-  private send(action: number, slot = 0, index = 0): void {
-    this.options.send('HnmoPentagramCommand', { Action: action, Slot: slot, Index: index });
+  private send(action: number, slot = 0, index = 0, terms = 0): void {
+    this.options.send('HnmoPentagramCommand', { Action: action, Slot: slot, Index: index, Terms: terms });
+  }
+
+  /** The card as the latest state would show it now. */
+  private freshCard(card: MixCard): MixCard | null {
+    const s = this.state;
+    if (!s) return null;
+    if (card.kind === 'extract') return extractCard(s, card.index);
+    const item = s.items.find((entry) => entry.slot === card.slot);
+    if (!item) return null;
+    return card.kind === 'levelUp' ? levelUpCard(s, item) : rankUpCard(s, item);
+  }
+
+  private cardStillValid(): boolean {
+    if (!this.card) return true;
+    const fresh = this.freshCard(this.card);
+    return !!fresh && fresh.terms === this.card.terms && fresh.index === this.card.index;
+  }
+
+  private showCard(card: MixCard | null): void {
+    this.card = card;
+    this.render();
+  }
+
+  private confirm(card: MixCard): void {
+    const action = card.kind === 'levelUp' ? CMD.LevelUp : card.kind === 'rankUp' ? CMD.RankUp : CMD.Remove;
+    // The terms the player saw go with the request: the server refuses it when anything differs.
+    this.send(action, card.slot, card.index, card.terms);
+    this.card = null;
+    this.render();
+  }
+
+  private renderCard(card: MixCard): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'hnmo-card';
+    const head = document.createElement('h4');
+    head.textContent = card.title;
+    box.append(head);
+    for (const line of card.lines) {
+      const p = document.createElement('div');
+      const label = document.createElement('b');
+      label.textContent = `${line.label}: `;
+      p.append(label, document.createTextNode(line.text));
+      box.append(p);
+    }
+
+    if (card.warning) {
+      const warning = document.createElement('div');
+      warning.style.color = '#ffb347';
+      warning.style.fontWeight = '700';
+      warning.textContent = `⚠ ${card.warning}`;
+      box.append(warning);
+    }
+
+    const confirm = this.button(tx('Confirm', 'Xác nhận'), () => this.confirm(card));
+    confirm.classList.add('hnmo-btn-primary');
+    box.append(this.row('', confirm, this.button(tx('Cancel', 'Hủy'), () => this.showCard(null))));
+    return box;
   }
 
   private button(text: string, onClick: () => void): HTMLButtonElement {
@@ -141,6 +206,16 @@ export class PentagramWindow {
     }
 
     const worn = s.worn;
+    const details = hasMixDetails(s);
+    if (!details) {
+      const note = document.createElement('p');
+      note.className = 'hnmo-muted';
+      note.textContent = tx('No details yet: this server does not send the price and chance of mixes, so Level up, Rank up and Take out are hidden.', 'Chưa có chi tiết: máy chủ này chưa gửi giá và tỉ lệ ghép, nên các nút Nâng cấp, Nâng bậc và Tháo đã được ẩn.');
+      body.append(note);
+    } else if (this.card) {
+      body.append(this.renderCard(this.card));
+    }
+
     const title = document.createElement('h4');
     title.textContent = worn
       ? `${tx('Worn pentagram', 'Ngũ hành đang đeo')}: ${elementName(worn.element)}`
@@ -151,8 +226,9 @@ export class PentagramWindow {
       for (let i = 0; i < worn.usable; i++) {
         const errtel = worn.errtels[i] ?? null;
         const label = `${tx('Slot', 'Ô')} ${i + 1}: ${errtel ? this.errtelText(errtel) : tx('empty', 'trống')}`;
-        body.append(errtel
-          ? this.row(label, this.button(`${tx('Take out', 'Tháo')} (${s.costs?.extractZen ?? 0} Zen)`, () => this.send(CMD.Remove, 0, i)))
+        const open = details && errtel ? extractCard(s, i) : null;
+        body.append(open
+          ? this.row(label, this.button(tx('Take out…', 'Tháo…'), () => this.showCard(open)))
           : this.row(label));
       }
     }
@@ -160,7 +236,6 @@ export class PentagramWindow {
     const bagTitle = document.createElement('h4');
     bagTitle.textContent = tx('In the bag', 'Trong túi đồ');
     body.append(bagTitle);
-    const errtels = s.items.filter((item) => item.errtel);
     for (const item of s.items) {
       if (item.errtels) {
         body.append(this.row(`${tx('Pentagram', 'Ngũ hành')} ${elementName(item.element)}`, this.button(tx('Wear', 'Đeo'), () => this.send(CMD.Wear, item.slot))));
@@ -174,16 +249,11 @@ export class PentagramWindow {
         if (free >= 0) buttons.push(this.button(tx('Put in', 'Gắn vào'), () => this.send(CMD.Attach, item.slot, free)));
       }
 
-      buttons.push(this.button(tx('Level up', 'Nâng cấp'), () => this.send(CMD.LevelUp, item.slot)));
-      const partner = this.rankPartner(errtels, item);
-      if (partner) buttons.push(this.button(`${tx('Rank up', 'Nâng bậc')} (${s.costs?.rankUpZen ?? 0} Zen)`, () => this.send(CMD.RankUp, item.slot, partner.slot)));
+      const levelUp = details ? levelUpCard(s, item) : null;
+      if (levelUp) buttons.push(this.button(tx('Level up…', 'Nâng cấp…'), () => this.showCard(levelUp)));
+      const rankUp = details ? rankUpCard(s, item) : null;
+      if (rankUp) buttons.push(this.button(tx('Rank up…', 'Nâng bậc…'), () => this.showCard(rankUp)));
       body.append(this.row(`Errtel ${this.errtelText(item.errtel)}`, ...buttons));
     }
-  }
-
-  /** A second errtel of the same kind, element and rank, for a rank-up. */
-  private rankPartner(errtels: PentagramBagItem[], item: PentagramBagItem): PentagramBagItem | undefined {
-    return errtels.find((other) => other !== item && other.number === item.number && other.element === item.element
-      && (other.errtel?.options.length ?? 0) === (item.errtel?.options.length ?? -1));
   }
 }

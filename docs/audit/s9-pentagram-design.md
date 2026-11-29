@@ -62,6 +62,7 @@ The local Claude reads the pack's values and posts them on #428. They then go in
   - `HnmoPentagramState` (C2 F5 5C): JSON state with the worn pentagram, the bag's pentagrams and errtels, the costs and the last result.
   - `HnmoElementalHit` (C1 F5 5D): target id, elemental damage, element.
   - The state is sent on entering the world (S9 realms) and after each action.
+  - Terms before confirming (`details: 1` in the state): each bag errtel has `levelUp` and `rankUp` (`zen`, `successRate` out of 10,000, `terms`, plus `toLevel` / `toRank`, `partnerSlot`, `partnerOptions`), and the worn pentagram has `extract` (one entry per filled slot). The numbers come from `PentagramData.LevelUpTerms / RankUpTerms / ExtractTerms`, the same code the actions use. F5 5B carries the `terms` token the window showed (11 bytes); the server refuses a mix or extraction whose terms or items changed (`TermsChanged`) and takes nothing. An older server sends no `details`: the window says "no details yet" and hides Level up, Rank up and Take out.
 - **Web:**
   - `ui/pentagramWindow.ts` (Ctrl+P): the worn pentagram and its slots, and the bag's pentagrams and errtels with wear / take off / put in / take out / level up / rank up.
   - `game/pentagram.ts`: element and errtel lines on item tooltips.
