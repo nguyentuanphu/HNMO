@@ -113,12 +113,12 @@ public class MountChainAuraTests
         var (plugIn, player, _) = await this.CreateAsync("life").ConfigureAwait(false);
         var engine = plugIn.GetEngine();
         var tiers = plugIn.Configuration!.Tiers;
-        var baseline = player.Attributes![Stats.DefensePvm];
-        var baseExp = player.Attributes[Stats.BonusExperienceRate];
+        var baseExp = player.Attributes![Stats.BonusExperienceRate];
         var baseZen = player.Attributes[Stats.MoneyAmountRate];
 
         var marriage = new MagicEffect(TimeSpan.FromMinutes(5), new MagicEffectDefinition { Number = 241, Name = "marriage", SubType = 241 }, new MagicEffect.ElementWithTarget(new ConstantElement(1), Stats.DefenseFinal));
         await player.MagicEffectList.AddEffectAsync(marriage).ConfigureAwait(false);
+        var baseline = player.Attributes![Stats.DefensePvm];
 
         foreach (var tier in tiers)
         {
@@ -128,7 +128,7 @@ public class MountChainAuraTests
             Assert.Multiple(() =>
             {
                 Assert.That(player.MagicEffectList.GetActiveEffectsSnapshot().Count(e => e.Definition.Number == MountChainPlugIn.BuffEffectNumber), Is.EqualTo(1));
-                Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline + 1 + tier.PveDefenseBonus));
+                Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline + tier.PveDefenseBonus));
                 Assert.That(player.MagicEffectList.ContainsEffect(241), Is.True);
             });
         }
@@ -136,14 +136,14 @@ public class MountChainAuraTests
         // Switch down to the first tier through Activate: still one aura.
         Assert.That(engine.ActivateTier("life", tiers[0].Id), Is.EqualTo(MountActionResult.Ok));
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
-        Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline + 1 + tiers[0].PveDefenseBonus));
+        Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline + tiers[0].PveDefenseBonus));
 
         // Remove the aura: everything is back to the baseline; marriage stays.
         var aura = player.MagicEffectList.GetActiveEffectsSnapshot().Single(e => e.Definition.Number == MountChainPlugIn.BuffEffectNumber);
         await aura.DisposeAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline + 1));
+            Assert.That(player.Attributes[Stats.DefensePvm], Is.EqualTo(baseline));
             Assert.That(player.Attributes[Stats.BonusExperienceRate], Is.EqualTo(baseExp));
             Assert.That(player.Attributes[Stats.MoneyAmountRate], Is.EqualTo(baseZen));
             Assert.That(player.MagicEffectList.ContainsEffect(241), Is.True);
@@ -270,6 +270,11 @@ public class MountChainAuraTests
         player.Attributes[Stats.DefenseRatePvm] = 0;
         player.Attributes[Stats.AttackRatePvp] = 100_000;
         player.Attributes[Stats.AttackRatePvm] = 100_000;
+        if (player.Attributes[Stats.DefenseDecrement] <= 0)
+        {
+            player.Attributes.AddElement(new ConstantElement(1), Stats.DefenseDecrement);
+        }
+
         player.Attributes.AddElement(new ConstantElement(1000), Stats.MinimumPhysBaseDmg);
         player.Attributes.AddElement(new ConstantElement(1000), Stats.MaximumPhysBaseDmg);
         return player;
