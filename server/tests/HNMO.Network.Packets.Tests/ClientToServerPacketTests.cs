@@ -4561,7 +4561,7 @@ public class PacketStructureTests
     public void HnmoPentagramCommand_PacketSizeValidation()
     {
         // Fixed-length packet validation
-        const int expectedLength = 7;
+        const int expectedLength = 11;
         var actualLength = HnmoPentagramCommandRef.Length;
         
         Assert.That(actualLength, Is.EqualTo(expectedLength), 
@@ -4578,6 +4578,10 @@ public class PacketStructureTests
         // Validate field 'Index' boundary
         Assert.That(6 + 1, Is.LessThanOrEqualTo(expectedLength), 
             "Field 'Index' exceeds packet boundary");
+        
+        // Validate field 'Terms' boundary
+        Assert.That(7 + 4, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'Terms' exceeds packet boundary");
     }
 
     /// <summary>
