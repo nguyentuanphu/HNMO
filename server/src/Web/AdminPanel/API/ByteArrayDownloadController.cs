@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Reflection;
+using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -51,8 +52,11 @@ public class ByteArrayDownloadController : Controller
         }
 
         var property = type.GetProperty(propertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.FlattenHierarchy);
-        if (property?.PropertyType != typeof(byte[]))
+        if (property?.PropertyType != typeof(byte[])
+            || property.DeclaringType?.Assembly != typeof(Character).Assembly)
         {
+            // Only the entities of the data model are stored and can be downloaded. Other types with a byte array,
+            // e.g. rows of the server importer, would make the persistence build a model for them and fail.
             return this.NotFound();
         }
 
