@@ -44,7 +44,11 @@ internal sealed class LicencePickupService : BackgroundService
             var licence = await DeveloperHub.PollPurchaseAsync(nowUtc).ConfigureAwait(false);
             if (licence is not null)
             {
-                await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false);
+                if (await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false) is not null)
+                {
+                    // Waiting ends only once the licence is installed; a failed install is tried again.
+                    DeveloperHub.CompletePurchase();
+                }
             }
         }
 

@@ -698,7 +698,7 @@ internal sealed class Program : IDisposable
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
             }
 
-            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons);
+            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons, license.Folders);
         }
 
         private static string ResolvePath(string? configuredPath)

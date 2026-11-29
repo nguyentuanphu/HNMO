@@ -18,6 +18,12 @@ internal static class HubLicenceInstaller
     /// <returns>The licence status in use, or null when it can't be used here.</returns>
     public static async Task<LicenseStatusInfo?> InstallAsync(string licence, IHostLicenseProvider licences, ILogger logger)
     {
+        if (!HNMO.GameLogic.DeveloperHub.MayReplace(HNMO.GameLogic.DeveloperHub.LicenceFile, licence))
+        {
+            logger.LogInformation("HNMO developer hub: an older or repeated licence answer was not installed over the one in use.");
+            return null;
+        }
+
         var check = licences.Check(System.Text.Encoding.UTF8.GetBytes(licence));
         if (!check.IsValid)
         {

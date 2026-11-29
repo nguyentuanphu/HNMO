@@ -16,6 +16,7 @@ namespace HNMO.Interfaces;
 /// <param name="Licensee">Whom the license is for.</param>
 /// <param name="Expires">The last day it is valid, if it has one.</param>
 /// <param name="Seasons">The seasons it covers (s6, s9, arena); null: all.</param>
+/// <param name="Folders">The HNMO folders it lets run at once on this computer (1 to 50).</param>
 public sealed record LicenseStatusInfo(
     int MaximumPlayers,
     string Message,
@@ -25,4 +26,5 @@ public sealed record LicenseStatusInfo(
     bool IsValid = false,
     string? Licensee = null,
     DateOnly? Expires = null,
-    IReadOnlyList<string>? Seasons = null);
+    IReadOnlyList<string>? Seasons = null,
+    int Folders = 1);
