@@ -157,6 +157,11 @@ if (HasArg("--Launcher:AdminUrl") && !HasArg("--Portal:ApiBaseUrl"))
     portalOptions.ApiBaseUrl = launcherOptions.AdminUrl;
 }
 
+// The admin panel (127.0.0.1:8095) only listens once the game server has built its database (minutes at the first start): the
+// website's and the portal's quiet calls to it fail with 'connection refused' until then. HttpClient logs each failure with
+// its stack trace; the callers handle the failure themselves (and say it in their own words), so only real errors are shown.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Error);
+
 // What the console window used to show also goes to save/logs/launcher.log (the admin panel's "Server log").
 try
 {
