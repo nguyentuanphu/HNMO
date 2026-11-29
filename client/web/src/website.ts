@@ -1,6 +1,7 @@
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
+import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 
 type Language = "en" | "vi";
@@ -2954,8 +2955,10 @@ interface PublicMountTierRow {
   shardsRequired: number;
   previousTierId: string;
   previousMountsRequired: number;
+  zenCost: number;
   pveDefenseBonus: number;
   bonusExpPercent: number;
+  bonusZenPercent: number;
   collectorsCount: number;
 }
 
@@ -2982,13 +2985,18 @@ function renderMounts(): void {
     : "";
   if (!on) return;
   const isVi = language === "vi";
+  note.textContent += ` ${mountTooltip(isVi ? "vi" : "en")}`;
   table(
     "mounts-table",
     [[t("mountsTierCol"), false], [t("mountsReqCol"), false], [t("mountsBonusCol"), false], [t("mountsOwnersCol"), true]],
     (mountsData?.tiers ?? []).map((tier) => [
       isVi ? tier.nameVi : tier.nameEn,
-      `${tier.shardsRequired} Shards${tier.previousTierId && tier.previousMountsRequired > 0 ? ` + ${tier.previousMountsRequired}x ${tier.previousTierId}` : ""}`,
-      `+${tier.pveDefenseBonus} Def · +${tier.bonusExpPercent}% EXP`,
+      [
+        `${tier.shardsRequired} ${isVi ? "mảnh" : "shards"}`,
+        ...(tier.previousTierId && tier.previousMountsRequired > 0 ? [`${tier.previousMountsRequired}x ${mountTierName(mountsData?.tiers ?? [], tier.previousTierId, isVi ? "vi" : "en")}`] : []),
+        ...(tier.zenCost > 0 ? [`${Number(tier.zenCost).toLocaleString()} Zen`] : []),
+      ].join(" + "),
+      mountBonusText(tier, isVi ? "vi" : "en"),
       tier.collectorsCount,
     ]),
     t("empty"),

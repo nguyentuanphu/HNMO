@@ -92,4 +92,28 @@ public class MountChainControllerTests
             Assert.That(doc.RootElement.GetProperty("accountUnlocked")[0].GetString(), Is.EqualTo("horn-uniria"));
         }
     }
+
+    /// <summary>The Arena has no Mount Chain: the endpoint reports it disabled even when the plug-in is active.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ArenaEndpointReportsDisabled()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var controller = new WebsiteMountsController(persistence)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        MountChainPlugIn.ArenaOverride = true;
+        try
+        {
+            var result = (ContentResult)await controller.GetAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(result.Content!);
+            Assert.That(doc.RootElement.GetProperty("enabled").GetBoolean(), Is.False);
+        }
+        finally
+        {
+            MountChainPlugIn.ArenaOverride = null;
+        }
+    }
 }

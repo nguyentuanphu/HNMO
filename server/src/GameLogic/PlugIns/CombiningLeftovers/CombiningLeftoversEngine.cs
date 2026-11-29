@@ -19,6 +19,9 @@ public enum LeftoversCheckResult
     /// <summary>Blocked by current season stage box level limit.</summary>
     BlockedBySeasonStage,
 
+    /// <summary>Blocked by the box level cap set in the Admin Panel (the Admin cap is checked before the Season cap).</summary>
+    BlockedByAdminCap,
+
     /// <summary>Insufficient Zen.</summary>
     NotEnoughZen,
 
@@ -53,16 +56,21 @@ public sealed class CombiningLeftoversEngine
     /// <summary>Gets a value indicating whether feature is active.</summary>
     public bool Enabled { get; }
 
-    /// <summary>Effective max box level taking configured <see cref="CombiningLeftoversConfiguration.MaxBoxLevel"/> and Season Plan into account.</summary>
-    /// <param name="seasonCapOverride">Optional live cap from SeasonPlanPlugIn.</param>
+    /// <summary>
+    /// The highest Box output level combines may use now: the Admin cap (at least 1), lowered to the Season Plan cap when
+    /// the Season Plan is on and its opened stages give a positive cap. No other source counts (a cap once derived into the
+    /// Leftovers state file is ignored).
+    /// </summary>
+    /// <param name="seasonCapOverride">The Season Plan cap (<c>null</c> or 0 when the Season Plan is off or gives none).</param>
     /// <returns>Max allowed box stage level.</returns>
     public int EffectiveMaxBoxLevel(int? seasonCapOverride = null)
     {
-        var cap = Math.Max(1, this.Configuration.MaxBoxLevel);
-        var fromStore = this.Store.TryReadSeasonStageMaxBoxLevel();
-        var activeCap = seasonCapOverride is > 0 ? seasonCapOverride : fromStore;
-        return activeCap is > 0 ? Math.Min(cap, activeCap.Value) : cap;
+        var adminCap = this.AdminMaxBoxLevel;
+        return seasonCapOverride is > 0 ? Math.Min(adminCap, seasonCapOverride.Value) : adminCap;
     }
+
+    /// <summary>Gets the cap set in the Admin Panel, at least 1.</summary>
+    public int AdminMaxBoxLevel => Math.Max(1, this.Configuration.MaxBoxLevel);
 
     /// <summary>Validates and selects exact bag slots to consume for a combine recipe.</summary>
     /// <param name="recipeId">Recipe ID.</param>
@@ -90,8 +98,12 @@ public sealed class CombiningLeftoversEngine
             return LeftoversCheckResult.NotFound;
         }
 
-        var effectiveCap = this.EffectiveMaxBoxLevel(seasonCapOverride);
-        if (recipe.RequiredStageBoxLevel > 0 && recipe.RequiredStageBoxLevel > effectiveCap)
+        if (recipe.RequiredStageBoxLevel > 0 && recipe.RequiredStageBoxLevel > this.AdminMaxBoxLevel)
+        {
+            return LeftoversCheckResult.BlockedByAdminCap;
+        }
+
+        if (recipe.RequiredStageBoxLevel > 0 && recipe.RequiredStageBoxLevel > this.EffectiveMaxBoxLevel(seasonCapOverride))
         {
             return LeftoversCheckResult.BlockedBySeasonStage;
         }

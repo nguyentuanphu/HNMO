@@ -25,6 +25,11 @@ public sealed class WebsiteMountsController(IPersistenceContextProvider persiste
     {
         this.Response.Headers.CacheControl = "no-store";
         var cancellationToken = this.HttpContext.RequestAborted;
+        if (MountChainPlugIn.IsArenaProgram)
+        {
+            return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
+        }
+
         var configuration = await PlugInSettings.ReadActiveAsync<MountChainConfiguration>(
             persistence,
             typeof(MountChainPlugIn),
