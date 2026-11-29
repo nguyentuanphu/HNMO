@@ -57,3 +57,20 @@ start PostgreSQL (port 55432, data in `save/`), the server (admin panel on
 Test accounts: test0…test9, test300, test400 (password = name).
 PostgreSQL refuses to run as root: test as a normal user.
 Test runs first: `export HNMO_DEVELOPER_HUB=off` (PowerShell `$env:HNMO_DEVELOPER_HUB='off'`).
+
+## Release checklist
+
+1. Raise `VERSION` (a published version's files are written to the update storage once and never replaced).
+2. Merge to `main` on green checks. The `HNMO package` workflow builds the folder, starts it on Windows, Linux and macOS,
+   and uploads `releases/<version>/` (HNMO.zip, the manifest, HNMO-macos.zip, HNMO-linux.deb) to Cloudflare R2.
+3. Check the run is green and the release page has the new build.
+4. **Latest release on the hub:** automatic when the secrets exist. The workflow's last step
+   (`client/web/tools/hnmo/publish-latest.sh`) signs `{tag, timestamp}` and calls the hub's `POST /api/publish-release`,
+   which checks that `releases/<version>/HNMO.zip` is on R2 and then sets the latest release (the download link and
+   `/api/latest` follow). The step runs only on a push to `main`, after all uploads; it is skipped with a notice while
+   the secrets are missing, and the job fails visibly if the hub refuses (an older version, a missing file). Without the
+   secrets, or to go back to an older version, set it by hand in the hub console (Security, "latest release").
+   - Owner setup, once: make a random value (`openssl rand -hex 32`) and save the **same** value as `RELEASE_PUBLISH_KEY`
+     in the GitHub repository's Actions secrets and in the hub site's Netlify environment variables. In GitHub also add
+     `HUB_URL` (the hub site's `https://…` address) as a repository variable or secret. Never write the key in the repo,
+     in a commit or in a chat. To change it, replace it in both places.
