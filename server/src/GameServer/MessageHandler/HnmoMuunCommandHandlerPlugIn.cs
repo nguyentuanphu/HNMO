@@ -63,6 +63,9 @@ internal class HnmoMuunCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             case 7:
                 await muuns.FeedDuplicateAsync(player, command.Slot).ConfigureAwait(false);
                 break;
+            case 8:
+                await muuns.ExchangeAsync(player, command.Slot).ConfigureAwait(false);
+                break;
             default:
                 await muuns.SendStateAsync(player, requested: true).ConfigureAwait(false);
                 break;

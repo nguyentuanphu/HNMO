@@ -20721,7 +20721,7 @@ public readonly ref struct HnmoJewelBankCommandRef
 
 
 /// <summary>
-/// Is sent by the client when: Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy or level up the active Muun.
+/// Is sent by the client when: Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy, level up the active Muun or exchange Wizardry Stones.
 /// Causes reaction on server side: The server performs the action and responds with HnmoMuunState (F5 2C).
 /// </summary>
 public readonly ref struct HnmoMuunCommandRef
@@ -20782,7 +20782,7 @@ public readonly ref struct HnmoMuunCommandRef
     public C1HeaderWithSubCodeRef Header => new (this._data);
 
     /// <summary>
-    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot.
+    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot).
     /// </summary>
     public byte Action
     {
@@ -20791,7 +20791,7 @@ public readonly ref struct HnmoMuunCommandRef
     }
 
     /// <summary>
-    /// Gets or sets inventory slot of the Muun for actions 2 and 5.
+    /// Gets or sets inventory slot of the Muun for actions 2, 5 and 7; the exchange number (0 = Scolpy, 1 = Chafer, 2 = Mantis) for action 8.
     /// </summary>
     public byte Slot
     {

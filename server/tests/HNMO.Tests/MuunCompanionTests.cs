@@ -226,6 +226,109 @@ public class MuunCompanionTests
         Assert.That(MuunCompanion.IsPvmOnlyOption(50), Is.False);
     }
 
+    /// <summary>2 Wizardry Stones become Scolpy and an Evolution Stone; the other stones stay.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WizardryStonesExchangeForAMuunAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 5;
+
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+
+        Assert.That(stones.Durability, Is.EqualTo(3));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
+        var evolution = player.Inventory.Items.Single(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber);
+        Assert.That(evolution.Durability, Is.EqualTo(1));
+    }
+
+    /// <summary>Stones spread over two stacks are all used; a stack taken whole goes.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheExchangeTakesStonesFromSeveralStacksAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var first = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        var second = await AddAsync(player, MuunCompanion.WizardryStoneNumber, (byte)(FirstBagSlot + 1), level: 0).ConfigureAwait(false);
+        second.Durability = 2;
+
+        await plugIn.Muuns.ExchangeAsync(player, 2).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Any(i => i.Definition?.Number == MuunCompanion.WizardryStoneNumber), Is.False);
+        Assert.That(player.Inventory.Items.Any(i => i.Definition?.Number == 278), Is.True, "Mantis costs 3");
+        _ = first;
+    }
+
+    /// <summary>Without enough stones, with the exchange off or an unknown exchange, nothing changes.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnExchangeWithoutStonesOrWhileOffChangesNothingAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+        var count = player.Inventory!.Items.Count();
+
+        await plugIn.Muuns.ExchangeAsync(player, 2).ConfigureAwait(false);
+        await plugIn.Muuns.ExchangeAsync(player, 9).ConfigureAwait(false);
+        Assert.That(stones.Durability, Is.EqualTo(2), "Mantis needs 3; 9 doesn't exist");
+        Assert.That(player.Inventory.Items.Count(), Is.EqualTo(count));
+
+        plugIn.Configuration!.MuunExchangeEnabled = false;
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.That(stones.Durability, Is.EqualTo(2));
+        Assert.That(player.Inventory.Items.Count(), Is.EqualTo(count));
+    }
+
+    /// <summary>A full bag stops the exchange and the stones come back untouched.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AFullBagStopsTheExchangeAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+        var filler = player.GameContext.Configuration.Items.First(d => d.Number == 212);
+        while (true)
+        {
+            var item = player.PersistenceContext.CreateNew<Item>();
+            item.Definition = filler;
+            item.Durability = 1;
+            if (player.Inventory!.CheckInvSpace(item) is not { } free)
+            {
+                break;
+            }
+
+            Assert.That(await player.Inventory.AddItemAsync(free, item).ConfigureAwait(false), Is.True);
+        }
+
+        var count = player.Inventory!.Items.Count();
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.Items.Count(), Is.EqualTo(count));
+        var back = player.Inventory.GetItem(FirstBagSlot);
+        Assert.That(back?.Definition?.Number, Is.EqualTo(MuunCompanion.WizardryStoneNumber), "the stack is back in its slot");
+        Assert.That(back!.Durability, Is.EqualTo(2));
+    }
+
+    /// <summary>Two requests at once, with stones for one: only one exchange happens.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwoExchangesAtOnceSpendTheStonesOnceAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 3;
+
+        await Task.WhenAll(
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false)),
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false))).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
+        Assert.That(stones.Durability, Is.EqualTo(1));
+    }
+
     private static async Task<Item> AddAsync(Player player, short number, byte slot, byte level)
     {
         var definition = player.GameContext.Configuration.Items.First(d => d.Group == MuunCompanion.MuunGroup && d.Number == number);
@@ -237,18 +340,18 @@ public class MuunCompanionTests
         return item;
     }
 
-    private async Task<(SeasonNineSystemsPlugIn PlugIn, Player Player)> CreateAsync(bool seasonNine = true, int levelUpCost = 10)
+    private async Task<(SeasonNineSystemsPlugIn PlugIn, Player Player)> CreateAsync(bool seasonNine = true, int levelUpCost = 10, bool exchange = false)
     {
         var configuration = new PlugInConfiguration
         {
             TypeId = typeof(SeasonNineSystemsPlugIn).GUID,
             IsActive = true,
-            CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { Enabled = true, MuunLevelUpEnergyCosts = [levelUpCost, levelUpCost * 2, levelUpCost * 3] }),
+            CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { Enabled = true, MuunExchangeEnabled = exchange, MuunLevelUpEnergyCosts = [levelUpCost, levelUpCost * 2, levelUpCost * 3] }),
         };
         var gameContext = GameContextTestHelper.CreateGameContext([configuration]);
-        foreach (var number in new short[] { MuunCompanion.EvolutionStoneNumber, 212, 213, 214, 215, MuunCompanion.EnergyConverterNumber })
+        foreach (var number in new short[] { MuunCompanion.EvolutionStoneNumber, 212, 213, 214, 215, MuunCompanion.EnergyConverterNumber, MuunCompanion.WizardryStoneNumber, 278, 280, 282 })
         {
-            gameContext.Configuration.Items.Add(new BasicModel.ItemDefinition { Group = MuunCompanion.MuunGroup, Number = number, Width = 1, Height = 1, Durability = 1 });
+            gameContext.Configuration.Items.Add(new BasicModel.ItemDefinition { Group = MuunCompanion.MuunGroup, Number = number, Width = 1, Height = 1, Durability = (byte)(number is MuunCompanion.WizardryStoneNumber or MuunCompanion.EvolutionStoneNumber ? 255 : 1) });
         }
 
         var plugIn = SeasonNineSystemsPlugIn.Get(gameContext)!;

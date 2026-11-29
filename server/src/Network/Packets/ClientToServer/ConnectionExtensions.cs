@@ -6616,10 +6616,10 @@ public static class ConnectionExtensions
     /// Sends a <see cref="HnmoMuunCommand" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>
-    /// <param name="action">1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot.</param>
-    /// <param name="slot">Inventory slot of the Muun for actions 2 and 5.</param>
+    /// <param name="action">1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot).</param>
+    /// <param name="slot">Inventory slot of the Muun for actions 2, 5 and 7; the exchange number (0 = Scolpy, 1 = Chafer, 2 = Mantis) for action 8.</param>
     /// <remarks>
-    /// Is sent by the client when: Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy or level up the active Muun.
+    /// Is sent by the client when: Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy, level up the active Muun or exchange Wizardry Stones.
     /// Causes reaction on server side: The server performs the action and responds with HnmoMuunState (F5 2C).
     /// </remarks>
     public static async ValueTask SendHnmoMuunCommandAsync(this IConnection? connection, byte @action, byte @slot)
