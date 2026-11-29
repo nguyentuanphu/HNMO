@@ -209,7 +209,7 @@ internal class IllusionTempleDataTest
                 // The drops of the Covenant follow the Covenant, Lumen sells Covenants.
                 Assert.That(covenantDropGroups.All(group => group.PossibleItems.Contains(covenant) && !group.PossibleItems.Contains(scrollOfBlood)), Is.True);
                 Assert.That(lumenCovenants.All(item => ReferenceEquals(item.Definition, covenant)), Is.True);
-                Assert.That(installedUpdate.Version, Is.EqualTo(3));
+                Assert.That(installedUpdate.Version, Is.EqualTo(4));
             });
         }
     }
@@ -377,7 +377,7 @@ internal class IllusionTempleDataTest
             Assert.That(map.MonsterSpawns.Any(current => ReferenceEquals(current, spawn)), Is.True);
             Assert.That((spawn.Quantity, spawn.X1, spawn.X2, spawn.Y1, spawn.Y2), Is.EqualTo(spawnSettings));
             Assert.That(definition.TicketItem, Is.SameAs(ticket));
-            Assert.That(installedUpdate.Version, Is.EqualTo(3));
+            Assert.That(installedUpdate.Version, Is.EqualTo(4));
         }
     }
 
