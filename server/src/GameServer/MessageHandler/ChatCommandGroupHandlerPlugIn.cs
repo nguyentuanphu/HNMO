@@ -64,7 +64,7 @@ internal class ChatCommandGroupHandlerPlugIn : GroupPacketHandlerPlugIn
         }
 
         // The Arena keeps one HNMO window, its own travel window (GameLogic.PlugIns.Arena.ArenaRules).
-        if (isHnmoPacket && !GameLogic.PlugIns.Arena.ArenaRules.AllowsHnmoMessage(packet.Span[subTypeIndex]))
+        if (isHnmoPacket && IsDroppedByArena(player, packet.Span[subTypeIndex], GameLogic.PlugIns.Arena.ArenaRules.Active))
         {
             return;
         }
@@ -75,5 +75,27 @@ internal class ChatCommandGroupHandlerPlugIn : GroupPacketHandlerPlugIn
         }
 
         await base.HandlePacketAsync(player, packet).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Tells whether the Arena drops an HNMO message, and logs each dropped one (Debug) so a wrongly refused message isn't silent.
+    /// </summary>
+    /// <param name="player">The player (possibly not logged in yet).</param>
+    /// <param name="subCode">The F5 sub code.</param>
+    /// <param name="arena">Whether the program is the Arena.</param>
+    /// <returns><c>true</c>, if the message is dropped.</returns>
+    internal static bool IsDroppedByArena(Player player, byte subCode, bool arena)
+    {
+        if (GameLogic.PlugIns.Arena.ArenaRules.AllowsHnmoMessage(subCode, arena))
+        {
+            return false;
+        }
+
+        if (player.Logger.IsEnabled(LogLevel.Debug))
+        {
+            player.Logger.LogDebug("The Arena dropped the HNMO message F5 {SubCode:X2}.", subCode);
+        }
+
+        return true;
     }
 }
