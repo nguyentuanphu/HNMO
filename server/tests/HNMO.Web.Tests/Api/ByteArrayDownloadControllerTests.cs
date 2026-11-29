@@ -5,6 +5,8 @@
 namespace HNMO.Web.Tests.Api;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.ServerImporter;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +27,8 @@ public class ByteArrayDownloadControllerTests
     [TestCase("UnknownType", "UnknownProperty")]
     [TestCase("HNMO.DataModel.Configuration.GameMapDefinition", "UnknownProperty")]
     [TestCase("HNMO.DataModel.Configuration.GameMapDefinition", nameof(GameMapDefinition.Name))]
+    [TestCase("HNMO.GameLogic.ServerImporter.LegacyGuildRow", nameof(LegacyGuildRow.Logo))]
+    [TestCase("HNMO.Interfaces.Guild", nameof(Guild.Logo))]
     public async Task UnknownDownloadReturnsNotFoundAsync(string typeName, string propertyName)
     {
         var persistence = new Mock<IPersistenceContextProvider>(MockBehavior.Strict);

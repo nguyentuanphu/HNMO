@@ -52,11 +52,17 @@ public class JsonDownloadController<T, TSerializable> : ControllerBase
     /// <returns>
     /// The requested configuration as json string.
     /// </returns>
-    [HttpGet("[controller]_{objectId}.json")]
+    [HttpGet("[controller]_{objectId:guid}.json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async ValueTask<IActionResult> GetConfigurationByIdAsync(Guid objectId, CancellationToken cancellationToken)
     {
+        if (objectId == Guid.Empty)
+        {
+            // The data source treats an empty id as "the first owner", which isn't what this URL asks for.
+            return this.NotFound();
+        }
+
         await this._dataSource.DiscardChangesAsync().ConfigureAwait(false);
         var owner = await this._dataSource.GetOwnerAsync(objectId, cancellationToken).ConfigureAwait(false);
 
