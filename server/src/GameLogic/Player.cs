@@ -1496,6 +1496,16 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         => this._persistence.SaveProgressAsync(cancellationToken);
 
     /// <summary>
+    /// Gets or sets the settlement of an asset operation whose outcome is unknown (see <see cref="PlayerPersistence.SuspectReconciler"/>);
+    /// while it is set, no save of this player writes.
+    /// </summary>
+    internal Func<ValueTask<bool>>? SuspectReconciler
+    {
+        get => this._persistence.SuspectReconciler;
+        set => this._persistence.SuspectReconciler = value;
+    }
+
+    /// <summary>
     /// Runs the given operation while holding this player's persistence lock, so that context
     /// mutations and progress saves for the player never run concurrently.
     /// See <see cref="PlayerPersistence"/> for the rationale and the lock ordering invariant.
