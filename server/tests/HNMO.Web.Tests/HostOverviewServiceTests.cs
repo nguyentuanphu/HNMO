@@ -38,7 +38,7 @@ public sealed class HostOverviewServiceTests
         var overview = new HostOverview(
             false,
             false,
-            [new HostSeasonState("s6", true, true), new HostSeasonState("s9", true, false), new HostSeasonState("arena", false, false)],
+            [new HostSeasonState("s6", true, false), new HostSeasonState("s9", true, false), new HostSeasonState("arena", false, false)],
             0,
             TimeSpan.Zero,
             HostAddresses.From(new HostSettings(), null),
@@ -55,7 +55,7 @@ public sealed class HostOverviewServiceTests
 
         var problems = HostOverviewService.Problems(overview, crashes);
 
-        Assert.That(problems.Select(p => p.Link), Is.EqualTo(new[] { "logfiles", "servers", "seasons", "licence", "licence", "crash-watch" }));
+        Assert.That(problems.Select(p => p.Link), Is.EqualTo(new[] { "logfiles", "servers", "servers", "seasons", "licence", "licence", "crash-watch" }));
         Assert.That(problems.Last().TextEn, Does.Contain("exit code 7"));
         Assert.That(HostOverviewService.Problems(overview with { DatabaseUp = true, ConnectServerUp = true, Seasons = [], FolderSeat = FolderSeatStatus.Off, Licence = overview.Licence with { Exists = false } }, []), Is.Empty);
     }

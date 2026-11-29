@@ -350,7 +350,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         var result = new Dictionary<string, string>();
         if (root.TryGetProperty("brand", out var brand) && brand.ValueKind == JsonValueKind.Object)
         {
-            foreach (var key in new[] { "logoUrl", "accentColor", "backgroundColor", "panelColor", "textColor" })
+            foreach (var key in new[] { "logoUrl", "accentColor", "backgroundColor", "panelColor", "textColor", "shortDescription", "websiteLink", "discordLink" })
             {
                 if (brand.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { } text && text.Length <= MaximumBrandValueLength)
                 {

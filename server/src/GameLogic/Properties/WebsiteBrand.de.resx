@@ -17,4 +17,10 @@
   <data name="ColorValidation" xml:space="preserve"><value>Geben Sie eine Farbe als #RRGGBB ein, etwa #D9B773, oder lassen Sie das Feld leer.</value></data>
   <data name="LogoLengthValidation" xml:space="preserve"><value>Die Logo-Adresse darf höchstens {1} Zeichen enthalten.</value></data>
   <data name="LogoFormatValidation" xml:space="preserve"><value>Verwenden Sie eine HTTPS-Bildadresse oder einen Pfad dieser Website, oder lassen Sie das Feld leer.</value></data>
+  <data name="ShortDescriptionCaption" xml:space="preserve"><value>Kurzbeschreibung</value></data>
+  <data name="ShortDescriptionDescription" xml:space="preserve"><value>Ein bis zwei Sätze über Ihren Server, auf der Startseite der Website. Nur Text, höchstens 200 Zeichen.</value></data>
+  <data name="WebsiteLinkCaption" xml:space="preserve"><value>Website-Link</value></data>
+  <data name="WebsiteLinkDescription" xml:space="preserve"><value>Ihre eigene Website oder Seite als HTTPS-Adresse. Wird auf der Startseite gezeigt; leer blendet ihn aus.</value></data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve"><value>Die Kurzbeschreibung darf höchstens {1} Zeichen haben.</value></data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve"><value>Verwenden Sie eine HTTPS-Adresse oder lassen Sie das Feld leer.</value></data>
 </root>

@@ -45,6 +45,21 @@ public class GameNameConfiguration
     public string FacebookLink { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the host website logo; empty uses the theme default.</summary>
+    /// <summary>
+    /// Gets or sets the short description of the server, public on the website's home page.
+    /// </summary>
+    [Display(Name = nameof(WebsiteBrandLabels.ShortDescriptionCaption), Description = nameof(WebsiteBrandLabels.ShortDescriptionDescription), ResourceType = typeof(WebsiteBrandLabels))]
+    [StringLength(200, ErrorMessageResourceType = typeof(WebsiteBrandLabels), ErrorMessageResourceName = nameof(WebsiteBrandLabels.ShortDescriptionLengthValidation))]
+    public string ShortDescription { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the host's own website (an HTTPS address), public on the website's home page.
+    /// </summary>
+    [Display(Name = nameof(WebsiteBrandLabels.WebsiteLinkCaption), Description = nameof(WebsiteBrandLabels.WebsiteLinkDescription), ResourceType = typeof(WebsiteBrandLabels))]
+    [StringLength(200)]
+    [RegularExpression(@"^$|^https://[^\s\\<>""']+$", ErrorMessageResourceType = typeof(WebsiteBrandLabels), ErrorMessageResourceName = nameof(WebsiteBrandLabels.WebsiteLinkFormatValidation))]
+    public string WebsiteLink { get; set; } = string.Empty;
+
     [Display(Name = nameof(WebsiteBrandLabels.LogoCaption), Description = nameof(WebsiteBrandLabels.LogoDescription), ResourceType = typeof(WebsiteBrandLabels))]
     [StringLength(500, ErrorMessageResourceType = typeof(WebsiteBrandLabels), ErrorMessageResourceName = nameof(WebsiteBrandLabels.LogoLengthValidation))]
     [RegularExpression(@"^$|^/(?!/)[^\s\\<>""']+$|^https://[^\s\\<>""']+$", ErrorMessageResourceType = typeof(WebsiteBrandLabels), ErrorMessageResourceName = nameof(WebsiteBrandLabels.LogoFormatValidation))]

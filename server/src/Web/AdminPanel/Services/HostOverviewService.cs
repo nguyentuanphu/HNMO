@@ -179,6 +179,11 @@ public sealed class HostOverviewService
             problems.Add(new HostProblem("The connect server doesn't answer, so nobody can log in.", "Connect server không trả lời nên không ai đăng nhập được.", "servers"));
         }
 
+        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Running: false })
+        {
+            problems.Add(new HostProblem("No Season 6.3 game server is running.", "Không có game server Season 6.3 nào đang chạy.", "servers"));
+        }
+
         foreach (var season in overview.Seasons.Where(s => s.Enabled && !s.Running && s.Season != HnmoSeasonInstance.SeasonSix))
         {
             problems.Add(new HostProblem($"{SeasonName(season.Season)} is turned on but doesn't answer.", $"{SeasonName(season.Season)} đã bật nhưng không trả lời.", "seasons"));
