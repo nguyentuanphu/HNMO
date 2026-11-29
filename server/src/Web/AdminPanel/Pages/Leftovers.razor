@@ -57,6 +57,12 @@ else
                 </div>
             </div>
 
+            <p class="text-muted" id="lo-effective-cap">
+                @L("Admin cap", "Giới hạn Admin"): <strong>@Math.Max(1, c.MaxBoxLevel)</strong> ·
+                @L("Season Plan cap", "Giới hạn Lộ trình mùa"): <strong>@(this._seasonCap > 0 ? this._seasonCap.ToString() : L("none", "không"))</strong> ·
+                @L("Players can combine up to box level", "Người chơi nâng được tới Hộp cấp"): <strong>@(this._seasonCap > 0 ? Math.Min(Math.Max(1, c.MaxBoxLevel), this._seasonCap) : Math.Max(1, c.MaxBoxLevel))</strong>
+            </p>
+
             <h2 class="h5">@L("Upgrade recipes (Combining leftovers)", "Công thức nâng hộp / ghép đồ dư")</h2>
             @foreach (var recipe in c.Recipes)
             {

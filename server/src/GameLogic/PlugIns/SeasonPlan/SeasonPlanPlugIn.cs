@@ -152,6 +152,17 @@ public sealed class SeasonPlanPlugIn :
 
     private async ValueTask BroadcastNewStagesAsync(IGameContext gameContext, IReadOnlyList<SeasonStageDefinition> newlyUnlocked)
     {
+        // Stages another evaluation (a web page, a player's window) unlocked since the last announcement count too.
+        var all = this.GetEngine().TakePendingAnnouncements().ToList();
+        foreach (var stage in newlyUnlocked)
+        {
+            if (!all.Any(s => string.Equals(s.Id, stage.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                all.Add(stage);
+            }
+        }
+
+        newlyUnlocked = all;
         if (newlyUnlocked.Count == 0)
         {
             return;

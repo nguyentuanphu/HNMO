@@ -88,10 +88,22 @@ public static class CombiningLeftoversStateWriter
 
         var recipes = engine.Configuration.Recipes.Select(r =>
         {
-            var blockedBySeason = r.RequiredStageBoxLevel > 0 && r.RequiredStageBoxLevel > effectiveMaxBox;
+            var blockedByAdmin = r.RequiredStageBoxLevel > 0 && r.RequiredStageBoxLevel > engine.AdminMaxBoxLevel;
+            var blockedBySeason = !blockedByAdmin && r.RequiredStageBoxLevel > 0 && r.RequiredStageBoxLevel > effectiveMaxBox;
+
+            // Why a recipe is locked for everybody (the Admin cap is named first when both caps block it).
+            var lockReason = !r.Enabled ? "recipeDisabled" : blockedByAdmin ? "adminCap" : blockedBySeason ? "seasonCap" : string.Empty;
             var check = bag is not null
                 ? engine.PlanCombine(r.Id, bag, zen, seasonCapOverride, out _)
                 : LeftoversCheckResult.Disabled;
+
+            var playerBlockReason = lockReason.Length > 0 || bag is null ? lockReason : check switch
+            {
+                LeftoversCheckResult.NotEnoughZen => "zen",
+                LeftoversCheckResult.MissingIngredients => "materials",
+                LeftoversCheckResult.Ok => string.Empty,
+                _ => "other",
+            };
 
             var inputs = r.Inputs.Select(ing => new
             {
@@ -119,6 +131,9 @@ public static class CombiningLeftoversStateWriter
                 outputLevel = r.OutputLevel,
                 requiredStageBoxLevel = r.RequiredStageBoxLevel,
                 blockedBySeasonStage = blockedBySeason,
+                blockedByAdminCap = blockedByAdmin,
+                lockReason,
+                playerBlockReason,
                 canCombine = bag is not null && check == LeftoversCheckResult.Ok,
                 inputs,
             };
@@ -167,6 +182,8 @@ public static class CombiningLeftoversStateWriter
             enabled = engine.Enabled,
             exchangeNpcNumber = engine.Configuration.ExchangeNpcNumber,
             effectiveMaxBoxLevel = effectiveMaxBox,
+            configuredMaxBoxLevel = engine.AdminMaxBoxLevel,
+            seasonMaxBoxLevel = seasonCapOverride is > 0 ? seasonCapOverride.Value : 0,
             zen = playerZen,
             notice = notice is { } n ? new { status = n.Status, messageEn = n.MessageEn, messageVi = n.MessageVi } : null,
             recipes,

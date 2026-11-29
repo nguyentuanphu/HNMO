@@ -27,6 +27,7 @@ public partial class Leftovers : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _showHelp;
+    private int _seasonCap;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -96,6 +97,13 @@ public partial class Leftovers : ComponentBase
             var cfg = saved ?? new CombiningLeftoversConfiguration();
             cfg = JsonSerializer.Deserialize<CombiningLeftoversConfiguration>(JsonSerializer.Serialize(cfg)) ?? new CombiningLeftoversConfiguration();
             this._configuration = cfg;
+
+            var seasonConfiguration = await PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanConfiguration>(
+                this.PersistenceContextProvider,
+                typeof(HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanPlugIn),
+                () => new HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanConfiguration(),
+                default).ConfigureAwait(true);
+            this._seasonCap = HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanEngine.CapFor(seasonConfiguration, DateTime.UtcNow);
 
             var store = CombiningLeftoversStore.Open(cfg.FileName);
             this._logs = store.RecentLogs(25);

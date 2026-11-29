@@ -246,6 +246,29 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
+    /// A configuration saved while a plug-in is off must reach the plug-in when the same change (or a later one) turns it on:
+    /// enabling the Season Plan after editing it applies the saved stages at once.
+    /// </summary>
+    [Test]
+    public void EnablingAPlugInAppliesItsSavedConfigurationAtOnce()
+    {
+        var plugIn = new SeasonPlanPlugIn { Configuration = new SeasonPlanConfiguration() };
+        var manager = new PlugInManager([new PlugInConfiguration { TypeId = typeof(SeasonPlanPlugIn).GUID, IsActive = false }], new NullLoggerFactory(), null, null);
+        manager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+        manager.DeactivatePlugIn(typeof(SeasonPlanPlugIn));
+        Assert.That(manager.IsPlugInActive(typeof(SeasonPlanPlugIn).GUID), Is.False);
+
+        var edited = new SeasonPlanConfiguration { FileName = Path.Combine(this._tempDir, "plan.json") };
+        edited.Stages = [new SeasonStageDefinition { Id = "edited", NameEn = "Edited", MaxBoxLevel = 3 }];
+        var row = new PlugInConfiguration { TypeId = typeof(SeasonPlanPlugIn).GUID, IsActive = true };
+        row.SetConfiguration(edited, null);
+
+        Assert.That(manager.ApplyChangedConfiguration(typeof(PlugInConfiguration), row.TypeId, row), Is.True);
+        Assert.That(manager.IsPlugInActive(typeof(SeasonPlanPlugIn).GUID), Is.True);
+        Assert.That(plugIn.Configuration!.Stages.Single().Id, Is.EqualTo("edited"));
+    }
+
+    /// <summary>
     /// <see cref="MarriagePlugIn"/> and <see cref="MountChainPlugIn"/> must use distinct magic effect IDs,
     /// and <see cref="MarriagePlugIn"/> must remove its couple buff when partners are no longer together.
     /// </summary>
