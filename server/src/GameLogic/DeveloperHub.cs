@@ -437,11 +437,29 @@ public static partial class DeveloperHub
     /// <returns>The status, the licence file once issued, and the hub's <c>retryAfterSeconds</c> when it gave one.</returns>
     internal static async Task<(string? Status, string? Licence, int? RetryAfterSeconds)> FetchLicenceAnswerAsync(HttpClient? client = null)
     {
+        var answer = await FetchAnswerAsync(client).ConfigureAwait(false);
+        return (answer.Status, answer.Licence, answer.RetryAfterSeconds);
+    }
+
+    /// <summary>The hub's answer to the licence request: its status and licence, and the order and revision it names (when it does).</summary>
+    /// <param name="Status">open, issued or declined; null when the hub gave none.</param>
+    /// <param name="Licence">The licence file once issued.</param>
+    /// <param name="RetryAfterSeconds">The wait the hub asks for.</param>
+    /// <param name="OrderId">The order of the request the answer is about.</param>
+    /// <param name="OrderStatus">That order's status (pending, awaiting-transfer, paid, needs-review, issued, ...).</param>
+    /// <param name="Revision">The revision of the licence in the answer.</param>
+    internal sealed record HubLicenceAnswer(string? Status, string? Licence, int? RetryAfterSeconds, string? OrderId = null, string? OrderStatus = null, int? Revision = null);
+
+    /// <summary>Asks the hub for the answer to the last licence request, with the order it names.</summary>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>The answer.</returns>
+    internal static async Task<HubLicenceAnswer> FetchAnswerAsync(HttpClient? client = null)
+    {
         // An open request, or any request while a purchase or trial waits for its licence.
         var state = ReadState();
         if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null))
         {
-            return (null, null, null);
+            return new HubLicenceAnswer(null, null, null);
         }
 
         var ask = new JsonObject { ["request"] = request.Id, ["token"] = request.Token };
@@ -464,7 +482,7 @@ public static partial class DeveloperHub
         KeepAutoErrorKey(answer);
         if (!ok || answer?["status"]?.GetValue<string>() is not { } status)
         {
-            return (null, null, retryAfter);
+            return new HubLicenceAnswer(null, null, retryAfter);
         }
 
         var licence = answer["licence"]?.GetValue<string>();
@@ -473,7 +491,10 @@ public static partial class DeveloperHub
             ChangeState(s => s.Request?.Status = status);
         }
 
-        return (status, licence, retryAfter);
+        var order = answer["order"] as JsonObject;
+        string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+        var revision = answer["licenceRevision"] is JsonValue rv && rv.TryGetValue<int>(out var rn) ? rn : (int?)null;
+        return new HubLicenceAnswer(status, licence, retryAfter, Text(order?["id"]), Text(order?["status"]), revision);
     }
 
     /// <summary>Gets whether a host credential is configured for forwarding automatic errors.</summary>

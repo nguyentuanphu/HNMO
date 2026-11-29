@@ -22,6 +22,12 @@ public sealed class DeveloperHubPurchase
     /// <summary>Gets or sets the id of the licence in use when it began: a licence with another id is the new one.</summary>
     public string? PreviousLicenceId { get; set; }
 
+    /// <summary>Gets or sets the revision of the licence in use when it began: a licence with the same id and a higher revision is the new one.</summary>
+    public int PreviousRevision { get; set; }
+
+    /// <summary>Gets or sets the order's status as the hub last told it (pending, awaiting-transfer, paid, needs-review, issued...); empty before the first answer.</summary>
+    public string HubStatus { get; set; } = string.Empty;
+
     /// <summary>Gets or sets how many times the hub was asked by the schedule.</summary>
     public int Attempts { get; set; }
 

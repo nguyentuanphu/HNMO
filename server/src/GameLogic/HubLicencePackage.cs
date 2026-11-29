@@ -20,7 +20,8 @@ namespace HNMO.GameLogic;
 /// <param name="Highlight">Whether it is the suggested one.</param>
 /// <param name="Order">Its place in the list.</param>
 /// <param name="Addon">For an add-on: players, upgrade, move, second-machine (move and second-machine need the other
-/// computer's id, upgrade the package to move up to).</param>
+/// computer's id, upgrade the package to move up to; folders adds folders).</param>
+/// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -36,7 +37,8 @@ public sealed record HubLicencePackage(
     IReadOnlyDictionary<string, long> Prices,
     bool Highlight,
     int Order,
-    string Addon = "");
+    string Addon = "",
+    int AddFolders = 0);
 
 /// <summary>The hub's packages and which payment ways it offers.</summary>
 /// <param name="Ok">Whether the hub answered.</param>
@@ -62,7 +64,9 @@ public sealed record HubBankTransfer(string Bin, string BankName, string Account
 /// <param name="Bank">The bank transfer to make (provider bank).</param>
 /// <param name="En">The answer in English.</param>
 /// <param name="Vi">The answer in Vietnamese.</param>
-public sealed record HubCheckout(string? Url, HubBankTransfer? Bank, string En, string Vi)
+/// <param name="Code">The hub's error code when it refused (folder-capacity, addon-provider, busy, ...); empty otherwise.</param>
+/// <param name="Remaining">For folder-capacity: the folders that can still be added.</param>
+public sealed record HubCheckout(string? Url, HubBankTransfer? Bank, string En, string Vi, string Code = "", int? Remaining = null)
 {
     /// <summary>Gets a value indicating whether the purchase started.</summary>
     public bool Started => this.Url is not null || this.Bank is not null;

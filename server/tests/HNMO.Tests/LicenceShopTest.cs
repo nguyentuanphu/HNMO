@@ -133,7 +133,122 @@ public sealed class LicenceShopTest
         hub.Licence = "{\"payload\":\"" + Convert.ToBase64String("{\"id\":\"L-new\"}"u8.ToArray()) + "\",\"signature\":\"\"}";
         var due = DeveloperHub.ReadState().Purchase!.NextCheckUtc;
         Assert.That(await DeveloperHub.PollPurchaseAsync(due, client).ConfigureAwait(false), Is.EqualTo(hub.Licence));
+        Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the waiting ends only once the licence is installed");
+        DeveloperHub.CompletePurchase();
         Assert.That(DeveloperHub.ReadState().Purchase, Is.Null);
+    }
+
+    /// <summary>The folders package carries its folder count; a count that is not positive reads as none.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FoldersPackageCarriesItsCountAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        var catalogue = await DeveloperHub.GetPackagesAsync(client: client).ConfigureAwait(false);
+        Assert.That(catalogue.Packages.Single(p => p.Id == "folders-2").AddFolders, Is.EqualTo(2));
+        Assert.That(catalogue.Packages.Single(p => p.Id == "folders-bad").AddFolders, Is.Zero);
+        Assert.That(catalogue.Packages.Single(p => p.Id == "players-100").AddFolders, Is.Zero);
+    }
+
+    /// <summary>The hub's folder-capacity refusal is read in English and Vietnamese and starts no purchase.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FolderCapacityRefusalIsExplainedAndStartsNothingAsync()
+    {
+        using var hub = new StubHub { CheckoutRefusal = """{"error":"folder-capacity","current":48,"requested":5,"remaining":2,"max":50}""" };
+        using var client = new HttpClient(hub);
+        var checkout = await DeveloperHub.StartCheckoutAsync("folders-5", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        Assert.That(checkout.Started, Is.False);
+        Assert.That(checkout.Code, Is.EqualTo("folder-capacity"));
+        Assert.That(checkout.Remaining, Is.EqualTo(2));
+        Assert.That(checkout.En, Does.Contain("add 2 more").And.Contain("Nothing was charged"));
+        Assert.That(checkout.Vi, Does.Contain("thêm được 2 folder").And.Contain("Chưa bị trừ tiền"));
+        Assert.That(DeveloperHub.ReadState().Purchase, Is.Null, "nothing to wait for");
+
+        hub.CheckoutRefusal = """{"error":"addon-provider"}""";
+        var payos = await DeveloperHub.StartCheckoutAsync("folders-2", "vnd", "payos", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        Assert.That((payos.Started, payos.Code), Is.EqualTo((false, "addon-provider")));
+    }
+
+    private static string LicenceFileOf(string id, int? revision)
+    {
+        var body = revision is { } r ? $"{{\"id\":\"{id}\",\"revision\":{r}}}" : $"{{\"id\":\"{id}\"}}";
+        return "{\"payload\":\"" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(body)) + "\",\"signature\":\"\"}";
+    }
+
+    /// <summary>
+    /// An add-on's licence has the same id and a newer revision: it is handed over only for this purchase's order, the waiting ends
+    /// only when the caller says it is installed, and old, repeated or wrong-order answers are never offered.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SameIdNewerRevisionIsInstalledOnlyForThisOrderAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        DeveloperHub.LicenceFile = LicenceFileOf("L-host", 3);
+        try
+        {
+            await DeveloperHub.StartCheckoutAsync("folders-2", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+            var purchase = DeveloperHub.ReadState().Purchase!;
+            Assert.That((purchase.PreviousLicenceId, purchase.PreviousRevision, purchase.Order), Is.EqualTo(("L-host", 3, "O9")));
+            var at = purchase.NextCheckUtc;
+
+            // The same licence as in use, an older one, one without a revision and another order's licence are all refused.
+            foreach (var (licence, order) in new[] { (LicenceFileOf("L-host", 3), "O9"), (LicenceFileOf("L-host", 2), "O9"), (LicenceFileOf("L-host", 9), "OTHER"), (LicenceFileOf("L-host", null), "O9") })
+            {
+                hub.Licence = licence;
+                hub.AnswerOrder = (order, "issued");
+                at = at.AddMinutes(1);
+                Assert.That(await DeveloperHub.CheckPurchaseNowAsync(at, client).ConfigureAwait(false), Is.Null, order);
+                Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "still waiting");
+            }
+
+            // The right order, the same id, a newer revision.
+            var good = LicenceFileOf("L-host", 4);
+            hub.Licence = good;
+            hub.AnswerOrder = ("O9", "issued");
+            Assert.That(await DeveloperHub.CheckPurchaseNowAsync(at.AddMinutes(1), client).ConfigureAwait(false), Is.EqualTo(good));
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null, "the waiting ends only after the install");
+            Assert.That(DeveloperHub.MayReplace(DeveloperHub.LicenceFile, good), Is.True);
+            DeveloperHub.CompletePurchase();
+            Assert.That(DeveloperHub.ReadState().Purchase, Is.Null);
+
+            // The installer's guard: the same id only with a higher revision; another id is allowed.
+            Assert.That(DeveloperHub.MayReplace(good, LicenceFileOf("L-host", 4)), Is.False);
+            Assert.That(DeveloperHub.MayReplace(good, LicenceFileOf("L-host", 3)), Is.False);
+            Assert.That(DeveloperHub.MayReplace(good, LicenceFileOf("L-other", 1)), Is.True);
+            Assert.That(DeveloperHub.LicenceRevisionOf(good), Is.EqualTo(4));
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = null;
+        }
+    }
+
+    /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NeedsReviewIsKeptAndAskedSlowlyAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        await DeveloperHub.StartCheckoutAsync("folders-2", "aud", "stripe", string.Empty, string.Empty, client: client).ConfigureAwait(false);
+        hub.OpenStatus = "needs-review";
+        hub.AnswerOrder = ("O9", "needs-review");
+        var due = DeveloperHub.ReadState().Purchase!.NextCheckUtc;
+        Assert.That(await DeveloperHub.PollPurchaseAsync(due, client).ConfigureAwait(false), Is.Null);
+        var purchase = DeveloperHub.ReadState().Purchase!;
+        Assert.That(purchase.HubStatus, Is.EqualTo("needs-review"));
+        Assert.That(purchase.NextCheckUtc - due, Is.GreaterThanOrEqualTo(TimeSpan.FromMinutes(10)));
+        Assert.That(purchase.Attempts, Is.Zero, "the schedule does not run out while a person decides");
+
+        // A reply that names another order does not change this purchase's status.
+        hub.OpenStatus = "pending";
+        hub.AnswerOrder = ("OTHER", "pending");
+        await DeveloperHub.PollPurchaseAsync(purchase.NextCheckUtc, client).ConfigureAwait(false);
+        Assert.That(DeveloperHub.ReadState().Purchase!.HubStatus, Is.EqualTo("needs-review"));
     }
 
     /// <summary>Opening the page or the host's button asks at most once in 30 seconds.</summary>
@@ -256,6 +371,15 @@ public sealed class LicenceShopTest
 
         public bool TrialUsed { get; set; }
 
+        /// <summary>A refusal the checkout answers with (HTTP 409), as JSON.</summary>
+        public string? CheckoutRefusal { get; set; }
+
+        /// <summary>The order the licence answer names (id and status), as the hub's poll does.</summary>
+        public (string Id, string Status)? AnswerOrder { get; set; }
+
+        /// <summary>When set, the licence answer is still open and carries this order status.</summary>
+        public string? OpenStatus { get; set; }
+
         public int Count(string path) => this._calls.Count(c => c.Path == path);
 
         public JsonObject? Last(string path) => this._calls.LastOrDefault(c => c.Path == path).Body;
@@ -276,6 +400,8 @@ public sealed class LicenceShopTest
             {
                 "/api/licence-packages" => """
                     {"packages":[
+                      {"id":"folders-2","kind":"addon","addon":"folders","name":{"en":"+2 folders","vi":"+2 folder"},"description":{"en":"More folders"},"addFolders":2,"billing":"once","prices":{"vnd":200000},"order":31},
+                      {"id":"folders-bad","kind":"addon","addon":"folders","name":{"en":"x"},"description":{"en":"x"},"addFolders":-3,"billing":"once","prices":{"vnd":1},"order":32},
                       {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players","vi":"+100 người"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":30},
                       {"id":"standard-year","kind":"plan","name":{"en":"Standard","vi":"Tiêu chuẩn"},"description":{"en":"200 players"},"maxPlayers":200,"seasons":["s6","s9","bogus"],"billing":"year","durationDays":365,"prices":{"vnd":4990000,"aud":29900,"eur":1},"highlight":true,"order":20},
                       {"id":"trial-14","kind":"trial","name":{"en":"Trial"},"description":{"en":"14 days"},"maxPlayers":100,"seasons":["s6","s9","arena"],"billing":"once","durationDays":14,"prices":{},"order":10},
@@ -283,17 +409,29 @@ public sealed class LicenceShopTest
                     ],"providers":{"stripe":true,"payos":false,"bank":true}}
                     """,
                 "/api/request" => """{"ok":true,"request":"2026-11-28-abcd1234"}""",
+                "/api/licence-checkout" when this.CheckoutRefusal is { } refusal => refusal,
                 "/api/licence-checkout" when body?["provider"]?.GetValue<string>() == "bank" =>
                     $$"""{"order":"O1A2B3","bank":{"bin":"970436","account":"0011001234567","accountName":"NGUYEN VAN A"},"amount":4990000,"note":"HNMO O1A2B3"{{retry}}}""",
                 "/api/licence-checkout" => """{"order":"O9","url":"https://checkout.example/pay/1"}""",
+                "/api/licence" when this.OpenStatus is { } open => new JsonObject
+                {
+                    ["status"] = "open",
+                    ["licence"] = null,
+                    ["order"] = new JsonObject { ["id"] = this.AnswerOrder?.Id ?? "O9", ["status"] = open },
+                }.ToJsonString(),
                 "/api/licence" => this.Licence is { } licence
-                    ? new JsonObject { ["status"] = "issued", ["licence"] = licence }.ToJsonString()
+                    ? new JsonObject
+                    {
+                        ["status"] = "issued",
+                        ["licence"] = licence,
+                        ["order"] = this.AnswerOrder is { } o ? new JsonObject { ["id"] = o.Id, ["status"] = o.Status } : null,
+                    }.ToJsonString()
                     : $$"""{"status":"open","licence":null{{retry}}}""",
                 "/api/licence-trial" => this.TrialUsed ? """{"error":"trial used"}""" : """{"status":"issued","licence":"trial-licence"}""",
                 "/api/setup" => $$"""{"ok":true,"autoErrorKey":"{{Key}}"}""",
                 _ => "{}",
             };
-            var status = path == "/api/licence-trial" && this.TrialUsed ? HttpStatusCode.Conflict : HttpStatusCode.OK;
+            var status = (path == "/api/licence-trial" && this.TrialUsed) || (path == "/api/licence-checkout" && this.CheckoutRefusal is not null) ? HttpStatusCode.Conflict : HttpStatusCode.OK;
             return new HttpResponseMessage(status) { Content = new StringContent(answer) };
         }
     }
