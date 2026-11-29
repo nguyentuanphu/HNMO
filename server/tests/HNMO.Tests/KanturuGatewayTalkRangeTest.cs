@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.Collections.Generic;
 using Moq;
 using HNMO.Pathfinding;
 using HNMO.DataModel.Configuration;
@@ -178,6 +179,12 @@ public class KanturuGatewayTalkRangeTest
 
     private static void RegisterGateway(Player player)
     {
+        // The mocked configuration of the helper has no mini game list; the dialog reads it for the entrance state.
+        if (player.GameContext.Configuration.MiniGameDefinitions is null)
+        {
+            Mock.Get(player.GameContext.Configuration).SetupGet(c => c.MiniGameDefinitions).Returns(new List<MiniGameDefinition>());
+        }
+
         var plugIn = new KanturuGatewayPlugIn
         {
             Configuration = new NpcTalkPlugInConfiguration { Npc = new MonsterDefinition { Number = GatewayNumber } },
@@ -187,7 +194,10 @@ public class KanturuGatewayTalkRangeTest
 
     private static NonPlayerCharacter CreateNpc(Player player, short number)
     {
-        var npc = new Mock<NonPlayerCharacter>(new MonsterSpawnArea(), new MonsterDefinition { Number = number }, player.CurrentMap!);
+        var definition = new Mock<MonsterDefinition> { CallBase = true };
+        definition.Object.Number = number;
+        definition.SetupGet(d => d.ItemCraftings).Returns(new List<HNMO.DataModel.Configuration.ItemCrafting.ItemCrafting>());
+        var npc = new Mock<NonPlayerCharacter>(new MonsterSpawnArea(), definition.Object, player.CurrentMap!);
         npc.SetupGet(n => n.Position).Returns(new Point(NpcX, NpcY));
         return npc.Object;
     }
