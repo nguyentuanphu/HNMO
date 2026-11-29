@@ -44,6 +44,13 @@ internal sealed class PlayerPersistence
     private readonly AsyncLocal<bool> _lockHeld = new();
 
     /// <summary>
+    /// Gets or sets the settlement of a commit whose outcome nobody could read: while it is set, the context holds changes which
+    /// may or may not be in the database, so no save writes them. It runs before every save and returns <c>true</c> (and clears
+    /// itself) once the receipt was read and the context was made to match the database.
+    /// </summary>
+    public Func<ValueTask<bool>>? SuspectReconciler { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PlayerPersistence"/> class.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -67,6 +74,12 @@ internal sealed class PlayerPersistence
         return await this.RunExclusiveAsync(
             async () =>
             {
+                if (this.SuspectReconciler is { } reconcile && !await reconcile().ConfigureAwait(false))
+                {
+                    this._player.Logger.LogWarning("The progress of {Player} isn't saved: an asset operation's outcome is still unknown.", this._player.Name);
+                    return false;
+                }
+
                 if (HNMO.Persistence.SharedAccountStore.Current is HNMO.Persistence.ICoordinatedSharedCoinStore coordinatedStore
                     && this._player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 })
                 {

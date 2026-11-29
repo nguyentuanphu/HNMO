@@ -2893,6 +2893,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // HNMO's Season 9 Muun companions (Alt+N): the active Muun, its bonus and its condition; the server decides.
   const muun = new MuunWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
+    sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
   });
   state.muun = muun;

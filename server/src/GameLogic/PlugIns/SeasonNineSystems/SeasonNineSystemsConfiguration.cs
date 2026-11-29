@@ -69,6 +69,12 @@ public sealed class SeasonNineSystemsConfiguration
     /// <summary>Gets or sets the Evolution Stones each Muun exchange gives besides the Muun (the table has no count; default 1).</summary>
     public int MuunExchangeEvolutionStones { get; set; } = 1;
 
+    /// <summary>
+    /// Gets or sets the NPC (monster definition number) who opens the Muun exchange when talked to (default 682, Monica of
+    /// Elvenland, the client's Season 9 NPC for it); 0: no NPC. It only answers while <see cref="MuunExchangeEnabled"/> is on.
+    /// </summary>
+    public int MuunExchangeNpcNumber { get; set; } = 682;
+
     /// <summary>Gets or sets Muun drop bonus permille (n/10000, default 50 = 0.5%).</summary>
     public int MuunDropRatePermille { get; set; } = 50;
 

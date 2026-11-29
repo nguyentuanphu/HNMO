@@ -11,6 +11,10 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
+using Moq;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -328,6 +332,343 @@ public class MuunCompanionTests
         Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
         Assert.That(stones.Durability, Is.EqualTo(1));
     }
+
+    /// <summary>The Evolution Stones of an exchange are the configured number, at least 1 and at most 255.</summary>
+    /// <param name="configured">The configured number.</param>
+    /// <param name="expected">What the offer and the exchange use.</param>
+    [TestCase(-1, 1)]
+    [TestCase(0, 1)]
+    [TestCase(1, 1)]
+    [TestCase(255, 255)]
+    [TestCase(256, 255)]
+    public void TheRewardCountIsClampedTheSameEverywhere(int configured, int expected)
+    {
+        Assert.That(MuunCompanion.ClampRewardCount(configured), Is.EqualTo(expected));
+    }
+
+    /// <summary>The offer in the state and the exchange itself use the same clamped count.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheOfferAndTheExchangeShareTheClampAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        plugIn.Configuration!.MuunExchangeEvolutionStones = 999;
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+
+        using var state = JsonDocument.Parse(plugIn.Muuns.WriteState(player));
+        Assert.That(state.RootElement.GetProperty("exchange")[0].GetProperty("evolutionStones").GetInt32(), Is.EqualTo(255));
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Single(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber).Durability, Is.EqualTo(255));
+    }
+
+    /// <summary>A reward bigger than one stack hides the offer and refuses before consuming anything.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARewardAboveOneStackHidesTheOfferAndConsumesNothingAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        player.GameContext.Configuration.Items.First(d => d.Number == MuunCompanion.EvolutionStoneNumber).Durability = 10;
+        plugIn.Configuration!.MuunExchangeEvolutionStones = 20;
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 5;
+
+        using var state = JsonDocument.Parse(plugIn.Muuns.WriteState(player));
+        Assert.That(state.RootElement.GetProperty("exchange").GetArrayLength(), Is.EqualTo(0));
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+
+        Assert.That(stones.Durability, Is.EqualTo(5));
+        Assert.That(player.Inventory!.Items.Count(), Is.EqualTo(1));
+    }
+
+    /// <summary>The reward joins a stack it fits into, else it becomes a new stack.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheRewardMergesIntoAFittingStackElseMakesANewOneAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 6;
+        var almostFull = await AddAsync(player, MuunCompanion.EvolutionStoneNumber, (byte)(FirstBagSlot + 1), level: 0).ConfigureAwait(false);
+        almostFull.Durability = 254;
+
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.That(almostFull.Durability, Is.EqualTo(255), "it fit");
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber), Is.EqualTo(1));
+
+        await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+        Assert.That(almostFull.Durability, Is.EqualTo(255), "it no longer fit");
+        var stacks = player.Inventory.Items.Where(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber).ToList();
+        Assert.That(stacks, Has.Count.EqualTo(2));
+        Assert.That(stacks.Single(i => i != almostFull).Durability, Is.EqualTo(1));
+    }
+
+    /// <summary>With every slot taken and no stack to join, nothing is consumed and the items keep their ids, slots and durability.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARefusedExchangeKeepsTheItemsAsTheyWereAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        // One stack of two stones: taking it frees one slot, the Muun uses it and the stack of 255 Evolution Stones is full.
+        var first = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        first.Durability = 2;
+        var full = await AddAsync(player, MuunCompanion.EvolutionStoneNumber, (byte)(FirstBagSlot + 1), level: 0).ConfigureAwait(false);
+        full.Durability = 255;
+        await FillBagAsync(player).ConfigureAwait(false);
+        var before = Snapshot(player);
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false);
+
+        Assert.That(Snapshot(player), Is.EqualTo(before));
+        Assert.That(player.Inventory!.GetItem(FirstBagSlot), Is.SameAs(first));
+        Assert.That(first.Durability, Is.EqualTo(2));
+        Assert.That(LastResult(player), Is.EqualTo("NoSpace"));
+    }
+
+    /// <summary>A commit which is refused takes everything back: the same objects, ids, slots, levels and durability.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARollbackKeepsIdsSlotsLevelsAndDurabilityAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var first = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        var second = await AddAsync(player, MuunCompanion.WizardryStoneNumber, (byte)(FirstBagSlot + 1), level: 0).ConfigureAwait(false);
+        second.Durability = 5;
+        var before = Snapshot(player);
+        plugIn.Muuns.ExchangeCommitHook = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused);
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false);
+
+        Assert.That(Snapshot(player), Is.EqualTo(before));
+        Assert.That(player.Inventory!.GetItem(FirstBagSlot), Is.SameAs(first));
+        Assert.That(player.Inventory.GetItem((byte)(FirstBagSlot + 1)), Is.SameAs(second));
+        Assert.That(second.Durability, Is.EqualTo(5));
+    }
+
+    /// <summary>The same intent twice: 3 stones become 1 stone, 1 Muun, 1 Evolution Stone, and a replay changes nothing.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AReplayOfTheSameIntentChangesNothingAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 3;
+        var intent = Guid.NewGuid();
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+        var once = Snapshot(player);
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+
+        Assert.That(stones.Durability, Is.EqualTo(1));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
+        Assert.That(player.Inventory.Items.Single(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber).Durability, Is.EqualTo(1));
+        Assert.That(Snapshot(player), Is.EqualTo(once));
+        Assert.That(await player.PersistenceContext.GetAssetOperationAsync(intent).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(LastEvent(player, "replayed"), Is.True);
+    }
+
+    /// <summary>A replay is answered from the receipt even when the stones are gone.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AReplayIsAnsweredBeforeTheStoneCheckAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+        var intent = Guid.NewGuid();
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Any(i => i.Definition?.Number == MuunCompanion.WizardryStoneNumber), Is.False);
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+
+        Assert.That(LastResult(player), Is.EqualTo("Exchanged"), "not NotEnoughStones");
+    }
+
+    /// <summary>The same identifier for another offer is refused and changes nothing.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheSameIdForAnotherOfferIsRefusedAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 6;
+        var intent = Guid.NewGuid();
+        await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false);
+        var once = Snapshot(player);
+
+        await plugIn.Muuns.ExchangeAsync(player, 1, intent).ConfigureAwait(false);
+
+        Assert.That(LastResult(player), Is.EqualTo("IntentConflict"));
+        Assert.That(Snapshot(player), Is.EqualTo(once));
+    }
+
+    /// <summary>Two deliberate clicks (two identifiers) both go through.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwoIdsBothSucceedAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 4;
+
+        await Task.WhenAll(
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false)),
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false))).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Any(i => i.Definition?.Number == MuunCompanion.WizardryStoneNumber), Is.False);
+        Assert.That(player.Inventory.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(2));
+        Assert.That(player.Inventory.Items.Single(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber).Durability, Is.EqualTo(2));
+    }
+
+    /// <summary>The same intent sent twice at once is done once.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheSameIntentAtOnceIsDoneOnceAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 4;
+        var intent = Guid.NewGuid();
+
+        await Task.WhenAll(
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false)),
+            Task.Run(async () => await plugIn.Muuns.ExchangeAsync(player, 0, intent).ConfigureAwait(false))).ConfigureAwait(false);
+
+        Assert.That(stones.Durability, Is.EqualTo(2));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
+    }
+
+    /// <summary>The player sees the changes and the success only after the commit.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheViewsComeAfterTheDurableResultAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+        var appear = Mock.Get(player.ViewPlugIns.GetPlugIn<IItemAppearPlugIn>()!);
+        appear.Invocations.Clear();
+        var seenAtCommit = -1;
+        plugIn.Muuns.ExchangeCommitHook = async (p, request) =>
+        {
+            seenAtCommit = appear.Invocations.Count;
+            return await AssetOperationCommitter.CommitAsync(p, request).ConfigureAwait(false);
+        };
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false);
+
+        Assert.That(seenAtCommit, Is.EqualTo(0), "nothing was shown before the commit");
+        Assert.That(appear.Invocations.Count, Is.EqualTo(2), "the Muun and the Evolution Stones were shown after it");
+        Assert.That(LastResult(player), Is.EqualTo("Exchanged"));
+    }
+
+    /// <summary>An unknown outcome blocks the saves; a receipt found settles it as done.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnUnknownOutcomeWithAReceiptIsSettledAsDoneAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 3;
+        plugIn.Muuns.ExchangeCommitHook = async (p, request) =>
+        {
+            // The database took it, the answer was lost.
+            await p.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+            return null;
+        };
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(LastResult(player), Is.EqualTo("Uncertain"));
+        Assert.That(player.SuspectReconciler, Is.Not.Null);
+
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True, "the receipt is read, the context settled, the save goes on");
+        Assert.That(player.SuspectReconciler, Is.Null);
+        Assert.That(stones.Durability, Is.EqualTo(1));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition?.Number == 280), Is.EqualTo(1));
+        Assert.That(LastResult(player), Is.EqualTo("Exchanged"));
+    }
+
+    /// <summary>An unknown outcome without a receipt takes the exchange back, with the same items.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnUnknownOutcomeWithoutAReceiptIsTakenBackAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+        stones.Durability = 2;
+        var before = Snapshot(player);
+        var reachable = false;
+        plugIn.Muuns.ExchangeCommitHook = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(null);
+
+        await plugIn.Muuns.ExchangeAsync(player, 0, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(player.SuspectReconciler, Is.Not.Null);
+        reachable = await player.SuspectReconciler!().ConfigureAwait(false);
+
+        Assert.That(reachable, Is.True);
+        Assert.That(player.SuspectReconciler, Is.Null);
+        Assert.That(Snapshot(player), Is.EqualTo(before));
+        Assert.That(LastResult(player), Is.EqualTo("SaveFailed"));
+    }
+
+    /// <summary>Talking to Monica opens the exchange while it is on, and does nothing while it is off.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task MonicaOpensTheExchangeOnlyWhileItIsOnAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+        var monica = new NonPlayerCharacter(null!, new BasicModel.MonsterDefinition { Number = 682 }, null!);
+        var other = new NonPlayerCharacter(null!, new BasicModel.MonsterDefinition { Number = 1 }, null!);
+        var talk = new MuunExchangeNpcPlugIn();
+
+        var args = new HNMO.GameLogic.PlugIns.NpcTalkEventArgs();
+        await talk.PlayerTalksToNpcAsync(player, other, args).ConfigureAwait(false);
+        Assert.That(args.HasBeenHandled, Is.False);
+
+        await talk.PlayerTalksToNpcAsync(player, monica, args).ConfigureAwait(false);
+        Assert.That(args.HasBeenHandled, Is.True);
+        Assert.That(LastState(player).GetProperty("openExchange").GetBoolean(), Is.True);
+
+        plugIn.Configuration!.MuunExchangeEnabled = false;
+        var off = new HNMO.GameLogic.PlugIns.NpcTalkEventArgs();
+        await talk.PlayerTalksToNpcAsync(player, monica, off).ConfigureAwait(false);
+        Assert.That(off.HasBeenHandled, Is.False);
+    }
+
+    private static string Snapshot(Player player) => string.Join(
+        ";",
+        player.Inventory!.Items
+            .OrderBy(i => i.ItemSlot)
+            .Select(i => $"{i.GetId():N}@{i.ItemSlot}:{i.Definition?.Number}:L{i.Level}:D{i.Durability}"));
+
+    private static async Task FillBagAsync(Player player)
+    {
+        var filler = player.GameContext.Configuration.Items.First(d => d.Number == 212);
+        while (true)
+        {
+            var item = player.PersistenceContext.CreateNew<Item>();
+            item.Definition = filler;
+            item.Durability = 1;
+            if (player.Inventory!.CheckInvSpace(item) is not { } free)
+            {
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                break;
+            }
+
+            Assert.That(await player.Inventory.AddItemAsync(free, item).ConfigureAwait(false), Is.True);
+        }
+    }
+
+    private static JsonElement LastState(Player player)
+    {
+        var plugIn = Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoMuunViewPlugIn>()!);
+        var json = (string)plugIn.Invocations.Last(i => i.Method.Name == nameof(IHnmoMuunViewPlugIn.ShowMuunAsync)).Arguments[0];
+        return JsonDocument.Parse(json).RootElement.Clone();
+    }
+
+    private static string? LastResult(Player player) => LastState(player).GetProperty("event").GetProperty("result").GetString();
+
+    private static bool LastEvent(Player player, string name) => LastState(player).GetProperty("event").GetProperty(name).GetBoolean();
 
     private static async Task<Item> AddAsync(Player player, short number, byte slot, byte level)
     {
