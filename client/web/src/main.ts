@@ -1,5 +1,6 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
+import { SpeechBalloons } from './game/speechBalloons.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
 import * as THREE from 'three';
@@ -315,6 +316,8 @@ export interface GameDebug {
   setCulling(on: boolean): void;
   /** Per-frame movement recorder for the hero and the 5 nearest monsters (off by default). */
   movementRecorder: MovementRecorder;
+  /** The speech balloons now over characters (ObjectMessage, C1 01), for tests and probes. */
+  speechBubbles(): { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }[];
 }
 
 declare global {
@@ -404,6 +407,10 @@ const movementRecorder = new MovementRecorder();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
   movementRecorder,
+  speechBubbles: () => speechBalloons.list(performance.now()).map((b) => {
+    const who = b.speaker as Character;
+    return { id: who.id, name: who.name, kind: who.kind, lines: b.lines, text: b.text, remainingMs: b.remainingMs };
+  }),
   setCulling: (on) => { cullingOn = on; },
   benchFrames: (count, { dt = 1 / 60, draw = true } = {}) => {
     const sums = new Float64Array(FRAME_SECTIONS.length);
@@ -797,24 +804,16 @@ window.addEventListener('keyup', (event) => {
 window.addEventListener('blur', () => { altPressedAlone = false; });
 
 const labelsShown = new Set<Character>();
-const speechBalloons = new Map<Character, { lines: string[]; expiresAt: number }>();
+const speechBalloons = new SpeechBalloons<Character>();
 function showSpeechBalloon(speaker: Character | null, message: string): void {
-  const text = message.trim();
-  if (!speaker || !text) return;
-  const prev = speechBalloons.get(speaker);
-  const now = performance.now();
-  const lines = prev && prev.expiresAt > now ? [...prev.lines, text].slice(-2) : [text];
-  // Matches desktop AddChat lifetime: 160 + length * 2 ticks at 25 FPS (ms).
-  speechBalloons.set(speaker, { lines, expiresAt: now + 6400 + text.length * 80 });
+  speechBalloons.show(speaker, message, performance.now());
 }
 function updateLabels(): void {
   const visible = labelsShown;
   visible.clear();
   const hero = state.hero, world = state.world;
   const now = performance.now();
-  for (const [who, balloon] of speechBalloons) {
-    if (balloon.expiresAt <= now) speechBalloons.delete(who);
-  }
+  speechBalloons.prune(now);
   const inChaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
   const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
