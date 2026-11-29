@@ -214,6 +214,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Reload the game page to update before using Errtel. No Zen or items were lost..
+        /// </summary>
+        public static string PentagramReloadPage {
+            get {
+                return ResourceManager.GetString("PentagramReloadPage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Your vault has been extended..
         /// </summary>
         public static string CashShopVaultExtended {
