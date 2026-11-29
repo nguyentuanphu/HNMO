@@ -25,7 +25,7 @@ import { ItemWindows } from './ui/itemWindows.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { setUpGuide } from './ui/guide.js';
-import { plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { setKtx2Renderer, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
@@ -1925,6 +1925,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     walkTo: (cell) => { online.walkTo(cell); },
     send: (id) => connection.send('ClientToServer', 'PickupItemRequest', { ItemId: id }),
   });
+  state.ground.setNamesToggled(loadGameSettings().groundNames); // the settings window's checkbox, kept in the browser
   // The Dark Raven's attacks the server reports (ReceivePetAttack, C1 A8): a rush at the target or a missile.
   connection.onPacket((bytes) => {
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xa8 || bytes.length < 9) return;
@@ -3782,6 +3783,8 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
     // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
     plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage(); },
+    groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
+    groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
   },
 );
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
