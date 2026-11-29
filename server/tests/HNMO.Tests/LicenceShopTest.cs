@@ -67,7 +67,7 @@ public sealed class LicenceShopTest
         var now = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
         var first = await DeveloperHub.GetPackagesAsync(nowUtc: now, client: client).ConfigureAwait(false);
         Assert.That(first.Ok, Is.True);
-        Assert.That(first.Packages.Select(p => p.Id), Is.EqualTo(new[] { "trial-14", "standard-year", "players-100" }));
+        Assert.That(first.Packages.Select(p => p.Id), Is.EqualTo(new[] { "trial-14", "standard-year", "players-100", "folders-2", "folders-bad" }));
         Assert.That((first.Stripe, first.PayOs, first.Bank), Is.EqualTo((true, false, true)));
         var standard = first.Packages[1];
         Assert.That(standard.NameVi, Is.EqualTo("Tiêu chuẩn"));
@@ -84,7 +84,7 @@ public sealed class LicenceShopTest
         DeveloperHub.ResetShopCache();
         hub.Fail = true;
         var restored = await DeveloperHub.GetPackagesAsync(nowUtc: now.AddHours(5).AddMinutes(2), client: client).ConfigureAwait(false);
-        Assert.That(restored.Packages, Has.Count.EqualTo(3), "a restart reads the list kept in the state file");
+        Assert.That(restored.Packages, Has.Count.EqualTo(5), "a restart reads the list kept in the state file");
         Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(2));
     }
 

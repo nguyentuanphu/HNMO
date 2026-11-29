@@ -12,4 +12,5 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("HNMO.Tests")]
 [assembly: InternalsVisibleTo("AssetCrashHarness")]
+[assembly: InternalsVisibleTo("HNMO.Web.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Persistence.Initialization.Tests")]

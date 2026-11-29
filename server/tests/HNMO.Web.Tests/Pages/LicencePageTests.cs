@@ -56,6 +56,7 @@ public sealed class LicencePageTests
         this._oldState = DeveloperHub.StateFile;
         this._oldCulture = CultureInfo.CurrentUICulture;
         this._dir = Directory.CreateTempSubdirectory();
+        DeveloperHub.ResetShopCache();
         DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
@@ -79,6 +80,7 @@ public sealed class LicencePageTests
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         DeveloperHub.StateFile = this._oldState;
+        DeveloperHub.ResetShopCache();
         CultureInfo.CurrentUICulture = this._oldCulture;
         this._dir.Delete(recursive: true);
     }
