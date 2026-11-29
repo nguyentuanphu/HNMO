@@ -570,3 +570,16 @@ The desktop code stays the reference for how the classic game behaves (parity ru
 - CI workflows set `HNMO_DEVELOPER_HUB: "off"` at workflow level; `playwright.config.ts` sets it for the servers the
   specs start; `smoke-unix-package.sh` passes it through `launchctl` (macOS `open` drops the shell's environment).
 - Real hosts' launchers (`start-hnmo.sh`, `Start HNMO.bat`, the tray, the .deb / .app wrappers) never set it.
+
+## How the owner wants releases run (2026-11-30)
+- **One push, one CI run (owner):** do not push to the integration branch while agents still owe work; every push cancels
+  the running CI and shard 8 takes ~70 min. Wait for all branches, merge them locally, build and test, push once. The
+  Stop hook's "unpushed commits" reminder does not override this.
+- **Nothing moves to the next version just because of a deadline (owner):** once the owner puts a branch into a release,
+  wait for it. If an agent is stuck or fails for real, ask with a popup; never drop it silently.
+- **Owner decides, Claude merges:** when every condition holds (CI green or only known-flaky after ONE rerun, local GO on
+  the final head, no unexplained errors, Web.Tests green) Claude may merge by itself; otherwise stop and ask.
+- Muun exchange + Monica and the folder purchase (HNMO side) went into 1.0.2 by the owner's order. The hub side of the
+  folder purchase (`claude/folder-shop-guard`) needs its own decision before the button is live.
+- CI is Claude's job (push, read, rerun once). Local only checks by hand on its own machine and does not push.
+- Give the owner ONE copy-paste prompt block for local, inline in chat, never a prompt file.
