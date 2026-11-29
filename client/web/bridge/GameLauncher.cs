@@ -639,19 +639,35 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     // maintenance database; the server then builds its schema in it as usual.
     private async Task EnsureDatabaseExistsAsync(string database, CancellationToken cancellationToken)
     {
-        try
+        // A few tries: right after the first start PostgreSQL can still refuse a connection for a moment on a slow
+        // disk. A failure is written at warning level (with what psql said) so the first-run log shows why the
+        // database log has a note, instead of the reason being lost.
+        const int Tries = 3;
+        for (var attempt = 1; attempt <= Tries; attempt++)
         {
-            var psql = this.PostgresTool("psql");
-            var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
-            if (found.Trim() != "1")
+            try
             {
-                await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                var psql = this.PostgresTool("psql");
+                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+                if (found.Trim() != "1")
+                {
+                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                    logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
+                }
+
+                return;
             }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            // Not needed for the game: the server creates it itself (and the database log shows a few harmless notes).
-            logger.LogDebug(ex, "Couldn't make sure the {Database} database exists first.", database);
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                if (attempt == Tries)
+                {
+                    // Not needed for the game: the server creates it itself (and the database log shows a few harmless notes).
+                    logger.LogWarning("Couldn't make sure the {Database} database exists before the game server starts ({Reason}); the database log may show a few harmless notes.", database, ex.Message);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
