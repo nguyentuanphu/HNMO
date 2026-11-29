@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Craftings;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
@@ -21,6 +22,15 @@ public class IllusionTempleTicketCrafting : BaseEventTicketCrafting
 
     /// <inheritdoc />
     protected override byte MaximumSuccessRate => 80;
+
+    /// <inheritdoc />
+    protected override bool IsConfigurationReady(GameConfiguration configuration)
+    {
+        // 13-51 is the Scroll of Blood (the ticket) and 13-50 the Covenant; before the Illusion Temple data update has moved
+        // them, the item with the name "Scroll of Blood" is the old ingredient and the mix would make the wrong item.
+        return configuration.Items.Any(item => item is { Group: 13, Number: 51 } && item.Name.ValueInNeutralLanguage == "Scroll of Blood")
+            && configuration.Items.Any(item => item is { Group: 13, Number: 50 } && item.Name.ValueInNeutralLanguage == "Illusion Sorcerer Covenant");
+    }
 
     /// <inheritdoc />
     protected override int GetPrice(int eventLevel)

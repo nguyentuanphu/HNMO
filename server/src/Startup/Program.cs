@@ -1,4 +1,4 @@
-// <copyright file="Program.cs" company="HNMO">
+﻿// <copyright file="Program.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -1267,7 +1267,16 @@ internal sealed class Program : IDisposable
         }
 
         await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
-        Console.WriteLine("The mandatory configuration updates have been successfully applied.");
+        if (updateService.BlockedUpdates.Count > 0)
+        {
+            Console.WriteLine("These configuration updates were NOT applied, nothing was changed and they stay pending; resolve what is listed and restart:");
+            foreach (var blocked in updateService.BlockedUpdates)
+            {
+                Console.WriteLine($"  - {blocked.UpdateName}: {blocked.Report}");
+            }
+        }
+
+        Console.WriteLine("The mandatory configuration updates have been applied.");
     }
 
     private async Task ReadSystemConfigurationAsync(IPersistenceContextProvider persistenceContextProvider)

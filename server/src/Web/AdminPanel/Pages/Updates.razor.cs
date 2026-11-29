@@ -83,7 +83,16 @@ public partial class Updates
         {
             await this.UpdateService.ApplyUpdatesAsync(selectedUpdates, progress).ConfigureAwait(true);
             await this.DetermineUpdatesAsync().ConfigureAwait(true);
-            this._overallState = UpdateState.Installed;
+            if (this.UpdateService.BlockedUpdates.Count > 0)
+            {
+                // Nothing of the blocked updates was changed; the page shows what the host has to resolve.
+                this._exception = new InvalidOperationException(string.Join(Environment.NewLine, this.UpdateService.BlockedUpdates.Select(blocked => blocked.Message)));
+                this._overallState = UpdateState.Failed;
+            }
+            else
+            {
+                this._overallState = UpdateState.Installed;
+            }
         }
         catch (Exception ex)
         {
