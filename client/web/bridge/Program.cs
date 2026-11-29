@@ -352,7 +352,13 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
 
     return Results.Redirect("/home.html");
 });
-app.MapGet("/", () => Results.Redirect("/home.html"));
+var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
+StartingPage.Map(app, startingLauncher, webRoot);
+app.MapGet("/", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
+});
 
 // The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
 // endpoint and kept for 30 seconds; the default while the admin panel doesn't answer.
@@ -486,6 +492,8 @@ app.Use(async (context, next) =>
 });
 
 // The web client and its libraries, then the game's data files.
+// While the server starts, the game page (and the home page) would only show errors: the starting page instead.
+StartingPage.UseRedirect(app, startingLauncher);
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
 app.Use(async (context, next) =>
 {
