@@ -46,7 +46,8 @@ fi
 
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
-echo "When it says \"HNMO is ready\", the game opens in your browser."
+echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
+echo "name the address to open (the game opens in your browser by itself; if not, type that address there)."
 echo
 cd web
 # The folder for every system: the .NET runtime of this computer's system (runtime/<system>).
