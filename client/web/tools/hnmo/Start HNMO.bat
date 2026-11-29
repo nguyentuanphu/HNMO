@@ -6,6 +6,16 @@ rem Visible console window: pass /window (or --window / /console), set HNMO_WIND
 rem or set "ConsoleWindow": true in save\hnmo-settings.json.
 rem No blocks in brackets: a folder like "HNMO (1)" would end them early.
 cd /d "%~dp0"
+rem A zip downloaded from the internet marks every file it holds ("Mark of the Web"): Windows then checks each
+rem program and slows the first start a lot. When the marker is there, take it off (once; the save folder is not touched).
+if defined HNMO_UNBLOCKED goto :unblocked
+if not exist "web\HNMO.dll" goto :unblocked
+more < "web\HNMO.dll:Zone.Identifier" >nul 2>nul
+if errorlevel 1 goto :unblocked
+echo Preparing the HNMO files (done once, a minute at most)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='SilentlyContinue'; $save = Join-Path (Get-Location) 'save'; Get-ChildItem -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($save, [System.StringComparison]::OrdinalIgnoreCase) } | Unblock-File" >nul 2>nul
+:unblocked
+set "HNMO_UNBLOCKED=1"
 rem A problem at start (still in the zip, no game data) is shown in the window, which stays open.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :window
 if not exist "Data\Monsters" if not exist "Data\packs" goto :window
@@ -29,6 +39,10 @@ exit /b
 :start
 title HNMO - close this window to stop the game
 cd /d "%~dp0"
+echo HNMO is starting. Please wait: the first start creates the save game database and can take
+echo several minutes (later starts take about a minute). This window will show each step; keep it open.
+echo When it says "HNMO is ready", the game opens in your browser.
+echo.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :notunzipped
 if not exist "Data\Monsters" if not exist "Data\packs" goto :nodata
 cd web

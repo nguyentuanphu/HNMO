@@ -22,6 +22,16 @@ test('single Windows Start HNMO.bat exists without duplicate window bat', () => 
   assert.match(bat, /start-hidden\.vbs/);
 });
 
+test('Start HNMO.bat takes off the downloaded-file mark once (never in save) and shows progress', () => {
+  const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
+  assert.match(bat, /Zone\.Identifier/);
+  assert.match(bat, /Unblock-File/);
+  assert.match(bat, /'save'/, 'the save folder is left out of the unblock');
+  assert.match(bat, /HNMO is starting/);
+  const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
+  assert.match(sh, /HNMO is starting/);
+});
+
 test('macOS Start HNMO.command and Linux start/stop scripts exist and have valid bash syntax', () => {
   const macCmd = path.join(HNMO_DIR, 'Start HNMO.command');
   const startSh = path.join(HNMO_DIR, 'start-hnmo.sh');
