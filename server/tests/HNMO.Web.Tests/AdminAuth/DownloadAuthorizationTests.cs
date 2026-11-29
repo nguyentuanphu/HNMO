@@ -47,6 +47,8 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
     private const string VaultPassword = "secret-vault-password";
 
+    private const string PlugInSecret = "secret-sepay-key";
+
     private static readonly string[] RolesWithoutAccountAccess = [AdminRoles.Viewer, AdminRoles.CashShop];
 
     private WebApplication? _app;
@@ -54,6 +56,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private string[] _downloadUris = [];
     private Account? _account;
     private string _accountUri = string.Empty;
+    private string _configurationUri = string.Empty;
 
     /// <summary>Stops the host of the test.</summary>
     [TearDown]
@@ -62,6 +65,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         this.Dispose();
         this._downloadUris = [];
         this._accountUri = string.Empty;
+        this._configurationUri = string.Empty;
         if (this._app is { } app)
         {
             this._app = null;
@@ -115,14 +119,42 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
             await LogInAsync(http).ConfigureAwait(false);
         }
 
-        var responses = await GetAllAsync(http, this._downloadUris).ConfigureAwait(false);
+        var responses = await GetAllAsync(http, role == nameof(AdminRole.Operator) ? this._downloadUris.Except([this._configurationUri]) : this._downloadUris).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
-            foreach (var (uri, status, _, _) in responses)
+            foreach (var (uri, status, _, content) in responses)
             {
                 Assert.That(status, Is.EqualTo(HttpStatusCode.OK), uri);
+                if (uri == this._configurationUri)
+                {
+                    // Proves that the download has the plug-in settings, which the roles below administrator mustn't get.
+                    Assert.That(content, Does.Contain(PlugInSecret), uri);
+                }
             }
+        });
+    }
+
+    /// <summary>
+    /// The game configuration contains the settings of all plug-ins, e.g. the keys of the bank webhooks. Only an
+    /// administrator gets it, a viewer, an operator or a cash shop user doesn't see any of them.
+    /// </summary>
+    /// <param name="role">The role of the admin user which logs in.</param>
+    [TestCase(nameof(AdminRole.Viewer))]
+    [TestCase(nameof(AdminRole.Operator))]
+    [TestCase("CashShop")]
+    public async Task ConfigurationDownloadRequiresAdministratorAsync(string role)
+    {
+        var http = await this.StartHostAsync(role).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        var configuration = (await GetAllAsync(http, [this._configurationUri]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(configuration.Status, Is.EqualTo(HttpStatusCode.Redirect), $"{configuration.Uri} answered for a {role}: {configuration.Content}");
+            Assert.That(configuration.Location, Is.EqualTo(AdminAuthenticationDefaults.AccessDeniedPath), configuration.Uri);
+            Assert.That(configuration.Content, Does.Not.Contain(PlugInSecret), configuration.Uri);
         });
     }
 
@@ -162,7 +194,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         await LogInAsync(http).ConfigureAwait(false);
 
         var account = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
-        var others = await GetAllAsync(http, this._downloadUris.Except([this._accountUri])).ConfigureAwait(false);
+        var others = await GetAllAsync(http, this._downloadUris.Except([this._accountUri, this._configurationUri])).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -184,7 +216,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     [TestCase("00000000-0000-0000-0000-000000000000")]
     public async Task DownloadWithInvalidIdIsNotFoundAsync(string id)
     {
-        var http = await this.StartHostAsync(nameof(AdminRole.Operator)).ConfigureAwait(false);
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
         await LogInAsync(http).ConfigureAwait(false);
 
         var responses = await GetAllAsync(
@@ -302,10 +334,16 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         builder.Services.AddSingleton(CreateDataSource(account));
         this._account = account;
 
+        var plugIn = context.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+        plugIn.CustomConfiguration = $"{{\"SepayApiKey\":\"{PlugInSecret}\"}}";
+        configuration.PlugInConfigurations.Add(plugIn);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
         this._accountUri = $"/download/{nameof(Account)}/{nameof(Account)}_{account.GetId()}.json";
+        this._configurationUri = $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{configuration.GetId()}.json";
         this._downloadUris =
         [
-            $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{configuration.GetId()}.json",
+            this._configurationUri,
             this._accountUri,
             $"/download/{client.GetType()}/{client.GetId()}/{nameof(GameClientDefinition.Serial)}",
         ];
