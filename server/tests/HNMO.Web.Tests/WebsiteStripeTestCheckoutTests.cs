@@ -119,6 +119,32 @@ public sealed class WebsiteStripeTestCheckoutTests
         }
     }
 
+    /// <summary>Rejects wrong keys, missing or malformed headers, duplicated timestamps and times outside the tolerance.</summary>
+    [Test]
+    public void RejectsForgedOrStaleSignatures()
+    {
+        var now = new DateTimeOffset(2026, 11, 24, 0, 0, 0, TimeSpan.Zero);
+        var raw = Encoding.UTF8.GetBytes("{\"livemode\":false}");
+        var header = Sign(raw, now);
+        var timestamp = now.ToUnixTimeSeconds();
+        var v1 = header[(header.IndexOf("v1=", StringComparison.Ordinal))..];
+        Assert.Multiple(() =>
+        {
+            Assert.That(StripeTestWebhook.Verify(raw, header, "whsec_" + "other", now), Is.False, "wrong key");
+            Assert.That(StripeTestWebhook.Verify(raw, header, string.Empty, now), Is.False, "empty key");
+            Assert.That(StripeTestWebhook.Verify(raw, string.Empty, SigningKey, now), Is.False, "missing header");
+            Assert.That(StripeTestWebhook.Verify(raw, $"t={timestamp}", SigningKey, now), Is.False, "no v1");
+            Assert.That(StripeTestWebhook.Verify(raw, v1, SigningKey, now), Is.False, "no timestamp");
+            Assert.That(StripeTestWebhook.Verify(raw, $"t={timestamp},v1=zz{v1[5..]}", SigningKey, now), Is.False, "not hex");
+            Assert.That(StripeTestWebhook.Verify(raw, $"t={timestamp},v1={v1[3..^2]}", SigningKey, now), Is.False, "short v1");
+            Assert.That(StripeTestWebhook.Verify(raw, $"t={timestamp},t={timestamp},{v1}", SigningKey, now), Is.False, "two timestamps");
+            Assert.That(StripeTestWebhook.Verify(raw, $"t={timestamp + 1},{v1}", SigningKey, now), Is.False, "timestamp not signed");
+            Assert.That(StripeTestWebhook.Verify(raw, header, SigningKey, now.AddSeconds(300)), Is.True, "edge of the tolerance");
+            Assert.That(StripeTestWebhook.Verify(raw, header, SigningKey, now.AddSeconds(-301)), Is.False, "from the future");
+            Assert.That(StripeTestWebhook.Verify(raw, header, SigningKey, now.AddSeconds(301)), Is.False, "expired");
+        });
+    }
+
     private static string Sign(byte[] raw, DateTimeOffset time)
     {
         var timestamp = time.ToUnixTimeSeconds();
