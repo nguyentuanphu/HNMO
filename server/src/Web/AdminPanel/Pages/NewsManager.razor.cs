@@ -50,7 +50,15 @@ public partial class NewsManager : ComponentBase
     private ILogger<NewsManager> Logger { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override Task OnInitializedAsync() => this.LoadAsync();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Admin operations require the interactive panel circuit.
+        if (firstRender)
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        }
+    }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
