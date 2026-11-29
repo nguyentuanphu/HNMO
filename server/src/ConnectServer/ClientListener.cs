@@ -86,7 +86,7 @@ internal class ClientListener
         for (var i = 0; i < this.ClientSocketAcceptPlugins.Count; ++i)
         {
             var plugin = this.ClientSocketAcceptPlugins[i];
-            if (!plugin.OnAfterSocketAccept(e.AcceptingSocket))
+            if (!plugin.OnAfterSocketAccept(e))
             {
                 e.Cancel = true;
                 break;

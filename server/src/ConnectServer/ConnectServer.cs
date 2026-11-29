@@ -237,7 +237,6 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         this.ClientListener.ClientSocketAcceptPlugins.Add(new CheckMaximumConnectionsPlugin(this, this._loggerFactory.CreateLogger<CheckMaximumConnectionsPlugin>()));
         var clientCountPlugin = new ClientConnectionCountPlugin(this.Settings, this._loggerFactory.CreateLogger<ClientConnectionCountPlugin>());
         this.ClientListener.ClientSocketAcceptPlugins.Add(clientCountPlugin);
-        this.ClientListener.ClientSocketDisconnectPlugins.Add(clientCountPlugin);
         this._logger.LogDebug("Finished creating plugins");
     }
 
