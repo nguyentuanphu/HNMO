@@ -8094,5 +8094,7 @@
   "Extras": "Tuỳ chọn thêm",
   "Drag to resize": "Kéo để đổi kích thước",
   "Drag to resize window": "Kéo để đổi kích thước cửa sổ",
-  "Drag to resize chat window": "Kéo để đổi kích thước cửa sổ chat"
+  "Drag to resize chat window": "Kéo để đổi kích thước cửa sổ chat",
+  "Show item and zen names on the ground (Alt)": "Hiện tên vật phẩm và Zen trên mặt đất (Alt)",
+  "Shows the names of the items and the zen on the ground. The Alt key does the same: hold it, or press it once to keep them on.": "Hiện tên vật phẩm và Zen trên mặt đất. Phím Alt cũng làm được: giữ Alt, hoặc bấm Alt một lần để giữ bật."
 }
