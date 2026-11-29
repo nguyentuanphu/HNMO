@@ -4,7 +4,14 @@
 
 namespace HNMO.Tests;
 
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
+using HNMO.GameServer.MessageHandler;
+using Microsoft.Extensions.Logging;
+using Moq;
 
 /// <summary>
 /// The HNMO Arena's rules apply only in the Arena program; its default arena characters cover every class.
@@ -26,6 +33,51 @@ public sealed class ArenaRulesTest
 
         Assert.That(ArenaRules.AllowsHnmoMessage(0x38), Is.True, "the market outside the Arena");
         Assert.That(ArenaRules.AllowsHnmoMessage(ArenaRules.ArenaTravelSubCode), Is.True);
+    }
+
+    /// <summary>In the Arena only the ticket login, the travel request and the bug report get through; every other HNMO message is dropped.</summary>
+    [Test]
+    public void ArenaLetsThroughOnlyTicketLoginTravelAndBugReport()
+    {
+        Assert.That(ArenaRules.TicketLoginSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoTicketLogin.SubCode));
+        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode };
+        for (var code = 2; code <= 0xFF; code++)
+        {
+            Assert.That(ArenaRules.AllowsHnmoMessage((byte)code, true), Is.EqualTo(allowed.Contains((byte)code)), $"F5 {code:X2} in the Arena");
+            Assert.That(ArenaRules.AllowsHnmoMessage((byte)code, false), Is.True, $"F5 {code:X2} outside the Arena");
+        }
+
+        Assert.That(ArenaRules.AllowsHnmoMessage(0x38, true), Is.False, "the market");
+    }
+
+    /// <summary>A message the Arena drops is logged at Debug level (not silent); one it lets through isn't.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DroppedMessageIsLoggedAtDebugAsync()
+    {
+        var entries = new List<(LogLevel Level, string Message)>();
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+        logger.Setup(l => l.Log(It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback(new InvocationAction(i => entries.Add(((LogLevel)i.Arguments[0], i.Arguments[2].ToString()!))));
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
+        var mapInitializer = new MapInitializer(gameConfiguration, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(gameConfiguration, new InMemoryPersistenceContextProvider(), mapInitializer, loggerFactory.Object, new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        entries.Clear();
+
+        Assert.That(ChatCommandGroupHandlerPlugIn.IsDroppedByArena(player, 0x38, true), Is.True);
+        Assert.That(entries, Has.Count.EqualTo(1));
+        Assert.That(entries[0].Level, Is.EqualTo(LogLevel.Debug));
+        Assert.That(entries[0].Message, Does.Contain("38"));
+
+        Assert.That(ChatCommandGroupHandlerPlugIn.IsDroppedByArena(player, ArenaRules.TicketLoginSubCode, true), Is.False);
+        Assert.That(ChatCommandGroupHandlerPlugIn.IsDroppedByArena(player, 0x38, false), Is.False);
+        Assert.That(entries, Has.Count.EqualTo(1));
     }
 
     /// <summary>Every class family (0-6) has one default arena character with a weapon and armour, level 300.</summary>
