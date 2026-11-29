@@ -102,6 +102,7 @@ public static class AdminNavHints
         ["server-control"] = ("Services, ports, backups", "Dịch vụ, cổng, sao lưu"),
         ["seasons"] = ("Turn Season 9 & Arena on/off", "Bật/tắt Season 9 & Arena"),
         ["host-settings"] = ("Ports, database, email", "Cổng, cơ sở dữ liệu, email"),
+        ["host"] = ("Status, addresses, licence", "Trạng thái, địa chỉ, giấy phép"),
         ["licence"] = ("Licence, trial and renewal", "Giấy phép, dùng thử, gia hạn"),
         ["crash-watch"] = ("Crashes and restarts", "Sự cố và khởi động lại"),
         ["import-server"] = ("Bring in another server", "Nhập dữ liệu server khác"),
