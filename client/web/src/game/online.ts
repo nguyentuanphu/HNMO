@@ -8,6 +8,7 @@ import { classOfAppearance } from '../net/session.js';
 import { parseAppearance } from './items.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
+import { decideTalk, KANTURU_GATEWAY_NPC } from './talkReach.js';
 import type * as THREE from 'three';
 import type { Connection } from '../net/connection.js';
 import type { PacketValues } from '../net/packets.js';
@@ -16,7 +17,6 @@ import type { Cell, Character, CharacterWorld } from './characters.js';
 const ID_MASK = 0x7fff;          // the high bit marks "just created" (WSclient.cpp: Key &= 0x7FFF)
 const APPEARANCE_LENGTH = 27;   // the server's extended appearance (AppearanceSerializerExtended.NeededSpace)
 const MAX_STEPS_PER_WALK = 15;   // the step count is a 4-bit field
-const TALK_DISTANCE = 3;         // cells; the server refuses farther talks
 const TALK_WALK_RETRIES = 3;     // walks toward an NPC after the first one ended out of reach
 const RESUME_DISTANCE = 3;       // cells; a walk goes on after the server put the hero back at most this far
 const WALK_RESUMES = 3;          // corrections in a row a walk goes on after
@@ -119,6 +119,8 @@ export class OnlineWorld {
   talkTarget?: Character | null;
   /** How many more times the hero walks toward talkTarget when a walk ended out of reach. */
   private talkWalksLeft = 0;
+  /** The type number of each NPC in view (the gateway machine is talked to from farther than others). */
+  private readonly npcTypes = new Map<number, number>();
   /** Told when the hero talks to an NPC (TalkToNpcRequest sent), e.g. which merchant the shop is. */
   onTalk?: (npc: Character) => void;
   /** Asked before talking to an NPC: true when it handled the talk itself (an event's own NPCs). */
@@ -200,6 +202,7 @@ export class OnlineWorld {
   addNpcs(packet: AddNpcsPacket): void {
     for (const npc of packet.NPCs) {
       const id = npc.Id & ID_MASK;
+      this.npcTypes.set(id, npc.TypeNumber);
       this.spawn(id, () => createMonsterCharacter({ id, type: npc.TypeNumber, map: this.world.mapNumber }), {
         x: npc.CurrentPositionX, y: npc.CurrentPositionY, targetX: npc.TargetPositionX, targetY: npc.TargetPositionY, rotation: npc.Rotation,
       });
@@ -302,14 +305,23 @@ export class OnlineWorld {
     if (!this.closeEnoughToTalk(npc)) this.walkToTalk(npc);
   }
 
+  private talkDecision(npc: Character): ReturnType<typeof decideTalk> {
+    const type = this.npcTypes.get(npc.id);
+    const dx = npc.cell.x - this.hero.cell.x;
+    const dy = npc.cell.y - this.hero.cell.y;
+    const distance = type === KANTURU_GATEWAY_NPC ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy));
+    return decideTalk(type, distance, type !== KANTURU_GATEWAY_NPC || this.cellNextTo(npc.cell) !== null);
+  }
+
   /** Walks next to the NPC to talk to; false when no cell next to it can be reached. */
   private walkToTalk(npc: Character): boolean {
     const near = this.cellNextTo(npc.cell);
     return near !== null && this.walkTo(near, { keepTalk: true });
   }
 
+  /** In reach to talk now; the gateway machine in a blocked area (no cell next to it) is talked to from where the hero is. */
   closeEnoughToTalk(npc: Character): boolean {
-    return Math.max(Math.abs(npc.cell.x - this.hero.cell.x), Math.abs(npc.cell.y - this.hero.cell.y)) <= TALK_DISTANCE;
+    return this.talkDecision(npc) !== 'walk';
   }
 
   cellNextTo(cell: Cell): Cell | null {
