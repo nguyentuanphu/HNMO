@@ -23,7 +23,10 @@ using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -161,6 +164,52 @@ public class PlugInAuditBugTests
         Assert.That(character.MasterLevelUpPoints, Is.EqualTo(3));
         Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
         Assert.That(character.LearnedSkills.Single(s => s.Skill?.MasterDefinition is not null).Level, Is.EqualTo(5));
+    }
+
+    /// <summary>
+    /// The entity framework context throws instead of returning false when a save is rejected: the clear must be undone
+    /// the same way (master skills, points, coins, zen, receipt), the player is told, and a later successful save
+    /// leaves exactly the restored master skills and no coin receipt.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterThrowingSaveRestoresStateAndLaterSaveIsCleanAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Throw);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearthrow";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        Assert.DoesNotThrowAsync(async () => await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false));
+
+        Assert.That(player.Account.WCoinC, Is.EqualTo(100));
+        Assert.That(player.Money, Is.EqualTo(5000));
+        Assert.That(character.MasterLevelUpPoints, Is.EqualTo(3));
+        Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
+        Assert.That(character.LearnedSkills.Single(s => s.Skill?.MasterDefinition is not null).Level, Is.EqualTo(5));
+        var engine = new JewelBankEngine(jbCfg, JewelBankStore.Open(stateFile), enabled: true);
+        Assert.That(engine.Store.Read(d => d.Log.Count(l => string.Equals(l.Action, "ClearMaster", StringComparison.OrdinalIgnoreCase))), Is.EqualTo(0));
+
+        // The player is told that the save failed (the same notice as a save that returned false).
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
+            v => v.ShowMessageAsync(It.Is<string>(t => t.Contains("Could not save master skill reset") || t.Contains("Không lưu được")), It.IsAny<MessageType>()),
+            Times.Once);
+
+        // The database works again: the next save succeeds and nothing is doubled.
+        ((FailingSaveContextProxy)(object)player.PersistenceContext).Mode = SaveMode.Pass;
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
+        using var verifyCtx = rawProvider.CreateNewContext();
+        Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>
@@ -331,7 +380,7 @@ public class PlugInAuditBugTests
         Assert.That(ad?.LeaderName, Is.EqualTo("Leader"));
     }
 
-    private IGameContext CreateFailingSaveGameContext(out InMemoryPersistenceContextProvider rawProvider)
+    private IGameContext CreateFailingSaveGameContext(out InMemoryPersistenceContextProvider rawProvider, SaveMode mode = SaveMode.ReturnFalse)
     {
         var inner = new InMemoryPersistenceContextProvider();
         rawProvider = inner;
@@ -349,6 +398,7 @@ public class PlugInAuditBugTests
 
         var wrappedProvider = DispatchProxy.Create<IPersistenceContextProvider, FailingSaveProviderProxy>();
         ((FailingSaveProviderProxy)(object)wrappedProvider).Inner = inner;
+        ((FailingSaveProviderProxy)(object)wrappedProvider).Mode = mode;
 
         var plugInManager = new PlugInManager(
             [new PlugInConfiguration { TypeId = new Guid("E90A72C3-0459-4323-B6D3-171F88D35542"), IsActive = true }],
@@ -362,9 +412,18 @@ public class PlugInAuditBugTests
         return gc;
     }
 
+    private enum SaveMode
+    {
+        ReturnFalse,
+        Throw,
+        Pass,
+    }
+
     private class FailingSaveProviderProxy : DispatchProxy
     {
         public IPersistenceContextProvider Inner { get; set; } = null!;
+
+        public SaveMode Mode { get; set; }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -373,6 +432,7 @@ public class PlugInAuditBugTests
             {
                 var ctxProxy = DispatchProxy.Create<IPlayerContext, FailingSaveContextProxy>();
                 ((FailingSaveContextProxy)(object)ctxProxy).Inner = innerCtx;
+                ((FailingSaveContextProxy)(object)ctxProxy).Mode = this.Mode;
                 return ctxProxy;
             }
 
@@ -384,11 +444,16 @@ public class PlugInAuditBugTests
     {
         public IPlayerContext Inner { get; set; } = null!;
 
+        public SaveMode Mode { get; set; }
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
-            if (targetMethod!.Name == nameof(IContext.SaveChangesAsync))
+            if (targetMethod!.Name == nameof(IContext.SaveChangesAsync) && this.Mode != SaveMode.Pass)
             {
-                return new ValueTask<bool>(false);
+                // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
+                return this.Mode == SaveMode.Throw
+                    ? throw new InvalidOperationException("Simulated database save failure.")
+                    : new ValueTask<bool>(false);
             }
 
             return targetMethod.Invoke(this.Inner, args);
