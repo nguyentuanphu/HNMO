@@ -1,39 +1,166 @@
 // NPC speech (ObjectMessage, C1 01): a balloon over the speaker, nothing in the chat window.
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, chatText } from './helpers.js';
 
-interface Bubble { id: number; name: string; kind: string; text: string; remainingMs: number }
+interface Bubble { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }
 interface Game {
-  online: { characters: Map<number, { id: number; name: string; kind: string }>; connection: { dispatch(bytes: Uint8Array): void } };
-  debug: { speechBubbles(): Bubble[] };
+  mapNumber: number | null;
+  camera: import('three').PerspectiveCamera;
+  online: {
+    hero: { name: string; cell: { x: number; y: number } };
+    characters: Map<number, { id: number; name: string; kind: string; monsterNumber: number | null; cell: { x: number; y: number }; pickBounds(box: import('three').Box3): import('three').Box3 }>;
+    connection: { dispatch(bytes: Uint8Array): void };
+    say(text: string): void;
+  };
+  debug: { speechBubbles(): Bubble[]; lastPick: { seq: number; id: number | null; kind: string | null } | null };
 }
+
+/** The game's label range (main.ts LABEL_RANGE_CELLS): a balloon is only drawn over a speaker this near the hero. */
+const LABEL_RANGE = 18;
+
+async function nearestNpc(page: Page): Promise<{ id: number; name: string }> {
+  return await page.waitForFunction((range) => {
+    const g = (window as unknown as { __game: Game }).__game;
+    const hero = g.online?.hero;
+    if (!hero) return null;
+    let best: { id: number; name: string; d: number } | null = null;
+    for (const c of g.online.characters.values()) {
+      if (c.kind !== 'npc') continue;
+      const d = Math.hypot(c.cell.x - hero.cell.x, c.cell.y - hero.cell.y);
+      if (d <= range && (!best || d < best.d)) best = { id: c.id, name: c.name, d };
+    }
+    return best ? { id: best.id, name: best.name } : null;
+  }, LABEL_RANGE, { timeout: 90_000 }).then((h) => h.jsonValue()) as { id: number; name: string };
+}
+
+/** Feeds the page a server C1 01 for an object, as the connection would deliver it. */
+function dispatchObjectMessage(page: Page, id: number, text: string): Promise<void> {
+  return page.evaluate(async ({ id: objectId, text: message }) => {
+    const { write } = await import('/js/net/packets.js' as string) as { write(g: string, n: string, v: Record<string, unknown>): Uint8Array };
+    const g = (window as unknown as { __game: Game }).__game;
+    g.online.connection.dispatch(write('ServerToClient', 'ObjectMessage', { ObjectId: 0x8000 | objectId, Message: message }));
+  }, { id, text });
+}
+
+const bubbleOf = (page: Page, id: number) =>
+  page.evaluate((objectId) => (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === objectId) ?? null, id);
 
 test('ObjectMessage shows a balloon over the NPC and does not touch the chat window', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'test0');
-  await page.evaluate(() => { void (window as unknown as { __game: { chat: unknown } }).__game.chat; });
-  const npc = await page.waitForFunction(() => {
-    const g = (window as unknown as { __game: Game }).__game;
-    const found = [...g.online.characters.values()].find((c) => c.kind === 'npc');
-    return found ? { id: found.id, name: found.name } : null;
-  }, null, { timeout: 90_000 }).then((h) => h.jsonValue()) as { id: number; name: string };
+  const npc = await nearestNpc(page); // inside the label range, so its balloon is drawn
   const before = await chatText(page);
 
-  const text = 'Good luck on your adventure!';
-  await page.evaluate(async ({ id, text }) => {
-    const { write } = await import('/js/net/packets.js' as string) as { write(g: string, n: string, v: Record<string, unknown>): Uint8Array };
-    const g = (window as unknown as { __game: Game }).__game;
-    g.online.connection.dispatch(write('ServerToClient', 'ObjectMessage', { ObjectId: 0x8000 | id, Message: text }));
-  }, { id: npc.id, text });
+  const text = `Good luck on your adventure! #${npc.id}`;
+  const label = page.locator('.label-speech').filter({ hasText: text });
+  await expect(label, 'no balloon with this text before the message').toHaveCount(0);
+  expect(await bubbleOf(page, npc.id)).toBeNull();
 
-  const bubbles = await page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.speechBubbles());
-  const mine = bubbles.find((b) => b.id === npc.id);
+  await dispatchObjectMessage(page, npc.id, text);
+
+  const mine = await bubbleOf(page, npc.id);
   expect(mine?.text).toBe(text);
+  expect(mine?.kind).toBe('npc');
   expect(mine?.remainingMs).toBeGreaterThan(6000);
   expect(await chatText(page)).toBe(before);
-  // The balloon is drawn once the NPC is near enough (label range); only check it when it is.
-  if (await page.locator('.label-speech').count()) await expect(page.locator('.label-speech').first()).toContainText(text);
+  await expect(label).toHaveCount(1, { timeout: 3_000 });
+  await expect(label).toBeVisible({ timeout: 3_000 });
+  await expectNoPageErrors(errors);
+});
+
+test('two lines: the second message stacks under the first; both are in the balloon', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enterWorld(page, 'test0');
+  const npc = await nearestNpc(page);
+  const first = `First line ${npc.id}`;
+  const second = `Second line ${npc.id}`;
+
+  await dispatchObjectMessage(page, npc.id, first);
+  await dispatchObjectMessage(page, npc.id, second);
+
+  const mine = await bubbleOf(page, npc.id);
+  expect(mine?.lines).toEqual([first, second]);
+  const label = page.locator('.label-speech').filter({ hasText: first }).filter({ hasText: second });
+  await expect(label).toHaveCount(1, { timeout: 3_000 });
+  await expect(label).toBeVisible({ timeout: 3_000 });
+  await expectNoPageErrors(errors);
+});
+
+test('the balloon expires: gone from the list and from the page after its lifetime', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enterWorld(page, 'test0');
+  const npc = await nearestNpc(page);
+  const text = `Short ${npc.id}`;
+  const label = page.locator('.label-speech').filter({ hasText: text });
+
+  await dispatchObjectMessage(page, npc.id, text);
+  await expect(label).toHaveCount(1, { timeout: 3_000 });
+  const lifetime = (await bubbleOf(page, npc.id))?.remainingMs ?? 0;
+  expect(lifetime).toBeGreaterThan(0);
+
+  await expect.poll(() => bubbleOf(page, npc.id), { timeout: lifetime + 5_000, intervals: [250] }).toBeNull();
+  await expect(label).toHaveCount(0, { timeout: 3_000 });
+  await expectNoPageErrors(errors);
+});
+
+test('leaving the map while a balloon is open removes it (no balloon over the next map\'s objects)', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enterWorld(page, 'testgm'); // the game master account can /move
+  const npc = await nearestNpc(page);
+  const text = `Leaving ${npc.id}`;
+  const label = page.locator('.label-speech').filter({ hasText: text });
+  await dispatchObjectMessage(page, npc.id, text);
+  await expect(label).toHaveCount(1, { timeout: 3_000 });
+
+  const map = await page.evaluate(() => (window as unknown as { __game: Game }).__game.mapNumber);
+  const other = map === 2 ? 0 : 2; // Devias, or Lorencia when already there
+  await page.evaluate((m) => {
+    const g = (window as unknown as { __game: Game }).__game;
+    g.online.say(`/move ${g.online.hero.name} ${m}`);
+  }, other);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __game: Game }).__game.mapNumber), { timeout: 60_000 }).toBe(other);
+
+  await expect(label).toHaveCount(0, { timeout: 5_000 });
+  // The old NPC's id may belong to another object on the new map: it must not carry the old balloon.
+  expect((await page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.speechBubbles())).some((b) => b.text === text)).toBe(false);
+  await expectNoPageErrors(errors);
+});
+
+test('a real click on an NPC that answers with C1 01 shows its balloon (the server\'s own reply)', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await enterWorld(page, 'testgm');
+  // Leo the Helper (371) in Lorencia answers with a spoken line (ObjectMessage), not a window.
+  await page.evaluate(() => { const g = (window as unknown as { __game: Game }).__game; g.online.say(`/move ${g.online.hero.name} 0 140 125`); });
+  const npcId = await page.waitForFunction(() => {
+    const g = (window as unknown as { __game: Game }).__game;
+    return [...g.online.characters.values()].find((c) => c.kind === 'npc' && c.monsterNumber === 371)?.id ?? null;
+  }, null, { timeout: 90_000 }).then((h) => h.jsonValue()) as number;
+
+  const point = await page.evaluate(async (id) => {
+    const THREE = await import('three');
+    const g = (window as unknown as { __game: Game }).__game;
+    const box = new THREE.Box3();
+    g.online.characters.get(id)!.pickBounds(box);
+    const c = box.getCenter(new THREE.Vector3()).project(g.camera);
+    const rect = document.querySelector('#view')!.getBoundingClientRect();
+    return { x: rect.left + ((c.x + 1) / 2) * rect.width, y: rect.top + ((1 - c.y) / 2) * rect.height };
+  }, npcId);
+  await page.mouse.click(point.x, point.y);
+
+  // The game's own pick was this NPC, and the server's reply (not a dispatched one) put a balloon over it.
+  expect((await page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.lastPick))?.id).toBe(npcId);
+  await expect.poll(async () => (await bubbleOf(page, npcId))?.text ?? '', { timeout: 15_000 }).not.toBe('');
+  const text = (await bubbleOf(page, npcId))!.text;
+  await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
   await expectNoPageErrors(errors);
 });
