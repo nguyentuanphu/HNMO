@@ -177,6 +177,30 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
+    /// An id which is not a guid, or the empty guid, finds nothing. It must not return the first owner of the data source.
+    /// </summary>
+    /// <param name="id">The id in the address.</param>
+    [TestCase("not-a-guid")]
+    [TestCase("00000000-0000-0000-0000-000000000000")]
+    public async Task DownloadWithInvalidIdIsNotFoundAsync(string id)
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Operator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        var responses = await GetAllAsync(
+            http,
+            [$"/download/{nameof(Account)}/{nameof(Account)}_{id}.json", $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{id}.json"]).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (uri, status, _, content) in responses)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.NotFound), $"{uri}: {content}");
+            }
+        });
+    }
+
+    /// <summary>
     /// Every controller action of the admin panel declares whether it requires an authorization,
     /// because a host may map the controllers without requiring it.
     /// </summary>
@@ -219,6 +243,9 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     {
         var dataSource = new Mock<IDataSource<T>>();
         dataSource.Setup(source => source.GetOwnerAsync(owner.GetId(), It.IsAny<CancellationToken>())).ReturnsAsync(owner);
+
+        // Like the real data source, an empty id returns the first owner.
+        dataSource.Setup(source => source.GetOwnerAsync(Guid.Empty, It.IsAny<CancellationToken>())).ReturnsAsync(owner);
         return dataSource.Object;
     }
 
