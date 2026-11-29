@@ -11,7 +11,6 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
-using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.VersionSeasonSix.Events;
 using HNMO.PlugIns;
 
@@ -41,16 +40,6 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     /// The number of the Mirage NPC, which opens the illusion temple dialog.
     /// </summary>
     private const short MirageNpcNumber = 385;
-
-    private const short CovenantNumber = 50;
-
-    private const short ScrollOfBloodNumber = 51;
-
-    private const short LumenNpcNumber = 255;
-
-    private const string CovenantName = "Illusion Sorcerer Covenant";
-
-    private const string ScrollOfBloodName = "Scroll of Blood";
 
     /// <summary>
     /// The number of the Stone Statue NPC, which holds the sacred relic during a match.
@@ -199,13 +188,13 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     public override bool IsMandatory => true;
 
     /// <inheritdoc />
-    public override int Version => 3;
+    public override int Version => 2;
 
     /// <inheritdoc />
     public override DateTime CreatedAt => new(2026, 07, 29, 20, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 11, 29, 6, 0, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 11, 5, 0, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration, int? installedVersion)
@@ -216,7 +205,7 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
             await this.ApplyAsync(context, gameConfiguration).ConfigureAwait(false);
         }
 
-        this.MoveTicketRoles(gameConfiguration);
+        this.FixTicketBindings(gameConfiguration);
     }
 
     /// <inheritdoc />
@@ -224,6 +213,7 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
 #pragma warning restore CS1998
     {
+        this.FixTicketItemNumbers(gameConfiguration);
         this.AddRelicItem(context, gameConfiguration);
         this.AddArenaMonsterDefinitions(context, gameConfiguration);
         this.AddMapSpawns(context, gameConfiguration);
@@ -253,89 +243,47 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     }
 
     /// <summary>
-    /// Brings the two Illusion Temple items in line with the desktop client: 13-50 is the "Illusion Sorcerer
-    /// Covenant" (1x2, the drop which is combined with an Old Scroll) and 13-51 is the "Scroll of Blood"
-    /// (2x2, the ticket which is the result of the combination and opens the temple).
-    /// Earlier versions had the two roles the other way round (the 1x2 Covenant was the ticket and had
-    /// number 51, the 2x2 Scroll of Blood was the ingredient and had number 50).
-    /// The item numbers are not touched: every item a player owns, every stored item snapshot and every
-    /// configured reward keeps the number the client already knows. Instead the two definitions swap what they
-    /// are (name, size, drops), so each owned item keeps its level and its function: an old ticket becomes a
-    /// Scroll of Blood of the same level, an old ingredient becomes a Covenant of the same level.
-    /// Only the two definitions are looked up, so running it again changes nothing.
+    /// The illusion temple ticket ("Illusion Sorcerer Covenant") and the "Scroll of Blood" item used to
+    /// have their numbers swapped (50/51) - <see cref="IllusionTempleInitializer"/> looks the ticket up
+    /// by Group 13, Number 51, so an existing database still using the old numbering needs the two
+    /// numbers corrected. Only the Number field is touched, so already-owned instances of either item
+    /// keep referencing the same, unchanged, item definition entity.
     /// </summary>
-    private void MoveTicketRoles(GameConfiguration gameConfiguration)
+    private void FixTicketItemNumbers(GameConfiguration gameConfiguration)
     {
         // The names are matched in the neutral language: item names became a LocalizedString, whose
         // serialized value carries the translations and the resource metadata, so comparing it to a
         // plain string would never match on a database which has been localized.
-        var covenant = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == CovenantName);
-        var scrollOfBlood = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == ScrollOfBloodName);
+        var covenant = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == "Illusion Sorcerer Covenant");
+        var scrollOfBlood = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == "Scroll of Blood");
+        if (covenant is { Number: 50 } && scrollOfBlood is { Number: 51 })
+        {
+            covenant.Number = 51;
+            scrollOfBlood.Number = 50;
+        }
+    }
+
+    /// <summary>
+    /// Repairs the seeded ticket references left pointing at the Scroll of Blood after version one's renumbering.
+    /// Only owned item instances and the unchanged default temple definition ids and ticket levels are recognized.
+    /// </summary>
+    private void FixTicketBindings(GameConfiguration gameConfiguration)
+    {
+        var covenant = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Number == 51 && item.Name.ValueInNeutralLanguage == "Illusion Sorcerer Covenant");
+        var scrollOfBlood = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Number == 50 && item.Name.ValueInNeutralLanguage == "Scroll of Blood");
         if (covenant is null || scrollOfBlood is null)
         {
             return;
         }
 
-        if (covenant is { Number: CovenantNumber } && scrollOfBlood is { Number: ScrollOfBloodNumber })
-        {
-            // Already as the client has it (a new database, or the move has been done): leave everything as it is.
-            return;
-        }
-
-        if (covenant is not { Number: ScrollOfBloodNumber } || scrollOfBlood is not { Number: CovenantNumber })
-        {
-            // Customized beyond recognition: leave it alone.
-            return;
-        }
-
-        // "covenant" (number 51) is the old ticket, "scrollOfBlood" (number 50) the old ingredient: swap what they are.
-        var oldTicket = covenant;
-        var oldIngredient = scrollOfBlood;
-        (oldTicket.Width, oldIngredient.Width) = (oldIngredient.Width, oldTicket.Width);
-        (oldTicket.Height, oldIngredient.Height) = (oldIngredient.Height, oldTicket.Height);
-        (oldTicket.DropsFromMonsters, oldIngredient.DropsFromMonsters) = (oldIngredient.DropsFromMonsters, oldTicket.DropsFromMonsters);
-        (oldTicket.DropLevel, oldIngredient.DropLevel) = (oldIngredient.DropLevel, oldTicket.DropLevel);
-        oldTicket.Name = LocalizedString.FromResource(() => ItemNames.ScrollOfBlood);
-        oldIngredient.Name = LocalizedString.FromResource(() => ItemNames.IllusionSorcererCovenant);
-
-        // The drops of the Covenant (+1..+6) follow the Covenant.
-        foreach (var group in gameConfiguration.DropItemGroups.Where(g => g.PossibleItems.Contains(oldTicket)).ToList())
-        {
-            group.PossibleItems.Remove(oldTicket);
-            if (!group.PossibleItems.Contains(oldIngredient))
-            {
-                group.PossibleItems.Add(oldIngredient);
-            }
-        }
-
-        // What the shop of Lumen sells under the name "Illusion Sorcerer Covenant" is the Covenant.
-        var lumen = gameConfiguration.Monsters.FirstOrDefault(m => m.Number == LumenNpcNumber)?.MerchantStore;
-        if (lumen is not null)
-        {
-            foreach (var item in lumen.Items.Where(i => ReferenceEquals(i.Definition, oldTicket)).ToList())
-            {
-                item.Definition = oldIngredient;
-            }
-        }
-
-        // The temples keep asking for the item which now is the Scroll of Blood.
-        RepairTicketBindings(gameConfiguration, oldTicket, oldIngredient);
-    }
-
-    /// <summary>
-    /// Points the seeded temple definitions (and only those which still have their default id and ticket level)
-    /// at the Scroll of Blood if they ask for the Covenant.
-    /// </summary>
-    private static void RepairTicketBindings(GameConfiguration gameConfiguration, ItemDefinition scrollOfBlood, ItemDefinition covenant)
-    {
         foreach (var definition in gameConfiguration.MiniGameDefinitions.Where(definition =>
                      definition.Type == MiniGameType.IllusionTemple
                      && definition.GameLevel is >= 1 and <= 6
                      && definition.TicketItemLevel == definition.GameLevel
                      && definition.GetId() == GuidHelper.CreateGuid<MiniGameDefinition>((short)MiniGameType.IllusionTemple, definition.GameLevel)
-                     && ReferenceEquals(definition.TicketItem, covenant)))
+                     && ReferenceEquals(definition.TicketItem, scrollOfBlood)))
         {
-            definition.TicketItem = scrollOfBlood;
+            definition.TicketItem = covenant;
         }
     }
 
