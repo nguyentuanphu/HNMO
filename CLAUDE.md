@@ -60,17 +60,28 @@ Test runs first: `export HNMO_DEVELOPER_HUB=off` (PowerShell `$env:HNMO_DEVELOPE
 
 ## Release checklist
 
-1. Raise `VERSION` (a published version's files are written to the update storage once and never replaced).
-2. Merge to `main` on green checks. The `HNMO package` workflow builds the folder, starts it on Windows, Linux and macOS,
-   and uploads `releases/<version>/` (HNMO.zip, the manifest, HNMO-macos.zip, HNMO-linux.deb) to Cloudflare R2.
-3. Check the run is green and the release page has the new build.
-4. **Latest release on the hub:** automatic when the secrets exist. The workflow's last step
-   (`client/web/tools/hnmo/publish-latest.sh`) signs `{tag, timestamp}` and calls the hub's `POST /api/publish-release`,
-   which checks that `releases/<version>/HNMO.zip` is on R2 and then sets the latest release (the download link and
-   `/api/latest` follow). The step runs only on a push to `main`, after all uploads; it is skipped with a notice while
-   the secrets are missing, and the job fails visibly if the hub refuses (an older version, a missing file). Without the
-   secrets, or to go back to an older version, set it by hand in the hub console (Security, "latest release").
+A release is not finished when the package workflow is green. In this order:
+
+1. Raise `VERSION` in its own commit on the working branch (a published version's files are written to the update
+   storage once and never replaced); open a draft PR to `main`; wait for CI to complete.
+2. **Ask the owner (popup) before squash-merging to `main`.** Main is always squashed. Never merge or deploy to main alone.
+3. The `HNMO package` workflow on `main` builds the folder, starts it on Windows, Linux and macOS, and uploads
+   `releases/<version>/` (HNMO.zip, the manifest, HNMO-macos.zip, HNMO-linux.deb) to Cloudflare R2. Check the run is green.
+4. **Latest release on the hub** (downloads at `hnmobug.netlify.app/download`, `/api/latest` and servers' update checks
+   read this tag, not R2; skipping it made players download 1.0.0 after 1.0.1 was out). Automatic when the secrets exist:
+   the workflow's last step (`client/web/tools/hnmo/publish-latest.sh`) signs `{tag, timestamp}` and calls the hub's
+   `POST /api/publish-release`, which checks that `releases/<version>/HNMO.zip` is on R2 and then sets the latest
+   release. The step runs only on a push to `main`, after all uploads; it is skipped with a notice while the secrets
+   are missing, and the job fails visibly if the hub refuses (an older version, a missing file). Without the secrets,
+   or to go back to an older version, set it by hand in the hub console (Security, "latest release"; only the owner can
+   sign in: ask, then check).
    - Owner setup, once: make a random value (`openssl rand -hex 32`) and save the **same** value as `RELEASE_PUBLISH_KEY`
      in the GitHub repository's Actions secrets and in the hub site's Netlify environment variables. In GitHub also add
      `HUB_URL` (the hub site's `https://…` address) as a repository variable or secret. Never write the key in the repo,
      in a commit or in a chat. To change it, replace it in both places.
+   - Verify: `curl -sI https://hnmobug.netlify.app/download` redirects to `releases/<version>/HNMO.zip`.
+5. Tell the owner the version, the zip link, what was verified and what was not (Sydney time from `date`).
+
+Other lessons: the hub repo (`hnmobug`) is public, check a repo's visibility before pushing internal notes; cloud
+sessions cannot delete branches or force-push; CI cancels the previous run on every push to the same branch, so batch
+changes into one push; one combined PR is better than many (CI is slow, shard 8 takes ~70 min).
