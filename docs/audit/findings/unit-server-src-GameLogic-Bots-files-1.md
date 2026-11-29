@@ -1,7 +1,7 @@
 # Audit Findings: `server/src/GameLogic/Bots (files 1)`
 
 **Status**: Checked (all 15 files read in full, 5,007 lines)
-**References**: [`common-server-and-character-rules-s6-s9.md`](../references/common-server-and-character-rules-s6-s9.md), [`unit-server-src-GameLogic-Bots-files-1-3.md`](unit-server-src-GameLogic-Bots-files-1-3.md) *(superseded)*
+**References**: [`common-server-and-character-rules-s6-s9.md`](../references/common-server-and-character-rules-s6-s9.md)
 
 ## Scope Covered
 - `BotBuffHandler.cs` (219L), `BotBuild.cs` (106L), `BotChaosMachineHandler.cs` (338L), `BotClassNumbers.cs` (69L), `BotConfiguration.cs` (249L), `BotEquipmentHandler.cs` (282L), `BotFeaturePlugIn.cs` (753L), `BotGearPlanner.cs` (324L), `BotGenerator.cs` (649L), `BotJewelHandler.cs` (410L), `BotManager.cs` (491L), `BotMasterHandler.cs` (347L), `BotMiniGameHandler.cs` (51L), `BotMuHelperSettings.cs` (218L), `BotNameGenerator.cs` (487L).

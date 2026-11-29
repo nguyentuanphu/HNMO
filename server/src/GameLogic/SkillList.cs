@@ -225,6 +225,52 @@ public sealed class SkillList : ISkillList, IDisposable
         return refunded;
     }
 
+    /// <summary>
+    /// Takes the master skills and master points as they are now, so <see cref="RestoreMasterSkillsAsync"/>
+    /// can bring them back when a clear could not be saved.
+    /// </summary>
+    /// <returns>The learned master skills with their levels and the master points.</returns>
+    public (IReadOnlyList<(Skill Skill, int Level)> Skills, int MasterPoints) SnapshotMasterSkills()
+        => (
+            this._learnedSkills.Where(s => s.Skill?.MasterDefinition is not null).Select(s => (s.Skill!, s.Level)).ToList(),
+            this._player.SelectedCharacter?.MasterLevelUpPoints ?? 0);
+
+    /// <summary>
+    /// Undoes <see cref="ClearMasterSkillsAsync"/> after its save failed: the learned master skills and the master points are back,
+    /// the replaced base skills are hidden again. The cleared rows stay deleted in the persistence context, so the skills come
+    /// back as new rows; the next successful save then writes the same skills again.
+    /// </summary>
+    /// <param name="snapshot">What <see cref="SnapshotMasterSkills"/> returned before the clear.</param>
+    /// <returns>A task representing the restore.</returns>
+    public async ValueTask RestoreMasterSkillsAsync((IReadOnlyList<(Skill Skill, int Level)> Skills, int MasterPoints) snapshot)
+    {
+        foreach (var (skill, level) in snapshot.Skills)
+        {
+            if (this._learnedSkills.Any(s => ReferenceEquals(s.Skill, skill)))
+            {
+                continue;
+            }
+
+            var entry = this._player.PersistenceContext.CreateNew<SkillEntry>();
+            entry.Skill = skill;
+            entry.Level = level;
+            await this.AddLearnedSkillAsync(entry).ConfigureAwait(false);
+            if (skill.MasterDefinition?.ReplacedSkill is { } replacedSkill)
+            {
+                await this._player.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.RemoveSkillAsync(replacedSkill)).ConfigureAwait(false);
+            }
+        }
+
+        if (this._player.SelectedCharacter is { } character)
+        {
+            character.MasterLevelUpPoints = snapshot.MasterPoints;
+        }
+
+        await this._player.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.UpdateSkillListAsync()).ConfigureAwait(false);
+        await this._player.InvokeViewPlugInAsync<IUpdateMasterSkillsPlugIn>(p => p.UpdateMasterSkillsAsync()).ConfigureAwait(false);
+        await this._player.InvokeViewPlugInAsync<IUpdateMasterStatsPlugIn>(p => p.SendMasterStatsAsync()).ConfigureAwait(false);
+    }
+
     /// <inheritdoc/>
     public bool ContainsSkill(ushort skillId)
     {

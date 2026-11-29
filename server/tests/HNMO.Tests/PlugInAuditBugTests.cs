@@ -129,6 +129,41 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
+    /// When the save fails after clearing the master skills, the refund of coins and zen must come with the
+    /// in-memory master state: the learned master skills and master points are back, so a later successful
+    /// save cannot persist the wipe without the fee.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterFailedSaveRestoresMasterSkillStateAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out _);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearfail2";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+
+        // The fee is refunded ...
+        Assert.That(player.Account.WCoinC, Is.EqualTo(100));
+        Assert.That(player.Money, Is.EqualTo(5000));
+
+        // ... so the master skills must be back as well, otherwise a later save wipes them for free.
+        Assert.That(character.MasterLevelUpPoints, Is.EqualTo(3));
+        Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
+        Assert.That(character.LearnedSkills.Single(s => s.Skill?.MasterDefinition is not null).Level, Is.EqualTo(5));
+    }
+
+    /// <summary>
     /// <see cref="CombiningLeftoversEngine"/> and <see cref="CombiningLeftoversPlugIn"/> must
     /// count item stack durability, consume only the needed count (decrementing <see cref="Item.Durability"/>),
     /// and enforce active <see cref="SeasonPlanPlugIn"/> max box level caps.
