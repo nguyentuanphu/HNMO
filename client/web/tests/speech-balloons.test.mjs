@@ -30,3 +30,12 @@ test('a second line goes under the first (two at most); an empty one or no speak
   balloons.show(npc, 'late', 100000);
   assert.deepEqual(balloons.get(npc).lines, ['late']);
 });
+
+test('clear() drops every balloon (the map changed)', () => {
+  const balloons = new SpeechBalloons();
+  const npc = {};
+  balloons.show(npc, 'hi', 0);
+  balloons.clear();
+  assert.equal(balloons.has(npc), false);
+  assert.deepEqual(balloons.list(0), []);
+});

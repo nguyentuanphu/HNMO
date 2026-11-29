@@ -30,6 +30,9 @@ export class SpeechBalloons<T extends object = object> {
     for (const [who, balloon] of this.balloons) if (balloon.expiresAt <= now) this.balloons.delete(who);
   }
 
+  /** Drops every balloon (the map changed: the speakers are gone). */
+  clear(): void { this.balloons.clear(); }
+
   get(speaker: T): SpeechBalloon | undefined { return this.balloons.get(speaker); }
   has(speaker: T): boolean { return this.balloons.has(speaker); }
 
