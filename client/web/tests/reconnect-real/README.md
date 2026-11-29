@@ -14,6 +14,8 @@ BASE_URL=http://127.0.0.1:8081 npx playwright test -c playwright.reconnect-real.
 client/web/tests/reconnect-real/stack.sh stop
 ```
 
+Set `HNMO_CHROME=/usr/bin/google-chrome` to run with an installed Chrome when Playwright's own browser is missing.
+
 Preflight fails (spec `beforeAll`, `stack.sh`) when the host is not 127.0.0.1, `HNMO_DEVELOPER_HUB` is not `off`, the accounts are
 not the seeded `test<N>` accounts, or the database / relay settings point outside the stack. Evidence goes to
 `client/web/test-results/reconnect-real/evidence.jsonl` (counts, statuses, timings, ticket hash prefixes only; no cookie,

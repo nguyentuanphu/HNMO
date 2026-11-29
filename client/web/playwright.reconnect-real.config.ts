@@ -25,6 +25,7 @@ export default defineConfig({
     trace: 'off',
     video: 'off',
     screenshot: 'off',
-    launchOptions: {},
+    // HNMO_CHROME: a Chrome binary to use when Playwright's own browser is not installed.
+    launchOptions: { executablePath: process.env.HNMO_CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader'] },
   },
 });

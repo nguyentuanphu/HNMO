@@ -59,6 +59,7 @@ export class Connection {
       socket.onerror = () => reject(new Error(`Couldn't reach the relay at ${this.url.split('?')[0]}`));
       socket.onmessage = (event) => this.dispatch(new Uint8Array(event.data));
       socket.onclose = () => {
+        reject(new Error(`The relay at ${this.url.split('?')[0]} closed before it opened.`)); // no-op once opened
         // The game closing it (close()) is expected; the server or the network closing it isn't.
         if (!this.closed) this.onUnexpectedDisconnect?.();
         this.closed = true;

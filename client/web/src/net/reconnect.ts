@@ -60,63 +60,84 @@ export function loadResumePlan(account?: string, now = Date.now()): ResumePlan |
 export interface ReconnectDriver {
   /** The step the box shows and the seconds to the next try. */
   show(step: 'probing' | 'connecting', countdown: number): void;
-  /** Resolves when the game server is back (throws while it isn't). */
-  probe(plan: ResumePlan): Promise<void>;
+  /** Resolves when the game server is back (throws while it isn't). Cancel aborts the signal: stop work and answer nothing. */
+  probe(plan: ResumePlan, signal: AbortSignal): Promise<void>;
   /** A login ticket for the plan's account, or 'signed-out' (no website session now: the next try asks again). */
-  ticket(plan: ResumePlan): Promise<{ ticket: string; loginName: string } | 'signed-out'>;
+  ticket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'>;
   /** Goes back in with the ticket (the page reloads). */
   resume(plan: ResumePlan, ticket: { ticket: string; loginName: string }): void;
-  /** Cancel was pressed: the tries stop. */
+  /** Cancel was pressed: the tries stop (called once per run). */
   cancelled(): void;
-  /** Waits (tests and the page: a timer). */
-  sleep?: (ms: number) => Promise<void>;
+  /** Waits (tests and the page: a timer). It may ignore the signal: the run checks it after every wait. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** The clock of the waits in ms (tests; the page uses performance.now, which doesn't jump with the wall clock). */
+  now?: () => number;
 }
 
-const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+/** A wait that ends early (resolving) when the signal aborts. */
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal.aborted) { resolve(); return; }
+  const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
+  const timer = setTimeout(done, ms);
+  signal.addEventListener('abort', done, { once: true });
+});
 
 /** Tries for a plan from its `attempt` until one goes back in or cancel() (the box's Cancel) stops them. */
 export class Reconnector {
-  private stopped = false;
-  private running = false;
+  private runController: AbortController | null = null;
 
   constructor(private readonly driver: ReconnectDriver) {}
 
-  get active(): boolean { return this.running; }
+  /** A run is going and was not cancelled or stopped. */
+  get active(): boolean { return this.runController !== null && !this.runController.signal.aborted; }
 
+  /** Stops the run without telling the driver (the page is being left). */
+  stop(): void {
+    this.runController?.abort();
+  }
+
+  /** Cancel: aborts what is in flight (waits, probe, ticket) and tells the driver once. */
   cancel(): void {
-    if (!this.running) return;
-    this.stopped = true;
+    const controller = this.runController;
+    if (!controller || controller.signal.aborted) return;
+    controller.abort();
+    this.driver.cancelled();
   }
 
   async run(plan: ResumePlan): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-    this.stopped = false;
+    if (this.active) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.runController = controller;
     const sleep = this.driver.sleep ?? wait;
+    const now = this.driver.now ?? (() => performance.now());
     try {
       for (let attempt = plan.attempt; ; attempt++) {
-        // The wait before this try, second by second for the box's countdown (and a prompt Cancel).
-        for (let left = retryDelay(attempt); left > 0; left--) {
-          if (this.stopped) { this.driver.cancelled(); return; }
-          this.driver.show('probing', left);
-          await sleep(1000);
+        // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
+        const deadline = now() + retryDelay(attempt) * 1000;
+        for (;;) {
+          if (signal.aborted) return;
+          const remaining = deadline - now();
+          if (remaining <= 0) break;
+          this.driver.show('probing', Math.ceil(remaining / 1000));
+          await sleep(Math.min(1000, remaining), signal);
         }
-        if (this.stopped) { this.driver.cancelled(); return; }
+        if (signal.aborted) return;
         this.driver.show('probing', 0);
-        try { await this.driver.probe(plan); } catch { continue; }
-        if (this.stopped) { this.driver.cancelled(); return; }
+        try { await this.driver.probe(plan, signal); } catch { if (signal.aborted) return; continue; }
+        if (signal.aborted) return;
         this.driver.show('connecting', 0);
         let entry: { ticket: string; loginName: string } | 'signed-out';
-        try { entry = await this.driver.ticket(plan); } catch { continue; }
+        try { entry = await this.driver.ticket(plan, signal); } catch { if (signal.aborted) return; continue; }
+        if (signal.aborted) return;
         if (entry === 'signed-out') continue;
-        if (this.stopped) { this.driver.cancelled(); return; }
         const next = { ...plan, attempt };
         saveResumePlan(next);
         this.driver.resume(next, entry);
         return;
       }
     } finally {
-      this.running = false;
+      if (this.runController === controller) this.runController = null;
     }
   }
 }

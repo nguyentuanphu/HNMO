@@ -21,7 +21,7 @@ export function installSessionTransport(): void {
     headers.set('X-HNMO-Session', '1');
     const body = websiteSessionBody(init?.body);
     const response = await originalFetch(input, { ...init, headers, body, credentials: 'same-origin', cache: 'no-store' });
-    if (response.status === 401) { sessionEvents?.postMessage('changed'); window.dispatchEvent(new Event('hnmo-session-expired')); }
+    if (response.status === 401 && !init?.signal?.aborted) { sessionEvents?.postMessage('changed'); window.dispatchEvent(new Event('hnmo-session-expired')); }
     return response;
   };
 }
@@ -34,9 +34,21 @@ export async function hasWebsiteSession(): Promise<boolean> {
   return body.authenticated;
 }
 
-export async function signInWebsite(loginName: string, password: string): Promise<Response> {
-  const response = await originalFetch('/portal/session', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' }, body: JSON.stringify({ loginName, password }), signal: AbortSignal.timeout(15000) });
+/** The 15 s limit of a website call, with the caller's own abort (Cancel) on top. */
+function withTimeout(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(15000);
+  return signal ? AbortSignal.any([timeout, signal]) : timeout;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+}
+
+export async function signInWebsite(loginName: string, password: string, signal?: AbortSignal): Promise<Response> {
+  const response = await originalFetch('/portal/session', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' }, body: JSON.stringify({ loginName, password }), signal: withTimeout(signal) });
+  // The cookie changed whatever happens next: other tabs hear it even when this caller no longer wants the answer.
   if (response.ok) sessionEvents?.postMessage('changed');
+  throwIfAborted(signal);
   return response;
 }
 
@@ -46,11 +58,13 @@ export async function signOutWebsite(): Promise<void> {
   sessionEvents?.postMessage('changed');
 }
 
-/** A one-time game login ticket of the website session ('signed-out' when there is none); throws when it can't be had now. */
-export async function requestLoginTicket(): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
-  const response = await fetch('/portal/login-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ deviceId: deviceId() }), signal: AbortSignal.timeout(15000) });
+/** A one-time game login ticket of the website session ('signed-out' when there is none); throws when it can't be had now or `signal` aborts. */
+export async function requestLoginTicket(signal?: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
+  const response = await fetch('/portal/login-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ deviceId: deviceId() }), signal: withTimeout(signal) });
+  throwIfAborted(signal);
   if (response.status === 401) return 'signed-out';
   const body: unknown = await response.json();
+  throwIfAborted(signal);
   if (!response.ok || !body || typeof body !== 'object' || !('ticket' in body) || typeof body.ticket !== 'string' || !('loginName' in body) || typeof body.loginName !== 'string') throw new Error('Game entry was not confirmed.');
   return { ticket: body.ticket, loginName: body.loginName };
 }

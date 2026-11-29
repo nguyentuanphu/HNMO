@@ -73,7 +73,8 @@ test('the reconnect tries wait longer each time (up to 16 s), resume with a tick
   let probes = 0;
   let resumed = null;
   let cancelled = false;
-  const run = (driver) => new Reconnector({ show: () => {}, sleep: async (ms) => { waits.push(ms); }, cancelled: () => { cancelled = true; }, resume: (p, t) => { resumed = { p, t }; }, ...driver });
+  let clock = 0; // the fake sleep and now() share one clock
+  const run = (driver) => new Reconnector({ show: () => {}, now: () => clock, sleep: async (ms) => { waits.push(ms); clock += ms; }, cancelled: () => { cancelled = true; }, resume: (p, t) => { resumed = { p, t }; }, ...driver });
   // The server comes back at the third try.
   await run({ probe: async () => { if (++probes < 3) throw new Error('down'); }, ticket: async () => ({ ticket: 't', loginName: 'test2' }) }).run(plan);
   assert.equal(probes, 3);
@@ -82,7 +83,7 @@ test('the reconnect tries wait longer each time (up to 16 s), resume with a tick
   assert.equal(resumed?.t.ticket, 't');
   assert.equal(cancelled, false);
   // Never back: the tries go on past the fifth, 16 seconds apart, until Cancel.
-  probes = 0; resumed = null; waits.length = 0;
+  probes = 0; resumed = null; waits.length = 0; clock = 0;
   const forever = run({ probe: async () => { probes++; if (probes === 8) forever.cancel(); throw new Error('down'); }, ticket: async () => ({ ticket: 't', loginName: 'test2' }) });
   await forever.run(plan);
   assert.equal(probes, 8);
@@ -98,6 +99,126 @@ test('the reconnect tries wait longer each time (up to 16 s), resume with a tick
   probes = 0; resumed = null;
   await run({ probe: async () => { probes++; }, ticket: async () => ({ ticket: 'u', loginName: 'test2' }) }).run({ ...plan, attempt: 3 });
   assert.equal(resumed?.p.attempt, 3);
+});
+
+/** A reconnector on a fake clock; `driver` overrides the parts a case cares about. */
+function fakeRun(driver = {}) {
+  const { Reconnector } = reconnect;
+  const log = { shown: [], probes: 0, tickets: 0, resumed: 0, cancelled: 0, saved: false, clock: 0 };
+  const run = new Reconnector({
+    show: (step, n) => log.shown.push(`${step}:${n}`),
+    now: () => log.clock,
+    sleep: async (ms) => { log.clock += ms; },
+    probe: async () => { log.probes++; },
+    ticket: async () => { log.tickets++; return { ticket: 't', loginName: 'test2' }; },
+    resume: () => { log.resumed++; },
+    cancelled: () => { log.cancelled++; },
+    ...driver,
+  });
+  return { run, log };
+}
+const planOf = (attempt = 0) => ({ account: 'test2', relay: 'ws://x/relay', connect: { host: '127.0.0.1', port: 44406 }, column: 's6', serverId: 0, character: 'Hero', attempt, lostAt: 0 });
+const gate = () => { let release; const promise = new Promise((resolve) => { release = resolve; }); return { promise, release }; };
+const withStorage = async (body) => {
+  const kept = new Map();
+  globalThis.sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  try { await body(kept); } finally { delete globalThis.sessionStorage; }
+};
+
+test('Cancel during the countdown stops at once: one cancelled(), no probe', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  const hold = gate();
+  const { run, log } = fakeRun({ sleep: async () => { run.cancel(); await hold.promise; } });
+  const done = run.run(planOf(2));
+  hold.release();
+  await done;
+  assert.equal(log.cancelled, 1);
+  assert.equal(log.probes + log.tickets + log.resumed, 0);
+  assert.equal(run.active, false);
+  run.cancel();
+  assert.equal(log.cancelled, 1, 'a second Cancel is nothing');
+});
+
+test('Cancel while the probe is in flight: the late 200 resumes nothing and saves nothing, even when the driver ignores the signal', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  await withStorage(async (kept) => {
+    const hold = gate();
+    let seen;
+    const { run, log } = fakeRun({ probe: async (_p, signal) => { seen = signal; log.probes++; await hold.promise; } });
+    const done = run.run(planOf(0));
+    await new Promise((r) => setImmediate(r));
+    assert.equal(log.probes, 1);
+    run.cancel();
+    assert.equal(seen.aborted, true, 'the driver is told');
+    hold.release(); // the 200 comes late, the fake ignores the signal
+    await done;
+    assert.equal(log.cancelled, 1);
+    assert.equal(log.tickets, 0);
+    assert.equal(log.resumed, 0);
+    assert.equal(kept.size, 0, 'no plan saved');
+  });
+});
+
+test('Cancel while the ticket is in flight: a late ticket, signed-out or rejection does nothing (no resume, no save, no new run)', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  for (const late of [async () => ({ ticket: 'late', loginName: 'test2' }), async () => 'signed-out', async () => { throw new Error('boom'); }]) {
+    await withStorage(async (kept) => {
+      const hold = gate();
+      const { run, log } = fakeRun({ ticket: async () => { log.tickets++; await hold.promise; return late(); } });
+      const done = run.run(planOf(0));
+      await new Promise((r) => setImmediate(r));
+      assert.equal(log.tickets, 1);
+      run.cancel();
+      hold.release();
+      await done;
+      assert.equal(log.cancelled, 1);
+      assert.equal(log.tickets, 1, 'no second try after the cancel');
+      assert.equal(log.probes, 1);
+      assert.equal(log.resumed, 0);
+      assert.equal(kept.size, 0);
+      assert.deepEqual(log.shown.filter((x) => x.startsWith('probing:') && x !== 'probing:0'), []);
+    });
+  }
+});
+
+test('stop() (the page is left) aborts without calling cancelled()', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  const hold = gate();
+  const { run, log } = fakeRun({ ticket: async () => { await hold.promise; return { ticket: 't', loginName: 'test2' }; } });
+  const done = run.run(planOf(0));
+  await new Promise((r) => setImmediate(r));
+  run.stop();
+  hold.release();
+  await done;
+  assert.equal(log.cancelled, 0);
+  assert.equal(log.resumed, 0);
+  assert.equal(run.active, false);
+});
+
+test('a stopped run does not block a new one, and the old one cannot touch it', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  const hold = gate();
+  let first = true;
+  const { run, log } = fakeRun({ probe: async () => { if (first) { first = false; await hold.promise; } log.probes++; } });
+  const old = run.run(planOf(0));
+  await new Promise((r) => setImmediate(r));
+  run.cancel();
+  const fresh = run.run(planOf(0));
+  await fresh;
+  assert.equal(log.resumed, 1, 'the new run went in');
+  hold.release();
+  await old;
+  assert.equal(log.resumed, 1, 'the old run, late, did nothing');
+});
+
+test('a clock that jumps many seconds ends the wait with exactly one probe, and the countdown counts the time left', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  const { run, log } = fakeRun({ sleep: async () => { log.clock += 60_000; } });
+  await run.run(planOf(4)); // 16 s wait, blocked loop: 60 s pass in one sleep
+  assert.equal(log.probes, 1);
+  assert.deepEqual(log.shown.slice(0, 2), ['probing:16', 'probing:0']);
+  // Normal sleeping: the box counts 4, 3, 2, 1 for a 4 s wait.
+  const normal = fakeRun();
+  await normal.run.run(planOf(2));
+  assert.deepEqual(normal.log.shown.slice(0, 5), ['probing:4', 'probing:3', 'probing:2', 'probing:1', 'probing:0']);
+  // A sleep that comes back 300 ms late shortens the next one instead of drifting.
+  const late = fakeRun({ sleep: async (ms) => { late.log.clock += ms + 300; } });
+  await late.run.run(planOf(1));
+  assert.equal(late.log.probes, 1);
 });
 
 test('a scene window grows on a phone held upright, as far as its width allows', { skip: !rml && 'rml.js not loadable' }, () => {

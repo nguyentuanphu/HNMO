@@ -193,6 +193,10 @@ export interface TicketCall { at: number; status: number; heldMs: number }
 /** Observes /portal/login-ticket (the real answer is fetched and handed back with its own status and body) and can hold one answer. */
 export class TicketGate {
   readonly calls: TicketCall[] = [];
+  /** When each request reached the browser's route (before the real answer), so a request that never completes is seen too. */
+  readonly starts: number[] = [];
+  /** The same moments on the wall clock (Date.now), comparable with a timestamp taken in the page. */
+  readonly startsWall: number[] = [];
   heldAt: number | null = null;
   private release: (() => void) | null = null;
   private armed = false;
@@ -200,6 +204,8 @@ export class TicketGate {
   async attach(page: Page): Promise<void> {
     await page.route('**/portal/login-ticket', async (route) => {
       const started = now();
+      this.starts.push(started);
+      this.startsWall.push(Date.now());
       const real = await route.fetch();
       let heldMs = 0;
       if (this.armed) {

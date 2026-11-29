@@ -242,45 +242,8 @@ test('3. account change: the website session becomes B while A plays; after a dr
   expect(await isOnline('s6', B.name), 'B is logged in at the character list').toBe(true);
 });
 
-test('4. Cancel while the ticket answer is held: the attempt is dropped, no F5 24 for it; latency on release and on the 15 s timeout', async ({ page }) => {
-  test.setTimeout(15 * 60_000);
-  const run = await start(page);
-  const { obs, gate } = run;
-  const hero = await enter(run, A, 's6', 0, 0);
-  void hero;
-  // (a) answer held, Cancel pressed, then the real answer released.
-  const mark = ticketLogMark();
-  const f5Before = obs.f5_24;
-  gate.arm();
-  await dropMarker(page);
-  obs.cut();
-  await expect.poll(() => gate.holding, { timeout: 90_000, intervals: [200] }).toBe(true);
-  const heldIssue = ticketLog(mark).filter((r) => r.op === 'issue');
-  expect(heldIssue.length, 'the held ticket is already issued by the server').toBe(1);
-  const clickAt = now();
-  await page.locator('.reconnect-dialog #cancel').click();
-  await page.waitForTimeout(3000);
-  const boxStillThere = await page.locator('.reconnect-dialog').count();
-  const releaseAt = now();
-  gate.freeNow();
-  await page.waitForEvent('load', { timeout: 60_000 });
-  const loadAt = now();
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
-  const f5AtChoice = obs.f5_24 - f5Before;
-  await pickServerAfterReload(page);
-  const takes = ticketLog(mark).filter((r) => r.op === 'take');
-  evidence('4a.held_then_released', { f5_24_at_server_choice: f5AtChoice, });
-  evidence('4a.after_pick', { clickToReleaseS: +((releaseAt - clickAt) / 1000).toFixed(2), releaseToLoadS: +((loadAt - releaseAt) / 1000).toFixed(2), boxStillThereWhileHeld: boxStillThere, f5_24_extra: obs.f5_24 - f5Before, takes: takes.length, heldTicketTaken: takes.some((t) => t.hash8 === heldIssue[0].hash8), calls: gate.calls.map((c) => ({ status: c.status, heldMs: Math.round(c.heldMs) })) });
-  expect(takes.some((t) => t.hash8 === heldIssue[0].hash8), 'the cancelled attempt\'s ticket was never redeemed').toBe(false);
-  expect(f5AtChoice, 'no F5 24 for the cancelled attempt').toBe(0);
-  expect(obs.f5_24 - f5Before, 'one F5 24: the server-choice login after Cancel').toBe(1);
-  expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false), 'not back in the world').toBe(false);
-  expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
-});
-
-test('4b. Cancel while the ticket answer is held past the 15 s request timeout', async ({ page }) => {
-  test.setTimeout(15 * 60_000);
-  const run = await start(page);
+/** Cancel with the ticket answer held (4 and 4b): the box closes and the Cancel's own ticket request starts within 2 s, whatever the held one does. */
+async function cancelWhileHeld(page: Page, run: Run, lateReleaseMs: number): Promise<void> {
   const { obs, gate } = run;
   await enter(run, A, 's6', 0, 0);
   const mark = ticketLogMark();
@@ -288,22 +251,57 @@ test('4b. Cancel while the ticket answer is held past the 15 s request timeout',
   gate.arm();
   await dropMarker(page);
   obs.cut();
-  await expect.poll(() => gate.holding, { timeout: 90_000, intervals: [200] }).toBe(true);
-  const heldIssue = ticketLog(mark).filter((r) => r.op === 'issue');
-  const clickAt = now();
-  await page.locator('.reconnect-dialog #cancel').click();
-  // Never released: the page's own 15 s limit ends the request.
-  await page.waitForEvent('load', { timeout: 90_000 });
-  const latencyS = +((now() - clickAt) / 1000).toFixed(2);
-  gate.freeNow();
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
-  const f5AtChoice = obs.f5_24 - f5Before;
-  await pickServerAfterReload(page);
-  const takes = ticketLog(mark).filter((r) => r.op === 'take');
-  evidence('4b.timeout', { clickToServerChoiceS: latencyS, f5_24_at_server_choice: f5AtChoice, f5_24_extra: obs.f5_24 - f5Before, heldTicketTaken: takes.some((t) => t.hash8 === heldIssue[0]?.hash8) });
-  expect(f5AtChoice).toBe(0);
-  expect(takes.some((t) => t.hash8 === heldIssue[0]?.hash8)).toBe(false);
-  expect(obs.f5_24 - f5Before).toBe(1);
+  try {
+    await expect.poll(() => gate.holding, { timeout: 90_000, intervals: [200] }).toBe(true);
+    const heldIssue = ticketLog(mark).filter((r) => r.op === 'issue');
+    expect(heldIssue.length, 'the held ticket is already issued by the server').toBe(1);
+    const startsBefore = gate.starts.length;
+    // The moment of the click event itself, taken in the page (the click action's own duration on a slow runner is not the product's latency).
+    let clickWall = 0;
+    await page.exposeFunction('hnmoClicked', () => { clickWall ||= Date.now(); });
+    await page.evaluate(() => { for (const type of ['pointerdown', 'mousedown', 'click']) window.addEventListener(type, () => { (window as unknown as { hnmoClicked: () => void }).hnmoClicked(); }, true); });
+    const loaded = page.waitForEvent('load', { timeout: 60_000 });
+    await page.locator('.reconnect-dialog #cancel').click();
+    await expect(page.locator('.reconnect-dialog')).toHaveCount(0, { timeout: 2000 });
+    expect(clickWall, 'the click was seen').toBeGreaterThan(0);
+    await expect.poll(() => gate.starts.length - startsBefore, { timeout: 2000, intervals: [50] }).toBe(1);
+    const requestS = (gate.startsWall[startsBefore] - clickWall) / 1000;
+    const closedS = (Date.now() - clickWall) / 1000; // at most: the box was seen gone by then
+    expect(requestS, 'the Cancel request starts within 2 s of the click').toBeLessThan(2);
+    const clickAt = now() - closedS * 1000;
+    // The Cancel's own request is not held: the page reloads into the server choice while the first answer is still held.
+    await loaded;
+    const loadS = (now() - clickAt) / 1000;
+    expect(gate.holding, 'the old answer is still held when the page has already moved on').toBe(true);
+    await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
+    if (lateReleaseMs > 0) await page.waitForTimeout(lateReleaseMs);
+    gate.freeNow(); // the old answer arrives late, to a page that no longer asks for it
+    await page.waitForTimeout(1500);
+    const f5AtChoice = obs.f5_24 - f5Before;
+    await pickServerAfterReload(page);
+    const takes = ticketLog(mark).filter((r) => r.op === 'take');
+    const issues = ticketLog(mark).filter((r) => r.op === 'issue');
+    evidence('4.cancel_held', { lateReleaseMs, boxClosedS: +closedS.toFixed(2), cancelRequestStartedS: +requestS.toFixed(2), reloadedS: +loadS.toFixed(2), f5_24_at_server_choice: f5AtChoice, f5_24_after_pick: obs.f5_24 - f5Before, issues: issues.length, validTakes: takes.filter((t) => t.valid).length, heldTicketTaken: takes.some((t) => t.hash8 === heldIssue[0].hash8), calls: gate.calls.map((c) => ({ status: c.status, heldMs: Math.round(c.heldMs) })) });
+    expect(takes.some((t) => t.hash8 === heldIssue[0].hash8 && t.valid), 'the cancelled attempt\'s ticket was never redeemed').toBe(false);
+    expect(f5AtChoice, 'no F5 24 before a server is chosen').toBe(0);
+    expect(obs.f5_24 - f5Before, 'choosing a server makes exactly one F5 24').toBe(1);
+    expect(issues.length, 'the held ticket and the Cancel\'s own').toBe(2);
+    expect(takes.filter((t) => t.valid).map((t) => t.hash8), 'only the Cancel\'s ticket is redeemed').toEqual([issues[1].hash8]);
+    expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false), 'not back in the world').toBe(false);
+    expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
+  } finally {
+    gate.freeNow();
+  }
+}
+
+test('4. Cancel while the ticket answer is held: the box closes at once, the Cancel request starts within 2 s, the held ticket is never taken', async ({ page }) => {
+  test.setTimeout(15 * 60_000);
+  await cancelWhileHeld(page, await start(page), 0);
+});
+
+test('4b. the held answer is released only after the 15 s request timeout has passed: still nothing from it', async ({ page }) => {
+  test.setTimeout(15 * 60_000);
+  await cancelWhileHeld(page, await start(page), 16_000);
 });
 
 test('5. Cancel checks the website session on its own: ended -> website login button; unreachable -> Retry', async ({ page }) => {
@@ -340,6 +338,7 @@ test('5. Cancel checks the website session on its own: ended -> website login bu
   obs.cut();
   await expect(page.locator('.reconnect-dialog #panel')).toBeVisible({ timeout: 30_000 });
   await page.locator('.reconnect-dialog #cancel').click();
+  await expect(page.locator('.reconnect-dialog'), 'the box is closed while the check runs').toHaveCount(0, { timeout: 2000 });
   const unreachable = page.locator('.confirm-dialog.reconnect-unreachable');
   await expect(unreachable.locator('#gcd_btn_primary')).toBeVisible({ timeout: 60_000 });
   await expect(unreachable).toContainText("Can't reach the server.");
@@ -348,6 +347,86 @@ test('5. Cancel checks the website session on its own: ended -> website login bu
   await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), unreachable.locator('#gcd_btn_primary').click()]);
   await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 120_000 });
   evidence('5b.unreachable_then_retry', { ok: true });
+});
+
+test('3b. another tab signs the website session over while A\'s ticket answer is held: the answer is not used', async ({ page, context }) => {
+  test.setTimeout(15 * 60_000);
+  const run = await start(page);
+  const { obs, gate } = run;
+  const hero = await enter(run, A, 's6', 0, 0);
+  const mark = ticketLogMark();
+  const f5Before = obs.f5_24;
+  gate.arm();
+  await dropMarker(page);
+  obs.cut();
+  const other = await context.newPage();
+  try {
+    await expect.poll(() => gate.holding, { timeout: 90_000, intervals: [200] }).toBe(true);
+    const held = ticketLog(mark).filter((r) => r.op === 'issue');
+    expect(held.map((r) => r.login)).toEqual([A.name]);
+    // The other tab's real path: it signs the shared website session in as B and tells the other tabs.
+    await other.goto(new URL('/account.html', BASE).href);
+    await signInWebsiteAs(other, B);
+    await other.evaluate(() => { const c = new BroadcastChannel('hnmo.website.session'); c.postMessage('changed'); c.close(); });
+    await page.waitForTimeout(500);
+    gate.freeNow();
+    await page.waitForTimeout(8000);
+    const log = ticketLog(mark);
+    evidence('3b.race', { issues: log.filter((r) => r.op === 'issue').map((r) => r.login), validTakes: log.filter((r) => r.op === 'take' && r.valid).length, f5_24_extra: obs.f5_24 - f5Before, f1_01: obs.f1_01 });
+    expect(log.some((r) => r.op === 'take' && r.valid && r.hash8 === held[0].hash8), 'A\'s held ticket was not redeemed').toBe(false);
+    expect(obs.f5_24 - f5Before, 'no F5 24 after the website session changed').toBe(0);
+    expect(await page.evaluate(() => (window as unknown as Win).__game.hero?.name ?? null)).toBe(hero);
+    expect(await page.locator('.reconnect-dialog').count(), 'still trying, not resumed').toBe(1);
+  } finally {
+    gate.freeNow();
+    await other.close();
+  }
+});
+
+test('9. tab lifecycle: switching tabs starts no second loop and does not cancel; closing the tab while the answer is held never redeems', async ({ page, context }) => {
+  test.setTimeout(15 * 60_000);
+  const run = await start(page);
+  const { obs, gate } = run;
+  await enter(run, A, 's6', 0, 0);
+  obs.away = true;
+  const cutAt = now();
+  obs.cut();
+  await expect(page.locator('.reconnect-dialog #panel')).toBeVisible({ timeout: 30_000 });
+  const other = await context.newPage();
+  await other.goto('about:blank');
+  // Switch back and forth while the tries run, until at least four have started (waits of 2 and 4 s between them).
+  for (let i = 0; i < 40 && obs.connectStarts.filter((t) => t > cutAt).length < 4; i++) {
+    await other.bringToFront(); await page.waitForTimeout(1500); await page.bringToFront(); await page.waitForTimeout(1500);
+  }
+  const starts = obs.connectStarts.filter((t) => t > cutAt);
+  expect(starts.length, 'enough tries to compare').toBeGreaterThanOrEqual(4);
+  const closeGaps = starts.slice(1).map((t, i) => t - starts[i]);
+  evidence('9a.tab_switch', { tries: starts.length, gapsMs: closeGaps.map(Math.round), box: await page.locator('.reconnect-dialog').count() });
+  expect(await page.locator('.reconnect-dialog').count(), 'switching tabs did not cancel').toBe(1);
+  // A second loop would probe twice in a row: the waits are 2, 4, 8 s apart and a probe itself takes a moment.
+  expect(Math.min(...closeGaps), 'no two tries start within a second of each other').toBeGreaterThan(1000);
+  expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
+  await other.close();
+
+  // Close the tab while a ticket answer is held: the old tab must not redeem it afterwards.
+  const mark = ticketLogMark();
+  const f5Before = obs.f5_24;
+  gate.arm();
+  obs.away = false;
+  try {
+    await expect.poll(() => gate.holding, { timeout: 120_000, intervals: [200] }).toBe(true);
+    const held = ticketLog(mark).filter((r) => r.op === 'issue');
+    expect(held.length).toBe(1);
+    await page.close();
+    gate.freeNow();
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    const takes = ticketLog(mark).filter((r) => r.op === 'take' && r.valid);
+    evidence('9b.closed_tab', { validTakes: takes.length, f5_24_extra: obs.f5_24 - f5Before });
+    expect(takes.some((r) => r.hash8 === held[0].hash8), 'the closed tab did not redeem its ticket').toBe(false);
+    expect(obs.f5_24 - f5Before, 'no F5 24 from the closed tab').toBe(0);
+  } finally {
+    gate.freeNow();
+  }
 });
 
 test('6. Season 6.3 and Season 9 with the same server id: each reconnect returns to its own season, also after an active switch', async ({ page }) => {
@@ -379,8 +458,9 @@ test('7. Arena: travel with the official window does not start a reconnect; a dr
   const { obs } = run;
   const homeHero = await enter(run, A, 's6', 0, 0);
   await page.keyboard.press('Alt+a');
+  const traveled = page.waitForEvent('load', { timeout: 60_000 });
   await page.locator('#arena-go').click({ timeout: 60_000 });
-  await page.waitForEvent('load', { timeout: 60_000 });
+  await traveled;
   // The Arena has characters of its own: the travel ticket logs in, the player picks one.
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
   await page.locator('#characters .choice').nth(0).click();
@@ -397,8 +477,9 @@ test('7. Arena: travel with the official window does not start a reconnect; a dr
   expect(await isOnline('s6', A.name)).toBe(false);
   // Home again with the official button, then a drop at home.
   await page.keyboard.press('Alt+a');
+  const homeAgain = page.waitForEvent('load', { timeout: 60_000 });
   await page.locator('#arena-leave').click({ timeout: 60_000 });
-  await page.waitForEvent('load', { timeout: 60_000 });
+  await homeAgain;
   await page.waitForSelector('#characters .choice', { state: 'attached', timeout: 120_000 });
   await page.locator('#characters .choice').nth(0).click();
   await page.waitForFunction(() => (window as unknown as Win).__viewerReady, null, { timeout: 240_000 });
@@ -433,6 +514,21 @@ test('8. a ticket left unused at the server choice for more than 60 s is refused
   expect(obs.f5_24).toBe(1);
   expect(mine.map((r) => r.valid), 'the late redeem finds the row, past its expiry').toEqual([false]);
   expect(charactersShown).toBe(0);
+  await expect(page.locator('#loginError')).toContainText('Your game entry ticket has expired or is no longer valid. Enter again from the website.');
+  await expect(page.locator('#loginError')).not.toContainText('Wrong password');
+});
+
+test('8b. a wrong password on the password form still says "Wrong password."', async ({ page }) => {
+  test.setTimeout(5 * 60_000);
+  const run = await start(page);
+  await page.goto('/index.html?devlogin=1');
+  await page.fill('#username', 'test9');
+  await page.fill('#password', 'not-the-password');
+  await page.click('button.primary');
+  await page.locator('#servers .season-s6 .choice').nth(0).click({ timeout: 120_000 });
+  await expect(page.locator('#loginError')).toContainText('Wrong password.', { timeout: 60_000 });
+  evidence('8b.wrong_password', { f5_24: run.obs.f5_24, f1_01: run.obs.f1_01 });
+  expect(run.obs.f5_24, 'the password path, not the ticket path').toBe(0);
 });
 
 // seasonOfPort is exported for the unit check below: the season map must follow the stack's real ports.

@@ -135,7 +135,7 @@ import { parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.
 import { chooseServerBySeason, groupBySeason, seasonColumnTexts } from './ui/seasonColumns.js';
 import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, fetchServerList, fetchGameServerAddress, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
+import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
@@ -3381,7 +3381,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
 
 /** The page is being left or the player logged out: a closing connection is no reason to reconnect. */
 let leavingPage = false;
-window.addEventListener('pagehide', () => { leavingPage = true; });
+// A page really leaving (not a BFCache stop) ends the tries still in flight without the Cancel path: no late ticket is taken.
+window.addEventListener('pagehide', (event) => {
+  leavingPage = true;
+  if (event.persisted) return;
+  reconnector?.stop();
+  returnToChoice?.abort();
+});
+/** Another tab signed the website in or out: a ticket asked for before that may belong to someone else. */
+let websiteSessionRevision = 0;
+window.addEventListener('hnmo-website-session-changed', () => { websiteSessionRevision++; });
+/** The return to the server choice after Cancel (one at a time), with its own abort. */
+let returnToChoice: AbortController | null = null;
 /** A password login's account and password, in this page only (a reconnect without a website session signs in with it). */
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
@@ -3420,6 +3431,7 @@ function endResume(): void {
 
 /** Starts the tries for a plan (a lost connection, or the next try after a failed reload); they go on until Cancel. */
 function startReconnect(plan: ResumePlan): void {
+  if (reconnector?.active || returnToChoice) return;
   const box = showReconnectBox(state.online ? 'world' : 'page');
   const run = new Reconnector({
     show: (step, countdown) => box.set(step, countdown),
@@ -3437,70 +3449,86 @@ function startReconnect(plan: ResumePlan): void {
 }
 
 /** The game server is back: the connect server gives its address and the server greets a new connection. */
-async function probeGameServer(plan: ResumePlan): Promise<void> {
-  const address = await fetchGameServerAddress(plan.relay, plan.connect, plan.serverId);
+async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<void> {
+  const address = await fetchGameServerAddress(plan.relay, plan.connect, plan.serverId, signal);
   const probe = new Connection(plan.relay, { ...address, encrypted: true });
-  const greeted = probe.waitFor(0xf1, 0x00, 4000);
-  greeted.catch(() => undefined);
-  // A socket closed before it ever opened settles neither way: the probe gives up after a while of its own.
-  let timer = 0;
-  const late = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error('No answer from the game server.')), 6000); });
-  try {
-    await Promise.race([probe.open().then(() => greeted), late]);
-  } finally {
-    window.clearTimeout(timer);
-    probe.close();
-  }
+  // A socket closed before it ever opened rejects open(); a server that never answers ends the probe after 6 s.
+  await withProbeAbort(probe, signal, async (connection) => {
+    const greeted = connection.waitFor(0xf1, 0x00, 4000);
+    greeted.catch(() => undefined);
+    await connection.open();
+    await greeted;
+  }, 6000);
 }
 
 /** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
-async function reconnectTicket(plan: ResumePlan): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
-  let entry = await requestLoginTicket();
+async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
+  const revision = websiteSessionRevision;
+  // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
+  const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
+  const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  let entry = await requestLoginTicket(signal);
+  if (signal.aborted) gone();
   if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
-    const signedIn = await signInWebsite(reconnectPassword.account, reconnectPassword.password);
-    if (signedIn.ok) entry = await requestLoginTicket();
+    const signedIn = await signInWebsite(reconnectPassword.account, reconnectPassword.password, signal);
+    if (signal.aborted) gone();
+    if (signedIn.ok) {
+      entry = await requestLoginTicket(signal);
+      if (signal.aborted) gone();
+    }
   }
+  if (stale()) return 'signed-out';
   // The website signed in as another account: that one's characters aren't these.
   if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
   return entry;
 }
 
-/** Cancel (the box's button): the tries stop and the game goes back to the server choice, as the game's Cancel does. */
+/** Cancel (the box's button): the box closes at once, the tries are already stopped, and the game goes back to the server choice. */
 function cancelReconnect(): void {
   closeReconnectBox();
   resuming = null;
-  void backToServerChoice();
+  clearResumePlan();
+  if (returnToChoice) return;
+  const controller = new AbortController();
+  returnToChoice = controller;
+  void backToServerChoice(controller.signal).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
 }
 
 /**
  * Back to the server choice (Cancel), the website session checked first by asking it for a ticket (owner 2026-11-28):
  * valid, the page reloads into the server choice with the new ticket; ended, the login screen with only the website's
  * login button and a line saying so; the website unreachable, a box saying so with Retry, which asks again (the player
- * isn't told they are signed out). A page that logged in with the developers' password form goes to its login.
+ * isn't told they are signed out). A page that logged in with the developers' password form goes to its login. The page
+ * leaving (`signal` aborts, or leavingPage) ends it after whatever await it is in.
  */
-async function backToServerChoice(): Promise<void> {
-  clearResumePlan();
-  let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
-  try {
-    entry = await requestLoginTicket();
-  } catch {
-    if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
-    const vi = currentLanguage() === 'vi';
-    await showConfirm({
-      lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
-      primaryLabel: vi ? 'Thử lại' : 'Retry',
-      tag: 'reconnect-unreachable',
-    });
-    void backToServerChoice();
+async function backToServerChoice(signal: AbortSignal): Promise<void> {
+  const over = (): boolean => signal.aborted || leavingPage;
+  for (;;) {
+    let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
+    try {
+      entry = await requestLoginTicket(signal);
+    } catch {
+      if (over()) return;
+      if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
+      const vi = currentLanguage() === 'vi';
+      await showConfirm({
+        lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
+        primaryLabel: vi ? 'Thử lại' : 'Retry',
+        tag: 'reconnect-unreachable',
+      });
+      if (over()) return;
+      continue;
+    }
+    if (over()) return;
+    leavingPage = true;
+    if (entry !== 'signed-out') {
+      location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
+      location.reload();
+      return;
+    }
+    location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
     return;
   }
-  leavingPage = true;
-  if (entry !== 'signed-out') {
-    location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
-    location.reload();
-    return;
-  }
-  location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
 }
 
 /** The login screen after a reconnect found the website session ended: one line over the website's login button. */
