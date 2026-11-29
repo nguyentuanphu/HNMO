@@ -85,3 +85,24 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(bat, /percentage/);
   assert.match(fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8'), /percentage/);
 });
+
+test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
+  assert.match(page, /\/starting\/progress/);
+  assert.match(page, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
+  for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
+    assert.ok(page.includes(text), text);
+  }
+  for (const key of ['preparing', 'creatingDatabase', 'startingDatabase', 'startingServer', 'waitingPorts', 'ready', 'failed']) {
+    assert.ok((page.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
+  }
+  assert.doesNotMatch(page, /innerHTML/, 'server text is only ever set as text');
+  const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
+  assert.match(launcher, /ApplicationStarted\.Register\(this\.OpenStartingPageOnce\)/);
+  assert.match(launcher, /StartingPage\.PagePath/);
+  const program = fs.readFileSync(path.resolve(__dirname, '../bridge/Program.cs'), 'utf8');
+  assert.match(program, /StartingPage\.UseRedirect\(app, startingLauncher\)/);
+  const bridgePage = fs.readFileSync(path.resolve(__dirname, '../bridge/StartingPage.cs'), 'utf8');
+  assert.match(bridgePage, /\/starting\/progress/);
+  assert.match(bridgePage, /IsHostRequest/);
+});

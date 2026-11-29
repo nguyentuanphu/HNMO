@@ -75,6 +75,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
     private volatile LaunchProgressReporter? _progress;
+    private volatile int _stage = options.Enabled ? (int)StartupStage.Starting : (int)StartupStage.Idle;
+    private long _launchStartedTicks = DateTime.UtcNow.Ticks;
+    private int _lastPercent;
+    private int _earlyOpenRequested;
+    private Task<bool>? _earlyOpen;
     private int _stopped;
     private volatile bool _intentionalStop;
     private PosixSignalRegistration? _closeWindow;
@@ -87,6 +92,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static bool InteractiveConsole => !Console.IsOutputRedirected && Environment.GetEnvironmentVariable("HNMO_PLAIN_PROGRESS") is null;
 
     public bool IsLaunching { get; private set; }
+
+    /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
+    internal StartupStage Stage => (StartupStage)this._stage;
+
+    /// <summary>Reads the start's progress for the starting page.</summary>
+    /// <returns>The stage, the percentage, the step and the time spent (read together).</returns>
+    internal StartupSnapshot GetStartupSnapshot()
+    {
+        var stage = this.Stage;
+        var (percent, phase, text) = this._progress?.Snapshot() ?? (stage == StartupStage.Failed ? this._lastPercent : 0, LaunchPhase.Preparing, "Preparing");
+        if (this._progress is not null)
+        {
+            this._lastPercent = percent; // a failed start keeps the bar where it stopped
+        }
+
+        var elapsed = DateTime.UtcNow - new DateTime(Interlocked.Read(ref this._launchStartedTicks), DateTimeKind.Utc);
+        var firstRun = options.Enabled && !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+        return new StartupSnapshot(stage, percent, phase, text, elapsed, firstRun, stage == StartupStage.Failed ? this.LastError : null);
+    }
 
     public string? LastError { get; private set; }
 
@@ -236,7 +260,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._shutdownCts = new CancellationTokenSource();
         var stopToken = this._shutdownCts.Token;
         _ = Task.Run(() => this.LaunchAsync(stopToken, openControlOnFailure: true), CancellationToken.None);
+
+        // The browser opens on the very first thing, as soon as the web part listens: the starting page shows the
+        // progress and goes on to the game (or the first-run setup) by itself. Once only, so a browser the person
+        // closed is not opened again; the end of the start opens a page only when this attempt found no browser.
+        lifetime.ApplicationStarted.Register(this.OpenStartingPageOnce);
         return Task.CompletedTask;
+    }
+
+    private void OpenStartingPageOnce()
+    {
+        if (Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
+        {
+            return;
+        }
+
+        var url = $"http://localhost:{options.WebPort}{StartingPage.PagePath}";
+        this._earlyOpen = Task.Run(() => OpenBrowser(url, logger));
+    }
+
+    private async Task<bool> EarlyOpenSucceededAsync()
+    {
+        return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
 
     public async Task StartGameAsync(CancellationToken cancellationToken = default)
@@ -402,6 +447,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             this.IsLaunching = true;
             this.LastError = null;
+            Interlocked.Exchange(ref this._launchStartedTicks, DateTime.UtcNow.Ticks);
+            this._stage = (int)StartupStage.Starting;
             logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
             Directory.CreateDirectory(this.LogDirectory);
             var firstStart = !File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"));
@@ -449,11 +496,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             progress.Complete("HNMO is ready");
             ActiveProgress = null;
             this._progress = null;
+            this._stage = (int)StartupStage.Ready;
             logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
             var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
             var target = firstRun ? controlUrl : options.OpenBrowserUrl;
-            var opened = OpenBrowser(target, logger);
+            // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
+            // Only when the early attempt found no browser is another one tried here, with the final address.
+            // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
+            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(target, logger);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
             foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
             {
@@ -464,11 +515,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         catch (OperationCanceledException) when (this._intentionalStop || cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("HNMO launch cancelled because a stop was requested.");
+            this._stage = (int)StartupStage.Idle;
             this.StopNow();
         }
         catch (Exception ex)
         {
             this.LastError = ex.Message;
+            this._stage = (int)StartupStage.Failed;
             progress?.Abort();
             ActiveProgress = null;
             this._progress = null;
@@ -477,11 +530,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 // This window stays and keeps the web port: the control page shows why and has the Start button,
                 // so the host doesn't start the folder again (which only fails on the web port as well).
-                OpenBrowser($"http://localhost:{options.WebPort}/control");
+                // (The starting page, when it opened, shows the same error with a link to the control page.)
+                if (!await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+                {
+                    OpenBrowser($"http://localhost:{options.WebPort}/control");
+                }
             }
         }
         finally
         {
+            if (this._stage == (int)StartupStage.Starting)
+            {
+                this._stage = (int)StartupStage.Idle; // stopped before it was ready: nothing to wait for
+            }
+
             this.IsLaunching = false;
             if (ActiveProgress == progress)
             {

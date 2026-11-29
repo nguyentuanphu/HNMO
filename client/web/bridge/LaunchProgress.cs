@@ -282,6 +282,16 @@ internal sealed class LaunchProgressReporter : IDisposable
         }
     }
 
+    /// <summary>The state the "HNMO is starting" page shows: the percentage, the step and what is going on.</summary>
+    /// <returns>The values, read together.</returns>
+    public (int Percent, LaunchPhase Phase, string Text) Snapshot()
+    {
+        lock (this._gate)
+        {
+            return (this._percent, this._phase, this._text);
+        }
+    }
+
     public void Tick()
     {
         lock (this._gate)
