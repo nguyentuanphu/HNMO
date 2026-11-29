@@ -57,3 +57,21 @@ start PostgreSQL (port 55432, data in `save/`), the server (admin panel on
 Test accounts: test0…test9, test300, test400 (password = name).
 PostgreSQL refuses to run as root: test as a normal user.
 Test runs first: `export HNMO_DEVELOPER_HUB=off` (PowerShell `$env:HNMO_DEVELOPER_HUB='off'`).
+
+## Release checklist (owner, 2026-11-29)
+
+A release is not finished when the package workflow is green. In this order:
+
+1. VERSION bumped in its own commit on the working branch; a draft PR to `main`; CI complete.
+2. **Ask the owner (popup) before squash-merging to `main`.** Main is always squashed. Never merge or deploy to main alone.
+3. The **HNMO package** workflow on `main` uploads `releases/<version>/HNMO.zip` (+ macOS zip and Linux deb) to R2.
+4. **Set the latest release in the hub console** (Security -> latest release: tag `<version>`). Downloads
+   (`hnmobug.netlify.app/download`, `/api/latest`) and servers' update checks read that tag, not R2. Skipping this
+   made players download 1.0.0 after 1.0.1 was out. Verify: `curl -sI https://hnmobug.netlify.app/download` redirects
+   to `releases/<version>/HNMO.zip`, and the file's Last-Modified is the new build. Only the owner can do this step
+   (console login): ask for it and check afterwards.
+5. Tell the owner the version, the zip link, what was verified and what was not (Sydney time from `date`).
+
+Other lessons: the hub repo (`hnmobug`) is public, check a repo's visibility before pushing internal notes; cloud
+sessions cannot delete branches or force-push; CI cancels the previous run on every push to the same branch, so batch
+changes into one push; one combined PR is better than many (CI is slow, shard 8 takes ~70 min).
