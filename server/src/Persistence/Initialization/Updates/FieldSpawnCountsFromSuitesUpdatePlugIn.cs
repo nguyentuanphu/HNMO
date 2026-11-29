@@ -42,10 +42,10 @@ public class FieldSpawnCountsFromSuitesUpdatePlugIn : UpdatePlugInBase
     public override DateTime CreatedAt => new(2026, 11, 21, 16, 50, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    public override int Version => 2;
+    public override int Version => 3;
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
     /// Gets the changed spots: map, spawn number, monster, area, quantity, and whether the spot is added (or removed).
@@ -60,7 +60,7 @@ public class FieldSpawnCountsFromSuitesUpdatePlugIn : UpdatePlugInBase
         new(1, 109, 14, 100, 225, 100, 225, 1, false), // Skeleton Warrior
         new(1, 110, 14, 108, 232, 108, 232, 1, false), // Skeleton Warrior
         new(4, 216, 39, 198, 245, 198, 245, 1, false), // Poison Shadow
-        new(4, 698, 39, 200, 245, 200, 245, 1, true), // Poison Shadow
+        new(4, 698, 39, 203, 245, 203, 245, 1, true), // Poison Shadow
         new(4, 699, 39, 203, 50, 203, 50, 1, true), // Poison Shadow
         new(4, 700, 39, 236, 127, 236, 127, 1, true), // Poison Shadow
         new(4, 101, 40, 10, 110, 10, 110, 1, false), // Death Knight
@@ -109,7 +109,7 @@ public class FieldSpawnCountsFromSuitesUpdatePlugIn : UpdatePlugInBase
         new(31, 601, 293, 192, 127, 192, 127, 1, true), // Poison Golem
         new(31, 602, 293, 180, 117, 180, 117, 1, true), // Poison Golem
         new(31, 603, 293, 191, 112, 191, 112, 1, true), // Poison Golem
-        new(31, 604, 294, 14, 43, 14, 43, 1, true), // Axe Warrior
+        new(31, 604, 294, 33, 41, 33, 41, 1, true), // Axe Warrior
         new(33, 919, 305, 94, 158, 94, 158, 1, true), // Blue Golem
         new(33, 920, 306, 126, 156, 126, 156, 1, true), // Death Rider
         new(33, 921, 550, 104, 203, 104, 203, 1, true), // Bloody Death Rider
@@ -166,7 +166,7 @@ public class FieldSpawnCountsFromSuitesUpdatePlugIn : UpdatePlugInBase
 
             if (existing is not null)
             {
-                MoveBlockedAtlansSpawn(existing, change);
+                MoveBlockedSpawn(existing, change);
                 continue;
             }
 
@@ -192,12 +192,14 @@ public class FieldSpawnCountsFromSuitesUpdatePlugIn : UpdatePlugInBase
         return ValueTask.CompletedTask;
     }
 
-    private static void MoveBlockedAtlansSpawn(MonsterSpawnArea spawn, SpawnChange change)
+    private static void MoveBlockedSpawn(MonsterSpawnArea spawn, SpawnChange change)
     {
         var oldLocation = (change.Map, change.Number) switch
         {
             (7, 438) => (X: (byte)251, Y: (byte)51),
             (7, 439) => (X: (byte)7, Y: (byte)52),
+            (4, 698) => (X: (byte)200, Y: (byte)245),
+            (31, 604) => (X: (byte)14, Y: (byte)43),
             _ => ((byte X, byte Y)?)null,
         };
         if (oldLocation is not { } old || spawn.Direction != Direction.Undefined

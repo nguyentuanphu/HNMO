@@ -216,7 +216,7 @@ public sealed class JewelBankPlugIn :
             ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
             : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
 
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        if (!await this.TrySaveProgressAsync(player).ConfigureAwait(false))
         {
             if (player.SkillList is SkillList restoring)
             {
@@ -249,6 +249,23 @@ public sealed class JewelBankPlugIn :
             "ClearedMaster",
             $"Cleared master skills and refunded {refunded} master point(s)!",
             $"Đã tẩy điểm master và hoàn lại {refunded} điểm master!").ConfigureAwait(false);
+    }
+
+    // A database save that fails throws (the entity framework context doesn't return false), so a throw counts as a failed save:
+    // the caller then restores the master state and refunds the fee. The context keeps its pending changes, exactly as after a
+    // save that returned false: the restored skills are new rows, the cleared rows stay deleted, and the receipt is removed
+    // again, so the next successful save writes the restored state once and no row twice.
+    private async ValueTask<bool> TrySaveProgressAsync(Player player)
+    {
+        try
+        {
+            return await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} failed; the reset is undone.", player.Name);
+            return false;
+        }
     }
 
     /// <summary>Commits an asset operation of the Jewel Bank (see <see cref="AssetOperationCommitter.CommitAsync"/>).</summary>

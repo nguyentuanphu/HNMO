@@ -22,6 +22,16 @@ test('single Windows Start HNMO.bat exists without duplicate window bat', () => 
   assert.match(bat, /start-hidden\.vbs/);
 });
 
+test('Start HNMO.bat takes off the downloaded-file mark once (never in save) and shows progress', () => {
+  const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
+  assert.match(bat, /Zone\.Identifier/);
+  assert.match(bat, /Unblock-File/);
+  assert.match(bat, /'save'/, 'the save folder is left out of the unblock');
+  assert.match(bat, /HNMO is starting/);
+  const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
+  assert.match(sh, /HNMO is starting/);
+});
+
 test('macOS Start HNMO.command and Linux start/stop scripts exist and have valid bash syntax', () => {
   const macCmd = path.join(HNMO_DIR, 'Start HNMO.command');
   const startSh = path.join(HNMO_DIR, 'start-hnmo.sh');
@@ -60,4 +70,39 @@ test('hnmo-tray.ps1 supports full process-tree and child cleanup on Stop HNMO', 
   assert.match(tray, /taskkill\.exe/);
   assert.match(tray, /pg_ctl\.exe/);
   assert.match(tray, /server\.pid/);
+});
+
+test('first-run console shows a progress bar and ends with the address to open', () => {
+  const bar = fs.readFileSync(path.resolve(__dirname, '../bridge/LaunchProgress.cs'), 'utf8');
+  assert.match(bar, /static int Percent\(LaunchPhase phase, ServerMarker marker/);
+  assert.match(bar, /is getting \(re-\)initialized/);
+  const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
+  assert.match(launcher, /Open \{controlUrl\} to finish the setup/);
+  assert.match(launcher, /cmd\.exe/);
+  assert.match(launcher, /explorer\.exe/);
+  const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
+  assert.match(bat, /\d+%%\s+Preparing the HNMO files/);
+  assert.match(bat, /percentage/);
+  assert.match(fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8'), /percentage/);
+});
+
+test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
+  assert.match(page, /\/starting\/progress/);
+  assert.match(page, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
+  for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
+    assert.ok(page.includes(text), text);
+  }
+  for (const key of ['preparing', 'creatingDatabase', 'startingDatabase', 'startingServer', 'waitingPorts', 'ready', 'failed']) {
+    assert.ok((page.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
+  }
+  assert.doesNotMatch(page, /innerHTML/, 'server text is only ever set as text');
+  const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
+  assert.match(launcher, /ApplicationStarted\.Register\(this\.OpenStartingPageOnce\)/);
+  assert.match(launcher, /StartingPage\.PagePath/);
+  const program = fs.readFileSync(path.resolve(__dirname, '../bridge/Program.cs'), 'utf8');
+  assert.match(program, /StartingPage\.UseRedirect\(app, startingLauncher\)/);
+  const bridgePage = fs.readFileSync(path.resolve(__dirname, '../bridge/StartingPage.cs'), 'utf8');
+  assert.match(bridgePage, /\/starting\/progress/);
+  assert.match(bridgePage, /IsHostRequest/);
 });

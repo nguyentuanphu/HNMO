@@ -46,6 +46,10 @@ public sealed class McpIntegrationTests : System.IDisposable
     private const string ViewerKey = "omu_viewer-key-for-mcp-integration-tests";
     private const string CashShopKey = "omu_cashshop-key-for-mcp-integration-tests";
     private WebApplication _app = null!;
+
+    /// <summary>Gets the admin panel users of the host; empty, so the host stays in its setup mode until a test adds one.</summary>
+    internal HNMO.Web.Tests.AdminAuth.InMemoryAdminUserRepository AdminUsers { get; } = new();
+
     private HttpClient _http = null!;
     private InMemoryApiKeyRepository _keys = null!;
     private Guid _configurationId;
@@ -78,6 +82,7 @@ public sealed class McpIntegrationTests : System.IDisposable
         builder.Services.AddSingleton<IApiKeyRepository>(this._keys);
         builder.Services.AddSingleton(Mock.Of<IModalService>());
         builder.Services.AddSingleton(Mock.Of<IToastService>());
+        builder.Services.AddSingleton<IAdminUserRepository>(this.AdminUsers);
         builder.Services.AddAdminPanelAuth(builder.Configuration);
         builder.Services.AddAdminReadOperations();
         builder.Services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>()).AddApplicationPart(typeof(AccountController).Assembly);

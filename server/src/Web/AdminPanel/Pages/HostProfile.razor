@@ -1,0 +1,98 @@
+@page "/host-profile"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+
+<PageTitle>HNMO: @L("Host profile", "Hồ sơ máy chủ")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Host profile", "Hồ sơ máy chủ")" />
+<h1>@L("Host profile", "Hồ sơ máy chủ")</h1>
+<PageHelp Text="@L("What players see about your server (name, short description, your website, your Discord, logo) and what stays private on this computer (your account's e-mail, the public address). The public part appears on the website's home page; the private part is never shown to players and never sent anywhere.", "Những gì người chơi thấy về server (tên, mô tả ngắn, website, Discord, logo) và những gì chỉ ở trên máy này (e-mail tài khoản, địa chỉ công khai). Phần công khai hiện ở trang chủ website; phần riêng không bao giờ hiện cho người chơi và không gửi đi đâu.")" />
+
+@if (this._isLoading)
+{
+    <p id="profile-loading">@L("Loading…", "Đang tải…")</p>
+}
+else
+{
+    <div class="row g-3">
+        <section class="col-12 col-xl-7" id="profile-public" aria-labelledby="profile-public-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="profile-public-title">@L("Public: shown on the website", "Công khai: hiện trên website")</h2>
+                @if (this._brand is { } brand)
+                {
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-name">@L("Server name", "Tên server")</label>
+                        <input id="profile-name" class="form-control" maxlength="60" @bind="brand.Name" @bind:event="oninput" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-description">@L("Short description", "Mô tả ngắn")</label>
+                        <textarea id="profile-description" class="form-control" rows="2" maxlength="200" @bind="brand.ShortDescription" @bind:event="oninput"></textarea>
+                        <div class="form-text">@L("One or two sentences, plain text.", "Một hai câu, chữ thường.")</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-website">@L("Your website (HTTPS)", "Website của bạn (HTTPS)")</label>
+                        <input id="profile-website" class="form-control" type="url" maxlength="200" placeholder="https://" @bind="brand.WebsiteLink" @bind:event="oninput" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-discord">@L("Discord invitation link", "Liên kết mời Discord")</label>
+                        <input id="profile-discord" class="form-control" type="url" maxlength="200" placeholder="https://discord.gg/…" @bind="brand.DiscordLink" @bind:event="oninput" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-logo">@L("Logo (HTTPS image address, or a path like /images/logo.png)", "Logo (địa chỉ ảnh HTTPS hoặc đường dẫn như /images/logo.png)")</label>
+                        <input id="profile-logo" class="form-control" maxlength="500" @bind="brand.LogoUrl" @bind:event="oninput" />
+                    </div>
+
+                    @if (this._errors.Count > 0)
+                    {
+                        <ul class="text-danger" id="profile-errors">
+                            @foreach (var error in this._errors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    }
+
+                    <button type="button" class="btn btn-primary" id="profile-save" title="@L("Saves the public profile; the website shows it within a minute", "Lưu hồ sơ công khai; website hiện trong vòng một phút")" disabled="@this._saving" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+                    <span class="small text-muted ms-2">@L("Colors and the other links are under Plug-ins, Game name.", "Màu sắc và các liên kết khác ở Plug-in, Tên game.")</span>
+                }
+                else
+                {
+                    <p class="text-warning-emphasis" id="profile-public-off">@L("The Game name plug-in is switched off, so there is no public profile. Switch it on under Plug-ins.", "Plug-in Tên game đang tắt nên không có hồ sơ công khai. Hãy bật ở Plug-in.")</p>
+                }
+            </div></div>
+        </section>
+
+        <section class="col-12 col-xl-5" id="profile-private" aria-labelledby="profile-private-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="profile-private-title">@L("Private: stays on this computer", "Riêng tư: chỉ ở trên máy này")</h2>
+                @if (this._user is { } user)
+                {
+                    <p class="mb-2">@L("Signed in as", "Đang đăng nhập"): <strong id="profile-login">@user.LoginName</strong></p>
+                    <div class="mb-2">
+                        <label class="form-label" for="profile-email">@L("Your e-mail (only for resetting a lost password)", "E-mail của bạn (chỉ để đặt lại mật khẩu bị mất)")</label>
+                        <input id="profile-email" class="form-control" type="email" maxlength="254" @bind="this._email" @bind:event="oninput" />
+                        <div class="form-text">@L("Never shown to players, never sent to the HNMO hub. No mail is sent to check it.", "Không bao giờ hiện cho người chơi, không gửi cho hub HNMO. Không có thư xác nhận nào được gửi.")</div>
+                    </div>
+                    @if (this._emailError is { Length: > 0 } emailError)
+                    {
+                        <p class="text-danger" id="profile-email-error">@emailError</p>
+                    }
+
+                    <button type="button" class="btn btn-sm btn-primary" id="profile-email-save" title="@L("Saves your private e-mail on this computer", "Lưu e-mail riêng của bạn trên máy này")" disabled="@this._saving" @onclick="this.SaveEmailAsync">@L("Save e-mail", "Lưu e-mail")</button>
+                }
+                else
+                {
+                    <p class="text-muted" id="profile-no-user">@L("This sign-in isn't a stored admin user (a bootstrap user), so it has no e-mail to keep.", "Tài khoản này không phải người dùng quản trị đã lưu (tài khoản bootstrap) nên không có e-mail để lưu.")</p>
+                }
+
+                <hr />
+                <p class="mb-1">@L("Public address", "Địa chỉ công khai"): <code id="profile-public-address">@this._publicAddress</code> <a href="host-settings">@L("change", "đổi")</a></p>
+                <p class="mb-0 small">
+                    <a href="account/security">@L("Two-factor sign-in and this account's security", "Đăng nhập hai lớp và bảo mật tài khoản này")</a> ·
+                    <a href="api-keys">@L("API keys", "Khóa API")</a> ·
+                    <a href="users">@L("Other admin users and their roles", "Người dùng quản trị khác và vai trò")</a>
+                </p>
+            </div></div>
+        </section>
+    </div>
+}

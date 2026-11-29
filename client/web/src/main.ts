@@ -25,7 +25,7 @@ import { ItemWindows } from './ui/itemWindows.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { setUpGuide } from './ui/guide.js';
-import { plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { setKtx2Renderer, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
@@ -144,6 +144,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
+import { SeasonsLoader } from './net/seasonsData.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1627,12 +1628,10 @@ interface SeasonServer extends ServerListEntry {
  */
 async function otherConnectServers(seasonSix: { host: string; port: number }): Promise<{ s9: { host: string; port: number } | null; arena: { host: string; port: number } | null }> {
   try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    if (!response.ok) return { s9: null, arena: null };
-    const data: unknown = await response.json();
-    const connect = typeof data === 'object' && data !== null && 'connect' in data ? (data as { connect: unknown }).connect : null;
+    // The start screen must not wait long: one short try (a cached answer comes at once).
+    const { connect } = await seasonsLoader.get({ attempts: 1, timeoutMs: 1500 });
     const portOf = (key: 's9' | 'arena') => {
-      const port = typeof connect === 'object' && connect !== null && key in connect ? (connect as Record<string, unknown>)[key] : null;
+      const port = connect[key];
       return typeof port === 'number' && port > 0 && port !== seasonSix.port ? { host: seasonSix.host, port } : null;
     };
     return { s9: portOf('s9'), arena: portOf('arena') };
@@ -1641,18 +1640,19 @@ async function otherConnectServers(seasonSix: { host: string; port: number }): P
   }
 }
 
+/** seasons.json, loaded once and kept (the Arena window asks again with longer tries when this one was slow). */
+const seasonsLoader = new SeasonsLoader();
+
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
 
-/** Whether the HNMO Arena runs (the web server's seasons.json). */
+/**
+ * Whether the HNMO Arena runs (the web server's seasons.json), trying again when the answer is slow.
+ * Rejects (SeasonsUnavailableError) when the web server can't be reached at all, which is not the same as "closed".
+ */
 async function arenaRunning(): Promise<boolean> {
-  try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    const data = response.ok ? (await response.json()) as { connect?: { arena?: unknown } } : null;
-    return typeof data?.connect?.arena === 'number';
-  } catch {
-    return false;
-  }
+  const { connect } = await seasonsLoader.get();
+  return typeof connect.arena === 'number';
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan): Promise<void> {
@@ -1925,6 +1925,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     walkTo: (cell) => { online.walkTo(cell); },
     send: (id) => connection.send('ClientToServer', 'PickupItemRequest', { ItemId: id }),
   });
+  state.ground.setNamesToggled(loadGameSettings().groundNames); // the settings window's checkbox, kept in the browser
   // The Dark Raven's attacks the server reports (ReceivePetAttack, C1 A8): a rush at the target or a missile.
   connection.onPacket((bytes) => {
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xa8 || bytes.length < 9) return;
@@ -2021,6 +2022,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     });
     for (const buff of now) if (!before.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), true, player);
     for (const buff of before) if (!now.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), false, player);
+    if (who === online.hero) state.hud?.setPoisoned(has(Buff.POISON));
   });
   // Dark Side's dash (the desktop keeps one, the hero's): its state ticks with the effects, its copies are drawn here.
   const darkSideGhosts = new DarkSideGhosts(root);
@@ -2257,9 +2259,23 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!characterWindow.isOpen) void characterWindow.open();
     },
   });
+  const dockedRightPx = () => {
+    const columns = itemWindows.dockedRight
+      + (itemWindows.bag.isOpen ? 1 : 0)
+      + (itemWindows.extension.isOpen ? 1 : 0)
+      + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
+    return columns * 190;
+  };
+  let buffStrip: BuffStrip | null = null;
+  let partyList: PartyList | null = null;
+  const syncHudDocking = () => {
+    buffStrip?.place();
+    partyList?.place();
+  };
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
     prevPlaced();
+    syncHudDocking();
     if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
   const characterWindow = new CharacterWindow({
@@ -2273,6 +2289,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       else petInfoWindow.close();
       state.addStats?.setCharacterWindowOpen(open);
       state.hud?.setOpenStates({ character: open });
+      state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
       itemWindows.dockedRight = open ? 1 : 0;
       itemWindows.placeAll();
     },
@@ -2290,7 +2307,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     void state.social?.friendWindow.toggle();
   };
-  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); };
+  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); syncHudDocking(); };
   state.hud = new Hud(stats, {
     inventory: () => { void itemWindows.toggle(); },
     character: () => { void characterWindow.toggle(); },
@@ -2306,8 +2323,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     use: useHotkey,
   });
   const hud = state.hud;
+  let lastHeartMs = 0;
+  stats.onChange(() => {
+    hud.setAlertStates({ character: stats.levelUpPoints > 0 && !characterWindow.isOpen });
+    const now = performance.now();
+    if (!online.hero.dead && stats.life > 0 && stats.maxLife > 0 && (stats.life / stats.maxLife) < 0.2 && now - lastHeartMs >= 1200) {
+      lastHeartMs = now;
+      sounds.play('SOUND_HEART');
+    }
+  });
   // The buff strip: the hero's buffs; hover for what they do, right-click to cancel a skill's buff.
-  const buffStrip = new BuffStrip({
+  buffStrip = new BuffStrip({
     active: () => [...buffs.of(playerId), ...(state.guildLevels?.activeBuffs() ?? [])],
     secondsLeft: (buff) => buffs.secondsLeft(buff),
     tooltip: (lines, box) => {
@@ -2318,8 +2344,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (window.confirm(translate(`Do you want to cancel the ${name} skill?`) ?? `Do you want to cancel the ${name} skill?`)) connection.send('ClientToServer', 'MagicEffectCancelRequest', { SkillId: skill, PlayerId: playerId });
     },
     skillName: (skill) => skillInfo(skill)?.name ?? `Skill ${skill}`,
+    dockedRight: dockedRightPx,
   });
-  buffs.onChange((id) => { if (id === playerId) buffStrip.refresh(); });
+  buffs.onChange((id) => { if (id === playerId) buffStrip?.refresh(); });
   void buffStrip.open();
   // Auto play (the desktop's helper): Home starts and stops it, the bar shows where the hero is.
   const autoPlay = new AutoPlay(connection, {
@@ -2681,7 +2708,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vaultPages = vaultPages;
   connection.onPacket((bytes) => { vaultPages.handle(bytes); });
   itemWindows.onVaultShown = (shown) => { if (shown) vaultPages.show(); else { vaultPages.hide(); itemStacks.hidePanel(); } };
-  itemWindows.onPlaced = () => vaultPages.place();
+  const prevVaultPlaced = itemWindows.onPlaced;
+  itemWindows.onPlaced = () => {
+    prevVaultPlaced();
+    vaultPages.place();
+  };
   // HNMO's Escrow Contracts (F9, /contract, CommandWindow Contract -> right-click player).
   const escrow = new EscrowWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3170,9 +3201,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
-  void new PartyList(party, {
+  partyList = new PartyList(party, {
     heroName: character.name,
     inSight: (name) => name === character.name || [...online.characters.values()].some((c) => c.kind === 'player' && c.name === name),
+    dockedRight: dockedRightPx,
   });
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
@@ -3188,7 +3220,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     online.say(text);
   });
   // Guild, friends, letters and whispers (game/social.ts): G, F, /guild, the guild master NPC.
-  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); } });
+  const syncFriendAlert = () => {
+    const messenger = state.social?.messenger;
+    if (!messenger) return;
+    const unread = messenger.newMailAlert || messenger.letters.some((letter) => !letter.read);
+    hud.setAlertStates({ friends: unread && !state.social?.friendWindow.isOpen });
+  };
+  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); syncFriendAlert(); } });
+  state.social.messenger.onChange(() => syncFriendAlert());
+  syncFriendAlert();
   // Duels (/DuelChallenge, the score window, Doorkeeper Titus) and Gens (the stewards, B); ui/duelAndGens.ts.
   state.duelAndGens = setUpDuelAndGens({ connection, heroName: character.name, hero: () => online.hero, players: () => online.characters.values(), level: () => stats.level, mapNumber: () => state.mapNumber, chat, buffs, quests, camera, canvas: ui.canvas, click: () => sounds.click(), sound: (id) => sounds.audio.play(id), duelBlocked: () => !!state.chaosMachine?.isOpen || itemWindows.vault.isOpen, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, earlyPackets });
   const toggleGuide = () => {
@@ -3782,6 +3822,8 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
     // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
     plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage(); },
+    groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
+    groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
   },
 );
 // The login theme (it starts with the first click or key: browsers hold sound back until then).

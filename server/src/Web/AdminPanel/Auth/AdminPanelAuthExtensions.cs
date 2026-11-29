@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Auth;
 
 using System.IO;
+using System.Security.Claims;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
@@ -79,6 +80,7 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<TrustedBrowserService>();
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
+        services.AddSingleton<FirstHostAccountService>();
         services.AddSingleton<AdminPrincipalValidator>();
         services.AddSingleton<ReverseProxyAuthenticationService>();
         services.AddScoped<AdminUserStore>();
@@ -121,6 +123,10 @@ public static class AdminPanelAuthExtensions
                 // instead of a redirect to it.
                 options.Events.OnRedirectToLogin = context => RespondWithStatusCodeOnApiPathAsync(context, StatusCodes.Status401Unauthorized);
                 options.Events.OnRedirectToAccessDenied = context => RespondWithStatusCodeOnApiPathAsync(context, StatusCodes.Status403Forbidden);
+
+                // The cookie carries the roles of the login. Without this check, a demoted or disabled user
+                // would keep its rights until the cookie expires.
+                options.Events.OnValidatePrincipal = ValidateCookiePrincipalAsync;
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
                 ApiKeyAuthenticationDefaults.AuthenticationScheme,
@@ -217,6 +223,47 @@ public static class AdminPanelAuthExtensions
 
             await next(context).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>
+    /// Checks the principal of the authentication cookie against the current state of its user.
+    /// </summary>
+    /// <param name="context">The context of the cookie validation.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>
+    /// A disabled or deleted user, or one with another security stamp, is signed out. When only the roles
+    /// changed, the principal is replaced by one with the current roles, so a demotion (and a promotion)
+    /// applies to the next request.
+    /// </remarks>
+    internal static async Task ValidateCookiePrincipalAsync(CookieValidatePrincipalContext context)
+    {
+        if (context.Principal is not { } principal)
+        {
+            return;
+        }
+
+        var validator = context.HttpContext.RequestServices.GetRequiredService<AdminPrincipalValidator>();
+        var (status, user) = await validator.ValidateAsync(principal, context.HttpContext.RequestAborted).ConfigureAwait(false);
+        switch (status)
+        {
+            case AdminPrincipalStatus.Invalid:
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                break;
+            case AdminPrincipalStatus.RolesChanged when user is not null:
+                var usedSecondFactor = principal.FindFirst(AdminAuthenticationDefaults.AuthenticationMethodClaimType)?.Value
+                                       == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod;
+                var identity = new ClaimsIdentity(
+                    AdminLoginService.CreateClaims(user, usedSecondFactor),
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    ClaimTypes.Name,
+                    ClaimTypes.Role);
+                context.ReplacePrincipal(new ClaimsPrincipal(identity));
+                context.ShouldRenew = true;
+                break;
+            default:
+                break;
+        }
     }
 
     private static Task RespondWithStatusCodeOnApiPathAsync(RedirectContext<CookieAuthenticationOptions> context, int statusCode)

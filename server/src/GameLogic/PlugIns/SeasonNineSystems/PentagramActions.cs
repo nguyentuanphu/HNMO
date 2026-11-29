@@ -154,8 +154,9 @@ public static class PentagramActions
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="slotIndex">The pentagram's errtel slot (0..4).</param>
+    /// <param name="expectedTerms">The terms token the window showed (see <see cref="PentagramTerms.Token"/>), or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
-    public static ValueTask<PentagramActionResult> RemoveErrtelAsync(Player player, int slotIndex)
+    public static ValueTask<PentagramActionResult> RemoveErrtelAsync(Player player, int slotIndex, uint? expectedTerms = null)
         => player.RunPersistenceExclusiveAsync(async () =>
         {
             if (Configuration(player) is not { } configuration)
@@ -179,7 +180,13 @@ public static class PentagramActions
                 return PentagramActionResult.WrongPlace;
             }
 
-            var zen = Math.Max(0, configuration.ErrtelExtractZen);
+            var terms = PentagramData.ExtractTerms(configuration, slotIndex, info);
+            if (expectedTerms is { } shown && shown != terms.Token)
+            {
+                return PentagramActionResult.TermsChanged;
+            }
+
+            var zen = terms.Zen;
             if (player.Money < zen)
             {
                 return PentagramActionResult.NotEnoughZen;
@@ -201,9 +208,7 @@ public static class PentagramActions
                 return PentagramActionResult.BagFull;
             }
 
-            var rank = (byte)Math.Clamp(info.Options.Count, 1, 5);
-            var level = info.Options.Count == 0 ? (byte)0 : info.Options.Max(o => o.Level);
-            var intact = NextRandom(10000) < PentagramData.ExtractionRate(configuration, rank, level);
+            var intact = NextRandom(10000) < terms.SuccessRate;
             if (intact && !await player.Inventory.AddItemAsync(freeSlot, errtel).ConfigureAwait(false))
             {
                 await player.PersistenceContext.DeleteAsync(errtel).ConfigureAwait(false);
@@ -249,8 +254,9 @@ public static class PentagramActions
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="bagSlot">The errtel's bag slot.</param>
+    /// <param name="expectedTerms">The terms token the window showed, or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
-    public static ValueTask<PentagramActionResult> LevelUpErrtelAsync(Player player, byte bagSlot)
+    public static ValueTask<PentagramActionResult> LevelUpErrtelAsync(Player player, byte bagSlot, uint? expectedTerms = null)
         => player.RunPersistenceExclusiveAsync(async () =>
         {
             if (Configuration(player) is not { } configuration)
@@ -269,20 +275,23 @@ public static class PentagramActions
             }
 
             var info = Pentagram.ReadErrtel(errtel);
-            var level = info.Options.Count == 0 ? (byte)0 : info.Options.Min(o => o.Level);
-            if (info.Options.Count == 0 || level >= 10)
+            if (PentagramData.LevelUpTerms(configuration, bagSlot, info) is not { } terms)
             {
                 return PentagramActionResult.MaximumReached;
             }
 
-            var zen = PentagramData.LevelUpZen(configuration, level);
+            if (expectedTerms is { } shown && shown != terms.Token)
+            {
+                return PentagramActionResult.TermsChanged;
+            }
+
+            var zen = terms.Zen;
             if (player.Money < zen)
             {
                 return PentagramActionResult.NotEnoughZen;
             }
 
-            var rate = PentagramData.LevelUpRatePct(configuration, info.Options[0].Index, level + 1);
-            var success = NextRandom(100) < rate;
+            var success = NextRandom(10000) < terms.SuccessRate;
             var before = errtel.PentagramErrtels;
             if (success)
             {
@@ -309,8 +318,9 @@ public static class PentagramActions
     /// <param name="player">The player.</param>
     /// <param name="bagSlot">The bag slot of the errtel to raise.</param>
     /// <param name="secondBagSlot">The bag slot of the second errtel.</param>
+    /// <param name="expectedTerms">The terms token the window showed, or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
-    public static ValueTask<PentagramActionResult> RankUpErrtelAsync(Player player, byte bagSlot, byte secondBagSlot)
+    public static ValueTask<PentagramActionResult> RankUpErrtelAsync(Player player, byte bagSlot, byte secondBagSlot, uint? expectedTerms = null)
         => player.RunPersistenceExclusiveAsync(async () =>
         {
             if (Configuration(player) is not { } configuration)
@@ -338,20 +348,24 @@ public static class PentagramActions
                 return PentagramActionResult.ElementMismatch;
             }
 
-            var nextRank = (byte)(info.Options.Count + 1);
-            var candidates = PentagramData.Options(configuration).Where(o => o.ErrtelNumber == info.Number && o.Rank == nextRank && o.Rate > 0).ToList();
-            if (nextRank > 5 || candidates.Count == 0)
+            var candidates = PentagramData.RankUpCandidates(configuration, info);
+            if (PentagramData.RankUpTerms(configuration, bagSlot, info, secondBagSlot, secondInfo) is not { } terms)
             {
                 return PentagramActionResult.MaximumReached;
             }
 
-            var zen = Math.Max(0, configuration.ErrtelRankUpZen);
+            if (expectedTerms is { } shown && shown != terms.Token)
+            {
+                return PentagramActionResult.TermsChanged;
+            }
+
+            var zen = terms.Zen;
             if (player.Money < zen)
             {
                 return PentagramActionResult.NotEnoughZen;
             }
 
-            var success = NextRandom(100) < Math.Clamp(configuration.ErrtelRankUpRatePct + configuration.PentagramErrtelMixBonusPct, 0, 100);
+            var success = NextRandom(10000) < terms.SuccessRate;
             var before = errtel.PentagramErrtels;
             if (success)
             {

@@ -56,4 +56,22 @@ public static class WebsiteBrandLabels
 
     /// <summary>Gets the localized LogoFormatValidation text.</summary>
     public static string LogoFormatValidation => Resources.GetString(nameof(LogoFormatValidation), CultureInfo.CurrentUICulture) ?? nameof(LogoFormatValidation);
+
+    /// <summary>Gets the text "ShortDescriptionCaption".</summary>
+    public static string ShortDescriptionCaption => Resources.GetString(nameof(ShortDescriptionCaption), CultureInfo.CurrentUICulture) ?? nameof(ShortDescriptionCaption);
+
+    /// <summary>Gets the text "ShortDescriptionDescription".</summary>
+    public static string ShortDescriptionDescription => Resources.GetString(nameof(ShortDescriptionDescription), CultureInfo.CurrentUICulture) ?? nameof(ShortDescriptionDescription);
+
+    /// <summary>Gets the text "WebsiteLinkCaption".</summary>
+    public static string WebsiteLinkCaption => Resources.GetString(nameof(WebsiteLinkCaption), CultureInfo.CurrentUICulture) ?? nameof(WebsiteLinkCaption);
+
+    /// <summary>Gets the text "WebsiteLinkDescription".</summary>
+    public static string WebsiteLinkDescription => Resources.GetString(nameof(WebsiteLinkDescription), CultureInfo.CurrentUICulture) ?? nameof(WebsiteLinkDescription);
+
+    /// <summary>Gets the text "ShortDescriptionLengthValidation".</summary>
+    public static string ShortDescriptionLengthValidation => Resources.GetString(nameof(ShortDescriptionLengthValidation), CultureInfo.CurrentUICulture) ?? nameof(ShortDescriptionLengthValidation);
+
+    /// <summary>Gets the text "WebsiteLinkFormatValidation".</summary>
+    public static string WebsiteLinkFormatValidation => Resources.GetString(nameof(WebsiteLinkFormatValidation), CultureInfo.CurrentUICulture) ?? nameof(WebsiteLinkFormatValidation);
 }

@@ -54,6 +54,8 @@ export interface GameSettings {
   hudMode: HudMode;
   /** The server and character choice as plain lists, without the 3D World 74 scene (weak devices). Off by default. */
   plainScreens: boolean;
+  /** Names of the items and the zen on the ground stay on (the Alt key toggles them too). */
+  groundNames: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -65,6 +67,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   wakeLock: false,
   hudMode: 'auto',
   plainScreens: false,
+  groundNames: false,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -85,6 +88,7 @@ export function loadSettings(): GameSettings {
       wakeLock?: unknown;
       hudMode?: unknown;
       plainScreens?: unknown;
+      groundNames?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -104,6 +108,7 @@ export function loadSettings(): GameSettings {
     else settings.wakeLock = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
     settings.hudMode = pick(HUD_MODES, saved.hudMode, 'auto');
     settings.plainScreens = saved.plainScreens === true;
+    if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
@@ -178,6 +183,10 @@ export interface SettingsActions {
   hudModeChanged?: (mode: HudMode) => void;
   /** Called when the player switches the plain server and character screens on or off. */
   plainScreensChanged?: (on: boolean) => void;
+  /** Called when the player switches the names of the items and the zen on the ground on or off. */
+  groundNamesChanged?: (on: boolean) => void;
+  /** Whether those names are on now (the Alt key toggles them too); none: what the settings say. */
+  groundNamesState?: () => boolean;
 }
 
 export class SettingsWindow {
@@ -186,7 +195,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -353,6 +362,13 @@ export class SettingsWindow {
     this.update();
   }
 
+  /** Switches the names of the items and the zen on the ground on or off, and keeps the choice in the browser. */
+  setGroundNames(on: boolean): void {
+    this.settings.groundNames = on;
+    saveSettings(this.settings);
+    this.actions.groundNamesChanged?.(on);
+  }
+
   setWakeLock(enabled: boolean): void {
     this.settings.wakeLock = enabled;
     setWakeLockEnabled(enabled);
@@ -474,6 +490,12 @@ export class SettingsWindow {
         this.update();
       });
       reducedEffects.row.id = 'hnmo_reduced_effects';
+      const groundNames = checkboxRow('Show item and zen names on the ground (Alt)', () => {
+        this.setGroundNames(!(this.actions.groundNamesState?.() ?? this.settings.groundNames));
+        this.update();
+      });
+      groundNames.row.id = 'hnmo_ground_names';
+      groundNames.row.title = 'Shows the names of the items and the zen on the ground. The Alt key does the same: hold it, or press it once to keep them on.';
       // View distance: a dropdown like the window's own.
       const row = document.createElement('div');
       row.className = 'option-row option-select-row hnmo-extra';
@@ -499,8 +521,8 @@ export class SettingsWindow {
       dropdown.append(value, list);
       row.append(label, dropdown);
       const first = graphics.querySelector(':scope > .option-section');
-      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, row);
-      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, row);
+      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
+      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
       const tex = this.dropdownRow('Texture quality', TEXTURE_QUALITY_DROPDOWN, TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
@@ -523,7 +545,7 @@ export class SettingsWindow {
       this.extras = {
         ...this.extras,
         lowSpec: lowSpec.box, batterySaver: batterySaver.box, perfMode: perfMode.box, hidePlayers: hidePlayers.box,
-        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box,
+        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, groundNames: groundNames.box,
         viewValue: value, viewList: list, viewOptions: options,
         texValue: tex.value, texList: tex.list, texOptions: tex.options,
       };
@@ -616,6 +638,7 @@ export class SettingsWindow {
     this.extras.hidePlayers?.classList.toggle('checked', q.hideOtherPlayers);
     this.extras.hideWingsPets?.classList.toggle('checked', q.hideWingsPets);
     this.extras.reducedEffects?.classList.toggle('checked', q.reducedEffects);
+    this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);
     const index = VIEW_DISTANCES.indexOf(q.viewDistance);
     if (viewValue) viewValue.textContent = VIEW_DISTANCE_LABELS[index] ?? '';

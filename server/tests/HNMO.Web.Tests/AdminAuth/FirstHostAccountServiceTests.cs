@@ -1,0 +1,307 @@
+// <copyright file="FirstHostAccountServiceTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.AdminAuth;
+
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Auth;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+/// <summary>
+/// Tests the first host account: made only while no admin user exists, once, with the checks of the form,
+/// rate limited, and the password never reaches the log.
+/// </summary>
+[TestFixture]
+public sealed class FirstHostAccountServiceTests
+{
+    private const string Password = "a long enough host password";
+
+    /// <summary>
+    /// Tests that the form is due while no admin user exists and the database answers.
+    /// </summary>
+    [Test]
+    public async Task StateNeedsTheFirstAccountWithoutAUserAsync()
+    {
+        using var fixture = new Fixture();
+
+        var state = await fixture.Service.GetStateAsync().ConfigureAwait(false);
+
+        Assert.That(state, Is.EqualTo(new HostAccountState(true, true)));
+    }
+
+    /// <summary>
+    /// Tests that an unreachable database is reported as not ready, not as "no account".
+    /// </summary>
+    [Test]
+    public async Task StateSaysTheDatabaseIsNotReadyAsync()
+    {
+        using var fixture = new Fixture(new UnavailableAdminUserRepository());
+
+        var state = await fixture.Service.GetStateAsync().ConfigureAwait(false);
+        var status = await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(state, Is.EqualTo(new HostAccountState(false, false)));
+        Assert.That(status, Is.EqualTo(HostAccountStatus.DatabaseNotReady));
+    }
+
+    /// <summary>
+    /// Tests that the account is an Administrator with its private e-mail, a hashed password, and ends the setup mode.
+    /// </summary>
+    [Test]
+    public async Task CreatesAnAdministratorWithItsEmailAsync()
+    {
+        using var fixture = new Fixture();
+        await fixture.Keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "early", KeyHash = "h", KeyPrefix = "p" }).ConfigureAwait(false);
+
+        var status = await fixture.Service.CreateFirstAsync("  Henry ", " me@example.com ", Password, Password).ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(HostAccountStatus.Done));
+        var user = (await fixture.Users.GetAllAsync().ConfigureAwait(false)).Single();
+        Assert.That(user.LoginName, Is.EqualTo("Henry"));
+        Assert.That(user.Email, Is.EqualTo("me@example.com"));
+        Assert.That(user.Roles, Is.EqualTo(AdminRoles.Administrator));
+        Assert.That(user.PasswordHash, Is.Not.Empty.And.Not.Contain(Password));
+        Assert.That(new BCryptPasswordHasher().VerifyHashedPassword(user, user.PasswordHash, Password), Is.EqualTo(PasswordVerificationResult.Success));
+        Assert.That((await fixture.Keys.GetAllAsync().ConfigureAwait(false)).Single().IsDisabled, Is.True, "API keys of the setup mode are disabled.");
+        Assert.That(await fixture.Service.GetStateAsync().ConfigureAwait(false), Is.EqualTo(new HostAccountState(true, false)));
+    }
+
+    /// <summary>
+    /// Tests that the endpoint works once: a second call is refused and changes nothing.
+    /// </summary>
+    [Test]
+    public async Task WorksOnlyOnceAsync()
+    {
+        using var fixture = new Fixture();
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        var second = await fixture.Service.CreateFirstAsync("intruder", "x@example.com", "another long password!", "another long password!").ConfigureAwait(false);
+
+        Assert.That(second, Is.EqualTo(HostAccountStatus.NotAllowed));
+        Assert.That((await fixture.Users.GetAllAsync().ConfigureAwait(false)).Select(u => u.LoginName), Is.EqualTo(new[] { "admin" }));
+    }
+
+    /// <summary>
+    /// Tests that requests at the same moment make one account only.
+    /// </summary>
+    [Test]
+    public async Task ConcurrentCallsMakeOneAccountAsync()
+    {
+        using var fixture = new Fixture(new InMemoryAdminUserRepository(detached: true));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => fixture.Service.CreateFirstAsync($"admin{i}", "me@example.com", Password, Password))).ConfigureAwait(false);
+
+        Assert.That(results.Count(r => r == HostAccountStatus.Done), Is.EqualTo(1));
+        Assert.That(await fixture.Users.GetCountAsync().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Tests that a configured bootstrap user already counts as an admin user.
+    /// </summary>
+    [Test]
+    public async Task RefusesWhenABootstrapUserExistsAsync()
+    {
+        using var fixture = new Fixture(bootstrap: new BootstrapAdminUserOptions { LoginName = "boot", Password = Password });
+
+        var status = await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(HostAccountStatus.NotAllowed));
+    }
+
+    /// <summary>
+    /// Tests the checks of the form.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="email">The e-mail.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="confirmation">The confirmation.</param>
+    /// <param name="expected">The expected result.</param>
+    [TestCase("ab", "me@example.com", "a long enough host password", "a long enough host password", HostAccountStatus.InvalidName)]
+    [TestCase(" admin", "me@example.com", "a long enough host password", "a long enough host password", HostAccountStatus.Done)]
+    [TestCase("admin", "no-at-sign", "a long enough host password", "a long enough host password", HostAccountStatus.InvalidEmail)]
+    [TestCase("admin", "", "a long enough host password", "a long enough host password", HostAccountStatus.InvalidEmail)]
+    [TestCase("admin", "me@example.com", "short", "short", HostAccountStatus.WeakPassword)]
+    [TestCase("admin", "me@example.com", "elevenchars", "elevenchars", HostAccountStatus.WeakPassword)]
+    [TestCase("admin", "me@example.com", "a long enough host password", "a long enough host passwore", HostAccountStatus.PasswordsDiffer)]
+    public async Task ChecksTheFormAsync(string name, string email, string password, string confirmation, HostAccountStatus expected)
+    {
+        using var fixture = new Fixture();
+
+        var status = await fixture.Service.CreateFirstAsync(name, email, password, confirmation).ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(expected));
+        Assert.That(await fixture.Users.GetCountAsync().ConfigureAwait(false), Is.EqualTo(expected == HostAccountStatus.Done ? 1 : 0));
+    }
+
+    /// <summary>
+    /// Tests that any address of the right shape is accepted (no mail is sent to check it).
+    /// </summary>
+    /// <param name="email">The address.</param>
+    /// <param name="valid">Whether it is accepted.</param>
+    [TestCase("me@example.com", true)]
+    [TestCase("a@b.c", true)]
+    [TestCase("me@localhost", false)]
+    [TestCase("@example.com", false)]
+    [TestCase("me@", false)]
+    [TestCase("me@@example.com", false)]
+    [TestCase("me @example.com", false)]
+    [TestCase("me@.com", false)]
+    [TestCase(null, false)]
+    public void ChecksTheShapeOfAnEmail(string? email, bool valid)
+    {
+        Assert.That(FirstHostAccountService.IsValidEmail(email), Is.EqualTo(valid));
+    }
+
+    /// <summary>
+    /// Tests the rate limit: eight tries a minute, then it waits.
+    /// </summary>
+    [Test]
+    public async Task LimitsTheTriesPerMinuteAsync()
+    {
+        var now = new DateTime(2026, 11, 29, 1, 0, 0, DateTimeKind.Utc);
+        using var fixture = new Fixture(clock: () => now);
+
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.That(await fixture.Service.CreateFirstAsync("admin", "bad", Password, Password).ConfigureAwait(false), Is.EqualTo(HostAccountStatus.InvalidEmail));
+        }
+
+        Assert.That(await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false), Is.EqualTo(HostAccountStatus.RateLimited));
+        Assert.That(await fixture.Users.GetCountAsync().ConfigureAwait(false), Is.Zero);
+
+        now = now.AddSeconds(61);
+        Assert.That(await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false), Is.EqualTo(HostAccountStatus.Done));
+    }
+
+    /// <summary>
+    /// Tests that the password, in no try, is written to the log.
+    /// </summary>
+    [Test]
+    public async Task NeverLogsThePasswordAsync()
+    {
+        using var fixture = new Fixture();
+
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, "different password!").ConfigureAwait(false);
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+        await fixture.Service.ResetPasswordAsync("admin", "new long password 1234", "new long password 1234").ConfigureAwait(false);
+
+        Assert.That(fixture.Log.Messages, Is.Not.Empty);
+        Assert.That(string.Join('\n', fixture.Log.Messages), Does.Not.Contain(Password).And.Not.Contain("new long password 1234").And.Not.Contain("different password"));
+    }
+
+    /// <summary>
+    /// Tests that a lost password is reset for the only Administrator, which also lifts a lockout.
+    /// </summary>
+    [Test]
+    public async Task ResetsALostPasswordAsync()
+    {
+        using var fixture = new Fixture();
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+        var before = (await fixture.Users.GetAllAsync().ConfigureAwait(false)).Single();
+        before.LockoutEnd = DateTimeOffset.UtcNow.AddHours(1);
+        before.AccessFailedCount = 5;
+        await fixture.Users.UpdateAsync(before).ConfigureAwait(false);
+
+        var status = await fixture.Service.ResetPasswordAsync(null, "brand new long password", "brand new long password").ConfigureAwait(false);
+
+        Assert.That(status, Is.EqualTo(HostAccountStatus.Done));
+        var user = (await fixture.Users.GetAllAsync().ConfigureAwait(false)).Single();
+        Assert.That(new BCryptPasswordHasher().VerifyHashedPassword(user, user.PasswordHash, "brand new long password"), Is.EqualTo(PasswordVerificationResult.Success));
+        Assert.That(user.LockoutEnd, Is.Null);
+        Assert.That(user.AccessFailedCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// Tests that a reset needs a name when several Administrators exist, and an Administrator at all.
+    /// </summary>
+    [Test]
+    public async Task ResetNeedsAnAdministratorAsync()
+    {
+        using var fixture = new Fixture();
+        Assert.That(await fixture.Service.ResetPasswordAsync(null, "brand new long password", "brand new long password").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.NotAllowed));
+
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+        await fixture.Users.AddAsync(AdminPanelSetupModeTests.CreateUser("second")).ConfigureAwait(false);
+
+        Assert.That(await fixture.Service.ResetPasswordAsync(null, "brand new long password", "brand new long password").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.NotAllowed));
+        Assert.That(await fixture.Service.ResetPasswordAsync("second", "brand new long password", "brand new long password").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.Done));
+        Assert.That(await fixture.Service.ResetPasswordAsync("second", "short", "short").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.WeakPassword));
+    }
+
+    private sealed class CapturingLogger : ILoggerProvider, ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Messages.Add(formatter(state, exception) + exception);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly ServiceProvider _services;
+
+        public Fixture(IAdminUserRepository? users = null, BootstrapAdminUserOptions? bootstrap = null, Func<DateTime>? clock = null)
+        {
+            this.Users = users ?? new InMemoryAdminUserRepository();
+            this.Keys = new InMemoryApiKeyRepository();
+            var services = new ServiceCollection();
+            services.AddLogging(builder => builder.AddProvider(this.Log));
+            services.AddDataProtection();
+            services.AddSingleton(this.Users);
+            services.AddSingleton<IApiKeyRepository>(this.Keys);
+            services.AddSingleton(Options.Create(new AdminPanelAuthOptions { BootstrapUser = bootstrap }));
+            services.AddSingleton<AdminUserSecretProtector>();
+            services.AddSingleton<IPasswordHasher<AdminUser>, BCryptPasswordHasher>();
+            services.AddSingleton<BootstrapAdminUserProvider>();
+            services.AddSingleton<AdminUserAvailabilityService>();
+            services.AddSingleton<AdminPanelSetupMode>();
+            services.AddScoped<AdminUserStore>();
+            services.AddScoped<IUserStore<AdminUser>>(provider => provider.GetRequiredService<AdminUserStore>());
+            services.AddIdentityCore<AdminUser>(options =>
+                {
+                    options.Password.RequiredLength = 12;
+                    options.Password.RequireDigit = false;
+                    options.Password.RequireLowercase = false;
+                    options.Password.RequireUppercase = false;
+                    options.Password.RequireNonAlphanumeric = false;
+                })
+                .AddDefaultTokenProviders();
+            services.AddSingleton(provider => new FirstHostAccountService(
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                provider.GetRequiredService<IAdminUserRepository>(),
+                provider.GetRequiredService<AdminUserAvailabilityService>(),
+                provider.GetRequiredService<AdminPanelSetupMode>(),
+                provider.GetRequiredService<ILogger<FirstHostAccountService>>(),
+                clock));
+            this._services = services.BuildServiceProvider();
+        }
+
+        public IAdminUserRepository Users { get; }
+
+        public InMemoryApiKeyRepository Keys { get; }
+
+        public CapturingLogger Log { get; } = new();
+
+        public FirstHostAccountService Service => this._services.GetRequiredService<FirstHostAccountService>();
+
+        public void Dispose() => this._services.Dispose();
+    }
+}

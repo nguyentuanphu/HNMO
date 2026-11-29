@@ -40,7 +40,17 @@ internal enum TicketRoleState
 /// <param name="Reason">Why it does not fit.</param>
 /// <param name="RuntimeOutcome">What the server would do with it when it builds the grid (moves it to a free slot, or fails).</param>
 /// <param name="CanBeMoved">Whether the server finds a free slot for it by itself.</param>
-internal sealed record TicketGridConflict(string Owner, string Grid, Guid ItemId, string Item, byte Slot, string Reason, string RuntimeOutcome, bool CanBeMoved);
+/// <param name="Blocks">Whether this conflict stops the update.</param>
+internal sealed record TicketGridConflict(string Owner, string Grid, Guid ItemId, string Item, byte Slot, string Reason, string RuntimeOutcome, bool CanBeMoved, bool Blocks = true);
+
+/// <summary>
+/// An item of an NPC shop which the update moves to a free slot, because the bigger Scroll of Blood displaces it.
+/// Shop items are configuration, not player property: only the slot changes.
+/// </summary>
+/// <param name="ItemId">The id of the item row.</param>
+/// <param name="FromSlot">The slot before.</param>
+/// <param name="ToSlot">The free slot.</param>
+internal sealed record ShopItemRelocation(Guid ItemId, byte FromSlot, byte ToSlot);
 
 /// <summary>
 /// The result of looking at the data before the Illusion Temple items are moved. It changes nothing.
@@ -62,11 +72,14 @@ internal sealed class TicketRolesAnalysis
     /// <summary>Gets the items which would not fit any more.</summary>
     public List<TicketGridConflict> Conflicts { get; } = [];
 
+    /// <summary>Gets the shop items which the update moves to a free slot.</summary>
+    public List<ShopItemRelocation> ShopRelocations { get; } = [];
+
     /// <summary>Gets the things found which are not a problem but which the host should know.</summary>
     public List<string> Notes { get; } = [];
 
     /// <summary>Gets a value indicating whether the update must not run.</summary>
-    public bool IsBlocked => this.BlockReasons.Count > 0;
+    public bool IsBlocked => this.BlockReasons.Count > 0 || this.Conflicts.Any(conflict => conflict.Blocks);
 
     /// <summary>Builds the readable report.</summary>
     /// <returns>The report.</returns>
@@ -84,6 +97,10 @@ internal sealed class TicketRolesAnalysis
             text.AppendLine().Append("  - ").Append(conflict.Owner).Append(" / ").Append(conflict.Grid)
                 .Append(" / item ").Append(conflict.ItemId).Append(" (").Append(conflict.Item).Append(") / slot ").Append(conflict.Slot)
                 .Append(": ").Append(conflict.Reason).Append("; ").Append(conflict.RuntimeOutcome);
+            if (conflict.Blocks)
+            {
+                text.Append(" [stops the update]");
+            }
         }
 
         foreach (var note in this.Notes)
@@ -289,7 +306,7 @@ internal static class IllusionTempleTicketRoles
             }
 
             var isLumen = ReferenceEquals(store, lumenStore);
-            CheckStorage(analysis, store, $"shop {string.Join(" / ", names)}", [new("shop", 0, 0, InventoryConstants.WarehouseRows * InventoryConstants.RowSize, true)], isLumen ? NewSizeInLumen : NewSize, allowRelocation);
+            CheckStorage(analysis, store, $"shop {string.Join(" / ", names)}", [new("shop", 0, 0, InventoryConstants.WarehouseRows * InventoryConstants.RowSize, true)], isLumen ? NewSizeInLumen : NewSize, allowRelocation, isShop: true);
         }
     }
 
@@ -306,7 +323,7 @@ internal static class IllusionTempleTicketRoles
             : "Free some space (or set HNMO_ILLUSION_TICKET_ALLOW_RELOCATION=1 to let the server move items which have a free slot); nothing was deleted or changed.";
     }
 
-    private static void CheckStorage(TicketRolesAnalysis analysis, ItemStorage storage, string owner, IReadOnlyList<GridSpec> grids, Func<Item, (int Width, int Height)> newSize, bool allowRelocation)
+    private static void CheckStorage(TicketRolesAnalysis analysis, ItemStorage storage, string owner, IReadOnlyList<GridSpec> grids, Func<Item, (int Width, int Height)> newSize, bool allowRelocation, bool isShop = false)
     {
         foreach (var grid in grids)
         {
@@ -331,12 +348,16 @@ internal static class IllusionTempleTicketRoles
                     continue;
                 }
 
-                var conflict = new TicketGridConflict(owner, gridName, Id(item), description, item.ItemSlot, displaced.Reason, displaced.Outcome, displaced.MovedTo is not null);
-                analysis.Conflicts.Add(conflict);
-                if (!(conflict.CanBeMoved && allowRelocation))
+                if (isShop && displaced.MovedTo is { } shopSlot)
                 {
-                    analysis.BlockReasons.Add($"{owner} / {gridName}: item {conflict.ItemId} ({description}) in slot {item.ItemSlot} would not fit: {displaced.Reason}; {displaced.Outcome}.");
+                    // A shop is configuration: its item gets the free slot (only the slot changes), whatever the host's setting.
+                    analysis.Conflicts.Add(new TicketGridConflict(owner, gridName, Id(item), description, item.ItemSlot, displaced.Reason, $"the update moves it to the free slot {shopSlot}", true, Blocks: false));
+                    analysis.ShopRelocations.Add(new ShopItemRelocation(Id(item), item.ItemSlot, (byte)shopSlot));
+                    continue;
                 }
+
+                var blocks = !(displaced.MovedTo is not null && allowRelocation);
+                analysis.Conflicts.Add(new TicketGridConflict(owner, gridName, Id(item), description, item.ItemSlot, displaced.Reason, displaced.Outcome, displaced.MovedTo is not null, blocks));
             }
         }
     }

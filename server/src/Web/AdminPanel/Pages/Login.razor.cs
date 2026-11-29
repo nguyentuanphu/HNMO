@@ -53,6 +53,13 @@ public partial class Login : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>
+    /// Gets or sets the login name to fill in (the host's control page sends the name of the account it just made).
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "user")]
+    public string? UserName { get; set; }
+
     [Inject]
     private AdminLoginService LoginService { get; set; } = null!;
 
@@ -94,6 +101,15 @@ public partial class Login : IAsyncDisposable
         }
 
         GC.SuppressFinalize(this);
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this._passwordInput.LoginName.Length == 0 && this.UserName is { Length: > 0 and <= 100 } user)
+        {
+            this._passwordInput.LoginName = user;
+        }
     }
 
     /// <inheritdoc />
@@ -217,6 +233,13 @@ public partial class Login : IAsyncDisposable
         // When the admin panel is hosted at the root path, the router would handle it as one of its own pages,
         // so it has to be loaded from the server.
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
+
+        // An Administrator without a page to return to starts on the Host page; the dashboard stays under Home.
+        if (returnUrl.Length == 0 && claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role && c.Value == HNMO.Persistence.AdminAuth.AdminRoles.Administrator))
+        {
+            returnUrl = "host";
+        }
+
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 

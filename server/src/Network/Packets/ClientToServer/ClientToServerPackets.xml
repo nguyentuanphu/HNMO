@@ -5313,7 +5313,7 @@
       <Code>F5</Code>
       <SubCode>5B</SubCode>
       <Name>HnmoPentagramCommand</Name>
-      <Length>7</Length>
+      <Length>11</Length>
       <Direction>ClientToServer</Direction>
       <SentWhen>Sent by the web client in a Season 9 realm to open the pentagram window, wear or take off the pentagram, put an errtel into a slot or take it out, or mix an errtel.</SentWhen>
       <CausedReaction>The server performs the action and responds with HnmoPentagramState (F5 5C).</CausedReaction>
@@ -5335,6 +5335,12 @@
           <Type>Byte</Type>
           <Name>Index</Name>
           <Description>The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.</Description>
+        </Field>
+        <Field>
+          <Index>7</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>Terms</Name>
+          <Description>For the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.</Description>
         </Field>
       </Fields>
     </Packet>

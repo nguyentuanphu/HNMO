@@ -133,4 +133,94 @@ public static class PentagramData
         var rate = Math.Max(minPct, basePct - (stepPct * prevLevel)) + bonusPct;
         return Math.Clamp(rate, 0, 100);
     }
+
+    /// <summary>Gets the terms to raise an errtel's levels by one, or <c>null</c> when it is at its highest level.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="bagSlot">The errtel's bag slot.</param>
+    /// <param name="info">The errtel.</param>
+    /// <returns>The terms (Zen, chance out of 10000, token).</returns>
+    public static PentagramTerms? LevelUpTerms(SeasonNineSystemsConfiguration? configuration, byte bagSlot, ErrtelInfo info)
+    {
+        if (info.Options.Count == 0)
+        {
+            return null;
+        }
+
+        var level = info.Options.Min(o => o.Level);
+        if (level >= 10)
+        {
+            return null;
+        }
+
+        var zen = LevelUpZen(configuration, level);
+        var rate = LevelUpRatePct(configuration, info.Options[0].Index, level + 1) * 100;
+        return new PentagramTerms(zen, rate, Token('L', configuration, zen, rate, bagSlot, info));
+    }
+
+    /// <summary>Gets the next rank an errtel can reach and the options it can get there (empty when it is at its highest rank).</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="info">The errtel.</param>
+    /// <returns>The candidates.</returns>
+    public static IReadOnlyList<ErrtelOptionSetting> RankUpCandidates(SeasonNineSystemsConfiguration? configuration, ErrtelInfo info)
+    {
+        var nextRank = info.Options.Count + 1;
+        return nextRank > 5 ? [] : Options(configuration).Where(o => o.ErrtelNumber == info.Number && o.Rank == nextRank && o.Rate > 0).ToList();
+    }
+
+    /// <summary>Gets the terms to raise an errtel's rank with a second errtel, or <c>null</c> when it is at its highest rank.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="bagSlot">The bag slot of the errtel to raise.</param>
+    /// <param name="info">The errtel to raise.</param>
+    /// <param name="secondBagSlot">The bag slot of the second errtel (used up either way).</param>
+    /// <param name="second">The second errtel.</param>
+    /// <returns>The terms (Zen, chance out of 10000, token).</returns>
+    public static PentagramTerms? RankUpTerms(SeasonNineSystemsConfiguration? configuration, byte bagSlot, ErrtelInfo info, byte secondBagSlot, ErrtelInfo second)
+    {
+        if (RankUpCandidates(configuration, info).Count == 0)
+        {
+            return null;
+        }
+
+        var zen = Math.Max(0, configuration?.ErrtelRankUpZen ?? 1_000_000);
+        var rate = Math.Clamp((configuration?.ErrtelRankUpRatePct ?? 60) + (configuration?.PentagramErrtelMixBonusPct ?? 0), 0, 100) * 100;
+        return new PentagramTerms(zen, rate, Token('R', configuration, zen, rate, ((long)bagSlot << 8) | secondBagSlot, info, second));
+    }
+
+    /// <summary>Gets the terms to take an errtel out of a slot of the worn pentagram (the chance is to get it out intact).</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="slotIndex">The pentagram's errtel slot.</param>
+    /// <param name="info">The errtel in the slot.</param>
+    /// <returns>The terms (Zen, chance out of 10000, token).</returns>
+    public static PentagramTerms ExtractTerms(SeasonNineSystemsConfiguration? configuration, int slotIndex, ErrtelInfo info)
+    {
+        var rank = (byte)Math.Clamp(info.Options.Count, 1, 5);
+        var level = info.Options.Count == 0 ? (byte)0 : info.Options.Max(o => o.Level);
+        var zen = Math.Max(0, configuration?.ErrtelExtractZen ?? 100_000);
+        var rate = ExtractionRate(configuration, rank, level);
+        return new PentagramTerms(zen, rate, Token('X', configuration, zen, rate, slotIndex, info));
+    }
+
+    // A stable hash (FNV-1a) of everything a confirmation depends on: what is acted on, the Zen, the chance and the place.
+    // The window sends it back with its request, so a changed setting or a moved item can't be confirmed unseen.
+    private static uint Token(char kind, SeasonNineSystemsConfiguration? configuration, int zen, int rate, long where, params ErrtelInfo[] items)
+    {
+        var text = new System.Text.StringBuilder().Append(kind).Append('|').Append(zen).Append('|').Append(rate).Append('|')
+            .Append(configuration?.PentagramMixNpcNumber ?? 0).Append('|').Append(where);
+        foreach (var item in items)
+        {
+            text.Append('|').Append(item.Number).Append(':').Append((byte)item.Element);
+            foreach (var (index, level) in item.Options)
+            {
+                text.Append(',').Append(index).Append('.').Append(level);
+            }
+        }
+
+        var hash = 2166136261u;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text.ToString()))
+        {
+            hash = unchecked((hash ^ b) * 16777619u);
+        }
+
+        return hash;
+    }
 }

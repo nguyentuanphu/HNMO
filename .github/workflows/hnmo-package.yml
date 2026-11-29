@@ -271,6 +271,7 @@ jobs:
       # come from Cloudflare, not GitHub): the hub's /download?os=macos|linux sends there. A version's files are written
       # once (raise VERSION for a new release). Skipped while the R2 secrets aren't set; it never fails the release.
       - name: Upload the macOS and Debian/Ubuntu downloads to R2
+        id: upload_downloads
         continue-on-error: true
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -303,3 +304,22 @@ jobs:
           gh release create hnmo-latest HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip --target "$GITHUB_SHA" --latest \
             --title "HNMO" \
             --notes "Windows: extract HNMO.zip and open Start HNMO.bat. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
+      # The last step (owner, 2026-11-29): once every upload (HNMO.zip, the macOS app, the Debian/Ubuntu package) succeeded,
+      # tell the hub to offer this version as the latest release, so the download link doesn't keep an older one until
+      # someone sets it in the console. Only on a push to main, never on a pull request. Signed with RELEASE_PUBLISH_KEY
+      # (Actions secret; the same value is in Netlify's settings); HUB_URL is a repository variable or secret. Not configured:
+      # a notice, not a failure. The hub refuses an older version and one whose HNMO.zip isn't on the storage.
+      - name: Set this version as the latest release on the hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.upload_downloads.outcome == 'success'
+        env:
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          [ -z "$RELEASE_PUBLISH_KEY" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
+          [ -z "$HUB_URL" ] || echo "::add-mask::$HUB_URL"
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::notice::R2 secrets not set: nothing was uploaded, so the latest release is not set."; exit 0
+          fi
+          client/web/tools/hnmo/publish-latest.sh "$(tr -d '[:space:]' < VERSION)"

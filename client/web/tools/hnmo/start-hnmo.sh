@@ -12,7 +12,16 @@ if [ ! -d Data/Monsters ] && [ ! -d Data/packs ]; then
   exit 1
 fi
 
+# Host account commands for a computer without a browser (HNMO must be running; see README.txt):
+#   ./start-hnmo.sh --create-admin --email you@example.com [--name admin]
+#   ./start-hnmo.sh --reset-admin-password [--name admin]
+cli=""
+case "${1:-}" in
+  --create-admin|--reset-admin-password) cli=1 ;;
+esac
+
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
+if [ -n "$cli" ]; then foreground=1; fi
 for arg in "$@"; do
   case "$arg" in
     --foreground|--window|--console) foreground=1 ;;
@@ -44,6 +53,13 @@ if [ -z "$foreground" ]; then
   exit 0
 fi
 
+if [ -z "$cli" ]; then
+echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
+echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
+echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
+echo "name the address to open (the game opens in your browser by itself; if not, type that address there)."
+echo
+fi
 cd web
 # The folder for every system: the .NET runtime of this computer's system (runtime/<system>).
 platform="$(uname -s)"
@@ -61,9 +77,9 @@ case "$platform-$machine" in
   *) rid="" ;;
 esac
 if [ -f HNMO.dll ]; then
-  if [ -n "$rid" ] && [ -x "../runtime/$rid/dotnet" ]; then exec "../runtime/$rid/dotnet" HNMO.dll; fi
-  if command -v dotnet >/dev/null; then exec dotnet HNMO.dll; fi
+  if [ -n "$rid" ] && [ -x "../runtime/$rid/dotnet" ]; then exec "../runtime/$rid/dotnet" HNMO.dll ${cli:+"$@"}; fi
+  if command -v dotnet >/dev/null; then exec dotnet HNMO.dll ${cli:+"$@"}; fi
   echo "No .NET runtime for $(uname -s) $(uname -m) in this folder (runtime/). Install .NET 10 (https://dot.net) and start again."
   exit 1
 fi
-exec ./HNMO
+exec ./HNMO ${cli:+"$@"}
