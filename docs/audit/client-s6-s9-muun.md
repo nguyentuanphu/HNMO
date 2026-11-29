@@ -36,6 +36,11 @@ Audited on `2026-11-27` (Sydney time) from the Season 9 desktop client `Data` pa
    `(non-PVP)`. PR `#427` (`MuunCompanion.cs:74-84`) currently maps them to general stats that also apply in PvP.
 2. **Wizardry Stone / Muun Exchange (`Local/MuunExchange.bmd`):** Add NPC exchange recipes `13:240` → `13:211` +
    `13:278`/`280`/`282` (`docs/audit/data/client-s9/muun_exchange.csv`).
+   Server side done (setting `MuunExchangeEnabled`, default off): `HnmoMuunCommand` action 8, `Slot` = exchange row
+   (0 Scolpy for 2 stones, 1 Chafer for 2, 2 Mantis for 3), one save with the receipt `muun-exchange`
+   (`MuunCompanion.Exchange.cs`). Open for the owner: the table's field meaning (is the Evolution Stone a reward, how
+   many; the value `22` in both tables), which NPC (none is in the table; the exchange works from the Muun window like
+   the converter), and any Zen price (the table has none).
 3. **Attack Options `50` / `53`:** `Lycan`, `Behemoth`, `Hound`, `Cyclop`, `Muty`, `Chafer`, `Sporty Girl`, `Taaf`,
    `Frozen` (`skillDelayMs = 10000`) use `optionType = 50` or `53` (`Attack Skill (%dLevel)` / `non-PVP`), currently
    skipped (`null`) by `MuunCompanion.StatOf` until companion attack skill casting is wired.

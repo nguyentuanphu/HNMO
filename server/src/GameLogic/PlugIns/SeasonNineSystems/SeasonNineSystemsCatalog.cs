@@ -28,6 +28,20 @@ public static class SeasonNineSystemsCatalog
         string StartDate = "",
         string EndDate = "");
 
+    /// <summary>
+    /// One Muun exchange (client table <c>MuunExchange.bmd</c>): <see cref="WizardryStones"/> Wizardry Stones (13:240) for
+    /// the Muun <see cref="ResultGroup"/>:<see cref="ResultNumber"/>, together with the Evolution Stone
+    /// <see cref="RewardGroup"/>:<see cref="RewardNumber"/>.
+    /// </summary>
+    public readonly record struct MuunExchangeSpec(
+        int Index,
+        int WizardryStones,
+        byte ResultGroup,
+        short ResultNumber,
+        byte RewardGroup,
+        short RewardNumber,
+        string Name);
+
     /// <summary>Muun option scaling &amp; condition definition.</summary>
     public readonly record struct MuunOptionSpec(
         int Index,
@@ -167,6 +181,18 @@ public static class SeasonNineSystemsCatalog
         new(81, 13, 305, 1, 2, 36, 1, 5, -1, -1, 0, "Loor(Evolved)", "2014-08-07", "2014-09-07"),
         new(78, 13, 306, 1, 4, 26, 1, 20, 13, 307, 0, "Purssil", "2014-08-07", "2014-09-07"),
         new(79, 13, 307, 1, 4, 26, 1, 20, -1, -1, 0, "Purssil(Evolved)", "2014-08-07", "2014-09-07"),
+    ];
+
+    /// <summary>
+    /// Gets the Muun exchanges, by row of the client's <c>MuunExchange.bmd</c> (3 requirement rows: 2, 2 and 3 Wizardry Stones;
+    /// 3 exchange rows: Scolpy, Chafer, Mantis; see <c>docs/audit/data/client-s9/muun_exchange.csv</c>). The pairing by
+    /// row index and the Evolution Stone being a reward are read from that table's layout and wait for the owner's check.
+    /// </summary>
+    public static IReadOnlyList<MuunExchangeSpec> MuunExchanges { get; } =
+    [
+        new(0, 2, 13, 280, 13, 211, "Scolpy"),
+        new(1, 2, 13, 282, 13, 211, "Chafer"),
+        new(2, 3, 13, 278, 13, 211, "Mantis"),
     ];
 
     /// <summary>Gets all 37 Season 9 Muun option scaling definitions.</summary>

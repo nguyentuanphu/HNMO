@@ -43,6 +43,8 @@ export interface MuunStatePayload {
   energy: number;
   stones?: number;
   converters?: number;
+  wizardryStones?: number;
+  exchange?: { index: number; name: string; stones: number; evolutionStones: number }[] | null;
   strictConditions?: boolean;
   event?: { result: string; textEn?: string; textVi?: string } | null;
 }
@@ -53,7 +55,7 @@ export interface MuunWindowOptions {
 }
 
 export const MUUN_SUBCODE_STATE = 0x2c;
-export const MUUN_COMMAND = { Request: 1, Equip: 2, Unequip: 3, Evolve: 4, Convert: 5, LevelUp: 6, Feed: 7 } as const;
+export const MUUN_COMMAND = { Request: 1, Equip: 2, Unequip: 3, Evolve: 4, Convert: 5, LevelUp: 6, Feed: 7, Exchange: 8 } as const;
 
 function isVi(): boolean {
   return currentLanguage() === 'vi';
@@ -201,6 +203,25 @@ export class MuunWindow {
     energy.className = 'hnmo-muted';
     energy.textContent = tx(`Energy: ${s.energy} • Energy converters in bag: ${s.converters ?? 0}`, `Năng lượng: ${s.energy} • Máy chuyển năng lượng trong túi: ${s.converters ?? 0}`);
     body.append(energy);
+
+    if (s.exchange && s.exchange.length > 0) {
+      const have = s.wizardryStones ?? 0;
+      const card = document.createElement('div');
+      card.className = 'hnmo-card';
+      card.id = 'muun-exchange';
+      const left = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = tx(`Wizardry Stone exchange (stones in bag: ${have})`, `Đổi Đá Pháp Thuật (đá trong túi: ${have})`);
+      left.append(title);
+      const right = document.createElement('div');
+      right.className = 'hnmo-row';
+      for (const e of s.exchange) {
+        right.append(this.button(tx(`${e.name} (${e.stones} stones)`, `${e.name} (${e.stones} đá)`), () => this.send(MUUN_COMMAND.Exchange, e.index), have < e.stones));
+      }
+
+      card.append(left, right);
+      body.append(card);
+    }
 
     if (s.bag.length === 0) {
       note(tx('No Muun in your bag.', 'Không có Muun trong túi.'));

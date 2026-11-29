@@ -25,7 +25,7 @@ using HNMO.Persistence;
 /// with the converted energy. The bonus is one stat element, always removed before a new one is added, so equipping
 /// again never stacks. Only in a Season 9 realm with the Season 9 systems and Muuns switched on.
 /// </remarks>
-public sealed class MuunCompanion
+public sealed partial class MuunCompanion
 {
     /// <summary>The feature key of the state rows.</summary>
     public const string FeatureKey = "s9.muun";
@@ -490,6 +490,8 @@ public sealed class MuunCompanion
             energy = state.Energy,
             stones = this.IsOn ? CountBag(player, EvolutionStoneNumber) : 0,
             converters = this.IsOn ? CountBag(player, EnergyConverterNumber) : 0,
+            wizardryStones = this.IsOn ? CountBag(player, WizardryStoneNumber) : 0,
+            exchange = this.IsOn && this.Configuration.MuunExchangeEnabled ? this.ExchangeOffers() : null,
             strictConditions = this.Configuration.MuunStrictConditions,
             @event = result is null ? null : new { result, textEn, textVi },
         };
@@ -762,7 +764,8 @@ public sealed class MuunCompanion
         MuunState nextState,
         Guid? operationId,
         string kind,
-        string payload)
+        string payload,
+        string? detail = null)
     {
         if (player.Account is not { } account || player.SelectedCharacter is not { } character)
         {
@@ -789,7 +792,7 @@ public sealed class MuunCompanion
             kind,
             AssetOperationCommitter.PayloadHash(payload),
             "game",
-            null,
+            detail,
             [],
             FeatureState: stateWrite);
         var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
