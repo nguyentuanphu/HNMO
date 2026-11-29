@@ -1180,10 +1180,16 @@ internal sealed class Program : IDisposable
             var assumeExternallyProvisioned = !reinit
                 && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
 
+            // The packaged folder's launcher creates the database empty before the server starts: it is kept and
+            // filled, not dropped. A database with any table (half built) still takes the drop-and-recreate path.
+            var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
+
             this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
-                : "The database is getting (re-)initialized...");
-            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: !assumeExternallyProvisioned).ConfigureAwait(false);
+                : dropDatabase
+                    ? "The database is getting (re-)initialized..."
+                    : "Building the schema on the empty existing database (no drop/create)...");
+            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
             this._logger.Information("...initialization finished.");
 

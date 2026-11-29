@@ -634,9 +634,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
     }
 
-    // The game server asks for its database before it builds it (first start): without it PostgreSQL logs
-    // 'FATAL: database "hnmo" does not exist' for every try. An empty database is made here, through the
-    // maintenance database; the server then builds its schema in it as usual.
+    // The launcher creates the empty database through the maintenance database, so the game server's first probes
+    // find it (no 'FATAL: database "hnmo" does not exist' lines in PostgreSQL's log). The server keeps the empty
+    // database and builds its tables in it; it drops a database only when it has tables or on -reinit.
     private async Task EnsureDatabaseExistsAsync(string database, CancellationToken cancellationToken)
     {
         // A few tries: right after the first start PostgreSQL can still refuse a connection for a moment on a slow
