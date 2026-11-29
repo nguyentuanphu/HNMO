@@ -20550,7 +20550,7 @@ public readonly ref struct HnmoPentagramCommandRef
     /// <summary>
     /// Gets the initial length of this data packet. When the size is dynamic, this value may be bigger than actually needed.
     /// </summary>
-    public static int Length => 7;
+    public static int Length => 11;
 
     /// <summary>
     /// Gets the header of this packet.
@@ -20582,6 +20582,15 @@ public readonly ref struct HnmoPentagramCommandRef
     {
         get => this._data[6];
         set => this._data[6] = value;
+    }
+
+    /// <summary>
+    /// Gets or sets for the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.
+    /// </summary>
+    public uint Terms
+    {
+        get => ReadUInt32LittleEndian(this._data[7..]);
+        set => WriteUInt32LittleEndian(this._data[7..], value);
     }
 
     /// <summary>

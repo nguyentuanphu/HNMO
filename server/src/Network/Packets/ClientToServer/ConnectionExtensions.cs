@@ -6553,11 +6553,12 @@ public static class ConnectionExtensions
     /// <param name="action">1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot with a second one.</param>
     /// <param name="slot">The bag slot of the pentagram or errtel.</param>
     /// <param name="index">The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.</param>
+    /// <param name="terms">For the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.</param>
     /// <remarks>
     /// Is sent by the client when: Sent by the web client in a Season 9 realm to open the pentagram window, wear or take off the pentagram, put an errtel into a slot or take it out, or mix an errtel.
     /// Causes reaction on server side: The server performs the action and responds with HnmoPentagramState (F5 5C).
     /// </remarks>
-    public static async ValueTask SendHnmoPentagramCommandAsync(this IConnection? connection, byte @action, byte @slot, byte @index)
+    public static async ValueTask SendHnmoPentagramCommandAsync(this IConnection? connection, byte @action, byte @slot, byte @index, uint @terms)
     {
         if (connection is null)
         {
@@ -6571,6 +6572,7 @@ public static class ConnectionExtensions
             packet.Action = @action;
             packet.Slot = @slot;
             packet.Index = @index;
+            packet.Terms = @terms;
 
             return packet.Header.Length;
         }

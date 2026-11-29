@@ -342,6 +342,129 @@ public class PentagramTests
         Assert.That(PentagramStateWriter.Write(s6), Is.EqualTo(PentagramStateWriter.DisabledState));
     }
 
+    /// <summary>The Zen and chance of a level-up, a rank-up and an extraction come from one place and match the defaults.</summary>
+    [Test]
+    public void TheSharedTermsMatchTheDefaults()
+    {
+        var anger8 = new ErrtelInfo(221, PentagramElement.Fire, [(0, 8)]);
+        var levelUp = PentagramData.LevelUpTerms(null, FirstBagSlot, anger8)!.Value;
+        Assert.That((levelUp.Zen, levelUp.SuccessRate), Is.EqualTo((450_000, 5000)), "+8 to +9");
+        var extract = PentagramData.ExtractTerms(null, 0, anger8);
+        Assert.That((extract.Zen, extract.SuccessRate), Is.EqualTo((100_000, 9000)), "rank 1, +8");
+        var rankUp = PentagramData.RankUpTerms(null, FirstBagSlot, anger8, FirstBagSlot + 1, anger8)!.Value;
+        Assert.That((rankUp.Zen, rankUp.SuccessRate), Is.EqualTo((1_000_000, 6000)));
+        Assert.That(PentagramData.LevelUpTerms(null, FirstBagSlot, new ErrtelInfo(221, PentagramElement.Fire, [(0, 10)])), Is.Null, "the highest level");
+
+        var otherSlot = PentagramData.LevelUpTerms(null, FirstBagSlot + 1, anger8)!.Value;
+        Assert.That(otherSlot.Token, Is.Not.EqualTo(levelUp.Token), "the token names what is acted on");
+    }
+
+    /// <summary>The state gives the terms of each action the window offers, from the real configuration.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheStateCarriesTheTermsOfEachActionAsync()
+    {
+        var (player, _, definitions) = await CreateAsync(seasonNine: true, c =>
+        {
+            c.ErrtelRankUpZen = 2_000_000;
+            c.ErrtelRankUpRatePct = 35;
+            c.ErrtelExtractZen = 70_000;
+        }).ConfigureAwait(false);
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        Wear(player, PentagramElement.Wind, new ErrtelInfo(221, PentagramElement.Wind, [(0, 8)]));
+        var first = await AddAsync(player, definitions.Anger, FirstBagSlot, PentagramElement.Wind).ConfigureAwait(false);
+        Pentagram.WriteErrtel(first, new ErrtelInfo(221, PentagramElement.Wind, [(0, 8)]));
+        var second = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Wind).ConfigureAwait(false);
+        Pentagram.WriteErrtel(second, new ErrtelInfo(221, PentagramElement.Wind, [(0, 1)]));
+        var other = await AddAsync(player, definitions.Blessing, FirstBagSlot + 6, PentagramElement.Wind).ConfigureAwait(false);
+        Pentagram.WriteErrtel(other, new ErrtelInfo(231, PentagramElement.Wind, [(0, 10)]));
+
+        using var json = JsonDocument.Parse(PentagramStateWriter.Write(player));
+        var root = json.RootElement;
+        var firstEntry = root.GetProperty("items").EnumerateArray().First(i => i.GetProperty("slot").GetInt32() == FirstBagSlot);
+        var levelUp = firstEntry.GetProperty("levelUp");
+        var rankUp = firstEntry.GetProperty("rankUp");
+        var extract = root.GetProperty("worn").GetProperty("extract")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("details").GetInt32(), Is.EqualTo(1));
+            Assert.That(levelUp.GetProperty("zen").GetInt32(), Is.EqualTo(450_000));
+            Assert.That(levelUp.GetProperty("successRate").GetInt32(), Is.EqualTo(5000));
+            Assert.That(levelUp.GetProperty("toLevel").GetInt32(), Is.EqualTo(9));
+            Assert.That(rankUp.GetProperty("zen").GetInt32(), Is.EqualTo(2_000_000), "the admin's setting, not a constant");
+            Assert.That(rankUp.GetProperty("successRate").GetInt32(), Is.EqualTo(3500));
+            Assert.That(rankUp.GetProperty("partnerSlot").GetInt32(), Is.EqualTo(FirstBagSlot + 3));
+            Assert.That(rankUp.GetProperty("toRank").GetInt32(), Is.EqualTo(2));
+            Assert.That(extract.GetProperty("slot").GetInt32(), Is.Zero);
+            Assert.That(extract.GetProperty("zen").GetInt32(), Is.EqualTo(70_000));
+            Assert.That(extract.GetProperty("successRate").GetInt32(), Is.EqualTo(PentagramData.ExtractionRate(configuration, 1, 8)));
+            var maxed = root.GetProperty("items").EnumerateArray().First(i => i.GetProperty("slot").GetInt32() == FirstBagSlot + 6);
+            Assert.That(maxed.GetProperty("levelUp").ValueKind, Is.EqualTo(JsonValueKind.Null), "at its highest level");
+            Assert.That(maxed.GetProperty("rankUp").ValueKind, Is.EqualTo(JsonValueKind.Null), "no partner");
+        });
+
+        // What the state shows is exactly what the action checks.
+        PentagramActions.NextRandom = _ => 0;
+        var money = player.Money;
+        Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot, levelUp.GetProperty("terms").GetUInt32()).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+        Assert.That(player.Money, Is.EqualTo(money - 450_000));
+    }
+
+    /// <summary>A changed setting or a moved item refuses the confirmation and takes nothing.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AChangedConfigurationOrMovedItemRefusesTheConfirmationAsync()
+    {
+        var (player, _, definitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        Wear(player, PentagramElement.Wind, new ErrtelInfo(221, PentagramElement.Wind, [(0, 8)]));
+        var first = await AddAsync(player, definitions.Anger, FirstBagSlot, PentagramElement.Wind).ConfigureAwait(false);
+        Pentagram.WriteErrtel(first, new ErrtelInfo(221, PentagramElement.Wind, [(0, 2)]));
+        var second = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Wind).ConfigureAwait(false);
+        Pentagram.WriteErrtel(second, new ErrtelInfo(221, PentagramElement.Wind, [(0, 0)]));
+
+        uint Token(string entry)
+        {
+            using var json = JsonDocument.Parse(PentagramStateWriter.Write(player));
+            var root = json.RootElement;
+            return entry == "extract"
+                ? root.GetProperty("worn").GetProperty("extract")[0].GetProperty("terms").GetUInt32()
+                : root.GetProperty("items").EnumerateArray().First(i => i.GetProperty("slot").GetInt32() == FirstBagSlot).GetProperty(entry).GetProperty("terms").GetUInt32();
+        }
+
+        var levelUp = Token("levelUp");
+        var rankUp = Token("rankUp");
+        var extract = Token("extract");
+        var money = player.Money;
+        PentagramActions.NextRandom = _ => 0;
+
+        // The admin changes the Zen, the rate and the place after the window was opened.
+        configuration.ErrtelLevelUpZenPerLevel += 1;
+        configuration.ErrtelRankUpZen += 1;
+        configuration.ErrtelExtractZen += 1;
+        {
+            Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot, levelUp).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.TermsChanged));
+            Assert.That(await PentagramActions.RankUpErrtelAsync(player, FirstBagSlot, FirstBagSlot + 3, rankUp).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.TermsChanged));
+            Assert.That(await PentagramActions.RemoveErrtelAsync(player, 0, extract).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.TermsChanged));
+            Assert.That(player.Money, Is.EqualTo(money));
+            Assert.That(Pentagram.ReadErrtel(first).Options, Is.EqualTo(new[] { (0, (byte)2) }));
+            Assert.That(player.Inventory!.GetItem(FirstBagSlot + 3), Is.Not.Null, "the second errtel is kept");
+            Assert.That(Pentagram.ReadSlots(Pentagram.Worn(player)!)[0], Is.Not.Null);
+        }
+
+        // The new terms, shown again, are accepted; the old ones stay refused after another item takes the slot.
+        configuration.ErrtelLevelUpZenPerLevel -= 1;
+        configuration.ErrtelRankUpZen -= 1;
+        configuration.ErrtelExtractZen -= 1;
+        Assert.That(Token("rankUp"), Is.EqualTo(rankUp), "back to the same terms, the same token");
+        Pentagram.WriteErrtel(second, new ErrtelInfo(221, PentagramElement.Wind, [(0, 3)]));
+        Assert.That(await PentagramActions.RankUpErrtelAsync(player, FirstBagSlot, FirstBagSlot + 3, rankUp).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.TermsChanged), "another second errtel");
+        Pentagram.WriteErrtel(first, new ErrtelInfo(221, PentagramElement.Wind, [(0, 5)]));
+        Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot, levelUp).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.TermsChanged), "another errtel in the slot");
+        Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot, Token("levelUp")).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+        Assert.That(player.Money, Is.EqualTo(money - PentagramData.LevelUpZen(configuration, 5)));
+    }
+
     private static void Wear(Player player, PentagramElement element, params ErrtelInfo[] errtels)
     {
         var inventory = player.SelectedCharacter!.Inventory!;
@@ -366,7 +489,7 @@ public class PentagramTests
         return item;
     }
 
-    private static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
+    private static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger, ItemDefinition Blessing) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
     {
         var settings = new SeasonNineSystemsConfiguration { Enabled = true, PentagramEnabled = true };
         tweak?.Invoke(settings);
@@ -392,6 +515,6 @@ public class PentagramTests
             player.CurrentMap!.Terrain.SafezoneMap[player.Position.X, player.Position.Y] = true;
         }
 
-        return (attacker, defender, (pentagram, anger));
+        return (attacker, defender, (pentagram, anger, blessing));
     }
 }
