@@ -976,6 +976,9 @@ Mở rộng hành trang: {18}</value>
   <data name="GoblinPointsForPlayTime" xml:space="preserve">
     <value>Bạn nhận được {0} Goblin Point nhờ thời gian chơi.</value>
   </data>
+  <data name="PentagramReloadPage" xml:space="preserve">
+    <value>Hãy tải lại trang game để cập nhật trước khi thao tác Errtel. Chưa mất Zen hay vật phẩm.</value>
+  </data>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>

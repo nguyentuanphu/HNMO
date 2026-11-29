@@ -525,7 +525,8 @@ app.Use(async (context, next) =>
 
     await next();
 });
-app.UseStaticFiles(new StaticFileOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
+// The page, the service worker and the module scripts are revalidated on every load (WebShellCache).
+app.UseStaticFiles(WebShellCache.Options(webRoot));
 if (Directory.Exists(Path.Combine(vendorRoot, "three")))
 {
     app.UseStaticFiles(new StaticFileOptions
