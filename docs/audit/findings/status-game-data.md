@@ -13,7 +13,7 @@
 - Nova AG: already the same in effect (Nova start costs 45 AG).
 - Socket weapon mix: the suites give only its rate (40 %) and cost (1,000,000 zen); the recipe is in neither the suite files nor the clients' mix data.
 - Shops for Arena Guard (239), Jin (583/604), Moss (492): HNMO has no such NPCs (Jin stands on maps 91/92, no Season 6 data); Moss sells gamble items 13-71..75 that HNMO has no definitions for. Natasha's spawn in Devias not checked.
-- Owner question: Horn of Fenrir (13,37) is rank 2 in the suites too, but its classes come from the pet data; left out of #237.
+- Horn of Fenrir (13,37): checked 29 Nov. Its classes come from the pet data (second class and up for the wizard, knight, elf and summoner lines; all classes of the magic gladiator, dark lord and rage fighter lines), which is what the Season 6/9 client item lists give (class ranks 2,2,2,1,1,2,1). Nothing to change; a test now keeps it.
 - Noted, not changed: item 13-50 is "Scroll of Blood" (2x2) in HNMO; the suites have the Illusion Sorcerer Covenant there.
 
 ## Kept HNMO (owner, 21 Nov)
