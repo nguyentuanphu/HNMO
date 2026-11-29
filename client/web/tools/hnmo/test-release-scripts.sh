@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Tests of publish-latest.sh (against a fake hub on this computer's loopback address) and upload-release.sh (against a
+# fake `aws` that keeps objects in a folder). Nothing leaves this computer; the key below is made up for the test.
+#
+#   client/web/tools/hnmo/test-release-scripts.sh
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+tools="$(cd "$here/.." && pwd)"
+tmp="$(mktemp -d)"; trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$tmp"' EXIT
+pass=0; failed=0
+ok() { pass=$((pass + 1)); echo "ok - $1"; }
+bad() { failed=$((failed + 1)); echo "NOT OK - $1"; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (got '$2', wanted '$3')"; fi; }
+contains() { if grep -q -- "$3" <<< "$2"; then ok "$1"; else bad "$1 (no '$3' in: $2)"; fi; }
+lacks() { if grep -q -- "$3" <<< "$2"; then bad "$1 (found '$3' in: $2)"; else ok "$1"; fi; }
+
+KEY="test-only-publish-key-0123456789abcdef0123456789"
+SECRET_WORD="LEAKED-BODY-TEXT-0001"
+
+# ---------------------------------------------------------------- a fake hub
+cat > "$tmp/fake-hub.py" <<'PY'
+import hashlib, hmac, json, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+scenario = json.load(open(sys.argv[1]))      # list of {status, body, headers}; the last one repeats
+log_path, key, port_path = sys.argv[2], sys.argv[3], sys.argv[4]
+used, count = set(), [0]
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        req = json.loads(raw)
+        want = hmac.new(key.encode(), f"publish-release\n{req['tag']}\n{req['timestamp']}".encode(), hashlib.sha256).hexdigest()
+        good = hmac.compare_digest(want, req['signature']) and abs(time.time() - int(req['timestamp'])) < 300
+        replay = req['signature'] in used
+        used.add(req['signature'])
+        with open(log_path, 'a') as fh:
+            fh.write(json.dumps({'path': self.path, 'tag': req['tag'], 'timestamp': req['timestamp'], 'good': good, 'replay': replay}) + "\n")
+        step = scenario[min(count[0], len(scenario) - 1)]
+        count[0] += 1
+        status, body = step['status'], step.get('body', {})
+        if not good or replay:
+            status, body = 403, {'error': 'refused'}
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        for k, v in step.get('headers', {}).items(): self.send_header(k, v)
+        self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(data)))
+        self.end_headers(); self.wfile.write(data)
+srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+open(port_path, 'w').write(str(srv.server_address[1]))
+srv.serve_forever()
+PY
+
+# run_publish <name> <scenario json> [extra env...]: sets OUT, RC, REQUESTS
+run_publish() {
+  local name="$1" scenario="$2"; shift 2
+  local dir="$tmp/pub-$name"; mkdir -p "$dir"
+  printf '%s' "$scenario" > "$dir/scenario.json"
+  python3 "$dir/../fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
+  for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
+  OUT="$(env HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  REQUESTS="$(wc -l < "$dir/requests.log" 2>/dev/null || echo 0)"; LOG="$dir/requests.log"
+}
+
+echo "== publish-latest.sh"
+run_publish success '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]'
+check "success: exit 0" "$RC" 0; check "success: one request" "$REQUESTS" 1
+contains "success: says changed" "$OUT" "changed"; lacks "success: the raw body is not printed" "$OUT" '{"ok"'
+lacks "success: the key is not printed" "$OUT" "$KEY"
+check "success: the request was signed correctly" "$(python3 -c 'import json,sys; print(all(json.loads(l)["good"] for l in open(sys.argv[1])))' "$LOG")" True
+
+run_publish warn '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true,"warnings":["cdn-purge-failed"]}}]'
+check "purge warning: exit 0" "$RC" 0; contains "purge warning: shown" "$OUT" "cdn-purge-failed"
+
+run_publish same '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":false}}]'
+check "already the latest: exit 0" "$RC" 0; contains "already the latest: says unchanged" "$OUT" "unchanged"
+
+run_publish notup '[{"status":409,"body":{"error":"not-uploaded","reason":"files-missing","missingFiles":2}}]'
+check "not-uploaded: exit 12" "$RC" 12; check "not-uploaded: not retried" "$REQUESTS" 1; contains "not-uploaded: reason shown" "$OUT" "reason=files-missing"
+
+run_publish super '[{"status":409,"body":{"error":"superseded"}}]'
+check "superseded: exit 10" "$RC" 10; check "superseded: not retried" "$REQUESTS" 1
+
+run_publish held '[{"status":409,"body":{"error":"held"}}]'
+check "manual hold: exit 11" "$RC" 11; check "manual hold: not retried" "$REQUESTS" 1; contains "manual hold: says so" "$OUT" "held"
+
+run_publish refused '[{"status":403,"body":{"error":"refused"}}]'
+check "refused: exit 13" "$RC" 13; check "refused: not retried" "$REQUESTS" 1
+
+run_publish wrongkey '[{"status":200,"body":{"ok":true}}]' RELEASE_PUBLISH_KEY="another-key-another-key-another-key-123"
+check "a wrong key is refused by the hub: exit 13" "$RC" 13
+
+run_publish retry '[{"status":502,"body":{"error":"storage"}},{"status":503,"body":{"error":"busy"},"headers":{"Retry-After":"1"}},{"status":429,"body":{"error":"refused"},"headers":{"Retry-After":"0"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]'
+check "5xx, busy and 429 then success: exit 0" "$RC" 0; check "5xx then success: four requests" "$REQUESTS" 4
+check "every attempt is signed again (distinct seconds, none replayed, all valid)" "$(python3 -c '
+import json,sys
+rows=[json.loads(l) for l in open(sys.argv[1])]
+print(len({r["timestamp"] for r in rows})==len(rows) and not any(r["replay"] for r in rows) and all(r["good"] for r in rows))' "$LOG")" True
+contains "retry: statuses are shown" "$OUT" "HTTP 502 error=storage"
+
+run_publish always5 '[{"status":500,"body":{}}]' PUBLISH_ATTEMPTS=3
+check "5xx every time: exit 14" "$RC" 14; check "5xx every time: three attempts" "$REQUESTS" 3
+
+run_publish leak '[{"status":409,"body":{"error":"superseded","detail":"'"$SECRET_WORD"'"}}]'
+lacks "free text from the hub is never printed" "$OUT" "$SECRET_WORD"
+run_publish leak2 '[{"status":418,"body":{"error":"'"$SECRET_WORD"' with spaces"}}]'
+lacks "an error that is not a short code is never printed" "$OUT" "$SECRET_WORD"; check "an unknown 4xx is not retried" "$REQUESTS" 1
+
+OUT="$(RELEASE_PUBLISH_KEY="$KEY" HUB_URL="http://127.0.0.1:9" PUBLISH_BASE_WAIT=0 PUBLISH_ATTEMPTS=2 "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+check "no hub listening (transport error): exit 14" "$RC" 14; contains "transport error: shown as HTTP 000" "$OUT" "HTTP 000"
+OUT="$(env -u RELEASE_PUBLISH_KEY HUB_URL=https://hub.example "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+check "not configured: exit 0 with a notice" "$RC" 0; contains "not configured: notice" "$OUT" "::notice::"
+OUT="$(RELEASE_PUBLISH_KEY="$KEY" HUB_URL=http://hub.example "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+check "a plain http address is refused: exit 2" "$RC" 2
+
+# ---------------------------------------------------------------- upload-release.sh with a fake aws
+cat > "$tmp/aws" <<'SH'
+#!/usr/bin/env bash
+# A fake `aws`: s3://<bucket>/<key> lives in $FAKE_R2/<bucket>/<key>; every write is logged to $FAKE_R2/_puts.log.
+args=(); meta=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --endpoint-url|--content-type) shift 2 ;;
+    --metadata) meta="$2"; shift 2 ;;
+    --only-show-errors) shift ;;
+    --bucket) bucket="$2"; shift 2 ;;
+    --key) key="$2"; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+path() { local u="${1#s3://}"; echo "$FAKE_R2/$u"; }
+case "${args[0]} ${args[1]}" in
+  "s3 cp")
+    src="${args[2]}"; dst="${args[3]}"
+    if [[ "$src" == s3://* ]]; then cp "$(path "$src")" "$dst"; exit $?; fi
+    if [ -n "${FAKE_FAIL_KEY:-}" ] && [[ "$dst" == *"$FAKE_FAIL_KEY"* ]]; then echo "upload failed" >&2; exit 1; fi
+    mkdir -p "$(dirname "$(path "$dst")")"; cp "$src" "$(path "$dst")"
+    [ -n "$meta" ] && echo "${meta#sha256=}" > "$(path "$dst").sha256" || rm -f "$(path "$dst").sha256"
+    echo "${dst#s3://*/}" >> "$FAKE_R2/_puts.log" ;;
+  "s3 ls")
+    dir="$(path "${args[2]}")"
+    for f in "$dir"*; do [ -f "$f" ] && echo "2026-01-01 00:00:00 $(stat -c %s "$f") $(basename "$f")"; done; exit 0 ;;
+  "s3api head-object")
+    if [ -n "${FAKE_HEAD_ERROR:-}" ]; then echo "Could not connect to the endpoint URL" >&2; exit 255; fi
+    f="$FAKE_R2/$bucket/$key"
+    if [ ! -f "$f" ]; then echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2; exit 254; fi
+    m="{}"; [ -f "$f.sha256" ] && m="{\"sha256\":\"$(cat "$f.sha256")\"}"
+    echo "{\"ContentLength\":$(stat -c %s "$f"),\"ETag\":\"\\\"$(md5sum "$f" | cut -d' ' -f1)\\\"\",\"Metadata\":$m}" ;;
+  *) echo "fake aws: unsupported ${args[*]}" >&2; exit 64 ;;
+esac
+SH
+chmod +x "$tmp/aws"
+
+# a small built folder with a real manifest, and the three downloads next to it
+build() { # <dir> <version>
+  rm -rf "$1"; mkdir -p "$1/HNMO/server" "$1/dl"
+  printf 'one' > "$1/HNMO/server/a.dll"; printf 'two two' > "$1/HNMO/server/b.dll"; printf 'one' > "$1/HNMO/copy-of-a.dll"
+  python3 "$tools/write-update-manifest.py" "$1/HNMO" "$2" "stamp" > /dev/null
+  printf 'zip of %s' "$2" > "$1/dl/HNMO.zip"; printf 'macos %s' "$2" > "$1/dl/HNMO-macos.zip"; printf 'deb %s' "$2" > "$1/dl/HNMO-linux.deb"
+}
+upload() { # <dir> <version> [env...]: sets OUT RC; storage in $FAKE_R2
+  local dir="$1" version="$2"; shift 2
+  OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$@" \
+    "$tools/hnmo/upload-release.sh" "$version" "$dir/HNMO" "$dir/dl" 77 2>&1)"; RC=$?
+}
+puts() { cat "$FAKE_R2/_puts.log" 2>/dev/null; }
+
+echo "== upload-release.sh"
+export FAKE_R2="$tmp/r2-a"; mkdir -p "$FAKE_R2/bkt"; build "$tmp/b1" 1.0.2
+upload "$tmp/b1" 1.0.2
+check "first upload: exit 0" "$RC" 0
+check "first upload: the manifest is written last of the release's objects" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
+check "first upload: archives and every file come before the manifest" "$(puts | awk '/^releases\/1.0.2\/manifest.json/ {m=NR} /^releases\/1.0.2\/HNMO|^files\// {if (!m) n++} END {print n}')" 6
+check "first upload: duplicate content is stored once" "$(ls "$FAKE_R2/bkt/files" | wc -l)" 3
+contains "first upload: complete" "$OUT" "is complete on the update storage"
+lacks "the secret value is never printed" "$OUT" "secret-value-xyz"
+
+: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2
+check "rerun of a finished release: exit 0" "$RC" 0
+check "rerun of a finished release: nothing is written again (except the try-out manifest)" "$(puts | grep -vc '^builds/')" 0
+
+# a run that stops before the manifest: the manifest is absent, so the release does not look complete; a rerun finishes it
+export FAKE_R2="$tmp/r2-b"; mkdir -p "$FAKE_R2/bkt"
+upload "$tmp/b1" 1.0.2 FAKE_FAIL_KEY=releases/1.0.2/manifest.json
+check "interrupted before the manifest: exit 1" "$RC" 1
+check "interrupted: no manifest is stored for the version" "$([ -e "$FAKE_R2/bkt/releases/1.0.2/manifest.json" ] && echo yes || echo no)" no
+check "interrupted: the archives and files are stored" "$(ls "$FAKE_R2/bkt/releases/1.0.2" | grep -vc sha256)" 3
+: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2
+check "rerun after the interruption: exit 0" "$RC" 0
+check "rerun after the interruption: only the manifest (and the try-out copy) is written" "$(puts | grep -v '^builds/')" "releases/1.0.2/manifest.json"
+
+# the same version with different bytes is a version_conflict, and nothing is written
+export FAKE_R2="$tmp/r2-c"; mkdir -p "$FAKE_R2/bkt"; upload "$tmp/b1" 1.0.2
+: > "$FAKE_R2/_puts.log"
+build "$tmp/b2" 1.0.2; printf 'zip of 1.0.2 but longer' > "$tmp/b2/dl/HNMO.zip"
+upload "$tmp/b2" 1.0.2
+check "another size under the same version: exit 3" "$RC" 3; contains "version_conflict is named" "$OUT" "version_conflict"; check "version_conflict: nothing written" "$(puts | wc -l)" 0
+build "$tmp/b3" 1.0.2; printf 'deb 9.9.9' > "$tmp/b3/dl/HNMO-linux.deb"      # same length as 'deb 1.0.2', other bytes
+upload "$tmp/b3" 1.0.2
+check "same size, other bytes (SHA-256 on record): exit 3" "$RC" 3; check "no write on that conflict either" "$(puts | wc -l)" 0
+build "$tmp/b4" 1.0.2; printf 'three' > "$tmp/b4/HNMO/server/a.dll"; python3 "$tools/write-update-manifest.py" "$tmp/b4/HNMO" 1.0.2 other > /dev/null
+upload "$tmp/b4" 1.0.2
+check "another manifest under the same version: exit 3" "$RC" 3; check "no write on the manifest conflict" "$(puts | wc -l)" 0
+
+# an older upload with no SHA-256 on record is compared by its MD5 ETag
+export FAKE_R2="$tmp/r2-d"; mkdir -p "$FAKE_R2/bkt"; upload "$tmp/b1" 1.0.2; rm -f "$FAKE_R2"/bkt/releases/1.0.2/*.sha256
+: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2
+check "no SHA-256 on record, same bytes (MD5): exit 0" "$RC" 0
+upload "$tmp/b3" 1.0.2
+check "no SHA-256 on record, other bytes (MD5): exit 3" "$RC" 3
+
+# a files/<hash> object cut off earlier (wrong size) is written again
+export FAKE_R2="$tmp/r2-e"; mkdir -p "$FAKE_R2/bkt"; upload "$tmp/b1" 1.0.2
+h="$(python3 -c 'import json,sys; print([f["sha256"] for f in json.load(open(sys.argv[1]))["files"] if f["path"]=="server/b.dll"][0])' "$tmp/b1/HNMO/manifest.json")"
+printf 'cut' > "$FAKE_R2/bkt/files/$h"; : > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2
+check "a cut-off file is repaired: exit 0" "$RC" 0; check "only that file is written again" "$(puts | grep -v '^builds/')" "files/$h"
+
+# a storage that does not answer is not "missing"
+export FAKE_R2="$tmp/r2-f"; mkdir -p "$FAKE_R2/bkt"
+upload "$tmp/b1" 1.0.2 FAKE_HEAD_ERROR=1
+check "storage error on the existence check: exit 1" "$RC" 1; check "storage error: nothing is written" "$(puts | wc -l)" 0
+
+# the build disagrees with its manifest
+build "$tmp/b5" 1.0.2; printf 'tampered' > "$tmp/b5/HNMO/server/a.dll"
+upload "$tmp/b5" 1.0.2
+check "a file that does not match the manifest: exit 4" "$RC" 4; check "mismatch: nothing is written" "$(puts | wc -l)" 0
+upload "$tmp/b1" 1.0.3
+check "VERSION differs from the manifest: exit 4" "$RC" 4
+
+# missing secrets fail, naming the variables only
+OUT="$(env -u R2_BUCKET FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$tools/hnmo/upload-release.sh" 1.0.2 "$tmp/b1/HNMO" "$tmp/b1/dl" 2>&1)"; RC=$?
+check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names the variable" "$OUT" "R2_BUCKET"; lacks "missing R2 secrets: no values" "$OUT" "secret-value-xyz"
+
+echo
+echo "$pass passed, $failed failed"
+[ "$failed" -eq 0 ]
