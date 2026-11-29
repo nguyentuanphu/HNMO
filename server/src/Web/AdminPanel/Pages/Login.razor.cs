@@ -53,6 +53,13 @@ public partial class Login : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>
+    /// Gets or sets the login name to fill in (the host's control page sends the name of the account it just made).
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "user")]
+    public string? UserName { get; set; }
+
     [Inject]
     private AdminLoginService LoginService { get; set; } = null!;
 
@@ -94,6 +101,15 @@ public partial class Login : IAsyncDisposable
         }
 
         GC.SuppressFinalize(this);
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this._passwordInput.LoginName.Length == 0 && this.UserName is { Length: > 0 and <= 100 } user)
+        {
+            this._passwordInput.LoginName = user;
+        }
     }
 
     /// <inheritdoc />

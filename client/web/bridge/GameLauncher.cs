@@ -31,6 +31,9 @@ internal sealed class LauncherOptions
 
     public string AdminUrl { get; set; } = "http://127.0.0.1:8095";
 
+    // The secret between this program and the admin panel it starts (host account setup); new at each start.
+    public string HostSetupToken { get; set; } = string.Empty;
+
     public int ConnectServerPort { get; set; } = 44406;
 
     public string? OpenBrowserUrl { get; set; } = "http://localhost:8080/";
@@ -657,6 +660,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        if (options.HostSetupToken.Length > 0)
+        {
+            start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
+        }
+
         if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
         {
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;

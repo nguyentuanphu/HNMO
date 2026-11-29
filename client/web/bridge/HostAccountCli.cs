@@ -1,0 +1,230 @@
+// The host account commands for a computer without a browser, run through the start script:
+//   start-hnmo.sh --create-admin --email <address> [--name <login>]
+//   start-hnmo.sh --reset-admin-password [--name <login>]
+// They talk to the HNMO that is running on this computer (the same /api/control/host-account the control page uses),
+// ask for the password without showing it (or read HNMO_ADMIN_PASSWORD), and never print it.
+using System.Net;
+using System.Text;
+using System.Text.Json;
+
+internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir)
+{
+    public static HostAccountCliArguments? Parse(string[] args)
+    {
+        var create = args.Contains("--create-admin", StringComparer.OrdinalIgnoreCase);
+        var reset = args.Contains("--reset-admin-password", StringComparer.OrdinalIgnoreCase);
+        if (create == reset)
+        {
+            return null;
+        }
+
+        string? Value(string option)
+        {
+            var index = Array.FindIndex(args, a => string.Equals(a, option, StringComparison.OrdinalIgnoreCase));
+            return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+        }
+
+        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"));
+    }
+
+    public static bool IsHostAccountCommand(string[] args)
+        => args.Length > 0 && (string.Equals(args[0], "--create-admin", StringComparison.OrdinalIgnoreCase) || string.Equals(args[0], "--reset-admin-password", StringComparison.OrdinalIgnoreCase));
+}
+
+internal static class HostAccountCli
+{
+    public static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output, Func<string?>? readPassword = null)
+    {
+        var parsed = HostAccountCliArguments.Parse(args);
+        if (parsed is null)
+        {
+            await output.WriteLineAsync("Use --create-admin --email <address> [--name <login>], or --reset-admin-password [--name <login>].").ConfigureAwait(false);
+            return 2;
+        }
+
+        if (parsed.Create && !IsEmail(parsed.Email))
+        {
+            await output.WriteLineAsync("--create-admin needs --email <address> (private; only for password resets, never sent anywhere).").ConfigureAwait(false);
+            return 2;
+        }
+
+        var saveDir = Path.GetFullPath(parsed.SaveDir ?? Path.Combine(AppContext.BaseDirectory, "..", "save"));
+        var port = ReadWebPort(Path.Combine(saveDir, "hnmo-settings.json"));
+        var baseUrl = $"http://127.0.0.1:{port}";
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+
+        // Wait until HNMO runs and its database answers (the first start takes minutes).
+        var state = await WaitForDatabaseAsync(http, baseUrl, output).ConfigureAwait(false);
+        if (state is null)
+        {
+            await output.WriteLineAsync($"HNMO isn't answering on {baseUrl}. Start it first (start-hnmo.sh), wait until it is ready, then run this command again.").ConfigureAwait(false);
+            return 1;
+        }
+
+        if (parsed.Create && !state.Value.NeedsFirstAccount)
+        {
+            await output.WriteLineAsync("An admin account exists already. If its password is lost, use --reset-admin-password.").ConfigureAwait(false);
+            return 1;
+        }
+
+        var password = Environment.GetEnvironmentVariable("HNMO_ADMIN_PASSWORD");
+        string? confirmation;
+        if (!string.IsNullOrEmpty(password))
+        {
+            confirmation = password;
+        }
+        else
+        {
+            await output.WriteAsync("Password (12 or more characters; not shown): ").ConfigureAwait(false);
+            password = (readPassword ?? (() => input.ReadLine()))();
+            await output.WriteAsync("Password again: ").ConfigureAwait(false);
+            confirmation = (readPassword ?? (() => input.ReadLine()))();
+            await output.WriteLineAsync().ConfigureAwait(false);
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            baseUrl + (parsed.Reset ? "/api/control/host-account/reset" : "/api/control/host-account"))
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { name = parsed.Name, email = parsed.Email, password, confirmation }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        if (parsed.Reset)
+        {
+            var tokenFile = Path.Combine(saveDir, HostSetupSecret.FileName);
+            if (!File.Exists(tokenFile))
+            {
+                await output.WriteLineAsync($"Can't find {tokenFile}. Run this command on the computer HNMO runs on, as the same user that starts it.").ConfigureAwait(false);
+                return 1;
+            }
+
+            request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, (await File.ReadAllTextAsync(tokenFile).ConfigureAwait(false)).Trim());
+        }
+
+        try
+        {
+            using var response = await http.SendAsync(request).ConfigureAwait(false);
+            var status = "Failed";
+            try
+            {
+                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+                status = document.RootElement.TryGetProperty("status", out var value) ? value.GetString() ?? status : status;
+            }
+            catch (JsonException)
+            {
+                // The text below covers it.
+            }
+
+            await output.WriteLineAsync(Describe(status, parsed, response.StatusCode)).ConfigureAwait(false);
+            return response.IsSuccessStatusCode ? 0 : 1;
+        }
+        catch (HttpRequestException ex)
+        {
+            await output.WriteLineAsync("HNMO didn't answer: " + ex.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    public static string Describe(string status, HostAccountCliArguments parsed, HttpStatusCode code) => status switch
+    {
+        "Done" when parsed.Reset => "The password was changed. Sign in to the admin panel with it. / Đã đổi mật khẩu.",
+        "Done" => $"The admin account '{parsed.Name}' was created. Open the admin panel and sign in. / Đã tạo tài khoản quản trị '{parsed.Name}'.",
+        "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
+        "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
+        "InvalidName" => "The name needs 3 to 100 characters.",
+        "InvalidEmail" => "The e-mail address doesn't look like an address.",
+        "WeakPassword" => "The password needs 12 to 100 characters.",
+        "PasswordsDiffer" => "The two passwords differ.",
+        "RateLimited" => "Too many tries. Wait a minute.",
+        _ => $"It didn't work (HTTP {(int)code}). The server log says why.",
+    };
+
+    /// <summary>Reads a line without showing it (when input comes from a terminal); piped input is read as it is.</summary>
+    public static string? ReadHidden()
+    {
+        if (Console.IsInputRedirected)
+        {
+            return Console.ReadLine();
+        }
+
+        var text = new StringBuilder();
+        while (Console.ReadKey(intercept: true) is var key && key.Key != ConsoleKey.Enter)
+        {
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (text.Length > 0)
+                {
+                    text.Length--;
+                }
+            }
+            else if (!char.IsControl(key.KeyChar))
+            {
+                text.Append(key.KeyChar);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    public static bool IsEmail(string? email) => !string.IsNullOrWhiteSpace(email) && email.Length <= 254 && email.Contains('@') && !email.Any(char.IsWhiteSpace);
+
+    public static int ReadWebPort(string settingsFile)
+    {
+        try
+        {
+            if (File.Exists(settingsFile))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllText(settingsFile));
+                if (document.RootElement.TryGetProperty("WebPort", out var value) && value.TryGetInt32(out var port) && port is > 0 and < 65536)
+                {
+                    return port;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            // The default below.
+        }
+
+        return 8080;
+    }
+
+    private static async Task<(bool DatabaseReady, bool NeedsFirstAccount)?> WaitForDatabaseAsync(HttpClient http, string baseUrl, TextWriter output)
+    {
+        var refused = 0;
+        var announced = false;
+        for (var i = 0; i < 240; i++)
+        {
+            try
+            {
+                var text = await http.GetStringAsync(baseUrl + "/api/control/host-account").ConfigureAwait(false);
+                using var document = JsonDocument.Parse(text);
+                if (document.RootElement.GetProperty("databaseReady").GetBoolean())
+                {
+                    return (true, document.RootElement.GetProperty("needsFirstAccount").GetBoolean());
+                }
+
+                refused = 0;
+                if (!announced)
+                {
+                    announced = true;
+                    await output.WriteLineAsync("HNMO is starting; waiting for its database (the first start takes minutes)...").ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                // Not running (yet): give up after a minute of nothing at all.
+                if (++refused >= 6)
+                {
+                    return null;
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(i < 6 ? 2 : 10)).ConfigureAwait(false);
+        }
+
+        return null;
+    }
+}
