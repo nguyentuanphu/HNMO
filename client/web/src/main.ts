@@ -2806,7 +2806,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
-    send: (name, fields) => connection.send('ClientToServer', name, fields),
+    sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
   });
@@ -3415,6 +3415,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     endResume();
   }
   connection.onClose = () => {
+    window.dispatchEvent(new Event('hnmo-connection-closed'));
     vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
     // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
     // being left): the reconnect box, and tries to come back to this server and this character.

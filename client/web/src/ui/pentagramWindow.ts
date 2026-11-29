@@ -4,12 +4,13 @@
 // The desktop client has no pentagram window, so this follows the web game's HNMO panels (see jewelBankWindow.ts).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { read, type PacketValues } from '../net/packets.js';
-import { elementName, extractCard, hasMixDetails, levelUpCard, optionText, rankUpCard, setPentagramState, type MixCard, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
+import { read } from '../net/packets.js';
+import { elementName, encodePentagramCommand, PentagramCardSession, extractCard, hasMixDetails, levelUpCard, optionText, rankUpCard, setPentagramState, type MixCard, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
 export interface PentagramWindowOptions {
-  send: (name: string, fields: PacketValues) => void;
+  /** Sends a finished packet (the pentagram command is built by `encodePentagramCommand`). */
+  sendBytes: (bytes: Uint8Array) => void;
   message: (text: string) => void;
   /** Shows the elemental damage of a hit above its target. */
   elementalHit: (targetId: number, damage: number, element: number) => void;
@@ -48,9 +49,15 @@ export class PentagramWindow {
   private readonly panel: HnmoPanel;
   private state: PentagramState | null = null;
   /** The mix or extraction the player is looking at, not yet confirmed. */
-  private card: MixCard | null = null;
+  private readonly cards = new PentagramCardSession();
+  /** Set when the server answered no state to the request: it doesn't know the pentagram window. */
+  private unsupported = false;
+  private waitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: PentagramWindowOptions) {
+    // A page restored from the BFCache is a connection that no longer exists: nothing shown may be confirmed.
+    window.addEventListener('pageshow', (event) => { if ((event as PageTransitionEvent).persisted) this.reset(); });
+    window.addEventListener('hnmo-connection-closed', () => { this.reset(); });
     this.panel = createHnmoPanel('hnmo-pentagram-panel', tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
@@ -66,10 +73,42 @@ export class PentagramWindow {
     this.panel.open();
     this.send(CMD.Request);
     this.render();
+    // A server that sends no pentagram state (an older one) is told to the player instead of "Loading…" for ever.
+    this.clearWait();
+    if (!this.state) {
+      this.waitTimer = setTimeout(() => {
+        this.waitTimer = null;
+        if (!this.state) {
+          this.unsupported = true;
+          if (this.panel.isOpen()) this.render();
+        }
+      }, 6000);
+    }
   }
 
   public close(): void {
+    this.cards.clear();
+    this.clearWait();
     this.panel.close();
+  }
+
+  /** The connection is gone (or the page came back from the BFCache): the state and any card shown are dropped. */
+  public reset(): void {
+    this.cards.reset();
+    this.state = null;
+    this.unsupported = false;
+    this.clearWait();
+    if (this.panel.isOpen()) this.render();
+  }
+
+  /** The card the player is looking at (for tests and the confirmation check). */
+  public currentCard(): MixCard | null {
+    return this.cards.card;
+  }
+
+  private clearWait(): void {
+    if (this.waitTimer) clearTimeout(this.waitTimer);
+    this.waitTimer = null;
   }
 
   public toggle(): void {
@@ -85,14 +124,13 @@ export class PentagramWindow {
       try {
         const next = JSON.parse(json) as PentagramState;
         this.state = next;
+        this.unsupported = false;
+        this.clearWait();
         setPentagramState(next);
         const text = pentagramResultText(next.result);
         if (text) this.options.message(text);
         // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
-        if (next.result || !this.cardStillValid()) {
-          if (this.card && !next.result) this.options.message(pentagramResultText('TermsChanged'));
-          this.card = null;
-        }
+        if (this.cards.setState(next, !!next.result)) this.options.message(pentagramResultText('TermsChanged'));
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.
@@ -110,36 +148,24 @@ export class PentagramWindow {
     return false;
   }
 
-  private send(action: number, slot = 0, index = 0, terms = 0): void {
-    this.options.send('HnmoPentagramCommand', { Action: action, Slot: slot, Index: index, Terms: terms });
-  }
-
-  /** The card as the latest state would show it now. */
-  private freshCard(card: MixCard): MixCard | null {
-    const s = this.state;
-    if (!s) return null;
-    if (card.kind === 'extract') return extractCard(s, card.index);
-    const item = s.items.find((entry) => entry.slot === card.slot);
-    if (!item) return null;
-    return card.kind === 'levelUp' ? levelUpCard(s, item) : rankUpCard(s, item);
-  }
-
-  private cardStillValid(): boolean {
-    if (!this.card) return true;
-    const fresh = this.freshCard(this.card);
-    return !!fresh && fresh.terms === this.card.terms && fresh.index === this.card.index;
+  /** Sends the command of an action; 5 to 7 only with a token (see confirm). Returns whether a packet went out. */
+  private send(action: number, slot = 0, index = 0, terms?: number): boolean {
+    const bytes = encodePentagramCommand(action, slot, index, terms);
+    if (!bytes) return false;
+    this.options.sendBytes(bytes);
+    return true;
   }
 
   private showCard(card: MixCard | null): void {
-    this.card = card;
+    this.cards.show(card);
     this.render();
   }
 
   private confirm(card: MixCard): void {
-    const action = card.kind === 'levelUp' ? CMD.LevelUp : card.kind === 'rankUp' ? CMD.RankUp : CMD.Remove;
     // The terms the player saw go with the request: the server refuses it when anything differs.
-    this.send(action, card.slot, card.index, card.terms);
-    this.card = null;
+    const bytes = this.cards.confirm(card);
+    if (bytes) this.options.sendBytes(bytes);
+    else this.options.message(pentagramResultText('TermsChanged'));
     this.render();
   }
 
@@ -200,7 +226,9 @@ export class PentagramWindow {
     if (!s || !s.enabled) {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
-      p.textContent = s ? tx('The pentagram system is off in this realm.', 'Hệ thống ngũ hành đang tắt ở máy chủ này.') : tx('Loading…', 'Đang tải…');
+      p.textContent = !s && this.unsupported
+        ? tx('This server does not support the pentagram window yet (no answer). Reload the game page or ask the host to update the server.', 'Máy chủ này chưa hỗ trợ cửa sổ ngũ hành (không có phản hồi). Hãy tải lại trang game hoặc nhờ chủ máy chủ cập nhật.')
+        : s ? tx('The pentagram system is off in this realm.', 'Hệ thống ngũ hành đang tắt ở máy chủ này.') : tx('Loading…', 'Đang tải…');
       body.append(p);
       return;
     }
@@ -212,8 +240,8 @@ export class PentagramWindow {
       note.className = 'hnmo-muted';
       note.textContent = tx('No details yet: this server does not send the price and chance of mixes, so Level up, Rank up and Take out are hidden.', 'Chưa có chi tiết: máy chủ này chưa gửi giá và tỉ lệ ghép, nên các nút Nâng cấp, Nâng bậc và Tháo đã được ẩn.');
       body.append(note);
-    } else if (this.card) {
-      body.append(this.renderCard(this.card));
+    } else if (this.cards.card) {
+      body.append(this.renderCard(this.cards.card));
     }
 
     const title = document.createElement('h4');

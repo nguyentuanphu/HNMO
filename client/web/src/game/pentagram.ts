@@ -3,6 +3,7 @@
 // the pentagram jewels' buff effects), so this follows the web game's own window and tooltip patterns.
 
 import { currentLanguage } from '../i18n.js';
+import { write } from '../net/packets.js';
 
 export interface PentagramOption {
   index: number;
@@ -309,4 +310,101 @@ export function extractCard(state: PentagramState, slotIndex: number): MixCard |
     index: slotIndex,
     terms: t.terms,
   };
+}
+
+/** The length of the command of the actions 1 to 4 (and of every command an older server knows). */
+export const PENTAGRAM_COMMAND_BASIC_LENGTH = 7;
+/** The length of the terms-aware command of the actions 5 to 7. */
+export const PENTAGRAM_COMMAND_TERMS_LENGTH = 11;
+
+function isByte(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= 255;
+}
+
+/**
+ * Builds the pentagram command (F5 5B): exactly 7 bytes for the actions 1 to 4, exactly 11 bytes (with the terms token
+ * as a little-endian uint32) for the actions 5 to 7. Returns null, and sends nothing, for any other action, a slot or
+ * index that is not a byte, a missing or invalid token for 5 to 7, or an encoder answer of an unexpected length.
+ */
+export function encodePentagramCommand(action: number, slot: number, index: number, terms?: number): Uint8Array | null {
+  if (!Number.isInteger(action) || action < 1 || action > 7 || !isByte(slot) || !isByte(index)) return null;
+  const withTerms = action >= 5;
+  if (withTerms) {
+    if (typeof terms !== 'number' || !Number.isInteger(terms) || terms < 0 || terms > 0xffffffff) return null;
+    const bytes = write('ClientToServer', 'HnmoPentagramCommand', { Action: action, Slot: slot, Index: index, Terms: terms });
+    return bytes.length === PENTAGRAM_COMMAND_TERMS_LENGTH && bytes[1] === PENTAGRAM_COMMAND_TERMS_LENGTH ? bytes : null;
+  }
+
+  // The writer builds the full packet; the older shape is its first 7 bytes with its own header length.
+  const full = write('ClientToServer', 'HnmoPentagramCommand', { Action: action, Slot: slot, Index: index });
+  if (full.length !== PENTAGRAM_COMMAND_TERMS_LENGTH) return null;
+  const bytes = full.slice(0, PENTAGRAM_COMMAND_BASIC_LENGTH);
+  bytes[1] = PENTAGRAM_COMMAND_BASIC_LENGTH;
+  return bytes;
+}
+
+/** The card as the given state would show it now, or null when the state no longer offers it. */
+export function freshCardFor(state: PentagramState | null, card: MixCard): MixCard | null {
+  if (!state) return null;
+  if (card.kind === 'extract') return extractCard(state, card.index);
+  const item = state.items.find((entry) => entry.slot === card.slot);
+  if (!item) return null;
+  return card.kind === 'levelUp' ? levelUpCard(state, item) : rankUpCard(state, item);
+}
+
+const MIX_ACTION: Record<MixKind, number> = { extract: 5, levelUp: 6, rankUp: 7 };
+
+/**
+ * The card the player is looking at, and the one rule for sending a mix: only the card on screen, still the same as
+ * the latest state shows it (same terms, same item), the server sending terms (details = 1), and a uint32 token.
+ * The card goes on close, on disconnect, on a page restored from the BFCache and on any state that changes it.
+ */
+export class PentagramCardSession {
+  private state: PentagramState | null = null;
+  private current: MixCard | null = null;
+
+  public get card(): MixCard | null {
+    return this.current;
+  }
+
+  /** Takes the server's newest state; returns whether a card shown was dropped because the state changed it. */
+  public setState(state: PentagramState, answered: boolean): boolean {
+    this.state = state;
+    const shown = this.current;
+    if (!shown) return false;
+    const fresh = freshCardFor(state, shown);
+    const same = !!fresh && fresh.terms === shown.terms && fresh.index === shown.index && fresh.slot === shown.slot;
+    if (answered || !same || !hasMixDetails(state)) {
+      this.current = null;
+      return !answered;
+    }
+
+    return false;
+  }
+
+  /** Shows a card (the player is looking at it now); null clears it. */
+  public show(card: MixCard | null): void {
+    this.current = card && hasMixDetails(this.state) && freshCardFor(this.state, card)?.terms === card.terms ? card : null;
+  }
+
+  /** The window closed, the connection ended or the page was restored: nothing shown may be confirmed. */
+  public clear(): void {
+    this.current = null;
+  }
+
+  /** Drops the state too (a new connection). */
+  public reset(): void {
+    this.current = null;
+    this.state = null;
+  }
+
+  /** The bytes of the confirmation of this very card, or null (and the card is dropped) when it can't be sent. */
+  public confirm(card: MixCard): Uint8Array | null {
+    const shown = this.current;
+    this.current = null;
+    if (!shown || shown !== card || !hasMixDetails(this.state)) return null;
+    const fresh = freshCardFor(this.state, shown);
+    if (!fresh || fresh.terms !== shown.terms || fresh.index !== shown.index || fresh.slot !== shown.slot) return null;
+    return encodePentagramCommand(MIX_ACTION[shown.kind], shown.slot, shown.index, shown.terms);
+  }
 }
