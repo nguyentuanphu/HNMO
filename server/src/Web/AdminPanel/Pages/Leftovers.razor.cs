@@ -101,7 +101,6 @@ public partial class Leftovers : ComponentBase
             var seasonConfiguration = await PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanConfiguration>(
                 this.PersistenceContextProvider,
                 typeof(HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanPlugIn),
-                () => new HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanConfiguration(),
                 default).ConfigureAwait(true);
             this._seasonCap = HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanEngine.CapFor(seasonConfiguration, DateTime.UtcNow);
 

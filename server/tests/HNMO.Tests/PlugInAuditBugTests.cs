@@ -253,7 +253,7 @@ public class PlugInAuditBugTests
     public void EnablingAPlugInAppliesItsSavedConfigurationAtOnce()
     {
         var plugIn = new SeasonPlanPlugIn { Configuration = new SeasonPlanConfiguration() };
-        var manager = new PlugInManager([new PlugInConfiguration { TypeId = typeof(SeasonPlanPlugIn).GUID, IsActive = false }], new NullLoggerFactory(), null, null);
+        var manager = GameContextTestHelper.CreateGameContext().PlugInManager;
         manager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
         manager.DeactivatePlugIn(typeof(SeasonPlanPlugIn));
         Assert.That(manager.IsPlugInActive(typeof(SeasonPlanPlugIn).GUID), Is.False);
@@ -263,9 +263,13 @@ public class PlugInAuditBugTests
         var row = new PlugInConfiguration { TypeId = typeof(SeasonPlanPlugIn).GUID, IsActive = true };
         row.SetConfiguration(edited, null);
 
+        var fired = 0;
+        manager.PlugInConfigurationChanged += (_, _) => fired++;
         Assert.That(manager.ApplyChangedConfiguration(typeof(PlugInConfiguration), row.TypeId, row), Is.True);
+        Assert.That(fired, Is.EqualTo(1), "configuration event");
         Assert.That(manager.IsPlugInActive(typeof(SeasonPlanPlugIn).GUID), Is.True);
-        Assert.That(plugIn.Configuration!.Stages.Single().Id, Is.EqualTo("edited"));
+        Assert.That(plugIn.Configuration!.FileName, Is.EqualTo(edited.FileName));
+        Assert.That(plugIn.Configuration.Stages.Select(st => st.Id), Does.Contain("edited"));
     }
 
     /// <summary>

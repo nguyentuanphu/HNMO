@@ -35,11 +35,10 @@ public sealed class WebsiteLeftoversController(IPersistenceContextProvider persi
             return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
         }
 
-        // The Season Plan cap lowers the Admin cap (only while the Season Plan is on and its opened stages give one).
+        // A Season Plan without saved settings is off in game too (its configuration stays null). The Season Plan cap lowers the Admin cap (only while the Season Plan is on and its opened stages give one).
         var seasonConfiguration = await PlugInSettings.ReadActiveAsync<SeasonPlanConfiguration>(
             persistence,
             typeof(SeasonPlanPlugIn),
-            () => new SeasonPlanConfiguration(),
             cancellationToken).ConfigureAwait(false);
         var seasonCap = SeasonPlanEngine.CapFor(seasonConfiguration, DateTime.UtcNow);
         var engine = new CombiningLeftoversEngine(configuration, CombiningLeftoversStore.Open(configuration.FileName), enabled: true);
