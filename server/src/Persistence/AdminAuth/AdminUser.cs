@@ -35,6 +35,12 @@ public class AdminUser : IIdentifiable
     /// <summary>
     /// Gets or sets the hash of the password.
     /// </summary>
+    /// <summary>
+    /// Gets or sets the private e-mail address of the user (only for the host to reset a password; never shown to players,
+    /// never sent anywhere). Empty for users made before it existed.
+    /// </summary>
+    public string? Email { get; set; }
+
     public string PasswordHash { get; set; } = string.Empty;
 
     /// <summary>

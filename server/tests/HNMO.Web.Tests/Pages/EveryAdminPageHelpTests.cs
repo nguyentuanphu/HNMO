@@ -241,6 +241,8 @@ public class EveryAdminPageHelpTests
         services.AddSingleton<WorldEditorDataService>();
         services.AddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.AddSingleton<IHostSettingsService, HostSettingsService>();
+        services.AddHttpClient();
+        services.AddSingleton<HostOverviewService>();
 
         var adminUsers = new Mock<IAdminUserRepository>();
         adminUsers.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<AdminUser>());

@@ -6,6 +6,12 @@ rem Visible console window: pass /window (or --window / /console), set HNMO_WIND
 rem or set "ConsoleWindow": true in save\hnmo-settings.json.
 rem No blocks in brackets: a folder like "HNMO (1)" would end them early.
 cd /d "%~dp0"
+rem Host account commands for a computer without a browser (HNMO must be running):
+rem   "Start HNMO.bat" --create-admin --email you@example.com [--name admin]
+rem   "Start HNMO.bat" --reset-admin-password [--name admin]
+if /i "%~1"=="--create-admin" goto :hostaccount
+if /i "%~1"=="--reset-admin-password" goto :hostaccount
+
 rem A zip downloaded from the internet marks every file it holds ("Mark of the Web"): Windows then checks each
 rem program and slows the first start a lot. When the marker is there, take it off (once; the save folder is not touched).
 if defined HNMO_UNBLOCKED goto :unblocked
@@ -57,6 +63,14 @@ echo.
 echo HNMO has stopped. If it stopped by itself, the lines above say why
 echo (the logs are in the "save\logs" folder). You can close this window.
 goto :eof
+:hostaccount
+cd /d "%~dp0web"
+if exist "..\runtime\win-x64\dotnet.exe" goto :hostaccountportable
+HNMO.exe %*
+exit /b
+:hostaccountportable
+"..\runtime\win-x64\dotnet.exe" HNMO.dll %*
+exit /b
 :notunzipped
 echo HNMO can't start from inside the zip file.
 echo Right-click HNMO.zip, choose "Extract All...", then open the extracted HNMO folder

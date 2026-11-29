@@ -17,4 +17,10 @@
   <data name="ColorValidation" xml:space="preserve"><value>Enter a color as #RRGGBB, such as #D9B773, or leave it empty.</value></data>
   <data name="LogoLengthValidation" xml:space="preserve"><value>The logo address must contain at most {1} characters.</value></data>
   <data name="LogoFormatValidation" xml:space="preserve"><value>Use an HTTPS image address or a path on this website, or leave it empty.</value></data>
+  <data name="ShortDescriptionCaption" xml:space="preserve"><value>Short description</value></data>
+  <data name="ShortDescriptionDescription" xml:space="preserve"><value>One or two sentences about your server, shown on the website's home page. Plain text, at most 200 characters.</value></data>
+  <data name="WebsiteLinkCaption" xml:space="preserve"><value>Website link</value></data>
+  <data name="WebsiteLinkDescription" xml:space="preserve"><value>Your own website or page, as an HTTPS address. Shown on the home page; empty hides it.</value></data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve"><value>The short description is at most {1} characters.</value></data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve"><value>Use an HTTPS address, or leave it empty.</value></data>
 </root>

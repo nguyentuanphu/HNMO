@@ -17,4 +17,10 @@
   <data name="ColorValidation" xml:space="preserve"><value>Nhập màu dạng #RRGGBB, ví dụ #D9B773, hoặc để trống.</value></data>
   <data name="LogoLengthValidation" xml:space="preserve"><value>Địa chỉ logo không được dài quá {1} ký tự.</value></data>
   <data name="LogoFormatValidation" xml:space="preserve"><value>Dùng địa chỉ ảnh HTTPS hoặc đường dẫn trên website này, hoặc để trống.</value></data>
+  <data name="ShortDescriptionCaption" xml:space="preserve"><value>Mô tả ngắn</value></data>
+  <data name="ShortDescriptionDescription" xml:space="preserve"><value>Một hai câu giới thiệu server, hiện ở trang chủ website. Chữ thường, tối đa 200 ký tự.</value></data>
+  <data name="WebsiteLinkCaption" xml:space="preserve"><value>Liên kết website</value></data>
+  <data name="WebsiteLinkDescription" xml:space="preserve"><value>Website hoặc trang riêng của bạn, dạng địa chỉ HTTPS. Hiện ở trang chủ; để trống để ẩn.</value></data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve"><value>Mô tả ngắn tối đa {1} ký tự.</value></data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve"><value>Dùng địa chỉ HTTPS hoặc để trống.</value></data>
 </root>

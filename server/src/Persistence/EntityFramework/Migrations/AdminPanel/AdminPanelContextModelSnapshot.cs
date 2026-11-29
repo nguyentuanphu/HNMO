@@ -89,6 +89,10 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<bool>("IsDisabled")
                         .HasColumnType("boolean");
 

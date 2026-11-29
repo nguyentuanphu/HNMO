@@ -80,6 +80,7 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<TrustedBrowserService>();
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
+        services.AddSingleton<FirstHostAccountService>();
         services.AddSingleton<AdminPrincipalValidator>();
         services.AddSingleton<ReverseProxyAuthenticationService>();
         services.AddScoped<AdminUserStore>();

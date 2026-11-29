@@ -17,4 +17,10 @@
   <data name="ColorValidation" xml:space="preserve"><value>请输入 #RRGGBB 格式的颜色，例如 #D9B773，或留空。</value></data>
   <data name="LogoLengthValidation" xml:space="preserve"><value>标志地址最多可包含 {1} 个字符。</value></data>
   <data name="LogoFormatValidation" xml:space="preserve"><value>请使用 HTTPS 图片地址或本站路径，或留空。</value></data>
+  <data name="ShortDescriptionCaption" xml:space="preserve"><value>简短介绍</value></data>
+  <data name="ShortDescriptionDescription" xml:space="preserve"><value>用一两句话介绍您的服务器，显示在网站首页。纯文本，最多 200 个字符。</value></data>
+  <data name="WebsiteLinkCaption" xml:space="preserve"><value>网站链接</value></data>
+  <data name="WebsiteLinkDescription" xml:space="preserve"><value>您自己的网站或页面，使用 HTTPS 地址。显示在首页；留空则隐藏。</value></data>
+  <data name="ShortDescriptionLengthValidation" xml:space="preserve"><value>简短介绍最多 {1} 个字符。</value></data>
+  <data name="WebsiteLinkFormatValidation" xml:space="preserve"><value>请使用 HTTPS 地址，或留空。</value></data>
 </root>

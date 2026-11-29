@@ -64,9 +64,26 @@
       </div>
     </div>
 
+    <section id="hostAccountCard" class="card" style="display:none">
+      <h2 data-copy="haTitle">Create the host account</h2>
+      <p class="muted" style="margin:0 0 10px" data-copy="haHint">This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.</p>
+      <p id="haWait" class="muted" style="display:none;margin:0" data-copy="haWait">The database is starting. This takes a few minutes the first time; the form appears when it is ready.</p>
+      <form id="haForm" autocomplete="off">
+        <div class="grid2">
+          <div><label for="haName" data-copy="haName">Name</label><input id="haName" type="text" value="admin" minlength="3" maxlength="100" required autocomplete="username" /></div>
+          <div><label for="haEmail" data-copy="haEmail">E-mail (private)</label><input id="haEmail" type="email" maxlength="254" required autocomplete="email" /></div>
+          <div><label for="haPassword" data-copy="haPassword">Password (12 or more characters)</label><input id="haPassword" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
+          <div><label for="haConfirm" data-copy="haConfirm">Password again</label><input id="haConfirm" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button type="submit" id="haSubmit" class="primary" data-copy="haSubmit">Create account and open the admin panel</button>
+        </div>
+      </form>
+    </section>
+
     <section id="wizardCard" class="card" style="display:none">
       <h2 data-i18n="wizardTitle">First-start setup wizard</h2>
-      <p class="muted" style="margin:0 0 10px" data-i18n="wizardHint">After starting HNMO, open Admin panel (/users) to create your first admin user (password >= 12 characters), then create an Administrator API key on /api-keys for Website Portal registration.</p>
+      <p class="muted" style="margin:0 0 10px" data-i18n="wizardHint">After starting HNMO, create the host account on this page (it appears when the database is ready), then create an Administrator API key on /api-keys for Website Portal registration.</p>
       <div class="grid2">
         <div><label data-i18n="gameNameLabel">Game name</label><input id="wizName" type="text" value="HNMO" /></div>
         <div><label data-i18n="pubAddrLabel">Public address</label><input id="wizAddr" type="text" value="localhost" /></div>
@@ -188,7 +205,7 @@
         helpTitle: 'How to use this page',
         helpBody: 'This local control page manages the database, game server, web game, backups, auto-start, and updates. It is only reachable from this computer.',
         wizardTitle: 'First-start setup wizard',
-        wizardHint: 'After starting HNMO, open Admin panel (/users) to create your first admin user (password >= 12 characters), then create an Administrator API key on /api-keys for Website Portal registration.',
+        wizardHint: 'After starting HNMO, create the host account on this page (it appears when the database is ready), then create an Administrator API key on /api-keys for Website Portal registration.',
         gameNameLabel: 'Game name',
         pubAddrLabel: 'Public address',
         langLabel: 'Language',
@@ -249,7 +266,7 @@
         helpTitle: 'Cách sử dụng trang này',
         helpBody: 'Trang điều khiển cục bộ này quản lý cơ sở dữ liệu, máy chủ trò chơi, trò chơi web, sao lưu, tự khởi động và cập nhật. Chỉ truy cập được từ máy tính này.',
         wizardTitle: 'Trình hướng dẫn cài đặt lần đầu',
-        wizardHint: 'Sau khi khởi động HNMO, mở Trang quản trị (/users) để tạo tài khoản quản trị đầu tiên (mật khẩu >= 12 ký tự), rồi tạo khóa API quyền Administrator tại /api-keys cho Website Portal.',
+        wizardHint: 'Sau khi khởi động HNMO, tạo tài khoản chủ máy chủ ngay trên trang này (hiện khi cơ sở dữ liệu sẵn sàng), rồi tạo khóa API quyền Administrator tại /api-keys cho Website Portal.',
         gameNameLabel: 'Tên trò chơi',
         pubAddrLabel: 'Địa chỉ công khai',
         langLabel: 'Ngôn ngữ',
@@ -405,6 +422,22 @@
     };
     // Each message supplies English, Vietnamese, German and Simplified Chinese in that order.
     const dynamicCopy = {
+      haTitle: ["Create the host account", "Tạo tài khoản chủ máy chủ", "Host-Konto erstellen", "创建主机账户"],
+      haHint: ["This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.", "Tài khoản này đăng nhập vào trang quản trị. Không có mật khẩu mặc định: hãy chọn tên và mật khẩu từ 12 ký tự. E-mail được giữ riêng trên máy này (chỉ để đặt lại mật khẩu); không có thư xác nhận nào được gửi.", "Mit diesem Konto melden Sie sich im Admin-Panel an. Es gibt kein Standardpasswort: Wählen Sie einen Namen und ein Passwort mit mindestens 12 Zeichen. Die E-Mail bleibt privat auf diesem Computer (nur für Passwort-Rücksetzungen); es wird keine Prüfmail gesendet.", "此账户用于登录管理面板。没有默认密码：请选择名称和至少 12 个字符的密码。电子邮件仅保存在本机（仅用于重置密码），不会发送验证邮件。"],
+      haWait: ["The database is starting. This takes a few minutes the first time; the form appears when it is ready.", "Cơ sở dữ liệu đang khởi động. Lần đầu mất vài phút; biểu mẫu sẽ hiện khi sẵn sàng.", "Die Datenbank startet. Beim ersten Mal dauert das einige Minuten; das Formular erscheint, sobald sie bereit ist.", "数据库正在启动。首次需要几分钟；就绪后将显示表单。"],
+      haName: ["Name", "Tên", "Name", "名称"],
+      haEmail: ["E-mail (private)", "E-mail (riêng tư)", "E-Mail (privat)", "电子邮件（私密）"],
+      haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
+      haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
+      haSubmit: ["Create account and open the admin panel", "Tạo tài khoản và mở trang quản trị", "Konto erstellen und Admin-Panel öffnen", "创建账户并打开管理面板"],
+      haDifferent: ["The two passwords differ.", "Hai mật khẩu không giống nhau.", "Die Passwörter stimmen nicht überein.", "两次输入的密码不一致。"],
+      haShort: ["The password needs 12 or more characters.", "Mật khẩu cần từ 12 ký tự.", "Das Passwort braucht mindestens 12 Zeichen.", "密码至少需要 12 个字符。"],
+      haInvalidName: ["The name needs 3 to 100 characters.", "Tên cần từ 3 đến 100 ký tự.", "Der Name braucht 3 bis 100 Zeichen.", "名称需要 3 到 100 个字符。"],
+      haInvalidEmail: ["That doesn't look like an e-mail address.", "Đây không giống địa chỉ e-mail.", "Das sieht nicht nach einer E-Mail-Adresse aus.", "这不像是电子邮件地址。"],
+      haExists: ["An admin account exists already. Sign in to the admin panel; a lost password is reset with start-hnmo.sh --reset-admin-password.", "Đã có tài khoản quản trị. Hãy đăng nhập trang quản trị; mật khẩu bị mất được đặt lại bằng start-hnmo.sh --reset-admin-password.", "Es gibt bereits ein Admin-Konto. Melden Sie sich im Admin-Panel an; ein verlorenes Passwort wird mit start-hnmo.sh --reset-admin-password zurückgesetzt.", "管理员账户已存在。请登录管理面板；丢失的密码可用 start-hnmo.sh --reset-admin-password 重置。"],
+      haNotReady: ["The database isn't ready yet. Wait a moment and try again.", "Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.", "Die Datenbank ist noch nicht bereit. Bitte kurz warten und erneut versuchen.", "数据库尚未就绪。请稍等再试。"],
+      haRate: ["Too many tries. Wait a minute.", "Thử quá nhiều lần. Hãy chờ một phút.", "Zu viele Versuche. Bitte eine Minute warten.", "尝试次数过多。请等待一分钟。"],
+      haFailed: ["The account could not be created. The server log says why.", "Không tạo được tài khoản. Nhật ký máy chủ cho biết lý do.", "Das Konto konnte nicht erstellt werden. Das Server-Protokoll nennt den Grund.", "无法创建账户。服务器日志会说明原因。"],
       databasePort: ["Database port", "Cổng cơ sở dữ liệu", "Datenbank-Port", "数据库端口"],
       connectPort: ["Connect server port", "Cổng máy chủ kết nối", "Verbindungsserver-Port", "连接服务器端口"],
       adminPort: ["Admin port", "Cổng quản trị", "Admin-Port", "管理端口"],
@@ -758,8 +791,56 @@
       } catch (e) { showMsg(e.message, true); }
     };
 
+    // The host account: shown while no admin user exists (the control page is only for this computer).
+    let hostAccountBusy = false;
+    async function refreshHostAccount() {
+      const card = document.getElementById('hostAccountCard');
+      try {
+        const res = await fetch('/api/control/host-account');
+        const d = await res.json();
+        const show = res.ok && d.adminReachable && (d.needsFirstAccount || !d.databaseReady);
+        card.style.display = show ? 'block' : 'none';
+        document.getElementById('haWait').style.display = d.databaseReady ? 'none' : 'block';
+        document.getElementById('haForm').style.display = d.databaseReady ? 'block' : 'none';
+        card.dataset.adminUrl = d.adminUrl || '';
+      } catch { card.style.display = 'none'; }
+    }
+    document.getElementById('haForm').onsubmit = async (event) => {
+      event.preventDefault();
+      if (hostAccountBusy) return;
+      const name = document.getElementById('haName').value.trim();
+      const password = document.getElementById('haPassword').value;
+      const confirmation = document.getElementById('haConfirm').value;
+      if (password.length < 12) { showMsg(copy('haShort'), true); return; }
+      if (password !== confirmation) { showMsg(copy('haDifferent'), true); return; }
+      hostAccountBusy = true;
+      try {
+        const res = await fetch('/api/control/host-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email: document.getElementById('haEmail').value.trim(), password, confirmation }),
+        }).catch(() => null);
+        const data = res ? await res.json().catch(() => ({})) : {};
+        document.getElementById('haPassword').value = '';
+        document.getElementById('haConfirm').value = '';
+        if (res && res.ok) {
+          // The admin panel's sign-in page, with the name filled in (the panel signs in with its own cookie).
+          const adminUrl = (document.getElementById('hostAccountCard').dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
+          location.href = `${adminUrl}/login?user=${encodeURIComponent(name)}`;
+          return;
+        }
+        const keys = { InvalidName: 'haInvalidName', InvalidEmail: 'haInvalidEmail', WeakPassword: 'haShort', PasswordsDiffer: 'haDifferent',
+          NotAllowed: 'haExists', DatabaseNotReady: 'haNotReady', RateLimited: 'haRate' };
+        showMsg(copy(keys[data.status] || 'haFailed'), true);
+        refreshHostAccount();
+      } finally { hostAccountBusy = false; }
+    };
+
     applyLang();
     refresh();
+    refreshHostAccount();
+    setInterval(refreshHostAccount, 4000);
+
     setInterval(refresh, 4000);
   </script>
   <footer style="text-align:center;color:var(--muted)">Powered by HNMO, made by HenryN</footer>
