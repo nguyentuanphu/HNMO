@@ -250,7 +250,7 @@ internal class LandOfTrials : BaseMapInitializer
         yield return this.CreateMonsterSpawn(544, this.NpcDictionary[294], 143, 056); // Ax Warrior
         yield return this.CreateMonsterSpawn(545, this.NpcDictionary[294], 059, 071); // Ax Warrior
         yield return this.CreateMonsterSpawn(546, this.NpcDictionary[294], 073, 069); // Ax Warrior
-        yield return this.CreateMonsterSpawn(604, this.NpcDictionary[294], 014, 043); // Axe Warrior
+        yield return this.CreateMonsterSpawn(604, this.NpcDictionary[294], 033, 041); // Axe Warrior
 
         yield return this.CreateMonsterSpawn(600, this.NpcDictionary[295], 220, 211); // Erohim
     }
