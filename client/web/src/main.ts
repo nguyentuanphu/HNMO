@@ -2022,6 +2022,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     });
     for (const buff of now) if (!before.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), true, player);
     for (const buff of before) if (!now.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), false, player);
+    if (who === online.hero) state.hud?.setPoisoned(has(Buff.POISON));
   });
   // Dark Side's dash (the desktop keeps one, the hero's): its state ticks with the effects, its copies are drawn here.
   const darkSideGhosts = new DarkSideGhosts(root);
@@ -2258,9 +2259,23 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!characterWindow.isOpen) void characterWindow.open();
     },
   });
+  const dockedRightPx = () => {
+    const columns = itemWindows.dockedRight
+      + (itemWindows.bag.isOpen ? 1 : 0)
+      + (itemWindows.extension.isOpen ? 1 : 0)
+      + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
+    return columns * 190;
+  };
+  let buffStrip: BuffStrip | null = null;
+  let partyList: PartyList | null = null;
+  const syncHudDocking = () => {
+    buffStrip?.place();
+    partyList?.place();
+  };
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
     prevPlaced();
+    syncHudDocking();
     if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
   const characterWindow = new CharacterWindow({
@@ -2274,6 +2289,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       else petInfoWindow.close();
       state.addStats?.setCharacterWindowOpen(open);
       state.hud?.setOpenStates({ character: open });
+      state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
       itemWindows.dockedRight = open ? 1 : 0;
       itemWindows.placeAll();
     },
@@ -2291,7 +2307,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     void state.social?.friendWindow.toggle();
   };
-  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); };
+  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); syncHudDocking(); };
   state.hud = new Hud(stats, {
     inventory: () => { void itemWindows.toggle(); },
     character: () => { void characterWindow.toggle(); },
@@ -2307,8 +2323,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     use: useHotkey,
   });
   const hud = state.hud;
+  let lastHeartMs = 0;
+  stats.onChange(() => {
+    hud.setAlertStates({ character: stats.levelUpPoints > 0 && !characterWindow.isOpen });
+    const now = performance.now();
+    if (!online.hero.dead && stats.life > 0 && stats.maxLife > 0 && (stats.life / stats.maxLife) < 0.2 && now - lastHeartMs >= 1200) {
+      lastHeartMs = now;
+      sounds.play('SOUND_HEART');
+    }
+  });
   // The buff strip: the hero's buffs; hover for what they do, right-click to cancel a skill's buff.
-  const buffStrip = new BuffStrip({
+  buffStrip = new BuffStrip({
     active: () => [...buffs.of(playerId), ...(state.guildLevels?.activeBuffs() ?? [])],
     secondsLeft: (buff) => buffs.secondsLeft(buff),
     tooltip: (lines, box) => {
@@ -2319,8 +2344,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (window.confirm(translate(`Do you want to cancel the ${name} skill?`) ?? `Do you want to cancel the ${name} skill?`)) connection.send('ClientToServer', 'MagicEffectCancelRequest', { SkillId: skill, PlayerId: playerId });
     },
     skillName: (skill) => skillInfo(skill)?.name ?? `Skill ${skill}`,
+    dockedRight: dockedRightPx,
   });
-  buffs.onChange((id) => { if (id === playerId) buffStrip.refresh(); });
+  buffs.onChange((id) => { if (id === playerId) buffStrip?.refresh(); });
   void buffStrip.open();
   // Auto play (the desktop's helper): Home starts and stops it, the bar shows where the hero is.
   const autoPlay = new AutoPlay(connection, {
@@ -2682,7 +2708,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vaultPages = vaultPages;
   connection.onPacket((bytes) => { vaultPages.handle(bytes); });
   itemWindows.onVaultShown = (shown) => { if (shown) vaultPages.show(); else { vaultPages.hide(); itemStacks.hidePanel(); } };
-  itemWindows.onPlaced = () => vaultPages.place();
+  const prevVaultPlaced = itemWindows.onPlaced;
+  itemWindows.onPlaced = () => {
+    prevVaultPlaced();
+    vaultPages.place();
+  };
   // HNMO's Escrow Contracts (F9, /contract, CommandWindow Contract -> right-click player).
   const escrow = new EscrowWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3171,9 +3201,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
-  void new PartyList(party, {
+  partyList = new PartyList(party, {
     heroName: character.name,
     inSight: (name) => name === character.name || [...online.characters.values()].some((c) => c.kind === 'player' && c.name === name),
+    dockedRight: dockedRightPx,
   });
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
@@ -3189,7 +3220,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     online.say(text);
   });
   // Guild, friends, letters and whispers (game/social.ts): G, F, /guild, the guild master NPC.
-  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); } });
+  const syncFriendAlert = () => {
+    const messenger = state.social?.messenger;
+    if (!messenger) return;
+    const unread = messenger.newMailAlert || messenger.letters.some((letter) => !letter.read);
+    hud.setAlertStates({ friends: unread && !state.social?.friendWindow.isOpen });
+  };
+  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); syncFriendAlert(); } });
+  state.social.messenger.onChange(() => syncFriendAlert());
+  syncFriendAlert();
   // Duels (/DuelChallenge, the score window, Doorkeeper Titus) and Gens (the stewards, B); ui/duelAndGens.ts.
   state.duelAndGens = setUpDuelAndGens({ connection, heroName: character.name, hero: () => online.hero, players: () => online.characters.values(), level: () => stats.level, mapNumber: () => state.mapNumber, chat, buffs, quests, camera, canvas: ui.canvas, click: () => sounds.click(), sound: (id) => sounds.audio.play(id), duelBlocked: () => !!state.chaosMachine?.isOpen || itemWindows.vault.isOpen, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, earlyPackets });
   const toggleGuide = () => {
