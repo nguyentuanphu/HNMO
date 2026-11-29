@@ -145,8 +145,8 @@ internal class IllusionTempleTicketRolesPostgresTests
             Assert.That(service.BlockedUpdates, Is.Empty);
             Assert.That(after, Is.Not.EqualTo(before));
             Assert.That(after, Does.Contain("marker=4"));
-            Assert.That(after, Does.Contain("13/50/Illusion Sorcerer Covenant/1x2"));
-            Assert.That(after, Does.Contain("13/51/Scroll of Blood/2x2"));
+            Assert.That(after, Does.Match(@"13/50/Illusion Sorcerer Covenant[^\n]*/1x2/"));
+            Assert.That(after, Does.Match(@"13/51/Scroll of Blood[^\n]*/2x2/"));
             Assert.That(itemsAfter, Is.EqualTo(itemsBefore), "no item row was changed, moved or removed");
             Assert.That(itemsAfter, Does.Contain(this._conflictItemId.ToString()));
             Assert.That(itemsAfter, Does.Contain(this._fineItemId.ToString()));
