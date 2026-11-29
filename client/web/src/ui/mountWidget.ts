@@ -1,6 +1,8 @@
 // Self-contained Mount Chain collection widget for standalone embedding on ChatGPT's account page or home.html#mounts.
 // Usage from account.html: mountCollectionWidget(containerEl, accountLoginName, 'en' | 'vi')
 
+import { mountBonusText, mountTooltip } from '../mountChainText.js';
+
 export interface PublicMountTier {
   id: string;
   nameEn: string;
@@ -52,7 +54,8 @@ export async function renderMountCollectionWidget(
       const li = document.createElement('li');
       const isOwned = unlocked.has(tier.id.toLowerCase());
       const badge = isOwned ? (lang === 'vi' ? ' [Đã sở hữu]' : ' [Unlocked]') : '';
-      li.textContent = `${lang === 'vi' ? tier.nameVi : tier.nameEn}${badge} — +${tier.pveDefenseBonus} Def, +${tier.bonusExpPercent}% EXP (${tier.collectorsCount})`;
+      li.textContent = `${lang === 'vi' ? tier.nameVi : tier.nameEn}${badge} — ${mountBonusText(tier, lang)} (${tier.collectorsCount})`;
+      li.title = mountTooltip(lang);
       list.appendChild(li);
     }
     container.appendChild(list);
