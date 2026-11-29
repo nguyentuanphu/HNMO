@@ -6,6 +6,9 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
 using IIdentifiable = HNMO.Persistence.IIdentifiable;
@@ -115,14 +118,15 @@ internal class IllusionTempleDataTest
     }
 
     /// <summary>
-    /// Repairs the ticket reference of existing temples both before and after the version-one item renumbering.
-    /// The legacy initializer selected the Scroll of Blood definition while it still had number 51.
+    /// A database which has the two items the old way round (the 1x2 Covenant is the ticket with number 51, the 2x2
+    /// Scroll of Blood is the ingredient with number 50) gets them as the client has them, and everything which
+    /// refers to a definition (owned items of every kind of storage, shop, drops, temples) keeps its level and
+    /// its function: old tickets become Scrolls of Blood, old ingredients become Covenants. Running it again
+    /// changes nothing.
     /// </summary>
-    /// <param name="numbersAlreadyCorrected">Whether version one already corrected the item numbers.</param>
     /// <returns>The task.</returns>
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task UpdateRepairsExistingTempleTicketBindingAsync(bool numbersAlreadyCorrected)
+    [Test]
+    public async Task UpdateMovesTicketRolesAndKeepsOwnedItemsAsync()
     {
         var contextProvider = new InMemoryPersistenceContextProvider();
         var dataInitialization = new VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory());
@@ -130,46 +134,153 @@ internal class IllusionTempleDataTest
 
         using var context = contextProvider.CreateNewContext();
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
-        var covenant = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
-        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
+        var covenant = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
+        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
         var covenantId = ((IIdentifiable)covenant).Id;
         var scrollId = ((IIdentifiable)scrollOfBlood).Id;
         var definitions = GetTempleDefinitions(gameConfiguration);
-        if (!numbersAlreadyCorrected)
+        var lumen = gameConfiguration.Monsters.Single(monster => monster.Number == 255).MerchantStore!;
+        var covenantDropGroups = gameConfiguration.DropItemGroups.Where(group => group.PossibleItems.Contains(covenant)).ToList();
+        Assert.That(covenantDropGroups, Is.Not.Empty, "the Covenant drops");
+        var lumenCovenants = lumen.Items.Where(item => ReferenceEquals(item.Definition, covenant)).ToList();
+        Assert.That(lumenCovenants, Is.Not.Empty, "Lumen sells the Covenant");
+
+        // Put it into the state of version two: the old roles and numbers.
+        SwapToOldRoles(covenant, scrollOfBlood);
+        foreach (var group in covenantDropGroups)
         {
-            covenant.Number = 50;
-            scrollOfBlood.Number = 51;
+            group.PossibleItems.Remove(covenant);
+            group.PossibleItems.Add(scrollOfBlood);
         }
 
-        // Keep every existing definition: only its legacy ticket binding is reproduced.
-        foreach (var definition in definitions)
+        foreach (var item in lumenCovenants)
         {
-            definition.TicketItem = scrollOfBlood;
+            item.Definition = scrollOfBlood; // shops of databases created before the renumbering sold the entity which then was the Covenant
         }
 
-        var itemsBefore = gameConfiguration.Items.ToArray();
-        var levelsBefore = definitions.Select(definition => definition.TicketItemLevel).ToArray();
+        // Items of players: old tickets (now named Covenant) and old ingredients (named Scroll of Blood).
+        var storages = new List<(ItemStorage Storage, Item OldTicket, Item OldIngredient)>();
+        foreach (var kind in new[] { "inventory", "vault", "personal store", "held (escrow or market)" })
+        {
+            var storage = context.CreateNew<ItemStorage>();
+            var oldTicket = AddItem(context, storage, scrollOfBlood, 1, kind == "personal store" ? (byte)204 : (byte)20);
+            var oldIngredient = AddItem(context, storage, covenant, 3, 30);
+            storages.Add((storage, oldTicket, oldIngredient));
+        }
+
+        var installedUpdate = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(entry => entry.Key == new IllusionTempleDataUpdatePlugIn().Key);
+        installedUpdate.Version = 2;
         var update = new IllusionTempleDataUpdatePlugIn();
-        var installedUpdate = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(entry => entry.Key == update.Key);
-        installedUpdate.Version = numbersAlreadyCorrected ? 1 : 0;
         for (var application = 0; application < 2; application++)
         {
             await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
 
             Assert.Multiple(() =>
             {
-                Assert.That(definitions.Select(definition => definition.TicketItem), Has.All.SameAs(covenant));
-                Assert.That(covenant.Number, Is.EqualTo(51));
-                Assert.That(scrollOfBlood.Number, Is.EqualTo(50));
+                // The definitions: as in the client (13-50 Covenant 1x2, 13-51 Scroll of Blood 2x2), ids unchanged.
                 Assert.That(((IIdentifiable)covenant).Id, Is.EqualTo(covenantId));
                 Assert.That(((IIdentifiable)scrollOfBlood).Id, Is.EqualTo(scrollId));
+                Assert.That((covenant.Number, covenant.Width, covenant.Height), Is.EqualTo(((short)50, (byte)1, (byte)2)));
+                Assert.That((scrollOfBlood.Number, scrollOfBlood.Width, scrollOfBlood.Height), Is.EqualTo(((short)51, (byte)2, (byte)2)));
+                Assert.That(covenant.Name.ValueInNeutralLanguage, Is.EqualTo("Illusion Sorcerer Covenant"));
+                Assert.That(scrollOfBlood.Name.ValueInNeutralLanguage, Is.EqualTo("Scroll of Blood"));
+                AssertItems(gameConfiguration);
+
+                // The item numbers every player and stored snapshot knows are the same as before the move.
+                Assert.That(storages.Select(s => s.OldTicket.Definition!.Number), Has.All.EqualTo((short)51));
+                Assert.That(storages.Select(s => s.OldIngredient.Definition!.Number), Has.All.EqualTo((short)50));
+
+                // Owned items keep their definition entity and level; the old ticket is a Scroll of Blood +1 which opens the temple.
+                foreach (var (storage, oldTicket, oldIngredient) in storages)
+                {
+                    Assert.That(storage.Items, Has.Count.EqualTo(2));
+                    Assert.That(oldTicket.Definition, Is.SameAs(scrollOfBlood));
+                    Assert.That(oldTicket.Level, Is.EqualTo(1));
+                    Assert.That(oldTicket.ItemSlot, Is.AnyOf((byte)20, (byte)204));
+                    Assert.That(oldIngredient.Definition, Is.SameAs(covenant));
+                    Assert.That(oldIngredient.Level, Is.EqualTo(3));
+                    Assert.That(oldIngredient.ItemSlot, Is.EqualTo((byte)30));
+                }
+
+                // Temples still ask for the item which opens them, now named Scroll of Blood.
+                Assert.That(GetTempleDefinitions(gameConfiguration).Select(d => d.TicketItem), Has.All.SameAs(scrollOfBlood));
                 Assert.That(GetTempleDefinitions(gameConfiguration), Has.Count.EqualTo(definitions.Count));
-                Assert.That(definitions.All(original => gameConfiguration.MiniGameDefinitions.Any(current => ReferenceEquals(current, original))), Is.True);
-                Assert.That(definitions.Select(definition => definition.TicketItemLevel), Is.EqualTo(levelsBefore));
-                Assert.That(gameConfiguration.Items, Has.Count.EqualTo(itemsBefore.Length));
-                Assert.That(itemsBefore.All(original => gameConfiguration.Items.Any(current => ReferenceEquals(current, original))), Is.True);
+
+                // The drops of the Covenant follow the Covenant, Lumen sells Covenants.
+                Assert.That(covenantDropGroups.All(group => group.PossibleItems.Contains(covenant) && !group.PossibleItems.Contains(scrollOfBlood)), Is.True);
+                Assert.That(lumenCovenants.All(item => ReferenceEquals(item.Definition, covenant)), Is.True);
+                Assert.That(installedUpdate.Version, Is.EqualTo(3));
             });
         }
+    }
+
+    /// <summary>
+    /// Tests that a database which already has the items as the client has them is not changed by the update.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdateLeavesCorrectTicketRolesAloneAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var dataInitialization = new VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory());
+        await dataInitialization.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var covenant = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
+        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
+        var update = new IllusionTempleDataUpdatePlugIn();
+        var installedUpdate = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(entry => entry.Key == update.Key);
+        installedUpdate.Version = 2;
+        var dropGroupsBefore = gameConfiguration.DropItemGroups.Count(group => group.PossibleItems.Contains(covenant));
+
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        AssertItems(gameConfiguration);
+        Assert.That((covenant.Width, covenant.Height), Is.EqualTo(((byte)1, (byte)2)));
+        Assert.That((scrollOfBlood.Width, scrollOfBlood.Height), Is.EqualTo(((byte)2, (byte)2)));
+        Assert.That(gameConfiguration.DropItemGroups.Count(group => group.PossibleItems.Contains(covenant)), Is.EqualTo(dropGroupsBefore));
+        Assert.That(GetTempleDefinitions(gameConfiguration).Select(d => d.TicketItem), Has.All.SameAs(scrollOfBlood));
+    }
+
+    /// <summary>
+    /// The mix produces the ticket (the Scroll of Blood) from an Old Scroll and a Covenant of the same level.
+    /// </summary>
+    [Test]
+    public void TicketMixResultsInScrollOfBlood()
+    {
+        var crafting = typeof(HNMO.GameLogic.PlayerActions.Craftings.IllusionTempleTicketCrafting);
+        var fields = typeof(HNMO.GameLogic.PlayerActions.Craftings.BaseEventTicketCrafting).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var instance = Activator.CreateInstance(crafting)!;
+        string Get(string name) => (string)fields.Single(f => f.Name == name).GetValue(instance)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Get("_resultItemName"), Is.EqualTo("Scroll of Blood"));
+            Assert.That(Get("_requiredEventItemName1"), Is.EqualTo("Old Scroll"));
+            Assert.That(Get("_requiredEventItemName2"), Is.EqualTo("Illusion Sorcerer Covenant"));
+        });
+    }
+
+    private static void SwapToOldRoles(ItemDefinition covenant, ItemDefinition scrollOfBlood)
+    {
+        // covenant (50, 1x2) becomes the old 2x2 "Scroll of Blood" (50), scrollOfBlood (51, 2x2) the old 1x2 "Covenant" (51).
+        (covenant.Width, scrollOfBlood.Width) = (scrollOfBlood.Width, covenant.Width);
+        (covenant.Height, scrollOfBlood.Height) = (scrollOfBlood.Height, covenant.Height);
+        var covenantName = covenant.Name;
+        covenant.Name = scrollOfBlood.Name;
+        scrollOfBlood.Name = covenantName;
+    }
+
+    private static Item AddItem(IContext context, ItemStorage storage, ItemDefinition definition, byte level, byte slot)
+    {
+        var item = context.CreateNew<Item>();
+        item.Definition = definition;
+        item.Level = level;
+        item.ItemSlot = slot;
+        item.Durability = 1;
+        storage.Items.Add(item);
+        return item;
     }
 
     /// <summary>
@@ -266,7 +377,7 @@ internal class IllusionTempleDataTest
             Assert.That(map.MonsterSpawns.Any(current => ReferenceEquals(current, spawn)), Is.True);
             Assert.That((spawn.Quantity, spawn.X1, spawn.X2, spawn.Y1, spawn.Y2), Is.EqualTo(spawnSettings));
             Assert.That(definition.TicketItem, Is.SameAs(ticket));
-            Assert.That(installedUpdate.Version, Is.EqualTo(2));
+            Assert.That(installedUpdate.Version, Is.EqualTo(3));
         }
     }
 
@@ -296,12 +407,6 @@ internal class IllusionTempleDataTest
         {
             gameConfiguration.MiniGameDefinitions.Remove(definition);
         }
-
-        // The ticket and the Scroll of Blood used to have their numbers swapped.
-        var covenant = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
-        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
-        covenant.Number = 50;
-        scrollOfBlood.Number = 51;
 
         gameConfiguration.Items.Remove(gameConfiguration.Items.Single(item => item is { Group: 14, Number: 64 }));
 
@@ -358,12 +463,14 @@ internal class IllusionTempleDataTest
 
     private static void AssertItems(GameConfiguration gameConfiguration)
     {
-        // The event ticket is looked up as group 13, number 51 by the initializer, and the update
-        // corrects databases which still carry the two swapped numbers.
-        var ticket = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
-        Assert.That(ticket.Name.ValueInNeutralLanguage, Is.EqualTo("Illusion Sorcerer Covenant"));
-        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
+        // As in the desktop client: 13-50 is the Covenant (1x2), 13-51 the Scroll of Blood (2x2), which is the ticket
+        // the initializer looks up and the update moves old databases to.
+        var covenant = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 50 });
+        Assert.That(covenant.Name.ValueInNeutralLanguage, Is.EqualTo("Illusion Sorcerer Covenant"));
+        Assert.That((covenant.Width, covenant.Height), Is.EqualTo(((byte)1, (byte)2)));
+        var scrollOfBlood = gameConfiguration.Items.Single(item => item is { Group: 13, Number: 51 });
         Assert.That(scrollOfBlood.Name.ValueInNeutralLanguage, Is.EqualTo("Scroll of Blood"));
+        Assert.That((scrollOfBlood.Width, scrollOfBlood.Height), Is.EqualTo(((byte)2, (byte)2)));
 
         // The sacred relic, which the game logic looks up by group and number.
         Assert.That(gameConfiguration.Items.Count(item => item is { Group: 14, Number: 64 }), Is.EqualTo(1), "sacred relic");
