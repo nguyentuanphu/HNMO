@@ -285,7 +285,20 @@ public sealed class HostOverviewService
         }
     }
 
-    private static async Task<bool> ProbeAsync(string host, int port, CancellationToken cancellationToken)
+    internal static async Task<bool> ProbeAsync(string host, int port, CancellationToken cancellationToken)
+    {
+        // "localhost" can resolve to ::1 first while the database listens on 127.0.0.1 only (the packaged one does):
+        // try both addresses of this computer, so a running database is not reported as not answering.
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ProbeOneAsync("127.0.0.1", port, cancellationToken).ConfigureAwait(false)
+                || await ProbeOneAsync("::1", port, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ProbeOneAsync(host, port, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> ProbeOneAsync(string host, int port, CancellationToken cancellationToken)
     {
         try
         {
@@ -295,7 +308,7 @@ public sealed class HostOverviewService
             await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
             return true;
         }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or IOException or NotSupportedException)
         {
             return false;
         }

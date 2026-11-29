@@ -4,6 +4,9 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
@@ -58,5 +61,20 @@ public sealed class HostOverviewServiceTests
         Assert.That(problems.Select(p => p.Link), Is.EqualTo(new[] { "logfiles", "servers", "servers", "seasons", "licence", "licence", "crash-watch" }));
         Assert.That(problems.Last().TextEn, Does.Contain("exit code 7"));
         Assert.That(HostOverviewService.Problems(overview with { DatabaseUp = true, ConnectServerUp = true, Seasons = [], FolderSeat = FolderSeatStatus.Off, Licence = overview.Licence with { Exists = false } }, []), Is.Empty);
+    }
+
+    /// <summary>A database that listens on 127.0.0.1 only (the packaged one) is running when the host name is "localhost".</summary>
+    [Test]
+    public async Task LocalhostFindsAListenerOnIpv4Only()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        Assert.That(await HostOverviewService.ProbeAsync("localhost", port, CancellationToken.None), Is.True);
+        Assert.That(await HostOverviewService.ProbeAsync("127.0.0.1", port, CancellationToken.None), Is.True);
+
+        listener.Stop();
+        Assert.That(await HostOverviewService.ProbeAsync("localhost", port, CancellationToken.None), Is.False, "nothing listens any more");
     }
 }
