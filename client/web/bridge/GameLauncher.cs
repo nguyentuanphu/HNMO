@@ -451,7 +451,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._progress = null;
             logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
-            OpenBrowser(File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json")) ? options.OpenBrowserUrl : controlUrl);
+            var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+            var target = firstRun ? controlUrl : options.OpenBrowserUrl;
+            var opened = OpenBrowser(target, logger);
+            // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
+            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
+            {
+                Console.WriteLine(line);
+                logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
+            }
         }
         catch (OperationCanceledException) when (this._intentionalStop || cancellationToken.IsCancellationRequested)
         {
@@ -483,6 +491,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._progress = null;
             progress?.Dispose();
         }
+    }
+
+    /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
+    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
+    {
+        var lines = new List<string>();
+        if (!browserOpened)
+        {
+            lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
+        }
+
+        if (firstRun)
+        {
+            lines.Add($"Open {controlUrl} to finish the setup");
+            lines.Add("(first run: the page asks for the owner account and the game name; the game opens after that)");
+            lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
+        }
+        else
+        {
+            lines.Add($"Play: {playUrl}");
+            lines.Add($"Control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
+        }
+
+        return lines;
     }
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
@@ -934,31 +966,70 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         throw new TimeoutException($"The game server didn't open port {port} in time.");
     }
 
-    internal static void OpenBrowser(string? url)
+    /// <summary>
+    /// Opens the address in the default browser. Windows: the shell first, then <c>cmd /c start</c>, then explorer.exe;
+    /// every attempt and its result goes to the log, so a PC where no page appeared can say why.
+    /// </summary>
+    /// <param name="url">The address.</param>
+    /// <param name="logger">Where the result is noted (null: the console).</param>
+    /// <returns>True when an attempt started without an error (the browser can still be slow to show).</returns>
+    internal static bool OpenBrowser(string? url, ILogger? logger = null)
     {
         if (string.IsNullOrEmpty(url))
         {
-            return;
+            return false;
         }
 
-        try
+        foreach (var (name, start) in BrowserAttempts(url))
         {
-            if (OperatingSystem.IsWindows())
+            try
             {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                using var process = start();
+                if (process is { } started && !name.StartsWith("shell", StringComparison.Ordinal) && started.WaitForExit(5000) && started.ExitCode != 0 && name != "explorer.exe")
+                {
+                    throw new InvalidOperationException($"{name} ended with exit code {started.ExitCode}");
+                }
+
+                Note(logger, $"Browser opened with {name}: {url}");
+                return true;
             }
-            else if (OperatingSystem.IsMacOS())
+            catch (Exception ex)
             {
-                Process.Start("open", url);
-            }
-            else
-            {
-                Process.Start("xdg-open", url);
+                Note(logger, $"The browser didn't open with {name}: {ex.GetType().Name}: {ex.Message}");
             }
         }
-        catch (Exception)
+
+        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {url}");
+        return false;
+    }
+
+    private static void Note(ILogger? logger, string message)
+    {
+        if (logger is null)
         {
-            // No browser to open (e.g. on a server): the address is in the log.
+            Console.WriteLine(message);
+        }
+        else
+        {
+            logger.LogInformation("{Message}", message);
+        }
+    }
+
+    private static IEnumerable<(string Name, Func<Process?> Start)> BrowserAttempts(string url)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            yield return ("shell (default browser)", () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
+            yield return ("cmd /c start", () => Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "start", string.Empty, url]) { UseShellExecute = false, CreateNoWindow = true }));
+            yield return ("explorer.exe", () => Process.Start(new ProcessStartInfo("explorer.exe", [url]) { UseShellExecute = false }));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return ("open", () => Process.Start(new ProcessStartInfo("open", [url]) { UseShellExecute = false }));
+        }
+        else
+        {
+            yield return ("xdg-open", () => Process.Start(new ProcessStartInfo("xdg-open", [url]) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }));
         }
     }
 }

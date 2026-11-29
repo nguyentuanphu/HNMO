@@ -143,6 +143,7 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     {
         Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
         GameLauncher.OpenBrowser(control);
+        Console.WriteLine($"Open {control}");
         return;
     }
 

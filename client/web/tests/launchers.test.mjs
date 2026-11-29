@@ -77,6 +77,9 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(bar, /static int Percent\(LaunchPhase phase, ServerMarker marker/);
   assert.match(bar, /is getting \(re-\)initialized/);
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
+  assert.match(launcher, /Open \{controlUrl\} to finish the setup/);
+  assert.match(launcher, /cmd\.exe/);
+  assert.match(launcher, /explorer\.exe/);
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
   assert.match(bat, /\d+%%\s+Preparing the HNMO files/);
   assert.match(bat, /percentage/);
