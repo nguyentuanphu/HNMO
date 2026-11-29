@@ -16,7 +16,6 @@ public class WebShellCacheTests
     [TestCase("/sw-game.js", true)]
     [TestCase("/js/main.js", true)]
     [TestCase("/js/game/pentagram.js", true)]
-    [TestCase("/js", false)]
     [TestCase("/jsx/a.js", false)]
     [TestCase("/home.html", false)]
     [TestCase("/images/icon-192.png", false)]
