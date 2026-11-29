@@ -162,6 +162,18 @@ if (HasArg("--Launcher:AdminUrl") && !HasArg("--Portal:ApiBaseUrl"))
 // its stack trace; the callers handle the failure themselves (and say it in their own words), so only real errors are shown.
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Error);
 
+// The launcher's own lines in the console: plain lines, or around the progress bar on a console (LauncherConsole.cs).
+if (launcherOptions.Enabled)
+{
+    builder.Logging.AddFilter<Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>("GameLauncher", LogLevel.None);
+    if (GameLauncher.InteractiveConsole)
+    {
+        builder.Logging.AddFilter<Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>(_ => false);
+    }
+
+    builder.Logging.AddProvider(new LauncherConsoleLoggerProvider(() => GameLauncher.ActiveProgress, GameLauncher.InteractiveConsole, Console.Out));
+}
+
 // What the console window used to show also goes to save/logs/launcher.log (the admin panel's "Server log").
 try
 {

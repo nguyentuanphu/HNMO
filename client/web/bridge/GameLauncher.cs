@@ -74,10 +74,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     ];
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
+    private volatile LaunchProgressReporter? _progress;
     private int _stopped;
     private volatile bool _intentionalStop;
     private PosixSignalRegistration? _closeWindow;
     private CancellationTokenSource _shutdownCts = new();
+
+    /// <summary>Gets the progress bar of the start that is running now (null otherwise); the console logger writes around it.</summary>
+    internal static LaunchProgressReporter? ActiveProgress { get; private set; }
+
+    /// <summary>Gets a value indicating whether the output is a console (the bar is redrawn in place) and not a file or pipe.</summary>
+    internal static bool InteractiveConsole => !Console.IsOutputRedirected && Environment.GetEnvironmentVariable("HNMO_PLAIN_PROGRESS") is null;
 
     public bool IsLaunching { get; private set; }
 
@@ -390,12 +397,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task LaunchAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
+        LaunchProgressReporter? progress = null;
         try
         {
             this.IsLaunching = true;
             this.LastError = null;
             logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
             Directory.CreateDirectory(this.LogDirectory);
+            var firstStart = !File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"));
+            progress = new LaunchProgressReporter(Console.Out, InteractiveConsole, record: line => logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Progress}", line));
+            ActiveProgress = progress;
+            progress.Begin(firstStart);
+            this._progress = progress;
+            progress.SetPhase(LaunchPhase.Preparing, "Preparing");
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
             if (await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false))
             {
@@ -416,9 +430,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
+            progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
             this.StartServer();
             logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
             await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+            progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
             foreach (var secondary in this._secondary)
             {
                 if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
@@ -429,6 +445,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
             }
+
+            progress.Complete("HNMO is ready");
+            ActiveProgress = null;
+            this._progress = null;
             logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
             OpenBrowser(File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json")) ? options.OpenBrowserUrl : controlUrl);
@@ -441,6 +461,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         catch (Exception ex)
         {
             this.LastError = ex.Message;
+            progress?.Abort();
+            ActiveProgress = null;
+            this._progress = null;
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
             if (openControlOnFailure)
             {
@@ -452,6 +475,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         finally
         {
             this.IsLaunching = false;
+            if (ActiveProgress == progress)
+            {
+                ActiveProgress = null;
+            }
+
+            this._progress = null;
+            progress?.Dispose();
         }
     }
 
@@ -459,6 +489,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
+            this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
             logger.LogInformation("Creating the save game database in {Directory}...", this.DatabaseDirectory);
             Directory.CreateDirectory(this.DatabaseDirectory);
             var passwordFile = Path.Combine(this.Full(options.SavePath), "db-password.tmp");
@@ -490,6 +521,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             cfg.MaxLogDays,
             Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
 
+        this._progress?.SetPhase(LaunchPhase.StartingDatabase, "Starting the database");
         logger.LogInformation("Starting the database on port {Port}...", options.DatabasePort);
         var logFile = Path.Combine(this.LogDirectory, "database.log");
         // Only reachable from this computer.
@@ -609,8 +641,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._serverLogWriter = logWriter;
         this._server = Process.Start(start) ?? throw new InvalidOperationException("The game server didn't start.");
         File.WriteAllText(this.ServerPidFile, $"{this._server.Id} {this._server.StartTime.ToUniversalTime().Ticks}");
-        this._server.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
-        this._server.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
+        var launchProgress = this._progress;
+        this._server.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
+        this._server.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
         this._server.BeginOutputReadLine();
         this._server.BeginErrorReadLine();
         this._server.EnableRaisingEvents = true;
