@@ -52,7 +52,7 @@ import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
-import { ArenaWindow, savedArenaHome, type ArenaHome } from './ui/arenaWindow.js';
+import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, setAutoErrorSender } from './autoErrors.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
@@ -134,7 +134,9 @@ import { CombatOverlay } from './ui/combatOverlay.js';
 import { GroundItems } from './game/groundItems.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
-import { chooseServerBySeason, groupBySeason, seasonColumnTexts } from './ui/seasonColumns.js';
+import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
+import { mountRealmBar } from './ui/realmStatusBar.js';
+import { RealmServers } from './net/realmServers.js';
 import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
 import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
@@ -144,7 +146,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { SeasonsLoader } from './net/seasonsData.js';
+import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -254,7 +256,7 @@ export interface GameState {
   /** The 3D character stage while the character choice shows (scenes/characterStage.ts). */
   characterStage?: CharacterStage | null;
   /** The server choice's window over the stage while it shows (ui/serverSelectWindow.ts). */
-  serverSelect?: ServerSelectWindow | null;
+  serverSelect?: ServerSelectWindow<SeasonServer> | null;
   /** The reconnect box while a lost connection is being restored (ui/reconnectDialog.ts, net/reconnect.ts). */
   reconnect?: ReconnectDialog | null;
   escrow?: EscrowWindow;
@@ -1100,18 +1102,39 @@ function saveQuickPlay(quick: QuickPlay): void {
 /** The character quick play asked for, picked without showing the list (once). */
 let quickPlayCharacter: string | null = null;
 
-/** A "Play now" button above the server list for the last server and character; it answers the same promise. */
-function withQuickPlay<T>(container: HTMLElement, choice: Promise<T>, server: T | undefined, quick: QuickPlay | null, label: string): Promise<T> {
-  if (!server || !quick) return choice;
+/**
+ * A "Play now" button above the server list for the last server and character. It appears when the server is in the
+ * list (a realm's server only once that realm answered) and goes when it isn't; its click is a pick like any other
+ * (a realm's server is confirmed with fresh metadata first), and the character is kept only when that server is the one entered.
+ */
+function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer>, choice: Promise<SeasonServer>, quick: QuickPlay | null): Promise<SeasonServer> {
+  if (!quick) return choice;
   const vi = currentLanguage() === 'vi';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.id = 'quickPlay';
-  button.className = 'primary quick-play';
-  button.innerHTML = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
-  container.prepend(button);
-  return Promise.race([choice, new Promise<T>((resolve) => button.addEventListener('click', () => { quickPlayCharacter = quick.character; resolve(server); }, { once: true }))])
-    .finally(() => button.remove());
+  let button: HTMLButtonElement | null = null;
+  let requested: SeasonServer | null = null;
+  const target = (): SeasonServer | undefined => source.servers().find((s) => columnOfServer(s) === quick.column && s.id === quick.serverId);
+  const sync = (): void => {
+    const server = target();
+    if (!server) { button?.remove(); button = null; return; }
+    if (!button) {
+      const created = document.createElement('button');
+      created.type = 'button';
+      created.id = 'quickPlay';
+      created.className = 'primary quick-play';
+      created.addEventListener('click', () => { const now = target(); if (now) { requested = now; source.pick(now); } });
+      container.prepend(created);
+      button = created;
+    }
+    const label = server.meta?.description || server.meta?.worldLabel || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    if (button.innerHTML !== html) button.innerHTML = html;
+  };
+  const stop = source.subscribe(sync);
+  sync();
+  return choice.then((chosen) => {
+    if (chosen === requested) quickPlayCharacter = quick.character;
+    return chosen;
+  }).finally(() => { stop(); button?.remove(); });
 }
 
 /** A random valid name: 4 to 10 letters and digits. */
@@ -1622,37 +1645,78 @@ interface SeasonServer extends ServerListEntry {
   meta?: WebsiteServerMeta;
 }
 
-/**
- * The connect servers of the programs next to Season 6.3's, when they run (the web server's seasons.json): Season 9's
- * and the Arena's; null for one that doesn't run.
- */
-async function otherConnectServers(seasonSix: { host: string; port: number }): Promise<{ s9: { host: string; port: number } | null; arena: { host: string; port: number } | null }> {
-  try {
-    // The start screen must not wait long: one short try (a cached answer comes at once).
-    const { connect } = await seasonsLoader.get({ attempts: 1, timeoutMs: 1500 });
-    const portOf = (key: 's9' | 'arena') => {
-      const port = connect[key];
-      return typeof port === 'number' && port > 0 && port !== seasonSix.port ? { host: seasonSix.host, port } : null;
-    };
-    return { s9: portOf('s9'), arena: portOf('arena') };
-  } catch {
-    return { s9: null, arena: null }; // an older web server: Season 6.3 only
+/** A destination the page was asked to go to is not there (any more): the login screen comes back with the message. */
+class DestinationGoneError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DestinationGoneError';
   }
 }
 
-/** seasons.json, loaded once and kept (the Arena window asks again with longer tries when this one was slow). */
-const seasonsLoader = new SeasonsLoader();
+const destinationGone = (): string => (currentLanguage() === 'vi'
+  ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
+  : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
 
+/** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
+const arenaRealm: ArenaRealm = {
+  view: () => realmDiscovery().view('arena'),
+  subscribe: (listener) => realmDiscovery().subscribe(listener),
+  watch: () => realmDiscovery().watch(),
+  retry: () => { void realmDiscovery().refresh({ force: true }); },
+  // Before Action 1: fresh metadata only (a stale view is never enough), with a valid route of its own.
+  confirm: async () => {
+    const fresh = await realmDiscovery().requireFresh();
+    if (!fresh.fresh) return fresh.reason;
+    const observation = fresh.realms.arena;
+    if (observation.kind === 'disabled') return 'closed';
+    if (observation.kind === 'unknown') return observation.reason;
+    return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
+  },
+};
+
+/** The connect server this page logs in with (Season 6.3's): the Arena's route must differ from it. */
+let seasonSixConnect: { host: string; port: number } | null = null;
+
+/** The servers of an optional realm: its connect server's list (Season 9's with its own world data). */
+async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
+  const [list, meta] = await Promise.all([
+    fetchServerList(settings.relay, route),
+    key === 's9' ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
+  ]);
+  // A Season 9 program's server ids start at 0 again: its own program's world data names them; a web server without it
+  // falls back to Season 9 worlds of Season 6.3's data. The Arena plays on the base game data, in a column of its own.
+  return list.map((s): SeasonServer => (key === 's9'
+    ? { ...s, connect: route, season: 's9', meta: seasonNineServerMeta(s.id, meta, seasonSixMeta) }
+    : { ...s, connect: route, season: 's6', column: 'arena', meta: undefined }));
+}
+
+/** The start screen's column of a server. */
+const columnOfServer = (s: SeasonServer): ColumnKey => s.column ?? s.season;
+
 /**
- * Whether the HNMO Arena runs (the web server's seasons.json), trying again when the answer is slow.
- * Rejects (SeasonsUnavailableError) when the web server can't be reached at all, which is not the same as "closed".
+ * The destination of a ticket aimed at somewhere (a reconnect, the Arena, the way home): Season 6.3's own servers
+ * as they are, another realm's only through FRESH metadata of that realm and a valid route of its own; else a
+ * DestinationGoneError. Never quick play, the single server or another realm.
  */
-async function arenaRunning(): Promise<boolean> {
-  const { connect } = await seasonsLoader.get();
-  return typeof connect.arena === 'number';
+async function travelDestination(settings: LoginSettings, connectServer: { host: string; port: number }, base: SeasonServer[], seasonSixMeta: Map<number, WebsiteServerMeta>,
+  want: { column: string; serverId?: number; port?: number; realm?: RealmKey }): Promise<SeasonServer> {
+  const matches = (s: SeasonServer): boolean => columnOfServer(s) === want.column && (want.serverId === undefined || s.id === want.serverId);
+  if (!want.realm) {
+    const inBase = base.find((s) => matches(s) && (want.port === undefined || s.connect.port === want.port));
+    if (inBase) return inBase;
+    if (want.column !== 's9') throw new DestinationGoneError(destinationGone());
+  }
+  const realm: RealmKey = want.realm ?? 's9';
+  const fresh = await realmDiscovery().requireFresh();
+  const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
+  if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
+  const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
+  const found = servers.find(matches);
+  if (!found) throw new DestinationGoneError(destinationGone());
+  return found;
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan): Promise<void> {
@@ -1661,56 +1725,69 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   // A password login keeps the password in this page only, for a reconnect without a website session (net/reconnect.ts).
   if (settings.password) reconnectPassword = { account: settings.username, password: settings.password };
   const connectServer = { host: settings.host, port: Number(settings.port) };
+  seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
-  // their servers are listed next to Season 6.3's, each asking its own connect server for the address.
-  const { s9: seasonNineConnect, arena: arenaConnect } = await otherConnectServers(connectServer);
+  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports); the
+  // asking starts now and the start screen does not wait for it (net/realmDiscovery.ts).
+  const discovery = realmDiscovery();
+  void discovery.refresh();
   // The world names below are read in the current language: a page loading slowly (the 3D stage) mustn't name them in
   // English for a Vietnamese player because its texts came later.
   await languageReady;
-  const [seasonSixServers, seasonNineServers, arenaServers, serverMeta, seasonNineMeta] = await Promise.all([
-    fetchServerList(settings.relay, connectServer),
-    seasonNineConnect ? fetchServerList(settings.relay, seasonNineConnect).catch(() => [] as ServerListEntry[]) : Promise.resolve([] as ServerListEntry[]),
-    arenaConnect ? fetchServerList(settings.relay, arenaConnect).catch(() => [] as ServerListEntry[]) : Promise.resolve([] as ServerListEntry[]),
-    fetchServerMetadata(),
-    seasonNineConnect ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
-  ]);
-  const servers: SeasonServer[] = [
-    ...seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) })),
-    // A Season 9 program's server ids start at 0 again: its own program's world data names them (as Season 6.3's
-    // names its servers); a web server without it falls back to Season 9 worlds of Season 6.3's data.
-    ...seasonNineServers.map((s) => ({ ...s, connect: seasonNineConnect!, season: 's9' as const, meta: seasonNineServerMeta(s.id, seasonNineMeta, serverMeta) })),
-    // The Arena plays on the base game data (Season 6.3's), in a column of its own.
-    ...arenaServers.map((s) => ({ ...s, connect: arenaConnect!, season: 's6' as const, column: 'arena' as const, meta: undefined })),
-  ];
-  if (!servers.length) throw new Error('The connect server lists no game servers.');
-  // The list is there: the status line says what to do next and fades, instead of covering the servers.
-  setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
-  // Servers of one world stand together, in the order of the worlds list.
-  servers.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
-  // Arena travel (a ticket from the Arena window): straight to the Arena's first server, or back to the home server.
-  const columnOf = (s: SeasonServer) => s.column ?? s.season;
-  const home = go === 'home' ? savedArenaHome() : null;
-  // Coming back after a lost connection: the same server, then the same character.
+  const [seasonSixServers, serverMeta] = await Promise.all([fetchServerList(settings.relay, connectServer), fetchServerMetadata()]);
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {
-    const back = servers.find((s) => columnOf(s) === resume.column && s.id === resume.serverId);
-    if (!back) throw new Error(currentLanguage() === 'vi' ? 'Máy chủ chưa có trong danh sách.' : 'The server is not listed yet.');
+    // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
+    const otherRealm = resume.connect.port !== connectServer.port;
+    const back = await travelDestination(settings, connectServer, base, serverMeta, {
+      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
+    });
     quickPlayCharacter = resume.character;
     ui.servers.hidden = true;
     await enterChosenServer(settings, back, ticket);
     return;
   }
-  const travelTarget = go === 'arena'
-    ? servers.find((s) => s.column === 'arena')
-    : home ? servers.find((s) => columnOf(s) === home.column && s.id === home.serverId) : undefined;
+  if (go) {
+    // The way to the Arena is the Arena's own fresh route; the way home is the saved home server (Season 6.3's needs no
+    // discovery at all, so leaving the Arena works even when the Arena's metadata can't be read).
+    const home = go === 'home' ? savedArenaHome() : null;
+    if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
+    const target = go === 'arena'
+      ? await travelDestination(settings, connectServer, base, serverMeta, { column: 'arena', realm: 'arena' })
+      : await travelDestination(settings, connectServer, base, serverMeta, { column: home!.column, serverId: home!.serverId });
+    ui.servers.hidden = true;
+    try {
+      await enterChosenServer(settings, target, ticket);
+    } catch (error) {
+      releaseStage();
+      throw error;
+    }
+    return;
+  }
+  // Season 6.3 lists nothing: the optional realms' answer decides whether there is anything to enter.
+  if (!base.length) await whenSettled(discovery, 8_600);
+  const source = new RealmServers<SeasonServer>({
+    discovery,
+    seasonSix: connectServer,
+    base,
+    loadRealm: (key, route) => loadRealmServers(settings, key, route, serverMeta),
+  });
+  // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
+  // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
+  await Promise.race([source.choice, whenSettled(discovery, 500)]);
+  if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
+  // The list is there: the status line says what to do next and fades, instead of covering the servers.
+  setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
+  // Servers of one world stand together, in the order of the worlds list.
+  base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
-  const quickServer = quick && quick.username === settings.username ? servers.find((s) => columnOf(s) === quick.column && s.id === quick.serverId) : undefined;
-  const server = travelTarget ?? (servers.length === 1
-    ? servers[0]
-    : await withQuickPlay(ui.servers, chooseServerOnStage(servers),
-      quickServer, quick, quickServer ? (quickServer.meta?.description || quickServer.meta?.worldLabel || `${currentLanguage() === 'vi' ? 'Máy chủ' : 'Server'} ${quickServer.id + 1}`) : ''));
+  const server = source.decided
+    ? await source.choice
+    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quick && quick.username === settings.username ? quick : null);
   ui.servers.hidden = true;
   serverSelectClose?.();
+  source.dispose();
   try {
     await enterChosenServer(settings, server, ticket);
   } catch (error) {
@@ -1720,28 +1797,38 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   }
 }
 
+/** Resolves when the discovery has an answer (good or failed), or after `ms`. */
+function whenSettled(discovery: RealmDiscovery, ms: number): Promise<void> {
+  if (discovery.settled) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let stop: () => void = () => undefined;
+    const timer = setTimeout(() => { stop(); resolve(); }, ms);
+    stop = discovery.subscribe(() => { if (discovery.settled) { clearTimeout(timer); stop(); resolve(); } });
+  });
+}
+
 /**
  * The server choice over world 74 (the desktop's login scene: CServerSelWin over the scene's world), the stage that the
  * character choice goes on with. The plain list stays in the page: before the world is up it is the choice, then its
- * buttons are invisible hooks (keyboard and tests).
+ * buttons are invisible hooks (keyboard and tests). Both follow `source` in place (a realm answering later adds its
+ * column or group without rebuilding what is there), and a status bar says what an optional realm is doing.
  */
-function chooseServerOnStage(servers: SeasonServer[]): Promise<SeasonServer> {
+function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<SeasonServer> {
   const vi = currentLanguage() === 'vi';
-  let pickFromWindow: (server: SeasonServer) => void = () => {};
-  const fromWindow = new Promise<SeasonServer>((resolve) => { pickFromWindow = resolve; });
-  const plainList = chooseServerBySeason(ui.servers, servers, (s) => s.column ?? s.season, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
+  const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
+    (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
+  const unmountBar = mountRealmBar(source, vi);
   // The plain screens (game options): the list alone, no world 74.
-  if (plainScreensOn()) return plainList;
-  const choice = Promise.race([plainList, fromWindow]);
+  if (plainScreensOn()) return source.choice.finally(() => { unmountList(); unmountBar(); });
   const stage = startStage();
-  let selectWindow: ServerSelectWindow | null = null;
+  let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
   void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
     if (!ok || done || characterStage !== stage) return;
-    const opened = await openServerSelect({
-      groups: serverSelectGroups(servers, vi),
+    const opened = await openServerSelect<SeasonServer>({
+      groups: serverSelectGroups(source, vi),
       vi,
-      onPick: (server) => pickFromWindow(server),
+      onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
       onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
       playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
@@ -1751,15 +1838,19 @@ function chooseServerOnStage(servers: SeasonServer[]): Promise<SeasonServer> {
     selectWindow = opened;
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
+  const stopUpdates = source.subscribe(() => { selectWindow?.update(serverSelectGroups(source, vi)); });
   const close = () => {
     done = true;
+    stopUpdates();
+    unmountList();
+    unmountBar();
     selectWindow?.close();
     selectWindow = null;
     state.serverSelect = null;
     if (serverSelectClose === close) serverSelectClose = null;
   };
   serverSelectClose = close;
-  return choice.finally(close);
+  return source.choice.finally(close);
 }
 
 /** Closes the server choice's window (also when quick play answered the choice instead). */
@@ -1768,15 +1859,22 @@ let serverSelectClose: (() => void) | null = null;
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
  * order; a season's column is one group when the website names no worlds. With more than one season, a world's name
- * says its season.
+ * says its season. A realm still being checked, or unknown, is a group of its own without servers, whose text says so
+ * (it is not "closed").
  */
-function serverSelectGroups(servers: readonly SeasonServer[], vi: boolean): ServerSelectGroup<SeasonServer>[] {
+function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): ServerSelectGroup<SeasonServer>[] {
+  const servers = source.servers();
   const texts = seasonColumnTexts(vi);
-  const columns = groupBySeason(servers, (s) => s.column ?? s.season);
-  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length).length > 1;
+  const columns = groupBySeason(servers, columnOfServer);
+  const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
+  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
   const groups: ServerSelectGroup<SeasonServer>[] = [];
   for (const key of ['s6', 's9', 'arena'] as const) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
+    if (key !== 's6' && !columns[key].length && pending(key)) {
+      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
+      continue;
+    }
     for (const server of columns[key]) {
       const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
       let group = byWorld.get(world);
@@ -2732,7 +2830,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const arena = new ArenaWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
-    arenaRunning,
+    realm: arenaRealm,
     home: () => playedServer,
     heroCell: () => (state.online ? { ...state.online.hero.cell } : null),
     travel: (account, ticket, to) => {
@@ -3618,6 +3716,11 @@ function startGame(play: () => Promise<void>): void {
     showError(error);
     // A come-back that failed after the reload (the server still busy with the old session, say): the next try.
     const plan = resuming;
+    if (error instanceof DestinationGoneError) {
+      // The place the ticket was for is gone (or can't be confirmed): no more tries there, the login screen says so.
+      if (plan) endResume();
+      return;
+    }
     if (plan) {
       resuming = null;
       startReconnect({ ...plan, attempt: plan.attempt + 1 });
@@ -3787,6 +3890,10 @@ function initLogin() {
       resuming = plan;
       showReconnectBox('page').set('connecting');
       startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
+    } else if (pendingTicket.resume) {
+      // A come-back ticket without its plan (another account's, expired or lost): never the server choice with a ticket
+      // meant for a place; the login screen says so.
+      startGame(async () => { throw new DestinationGoneError(destinationGone()); });
     } else {
       startGame(async () => playOnline(await resolveConnectPort(form), pendingTicket.ticket, pendingTicket.go));
     }

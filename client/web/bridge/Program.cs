@@ -556,7 +556,9 @@ async Task<bool> TryServeWebDataAsync(HttpContext context, string path)
 // only with its pack (without one it would show the base game's looks).
 app.MapGet("/data/seasons.json", (HttpContext context) =>
 {
-    context.Response.Headers.CacheControl = "no-cache";
+    // Never kept: the page asks again while the server choice or the Arena window is open, and a kept answer would send
+    // a player to a realm that has stopped (or hide one that started).
+    context.Response.Headers.CacheControl = "no-store";
     // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200.
     return Results.Json(new
     {

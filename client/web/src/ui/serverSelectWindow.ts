@@ -82,10 +82,12 @@ export interface ServerSelectOptions<T> {
   parent?: HTMLElement;
 }
 
-export interface ServerSelectWindow {
+export interface ServerSelectWindow<T = unknown> {
   readonly document: RmlDocument;
   /** The index of the open group, or null. */
   readonly openGroup: number | null;
+  /** Replaces the groups in place (a realm answered): the open group stays open when it is still there, by its label. */
+  update(groups: ServerSelectGroup<T>[]): void;
   close(): void;
 }
 
@@ -130,8 +132,9 @@ const NARROW_CSS = `
 .narrow #desc_panel { white-space: normal; overflow-wrap: anywhere; }
 `;
 
-export async function openServerSelect<T>(options: ServerSelectOptions<T>): Promise<ServerSelectWindow> {
-  const { groups, vi } = options;
+export async function openServerSelect<T>(options: ServerSelectOptions<T>): Promise<ServerSelectWindow<T>> {
+  let { groups } = options;
+  const { vi } = options;
   const [base, full] = await Promise.all([themeToken('server-load-base'), themeToken('server-load-full')]);
   let open: number | null = null;
   const rows = (group: ServerSelectGroup<T> | undefined): ServerRow[] => (group?.servers ?? []).map((s, index) => {
@@ -157,7 +160,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     groups: groups.map((g, index) => ({ label: g.label, btn_pos: index, checked: false })),
     servers: [] as ServerRow[],
     // Every text a button can have, laid out unseen: the buttons are as wide as the longest.
-    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map((s) => serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi))))],
+    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map((s) => serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi))))] as string[],
     sizer_loads: [{ text: loadText(FULL_LOAD_PERCENT, vi), bold: true, italic: false }, { text: loadText(OVERLOADED_LOAD_PERCENT, vi), bold: true, italic: true }],
     server_list_visible: false,
     pvp_notice: false,
@@ -225,8 +228,26 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   // A rem is one original pixel at the window's scale (scene-window-scale): a new window size lays it out again.
   const onResize = () => { layOut(); document.update(); requestAnimationFrame(fitLoadTexts); };
   window.addEventListener('resize', onResize);
+  const sizerNames = (list: ServerSelectGroup<T>[]): string[] => [...new Set(list.flatMap((g) => g.servers.map((x) => serverButtonName(x.name, !!x.vip, !!x.nonPvp, vi))))];
+  function update(next: ServerSelectGroup<T>[]): void {
+    const openLabel = open === null ? null : groups[open]?.label ?? null;
+    groups = next;
+    model.sizer_names = sizerNames(next);
+    const again = openLabel === null ? -1 : next.findIndex((g) => g.label === openLabel);
+    if (again >= 0) showGroup(again);
+    else if (next.length === 1) showGroup(0);
+    else {
+      open = null;
+      model.groups = next.map((g, index) => ({ label: g.label, btn_pos: index, checked: false }));
+      model.servers = [];
+      model.server_list_visible = false;
+      model.description_text = '';
+    }
+    document.update();
+  }
   return {
     document,
+    update,
     get openGroup() { return open; },
     close: () => { window.removeEventListener('resize', onResize); document.close(); },
   };

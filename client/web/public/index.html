@@ -94,6 +94,10 @@
        buttons stay as tiny invisible hooks, its headings go. "Play now" stays a button at the bottom. */
     :root body.stage-world:not(.stage-dialog) #login .panel:has(#servers.seasons:not([hidden])) { width: auto; }
     :root body.stage-world:not(.stage-dialog) #servers.seasons:not([hidden]), :root body.stage-world:not(.stage-dialog) #servers .season-column { display: flex; gap: 0; padding: 0; border: 0; background: none; }
+    :root body.stage-world:not(.stage-dialog) #servers .season-note { display: none; }
+    body:not(.stage-world) #realmStatus, body.stage-dialog #realmStatus { display: none !important; }
+    #servers .season-note { font-size: 12px; color: var(--muted); }
+    #servers .season-retry { margin-left: 6px; }
     :root body.stage-world:not(.stage-dialog) #servers .seasons-title, :root body.stage-world:not(.stage-dialog) #servers h2, :root body.stage-world:not(.stage-dialog) #servers .season-empty { display: none; }
     :root body.stage-world:not(.stage-dialog) #servers .choice { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
     :root body.stage-world:not(.stage-dialog) #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 2px; text-align: center; }
