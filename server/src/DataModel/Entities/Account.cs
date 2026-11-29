@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Entities;
 using System.ComponentModel;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.PlugIns;
 
 /// <summary>
 /// The state of an account.
@@ -64,6 +65,7 @@ public class Account
     /// <summary>
     /// Gets or sets the security code which is used to confirm character deletion and guild kicks.
     /// </summary>
+    [Secret]
     public string SecurityCode { get; set; } = string.Empty;
 
     /// <summary>
@@ -110,6 +112,7 @@ public class Account
     /// Gets or sets the vault password.
     /// </summary>
     [HiddenAtCreation]
+    [Secret]
     public string VaultPassword { get; set; } = string.Empty;
 
     /// <summary>
