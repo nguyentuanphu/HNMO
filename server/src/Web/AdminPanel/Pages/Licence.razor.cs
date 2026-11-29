@@ -137,6 +137,25 @@ public partial class Licence : ComponentBase, IDisposable
     private IEnumerable<HubLicencePackage> AddOns() =>
         (this._catalogue?.Packages ?? []).Where(p => p.Kind == "addon" && p.Prices.ContainsKey(this._currency));
 
+    /// <summary>The folders this licence can still add (the limit is 50 including the first).</summary>
+    private int RemainingFolders => Math.Max(0, DeveloperHub.MaximumFolders - (this._status?.Folders ?? 1));
+
+    /// <summary>Whether a folders package would pass the limit: it is shown but cannot be bought.</summary>
+    /// <param name="package">The package.</param>
+    /// <returns>True when it adds more folders than can still be added (or adds none that can be read).</returns>
+    private bool ExceedsFolders(HubLicencePackage package) => package.Addon == "folders" && (package.AddFolders < 1 || package.AddFolders > this.RemainingFolders);
+
+    /// <summary>What the host reads about the awaited purchase: neutral until the hub confirms, and the review notice.</summary>
+    private string? PurchaseStatusText() => this._hub.Purchase?.HubStatus switch
+    {
+        "needs-review" => L(
+            "Your payment was received, but the licence could not be changed automatically (for example the licence changed meanwhile). The HNMO developer will review this order; by default it is refunded by hand. Nothing was added to your licence.",
+            "Đã nhận thanh toán nhưng giấy phép chưa tự đổi được (ví dụ giấy phép đã thay đổi trong lúc đó). Nhà phát triển HNMO sẽ xem lại đơn này; mặc định là hoàn tiền thủ công. Giấy phép của bạn chưa được thêm gì."),
+        "paid" => L("The hub is confirming your payment.", "Hub đang xác nhận thanh toán của bạn."),
+        "awaiting-transfer" => L("Waiting for your transfer to be confirmed by the HNMO developer.", "Đang chờ nhà phát triển HNMO xác nhận chuyển khoản."),
+        _ => L("Waiting for the hub to confirm the payment. The licence arrives here by itself.", "Đang chờ hub xác nhận thanh toán. Giấy phép sẽ tự về đây."),
+    };
+
     private IEnumerable<HubLicencePackage> UpgradeTargets() =>
         (this._catalogue?.Packages ?? []).Where(p => p.Kind == "plan" && p.MaxPlayers > (this._status?.MaximumPlayers ?? 0)).GroupBy(p => p.Id).Select(g => g.First());
 
@@ -176,6 +195,12 @@ public partial class Licence : ComponentBase, IDisposable
                 this.Say(package.Addon == "upgrade"
                     ? L("Pick the package to move up to.", "Hãy chọn gói muốn nâng lên.")
                     : L("Enter the other computer's id (on its Host settings page, \"Copy\").", "Hãy nhập mã máy kia (ở trang Host settings của máy đó, nút \"Copy\")."), error: true);
+                return;
+            }
+
+            if (this.ExceedsFolders(package))
+            {
+                this.Say(L($"This licence can add {this.RemainingFolders} more folder(s) at most (the limit is {DeveloperHub.MaximumFolders}); this package adds {package.AddFolders}.", $"Giấy phép này chỉ thêm được tối đa {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}); gói này thêm {package.AddFolders}."), error: true);
                 return;
             }
 
@@ -241,7 +266,11 @@ public partial class Licence : ComponentBase, IDisposable
         var licence = await DeveloperHub.CheckPurchaseNowAsync(DateTime.UtcNow).ConfigureAwait(true);
         if (licence is not null)
         {
-            await this.UseAsync(licence).ConfigureAwait(true);
+            // The waiting ends only after the licence is installed; an older or repeated one is not installed over the one in use.
+            if (!DeveloperHub.MayReplace(DeveloperHub.LicenceFile, licence) || await this.UseAsync(licence).ConfigureAwait(true))
+            {
+                DeveloperHub.CompletePurchase();
+            }
         }
         else if (fromButton)
         {
@@ -263,14 +292,14 @@ public partial class Licence : ComponentBase, IDisposable
         this._catalogue = await DeveloperHub.GetPackagesAsync(force: true).ConfigureAwait(true);
     }
 
-    private async Task UseAsync(string licence)
+    private async Task<bool> UseAsync(string licence)
     {
         var content = System.Text.Encoding.UTF8.GetBytes(licence);
         var check = this.SettingsService.CheckLicense(content);
         if (!check.IsValid)
         {
             this.Say(check.Message, error: true);
-            return;
+            return false;
         }
 
         await this.SettingsService.SaveLicenseFileAsync(this._settings?.LicenseFilePath, content).ConfigureAwait(true);
@@ -278,6 +307,7 @@ public partial class Licence : ComponentBase, IDisposable
         (this._payUrl, this._bank, this._bankQrSvg) = (null, null, null);
         this.ToastService.ShowSuccess(L($"The licence is in use: up to {this._status.MaximumPlayers} players at once.", $"Giấy phép đang được dùng: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."));
         this.Say(L("The licence arrived and is in use. No restart is needed.", "Giấy phép đã về và đang được dùng. Không cần khởi động lại."), error: false);
+        return true;
     }
 
     private void ShowBank(HubBankTransfer bank)

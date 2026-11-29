@@ -50,6 +50,7 @@ else
         <section class="card mb-3 border-primary" id="licence-waiting">
             <div class="card-body">
                 <h2 class="h5">@L("Waiting for the payment", "Đang chờ thanh toán")</h2>
+                <p class="@(this._hub.Purchase?.HubStatus == "needs-review" ? "alert alert-warning" : "small text-muted")" id="licence-purchase-status">@this.PurchaseStatusText()</p>
                 @if (this._bank is { } bank)
                 {
                     <div class="row g-3 align-items-start" id="licence-bank">
@@ -176,6 +177,11 @@ else
                                 <h3 class="h6">@Localized(a.NameEn, a.NameVi)</h3>
                                 <p class="mb-1 licence-price">@PriceText(this._currency, a.Prices[this._currency])</p>
                                 <p class="small">@Localized(a.DescriptionEn, a.DescriptionVi)</p>
+                                @if (a.Addon == "folders")
+                                {
+                                    <p class="small licence-folders-left @(this.ExceedsFolders(a) ? "text-danger" : "text-muted")" data-remaining="@this.RemainingFolders">@L($"This licence can add {this.RemainingFolders} more folder(s) (limit {DeveloperHub.MaximumFolders}).", $"Giấy phép này thêm được {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}).")</p>
+                                }
+
                                 @if (a.Addon == "upgrade")
                                 {
                                     <select class="form-select form-select-sm mb-2 licence-upgrade-to" title="@L("The package to move up to", "Gói muốn nâng lên")" @bind="this._upgradeTo">
@@ -194,12 +200,12 @@ else
                                 <div class="mt-auto d-grid gap-2">
                                     @if (this._catalogue.Stripe)
                                     {
-                                        <button type="button" class="btn btn-outline-primary btn-sm licence-buy-card" disabled="@this._busy" title="@L("Pay by card on a secure payment page", "Trả bằng thẻ trên trang thanh toán an toàn")" @onclick='() => this.BuyAsync(package, "stripe")'>@L("Buy with card", "Mua bằng thẻ")</button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm licence-buy-card" disabled="@(this._busy || this.ExceedsFolders(package))" title="@L("Pay by card on a secure payment page", "Trả bằng thẻ trên trang thanh toán an toàn")" @onclick='() => this.BuyAsync(package, "stripe")'>@L("Buy with card", "Mua bằng thẻ")</button>
                                     }
 
                                     @if (this._catalogue.Bank && a.Prices.ContainsKey("vnd"))
                                     {
-                                        <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@this._busy" title="@L("Transfer to the HNMO developer's bank account; the licence comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; giấy phép về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@(this._busy || this.ExceedsFolders(package))" title="@L("Transfer to the HNMO developer's bank account; the licence comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; giấy phép về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
                                     }
                                 </div>
                             </div>

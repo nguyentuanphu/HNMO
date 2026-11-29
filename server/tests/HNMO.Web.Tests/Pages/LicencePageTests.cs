@@ -33,6 +33,15 @@ public sealed class LicencePageTests
         ],"providers":{"stripe":true,"payos":false,"bank":true}}
         """;
 
+    private const string FoldersCatalogue = """
+        {"packages":[
+          {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"For most servers"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":2},
+          {"id":"folders-2","kind":"addon","addon":"folders","name":{"en":"+2 folders"},"description":{"en":"More folders"},"addFolders":2,"billing":"once","prices":{"vnd":200000},"order":4},
+          {"id":"folders-5","kind":"addon","addon":"folders","name":{"en":"+5 folders"},"description":{"en":"Many more folders"},"addFolders":5,"billing":"once","prices":{"vnd":450000},"order":5}
+        ],"providers":{"stripe":true,"payos":true,"bank":true}}
+        """;
+
+    private Mock<IHostSettingsService> _settingsMock = null!;
     private string? _oldHub;
     private string? _oldState;
     private DirectoryInfo _dir = null!;
@@ -50,7 +59,7 @@ public sealed class LicencePageTests
         DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
-        var settings = new Mock<IHostSettingsService>();
+        var settings = this._settingsMock = new Mock<IHostSettingsService>();
         settings.Setup(s => s.Load()).Returns(new HostSettings());
         settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", "license.hnmo", false));
         this._context = new BunitContext();
@@ -129,13 +138,53 @@ public sealed class LicencePageTests
         Assert.That(page.Find("#licence-waiting").TextContent, Does.Contain("confirms the transfer"));
     }
 
-    private void UseHubWithCachedPackages()
+    /// <summary>A folders package that passes the limit is shown but cannot be bought; the page says how many folders can still be added; PayOS is not offered for add-ons.</summary>
+    [Test]
+    public void FoldersPackagesThatDoNotFitAreDisabled()
+    {
+        this.UseHubWithCachedPackages(FoldersCatalogue);
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(100, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Host", null, null, 48));
+        var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-addons .licence-package"), Has.Count.EqualTo(2)));
+        Assert.That(page.Find("[data-package='folders-2'] .licence-folders-left").GetAttribute("data-remaining"), Is.EqualTo("2"));
+        Assert.That(page.Find("[data-package='folders-2'] .licence-buy-card").HasAttribute("disabled"), Is.False);
+        Assert.That(page.Find("[data-package='folders-5'] .licence-buy-card").HasAttribute("disabled"), Is.True);
+        Assert.That(page.Find("[data-package='folders-5'] .licence-buy-bank").HasAttribute("disabled"), Is.True);
+        Assert.That(page.Find("[data-package='folders-5'] .licence-folders-left").TextContent, Does.Contain("2 more folder"));
+        Assert.That(page.FindAll("#licence-addons .licence-buy-payos"), Is.Empty, "no PayOS for add-ons");
+    }
+
+    /// <summary>Money received but not issued shows a review notice (not "paid" and not an error), and a plain waiting text before the hub confirms.</summary>
+    [Test]
+    public void WaitingShowsNeutralThenReviewStatus()
+    {
+        this.UseHubWithCachedPackages();
+        DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase
+        {
+            PackageId = "standard-year",
+            Provider = "stripe",
+            Order = "O9",
+            StartedUtc = DateTime.UtcNow,
+            NextCheckUtc = DateTime.UtcNow.AddHours(1),
+            LastCheckUtc = DateTime.UtcNow,
+        });
+        var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-purchase-status"), Has.Count.EqualTo(1)));
+        Assert.That(page.Find("#licence-purchase-status").TextContent, Does.Contain("Waiting for the hub to confirm"));
+        Assert.That(page.Find("#licence-purchase-status").TextContent, Does.Not.Contain("received"));
+
+        DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
+        var again = this._context.Render<Licence>();
+        again.WaitForAssertion(() => Assert.That(again.Find("#licence-purchase-status").TextContent, Does.Contain("payment was received").And.Contain("refunded by hand")));
+    }
+
+    private void UseHubWithCachedPackages(string catalogue = Catalogue)
     {
         // A loopback hub nobody answers: the fresh cache keeps the page from calling it.
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "http://127.0.0.1:9");
         DeveloperHub.ChangeState(s =>
         {
-            s.PackagesJson = Catalogue;
+            s.PackagesJson = catalogue;
             s.PackagesFetchedUtc = DateTime.UtcNow;
         });
     }
