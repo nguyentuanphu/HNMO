@@ -120,6 +120,11 @@ public class DataUpdateService
             progress.Report((update.Key, false));
             try
             {
+                if (update is IUpdatePreflight preflight)
+                {
+                    await preflight.PreflightAsync(this._contextProvider, gameConfiguration).ConfigureAwait(false);
+                }
+
                 // The update's changes, the version marker and the state are saved together by the one save below.
                 await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
             }

@@ -25,7 +25,7 @@ using HNMO.PlugIns;
 [PlugIn]
 [Display(Name = PlugInName, Description = PlugInDescription)]
 [Guid("032FECC5-932E-4161-A50A-DF7D07AF3866")]
-public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
+public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase, IUpdatePreflight
 {
     /// <summary>
     /// The plug in name.
@@ -209,19 +209,34 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     /// </summary>
     internal string LastReport { get; private set; } = string.Empty;
 
+    private TicketRolesAnalysis? _preflightAnalysis;
+
+    /// <summary>
+    /// Looks at the players' data with a player context (see <see cref="IUpdatePreflight"/>); <see cref="ApplyAsync(IContext, GameConfiguration, int?)"/>
+    /// uses the result, but looks at the definitions again (those are in the same context as its changes).
+    /// </summary>
+    /// <param name="contextProvider">The context provider.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask PreflightAsync(IPersistenceContextProvider contextProvider, GameConfiguration gameConfiguration)
+    {
+        using var playerContext = contextProvider.CreateNewPlayerContext(gameConfiguration);
+        var analysis = await this.AnalyzeAsync(playerContext, gameConfiguration).ConfigureAwait(false);
+        this._preflightAnalysis = analysis.IsBlocked ? null : analysis;
+        this.LastReport = analysis.BuildReport();
+        this.ThrowIfBlocked(analysis);
+    }
+
     /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration, int? installedVersion)
     {
         // Looks first and only reads: if the data is not in a state which can be moved safely, the update stops here, before
         // anything is changed, so nothing is saved and the version marker is not written (it stays pending).
-        var analysis = await this.AnalyzeAsync(context, gameConfiguration).ConfigureAwait(false);
+        // The grids were looked at by the preflight, if the update service made one; else (the in-memory persistence) here.
+        var analysis = this._preflightAnalysis ?? await this.AnalyzeAsync(context, gameConfiguration).ConfigureAwait(false);
+        this._preflightAnalysis = null;
         this.LastReport = analysis.BuildReport();
-        if (analysis.IsBlocked)
-        {
-            throw new ConfigurationUpdateBlockedException(
-                PlugInName,
-                analysis.BuildReport() + Environment.NewLine + IllusionTempleTicketRoles.DescribeConflictPolicy(analysis, this.AllowRelocation));
-        }
+        this.ThrowIfBlocked(analysis);
 
         // Replaying version one's content changes could overwrite owner-customized spawns or safezones.
         if (installedVersion is null or < 1)
@@ -238,6 +253,16 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
 
         this.RepairTicketBindings(gameConfiguration, analysis);
         this.LastReport = analysis.BuildReport();
+    }
+
+    private void ThrowIfBlocked(TicketRolesAnalysis analysis)
+    {
+        if (analysis.IsBlocked)
+        {
+            throw new ConfigurationUpdateBlockedException(
+                PlugInName,
+                analysis.BuildReport() + Environment.NewLine + IllusionTempleTicketRoles.DescribeConflictPolicy(analysis, this.AllowRelocation));
+        }
     }
 
     private async ValueTask<TicketRolesAnalysis> AnalyzeAsync(IContext context, GameConfiguration gameConfiguration)
