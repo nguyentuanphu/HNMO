@@ -103,6 +103,7 @@ import { installExtraNpcWindows } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
+import { KanturuGateway } from './ui/kanturuWindow.js';
 import { setUpDuelAndGens, type DuelAndGens } from './ui/duelAndGens.js';
 import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { MiniMap } from './ui/miniMap.js';
@@ -326,6 +327,8 @@ export interface GameDebug {
   movementRecorder: MovementRecorder;
   /** The speech balloons now over characters (ObjectMessage, C1 01), for tests and probes. */
   speechBubbles(): { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }[];
+  /** What the last canvas click picked (the game's own pick, monsters before NPCs), for probes: a click that hit nothing has a null id. */
+  lastPick: { seq: number; x: number; y: number; id: number | null; kind: string | null; monsterNumber: number | null } | null;
 }
 
 declare global {
@@ -415,6 +418,7 @@ const movementRecorder = new MovementRecorder();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
   movementRecorder,
+  lastPick: null,
   speechBubbles: () => speechBalloons.list(performance.now()).map((b) => {
     const who = b.speaker as Character;
     return { id: who.id, name: who.name, kind: who.kind, lines: b.lines, text: b.text, remainingMs: b.remainingMs };
@@ -676,8 +680,10 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'touch' && !event.isPrimary) return; // a second finger pinches or turns
   if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
   const monster = pickCharacter(event, ['monster']);
+  const npc = monster && state.combat ? null : pickCharacter(event, ['npc']);
+  const picked = monster && state.combat ? monster : npc ?? monster;
+  if (state.debug) state.debug.lastPick = { seq: (state.debug.lastPick?.seq ?? 0) + 1, x: event.clientX, y: event.clientY, id: picked?.id ?? null, kind: picked?.kind ?? null, monsterNumber: picked?.monsterNumber ?? null };
   if (monster && state.combat) { state.combat.attack(monster); return; }
-  const npc = pickCharacter(event, ['npc']);
   if (npc) {
     state.combat?.cancel();
     state.online!.talkTo(npc);
@@ -3153,6 +3159,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, inventory });
   // Illusion Temple, Doppelganger, Imperial Guardian (ui/instanceEventWindows.ts).
   state.instanceEvents = setUpInstanceEvents({ connection, events: state.events, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }), heroCharacter: () => online.hero, heroId: () => online.playerId, characters: () => online.characters.values(), mapNumber: () => state.mapNumber, message: (text, kind) => chat.add(text, kind), audio: sounds.audio, sounds, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, inventory, online, pickPlayer: (event) => pickCharacter(event, ['player']) });
+  // The Kanturu gateway machine's dialog (D1 00 state answer, Enter D1 01; ui/kanturuWindow.ts).
+  const kanturuGateway = new KanturuGateway({
+    connection, ok: (text) => state.events?.dialogs.ok(text), messageBoxOpen: () => state.events?.dialogs.isOpen ?? false,
+    equipment: () => inventory.items, tagsOf: (item) => itemDefinition(item.group, item.number)?.tags ?? [],
+    hero: () => online.hero, heroAlive: () => !(online.hero?.dead ?? true), click: () => sounds.audio.play('SOUND_CLICK01'),
+    closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); },
+  });
+  const talkBeforeKanturu = online.onTalk;
+  online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
   void new PartyList(party, {

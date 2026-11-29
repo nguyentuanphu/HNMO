@@ -34,6 +34,12 @@ public class TalkNpcAction
             return;
         }
 
+        if (npc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext) && !KanturuGatewayPlugIn.IsWithinTalkRange(player, npc))
+        {
+            // Unlike other NPCs, the gateway machine of Kanturu is talked to from a distance (5.5 cells at most).
+            return;
+        }
+
         if (npcStats.MerchantStore is { Items.Count: > 0 }
             && await PlayerActions.Items.OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
         {

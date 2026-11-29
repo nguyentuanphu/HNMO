@@ -57,7 +57,7 @@ function placeHudPanel(doc: RmlDocument, x: number, y: number): void {
 }
 
 /** A window the stage centres across the 640x480 screen at the original's height (the workspace's .panel-stage). */
-function placeCentred(doc: RmlDocument, width: number, top: number): number {
+export function placeCentred(doc: RmlDocument, width: number, top: number): number {
   const panel = doc.$('#panel');
   const scale = screenScale();
   doc.setScale(scale);
@@ -83,7 +83,7 @@ function placeDocked(doc: RmlDocument): number {
   return scale;
 }
 
-const stopPointer = (element: HTMLElement | null) => element?.addEventListener('pointerdown', (event) => event.stopPropagation());
+export const stopPointer = (element: HTMLElement | null) => element?.addEventListener('pointerdown', (event) => event.stopPropagation());
 
 // MeasureText: the width in reference units at the native text size.
 const referenceWidth = (text: string) => textWidth(text);

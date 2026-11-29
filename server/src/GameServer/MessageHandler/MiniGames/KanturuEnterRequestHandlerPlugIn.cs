@@ -46,7 +46,8 @@ internal class KanturuEnterRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         if (packet.Length < KanturuEnterRequest.Length
             || player.SelectedCharacter?.CharacterClass is null
-            || !player.OpenedNpc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext))
+            || !player.OpenedNpc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext)
+            || !await KanturuGatewayPlugIn.EnsureInTalkRangeAsync(player).ConfigureAwait(false))
         {
             return;
         }
