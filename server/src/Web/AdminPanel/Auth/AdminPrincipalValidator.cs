@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
@@ -20,8 +21,11 @@ using Microsoft.Extensions.Logging;
 /// </remarks>
 public class AdminPrincipalValidator
 {
+    private const int MaximumCachedUsers = 1000;
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AdminPrincipalValidator> _logger;
+    private readonly ConcurrentDictionary<Guid, (AdminUser? User, DateTime ValidUntil)> _cache = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminPrincipalValidator"/> class.
@@ -35,49 +39,148 @@ public class AdminPrincipalValidator
     }
 
     /// <summary>
-    /// Determines whether the principal is authenticated and its user is still valid.
+    /// Gets or sets how long the stored user is reused, so that a cookie check on every request doesn't
+    /// read the user from the database every time. A role change takes effect after this time at the latest.
+    /// </summary>
+    public TimeSpan CacheDuration { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Determines whether the principal is authenticated, its user is still valid and its roles are
+    /// still the ones the user has now.
     /// </summary>
     /// <param name="principal">The principal.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c>, if the principal is still valid; otherwise, <c>false</c>.</returns>
     public async ValueTask<bool> IsValidAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
+        var (status, _) = await this.ValidateAsync(principal, cancellationToken).ConfigureAwait(false);
+        return status == AdminPrincipalStatus.Valid;
+    }
+
+    /// <summary>
+    /// Checks the principal against the current state of its user.
+    /// </summary>
+    /// <param name="principal">The principal.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The status, and the current user when the roles changed, so that the caller can issue new claims.
+    /// </returns>
+    public async ValueTask<(AdminPrincipalStatus Status, AdminUser? User)> ValidateAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
+    {
         if (principal.Identity?.IsAuthenticated is not true)
         {
-            return false;
+            return (AdminPrincipalStatus.Invalid, null);
         }
 
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var securityStamp = principal.FindFirstValue(AdminAuthenticationDefaults.SecurityStampClaimType);
         if (!Guid.TryParse(userId, out var id) || securityStamp is null)
         {
-            return false;
+            return (AdminPrincipalStatus.Invalid, null);
         }
 
         try
         {
-            await using var scope = this._scopeFactory.CreateAsyncScope();
-            var bootstrapUserProvider = scope.ServiceProvider.GetRequiredService<BootstrapAdminUserProvider>();
-            AdminUser? user;
-            if (bootstrapUserProvider.User is { } bootstrapUser && bootstrapUser.Id == id)
+            var user = await this.GetUserAsync(id, cancellationToken).ConfigureAwait(false);
+            if (user is not { IsDisabled: false }
+                || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal))
             {
-                user = bootstrapUser;
-            }
-            else
-            {
-                var repository = scope.ServiceProvider.GetRequiredService<IAdminUserRepository>();
-                user = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+                return (AdminPrincipalStatus.Invalid, null);
             }
 
-            return user is { IsDisabled: false }
-                   && string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal);
+            return HasSameRoles(principal, user)
+                ? (AdminPrincipalStatus.Valid, user)
+                : (AdminPrincipalStatus.RolesChanged, user);
         }
         catch (Exception ex)
         {
             this._logger.LogWarning(ex, "The authentication state of an admin panel user couldn't be revalidated.");
 
             // Don't kick the user out just because the database hiccuped.
-            return true;
+            return (AdminPrincipalStatus.Valid, null);
         }
     }
+
+    private static bool HasSameRoles(ClaimsPrincipal principal, AdminUser user)
+    {
+        var current = AdminLoginService.CreateClaims(user, false)
+            .Where(claim => claim.Type == ClaimTypes.Role)
+            .Select(claim => claim.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var issued = principal.FindAll(ClaimTypes.Role)
+            .Select(claim => claim.Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return current.SetEquals(issued);
+    }
+
+    private async ValueTask<AdminUser?> GetUserAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        if (this.CacheDuration > TimeSpan.Zero
+            && this._cache.TryGetValue(id, out var cached)
+            && now < cached.ValidUntil)
+        {
+            return cached.User;
+        }
+
+        await using var scope = this._scopeFactory.CreateAsyncScope();
+        var bootstrapUserProvider = scope.ServiceProvider.GetRequiredService<BootstrapAdminUserProvider>();
+        AdminUser? user;
+        if (bootstrapUserProvider.User is { } bootstrapUser && bootstrapUser.Id == id)
+        {
+            user = bootstrapUser;
+        }
+        else
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IAdminUserRepository>();
+            user = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (this.CacheDuration > TimeSpan.Zero)
+        {
+            if (this._cache.Count >= MaximumCachedUsers)
+            {
+                this._cache.Clear();
+            }
+
+            // A copy, because a repository may hand out the tracked entity, which changes later.
+            this._cache[id] = (user is null ? null : CreateSnapshot(user), now.Add(this.CacheDuration));
+        }
+
+        return user;
+    }
+
+    private static AdminUser CreateSnapshot(AdminUser user)
+    {
+        return new AdminUser
+        {
+            Id = user.Id,
+            LoginName = user.LoginName,
+            NormalizedLoginName = user.NormalizedLoginName,
+            SecurityStamp = user.SecurityStamp,
+            Roles = user.Roles,
+            IsDisabled = user.IsDisabled,
+        };
+    }
+}
+
+/// <summary>
+/// The result of checking an authenticated principal against its user.
+/// </summary>
+public enum AdminPrincipalStatus
+{
+    /// <summary>
+    /// The user doesn't exist anymore, is disabled or changed its credentials.
+    /// </summary>
+    Invalid,
+
+    /// <summary>
+    /// The principal is still valid.
+    /// </summary>
+    Valid,
+
+    /// <summary>
+    /// The user is valid, but its roles are not the ones of the principal.
+    /// </summary>
+    RolesChanged,
 }

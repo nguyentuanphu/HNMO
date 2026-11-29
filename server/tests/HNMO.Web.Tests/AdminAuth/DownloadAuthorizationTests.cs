@@ -57,6 +57,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private Account? _account;
     private string _accountUri = string.Empty;
     private string _configurationUri = string.Empty;
+    private AdminUser? _adminUser;
 
     /// <summary>Stops the host of the test.</summary>
     [TearDown]
@@ -282,6 +283,68 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
+    /// An operator who was demoted to a viewer loses the account download with the next request, without a new login.
+    /// </summary>
+    [Test]
+    public async Task DemotedOperatorLosesAccessOnTheNextRequestAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Operator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var before = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        this._adminUser!.Roles = nameof(AdminRole.Viewer);
+        var after = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+        var stillViewer = (await GetAllAsync(http, [this._downloadUris[2]]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Status, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(after.Status, Is.EqualTo(HttpStatusCode.Redirect), after.Content);
+            Assert.That(after.Location, Is.EqualTo(AdminAuthenticationDefaults.AccessDeniedPath));
+            Assert.That(after.Content, Does.Not.Contain(PasswordHash));
+            Assert.That(stillViewer.Status, Is.EqualTo(HttpStatusCode.OK), "A viewer is still logged in.");
+        });
+    }
+
+    /// <summary>
+    /// A user who was disabled, or whose security stamp changed, is signed out with the next request.
+    /// </summary>
+    [Test]
+    public async Task DisabledUserIsRejectedOnTheNextRequestAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var before = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        this._adminUser!.IsDisabled = true;
+        var after = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Status, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(after.Status, Is.EqualTo(HttpStatusCode.Redirect), after.Content);
+            Assert.That(after.Location, Is.EqualTo(AdminAuthenticationDefaults.LoginPath));
+            Assert.That(after.Content, Does.Not.Contain(PasswordHash));
+        });
+    }
+
+    /// <summary>
+    /// A user whose account didn't change keeps its access over many requests.
+    /// </summary>
+    [Test]
+    public async Task UnchangedUserKeepsAccessAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var responses = await GetAllAsync(http, this._downloadUris).ConfigureAwait(false);
+            Assert.That(responses.Select(r => r.Status), Is.All.EqualTo(HttpStatusCode.OK));
+        }
+    }
+
+    /// <summary>
     /// A controller which fails to load discards the shared data source, so that the failure isn't kept for everybody.
     /// </summary>
     [Test]
@@ -381,6 +444,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private async Task<HttpClient> StartHostAsync(string? adminUserRole)
     {
         var adminUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = adminUserRole ?? string.Empty, SecurityStamp = Guid.NewGuid().ToString() };
+        this._adminUser = adminUser;
         var users = new InMemoryAdminUserRepository();
         if (adminUserRole is not null)
         {
@@ -420,6 +484,9 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
         var app = builder.Build();
         this._app = app;
+
+        // The tests change a user and expect the next request to see it.
+        app.Services.GetRequiredService<AdminPrincipalValidator>().CacheDuration = TimeSpan.Zero;
 
         // Like ConfigureDaprService and the Program.cs of the admin panel of the distributed deployment.
         app.MapControllers();

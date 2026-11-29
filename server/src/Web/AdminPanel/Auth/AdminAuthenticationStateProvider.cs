@@ -36,7 +36,7 @@ public class AdminAuthenticationStateProvider : RevalidatingServerAuthentication
     }
 
     /// <inheritdoc />
-    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(15);
+    protected override TimeSpan RevalidationInterval => TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// Applies the specified claims as the new authentication state of this circuit.
