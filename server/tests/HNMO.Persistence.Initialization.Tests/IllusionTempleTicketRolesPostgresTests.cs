@@ -27,6 +27,9 @@ internal class IllusionTempleTicketRolesPostgresTests
 {
     private const string Marker = "hnmo-illusion-ticket-test";
 
+    /// <summary>The shop items without their slot: a shop item may be moved to a free slot, nothing else about it changes.</summary>
+    private const string ShopRows = "SELECT \"Id\", \"DefinitionId\", \"Level\", \"Durability\", \"ItemStorageId\" FROM data.\"Item\" WHERE \"ItemStorageId\" IN (SELECT \"MerchantStoreId\" FROM config.\"MonsterDefinition\" WHERE \"MerchantStoreId\" IS NOT NULL) ORDER BY \"Id\"";
+
     private PersistenceContextProvider _provider = null!;
 
     private GameConfiguration _configuration = null!;
@@ -128,18 +131,21 @@ internal class IllusionTempleTicketRolesPostgresTests
         });
     }
 
-    /// <summary>The move which is allowed commits everything together and touches no item row.</summary>
+    /// <summary>The move which is allowed commits everything together and touches no player item row (a shop item may get another slot).</summary>
     /// <returns>A task.</returns>
     [Test, Order(2)]
     public async Task AnAllowedMoveCommitsDefinitionsDropsBindingAndMarkerTogetherAsync()
     {
         var before = await this.DumpAsync().ConfigureAwait(false);
-        var itemsBefore = await QueryAsync(this._connectionString, "SELECT \"Id\", \"ItemSlot\", \"DefinitionId\", \"Level\", \"Durability\", \"ItemStorageId\" FROM data.\"Item\" ORDER BY \"Id\"").ConfigureAwait(false);
+        var itemsBefore = await QueryAsync(this._connectionString, "SELECT \"Id\", \"ItemSlot\", \"DefinitionId\", \"Level\", \"Durability\", \"ItemStorageId\" FROM data.\"Item\" WHERE \"ItemStorageId\" NOT IN (SELECT \"MerchantStoreId\" FROM config.\"MonsterDefinition\" WHERE \"MerchantStoreId\" IS NOT NULL) ORDER BY \"Id\"").ConfigureAwait(false);
+
+        var shopBefore = await QueryAsync(this._connectionString, ShopRows).ConfigureAwait(false);
 
         var service = await this.RunAsync(new IllusionTempleDataUpdatePlugIn { AllowRelocation = true }).ConfigureAwait(false);
 
         var after = await this.DumpAsync().ConfigureAwait(false);
-        var itemsAfter = await QueryAsync(this._connectionString, "SELECT \"Id\", \"ItemSlot\", \"DefinitionId\", \"Level\", \"Durability\", \"ItemStorageId\" FROM data.\"Item\" ORDER BY \"Id\"").ConfigureAwait(false);
+        var shopAfter = await QueryAsync(this._connectionString, ShopRows).ConfigureAwait(false);
+        var itemsAfter = await QueryAsync(this._connectionString, "SELECT \"Id\", \"ItemSlot\", \"DefinitionId\", \"Level\", \"Durability\", \"ItemStorageId\" FROM data.\"Item\" WHERE \"ItemStorageId\" NOT IN (SELECT \"MerchantStoreId\" FROM config.\"MonsterDefinition\" WHERE \"MerchantStoreId\" IS NOT NULL) ORDER BY \"Id\"").ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(service.BlockedUpdates, Is.Empty);
@@ -147,7 +153,8 @@ internal class IllusionTempleTicketRolesPostgresTests
             Assert.That(after, Does.Contain("marker=4"));
             Assert.That(after, Does.Match(@"13/50/Illusion Sorcerer Covenant[^\n]*/1x2/"));
             Assert.That(after, Does.Match(@"13/51/Scroll of Blood[^\n]*/2x2/"));
-            Assert.That(itemsAfter, Is.EqualTo(itemsBefore), "no item row was changed, moved or removed");
+            Assert.That(itemsAfter, Is.EqualTo(itemsBefore), "no player item row was changed, moved or removed");
+            Assert.That(shopAfter, Is.EqualTo(shopBefore), "every shop item is still there with its definition, level and durability (only its slot may differ)");
             Assert.That(itemsAfter, Does.Contain(this._conflictItemId.ToString()));
             Assert.That(itemsAfter, Does.Contain(this._fineItemId.ToString()));
         });
