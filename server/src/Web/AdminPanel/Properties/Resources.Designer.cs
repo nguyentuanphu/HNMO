@@ -16420,6 +16420,12 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsConnectionIdleTimeout => ResourceManager.GetString("HostSettingsConnectionIdleTimeout", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsConnectionIdleTimeoutHint => ResourceManager.GetString("HostSettingsConnectionIdleTimeoutHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string ItemDefinitions_SeasonNineNotice {
             get {
                 return ResourceManager.GetString("ItemDefinitions_SeasonNineNotice", resourceCulture);

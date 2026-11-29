@@ -75,6 +75,13 @@ public sealed class HostSettings
     public int RelayConnectTimeoutSeconds { get; set; } = 10;
 
     /// <summary>
+    /// Gets or sets the idle timeout in seconds before silent GameServer and ConnectServer sockets are closed.
+    /// Lenient by default (owner 2026-11-28): a weak device loading a map may send nothing for half a minute; a dead
+    /// network is found sooner by the socket's keep-alive.
+    /// </summary>
+    public int ConnectionIdleTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the bridge starts PostgreSQL and the game server automatically.
     /// </summary>
     public bool LauncherEnabled { get; set; }
