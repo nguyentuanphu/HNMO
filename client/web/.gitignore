@@ -5,3 +5,4 @@ bridge/obj/
 public/js/
 playwright-report/
 test-results/
+tests/reconnect-real/.env
