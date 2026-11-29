@@ -42,16 +42,6 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     /// </summary>
     private const short MirageNpcNumber = 385;
 
-    private const short CovenantNumber = 50;
-
-    private const short ScrollOfBloodNumber = 51;
-
-    private const short LumenNpcNumber = 255;
-
-    private const string CovenantName = "Illusion Sorcerer Covenant";
-
-    private const string ScrollOfBloodName = "Scroll of Blood";
-
     /// <summary>
     /// The number of the Stone Statue NPC, which holds the sacred relic during a match.
     /// </summary>
@@ -199,24 +189,72 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     public override bool IsMandatory => true;
 
     /// <inheritdoc />
-    public override int Version => 3;
+    public override int Version => 4;
 
     /// <inheritdoc />
     public override DateTime CreatedAt => new(2026, 07, 29, 20, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 11, 29, 6, 0, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 11, 29, 8, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Gets or sets a value indicating whether items which the server moves to a free slot by itself (because the
+    /// Scroll of Blood is bigger than the old ticket) are no reason to stop the move. Off unless the host sets
+    /// <c>HNMO_ILLUSION_TICKET_ALLOW_RELOCATION=1</c>; items without any free place always stop it.
+    /// </summary>
+    internal bool AllowRelocation { get; set; } = Environment.GetEnvironmentVariable("HNMO_ILLUSION_TICKET_ALLOW_RELOCATION") == "1";
+
+    /// <summary>
+    /// Gets the report of the last run: what was found, kept as it is, or moved.
+    /// </summary>
+    internal string LastReport { get; private set; } = string.Empty;
 
     /// <inheritdoc />
     protected override async ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration, int? installedVersion)
     {
+        // Looks first and only reads: if the data is not in a state which can be moved safely, the update stops here, before
+        // anything is changed, so nothing is saved and the version marker is not written (it stays pending).
+        var analysis = await this.AnalyzeAsync(context, gameConfiguration).ConfigureAwait(false);
+        this.LastReport = analysis.BuildReport();
+        if (analysis.IsBlocked)
+        {
+            throw new ConfigurationUpdateBlockedException(
+                PlugInName,
+                analysis.BuildReport() + Environment.NewLine + IllusionTempleTicketRoles.DescribeConflictPolicy(analysis, this.AllowRelocation));
+        }
+
         // Replaying version one's content changes could overwrite owner-customized spawns or safezones.
         if (installedVersion is null or < 1)
         {
             await this.ApplyAsync(context, gameConfiguration).ConfigureAwait(false);
         }
 
-        this.MoveTicketRoles(gameConfiguration);
+        // Two separate steps, both safe to repeat: the definitions (only in the old roles), then the temple bindings
+        // (in any state, so a database which already has the new roles but wrong bindings is repaired, too).
+        if (analysis.State == TicketRoleState.LegacySwapped)
+        {
+            MoveTicketRoles(gameConfiguration, analysis);
+        }
+
+        this.RepairTicketBindings(gameConfiguration, analysis);
+        this.LastReport = analysis.BuildReport();
+    }
+
+    private async ValueTask<TicketRolesAnalysis> AnalyzeAsync(IContext context, GameConfiguration gameConfiguration)
+    {
+        var analysis = new TicketRolesAnalysis();
+        IllusionTempleTicketRoles.Classify(gameConfiguration, analysis);
+        if (analysis.IsBlocked)
+        {
+            return analysis;
+        }
+
+        if (analysis.State == TicketRoleState.LegacySwapped)
+        {
+            await IllusionTempleTicketRoles.CheckGridsAsync(context, gameConfiguration, analysis, this.AllowRelocation).ConfigureAwait(false);
+        }
+
+        return analysis;
     }
 
     /// <inheritdoc />
@@ -253,44 +291,21 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
     }
 
     /// <summary>
-    /// Brings the two Illusion Temple items in line with the desktop client: 13-50 is the "Illusion Sorcerer
-    /// Covenant" (1x2, the drop which is combined with an Old Scroll) and 13-51 is the "Scroll of Blood"
-    /// (2x2, the ticket which is the result of the combination and opens the temple).
-    /// Earlier versions had the two roles the other way round (the 1x2 Covenant was the ticket and had
-    /// number 51, the 2x2 Scroll of Blood was the ingredient and had number 50).
-    /// The item numbers are not touched: every item a player owns, every stored item snapshot and every
-    /// configured reward keeps the number the client already knows. Instead the two definitions swap what they
-    /// are (name, size, drops), so each owned item keeps its level and its function: an old ticket becomes a
-    /// Scroll of Blood of the same level, an old ingredient becomes a Covenant of the same level.
-    /// Only the two definitions are looked up, so running it again changes nothing.
+    /// Brings the two Illusion Temple items in line with the client: 13-50 is the "Illusion Sorcerer Covenant" (1x2, the
+    /// drop which is combined with an Old Scroll) and 13-51 is the "Scroll of Blood" (2x2, the ticket which is the result
+    /// of the combination and opens the temple). Earlier versions had the two roles the other way round (the 1x2 Covenant
+    /// was the ticket and had number 51, the 2x2 Scroll of Blood was the ingredient and had number 50).
+    /// The item numbers are not touched: every item a player owns, every stored item snapshot and every configured reward
+    /// keeps the number the client already knows. Instead the two definitions swap what they are (name, size, drops), so
+    /// each owned item keeps its level and its function: an old ticket becomes a Scroll of Blood of the same level, an
+    /// old ingredient becomes a Covenant of the same level.
+    /// It is only called after the analysis found the old roles and that every grid has room for the bigger item.
     /// </summary>
-    private void MoveTicketRoles(GameConfiguration gameConfiguration)
+    private static void MoveTicketRoles(GameConfiguration gameConfiguration, TicketRolesAnalysis analysis)
     {
-        // The names are matched in the neutral language: item names became a LocalizedString, whose
-        // serialized value carries the translations and the resource metadata, so comparing it to a
-        // plain string would never match on a database which has been localized.
-        var covenant = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == CovenantName);
-        var scrollOfBlood = gameConfiguration.Items.FirstOrDefault(item => item.Group == 13 && item.Name.ValueInNeutralLanguage == ScrollOfBloodName);
-        if (covenant is null || scrollOfBlood is null)
-        {
-            return;
-        }
-
-        if (covenant is { Number: CovenantNumber } && scrollOfBlood is { Number: ScrollOfBloodNumber })
-        {
-            // Already as the client has it (a new database, or the move has been done): leave everything as it is.
-            return;
-        }
-
-        if (covenant is not { Number: ScrollOfBloodNumber } || scrollOfBlood is not { Number: CovenantNumber })
-        {
-            // Customized beyond recognition: leave it alone.
-            return;
-        }
-
         // "covenant" (number 51) is the old ticket, "scrollOfBlood" (number 50) the old ingredient: swap what they are.
-        var oldTicket = covenant;
-        var oldIngredient = scrollOfBlood;
+        var oldTicket = analysis.Covenant!;
+        var oldIngredient = analysis.ScrollOfBlood!;
         (oldTicket.Width, oldIngredient.Width) = (oldIngredient.Width, oldTicket.Width);
         (oldTicket.Height, oldIngredient.Height) = (oldIngredient.Height, oldTicket.Height);
         (oldTicket.DropsFromMonsters, oldIngredient.DropsFromMonsters) = (oldIngredient.DropsFromMonsters, oldTicket.DropsFromMonsters);
@@ -298,9 +313,16 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
         oldTicket.Name = LocalizedString.FromResource(() => ItemNames.ScrollOfBlood);
         oldIngredient.Name = LocalizedString.FromResource(() => ItemNames.IllusionSorcererCovenant);
 
-        // The drops of the Covenant (+1..+6) follow the Covenant.
+        // The seeded drops of the Covenant (+1..+6) follow the Covenant. A group of the host's own which names the old
+        // ticket is not touched: it keeps dropping the item which opens the temple, which now is the Scroll of Blood.
         foreach (var group in gameConfiguration.DropItemGroups.Where(g => g.PossibleItems.Contains(oldTicket)).ToList())
         {
+            if (!IllusionTempleTicketRoles.IsSeededCovenantDropGroup(group, oldTicket))
+            {
+                analysis.Notes.Add($"Drop group '{group.Description}' names the item 13-{oldTicket.Number}, which now is the Scroll of Blood (the ticket); it is not one of the seeded Covenant groups and was left as it is.");
+                continue;
+            }
+
             group.PossibleItems.Remove(oldTicket);
             if (!group.PossibleItems.Contains(oldIngredient))
             {
@@ -309,7 +331,7 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
         }
 
         // What the shop of Lumen sells under the name "Illusion Sorcerer Covenant" is the Covenant.
-        var lumen = gameConfiguration.Monsters.FirstOrDefault(m => m.Number == LumenNpcNumber)?.MerchantStore;
+        var lumen = gameConfiguration.Monsters.FirstOrDefault(m => m.Number == IllusionTempleTicketRoles.LumenNpcNumber)?.MerchantStore;
         if (lumen is not null)
         {
             foreach (var item in lumen.Items.Where(i => ReferenceEquals(i.Definition, oldTicket)).ToList())
@@ -317,25 +339,36 @@ public class IllusionTempleDataUpdatePlugIn : UpdatePlugInBase
                 item.Definition = oldIngredient;
             }
         }
-
-        // The temples keep asking for the item which now is the Scroll of Blood.
-        RepairTicketBindings(gameConfiguration, oldTicket, oldIngredient);
     }
 
     /// <summary>
-    /// Points the seeded temple definitions (and only those which still have their default id and ticket level)
-    /// at the Scroll of Blood if they ask for the Covenant.
+    /// Points the seeded temple definitions (and only those which still have their default id, level and ticket level)
+    /// at the Scroll of Blood if they ask for the Covenant. The host's own choices (another ticket, another ticket level,
+    /// a changed id, no ticket) and the free ticket are kept; they are listed in the report.
     /// </summary>
-    private static void RepairTicketBindings(GameConfiguration gameConfiguration, ItemDefinition scrollOfBlood, ItemDefinition covenant)
+    private void RepairTicketBindings(GameConfiguration gameConfiguration, TicketRolesAnalysis analysis)
     {
-        foreach (var definition in gameConfiguration.MiniGameDefinitions.Where(definition =>
-                     definition.Type == MiniGameType.IllusionTemple
-                     && definition.GameLevel is >= 1 and <= 6
-                     && definition.TicketItemLevel == definition.GameLevel
-                     && definition.GetId() == GuidHelper.CreateGuid<MiniGameDefinition>((short)MiniGameType.IllusionTemple, definition.GameLevel)
-                     && ReferenceEquals(definition.TicketItem, covenant)))
+        var covenant = gameConfiguration.Items.FirstOrDefault(item => item is { Group: 13, Number: IllusionTempleTicketRoles.CovenantNumber });
+        var scrollOfBlood = gameConfiguration.Items.FirstOrDefault(item => item is { Group: 13, Number: IllusionTempleTicketRoles.ScrollOfBloodNumber });
+        if (covenant is null || scrollOfBlood is null)
         {
-            definition.TicketItem = scrollOfBlood;
+            return;
+        }
+
+        foreach (var definition in gameConfiguration.MiniGameDefinitions.Where(definition => definition.Type == MiniGameType.IllusionTemple))
+        {
+            var isDefault = definition.GameLevel is >= 1 and <= 6
+                            && definition.TicketItemLevel == definition.GameLevel
+                            && definition.GetId() == GuidHelper.CreateGuid<MiniGameDefinition>((short)MiniGameType.IllusionTemple, definition.GameLevel);
+            if (isDefault && ReferenceEquals(definition.TicketItem, covenant))
+            {
+                definition.TicketItem = scrollOfBlood;
+                analysis.Notes.Add($"Illusion Temple {definition.GameLevel}: the ticket was the Covenant (13-50), it is the Scroll of Blood (13-51) now.");
+            }
+            else if (!ReferenceEquals(definition.TicketItem, scrollOfBlood))
+            {
+                analysis.Notes.Add($"Illusion Temple {definition.GameLevel} (default definition: {isDefault}): the ticket is {(definition.TicketItem is { } ticket ? $"13-{ticket.Number}" : "none")}, level {definition.TicketItemLevel}; kept as it is (owner's choice).");
+            }
         }
     }
 
