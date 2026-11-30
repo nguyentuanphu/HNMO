@@ -33,7 +33,7 @@ public class InMemoryApiKeyRepository : IApiKeyRepository
     }
 
     /// <inheritdoc />
-    public ValueTask UpdateAsync(ApiKey apiKey, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+    public virtual ValueTask UpdateAsync(ApiKey apiKey, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
     /// <inheritdoc />
     public ValueTask DeleteAsync(ApiKey apiKey, CancellationToken cancellationToken = default)

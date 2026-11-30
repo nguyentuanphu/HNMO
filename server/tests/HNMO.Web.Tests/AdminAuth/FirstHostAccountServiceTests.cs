@@ -310,10 +310,51 @@ public sealed class FirstHostAccountServiceTests
         Assert.That(await fixture.Service.ResetPasswordAsync("second", "short", "short").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.WeakPassword));
     }
 
+    /// <summary>
+    /// AUDIT (claim 1): the admin user, the disabling of the setup keys and the website key are three separate writes. A failure after the
+    /// user was stored (here: while disabling the setup-mode keys) throws out of the service, leaves an admin without a website key, a
+    /// setup-mode key still enabled, and makes the once-only path answer NotAllowed from then on.
+    /// </summary>
+    [Test]
+    public async Task AuditFailureAfterTheUserWasStoredLeavesAnAdminWithoutKeyAndTheFirstPathClosedAsync()
+    {
+        using var fixture = new Fixture(failingDisable: true);
+        await fixture.Keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "setup-mode key", KeyHash = "h", KeyPrefix = "p", Roles = AdminRoles.Administrator }).ConfigureAwait(false);
+
+        Assert.That(
+            async () => await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false),
+            Throws.InvalidOperationException);
+
+        Assert.That(await fixture.Users.GetCountAsync().ConfigureAwait(false), Is.EqualTo(1), "the admin stands");
+        var keys = await fixture.Keys.GetAllAsync().ConfigureAwait(false);
+        Assert.That(keys.Select(k => k.Name), Is.EqualTo(new[] { "setup-mode key" }), "no website key was made");
+        // (The in-memory repository mutates the object before UpdateAsync, so it cannot show that the persisted setup-mode key stays enabled in a real database.)
+        var again = await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin2", "me@example.com", Password, Password).ConfigureAwait(false);
+        Assert.That(again.Status, Is.EqualTo(HostAccountStatus.NotAllowed), "never runs again: no way to get the website key from this path");
+    }
+
+    /// <summary>
+    /// AUDIT (claim 4): an Operator key does not carry the CashShop role (only Administrator does), so welcome coins need Operator + CashShop;
+    /// and an Operator is enough for the verified-ticket / password-reset / register policies (AuthenticatedOperator).
+    /// </summary>
+    [Test]
+    public void AuditOperatorKeyHasNoCashShopButFullOperatorRights()
+    {
+        Assert.That(AdminRoles.GetEffectiveRoles("Operator"), Is.EquivalentTo(new[] { "Viewer", "Operator" }));
+        Assert.That(AdminRoles.GetEffectiveRoles("Administrator"), Does.Contain("CashShop").And.Contain("Operator"));
+        Assert.That(AdminRoles.GetEffectiveRoles("CashShop"), Is.EquivalentTo(new[] { "CashShop" }));
+    }
+
     private sealed class FailingApiKeyRepository : InMemoryApiKeyRepository
     {
         public override ValueTask AddAsync(ApiKey apiKey, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("The key table is gone.");
+    }
+
+    private sealed class FailingUpdateApiKeyRepository : InMemoryApiKeyRepository
+    {
+        public override ValueTask UpdateAsync(ApiKey apiKey, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The key table went away between the user and the key (simulated).");
     }
 
     private sealed class CapturingLogger : ILoggerProvider, ILogger
@@ -339,10 +380,10 @@ public sealed class FirstHostAccountServiceTests
     {
         private readonly ServiceProvider _services;
 
-        public Fixture(IAdminUserRepository? users = null, BootstrapAdminUserOptions? bootstrap = null, Func<DateTime>? clock = null, bool failingKeys = false)
+        public Fixture(IAdminUserRepository? users = null, BootstrapAdminUserOptions? bootstrap = null, Func<DateTime>? clock = null, bool failingKeys = false, bool failingDisable = false)
         {
             this.Users = users ?? new InMemoryAdminUserRepository();
-            this.Keys = failingKeys ? new FailingApiKeyRepository() : new InMemoryApiKeyRepository();
+            this.Keys = failingKeys ? new FailingApiKeyRepository() : failingDisable ? new FailingUpdateApiKeyRepository() : new InMemoryApiKeyRepository();
             var services = new ServiceCollection();
             services.AddLogging(builder => builder.AddProvider(this.Log));
             services.AddDataProtection();
