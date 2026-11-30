@@ -1,0 +1,167 @@
+@page "/host"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+
+<PageTitle>HNMO: @L("Host", "Máy chủ")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Host", "Máy chủ")" />
+<h1>@L("Host", "Máy chủ")</h1>
+<PageHelp Text="@L("The host's first page: is everything running, which addresses to use, the licence, the version, the last backup and what needs attention. Nothing here is about players, and nothing is sent anywhere except the one check for the newest version. The dashboard with the game's numbers is under Home.", "Trang đầu cho chủ máy chủ: mọi thứ có đang chạy không, dùng địa chỉ nào, giấy phép, phiên bản, bản sao lưu gần nhất và việc cần chú ý. Không có dữ liệu người chơi ở đây, và không gửi gì đi ngoài một lần kiểm tra bản mới nhất. Bảng số liệu của game nằm ở Trang chủ.")" />
+
+@if (this._overview is not { } o)
+{
+    <p id="host-loading">@L("Loading…", "Đang tải…")</p>
+}
+else
+{
+    <div class="row g-3">
+        <section class="col-12 col-lg-6" id="host-status" aria-labelledby="host-status-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-status-title">@L("Status", "Trạng thái")</h2>
+                <ul class="list-unstyled mb-2">
+                    <li>@StateBadge(o.DatabaseUp) @L("Database", "Cơ sở dữ liệu")</li>
+                    <li>@StateBadge(o.ConnectServerUp) @L("Connect server", "Connect server")</li>
+                    @foreach (var season in o.Seasons)
+                    {
+                        <li id="host-season-@season.Season">@StateBadge(season.Enabled ? season.Running : null) @HostOverviewService.SeasonName(season.Season)
+                            @if (!season.Enabled)
+                            {
+                                <span class="text-muted small">(@L("off", "tắt"))</span>
+                            }
+                        </li>
+                    }
+                </ul>
+                <p class="mb-1" id="host-players">@L("Players online", "Người chơi đang online"): <strong>@o.PlayersOnline.ToString("N0", CultureInfo.CurrentCulture)</strong></p>
+                <p class="mb-0 text-muted small" id="host-uptime">@L("Running for", "Đã chạy"): @UptimeText(o.Uptime)</p>
+            </div></div>
+        </section>
+
+        <section class="col-12 col-lg-6" id="host-addresses" aria-labelledby="host-addresses-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-addresses-title">@L("Addresses", "Địa chỉ")</h2>
+                <dl class="mb-0">
+                    <dt>@L("Play", "Chơi")</dt><dd><a href="@o.Addresses.PlayUrl" target="_blank" rel="noopener" id="host-play-url">@o.Addresses.PlayUrl</a></dd>
+                    <dt>@L("Control (this computer only)", "Điều khiển (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
+                    <dt>@L("Admin panel (this computer only)", "Trang quản trị (chỉ trên máy này)")</dt><dd><code id="host-admin-url">@o.Addresses.AdminUrl</code></dd>
+                    <dt>@L("Public address", "Địa chỉ công khai")</dt><dd><code id="host-public-address">@o.Addresses.PublicAddress</code></dd>
+                    <dt>@L("Admin panel through the web port", "Trang quản trị qua cổng web")</dt>
+                    <dd>
+                        @if (o.Addresses.AdminPathUrl is { } adminPathUrl)
+                        {
+                            <code id="host-admin-path-url">@adminPathUrl</code>
+                            <div class="small text-muted" id="host-admin-path-note">@(o.Addresses.AdminPathIsLocalOnly
+                                ? L("The public address is this computer, so it works here only.", "Địa chỉ công khai là máy này nên chỉ dùng được tại đây.")
+                                : L("Keep this address secret. Before using it from outside this computer, put HTTPS in front of the web port (a reverse proxy or a tunnel); signing in from afar also needs the 6-digit code.", "Giữ bí mật địa chỉ này. Trước khi dùng từ bên ngoài, hãy đặt HTTPS phía trước cổng web (reverse proxy hoặc tunnel); đăng nhập từ xa cũng cần mã 6 số."))</div>
+                        }
+                        else
+                        {
+                            <span class="text-muted" id="host-admin-path-off">@L("off (set the admin path under Plug-ins, Website)", "tắt (đặt đường dẫn quản trị ở Plug-in, Website)")</span>
+                        }
+                    </dd>
+                </dl>
+            </div></div>
+        </section>
+
+        <section class="col-12 col-lg-6" id="host-licence" aria-labelledby="host-licence-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-licence-title">@L("Licence", "Giấy phép")</h2>
+                @if (o.Licence is { IsValid: true } licence)
+                {
+                    <p class="mb-1"><strong>@licence.Licensee</strong>: @L($"up to {licence.MaximumPlayers} players at once", $"tối đa {licence.MaximumPlayers} người chơi cùng lúc")</p>
+                    <p class="mb-1">@L("Valid until", "Hiệu lực đến"): @(licence.Expires is { } end ? end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : L("for good", "vĩnh viễn"))</p>
+                }
+                else
+                {
+                    <p class="mb-1">@L($"No licence: up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once (free).", $"Chưa có giấy phép: tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc (miễn phí).")</p>
+                }
+
+                @if (o.FolderSeat.Enforced)
+                {
+                    <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
+                }
+
+                <a href="licence" class="btn btn-sm btn-outline-primary" id="host-licence-link">@L("Buy or renew", "Mua hoặc gia hạn")</a>
+            </div></div>
+        </section>
+
+        <section class="col-12 col-lg-6" id="host-version" aria-labelledby="host-version-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-version-title">@L("Version", "Phiên bản")</h2>
+                <p class="mb-1">@L("This server", "Server này"): <strong id="host-version-current">@o.Version</strong></p>
+                @if (this._latest is { Known: true, Latest: { } latest })
+                {
+                    <p class="mb-1" id="host-version-latest">@L("Newest", "Mới nhất"): <strong>@latest.LatestTag</strong> (@latest.PublishedAtSydney Sydney)
+                        @if (latest.IsUpdateAvailable)
+                        {
+                            <span class="badge text-bg-warning">@L("update available", "có bản mới")</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-success">@L("up to date", "đã mới nhất")</span>
+                        }
+                    </p>
+                    @if (latest.DownloadUrl.StartsWith("https://", StringComparison.Ordinal))
+                    {
+                        <a href="@latest.DownloadUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
+                    }
+                }
+                else
+                {
+                    <p class="mb-1 text-muted" id="host-version-unknown">@(HubOff ? L("Update checks are off on this server.", "Kiểm tra bản mới đã tắt trên server này.") : L("The newest version isn't known right now.", "Chưa biết bản mới nhất lúc này."))</p>
+                }
+
+                @if (!HubOff)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="host-version-check" title="@L("Asks for the newest version now (at most once a minute)", "Hỏi bản mới nhất ngay (tối đa mỗi phút một lần)")" disabled="@this._checking" @onclick="this.CheckNowAsync">@L("Check now", "Kiểm tra ngay")</button>
+                }
+            </div></div>
+        </section>
+
+        <section class="col-12 col-lg-6" id="host-backup" aria-labelledby="host-backup-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-backup-title">@L("Backup", "Sao lưu")</h2>
+                @if (o.LastBackup is { } backup)
+                {
+                    <p class="mb-1" id="host-backup-last">@L("Last backup", "Bản sao lưu gần nhất"): <strong>@backup.CreatedSydney</strong> (Sydney, @(backup.SizeBytes / (1024 * 1024)) MB)</p>
+                }
+                else
+                {
+                    <p class="mb-1 text-warning-emphasis" id="host-backup-none">@L("No backup found yet.", "Chưa có bản sao lưu nào.")</p>
+                }
+
+                <a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Back up now (control page)", "Sao lưu ngay (trang điều khiển)")</a>
+                <a href="state-retention" class="btn btn-sm btn-outline-secondary">@L("Schedule and recovery", "Lịch và khôi phục")</a>
+            </div></div>
+        </section>
+
+        <section class="col-12 col-lg-6" id="host-problems" aria-labelledby="host-problems-title">
+            <div class="card h-100"><div class="card-body">
+                <h2 class="h5" id="host-problems-title">@L("Problems", "Vấn đề")</h2>
+                @if (o.Problems.Count == 0)
+                {
+                    <p class="mb-2" id="host-problems-none"><span class="badge text-bg-success">@L("none", "không có")</span></p>
+                }
+                else
+                {
+                    <ul class="mb-2" id="host-problems-list">
+                        @foreach (var problem in o.Problems)
+                        {
+                            <li><a href="@problem.Link">@L(problem.TextEn, problem.TextVi)</a></li>
+                        }
+                    </ul>
+                }
+
+                <a href="logfiles" class="btn btn-sm btn-outline-secondary" id="host-logs-link">@L("Log files", "Tệp nhật ký")</a>
+            </div></div>
+        </section>
+    </div>
+
+    <p class="mt-3 small">
+        <a href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a> ·
+        <a href="servers">@L("Servers", "Server")</a> ·
+        <a href="seasons">@L("Seasons", "Season")</a> ·
+        <a href="./">@L("Dashboard (game numbers)", "Bảng số liệu của game")</a>
+    </p>
+}

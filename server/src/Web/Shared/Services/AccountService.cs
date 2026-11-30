@@ -9,6 +9,7 @@ using System.Diagnostics.CodeAnalysis;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components;
 using HNMO.Web.Shared.Components.Form.Modal;
@@ -185,12 +186,14 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
         [MaxLength(20)]
         [MinLength(3)]
         [Required]
+        [Secret]
         public string Password { get; set; } = string.Empty;
 
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_SecurityCode_Name))]
         [MaxLength(10)]
         [MinLength(3)]
         [Required]
+        [Secret]
         public string SecurityCode { get; set; } = string.Empty;
 
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_EMail_Name))]

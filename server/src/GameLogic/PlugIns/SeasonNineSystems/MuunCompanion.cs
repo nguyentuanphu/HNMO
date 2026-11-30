@@ -25,7 +25,7 @@ using HNMO.Persistence;
 /// with the converted energy. The bonus is one stat element, always removed before a new one is added, so equipping
 /// again never stacks. Only in a Season 9 realm with the Season 9 systems and Muuns switched on.
 /// </remarks>
-public sealed class MuunCompanion
+public sealed partial class MuunCompanion
 {
     /// <summary>The feature key of the state rows.</summary>
     public const string FeatureKey = "s9.muun";
@@ -420,10 +420,14 @@ public sealed class MuunCompanion
     /// <param name="result">An event code, or <c>null</c>.</param>
     /// <param name="textEn">The event's English text.</param>
     /// <param name="textVi">The event's Vietnamese text.</param>
+    /// <param name="operation">The intent's identifier the event answers, or <c>null</c>.</param>
+    /// <param name="received">What an exchange really gave, or <c>null</c>.</param>
+    /// <param name="replayed">Whether the event answers a replay of an intent which was done before.</param>
+    /// <param name="openExchange">Whether the web client should open the exchange card (the NPC asked for it).</param>
     /// <returns>A task.</returns>
-    public async ValueTask SendStateAsync(Player player, bool requested, string? result = null, string? textEn = null, string? textVi = null)
+    public async ValueTask SendStateAsync(Player player, bool requested, string? result = null, string? textEn = null, string? textVi = null, Guid? operation = null, object? received = null, bool replayed = false, bool openExchange = false)
     {
-        var json = this.WriteState(player, result, textEn, textVi);
+        var json = this.WriteState(player, result, textEn, textVi, operation, received, replayed, openExchange);
         await player.InvokeViewPlugInAsync<IHnmoMuunViewPlugIn>(p => p.ShowMuunAsync(json, requested)).ConfigureAwait(false);
     }
 
@@ -432,8 +436,12 @@ public sealed class MuunCompanion
     /// <param name="result">An event code, or <c>null</c>.</param>
     /// <param name="textEn">The event's English text.</param>
     /// <param name="textVi">The event's Vietnamese text.</param>
+    /// <param name="operation">The intent's identifier the event answers, or <c>null</c>.</param>
+    /// <param name="received">What an exchange really gave, or <c>null</c>.</param>
+    /// <param name="replayed">Whether the event answers a replay.</param>
+    /// <param name="openExchange">Whether the client should open the exchange card.</param>
     /// <returns>The JSON.</returns>
-    internal string WriteState(Player player, string? result = null, string? textEn = null, string? textVi = null)
+    internal string WriteState(Player player, string? result = null, string? textEn = null, string? textVi = null, Guid? operation = null, object? received = null, bool replayed = false, bool openExchange = false)
     {
         var state = this.LoadState(player);
         var active = this.IsOn ? this.ActiveMuun(player, state) : null;
@@ -490,8 +498,11 @@ public sealed class MuunCompanion
             energy = state.Energy,
             stones = this.IsOn ? CountBag(player, EvolutionStoneNumber) : 0,
             converters = this.IsOn ? CountBag(player, EnergyConverterNumber) : 0,
+            wizardryStones = this.IsOn ? CountBag(player, WizardryStoneNumber) : 0,
+            exchange = this.IsOn && this.Configuration.MuunExchangeEnabled ? this.ExchangeOffers(player) : null,
+            openExchange = openExchange && this.IsOn && this.Configuration.MuunExchangeEnabled,
             strictConditions = this.Configuration.MuunStrictConditions,
-            @event = result is null ? null : new { result, textEn, textVi },
+            @event = result is null ? null : new { result, textEn, textVi, operation = operation is { } op ? Convert.ToHexString(op.ToByteArray()).ToLowerInvariant() : null, received, replayed },
         };
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));
     }
@@ -762,7 +773,8 @@ public sealed class MuunCompanion
         MuunState nextState,
         Guid? operationId,
         string kind,
-        string payload)
+        string payload,
+        string? detail = null)
     {
         if (player.Account is not { } account || player.SelectedCharacter is not { } character)
         {
@@ -789,7 +801,7 @@ public sealed class MuunCompanion
             kind,
             AssetOperationCommitter.PayloadHash(payload),
             "game",
-            null,
+            detail,
             [],
             FeatureState: stateWrite);
         var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);

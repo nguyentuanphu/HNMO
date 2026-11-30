@@ -5313,7 +5313,7 @@
       <Code>F5</Code>
       <SubCode>5B</SubCode>
       <Name>HnmoPentagramCommand</Name>
-      <Length>7</Length>
+      <Length>11</Length>
       <Direction>ClientToServer</Direction>
       <SentWhen>Sent by the web client in a Season 9 realm to open the pentagram window, wear or take off the pentagram, put an errtel into a slot or take it out, or mix an errtel.</SentWhen>
       <CausedReaction>The server performs the action and responds with HnmoPentagramState (F5 5C).</CausedReaction>
@@ -5335,6 +5335,12 @@
           <Type>Byte</Type>
           <Name>Index</Name>
           <Description>The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up.</Description>
+        </Field>
+        <Field>
+          <Index>7</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>Terms</Name>
+          <Description>For the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.</Description>
         </Field>
       </Fields>
     </Packet>
@@ -5380,20 +5386,20 @@
       <Name>HnmoMuunCommand</Name>
       <Length>6</Length>
       <Direction>ClientToServer</Direction>
-      <SentWhen>Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy or level up the active Muun.</SentWhen>
+      <SentWhen>Sent by the web client to open the Season 9 Muun window, make a bag Muun the active one, put it away, evolve it, convert a Muun into energy, level up the active Muun or exchange Wizardry Stones.</SentWhen>
       <CausedReaction>The server performs the action and responds with HnmoMuunState (F5 2C).</CausedReaction>
       <Fields>
         <Field>
           <Index>4</Index>
           <Type>Byte</Type>
           <Name>Action</Name>
-          <Description>1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot.</Description>
+          <Description>1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot; the web client appends 16 random bytes naming its intent, so a repeat of the same intent changes nothing, and an older client may send none).</Description>
         </Field>
         <Field>
           <Index>5</Index>
           <Type>Byte</Type>
           <Name>Slot</Name>
-          <Description>Inventory slot of the Muun for actions 2 and 5.</Description>
+          <Description>Inventory slot of the Muun for actions 2, 5 and 7; the exchange number (0 = Scolpy, 1 = Chafer, 2 = Mantis) for action 8.</Description>
         </Field>
       </Fields>
     </Packet>

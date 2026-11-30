@@ -1206,4 +1206,7 @@ Extensões de inventário: {18}</value>
   <data name="MossGambleWon" xml:space="preserve">
     <value>Moss entregou: {0}.</value>
   </data>
+  <data name="PentagramReloadPage" xml:space="preserve">
+    <value>Recarregue a página do jogo para atualizar antes de usar o Errtel. Nenhum Zen ou item foi perdido.</value>
+  </data>
 </root>

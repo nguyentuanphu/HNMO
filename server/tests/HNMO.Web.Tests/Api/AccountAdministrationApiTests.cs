@@ -108,7 +108,9 @@ public sealed class AccountAdministrationApiTests : System.IDisposable
         this._http.DefaultRequestHeaders.Clear();
         this._http.DefaultRequestHeaders.Host = "admin.example.test";
         var options = this._host.App.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(CookieAuthenticationDefaults.AuthenticationScheme);
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "test-operator"), new Claim(ClaimTypes.Name, "admin"), new Claim(ClaimTypes.Role, AdminRoles.Viewer), new Claim(ClaimTypes.Role, AdminRoles.Operator)], CookieAuthenticationDefaults.AuthenticationScheme);
+        var operatorUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Operator, SecurityStamp = Guid.NewGuid().ToString() };
+        await this._host.AdminUsers.AddAsync(operatorUser).ConfigureAwait(false);
+        var identity = new ClaimsIdentity(HNMO.Web.AdminPanel.Auth.AdminLoginService.CreateClaims(operatorUser, true), CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), CookieAuthenticationDefaults.AuthenticationScheme);
         this._http.DefaultRequestHeaders.Add("Cookie", $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}");
         using var read = await this._http.GetAsync("/api/accounts/tester").ConfigureAwait(false);

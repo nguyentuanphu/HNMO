@@ -32,6 +32,13 @@ public class DataUpdateService
     public event AsyncEventHandler? UpdatesInstalled;
 
     /// <summary>
+    /// Gets the updates which the last <see cref="ApplyUpdatesAsync"/> did not apply because they found the data in a state
+    /// they must not change (see <see cref="ConfigurationUpdateBlockedException"/>). They changed nothing, are not marked
+    /// as installed and are offered again by the next start.
+    /// </summary>
+    public IReadOnlyList<ConfigurationUpdateBlockedException> BlockedUpdates { get; private set; } = [];
+
+    /// <summary>
     /// Determines the available updates which are not installed yet,
     /// or which are installed in a previous version.
     /// </summary>
@@ -106,10 +113,28 @@ public class DataUpdateService
         var orderedUpdates = OrderByDependencies(updates, installedVersions);
         var updateStates = await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false);
         var updateState = updateStates.FirstOrDefault() ?? context.CreateNew<ConfigurationUpdateState>();
+        var blocked = new List<ConfigurationUpdateBlockedException>();
+        this.BlockedUpdates = blocked;
         foreach (var update in orderedUpdates)
         {
             progress.Report((update.Key, false));
-            await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+            try
+            {
+                if (update is IUpdatePreflight preflight)
+                {
+                    await preflight.PreflightAsync(this._contextProvider, gameConfiguration).ConfigureAwait(false);
+                }
+
+                // The update's changes, the version marker and the state are saved together by the one save below.
+                await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+            }
+            catch (ConfigurationUpdateBlockedException ex)
+            {
+                // Thrown before the update changed anything and before it wrote its marker: it stays pending.
+                blocked.Add(ex);
+                continue;
+            }
+
             updateState.InitializationKey = update.DataInitializationKey;
             await context.SaveChangesAsync().ConfigureAwait(false);
             progress.Report((update.Key, true));

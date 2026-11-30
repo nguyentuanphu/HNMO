@@ -13,9 +13,10 @@ The server performs the action and responds with HnmoPentagramState (F5 5C).
 | Index | Length | Data Type | Value | Description |
 |-------|--------|-----------|-------|-------------|
 | 0 | 1 |   Byte   | 0xC1  | [Packet type](PacketTypes.md) |
-| 1 | 1 |    Byte   |   7   | Packet header - length of the packet |
+| 1 | 1 |    Byte   |   11   | Packet header - length of the packet |
 | 2 | 1 |    Byte   | 0xF5  | Packet header - packet type identifier |
 | 3 | 1 |    Byte   | 0x5B  | Packet header - sub packet type identifier |
 | 4 | 1 | Byte |  | Action; 1 = Request state, 2 = Wear the pentagram of a bag slot, 3 = Take off the pentagram, 4 = Put the errtel of a bag slot into an errtel slot, 5 = Take the errtel of an errtel slot out, 6 = Level up the errtel of a bag slot, 7 = Rank up the errtel of a bag slot with a second one. |
 | 5 | 1 | Byte |  | Slot; The bag slot of the pentagram or errtel. |
 | 6 | 1 | Byte |  | Index; The errtel slot of the pentagram (0..4), or the bag slot of the second errtel of a rank-up. |
+| 7 | 4 | IntegerLittleEndian |  | Terms; For the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions. |

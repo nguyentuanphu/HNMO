@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
+using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,7 +35,13 @@ public sealed class WebsiteLeftoversController(IPersistenceContextProvider persi
             return this.Content("{\"v\":1,\"enabled\":false}", "application/json");
         }
 
+        // A Season Plan without saved settings is off in game too (its configuration stays null). The Season Plan cap lowers the Admin cap (only while the Season Plan is on and its opened stages give one).
+        var seasonConfiguration = await PlugInSettings.ReadActiveAsync<SeasonPlanConfiguration>(
+            persistence,
+            typeof(SeasonPlanPlugIn),
+            cancellationToken).ConfigureAwait(false);
+        var seasonCap = SeasonPlanEngine.CapFor(seasonConfiguration, DateTime.UtcNow);
         var engine = new CombiningLeftoversEngine(configuration, CombiningLeftoversStore.Open(configuration.FileName), enabled: true);
-        return this.Content(CombiningLeftoversStateWriter.WritePublic(engine), "application/json");
+        return this.Content(CombiningLeftoversStateWriter.WritePublic(engine, seasonCap > 0 ? seasonCap : null), "application/json");
     }
 }

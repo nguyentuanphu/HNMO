@@ -5,6 +5,20 @@ export interface WebsiteBrand {
   backgroundColor?: string;
   panelColor?: string;
   textColor?: string;
+  /** Plain text, at most 200 characters. */
+  shortDescription?: string;
+  /** The host's own website: https only. */
+  websiteLink?: string;
+  discordLink?: string;
+}
+
+/** A link the host chose to show: https only, no credentials, no spaces or markup characters. */
+function readHttpsLink(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value || value.length > 200 || /[\s\\<>"']/.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+  } catch { return undefined; }
 }
 
 /** Validate again at the presentation boundary, including replies from older/custom bridges. */
@@ -14,6 +28,15 @@ export function readWebsiteBrand(value: unknown): WebsiteBrand {
   const brand: WebsiteBrand = {};
   for (const key of ['accentColor', 'backgroundColor', 'panelColor', 'textColor'] as const) {
     if (typeof source[key] === 'string' && /^#[0-9a-f]{6}$/i.test(source[key])) brand[key] = source[key];
+  }
+  const description = source.shortDescription;
+  if (typeof description === 'string') {
+    const text = description.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
+    if (text) brand.shortDescription = text;
+  }
+  for (const key of ['websiteLink', 'discordLink'] as const) {
+    const link = readHttpsLink(source[key]);
+    if (link) brand[key] = link;
   }
   const logo = source.logoUrl;
   if (typeof logo !== 'string' || !logo || logo.length > 500 || /[\s\\<>"']/.test(logo)) return brand;
@@ -32,6 +55,19 @@ export function applyWebsiteBrand(value: unknown): void {
   for (const [key, property] of [['accentColor', '--gold'], ['backgroundColor', '--bg'], ['panelColor', '--panel'], ['textColor', '--text']] as const) {
     const color = brand[key];
     if (color) root.style.setProperty(property, color); else root.style.removeProperty(property);
+  }
+  for (const element of document.querySelectorAll<HTMLElement>('[data-brand-description]')) {
+    element.textContent = brand.shortDescription ?? '';
+    element.hidden = !brand.shortDescription;
+  }
+  for (const [selector, link] of [['a[data-brand-website]', brand.websiteLink], ['a[data-brand-discord]', brand.discordLink]] as const) {
+    for (const anchor of document.querySelectorAll<HTMLAnchorElement>(selector)) {
+      anchor.hidden = !link;
+      if (link) { anchor.href = link; anchor.textContent = anchor.dataset.label ?? new URL(link).hostname; } else anchor.removeAttribute('href');
+    }
+  }
+  for (const group of document.querySelectorAll<HTMLElement>('[data-brand-links]')) {
+    group.hidden = !brand.websiteLink && !brand.discordLink;
   }
   for (const logo of document.querySelectorAll<HTMLImageElement>('img[data-brand-logo]')) {
     logo.hidden = !brand.logoUrl;

@@ -61,9 +61,17 @@ ACCOUNTS AND COINS
   - Create an account: new accounts get free cash shop coins.
   - My coins: shows an account's coins.
   First, once, on the host computer:
-    1. Open the admin panel (below), go to Users and create the first user.
-    2. Open "API keys", create a key with the role "Administrator", copy it.
-    3. Open http://localhost:8080/account.html and paste the key into the setup box.
+    1. Open http://localhost:8080/control when HNMO is ready: it asks for the host account (name,
+       private e-mail, password of 12 or more characters). Nothing is made for you. Then sign in
+       to the admin panel; its first page ("Host") shows the status, addresses and licence.
+       No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
+       (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
+       ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
+    The website connection (the Administrator API key players' registration and sign-in need) is made
+    together with the host account and saved in save/api-key.txt: nothing more to do. Only if the
+    control page says it could not be made, or you upgraded from a version which did not make it:
+    2. In the admin panel open "API keys", create a key with the role "Administrator", copy it.
+    3. Open http://localhost:8080/account.html on this computer and paste the key into the setup box.
   Test accounts also work: test0 ... test9, test300, test400 (password = name).
 
 IN THE GAME

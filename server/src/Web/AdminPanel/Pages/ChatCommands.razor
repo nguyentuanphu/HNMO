@@ -83,16 +83,16 @@
             <td class="text-nowrap">
                 @if (item.IsActive)
                 {
-                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.ChatCommandController.SetActiveAsync(item, false)">@Resources.Deactivate</button>
+                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.SetActiveAsync(item, false)">@Resources.Deactivate</button>
                 }
                 else
                 {
-                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.ChatCommandController.SetActiveAsync(item, true)">@Resources.Activate</button>
+                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.SetActiveAsync(item, true)">@Resources.Activate</button>
                 }
 
                 @if (item.PlugIn.ConfigurationType is { })
                 {
-                    <button title="@HelpResources.PageHelpHintEdit" class="btn btn-secondary" @onclick="async () => await this.ChatCommandController.ShowConfigurationAsync(item)"><span class="oi oi-cog" aria-hidden="true"></span></button>
+                    <button title="@HelpResources.PageHelpHintEdit" class="btn btn-secondary" @onclick="async () => await this.ShowConfigurationAsync(item)"><span class="oi oi-cog" aria-hidden="true"></span></button>
                 }
             </td>
         </ItemTemplate>

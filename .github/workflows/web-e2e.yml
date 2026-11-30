@@ -62,6 +62,8 @@ jobs:
           for i in $(seq 1 60); do curl -sf "$ADMIN_URL/" > /dev/null && break; sleep 2; done
           (echo > /dev/tcp/127.0.0.1/44406) && curl -sf -o /dev/null "$BASE_URL/" && curl -sf -o /dev/null "$ADMIN_URL/"
       - name: Play the tests
+        env:
+          HNMO_E2E_ISOLATED_DEMO: "1" # This shard starts its own in-memory demo above.
         run: cd client/web && CI=1 npx playwright test --workers=1 --shard=${{ matrix.shard }}/12 --reporter=github,line
       - name: Logs and report
         if: failure() || cancelled()

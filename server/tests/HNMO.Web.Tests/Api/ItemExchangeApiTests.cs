@@ -186,7 +186,8 @@ public sealed class ItemExchangeApiTests : System.IDisposable
 
         // A user ends the setup mode of the admin panel, as on a server in use.
         var users = new InMemoryAdminUserRepository();
-        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator }).ConfigureAwait(false);
+        var adminUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, SecurityStamp = Guid.NewGuid().ToString() };
+        await users.AddAsync(adminUser).ConfigureAwait(false);
 
         builder.Services.AddSingleton<IAdminUserRepository>(users);
         builder.Services.AddSingleton(Mock.Of<IModalService>());
@@ -220,7 +221,8 @@ public sealed class ItemExchangeApiTests : System.IDisposable
         this._app.MapControllers().RequireAuthorization();
         this._app.MapGet("/test-cookie", async (HttpContext http) =>
         {
-            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin"), new Claim(ClaimTypes.Role, AdminRoles.Administrator), new Claim(ClaimTypes.Role, AdminRoles.Viewer)], CookieAuthenticationDefaults.AuthenticationScheme);
+            // The claims of a real login of the stored user: the cookie is checked against it on every request.
+            var identity = new ClaimsIdentity(HNMO.Web.AdminPanel.Auth.AdminLoginService.CreateClaims(adminUser, true), CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
         });
         this._app.MapGet("/test-signed-in", (HttpContext http) => http.User.Identity?.IsAuthenticated is true ? Results.Ok() : Results.Unauthorized());

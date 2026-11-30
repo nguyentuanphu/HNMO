@@ -38,7 +38,7 @@ internal class LostTower : Version075.Maps.LostTower
         }
 
         // The spots of the Season 6/9 server suites which the older version doesn't have.
-        yield return this.CreateMonsterSpawn(698, this.NpcDictionary[39], 200, 245); // Poison Shadow
+        yield return this.CreateMonsterSpawn(698, this.NpcDictionary[39], 203, 245); // Poison Shadow
         yield return this.CreateMonsterSpawn(699, this.NpcDictionary[39], 203, 050); // Poison Shadow
         yield return this.CreateMonsterSpawn(700, this.NpcDictionary[39], 236, 127); // Poison Shadow
     }

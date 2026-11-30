@@ -87,6 +87,7 @@ public class Startup
         services.AddScoped<AdminUserManagementService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<WorldEditorDataService>();
+        services.TryAddSingleton<HostOverviewService>();
         services.AddAdminPanelAuth(this.Configuration);
     }
 

@@ -60,6 +60,21 @@ public sealed class SeasonNineSystemsConfiguration
     /// </summary>
     public List<SeasonNineSystemsCatalog.MuunOptionSpec>? MuunOptions { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether Wizardry Stones can be exchanged for Muuns (default false: the table's
+    /// pairing and the Evolution Stone amount wait for the owner, see <c>docs/audit/client-s6-s9-muun.md</c>).
+    /// </summary>
+    public bool MuunExchangeEnabled { get; set; }
+
+    /// <summary>Gets or sets the Evolution Stones each Muun exchange gives besides the Muun (the table has no count; default 1).</summary>
+    public int MuunExchangeEvolutionStones { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets the NPC (monster definition number) who opens the Muun exchange when talked to (default 682, Monica of
+    /// Elvenland, the client's Season 9 NPC for it); 0: no NPC. It only answers while <see cref="MuunExchangeEnabled"/> is on.
+    /// </summary>
+    public int MuunExchangeNpcNumber { get; set; } = 682;
+
     /// <summary>Gets or sets Muun drop bonus permille (n/10000, default 50 = 0.5%).</summary>
     public int MuunDropRatePermille { get; set; } = 50;
 

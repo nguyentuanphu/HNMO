@@ -344,6 +344,7 @@ public sealed class CombiningLeftoversPlugIn :
     {
         LeftoversCheckResult.Disabled => ("Combining leftovers is currently disabled.", "Tính năng Đổi đồ dư đang tắt."),
         LeftoversCheckResult.NotFound => ("Recipe or exchange offer not found.", "Không tìm thấy công thức hoặc gói đổi."),
+        LeftoversCheckResult.BlockedByAdminCap => ("Blocked by the box level cap set by the server admin.", "Đang bị giới hạn bởi cấp Hộp tối đa do quản trị đặt."),
         LeftoversCheckResult.BlockedBySeasonStage => ("Blocked by the current Season Plan box level cap.", "Đang bị giới hạn bởi mốc cấp Hộp của Lộ trình mùa."),
         LeftoversCheckResult.NotEnoughZen => ("Not enough Zen.", "Không đủ Zen."),
         LeftoversCheckResult.MissingIngredients => ("Missing required unlocked items in your bag.", "Thiếu vật phẩm chưa khóa trong túi đồ."),

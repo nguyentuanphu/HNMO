@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
+import { mountBonusText, mountHelpText, mountTierName, mountTooltip, type MountLang } from '../mountChainText.js';
 
 export interface MountTierState {
   id: string;
@@ -117,6 +118,7 @@ export class MountChainWindow {
       return;
     }
 
+    const lang: MountLang = isVi() ? 'vi' : 'en';
     const head = document.createElement('div');
     head.className = 'hnmo-card';
     head.innerHTML = `<span>${tx('Mount Shards (from Golden Bosses)', 'Mảnh Thú Cưỡi (từ Boss Vàng)')}</span><strong class="hnmo-badge">${this.state.shards}</strong>`;
@@ -130,6 +132,12 @@ export class MountChainWindow {
       body.appendChild(note);
     }
 
+    const help = document.createElement('div');
+    help.className = 'hnmo-muted';
+    help.textContent = mountHelpText(lang);
+    help.title = mountTooltip(lang);
+    body.appendChild(help);
+
     for (const t of this.state.tiers) {
       const card = document.createElement('div');
       card.className = 'hnmo-card';
@@ -140,9 +148,10 @@ export class MountChainWindow {
       const status = isActive ? tx('ACTIVE', 'ĐANG DÙNG') : t.unlocked ? tx('UNLOCKED', 'ĐÃ MỞ') : tx('LOCKED', 'CHƯA MỞ');
       left.innerHTML = `<div><strong>${escapeHtml(isVi() ? t.nameVi : t.nameEn)}</strong> <span class="hnmo-badge">${status}</span></div>`
         + `<div class="hnmo-muted">${tx('Cost', 'Cần')}: ${t.shardsRequired} ${tx('shards', 'mảnh')}`
-        + (t.previousTierId && t.previousMountsRequired > 0 ? ` + ${Number(t.previousMountsRequired)}x ${escapeHtml(t.previousTierId)}` : '')
-        + ` · ${t.zenCost.toLocaleString()} Zen · +${t.pveDefenseBonus} Def, +${t.bonusExpPercent}% EXP`
-        + ` · ${tx('In bag', 'Trong túi')}: ${t.bagDuplicates}</div>`;
+        + (t.previousTierId && t.previousMountsRequired > 0 ? ` + ${Number(t.previousMountsRequired)}x ${escapeHtml(mountTierName(this.state?.tiers ?? [], t.previousTierId, lang))}` : '')
+        + ` · ${t.zenCost.toLocaleString()} Zen`
+        + ` · ${tx('In bag', 'Trong túi')}: ${t.bagDuplicates}</div>`
+        + `<div class="hnmo-muted" title="${escapeHtml(mountTooltip(lang))}">${escapeHtml(mountBonusText(t, lang))}</div>`;
 
       const actions = document.createElement('div');
       actions.style.display = 'flex';

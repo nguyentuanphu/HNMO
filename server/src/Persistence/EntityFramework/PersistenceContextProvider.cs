@@ -136,6 +136,54 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         }
     }
 
+    /// <summary>
+    /// Determines if the database already exists (it can be connected to) but holds no table at all,
+    /// e.g. because the launcher created it empty before the first start of the server.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>True</c>, if the database exists and has no tables; Otherwise, <c>false</c>.</returns>
+    public async Task<bool> IsExistingDatabaseEmptyAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var installationContext = new EntityDataContext();
+            if (!await installationContext.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            var tables = await installationContext.Database.SqlQueryRaw<int>(
+                """
+                SELECT count(*)::int AS "Value" FROM information_schema.tables
+                WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+                """).FirstAsync(cancellationToken).ConfigureAwait(false);
+            return tables == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Decides if the first-time initialization has to drop the database before it builds it again.
+    /// It does not when the database is provisioned externally, or when it exists and is still empty
+    /// (a requested re-initialization and a database with any table always drop it).
+    /// </summary>
+    /// <param name="reinit">A re-initialization was requested.</param>
+    /// <param name="assumeExternallyProvisioned">The database is provisioned externally.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>True</c>, if the database must be dropped first; Otherwise, <c>false</c>.</returns>
+    public async Task<bool> ShouldDropDatabaseForInitializationAsync(bool reinit, bool assumeExternallyProvisioned, CancellationToken cancellationToken = default)
+    {
+        if (reinit)
+        {
+            return true;
+        }
+
+        return !assumeExternallyProvisioned && !await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     public async Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default)
     {

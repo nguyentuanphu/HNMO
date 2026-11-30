@@ -122,29 +122,4 @@ public sealed class CombiningLeftoversStore
             this._store.WriteSection(SectionKey, data, JsonOptions);
         }
     }
-
-    /// <summary>
-    /// Reads live unlocked Season Stage <c>MaxBoxLevel</c> if <c>seasonPlan</c> state is present in the same
-    /// <see cref="HnmoStateStore"/> file (loose coupling with Feature 12).
-    /// </summary>
-    /// <returns>Active max box level from Season Plan, or <c>null</c> if not active/present.</returns>
-    public int? TryReadSeasonStageMaxBoxLevel()
-    {
-        lock (this._store.SyncRoot)
-        {
-            var raw = this._store.ReadSection<JsonElement>("seasonPlan", JsonOptions);
-            if (raw.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            // Look for "MaxBoxLevel" if stored, or "UnlockedStages" count mapped gently when stages aren't duplicated here.
-            if (raw.TryGetProperty("MaxBoxLevel", out var prop) && prop.TryGetInt32(out var lvl) && lvl > 0)
-            {
-                return lvl;
-            }
-
-            return null;
-        }
-    }
 }

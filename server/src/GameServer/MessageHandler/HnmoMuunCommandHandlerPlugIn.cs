@@ -20,6 +20,10 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal class HnmoMuunCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private const int Length = 6;
+
+    private const int IntentEnd = Length + 16;
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -62,6 +66,11 @@ internal class HnmoMuunCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                 break;
             case 7:
                 await muuns.FeedDuplicateAsync(player, command.Slot).ConfigureAwait(false);
+                break;
+            case 8:
+                // The client names its intent with 16 bytes after the fixed part; an older client sends none.
+                Guid? intent = packet.Length >= IntentEnd && new Guid(packet.Span[Length..IntentEnd]) is var id && id != Guid.Empty ? id : null;
+                await muuns.ExchangeAsync(player, command.Slot, intent).ConfigureAwait(false);
                 break;
             default:
                 await muuns.SendStateAsync(player, requested: true).ConfigureAwait(false);

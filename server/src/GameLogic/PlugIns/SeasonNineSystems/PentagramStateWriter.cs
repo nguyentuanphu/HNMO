@@ -44,6 +44,7 @@ public static class PentagramStateWriter
 
         var worn = Pentagram.Worn(player);
         var items = new List<object>();
+        var bagErrtels = (player.Inventory?.Items ?? []).Where(i => Pentagram.IsErrtel(i.Definition)).OrderBy(i => i.ItemSlot).ToList();
         foreach (var item in player.Inventory?.Items ?? [])
         {
             if (Pentagram.IsPentagram(item.Definition))
@@ -52,7 +53,16 @@ public static class PentagramStateWriter
             }
             else if (Pentagram.IsErrtel(item.Definition))
             {
-                items.Add(new { slot = item.ItemSlot, number = item.Definition!.Number, element = item.PentagramElement, errtel = Errtel(Pentagram.ReadErrtel(item)) });
+                var info = Pentagram.ReadErrtel(item);
+                items.Add(new
+                {
+                    slot = item.ItemSlot,
+                    number = item.Definition!.Number,
+                    element = item.PentagramElement,
+                    errtel = Errtel(info),
+                    levelUp = LevelUp(configuration, item, info),
+                    rankUp = RankUp(configuration, item, info, bagErrtels),
+                });
             }
         }
 
@@ -60,6 +70,9 @@ public static class PentagramStateWriter
         {
             v = 1,
             enabled = true,
+
+            // 1: the mix and extraction terms (levelUp, rankUp, worn.extract) are in this state.
+            details = 1,
             worn = worn is null
                 ? null
                 : new
@@ -68,6 +81,11 @@ public static class PentagramStateWriter
                     element = worn.PentagramElement,
                     usable = Pentagram.UsableSlots(configuration, worn.Definition),
                     errtels = Pentagram.ReadSlots(worn).Select(Errtel).ToList(),
+                    extract = Pentagram.ReadSlots(worn)
+                        .Select((info, slot) => (info, slot))
+                        .Where(e => e.info is not null)
+                        .Select(e => Terms(PentagramData.ExtractTerms(configuration, e.slot, e.info!), ("slot", e.slot)))
+                        .ToList(),
                 },
             items,
             costs = new
@@ -81,6 +99,41 @@ public static class PentagramStateWriter
         };
 
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));
+    }
+
+    private static Dictionary<string, object>? LevelUp(SeasonNineSystemsConfiguration configuration, Item item, ErrtelInfo info)
+    {
+        if (PentagramData.LevelUpTerms(configuration, (byte)item.ItemSlot, info) is not { } terms)
+        {
+            return null;
+        }
+
+        return Terms(terms, ("toLevel", info.Options.Min(o => o.Level) + 1));
+    }
+
+    // The partner is the errtel a rank-up would use up: the first other one in the bag (lowest slot) of the same kind,
+    // element and rank, which is what the window sends and the server re-checks.
+    private static Dictionary<string, object>? RankUp(SeasonNineSystemsConfiguration configuration, Item item, ErrtelInfo info, List<Item> bagErrtels)
+    {
+        var partner = bagErrtels.FirstOrDefault(o => o != item && o.Definition == item.Definition
+            && Pentagram.ReadErrtel(o) is { } other && other.Element == info.Element && other.Options.Count == info.Options.Count);
+        if (partner is null || PentagramData.RankUpTerms(configuration, (byte)item.ItemSlot, info, (byte)partner.ItemSlot, Pentagram.ReadErrtel(partner)) is not { } terms)
+        {
+            return null;
+        }
+
+        return Terms(terms, ("toRank", info.Options.Count + 1), ("partnerSlot", partner.ItemSlot), ("partnerOptions", Pentagram.ReadErrtel(partner).Options.Select(o => new { index = o.Index, level = o.Level }).ToList()));
+    }
+
+    private static Dictionary<string, object> Terms(PentagramTerms terms, params (string Key, object Value)[] extra)
+    {
+        var entry = new Dictionary<string, object> { ["zen"] = terms.Zen, ["successRate"] = terms.SuccessRate, ["terms"] = terms.Token };
+        foreach (var (key, value) in extra)
+        {
+            entry[key] = value;
+        }
+
+        return entry;
     }
 
     private static string EscapeNonAscii(string json)

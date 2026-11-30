@@ -85,6 +85,18 @@ else
                 <input id="muunDate" class="form-check-input" type="checkbox" @bind="this._configuration.MuunEnforceDatePeriod" />
                 <label class="form-check-label" for="muunDate">@this.T("Enforce Add-Option Dates", "Giới hạn ngày Add-Option", "Datumsgrenzen aktiv", "启用附加属性日期限制")</label>
             </div>
+            <div class="col-md-3 form-check ms-2">
+                <input id="muunExchange" class="form-check-input" type="checkbox" @bind="this._configuration.MuunExchangeEnabled" />
+                <label class="form-check-label" for="muunExchange">@this.T("Wizardry Stone exchange", "Đổi Đá Pháp Thuật", "Wizardry-Stein-Tausch", "巫术石兑换")</label>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Evolution Stones per exchange", "Đá Tiến Hóa mỗi lần đổi", "Evolutionssteine je Tausch", "每次兑换进化石数")</label>
+                <input type="number" min="1" max="255" class="form-control form-control-sm" @bind="this._configuration.MuunExchangeEvolutionStones" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Exchange NPC (0 = none)", "NPC đổi Muun (0 = không)", "Tausch-NPC (0 = keiner)", "兑换NPC(0=无)")</label>
+                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.MuunExchangeNpcNumber" />
+            </div>
             <div class="col-md-3">
                 <label class="form-label">@this.T("Evolution Point Multiplier", "Hệ số điểm tiến hóa", "Entwicklungs-Faktor", "进化点数倍率")</label>
                 <input type="number" step="0.1" min="0.1" max="10" class="form-control form-control-sm" @bind="this._configuration.MuunEvoPointMultiplier" />

@@ -9,6 +9,10 @@ namespace HNMO.GameLogic.PlugIns.SeasonPlan;
 /// </summary>
 public sealed class SeasonPlanEngine
 {
+    // Stages unlocked by an evaluation which nobody has announced yet, per state file. Any engine of this process (a web
+    // request, a player's window, the periodic tick) can be the one that notices a condition; the game tick announces.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentQueue<string>> Pending = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SeasonPlanEngine"/> class.
     /// </summary>
@@ -24,6 +28,18 @@ public sealed class SeasonPlanEngine
 
     /// <summary>Gets the configuration.</summary>
     public SeasonPlanConfiguration Configuration { get; }
+
+    /// <summary>
+    /// The Season Plan's box level cap for a saved configuration (web pages, Admin Panel): the highest cap of the opened stages,
+    /// 0 when the Season Plan is off (<paramref name="configuration"/> is <c>null</c>) or no opened stage gives a positive cap.
+    /// </summary>
+    /// <param name="configuration">The active Season Plan configuration, or <c>null</c> when the plug-in is off.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>The cap, or 0.</returns>
+    public static int CapFor(SeasonPlanConfiguration? configuration, DateTime utcNow) =>
+        configuration is null
+            ? 0
+            : new SeasonPlanEngine(configuration, SeasonPlanStore.Open(configuration.FileName), enabled: true).GetCurrentMaxBoxLevel(utcNow);
 
     /// <summary>Gets the atomic store.</summary>
     public SeasonPlanStore Store { get; }
@@ -76,6 +92,7 @@ public sealed class SeasonPlanEngine
                     data.UnlockedStages[stage.Id] = now;
                     data.UnlockReasons[stage.Id] = reason;
                     newlyUnlocked.Add(stage);
+                    Pending.GetOrAdd(this.Configuration.FileName ?? string.Empty, _ => new()).Enqueue(stage.Id);
                     changed = true;
                 }
             }
@@ -84,6 +101,28 @@ public sealed class SeasonPlanEngine
         });
 
         return newlyUnlocked;
+    }
+
+    /// <summary>Takes the stages which were unlocked by any evaluation of this process and are not announced yet.</summary>
+    /// <returns>The stages, each once.</returns>
+    public IReadOnlyList<SeasonStageDefinition> TakePendingAnnouncements()
+    {
+        var result = new List<SeasonStageDefinition>();
+        if (!Pending.TryGetValue(this.Configuration.FileName ?? string.Empty, out var queue))
+        {
+            return result;
+        }
+
+        while (queue.TryDequeue(out var id))
+        {
+            if (this.Configuration.Stages.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase)) is { } stage
+                && !result.Contains(stage))
+            {
+                result.Add(stage);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Records a World Boss kill and evaluates stage unlocks.</summary>

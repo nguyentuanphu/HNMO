@@ -3,6 +3,7 @@
 // the pentagram jewels' buff effects), so this follows the web game's own window and tooltip patterns.
 
 import { currentLanguage } from '../i18n.js';
+import { write } from '../net/packets.js';
 
 export interface PentagramOption {
   index: number;
@@ -22,6 +23,32 @@ export interface PentagramWorn {
   element: number;
   usable: number;
   errtels: (PentagramErrtel | null)[];
+  /** The terms of taking each errtel out. */
+  extract?: PentagramExtract[];
+}
+
+/** What a mix or an extraction costs and how likely it is; `terms` is the token the confirmation must send back. */
+export interface PentagramTerms {
+  zen: number;
+  /** The chance of success, out of 10,000. */
+  successRate: number;
+  terms: number;
+}
+
+export interface PentagramLevelUp extends PentagramTerms {
+  toLevel: number;
+}
+
+export interface PentagramRankUp extends PentagramTerms {
+  toRank: number;
+  /** The bag slot of the second errtel, which is used up. */
+  partnerSlot: number;
+  partnerOptions: { index: number; level: number }[];
+}
+
+export interface PentagramExtract extends PentagramTerms {
+  /** The pentagram's errtel slot. */
+  slot: number;
 }
 
 export interface PentagramBagItem {
@@ -33,11 +60,17 @@ export interface PentagramBagItem {
   usable?: number;
   /** An errtel's own options. */
   errtel?: PentagramErrtel | null;
+  /** The terms of a level-up (null at the highest level); missing on a server without details. */
+  levelUp?: PentagramLevelUp | null;
+  /** The terms of a rank-up (null without a partner or at the highest rank). */
+  rankUp?: PentagramRankUp | null;
 }
 
 export interface PentagramState {
   v: number;
   enabled: boolean;
+  /** 1 when the server sends the mix and extraction terms; missing on an older server. */
+  details?: number;
   worn: PentagramWorn | null;
   items: PentagramBagItem[];
   costs?: { levelUpZenPerLevel: number; rankUpZen: number; extractZen: number; mixNpc: number };
@@ -159,4 +192,219 @@ export function pentagramEntryOfSlot(slot: number): PentagramBagItem | Pentagram
   if (!latest) return null;
   if (slot === PENTAGRAM_SLOT) return latest.worn;
   return latest.items.find((item) => item.slot === slot) ?? null;
+}
+
+/** Whether the server sends the terms of the mixes and the extraction (an older server does not). */
+export function hasMixDetails(state: PentagramState | null): boolean {
+  return !!state && state.details === 1;
+}
+
+/** A chance out of 10,000 as a percentage text ("50%", "33.5%"). */
+export function rateText(rate: number): string {
+  const percent = Math.round(rate) / 100;
+  return `${Number.isInteger(percent) ? percent : percent.toFixed(2).replace(/0$/, '')}%`;
+}
+
+/** An amount of Zen with thousands separators. */
+export function zenText(zen: number): string {
+  return `${Math.round(zen).toLocaleString('en-US')} Zen`;
+}
+
+/** Where the mixes are done: at the mix NPC when one is set, else in a safe zone. */
+export function placeText(mixNpc: number | undefined): string {
+  if (mixNpc && mixNpc > 0) return vi() ? `Tại NPC ngũ hành (số ${mixNpc})` : `At the pentagram NPC (number ${mixNpc})`;
+  return vi() ? 'Trong vùng an toàn' : 'In a safe zone';
+}
+
+/** A bag slot as "row r, column c" (the bag starts at slot 12 and is 8 wide). */
+export function bagSlotText(slot: number): string {
+  const index = Math.max(0, slot - 12);
+  return vi() ? `hàng ${Math.floor(index / 8) + 1}, cột ${(index % 8) + 1}` : `row ${Math.floor(index / 8) + 1}, column ${(index % 8) + 1}`;
+}
+
+export type MixKind = 'levelUp' | 'rankUp' | 'extract';
+
+/** What the window shows before the player confirms one action, and what it sends when they do. */
+export interface MixCard {
+  kind: MixKind;
+  title: string;
+  lines: { label: string; text: string }[];
+  warning: string | null;
+  /** The command's slot and index fields. */
+  slot: number;
+  index: number;
+  /** The terms token shown; the confirmation sends it back. */
+  terms: number;
+}
+
+function commonLines(terms: PentagramTerms, state: PentagramState): { label: string; text: string }[] {
+  return [
+    { label: vi() ? 'Giá' : 'Price', text: zenText(terms.zen) },
+    { label: vi() ? 'Tỉ lệ thành công' : 'Success rate', text: rateText(terms.successRate) },
+    { label: vi() ? 'Địa điểm' : 'Where', text: placeText(state.costs?.mixNpc) },
+  ];
+}
+
+function errtelOptionsText(errtel: PentagramErrtel | null | undefined): string {
+  return errtel ? `${elementName(errtel.element)} — ${errtel.options.map(optionText).join(', ')}` : '';
+}
+
+/** The card of a level-up of a bag errtel, or null without terms. */
+export function levelUpCard(state: PentagramState, item: PentagramBagItem): MixCard | null {
+  const t = item.levelUp;
+  if (!t || !item.errtel) return null;
+  return {
+    kind: 'levelUp',
+    title: vi() ? 'Nâng cấp Errtel' : 'Level up the Errtel',
+    lines: [
+      ...commonLines(t, state),
+      { label: vi() ? 'Vật liệu' : 'Materials', text: vi() ? `Chính Errtel này (${bagSlotText(item.slot)}) và ${zenText(t.zen)}; không cần vật phẩm nào khác.` : `This Errtel (${bagSlotText(item.slot)}) and ${zenText(t.zen)}; no other items.` },
+      { label: vi() ? 'Kết quả' : 'Result', text: vi() ? `Thành công: mọi dòng của Errtel lên +${t.toLevel}. Thất bại: Errtel giữ nguyên, mất Zen.` : `Success: every option of the Errtel goes to +${t.toLevel}. Failure: the Errtel stays as it is and the Zen is lost.` },
+    ],
+    warning: vi() ? 'Thất bại vẫn mất Zen. Errtel không bị mất.' : 'A failure still takes the Zen. The Errtel itself is not lost.',
+    slot: item.slot,
+    index: 0,
+    terms: t.terms,
+  };
+}
+
+/** The card of a rank-up, naming the second errtel (slot and options) that is used up, or null without terms. */
+export function rankUpCard(state: PentagramState, item: PentagramBagItem): MixCard | null {
+  const t = item.rankUp;
+  if (!t || !item.errtel) return null;
+  const partner = state.items.find((other) => other.slot === t.partnerSlot);
+  const partnerText = partner?.errtel ? errtelOptionsText(partner.errtel) : t.partnerOptions.map((o) => `#${o.index} +${o.level}`).join(', ');
+  return {
+    kind: 'rankUp',
+    title: vi() ? 'Nâng bậc Errtel' : 'Rank up the Errtel',
+    lines: [
+      ...commonLines(t, state),
+      { label: vi() ? 'Errtel được nâng' : 'Errtel raised', text: `${bagSlotText(item.slot)}: ${errtelOptionsText(item.errtel)}` },
+      { label: vi() ? 'Errtel phụ bị dùng hết' : 'Second Errtel used up', text: `${bagSlotText(t.partnerSlot)}: ${partnerText}` },
+      { label: vi() ? 'Kết quả' : 'Result', text: vi() ? `Thành công: Errtel nhận thêm một dòng bậc ${t.toRank} (ngẫu nhiên theo bảng), cấp +0. Thất bại: Errtel giữ nguyên.` : `Success: the Errtel gets one more option of rank ${t.toRank} (random by the table) at +0. Failure: the Errtel stays as it is.` },
+    ],
+    warning: vi() ? 'Errtel phụ sẽ MẤT dù thành công hay thất bại, và Zen cũng mất.' : 'The second Errtel is LOST whether it succeeds or not, and the Zen is taken either way.',
+    slot: item.slot,
+    index: t.partnerSlot,
+    terms: t.terms,
+  };
+}
+
+/** The card of taking the errtel of a pentagram slot out, or null without terms. */
+export function extractCard(state: PentagramState, slotIndex: number): MixCard | null {
+  const worn = state.worn;
+  const t = worn?.extract?.find((e) => e.slot === slotIndex);
+  const errtel = worn?.errtels[slotIndex] ?? null;
+  if (!worn || !t || !errtel) return null;
+  return {
+    kind: 'extract',
+    title: vi() ? 'Tháo Errtel ra' : 'Take the Errtel out',
+    lines: [
+      ...commonLines(t, state),
+      { label: vi() ? 'Errtel' : 'Errtel', text: `${vi() ? 'Ô' : 'Slot'} ${slotIndex + 1}: ${errtelOptionsText(errtel)}` },
+      { label: vi() ? 'Vật liệu' : 'Materials', text: vi() ? `${zenText(t.zen)} và một chỗ trống trong túi đồ.` : `${zenText(t.zen)} and one free place in the bag.` },
+      { label: vi() ? 'Kết quả' : 'Result', text: vi() ? `Thành công: Errtel về túi đồ nguyên vẹn. Thất bại: Errtel bị vỡ và mất hẳn.` : 'Success: the Errtel comes into your bag intact. Failure: the Errtel breaks and is lost for good.' },
+    ],
+    warning: vi() ? `Có ${rateText(10000 - t.successRate)} khả năng Errtel bị VỠ và mất vĩnh viễn; Zen mất dù thế nào.` : `There is a ${rateText(10000 - t.successRate)} chance the Errtel BREAKS and is lost for good; the Zen is taken either way.`,
+    slot: 0,
+    index: slotIndex,
+    terms: t.terms,
+  };
+}
+
+/** The length of the command of the actions 1 to 4 (and of every command an older server knows). */
+export const PENTAGRAM_COMMAND_BASIC_LENGTH = 7;
+/** The length of the terms-aware command of the actions 5 to 7. */
+export const PENTAGRAM_COMMAND_TERMS_LENGTH = 11;
+
+function isByte(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= 255;
+}
+
+/**
+ * Builds the pentagram command (F5 5B): exactly 7 bytes for the actions 1 to 4, exactly 11 bytes (with the terms token
+ * as a little-endian uint32) for the actions 5 to 7. Returns null, and sends nothing, for any other action, a slot or
+ * index that is not a byte, a missing or invalid token for 5 to 7, or an encoder answer of an unexpected length.
+ */
+export function encodePentagramCommand(action: number, slot: number, index: number, terms?: number): Uint8Array | null {
+  if (!Number.isInteger(action) || action < 1 || action > 7 || !isByte(slot) || !isByte(index)) return null;
+  const withTerms = action >= 5;
+  if (withTerms) {
+    if (typeof terms !== 'number' || !Number.isInteger(terms) || terms < 0 || terms > 0xffffffff) return null;
+    const bytes = write('ClientToServer', 'HnmoPentagramCommand', { Action: action, Slot: slot, Index: index, Terms: terms });
+    return bytes.length === PENTAGRAM_COMMAND_TERMS_LENGTH && bytes[1] === PENTAGRAM_COMMAND_TERMS_LENGTH ? bytes : null;
+  }
+
+  // The writer builds the full packet; the older shape is its first 7 bytes with its own header length.
+  const full = write('ClientToServer', 'HnmoPentagramCommand', { Action: action, Slot: slot, Index: index });
+  if (full.length !== PENTAGRAM_COMMAND_TERMS_LENGTH) return null;
+  const bytes = full.slice(0, PENTAGRAM_COMMAND_BASIC_LENGTH);
+  bytes[1] = PENTAGRAM_COMMAND_BASIC_LENGTH;
+  return bytes;
+}
+
+/** The card as the given state would show it now, or null when the state no longer offers it. */
+export function freshCardFor(state: PentagramState | null, card: MixCard): MixCard | null {
+  if (!state) return null;
+  if (card.kind === 'extract') return extractCard(state, card.index);
+  const item = state.items.find((entry) => entry.slot === card.slot);
+  if (!item) return null;
+  return card.kind === 'levelUp' ? levelUpCard(state, item) : rankUpCard(state, item);
+}
+
+const MIX_ACTION: Record<MixKind, number> = { extract: 5, levelUp: 6, rankUp: 7 };
+
+/**
+ * The card the player is looking at, and the one rule for sending a mix: only the card on screen, still the same as
+ * the latest state shows it (same terms, same item), the server sending terms (details = 1), and a uint32 token.
+ * The card goes on close, on disconnect, on a page restored from the BFCache and on any state that changes it.
+ */
+export class PentagramCardSession {
+  private state: PentagramState | null = null;
+  private current: MixCard | null = null;
+
+  public get card(): MixCard | null {
+    return this.current;
+  }
+
+  /** Takes the server's newest state; returns whether a card shown was dropped because the state changed it. */
+  public setState(state: PentagramState, answered: boolean): boolean {
+    this.state = state;
+    const shown = this.current;
+    if (!shown) return false;
+    const fresh = freshCardFor(state, shown);
+    const same = !!fresh && fresh.terms === shown.terms && fresh.index === shown.index && fresh.slot === shown.slot;
+    if (answered || !same || !hasMixDetails(state)) {
+      this.current = null;
+      return !answered;
+    }
+
+    return false;
+  }
+
+  /** Shows a card (the player is looking at it now); null clears it. */
+  public show(card: MixCard | null): void {
+    this.current = card && hasMixDetails(this.state) && freshCardFor(this.state, card)?.terms === card.terms ? card : null;
+  }
+
+  /** The window closed, the connection ended or the page was restored: nothing shown may be confirmed. */
+  public clear(): void {
+    this.current = null;
+  }
+
+  /** Drops the state too (a new connection). */
+  public reset(): void {
+    this.current = null;
+    this.state = null;
+  }
+
+  /** The bytes of the confirmation of this very card, or null (and the card is dropped) when it can't be sent. */
+  public confirm(card: MixCard): Uint8Array | null {
+    const shown = this.current;
+    this.current = null;
+    if (!shown || shown !== card || !hasMixDetails(this.state)) return null;
+    const fresh = freshCardFor(this.state, shown);
+    if (!fresh || fresh.terms !== shown.terms || fresh.index !== shown.index || fresh.slot !== shown.slot) return null;
+    return encodePentagramCommand(MIX_ACTION[shown.kind], shown.slot, shown.index, shown.terms);
+  }
 }

@@ -11,3 +11,4 @@ using System.Runtime.CompilerServices;
 [assembly: AssemblyTitle("HNMO.ConnectServer")]
 
 [assembly: InternalsVisibleTo("HNMO.ConnectServer.Tests")]
+[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]

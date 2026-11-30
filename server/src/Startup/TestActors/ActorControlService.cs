@@ -113,7 +113,19 @@ public sealed class ActorControlService : BackgroundService
 
             while (!stoppingToken.IsCancellationRequested)
             {
-                var client = await listener.AcceptTcpClientAsync(stoppingToken).ConfigureAwait(false);
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && !stoppingToken.IsCancellationRequested)
+                {
+                    // e.g. a connection reset while accepting: keep the endpoint alive.
+                    this._logger.LogWarning(ex, "Error accepting a client of the actor control endpoint; continuing.");
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 _ = this.HandleClientAsync(client, stoppingToken);
             }
         }

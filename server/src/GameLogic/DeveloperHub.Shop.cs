@@ -17,6 +17,9 @@ using System.Text.Json.Nodes;
 /// </summary>
 public static partial class DeveloperHub
 {
+    /// <summary>The most folders a licence allows at once (the hub's limit).</summary>
+    public const int MaximumFolders = 50;
+
     /// <summary>How long the package list is kept.</summary>
     public static readonly TimeSpan PackageCacheAge = TimeSpan.FromHours(6);
 
@@ -225,6 +228,11 @@ public static partial class DeveloperHub
             return new HubCheckout(null, bank, "Transfer the exact amount with this note. The licence arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Chuyển đúng số tiền với nội dung này. Giấy phép sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).");
         }
 
+        if (!ok && ReadRefusal(answer) is { } refusal)
+        {
+            return refusal;
+        }
+
         if (!ok || answer?["url"] is not JsonValue urlValue || !urlValue.TryGetValue<string>(out var url)
             || !Uri.TryCreate(url, UriKind.Absolute, out var page) || page.Scheme != Uri.UriSchemeHttps)
         {
@@ -233,6 +241,41 @@ public static partial class DeveloperHub
 
         BeginWaiting(packageId, order, provider, null, null);
         return new HubCheckout(page.ToString(), null, "The payment page opens in a new tab. The licence arrives here by itself once paid.", "Trang thanh toán mở trong tab mới. Giấy phép sẽ tự về đây khi thanh toán xong.");
+    }
+
+    /// <summary>The hub's own refusal of a checkout (an error code), in English and Vietnamese; null for any other answer.</summary>
+    private static HubCheckout? ReadRefusal(JsonNode? answer)
+    {
+        static int? Int(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
+        var code = answer?["error"] is JsonValue e && e.TryGetValue<string>(out var c) ? c : string.Empty;
+        switch (code)
+        {
+            case "folder-capacity":
+                var current = Int(answer?["current"]);
+                var remaining = Math.Max(0, Int(answer?["remaining"]) ?? 0);
+                var max = Int(answer?["max"]) ?? MaximumFolders;
+                return new HubCheckout(
+                    null,
+                    null,
+                    remaining == 0
+                        ? $"This computer can run at most {max} folders and the licence has reached it (or the rest is already reserved by an unpaid order). Nothing was charged."
+                        : $"A licence can run at most {max} folders at once{(current is { } n ? $" (now {n})" : string.Empty)}; you can add {remaining} more, not as many as this package. Nothing was charged.",
+                    remaining == 0
+                        ? $"Một máy chạy tối đa {max} folder và giấy phép đã đủ (hoặc phần còn lại đang được giữ cho một đơn chưa trả). Chưa bị trừ tiền."
+                        : $"Một giấy phép chạy tối đa {max} folder cùng lúc{(current is { } m ? $" (hiện {m})" : string.Empty)}; chỉ thêm được {remaining} folder nữa, ít hơn gói này. Chưa bị trừ tiền.",
+                    code,
+                    remaining);
+            case "addon-provider":
+                return new HubCheckout(null, null, "Add-ons are paid by card or bank transfer; PayOS is not offered for them yet.", "Gói thêm chỉ trả bằng thẻ hoặc chuyển khoản ngân hàng; chưa dùng được PayOS cho gói thêm.", code);
+            case "busy":
+                return new HubCheckout(null, null, "The shop is busy; try again in a moment.", "Cửa hàng đang bận; hãy thử lại sau giây lát.", code);
+            case "checkout-closed":
+                return new HubCheckout(null, null, "That payment page is closed. Start a new purchase.", "Trang thanh toán đó đã đóng. Hãy mua lại từ đầu.", code);
+            case "no licence":
+                return new HubCheckout(null, null, "Add-ons are for computers with a licence from the hub.", "Gói thêm dành cho máy đã có giấy phép từ hub.", code);
+            default:
+                return null;
+        }
     }
 
     private static HubBankTransfer? ReadBankTransfer(JsonNode? answer, string order)
@@ -300,11 +343,34 @@ public static partial class DeveloperHub
 
     private static async Task<string?> AskForPurchaseAsync(DateTime nowUtc, bool scheduled, HttpClient? client)
     {
-        var (status, licence, retryAfter) = await FetchLicenceAnswerAsync(client).ConfigureAwait(false);
-        var previous = ReadState().Purchase?.PreviousLicenceId;
-        if (status == "issued" && licence is not null && LicenceIdOf(licence) != previous)
+        var answer = await FetchAnswerAsync(client).ConfigureAwait(false);
+        var purchase = ReadState().Purchase;
+        if (purchase is null)
         {
-            ChangeState(s => s.Purchase = null);
+            return null;
+        }
+
+        // An answer about another order (an older purchase, another request) is not this purchase's: it is not used.
+        var otherOrder = answer.OrderId is { Length: > 0 } named && purchase.Order.Length > 0 && named != purchase.Order;
+        if (!otherOrder && answer.Status == "issued" && answer.Licence is { } licence && IsPurchasedLicence(licence, purchase, answer))
+        {
+            if (!MayReplace(LicenceFile, licence))
+            {
+                // Another path installed it already.
+                ChangeState(s => s.Purchase = null);
+                return null;
+            }
+
+            // The waiting ends only once the licence is installed (CompletePurchase); until then it is offered again, not asked for every tick.
+            ChangeState(s =>
+            {
+                if (s.Purchase is { } p)
+                {
+                    p.HubStatus = "issued";
+                    p.LastCheckUtc = nowUtc;
+                    p.NextCheckUtc = nowUtc + TimeSpan.FromMinutes(5);
+                }
+            });
             return licence;
         }
 
@@ -316,6 +382,18 @@ public static partial class DeveloperHub
             }
 
             p.LastCheckUtc = nowUtc;
+            if (!otherOrder && answer.OrderStatus is { Length: > 0 } hubStatus)
+            {
+                p.HubStatus = hubStatus;
+            }
+
+            if (p.HubStatus == "needs-review")
+            {
+                // Money arrived but the hub could not issue it: the developer decides by hand; ask slowly, and keep the notice.
+                p.NextCheckUtc = nowUtc + AtLeast(TimeSpan.FromMinutes(10), answer.RetryAfterSeconds);
+                return;
+            }
+
             if (!scheduled)
             {
                 return;
@@ -330,7 +408,7 @@ public static partial class DeveloperHub
                 }
                 else
                 {
-                    p.NextCheckUtc = nowUtc + AtLeast(BankTransferPoll, retryAfter);
+                    p.NextCheckUtc = nowUtc + AtLeast(BankTransferPoll, answer.RetryAfterSeconds);
                 }
 
                 return;
@@ -345,10 +423,75 @@ public static partial class DeveloperHub
             }
 
             // The hub's retryAfterSeconds is a minimum, never a reason to ask sooner than the schedule.
-            p.NextCheckUtc = nowUtc + AtLeast(PurchaseBackoff[p.Attempts], retryAfter);
+            p.NextCheckUtc = nowUtc + AtLeast(PurchaseBackoff[p.Attempts], answer.RetryAfterSeconds);
         });
         return null;
     }
+
+    /// <summary>
+    /// Whether an issued licence is the one this purchase waits for: another licence id than the one in use when it began (a
+    /// plan, a move), or, when the hub names this purchase's order, the same id with a newer revision (an add-on, a renewal).
+    /// </summary>
+    private static bool IsPurchasedLicence(string licence, DeveloperHubPurchase purchase, HubLicenceAnswer answer)
+    {
+        var id = LicenceIdOf(licence);
+        if (id is null)
+        {
+            return false;
+        }
+
+        if (id != purchase.PreviousLicenceId)
+        {
+            return answer.OrderStatus is null or "issued";
+        }
+
+        var named = answer.OrderId is { Length: > 0 } && answer.OrderId == purchase.Order && answer.OrderStatus == "issued";
+        return named && (LicenceRevisionOf(licence) ?? 0) > purchase.PreviousRevision;
+    }
+
+    /// <summary>The revision a licence file carries (it counts the hub's changes to one licence); null for a licence without one.</summary>
+    /// <param name="licenceFile">The licence file's text.</param>
+    /// <returns>The revision, or null.</returns>
+    public static int? LicenceRevisionOf(string? licenceFile)
+    {
+        if (string.IsNullOrWhiteSpace(licenceFile))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var file = JsonDocument.Parse(licenceFile);
+            var payload = Convert.FromBase64String(file.RootElement.GetProperty("payload").GetString() ?? string.Empty);
+            using var body = JsonDocument.Parse(payload);
+            return body.RootElement.TryGetProperty("revision", out var revision) && revision.ValueKind == JsonValueKind.Number && revision.TryGetInt32(out var n) ? n : null;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether a licence the hub sent may replace the one in use: another licence id may (a new plan, a move); the same id only with a
+    /// higher revision, so an old answer never brings back older folders or players.
+    /// </summary>
+    /// <param name="current">The licence file in use, if any.</param>
+    /// <param name="candidate">The licence file the hub sent.</param>
+    /// <returns>Whether to install it.</returns>
+    public static bool MayReplace(string? current, string candidate)
+    {
+        var id = LicenceIdOf(candidate);
+        if (id is null || LicenceIdOf(current) != id)
+        {
+            return true;
+        }
+
+        return (LicenceRevisionOf(candidate) ?? 0) > (LicenceRevisionOf(current) ?? 0);
+    }
+
+    /// <summary>The licence of the awaited purchase is installed: the waiting ends.</summary>
+    public static void CompletePurchase() => ChangeState(s => s.Purchase = null);
 
     /// <summary>For tests: forgets the package list kept in memory.</summary>
     internal static void ResetShopCache()
@@ -365,6 +508,7 @@ public static partial class DeveloperHub
     private static void BeginWaiting(string packageId, string order, string provider, TimeSpan? firstWait, HubBankTransfer? bank)
     {
         var previous = LicenceIdOf(LicenceFile);
+        var previousRevision = LicenceRevisionOf(LicenceFile) ?? 0;
         var now = DateTime.UtcNow;
         ChangeState(s =>
         {
@@ -375,6 +519,7 @@ public static partial class DeveloperHub
                 Provider = provider,
                 StartedUtc = now,
                 PreviousLicenceId = previous,
+                PreviousRevision = previousRevision,
                 NextCheckUtc = now + (firstWait ?? PurchaseBackoff[0]),
                 Bank = bank,
             };
@@ -450,6 +595,7 @@ public static partial class DeveloperHub
             prices,
             Flag(p["highlight"]),
             Number(p["order"]),
-            Text(p["addon"]));
+            Text(p["addon"]),
+            Number(p["addFolders"]) is var folders && folders is > 0 and <= 50 ? folders : 0);
     }
 }

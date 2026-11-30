@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>HNMO is starting</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0f141b; --card: #18202c; --border: #2a3648; --text: #e6edf5; --muted: #93a4bc; --ok: #2ecc71; --down: #e74c3c; --accent: #d4a64a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .card { width: min(560px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    button, a.btn { background: #232e3e; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.9rem; text-decoration: none; display: inline-block; }
+    a.btn.primary { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+    .bar { height: 18px; background: #0b0f14; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+    .fill { height: 100%; width: 0; background: var(--accent); transition: width 0.8s ease; }
+    .fill.done { background: var(--ok); }
+    .fill.bad { background: var(--down); }
+    .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; align-items: baseline; }
+    .pct { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: 0.92rem; }
+    #phase { font-weight: 600; }
+    pre { background: #0b0f14; border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; font-size: 0.82rem; }
+    [hidden] { display: none !important; }
+    p { margin: 12px 0 0; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header>
+      <h1 id="title">HNMO is starting</h1>
+      <button id="langBtn" type="button" aria-label="Language">VI</button>
+    </header>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><div class="fill" id="fill"></div></div>
+    <div class="row"><span class="pct" id="pct">0%</span><span id="phase">…</span></div>
+    <div class="row"><span class="muted" id="elapsed"></span><span class="muted" id="waiting" hidden></span></div>
+    <p class="muted" id="note"></p>
+    <div id="errBox" hidden>
+      <p id="errHead"></p>
+      <pre id="errText"></pre>
+      <p class="muted" id="errLog"></p>
+      <p><a class="btn primary" id="errLink" href="/control"></a></p>
+    </div>
+  </main>
+  <script>
+    (function () {
+      'use strict';
+      var STRINGS = {
+        en: {
+          title: '{name} is starting', ready: '{name} is ready', failedTitle: '{name} could not start', lang: 'VI',
+          note: 'The first start can take several minutes (about 5). Later starts take about a minute. This page opens the game by itself when it is ready; you can keep it open.',
+          readyNote: 'Opening now…', elapsed: 'Time so far', waiting: 'Waiting for HNMO…',
+          phases: { preparing: 'Preparing', creatingDatabase: 'Creating the save game database', startingDatabase: 'Starting the database', startingServer: 'Setting up the game server', waitingPorts: 'Opening the connect server and the other ports', ready: 'Ready', failed: 'The start failed' },
+          errHead: 'The start failed:', errPublic: 'The game could not start. The person who runs it has been shown the reason. Please try again later.', errLog: 'Logs: the {log} folder in the HNMO folder.', errLink: 'Open the control page'
+        },
+        vi: {
+          title: '{name} đang khởi động', ready: '{name} đã sẵn sàng', failedTitle: '{name} không khởi động được', lang: 'EN',
+          note: 'Lần khởi động đầu có thể mất vài phút (khoảng 5 phút). Các lần sau chỉ khoảng một phút. Trang này tự mở game khi đã xong; bạn cứ để nó mở.',
+          readyNote: 'Đang mở…', elapsed: 'Đã chạy', waiting: 'Đang chờ HNMO…',
+          phases: { preparing: 'Đang chuẩn bị', creatingDatabase: 'Đang tạo cơ sở dữ liệu lưu game', startingDatabase: 'Đang khởi động cơ sở dữ liệu', startingServer: 'Đang cài đặt máy chủ game', waitingPorts: 'Đang mở máy chủ kết nối và các cổng khác', ready: 'Sẵn sàng', failed: 'Khởi động thất bại' },
+          errHead: 'Khởi động thất bại:', errPublic: 'Game không khởi động được. Người điều hành đã thấy lý do. Vui lòng thử lại sau.', errLog: 'Nhật ký: thư mục {log} trong thư mục HNMO.', errLink: 'Mở trang điều khiển'
+        }
+      };
+      var PROGRESS_URL = '/starting/progress';
+      var POLL_MS = 3000;
+      var $ = function (id) { return document.getElementById(id); };
+      var name = 'HNMO';
+      var lang = 'en';
+      var last = null;
+      var misses = 0;
+      var leaving = false;
+
+      try { var saved = localStorage.getItem('hnmo-starting-lang'); if (saved === 'vi' || saved === 'en') lang = saved; else if ((navigator.language || '').toLowerCase().indexOf('vi') === 0) lang = 'vi'; } catch (e) { if ((navigator.language || '').toLowerCase().indexOf('vi') === 0) lang = 'vi'; }
+
+      function t() { return STRINGS[lang]; }
+      function fill(text) { return text.replace('{name}', name); }
+      function clock(seconds) { var m = Math.floor(seconds / 60), s = seconds % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+      // Only a path on this site is ever followed.
+      function safeNext(url) { return typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/' && url.charAt(1) !== '\\' ? url : '/'; }
+
+      function render() {
+        var s = t();
+        document.documentElement.lang = lang;
+        $('langBtn').textContent = s.lang;
+        $('note').textContent = s.note;
+        $('waiting').textContent = s.waiting;
+        $('waiting').hidden = misses < 2;
+        var info = last;
+        var title = fill(s.title);
+        if (info) {
+          var percent = Math.max(0, Math.min(100, info.percent | 0));
+          $('fill').style.width = percent + '%';
+          $('fill').className = 'fill' + (info.ready ? ' done' : info.failed ? ' bad' : '');
+          $('bar').setAttribute('aria-valuenow', String(percent));
+          $('pct').textContent = percent + '%';
+          $('phase').textContent = s.phases[info.phase] || info.text || '';
+          $('elapsed').textContent = s.elapsed + ': ' + clock(info.elapsedSeconds | 0);
+          if (info.ready) { title = fill(s.ready); $('note').textContent = s.readyNote; }
+          if (info.failed) {
+            title = fill(s.failedTitle);
+            $('errBox').hidden = false;
+            $('errHead').textContent = info.error ? s.errHead : s.errPublic;
+            $('errText').hidden = !info.error;
+            $('errText').textContent = info.error || '';
+            $('errLog').hidden = !info.logHint;
+            $('errLog').textContent = info.logHint ? s.errLog.replace('{log}', info.logHint) : '';
+            $('errLink').textContent = s.errLink;
+            $('errLink').href = safeNext(info.nextUrl);
+            $('errLink').hidden = safeNext(info.nextUrl) === '/';
+          } else {
+            $('errBox').hidden = true;
+          }
+        }
+        $('title').textContent = title;
+        document.title = title;
+      }
+
+      function poll() {
+        fetch(PROGRESS_URL, { cache: 'no-store', credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (info) {
+            last = info; misses = 0; render();
+            if (info.ready && !leaving) {
+              leaving = true;
+              setTimeout(function () { window.location.replace(safeNext(info.nextUrl)); }, 800);
+            }
+          })
+          .catch(function () { misses++; render(); })
+          .then(function () { if (!leaving) setTimeout(poll, POLL_MS); });
+      }
+
+      $('langBtn').addEventListener('click', function () {
+        lang = lang === 'en' ? 'vi' : 'en';
+        try { localStorage.setItem('hnmo-starting-lang', lang); } catch (e) { /* not kept */ }
+        render();
+      });
+
+      // The game's name (the admin panel's setting; the bridge answers a default while the admin panel is still starting).
+      fetch('/game-name.json', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && typeof d.name === 'string' && d.name.trim()) { name = d.name.trim(); render(); } })
+        .catch(function () { /* HNMO stays the name */ });
+
+      render();
+      poll();
+    })();
+  </script>
+</body>
+</html>

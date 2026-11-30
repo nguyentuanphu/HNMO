@@ -36,6 +36,20 @@ Audited on `2026-11-27` (Sydney time) from the Season 9 desktop client `Data` pa
    `(non-PVP)`. PR `#427` (`MuunCompanion.cs:74-84`) currently maps them to general stats that also apply in PvP.
 2. **Wizardry Stone / Muun Exchange (`Local/MuunExchange.bmd`):** Add NPC exchange recipes `13:240` → `13:211` +
    `13:278`/`280`/`282` (`docs/audit/data/client-s9/muun_exchange.csv`).
+   Server side done (setting `MuunExchangeEnabled`, default off): `HnmoMuunCommand` action 8, `Slot` = exchange row
+   (0 Scolpy for 2 stones, 1 Chafer for 2, 2 Mantis for 3), one save with the receipt `muun-exchange`
+   (`MuunCompanion.Exchange.cs`). Owner decisions (29 Nov 2026): the reward is the Muun plus the common Evolution Stone
+   `13:211` (count from `MuunExchangeEvolutionStones`, default 1, clamped 1..255 in the offer and in the transaction;
+   an offer whose count exceeds one stack is hidden and refused), no Zen price, rewards go to the main bag and the exchange
+   is refused with nothing consumed when it is full. Places: the Muun window (Alt+N) and the NPC Monica (client S9 NPC 682,
+   Elvenland map 51 at 24,229, spawned by `SeasonNineMapsCatalog`; `MuunExchangeNpcPlugIn`, setting
+   `MuunExchangeNpcNumber`, only while the exchange is on), both through the same server logic.
+   Commit safety: the web client names each deliberate click with 16 random bytes after the fixed part of action 8; that
+   id is the asset operation id, bound to account, character and offer by the receipt's payload hash. A replay of the same
+   id answers from the receipt (`replayed`), the same id with another offer is refused (`IntentConflict`), another click
+   is another id. Items, receipt and feature state are one transaction; inventory changes and the success message are sent
+   only after it. An unknown outcome blocks every save of that player (`Player.SuspectReconciler`) until the receipt is
+   read with a fresh context (found: accepted; missing: taken back with the same items).
 3. **Attack Options `50` / `53`:** `Lycan`, `Behemoth`, `Hound`, `Cyclop`, `Muty`, `Chafer`, `Sporty Girl`, `Taaf`,
    `Frozen` (`skillDelayMs = 10000`) use `optionType = 50` or `53` (`Attack Skill (%dLevel)` / `non-PVP`), currently
    skipped (`null`) by `MuunCompanion.StatOf` until companion attack skill casting is wired.
