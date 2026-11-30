@@ -26,7 +26,7 @@ public class InMemoryApiKeyRepository : IApiKeyRepository
         => ValueTask.FromResult(this._apiKeys.FirstOrDefault(k => k.KeyHash == keyHash && !k.IsDisabled));
 
     /// <inheritdoc />
-    public ValueTask AddAsync(ApiKey apiKey, CancellationToken cancellationToken = default)
+    public virtual ValueTask AddAsync(ApiKey apiKey, CancellationToken cancellationToken = default)
     {
         this._apiKeys.Add(apiKey);
         return ValueTask.CompletedTask;

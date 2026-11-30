@@ -116,6 +116,8 @@ public static class AuthEndpoints
                 })
             .AllowAnonymous();
 
+        endpoints.MapHostSetupEndpoints();
+
         return endpoints;
     }
 

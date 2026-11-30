@@ -4,12 +4,13 @@
 // The desktop client has no pentagram window, so this follows the web game's HNMO panels (see jewelBankWindow.ts).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { read, type PacketValues } from '../net/packets.js';
-import { elementName, optionText, setPentagramState, type PentagramBagItem, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
+import { read } from '../net/packets.js';
+import { elementName, encodePentagramCommand, PentagramCardSession, extractCard, hasMixDetails, levelUpCard, optionText, rankUpCard, setPentagramState, type MixCard, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
 export interface PentagramWindowOptions {
-  send: (name: string, fields: PacketValues) => void;
+  /** Sends a finished packet (the pentagram command is built by `encodePentagramCommand`). */
+  sendBytes: (bytes: Uint8Array) => void;
   message: (text: string) => void;
   /** Shows the elemental damage of a hit above its target. */
   elementalHit: (targetId: number, damage: number, element: number) => void;
@@ -39,6 +40,7 @@ export function pentagramResultText(result: string | null | undefined): string {
     case 'MaximumReached': return tx('It is already at its highest level or rank.', 'Đã đạt cấp hoặc bậc cao nhất.');
     case 'Failed': return tx('The mix failed.', 'Ghép thất bại.');
     case 'Broken': return tx('The errtel broke while being taken out.', 'Errtel đã vỡ khi tháo ra.');
+    case 'TermsChanged': return tx('The price, chance, place or items changed since you looked. Nothing was done; check the details again.', 'Giá, tỉ lệ, địa điểm hoặc vật phẩm đã thay đổi từ lúc bạn xem. Chưa làm gì; hãy xem lại chi tiết.');
     default: return '';
   }
 }
@@ -46,8 +48,16 @@ export function pentagramResultText(result: string | null | undefined): string {
 export class PentagramWindow {
   private readonly panel: HnmoPanel;
   private state: PentagramState | null = null;
+  /** The mix or extraction the player is looking at, not yet confirmed. */
+  private readonly cards = new PentagramCardSession();
+  /** Set when the server answered no state to the request: it doesn't know the pentagram window. */
+  private unsupported = false;
+  private waitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: PentagramWindowOptions) {
+    // A page restored from the BFCache is a connection that no longer exists: nothing shown may be confirmed.
+    window.addEventListener('pageshow', (event) => { if ((event as PageTransitionEvent).persisted) this.reset(); });
+    window.addEventListener('hnmo-connection-closed', () => { this.reset(); });
     this.panel = createHnmoPanel('hnmo-pentagram-panel', tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
@@ -63,10 +73,42 @@ export class PentagramWindow {
     this.panel.open();
     this.send(CMD.Request);
     this.render();
+    // A server that sends no pentagram state (an older one) is told to the player instead of "Loading…" for ever.
+    this.clearWait();
+    if (!this.state) {
+      this.waitTimer = setTimeout(() => {
+        this.waitTimer = null;
+        if (!this.state) {
+          this.unsupported = true;
+          if (this.panel.isOpen()) this.render();
+        }
+      }, 6000);
+    }
   }
 
   public close(): void {
+    this.cards.clear();
+    this.clearWait();
     this.panel.close();
+  }
+
+  /** The connection is gone (or the page came back from the BFCache): the state and any card shown are dropped. */
+  public reset(): void {
+    this.cards.reset();
+    this.state = null;
+    this.unsupported = false;
+    this.clearWait();
+    if (this.panel.isOpen()) this.render();
+  }
+
+  /** The card the player is looking at (for tests and the confirmation check). */
+  public currentCard(): MixCard | null {
+    return this.cards.card;
+  }
+
+  private clearWait(): void {
+    if (this.waitTimer) clearTimeout(this.waitTimer);
+    this.waitTimer = null;
   }
 
   public toggle(): void {
@@ -82,9 +124,13 @@ export class PentagramWindow {
       try {
         const next = JSON.parse(json) as PentagramState;
         this.state = next;
+        this.unsupported = false;
+        this.clearWait();
         setPentagramState(next);
         const text = pentagramResultText(next.result);
         if (text) this.options.message(text);
+        // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
+        if (this.cards.setState(next, !!next.result)) this.options.message(pentagramResultText('TermsChanged'));
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.
@@ -102,8 +148,53 @@ export class PentagramWindow {
     return false;
   }
 
-  private send(action: number, slot = 0, index = 0): void {
-    this.options.send('HnmoPentagramCommand', { Action: action, Slot: slot, Index: index });
+  /** Sends the command of an action; 5 to 7 only with a token (see confirm). Returns whether a packet went out. */
+  private send(action: number, slot = 0, index = 0, terms?: number): boolean {
+    const bytes = encodePentagramCommand(action, slot, index, terms);
+    if (!bytes) return false;
+    this.options.sendBytes(bytes);
+    return true;
+  }
+
+  private showCard(card: MixCard | null): void {
+    this.cards.show(card);
+    this.render();
+  }
+
+  private confirm(card: MixCard): void {
+    // The terms the player saw go with the request: the server refuses it when anything differs.
+    const bytes = this.cards.confirm(card);
+    if (bytes) this.options.sendBytes(bytes);
+    else this.options.message(pentagramResultText('TermsChanged'));
+    this.render();
+  }
+
+  private renderCard(card: MixCard): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'hnmo-card';
+    const head = document.createElement('h4');
+    head.textContent = card.title;
+    box.append(head);
+    for (const line of card.lines) {
+      const p = document.createElement('div');
+      const label = document.createElement('b');
+      label.textContent = `${line.label}: `;
+      p.append(label, document.createTextNode(line.text));
+      box.append(p);
+    }
+
+    if (card.warning) {
+      const warning = document.createElement('div');
+      warning.style.color = '#ffb347';
+      warning.style.fontWeight = '700';
+      warning.textContent = `⚠ ${card.warning}`;
+      box.append(warning);
+    }
+
+    const confirm = this.button(tx('Confirm', 'Xác nhận'), () => this.confirm(card));
+    confirm.classList.add('hnmo-btn-primary');
+    box.append(this.row('', confirm, this.button(tx('Cancel', 'Hủy'), () => this.showCard(null))));
+    return box;
   }
 
   private button(text: string, onClick: () => void): HTMLButtonElement {
@@ -135,12 +226,24 @@ export class PentagramWindow {
     if (!s || !s.enabled) {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
-      p.textContent = s ? tx('The pentagram system is off in this realm.', 'Hệ thống ngũ hành đang tắt ở máy chủ này.') : tx('Loading…', 'Đang tải…');
+      p.textContent = !s && this.unsupported
+        ? tx('This server does not support the pentagram window yet (no answer). Reload the game page or ask the host to update the server.', 'Máy chủ này chưa hỗ trợ cửa sổ ngũ hành (không có phản hồi). Hãy tải lại trang game hoặc nhờ chủ máy chủ cập nhật.')
+        : s ? tx('The pentagram system is off in this realm.', 'Hệ thống ngũ hành đang tắt ở máy chủ này.') : tx('Loading…', 'Đang tải…');
       body.append(p);
       return;
     }
 
     const worn = s.worn;
+    const details = hasMixDetails(s);
+    if (!details) {
+      const note = document.createElement('p');
+      note.className = 'hnmo-muted';
+      note.textContent = tx('No details yet: this server does not send the price and chance of mixes, so Level up, Rank up and Take out are hidden.', 'Chưa có chi tiết: máy chủ này chưa gửi giá và tỉ lệ ghép, nên các nút Nâng cấp, Nâng bậc và Tháo đã được ẩn.');
+      body.append(note);
+    } else if (this.cards.card) {
+      body.append(this.renderCard(this.cards.card));
+    }
+
     const title = document.createElement('h4');
     title.textContent = worn
       ? `${tx('Worn pentagram', 'Ngũ hành đang đeo')}: ${elementName(worn.element)}`
@@ -151,8 +254,9 @@ export class PentagramWindow {
       for (let i = 0; i < worn.usable; i++) {
         const errtel = worn.errtels[i] ?? null;
         const label = `${tx('Slot', 'Ô')} ${i + 1}: ${errtel ? this.errtelText(errtel) : tx('empty', 'trống')}`;
-        body.append(errtel
-          ? this.row(label, this.button(`${tx('Take out', 'Tháo')} (${s.costs?.extractZen ?? 0} Zen)`, () => this.send(CMD.Remove, 0, i)))
+        const open = details && errtel ? extractCard(s, i) : null;
+        body.append(open
+          ? this.row(label, this.button(tx('Take out…', 'Tháo…'), () => this.showCard(open)))
           : this.row(label));
       }
     }
@@ -160,7 +264,6 @@ export class PentagramWindow {
     const bagTitle = document.createElement('h4');
     bagTitle.textContent = tx('In the bag', 'Trong túi đồ');
     body.append(bagTitle);
-    const errtels = s.items.filter((item) => item.errtel);
     for (const item of s.items) {
       if (item.errtels) {
         body.append(this.row(`${tx('Pentagram', 'Ngũ hành')} ${elementName(item.element)}`, this.button(tx('Wear', 'Đeo'), () => this.send(CMD.Wear, item.slot))));
@@ -174,16 +277,11 @@ export class PentagramWindow {
         if (free >= 0) buttons.push(this.button(tx('Put in', 'Gắn vào'), () => this.send(CMD.Attach, item.slot, free)));
       }
 
-      buttons.push(this.button(tx('Level up', 'Nâng cấp'), () => this.send(CMD.LevelUp, item.slot)));
-      const partner = this.rankPartner(errtels, item);
-      if (partner) buttons.push(this.button(`${tx('Rank up', 'Nâng bậc')} (${s.costs?.rankUpZen ?? 0} Zen)`, () => this.send(CMD.RankUp, item.slot, partner.slot)));
+      const levelUp = details ? levelUpCard(s, item) : null;
+      if (levelUp) buttons.push(this.button(tx('Level up…', 'Nâng cấp…'), () => this.showCard(levelUp)));
+      const rankUp = details ? rankUpCard(s, item) : null;
+      if (rankUp) buttons.push(this.button(tx('Rank up…', 'Nâng bậc…'), () => this.showCard(rankUp)));
       body.append(this.row(`Errtel ${this.errtelText(item.errtel)}`, ...buttons));
     }
-  }
-
-  /** A second errtel of the same kind, element and rank, for a rank-up. */
-  private rankPartner(errtels: PentagramBagItem[], item: PentagramBagItem): PentagramBagItem | undefined {
-    return errtels.find((other) => other !== item && other.number === item.number && other.element === item.element
-      && (other.errtel?.options.length ?? 0) === (item.errtel?.options.length ?? -1));
   }
 }

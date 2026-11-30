@@ -53,7 +53,10 @@ public static class PlugInConfigurationChangeApplier
 
     private static void ApplyChangedPlugInConfiguration(this PlugInManager plugInManager, Guid id, PlugInConfiguration plugInConfiguration)
     {
+        // The saved configuration always reaches the plug-in instance, also when the same change switches the plug-in
+        // on or off: otherwise an edit made while the plug-in was off would be ignored when it is enabled afterwards.
         var currentlyActive = plugInManager.IsPlugInActive(id);
+        plugInManager.ConfigurePlugIn(id, plugInConfiguration);
         if (currentlyActive && !plugInConfiguration.IsActive)
         {
             plugInManager.DeactivatePlugIn(id);
@@ -61,10 +64,6 @@ public static class PlugInConfigurationChangeApplier
         else if (!currentlyActive && plugInConfiguration.IsActive)
         {
             plugInManager.ActivatePlugIn(id);
-        }
-        else
-        {
-            plugInManager.ConfigurePlugIn(id, plugInConfiguration);
         }
     }
 

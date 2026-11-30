@@ -1081,6 +1081,9 @@ Inventory Extensions: {18}</value>
   <data name="GoblinPointsForPlayTime" xml:space="preserve">
     <value>You received {0} Goblin Points for your play time.</value>
   </data>
+  <data name="PentagramReloadPage" xml:space="preserve">
+    <value>Reload the game page to update before using Errtel. No Zen or items were lost.</value>
+  </data>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>

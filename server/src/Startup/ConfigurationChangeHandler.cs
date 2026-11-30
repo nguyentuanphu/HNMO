@@ -60,7 +60,9 @@ public class ConfigurationChangeHandler : IConfigurationChangePublisher
 
         if (type.IsAssignableTo(typeof(PlugInConfiguration)) && this._serviceProvider.GetService<PlugInManager>() is { } plugInManager)
         {
-            // todo: find out what to do, because usually, plugin configs are not added during runtime.
+            // Usually, plugin configs are not added during runtime; when one is (e.g. a plug-in saved for the first time),
+            // its configuration and active state must still reach the running plug-in.
+            plugInManager.ApplyChangedConfiguration(type, id, configuration);
         }
     }
 

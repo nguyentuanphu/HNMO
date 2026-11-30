@@ -122,6 +122,12 @@ export class GroundItems {
     window.addEventListener('blur', () => { this.altHeld = false; this.altPressedAlone = false; });
   }
 
+  /** Whether the names are kept on (toggled by the Alt key or by the settings window), not only while Alt is held. */
+  get namesToggled(): boolean { return this.showNames; }
+
+  /** Keeps the names on or off (the settings window's checkbox). */
+  setNamesToggled(on: boolean): void { this.showNames = on; }
+
   /** Whether ground item names are shown (held Alt or toggled on). */
   get namesShown(): boolean { return this.altHeld || this.showNames; }
 

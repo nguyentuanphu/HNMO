@@ -1,0 +1,373 @@
+// <copyright file="FirstHostAccountService.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.AdminPanel.Auth;
+
+using System.Threading;
+using HNMO.Persistence.AdminAuth;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// The result of creating the first host account or of resetting its password.
+/// </summary>
+public enum HostAccountStatus
+{
+    /// <summary>The account was created or the password changed.</summary>
+    Done,
+
+    /// <summary>An admin user exists already (creation) or none exists (reset).</summary>
+    NotAllowed,
+
+    /// <summary>The database isn't ready yet; try again in a moment.</summary>
+    DatabaseNotReady,
+
+    /// <summary>The name is missing, too short or has odd characters.</summary>
+    InvalidName,
+
+    /// <summary>The e-mail address isn't an address.</summary>
+    InvalidEmail,
+
+    /// <summary>The password is shorter than 12 characters or too long.</summary>
+    WeakPassword,
+
+    /// <summary>The password and its confirmation differ.</summary>
+    PasswordsDiffer,
+
+    /// <summary>Too many tries; wait a minute.</summary>
+    RateLimited,
+
+    /// <summary>Something else went wrong; see the log.</summary>
+    Failed,
+}
+
+/// <summary>
+/// The result of creating the first host account.
+/// </summary>
+/// <param name="Status">How it went.</param>
+/// <param name="WebsiteKey">
+/// The plain text of the Administrator API key made for the player website, only when the account was created and the
+/// key could be stored; <c>null</c> otherwise. It is returned once and never stored or logged in plain text.
+/// </param>
+public sealed record HostAccountCreation(HostAccountStatus Status, string? WebsiteKey = null);
+
+/// <summary>
+/// The state the host's control page needs to decide whether to show the first-account form.
+/// </summary>
+/// <param name="DatabaseReady">Whether the admin users can be read yet.</param>
+/// <param name="NeedsFirstAccount">Whether no admin user exists, so the form is due.</param>
+public sealed record HostAccountState(bool DatabaseReady, bool NeedsFirstAccount);
+
+/// <summary>
+/// Creates the first Administrator (the host's account) while none exists, and resets a lost password on the host
+/// computer. The password is never logged. Callers decide who may call it (<see cref="HostSetupEndpoints"/>).
+/// </summary>
+public sealed class FirstHostAccountService
+{
+    /// <summary>The shortest password.</summary>
+    public const int MinimumPasswordLength = 12;
+
+    /// <summary>The longest password.</summary>
+    public const int MaximumPasswordLength = 100;
+
+    /// <summary>The name of the API key made together with the host account (the player website's connection).</summary>
+    public const string WebsiteKeyName = "Website connection (created with the host account)";
+
+    private const int AttemptsPerWindow = 8;
+
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    private readonly IServiceScopeFactory _scopes;
+    private readonly IAdminUserRepository _users;
+    private readonly IApiKeyRepository? _apiKeys;
+    private readonly AdminUserAvailabilityService _availability;
+    private readonly AdminPanelSetupMode _setupMode;
+    private readonly ILogger<FirstHostAccountService> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Queue<DateTime> _attempts = new();
+    private readonly Func<DateTime> _clock;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FirstHostAccountService"/> class.
+    /// </summary>
+    /// <param name="scopes">The scope factory (the user manager is scoped).</param>
+    /// <param name="users">The admin users.</param>
+    /// <param name="availability">The "any user exists" answer shared by the panel.</param>
+    /// <param name="setupMode">The setup mode of the panel.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="clock">The clock (tests).</param>
+    /// <param name="apiKeys">The API keys; without it no website key is made.</param>
+    public FirstHostAccountService(
+        IServiceScopeFactory scopes,
+        IAdminUserRepository users,
+        AdminUserAvailabilityService availability,
+        AdminPanelSetupMode setupMode,
+        ILogger<FirstHostAccountService> logger,
+        Func<DateTime>? clock = null,
+        IApiKeyRepository? apiKeys = null)
+    {
+        this._scopes = scopes;
+        this._users = users;
+        this._apiKeys = apiKeys;
+        this._availability = availability;
+        this._setupMode = setupMode;
+        this._logger = logger;
+        this._clock = clock ?? (() => DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// Checks the shape of an e-mail address: one "@", something on both sides, a dot in the domain, no spaces.
+    /// Any address is accepted (no mail is sent to verify it).
+    /// </summary>
+    /// <param name="email">The address.</param>
+    /// <returns>Whether it looks like an address.</returns>
+    public static bool IsValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || email.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            return false;
+        }
+
+        var at = email.IndexOf('@', StringComparison.Ordinal);
+        if (at < 1 || at != email.LastIndexOf('@') || at == email.Length - 1)
+        {
+            return false;
+        }
+
+        var domain = email[(at + 1)..];
+        return domain.Contains('.', StringComparison.Ordinal) && !domain.StartsWith('.') && !domain.EndsWith('.');
+    }
+
+    /// <summary>
+    /// Checks a login name: 3 to 100 characters without control characters or spaces at the ends.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>Whether it is acceptable.</returns>
+    public static bool IsValidName(string? name)
+        => name is { Length: >= 3 and <= 100 } && name.Trim() == name && !name.Any(char.IsControl);
+
+    /// <summary>
+    /// Gets whether the form is due: the database answers and no admin user exists.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The state.</returns>
+    public async Task<HostAccountState> GetStateAsync(CancellationToken cancellationToken = default)
+    {
+        if (!await this._users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new HostAccountState(false, false);
+        }
+
+        return new HostAccountState(true, await this._setupMode.IsActiveAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Creates the first Administrator. Works once: only while no admin user exists.
+    /// </summary>
+    /// <param name="name">The login name.</param>
+    /// <param name="email">The private e-mail address (only for password resets, never sent anywhere).</param>
+    /// <param name="password">The password (12 or more characters).</param>
+    /// <param name="confirmation">The password again.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    public async Task<HostAccountStatus> CreateFirstAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
+        => (await this.CreateAsync(name, email, password, confirmation, withWebsiteKey: false, cancellationToken).ConfigureAwait(false)).Status;
+
+    /// <summary>
+    /// Creates the first Administrator like <see cref="CreateFirstAsync"/> and, after it, one Administrator API key which the
+    /// player website needs (registration and login). If the key can't be made the account still stands and no key is returned.
+    /// </summary>
+    /// <param name="name">The login name.</param>
+    /// <param name="email">The private e-mail address.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="confirmation">The password again.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result, with the key in plain text when one was made (shown once, only to the launcher).</returns>
+    public Task<HostAccountCreation> CreateFirstWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, cancellationToken);
+
+    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, CancellationToken cancellationToken)
+    {
+        if (this.IsRateLimited())
+        {
+            return new(HostAccountStatus.RateLimited);
+        }
+
+        name = name?.Trim();
+        email = email?.Trim();
+        if (!IsValidName(name))
+        {
+            return new(HostAccountStatus.InvalidName);
+        }
+
+        if (!IsValidEmail(email))
+        {
+            return new(HostAccountStatus.InvalidEmail);
+        }
+
+        if (password is not { Length: >= MinimumPasswordLength and <= MaximumPasswordLength })
+        {
+            return new(HostAccountStatus.WeakPassword);
+        }
+
+        if (!string.Equals(password, confirmation, StringComparison.Ordinal))
+        {
+            return new(HostAccountStatus.PasswordsDiffer);
+        }
+
+        await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!await this._users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new(HostAccountStatus.DatabaseNotReady);
+            }
+
+            // Re-checked inside the gate: two requests at once can't both create the first account.
+            if (!await this._setupMode.IsActiveAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new(HostAccountStatus.NotAllowed);
+            }
+
+            using var scope = this._scopes.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+            var user = new AdminUser { LoginName = name!, Email = email, Roles = AdminRoles.Administrator };
+            var result = await userManager.CreateAsync(user, password).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                this._logger.LogWarning("The first host account could not be created: {Errors}", string.Join(' ', result.Errors.Select(e => e.Code)));
+                return new(HostAccountStatus.Failed);
+            }
+
+            this._availability.NotifyUserCreated();
+            var disabledKeys = await this._setupMode.DisableApiKeysAsync(cancellationToken).ConfigureAwait(false);
+            this._logger.LogInformation("The first host account '{LoginName}' was created ({DisabledKeys} API key(s) of the setup mode disabled).", name, disabledKeys);
+            var websiteKey = withWebsiteKey ? await this.TryCreateWebsiteKeyAsync(cancellationToken).ConfigureAwait(false) : null;
+            return new(HostAccountStatus.Done, websiteKey);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+    }
+
+    private async Task<string?> TryCreateWebsiteKeyAsync(CancellationToken cancellationToken)
+    {
+        if (this._apiKeys is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // After the setup mode's keys were disabled, so this one stays enabled.
+            var key = ApiKeyGenerator.GenerateKey();
+            await this._apiKeys.AddAsync(
+                new ApiKey
+                {
+                    Id = Guid.NewGuid(),
+                    Name = WebsiteKeyName,
+                    KeyHash = ApiKeyGenerator.Hash(key),
+                    KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(key),
+                    Roles = AdminRoles.Administrator,
+                },
+                cancellationToken).ConfigureAwait(false);
+            this._logger.LogInformation("The API key of the player website was created with the host account.");
+            return key;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The account is kept; the host makes the key by hand (API keys page).
+            this._logger.LogWarning(ex, "The API key of the player website could not be created with the host account.");
+            return null;
+        }
+    }
+
+/// <summary>
+    /// Sets a new password for an Administrator (a lost password) and clears its lockout. Only the host computer's
+    /// command may call this (see <see cref="HostSetupEndpoints"/>).
+    /// </summary>
+    /// <param name="name">The login name, or empty for the only Administrator.</param>
+    /// <param name="password">The new password.</param>
+    /// <param name="confirmation">The password again.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    public async Task<HostAccountStatus> ResetPasswordAsync(string? name, string? password, string? confirmation, CancellationToken cancellationToken = default)
+    {
+        if (this.IsRateLimited())
+        {
+            return HostAccountStatus.RateLimited;
+        }
+
+        if (password is not { Length: >= MinimumPasswordLength and <= MaximumPasswordLength })
+        {
+            return HostAccountStatus.WeakPassword;
+        }
+
+        if (!string.Equals(password, confirmation, StringComparison.Ordinal))
+        {
+            return HostAccountStatus.PasswordsDiffer;
+        }
+
+        await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!await this._users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return HostAccountStatus.DatabaseNotReady;
+            }
+
+            var admins = (await this._users.GetAllAsync(cancellationToken).ConfigureAwait(false))
+                .Where(u => !u.IsDisabled && u.Roles.Split(',', StringSplitOptions.TrimEntries).Contains(AdminRoles.Administrator, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            var target = string.IsNullOrWhiteSpace(name)
+                ? (admins.Count == 1 ? admins[0] : null)
+                : admins.FirstOrDefault(u => string.Equals(u.LoginName, name.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (target is null)
+            {
+                return HostAccountStatus.NotAllowed;
+            }
+
+            using var scope = this._scopes.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+            var token = await userManager.GeneratePasswordResetTokenAsync(target).ConfigureAwait(false);
+            var result = await userManager.ResetPasswordAsync(target, token, password).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                this._logger.LogWarning("The host account password could not be reset: {Errors}", string.Join(' ', result.Errors.Select(e => e.Code)));
+                return HostAccountStatus.Failed;
+            }
+
+            await userManager.SetLockoutEndDateAsync(target, null).ConfigureAwait(false);
+            await userManager.ResetAccessFailedCountAsync(target).ConfigureAwait(false);
+            this._logger.LogWarning("The password of the host account '{LoginName}' was reset with the command on the host computer.", target.LoginName);
+            return HostAccountStatus.Done;
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+    }
+
+    private bool IsRateLimited()
+    {
+        lock (this._attempts)
+        {
+            var now = this._clock();
+            while (this._attempts.Count > 0 && now - this._attempts.Peek() > Window)
+            {
+                this._attempts.Dequeue();
+            }
+
+            if (this._attempts.Count >= AttemptsPerWindow)
+            {
+                return true;
+            }
+
+            this._attempts.Enqueue(now);
+            return false;
+        }
+    }
+}

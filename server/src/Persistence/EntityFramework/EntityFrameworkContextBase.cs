@@ -149,6 +149,40 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
     }
 
     /// <inheritdoc />
+    public void RestoreDeleted(object item)
+    {
+        using var l = this._lock.Lock();
+        var entry = this.Context.Entry(item);
+        if (entry.State == EntityState.Detached)
+        {
+            // It was new and unsaved: deleting it detached it, so it comes back as new.
+            this.Context.Add(item);
+            return;
+        }
+
+        if (entry.State == EntityState.Deleted)
+        {
+            entry.State = EntityState.Unchanged;
+        }
+
+        this.ForEachAggregate(
+            item,
+            member =>
+            {
+                var memberEntry = this.Context.Entry(member);
+                if (memberEntry.State == EntityState.Deleted)
+                {
+                    memberEntry.State = EntityState.Unchanged;
+                }
+                else if (memberEntry.State == EntityState.Detached)
+                {
+                    this.Context.Add(member);
+                }
+            },
+            stopAtSharedConfiguration: true);
+    }
+
+    /// <inheritdoc />
     public void AttachWithoutParent(object item)
     {
         using var l = this._lock.Lock();

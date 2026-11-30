@@ -30,6 +30,12 @@ public class KanturuGatewayPlugIn : NpcTalkPlugInBase
     /// </summary>
     internal const short GatewayMachineNumber = 367;
 
+    /// <summary>
+    /// The squared distance, in map cells, from which the gateway machine can be used. The desktop client
+    /// talks to the machine from 550 units (5.5 cells), because it stands in a fully blocked area.
+    /// </summary>
+    internal const double TalkRangeSquared = 5.5 * 5.5;
+
     // Detail state for the dialog when entry is open:
     // KANTURU_MAYA_DIRECTION_STANBY1 = 1 — shows user count and enables Enter button.
     private const byte DetailStandbyOpen = 1;
@@ -40,6 +46,31 @@ public class KanturuGatewayPlugIn : NpcTalkPlugInBase
 
     /// <inheritdoc />
     public override short DefaultNpcNumber => GatewayMachineNumber;
+
+    /// <summary>
+    /// Determines whether the player is close enough to the gateway machine to use it: on the same map
+    /// (and so the same instance) and at most 5.5 cells away, measured in a straight line.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="npc">The gateway machine.</param>
+    /// <returns><c>true</c>, if the player is in range.</returns>
+    public static bool IsWithinTalkRange(Player player, NonPlayerCharacter npc)
+    {
+        if (player.CurrentMap is not { } map || !ReferenceEquals(map, npc.CurrentMap))
+        {
+            return false;
+        }
+
+        return IsWithinTalkRange(player.Position.X - npc.Position.X, player.Position.Y - npc.Position.Y);
+    }
+
+    /// <summary>
+    /// Determines whether an offset, in map cells, is inside the talk range (inclusive: exactly 5.5 cells is in).
+    /// </summary>
+    /// <param name="dx">The horizontal offset.</param>
+    /// <param name="dy">The vertical offset.</param>
+    /// <returns><c>true</c>, if the offset is at most 5.5 cells long.</returns>
+    public static bool IsWithinTalkRange(double dx, double dy) => (dx * dx) + (dy * dy) <= TalkRangeSquared;
 
     /// <summary>
     /// Sends the 0xD1/0x00 StateInfo packet to the player so the client opens the
@@ -77,6 +108,29 @@ public class KanturuGatewayPlugIn : NpcTalkPlugInBase
         await player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
             p.ShowStateInfoAsync(info.State, info.DetailState, info.CanEnter, info.UserCount, info.RemainTime))
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Checks that the player's open gateway dialog is still in range. When the player has left the
+    /// range (or the map), the dialog is closed on the server side and nothing else happens.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the player has the gateway open and is in range.</returns>
+    public static async ValueTask<bool> EnsureInTalkRangeAsync(Player player)
+    {
+        if (player.OpenedNpc is not { } npc || !npc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext))
+        {
+            return false;
+        }
+
+        if (IsWithinTalkRange(player, npc))
+        {
+            return true;
+        }
+
+        player.OpenedNpc = null;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        return false;
     }
 
     /// <inheritdoc />

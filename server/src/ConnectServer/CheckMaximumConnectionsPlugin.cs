@@ -4,8 +4,8 @@
 
 namespace HNMO.ConnectServer;
 
-using System.Net.Sockets;
 using HNMO.Interfaces;
+using HNMO.Network;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -30,12 +30,12 @@ internal class CheckMaximumConnectionsPlugin : IAfterSocketAcceptPlugin
     }
 
     /// <inheritdoc/>
-    public bool OnAfterSocketAccept(Socket socket)
+    public bool OnAfterSocketAccept(ClientAcceptingEventArgs admission)
     {
         var maxConnections = this._connectServerSettings.MaxConnections;
         if (maxConnections <= this._clientListener.Clients.Count)
         {
-            this._logger.LogWarning("Connection refused from {0}: maximum connections ({1}) reached.", socket.RemoteEndPoint, maxConnections);
+            this._logger.LogWarning("Connection refused from {0}: maximum connections ({1}) reached.", admission.AcceptingSocket.RemoteEndPoint, maxConnections);
             return false;
         }
 

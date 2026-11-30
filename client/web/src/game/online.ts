@@ -8,6 +8,7 @@ import { classOfAppearance } from '../net/session.js';
 import { parseAppearance } from './items.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
+import { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC } from './talkReach.js';
 import type * as THREE from 'three';
 import type { Connection } from '../net/connection.js';
 import type { PacketValues } from '../net/packets.js';
@@ -16,7 +17,8 @@ import type { Cell, Character, CharacterWorld } from './characters.js';
 const ID_MASK = 0x7fff;          // the high bit marks "just created" (WSclient.cpp: Key &= 0x7FFF)
 const APPEARANCE_LENGTH = 27;   // the server's extended appearance (AppearanceSerializerExtended.NeededSpace)
 const MAX_STEPS_PER_WALK = 15;   // the step count is a 4-bit field
-const TALK_DISTANCE = 3;         // cells; the server refuses farther talks
+/** Told in the chat when the gateway machine can't be reached from where the hero is. */
+const GATEWAY_TOO_FAR = 'You are too far from the Gateway Machine.';
 const TALK_WALK_RETRIES = 3;     // walks toward an NPC after the first one ended out of reach
 const RESUME_DISTANCE = 3;       // cells; a walk goes on after the server put the hero back at most this far
 const WALK_RESUMES = 3;          // corrections in a row a walk goes on after
@@ -119,8 +121,12 @@ export class OnlineWorld {
   talkTarget?: Character | null;
   /** How many more times the hero walks toward talkTarget when a walk ended out of reach. */
   private talkWalksLeft = 0;
+  /** The type number of each NPC in view (the gateway machine is talked to from farther than others). */
+  private readonly npcTypes = new Map<number, number>();
   /** Told when the hero talks to an NPC (TalkToNpcRequest sent), e.g. which merchant the shop is. */
   onTalk?: (npc: Character) => void;
+  /** Told when no talk went out because the NPC can't be reached (the gateway machine out of range with no way in). */
+  onTalkRefused?: (npc: Character) => void;
   /** Asked before talking to an NPC: true when it handled the talk itself (an event's own NPCs). */
   interceptTalk?: (npc: Character) => boolean;
   /** A character came into view and was added to the map (its spawn effects). */
@@ -128,6 +134,7 @@ export class OnlineWorld {
   /** Gets a new character ready to draw (uploads, programs) before it is added to the map. */
   prepare?: (character: Character) => Promise<void>;
   /** A character or NPC spoke above its head (ObjectMessage, C1 01). */
+  onCharactersCleared?: () => void;
   onObjectMessage?: (speaker: Character | null, id: number, message: string) => void;
   /** Also asked before TalkToNpcRequest: true when the click was handled otherwise (a Crywolf altar's contract). */
   beforeTalk?: (npc: Character) => boolean;
@@ -200,6 +207,7 @@ export class OnlineWorld {
   addNpcs(packet: AddNpcsPacket): void {
     for (const npc of packet.NPCs) {
       const id = npc.Id & ID_MASK;
+      this.npcTypes.set(id, npc.TypeNumber);
       this.spawn(id, () => createMonsterCharacter({ id, type: npc.TypeNumber, map: this.world.mapNumber }), {
         x: npc.CurrentPositionX, y: npc.CurrentPositionY, targetX: npc.TargetPositionX, targetY: npc.TargetPositionY, rotation: npc.Rotation,
       });
@@ -224,6 +232,8 @@ export class OnlineWorld {
       const id = Id & ID_MASK;
       this.pending.delete(id);
       this.pendingPlacements.delete(id);
+      // Object ids are reused (a respawn, another map): the old NPC's type must not stay behind for the next object of that id.
+      this.npcTypes.delete(id);
       this.onEffects?.(id, null);
       const character = this.characters.get(id);
       if (!character) continue;
@@ -285,8 +295,10 @@ export class OnlineWorld {
   clearCharacters(): void {
     for (const [id, character] of this.characters) { this.root.remove(character.group); this.onEffects?.(id, null); character.release(); }
     this.characters.clear();
+    this.npcTypes.clear();
     this.pending.clear();
     this.pendingPlacements.clear();
+    this.onCharactersCleared?.();
     this.onChange?.();
   }
 
@@ -299,17 +311,41 @@ export class OnlineWorld {
   talkTo(npc: Character): void {
     this.talkTarget = npc;
     this.talkWalksLeft = TALK_WALK_RETRIES;
-    if (!this.closeEnoughToTalk(npc)) this.walkToTalk(npc);
+    const decision = this.talkDecision(npc);
+    if (decision === 'unreachable') this.refuseTalk(npc);
+    else if (decision === 'walk' && !this.walkToTalk(npc) && this.npcTypes.get(npc.id) === KANTURU_GATEWAY_NPC) this.refuseTalk(npc);
   }
 
-  /** Walks next to the NPC to talk to; false when no cell next to it can be reached. */
+  /** The hero can't get within the gateway machine's range: no request goes out, the player is told. */
+  private refuseTalk(npc: Character): void {
+    this.talkTarget = null;
+    this.onTalkRefused?.(npc);
+    this.onMessage?.(GATEWAY_TOO_FAR, 'error');
+  }
+
+  private talkDecision(npc: Character): ReturnType<typeof decideTalk> {
+    const type = this.npcTypes.get(npc.id);
+    const dx = npc.cell.x - this.hero.cell.x;
+    const dy = npc.cell.y - this.hero.cell.y;
+    if (type !== KANTURU_GATEWAY_NPC) return decideTalk(type, dx, dy, true);
+    // Only searched for when the hero is out of range (the walk to a cell in range needs the same search).
+    return decideTalk(type, dx, dy, gatewayInRange(dx, dy) || this.gatewayStand(npc) !== null);
+  }
+
+  /** The cell in the gateway machine's range the hero walks to (a real path), or null. */
+  private gatewayStand(npc: Character): Cell | null {
+    return gatewayStandCell(this.world.flags, this.hero.cell, npc.cell);
+  }
+
+  /** Walks next to the NPC to talk to (the gateway machine: to a cell in its range); false when none can be reached. */
   private walkToTalk(npc: Character): boolean {
-    const near = this.cellNextTo(npc.cell);
+    const near = this.npcTypes.get(npc.id) === KANTURU_GATEWAY_NPC ? this.gatewayStand(npc) : this.cellNextTo(npc.cell);
     return near !== null && this.walkTo(near, { keepTalk: true });
   }
 
+  /** In reach to talk now (the gateway machine: within 5.5 cells). */
   closeEnoughToTalk(npc: Character): boolean {
-    return Math.max(Math.abs(npc.cell.x - this.hero.cell.x), Math.abs(npc.cell.y - this.hero.cell.y)) <= TALK_DISTANCE;
+    return this.talkDecision(npc) === 'talk';
   }
 
   cellNextTo(cell: Cell): Cell | null {
@@ -392,7 +428,8 @@ export class OnlineWorld {
       // didn't take) or the path ended short. Like the desktop's clicked NPC, walk to it again from here instead of
       // dropping the talk, a few times.
       this.talkWalksLeft--;
-      this.walkToTalk(this.talkTarget);
+      const target = this.talkTarget;
+      if (!this.walkToTalk(target) && this.npcTypes.get(target.id) === KANTURU_GATEWAY_NPC) this.refuseTalk(target);
     }
     if (this.talkTarget && !this.hero.isWalking && !this.goal) {
       if (this.closeEnoughToTalk(this.talkTarget)) {
@@ -403,6 +440,10 @@ export class OnlineWorld {
           this.onTalk?.(this.talkTarget);
           this.hero.faceTo?.(this.talkTarget.cell);
         }
+      } else if (this.npcTypes.get(this.talkTarget.id) === KANTURU_GATEWAY_NPC) {
+        // Out of the gateway machine's range with no walk left: never talk from farther than the server allows.
+        this.onTalkRefused?.(this.talkTarget);
+        this.onMessage?.(GATEWAY_TOO_FAR, 'error');
       }
       this.talkTarget = null;
     }
@@ -414,5 +455,6 @@ export class OnlineWorld {
     this.unsubscribe();
     for (const character of this.characters.values()) this.root.remove(character.group);
     this.characters.clear();
+    this.npcTypes.clear();
   }
 }

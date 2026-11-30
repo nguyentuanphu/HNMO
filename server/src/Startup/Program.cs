@@ -1,4 +1,4 @@
-// <copyright file="Program.cs" company="HNMO">
+﻿// <copyright file="Program.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -698,7 +698,7 @@ internal sealed class Program : IDisposable
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
             }
 
-            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons);
+            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons, license.Folders);
         }
 
         private static string ResolvePath(string? configuredPath)
@@ -1180,10 +1180,16 @@ internal sealed class Program : IDisposable
             var assumeExternallyProvisioned = !reinit
                 && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
 
+            // The packaged folder's launcher creates the database empty before the server starts: it is kept and
+            // filled, not dropped. A database with any table (half built) still takes the drop-and-recreate path.
+            var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
+
             this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
-                : "The database is getting (re-)initialized...");
-            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: !assumeExternallyProvisioned).ConfigureAwait(false);
+                : dropDatabase
+                    ? "The database is getting (re-)initialized..."
+                    : "Building the schema on the empty existing database (no drop/create)...");
+            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
             this._logger.Information("...initialization finished.");
 
@@ -1267,7 +1273,20 @@ internal sealed class Program : IDisposable
         }
 
         await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
-        Console.WriteLine("The mandatory configuration updates have been successfully applied.");
+        if (updateService.BlockedUpdates.Count > 0)
+        {
+            Console.WriteLine("These configuration updates were NOT applied, nothing was changed and they stay pending; resolve what is listed and restart:");
+            foreach (var blocked in updateService.BlockedUpdates)
+            {
+                Console.WriteLine($"  - {blocked.UpdateName}: {blocked.Report}");
+            }
+
+            Console.WriteLine("Only the updates which were not blocked have been applied; the blocked ones listed above are still pending.");
+        }
+        else
+        {
+            Console.WriteLine("The mandatory configuration updates have been applied.");
+        }
     }
 
     private async Task ReadSystemConfigurationAsync(IPersistenceContextProvider persistenceContextProvider)

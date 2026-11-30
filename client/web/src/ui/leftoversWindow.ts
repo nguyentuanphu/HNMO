@@ -28,6 +28,11 @@ export interface LeftoverRecipeState {
   outputLevel: number;
   requiredStageBoxLevel: number;
   blockedBySeasonStage: boolean;
+  blockedByAdminCap?: boolean;
+  /** '', 'recipeDisabled', 'adminCap' or 'seasonCap' (same for every player). */
+  lockReason?: string;
+  /** lockReason, else 'zen', 'materials' or 'other' for this player; '' when the recipe can be combined. */
+  playerBlockReason?: string;
   canCombine: boolean;
   inputs: LeftoverIngredientState[];
 }
@@ -51,6 +56,8 @@ export interface LeftoversStatePayload {
   enabled: boolean;
   exchangeNpcNumber: number;
   effectiveMaxBoxLevel: number;
+  configuredMaxBoxLevel?: number;
+  seasonMaxBoxLevel?: number;
   zen?: number | null;
   notice?: { status: string; messageEn: string; messageVi: string } | null;
   recipes: LeftoverRecipeState[];
@@ -172,8 +179,24 @@ export class LeftoversWindow {
 
     const meta = document.createElement('span');
     meta.className = 'hnmo-badge';
-    meta.textContent = tx(`Season box cap: +${this.state.effectiveMaxBoxLevel}`, `Giới hạn hộp mùa: +${this.state.effectiveMaxBoxLevel}`);
-    top.append(tabs, meta);
+    meta.textContent = tx(`Box cap now: +${this.state.effectiveMaxBoxLevel}`, `Giới hạn Hộp hiện tại: +${this.state.effectiveMaxBoxLevel}`);
+    const parts: string[] = [];
+    if (typeof this.state.configuredMaxBoxLevel === 'number') parts.push(tx(`Admin cap +${this.state.configuredMaxBoxLevel}`, `Giới hạn Admin +${this.state.configuredMaxBoxLevel}`));
+    if (typeof this.state.seasonMaxBoxLevel === 'number') {
+      parts.push(this.state.seasonMaxBoxLevel > 0
+        ? tx(`Season cap +${this.state.seasonMaxBoxLevel}`, `Giới hạn mùa +${this.state.seasonMaxBoxLevel}`)
+        : tx('No season cap', 'Mùa không giới hạn'));
+    }
+    meta.title = parts.join(' · ');
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.id = 'hnmo-leftovers-refresh';
+    refresh.className = 'hnmo-panel-close';
+    refresh.style.width = 'auto';
+    refresh.style.padding = '0 10px';
+    refresh.textContent = tx('Update recipes', 'Cập nhật công thức');
+    refresh.onclick = () => this.requestState();
+    top.append(tabs, meta, refresh);
     body.appendChild(top);
 
     if (this.state.notice) {
@@ -185,7 +208,7 @@ export class LeftoversWindow {
     }
 
     if (this.activeTab === 'combine') {
-      for (const r of this.state.recipes.filter((x) => x.enabled)) {
+      for (const r of this.state.recipes) {
         const card = document.createElement('div');
         card.className = 'hnmo-card';
         const left = document.createElement('div');
@@ -194,13 +217,17 @@ export class LeftoversWindow {
         const sub = document.createElement('div');
         sub.className = 'hnmo-muted';
         const ingText = r.inputs.map((i) => `${isVi() ? i.nameVi : i.nameEn} (${i.have}/${i.count})`).join(' · ');
-        sub.textContent = `${ingText} · ${r.zenCost.toLocaleString()} Zen`;
+        const zenHave = typeof this.state.zen === 'number' ? `${this.state.zen.toLocaleString()}/` : '';
+        sub.textContent = `${ingText} · ${zenHave}${r.zenCost.toLocaleString()} Zen`;
         left.append(title, sub);
-        if (r.blockedBySeasonStage) {
+        const reason = r.playerBlockReason ?? (r.canCombine ? '' : r.blockedBySeasonStage ? 'seasonCap' : '');
+        const reasonText = this.reasonText(r, reason);
+        if (reasonText) {
           const b = document.createElement('div');
-          b.className = 'hnmo-muted';
+          b.className = 'hnmo-muted hnmo-lock-reason';
+          b.dataset.reason = reason;
           b.style.color = '#e79e72';
-          b.textContent = tx(`Locked until Season Box +${r.requiredStageBoxLevel} opens`, `Khóa tới mốc Hộp +${r.requiredStageBoxLevel} của mùa`);
+          b.textContent = reasonText;
           left.appendChild(b);
         }
 
@@ -209,8 +236,8 @@ export class LeftoversWindow {
         btn.className = 'hnmo-panel-close';
         btn.style.width = 'auto';
         btn.style.padding = '0 12px';
-        btn.disabled = !r.canCombine;
-        btn.style.opacity = r.canCombine ? '1' : '0.45';
+        btn.disabled = !r.canCombine || !r.enabled;
+        btn.style.opacity = r.canCombine && r.enabled ? '1' : '0.45';
         btn.textContent = tx('Combine', 'Ghép');
         btn.onclick = () => this.send('HnmoLeftoversCommand', { Action: 1, Id: r.id });
 
@@ -242,6 +269,25 @@ export class LeftoversWindow {
         card.append(left, btn);
         body.appendChild(card);
       }
+    }
+  }
+
+  private reasonText(r: LeftoverRecipeState, reason: string): string {
+    switch (reason) {
+      case 'recipeDisabled':
+        return tx('Recipe disabled by the server admin', 'Công thức đang bị quản trị tắt');
+      case 'adminCap':
+        return tx(`Admin cap: box +${r.requiredStageBoxLevel} is not allowed (cap +${this.state?.configuredMaxBoxLevel ?? '?'})`, `Giới hạn Admin: chưa cho phép Hộp +${r.requiredStageBoxLevel} (tối đa +${this.state?.configuredMaxBoxLevel ?? '?'})`);
+      case 'seasonCap':
+        return tx(`Locked until Season Box +${r.requiredStageBoxLevel} opens`, `Khóa tới mốc Hộp +${r.requiredStageBoxLevel} của mùa`);
+      case 'zen':
+        return tx('Not enough Zen', 'Không đủ Zen');
+      case 'materials':
+        return tx('Missing materials', 'Thiếu nguyên liệu');
+      case 'other':
+        return tx('Cannot combine right now', 'Hiện chưa thể ghép');
+      default:
+        return '';
     }
   }
 }

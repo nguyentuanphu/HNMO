@@ -172,7 +172,15 @@ function markCanvas(mark: GuildMark): HTMLCanvasElement {
 
 /** Puts a player's guild ("[Name] Members" and the mark) and custom rank title above its name label; called each frame. */
 export function decorateLabel(character: Character, element: HTMLElement): void {
-  if (character.kind !== 'player') { if (element.textContent !== character.name) element.textContent = character.name; return; }
+  if (character.kind !== 'player') {
+    // The name is the last text node; a speech balloon (.label-speech) in front of it must survive.
+    const last = element.lastChild;
+    if (last && last.nodeType === Node.TEXT_NODE && last.textContent === character.name) return;
+    const speech = element.querySelector('.label-speech');
+    element.textContent = character.name;
+    if (speech) element.prepend(speech);
+    return;
+  }
   const found = current ? current.guild.guildOf(character.id) : null;
   const text = found ? `[${found.mark.name}] ${ROLE_NAMES[found.player.status] ?? ''}`.trim() : '';
   const alliance = found?.mark.allianceName ? `<${found.mark.allianceName}>` : '';

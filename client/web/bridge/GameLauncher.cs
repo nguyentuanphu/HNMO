@@ -31,6 +31,9 @@ internal sealed class LauncherOptions
 
     public string AdminUrl { get; set; } = "http://127.0.0.1:8095";
 
+    // The secret between this program and the admin panel it starts (host account setup); new at each start.
+    public string HostSetupToken { get; set; } = string.Empty;
+
     public int ConnectServerPort { get; set; } = 44406;
 
     public string? OpenBrowserUrl { get; set; } = "http://localhost:8080/";
@@ -74,12 +77,43 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     ];
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
+    private volatile LaunchProgressReporter? _progress;
+    private volatile int _stage = options.Enabled ? (int)StartupStage.Starting : (int)StartupStage.Idle;
+    private long _launchStartedTicks = DateTime.UtcNow.Ticks;
+    private int _lastPercent;
+    private int _earlyOpenRequested;
+    private Task<bool>? _earlyOpen;
     private int _stopped;
     private volatile bool _intentionalStop;
     private PosixSignalRegistration? _closeWindow;
     private CancellationTokenSource _shutdownCts = new();
 
+    /// <summary>Gets the progress bar of the start that is running now (null otherwise); the console logger writes around it.</summary>
+    internal static LaunchProgressReporter? ActiveProgress { get; private set; }
+
+    /// <summary>Gets a value indicating whether the output is a console (the bar is redrawn in place) and not a file or pipe.</summary>
+    internal static bool InteractiveConsole => !Console.IsOutputRedirected && Environment.GetEnvironmentVariable("HNMO_PLAIN_PROGRESS") is null;
+
     public bool IsLaunching { get; private set; }
+
+    /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
+    internal StartupStage Stage => (StartupStage)this._stage;
+
+    /// <summary>Reads the start's progress for the starting page.</summary>
+    /// <returns>The stage, the percentage, the step and the time spent (read together).</returns>
+    internal StartupSnapshot GetStartupSnapshot()
+    {
+        var stage = this.Stage;
+        var (percent, phase, text) = this._progress?.Snapshot() ?? (stage == StartupStage.Failed ? this._lastPercent : 0, LaunchPhase.Preparing, "Preparing");
+        if (this._progress is not null)
+        {
+            this._lastPercent = percent; // a failed start keeps the bar where it stopped
+        }
+
+        var elapsed = DateTime.UtcNow - new DateTime(Interlocked.Read(ref this._launchStartedTicks), DateTimeKind.Utc);
+        var firstRun = options.Enabled && !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+        return new StartupSnapshot(stage, percent, phase, text, elapsed, firstRun, stage == StartupStage.Failed ? this.LastError : null);
+    }
 
     public string? LastError { get; private set; }
 
@@ -229,7 +263,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._shutdownCts = new CancellationTokenSource();
         var stopToken = this._shutdownCts.Token;
         _ = Task.Run(() => this.LaunchAsync(stopToken, openControlOnFailure: true), CancellationToken.None);
+
+        // The browser opens on the very first thing, as soon as the web part listens: the starting page shows the
+        // progress and goes on to the game (or the first-run setup) by itself. Once only, so a browser the person
+        // closed is not opened again; the end of the start opens a page only when this attempt found no browser.
+        lifetime.ApplicationStarted.Register(this.OpenStartingPageOnce);
         return Task.CompletedTask;
+    }
+
+    private void OpenStartingPageOnce()
+    {
+        if (Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
+        {
+            return;
+        }
+
+        var url = $"http://localhost:{options.WebPort}{StartingPage.PagePath}";
+        this._earlyOpen = Task.Run(() => OpenBrowser(url, logger));
+    }
+
+    private async Task<bool> EarlyOpenSucceededAsync()
+    {
+        return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
 
     public async Task StartGameAsync(CancellationToken cancellationToken = default)
@@ -390,11 +445,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task LaunchAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
+        LaunchProgressReporter? progress = null;
         try
         {
             this.IsLaunching = true;
             this.LastError = null;
+            Interlocked.Exchange(ref this._launchStartedTicks, DateTime.UtcNow.Ticks);
+            this._stage = (int)StartupStage.Starting;
+            logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
             Directory.CreateDirectory(this.LogDirectory);
+            var firstStart = !File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"));
+            progress = new LaunchProgressReporter(Console.Out, InteractiveConsole, record: line => logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Progress}", line));
+            ActiveProgress = progress;
+            progress.Begin(firstStart);
+            this._progress = progress;
+            progress.SetPhase(LaunchPhase.Preparing, "Preparing");
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
             if (await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false))
             {
@@ -415,9 +480,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
+            progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
             this.StartServer();
-            logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes.");
-            await WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+            logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
+            await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+            progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
             foreach (var secondary in this._secondary)
             {
                 if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
@@ -428,43 +495,106 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
             }
+
+            progress.Complete("HNMO is ready");
+            ActiveProgress = null;
+            this._progress = null;
+            this._stage = (int)StartupStage.Ready;
             logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
-            OpenBrowser(File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json")) ? options.OpenBrowserUrl : controlUrl);
+            var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+            var target = firstRun ? controlUrl : options.OpenBrowserUrl;
+            // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
+            // Only when the early attempt found no browser is another one tried here, with the final address.
+            // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
+            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(target, logger);
+            // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
+            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
+            {
+                Console.WriteLine(line);
+                logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
+            }
         }
         catch (OperationCanceledException) when (this._intentionalStop || cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("HNMO launch cancelled because a stop was requested.");
+            this._stage = (int)StartupStage.Idle;
             this.StopNow();
         }
         catch (Exception ex)
         {
             this.LastError = ex.Message;
+            this._stage = (int)StartupStage.Failed;
+            progress?.Abort();
+            ActiveProgress = null;
+            this._progress = null;
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
             if (openControlOnFailure)
             {
                 // This window stays and keeps the web port: the control page shows why and has the Start button,
                 // so the host doesn't start the folder again (which only fails on the web port as well).
-                OpenBrowser($"http://localhost:{options.WebPort}/control");
+                // (The starting page, when it opened, shows the same error with a link to the control page.)
+                if (!await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+                {
+                    OpenBrowser($"http://localhost:{options.WebPort}/control");
+                }
             }
         }
         finally
         {
+            if (this._stage == (int)StartupStage.Starting)
+            {
+                this._stage = (int)StartupStage.Idle; // stopped before it was ready: nothing to wait for
+            }
+
             this.IsLaunching = false;
+            if (ActiveProgress == progress)
+            {
+                ActiveProgress = null;
+            }
+
+            this._progress = null;
+            progress?.Dispose();
         }
+    }
+
+    /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
+    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
+    {
+        var lines = new List<string>();
+        if (!browserOpened)
+        {
+            lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
+        }
+
+        if (firstRun)
+        {
+            lines.Add($"Open {controlUrl} to finish the setup");
+            lines.Add("(first run: the page asks for the owner account and the game name; the game opens after that)");
+            lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
+        }
+        else
+        {
+            lines.Add($"Play: {playUrl}");
+            lines.Add($"Control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
+        }
+
+        return lines;
     }
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
+            this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
             logger.LogInformation("Creating the save game database in {Directory}...", this.DatabaseDirectory);
             Directory.CreateDirectory(this.DatabaseDirectory);
             var passwordFile = Path.Combine(this.Full(options.SavePath), "db-password.tmp");
             await File.WriteAllTextAsync(passwordFile, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
             try
             {
-                await RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken).ConfigureAwait(false);
+                await WithProgressAsync(logger, "Still creating the save game database (the first time can take a few minutes on Windows)", () => RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                logger.LogInformation("The save game database is created.");
             }
             finally
             {
@@ -477,6 +607,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
             this._databaseStarted = true;
+            await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -487,6 +618,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             cfg.MaxLogDays,
             Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
 
+        this._progress?.SetPhase(LaunchPhase.StartingDatabase, "Starting the database");
         logger.LogInformation("Starting the database on port {Port}...", options.DatabasePort);
         var logFile = Path.Combine(this.LogDirectory, "database.log");
         // Only reachable from this computer.
@@ -496,8 +628,77 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
             settings += $" -c unix_socket_directories='{this.DatabaseDirectory}'";
         }
-        await RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken).ConfigureAwait(false);
+        await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken)).ConfigureAwait(false);
         this._databaseStarted = true;
+        logger.LogInformation("The database is running.");
+        await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
+    }
+
+    // The launcher creates the empty database through the maintenance database, so the game server's first probes
+    // find it (no 'FATAL: database "hnmo" does not exist' lines in PostgreSQL's log). The server keeps the empty
+    // database and builds its tables in it; it drops a database only when it has tables or on -reinit.
+    private async Task EnsureDatabaseExistsAsync(string database, CancellationToken cancellationToken)
+    {
+        // A few tries: right after the first start PostgreSQL can still refuse a connection for a moment on a slow
+        // disk. A failure is written at warning level (with what psql said) so the first-run log shows why the
+        // database log has a note, instead of the reason being lost.
+        const int Tries = 3;
+        for (var attempt = 1; attempt <= Tries; attempt++)
+        {
+            try
+            {
+                var psql = this.PostgresTool("psql");
+                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+                if (found.Trim() != "1")
+                {
+                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                    logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
+                }
+
+                return;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                if (attempt == Tries)
+                {
+                    // Not needed for the game: the server creates it itself (and the database log shows a few harmless notes).
+                    logger.LogWarning("Couldn't make sure the {Database} database exists before the game server starts ({Reason}); the database log may show a few harmless notes.", database, ex.Message);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    // Runs a long step and says every 15 seconds that it is still going, so the window never looks stuck.
+    private static async Task WithProgressAsync(ILogger log, string message, Func<Task> work)
+    {
+        var started = DateTime.UtcNow;
+        using var done = new CancellationTokenSource();
+        var ticker = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), done.Token).ConfigureAwait(false);
+                    log.LogInformation("{Message}... ({Seconds} s)", message, (int)(DateTime.UtcNow - started).TotalSeconds);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+        try
+        {
+            await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            await done.CancelAsync().ConfigureAwait(false);
+            await ticker.ConfigureAwait(false);
+        }
     }
 
     private async Task<bool> DatabaseRunningAsync(CancellationToken cancellationToken)
@@ -537,6 +738,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        if (options.HostSetupToken.Length > 0)
+        {
+            start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
+        }
+
         if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
         {
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
@@ -553,8 +759,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._serverLogWriter = logWriter;
         this._server = Process.Start(start) ?? throw new InvalidOperationException("The game server didn't start.");
         File.WriteAllText(this.ServerPidFile, $"{this._server.Id} {this._server.StartTime.ToUniversalTime().Ticks}");
-        this._server.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
-        this._server.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
+        var launchProgress = this._progress;
+        this._server.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
+        this._server.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
         this._server.BeginOutputReadLine();
         this._server.BeginErrorReadLine();
         this._server.EnableRaisingEvents = true;
@@ -769,7 +976,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         lifetime.StopApplication();
     }
 
-    private static async Task RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
+    private static async Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo(psqlPath) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
         psi.ArgumentList.Add("-h");
@@ -794,6 +1001,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             throw new InvalidOperationException($"psql failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");
         }
+
+        return await output.ConfigureAwait(false);
     }
 
     private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
@@ -843,31 +1052,70 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         throw new TimeoutException($"The game server didn't open port {port} in time.");
     }
 
-    internal static void OpenBrowser(string? url)
+    /// <summary>
+    /// Opens the address in the default browser. Windows: the shell first, then <c>cmd /c start</c>, then explorer.exe;
+    /// every attempt and its result goes to the log, so a PC where no page appeared can say why.
+    /// </summary>
+    /// <param name="url">The address.</param>
+    /// <param name="logger">Where the result is noted (null: the console).</param>
+    /// <returns>True when an attempt started without an error (the browser can still be slow to show).</returns>
+    internal static bool OpenBrowser(string? url, ILogger? logger = null)
     {
         if (string.IsNullOrEmpty(url))
         {
-            return;
+            return false;
         }
 
-        try
+        foreach (var (name, start) in BrowserAttempts(url))
         {
-            if (OperatingSystem.IsWindows())
+            try
             {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                using var process = start();
+                if (process is { } started && !name.StartsWith("shell", StringComparison.Ordinal) && started.WaitForExit(5000) && started.ExitCode != 0 && name != "explorer.exe")
+                {
+                    throw new InvalidOperationException($"{name} ended with exit code {started.ExitCode}");
+                }
+
+                Note(logger, $"Browser opened with {name}: {url}");
+                return true;
             }
-            else if (OperatingSystem.IsMacOS())
+            catch (Exception ex)
             {
-                Process.Start("open", url);
-            }
-            else
-            {
-                Process.Start("xdg-open", url);
+                Note(logger, $"The browser didn't open with {name}: {ex.GetType().Name}: {ex.Message}");
             }
         }
-        catch (Exception)
+
+        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {url}");
+        return false;
+    }
+
+    private static void Note(ILogger? logger, string message)
+    {
+        if (logger is null)
         {
-            // No browser to open (e.g. on a server): the address is in the log.
+            Console.WriteLine(message);
+        }
+        else
+        {
+            logger.LogInformation("{Message}", message);
+        }
+    }
+
+    private static IEnumerable<(string Name, Func<Process?> Start)> BrowserAttempts(string url)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            yield return ("shell (default browser)", () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
+            yield return ("cmd /c start", () => Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "start", string.Empty, url]) { UseShellExecute = false, CreateNoWindow = true }));
+            yield return ("explorer.exe", () => Process.Start(new ProcessStartInfo("explorer.exe", [url]) { UseShellExecute = false }));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return ("open", () => Process.Start(new ProcessStartInfo("open", [url]) { UseShellExecute = false }));
+        }
+        else
+        {
+            yield return ("xdg-open", () => Process.Start(new ProcessStartInfo("xdg-open", [url]) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }));
         }
     }
 }

@@ -116,50 +116,6 @@ jobs:
             HNMO.zip
             HNMO-linux.deb
           retention-days: 14
-      # The update files on Cloudflare R2 (owner, 2026-11-21): every file stored once by its SHA-256 (files/<hash>),
-      # only those not there yet are uploaded; the manifest goes to releases/<version>/manifest.json. The HNMO
-      # developer publishes a version in the hub's console and the servers' "Update" downloads what changed.
-      # Skipped while the R2 secrets aren't set.
-      - name: Upload the update files to R2
-        if: github.ref == 'refs/heads/main'
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          AWS_DEFAULT_REGION: auto
-        run: |
-          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
-            echo "R2 secrets not set: the update files are not uploaded."; exit 0
-          fi
-          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          aws s3 ls "s3://$R2_BUCKET/files/" --endpoint-url "$endpoint" | awk '{print $4}' | sort -u > have.txt || true
-          python3 - <<'PY' > upload.txt
-          import json
-          m = json.load(open('HNMO/manifest.json'))
-          have = set(open('have.txt').read().split())
-          seen = set()
-          for f in m['files']:
-              if f['sha256'] not in have and f['sha256'] not in seen:
-                  seen.add(f['sha256'])
-                  print(f"{f['sha256']}\t{f['path']}")
-          PY
-          echo "$(wc -l < upload.txt) files to upload"
-          while IFS="$(printf '\t')" read -r hash path; do
-            aws s3 cp "HNMO/$path" "s3://$R2_BUCKET/files/$hash" --endpoint-url "$endpoint" --only-show-errors
-          done < upload.txt
-          version="$(python3 -c "import json;print(json.load(open('HNMO/manifest.json'))['version'])")"
-          # Every build's manifest by its run, for trying it; a version's own manifest only once (a published
-          # version never changes: raise VERSION for the next release).
-          aws s3 cp HNMO/manifest.json "s3://$R2_BUCKET/builds/${{ github.run_number }}/manifest.json" --endpoint-url "$endpoint" --content-type application/json --only-show-errors
-          if aws s3api head-object --bucket "$R2_BUCKET" --key "releases/$version/manifest.json" --endpoint-url "$endpoint" >/dev/null 2>&1; then
-            echo "HNMO $version is already uploaded as a release: kept as it was (raise VERSION for a new one). This build: builds/${{ github.run_number }}"
-          else
-            aws s3 cp HNMO/manifest.json "s3://$R2_BUCKET/releases/$version/manifest.json" --endpoint-url "$endpoint" --content-type application/json --only-show-errors
-            # The whole folder too, for new hosts and the websites' "Download HNMO".
-            aws s3 cp HNMO.zip "s3://$R2_BUCKET/releases/$version/HNMO.zip" --endpoint-url "$endpoint" --only-show-errors
-            echo "Uploaded HNMO $version as a release"
-          fi
 
   # A real Windows computer unzips HNMO.zip, double-clicks "Start HNMO.bat" (cmd) and checks that the
   # game (8080) and the admin panel (8095) answer, so a folder that doesn't start on Windows is noticed.
@@ -254,10 +210,15 @@ jobs:
       - name: Start the installed server and check the database
         run: client/web/tools/hnmo/smoke-unix-package.sh "$PWD"
 
-  # Publish only after the downloaded package starts on all supported platforms.
+  # Publish only after the downloaded package starts on all supported platforms, and only from those same downloaded
+  # artifacts (what was tested is what is uploaded; nothing is rebuilt here). A push to main only: a manual run
+  # (workflow_dispatch) or a pull request builds and tests, and never uploads or publishes.
+  # Order (owner, 2026-11-29: a manifest must mean a complete release): 1. upload to R2 (archives and files first,
+  # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
+  # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [package, windows-start, linux-start, macos-start]
-    if: github.ref == 'refs/heads/main'
+    needs: [package, macos-package, windows-start, linux-start, macos-start]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -267,39 +228,74 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO-macos
-      # The macOS app and the Debian/Ubuntu package next to HNMO.zip on the update storage (owner, 2026-11-27: downloads
-      # come from Cloudflare, not GitHub): the hub's /download?os=macos|linux sends there. A version's files are written
-      # once (raise VERSION for a new release). Skipped while the R2 secrets aren't set; it never fails the release.
-      - name: Upload the macOS and Debian/Ubuntu downloads to R2
-        continue-on-error: true
+      - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
+        run: |
+          unzip -q HNMO.zip -d tested
+          ls -la HNMO.zip HNMO-macos.zip HNMO-linux.deb
+          test -f tested/HNMO/manifest.json
+      # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
+      # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
+      # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.
+      - name: Upload the release to R2
+        id: upload
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           AWS_DEFAULT_REGION: auto
+        run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
+      # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
+      # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);
+      # HUB_URL is a repository variable or secret. Not configured: a notice, not a failure. The hub itself checks every
+      # object on the storage and refuses a version that is not above the highest one offered. Exit codes of the script:
+      # an older version already offered (10) and a hold set by the owner in the console (11) are warnings, not failures.
+      - name: Set this version as the latest release on the hub
+        id: hub
+        env:
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
         run: |
-          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
-            echo "R2 secrets not set: the macOS and Debian/Ubuntu downloads are not uploaded."; exit 0
-          fi
-          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          version="$(tr -d '[:space:]' < VERSION)"
-          for file in HNMO-macos.zip HNMO-linux.deb; do
-            key="releases/$version/$file"
-            if aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$endpoint" >/dev/null 2>&1; then
-              echo "$key is already there: kept as it was."
-            else
-              aws s3 cp "$file" "s3://$R2_BUCKET/$key" --endpoint-url "$endpoint" --only-show-errors
-              echo "Uploaded $key"
-            fi
-          done
-      - name: Publish HNMO.zip as the latest release
+          [ -z "$RELEASE_PUBLISH_KEY" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
+          [ -z "$HUB_URL" ] || echo "::add-mask::$HUB_URL"
+          rc=0
+          client/web/tools/hnmo/publish-latest.sh "$(tr -d '[:space:]' < VERSION)" || rc=$?
+          case "$rc" in
+            0) ;;
+            10|11) echo "The hub did not move to this version (see the warning above); the files are uploaded." ;;
+            *) exit "$rc" ;;
+          esac
+      # The GitHub release page is a mirror of the same files (the old download link). Nothing is deleted first: the assets
+      # are replaced one by one and the tag is moved, so the page never disappears. Runs even when the hub step failed, as
+      # long as the upload succeeded; its own failure is reported by the last step.
+      - name: Mirror the files to the GitHub release page
+        id: mirror
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The same file also under the old name, so that earlier download links keep working.
           cp HNMO.zip HNMO-windows.zip
-          gh release delete hnmo-latest --cleanup-tag --yes || true
-          gh release create hnmo-latest HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip --target "$GITHUB_SHA" --latest \
-            --title "HNMO" \
-            --notes "Windows: extract HNMO.zip and open Start HNMO.bat. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
+          notes="Windows: extract HNMO.zip and open Start HNMO.bat. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
+          files=(HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip)
+          if gh release view hnmo-latest >/dev/null 2>&1; then
+            gh release upload hnmo-latest "${files[@]}" --clobber
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hnmo-latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit hnmo-latest --latest --title "HNMO" --notes "$notes"
+          else
+            gh release create hnmo-latest "${files[@]}" --target "$GITHUB_SHA" --latest --title "HNMO" --notes "$notes"
+          fi
+      - name: Report the outcome of each part
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### HNMO $(tr -d '[:space:]' < VERSION)"
+            echo "- Upload to R2: ${{ steps.upload.outcome }}"
+            echo "- Latest release on the hub: ${{ steps.hub.outcome }}"
+            echo "- GitHub release page (mirror): ${{ steps.mirror.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.mirror.outcome }}" = failure ]; then
+            echo "::error::Only the GitHub release page (the mirror) failed to update. The R2 upload is ${{ steps.upload.outcome }} and the hub step is ${{ steps.hub.outcome }}."
+            exit 1
+          fi

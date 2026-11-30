@@ -3,7 +3,7 @@
 // (HnmoMuunState); the server decides everything, this window shows its state.
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { read, type PacketValues } from '../net/packets.js';
+import { read, write, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
 export interface MuunActiveState {
@@ -35,6 +35,36 @@ export interface MuunBagState {
   energy: number;
 }
 
+export interface MuunExchangeOffer {
+  index: number;
+  name: string;
+  muunGroup?: number;
+  muunNumber?: number;
+  stones: number;
+  evolutionStones: number;
+  rewardNameEn?: string;
+  rewardNameVi?: string;
+}
+
+export interface MuunExchangeReceived {
+  muun: string;
+  muunGroup?: number;
+  muunNumber?: number;
+  stones: number;
+  evolutionStones: number;
+}
+
+export interface MuunEvent {
+  result: string;
+  textEn?: string;
+  textVi?: string;
+  /** The intent the event answers, as the 32 hex digits the client sent. */
+  operation?: string | null;
+  /** What an exchange really gave. */
+  received?: MuunExchangeReceived | null;
+  replayed?: boolean;
+}
+
 export interface MuunStatePayload {
   v: number;
   enabled: boolean;
@@ -44,17 +74,66 @@ export interface MuunStatePayload {
   stones?: number;
   converters?: number;
   wizardryStones?: number;
-  exchange?: { index: number; name: string; stones: number; evolutionStones: number }[] | null;
+  exchange?: MuunExchangeOffer[] | null;
+  /** The NPC asked for the exchange card to be shown. */
+  openExchange?: boolean;
   strictConditions?: boolean;
-  event?: { result: string; textEn?: string; textVi?: string } | null;
+  event?: MuunEvent | null;
 }
 
 export interface MuunWindowOptions {
   send: (name: string, fields: PacketValues) => void;
   message: (text: string) => void;
+  /** Sends a finished packet (the exchange carries its intent after the fixed part). */
+  sendBytes?: (bytes: Uint8Array) => void;
+  /** Makes the 16 bytes which name one deliberate click; random by default. */
+  newIntent?: () => Uint8Array;
+  /** How long to wait for the answer before the button offers a retry of the same intent. */
+  retryAfterMs?: number;
+}
+
+/** The F5 2B command of an exchange: the fixed 6 bytes and 16 bytes naming the intent. */
+export function buildExchangeCommand(offer: number, intent: Uint8Array): Uint8Array {
+  const head = write('ClientToServer', 'HnmoMuunCommand', { Action: 8, Slot: offer });
+  const bytes = new Uint8Array(head.length + 16);
+  bytes.set(head);
+  bytes.set(intent.subarray(0, 16), head.length);
+  bytes[1] = bytes.length;
+  return bytes;
+}
+
+/** The intent's 32 hex digits, as the server echoes them. */
+export function intentHex(intent: Uint8Array): string {
+  return Array.from(intent.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function randomIntent(): Uint8Array {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+/** What one exchange costs and gives, from the server's offer, in the current language. */
+export function describeOffer(offer: MuunExchangeOffer): string {
+  const reward = isVi() ? (offer.rewardNameVi || offer.rewardNameEn || '') : (offer.rewardNameEn || offer.rewardNameVi || '');
+  return tx(
+    `${offer.stones} Wizardry Stones → ${offer.name} + ${offer.evolutionStones} ${reward}`,
+    `${offer.stones} Đá Pháp Thuật → ${offer.name} + ${offer.evolutionStones} ${reward}`,
+  );
+}
+
+/** What an exchange really gave, from the server's answer, in the current language. */
+export function describeReceived(received: MuunExchangeReceived, reward: { en?: string; vi?: string } = { en: 'Evolution Stone', vi: 'Đá Tiến Hóa' }): string {
+  return tx(
+    `Received: ${received.muun} + ${received.evolutionStones} ${reward.en ?? ''} (cost ${received.stones} Wizardry Stones)`,
+    `Đã nhận: ${received.muun} + ${received.evolutionStones} ${reward.vi ?? ''} (tốn ${received.stones} Đá Pháp Thuật)`,
+  );
 }
 
 export const MUUN_SUBCODE_STATE = 0x2c;
+
+/** The answers which end an exchange without success (the server's event results). */
+const EXCHANGE_RESULTS = new Set(['ExchangeOff', 'Uncertain', 'InvalidExchange', 'IntentConflict', 'NotEnoughStones', 'NoSpace', 'SaveFailed', 'TryAgain']);
 export const MUUN_COMMAND = { Request: 1, Equip: 2, Unequip: 3, Evolve: 4, Convert: 5, LevelUp: 6, Feed: 7, Exchange: 8 } as const;
 
 function isVi(): boolean {
@@ -89,6 +168,10 @@ export function describeActive(active: MuunActiveState): string {
 export class MuunWindow {
   private readonly panel: HnmoPanel;
   private state: MuunStatePayload | null = null;
+  // The exchange being waited for: its intent stays the same for a retry, a new click makes a new one.
+  private pending: { offer: number; intent: Uint8Array; hex: string; retry: boolean } | null = null;
+  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastExchange: { ok: boolean; text: string } | null = null;
 
   constructor(private readonly options: MuunWindowOptions) {
     this.panel = createHnmoPanel('hnmo-muun-panel', tx('Muun (Alt+N)', 'Muun (Alt+N)'));
@@ -123,10 +206,72 @@ export class MuunWindow {
     if (next.event) {
       const text = isVi() ? (next.event.textVi || next.event.textEn) : (next.event.textEn || next.event.textVi);
       if (text) this.options.message(text);
+      this.settleExchange(next.event, text ?? '');
     }
 
-    if (this.panel.isOpen()) this.render();
+    if (next.openExchange && !this.panel.isOpen()) this.panel.open();
+    if (this.panel.isOpen()) {
+      this.render();
+      if (next.openExchange) this.panel.body.querySelector('#muun-exchange')?.scrollIntoView?.({ block: 'nearest' });
+    }
+
     return true;
+  }
+
+  /** Whether an exchange waits for the server's answer (its button is off). */
+  public isExchangePending(): boolean {
+    return this.pending !== null;
+  }
+
+  /** Starts one exchange as a new intent; nothing happens while one waits for its answer. */
+  public exchange(offer: number): void {
+    if (this.pending) return;
+    const intent = (this.options.newIntent ?? randomIntent)();
+    this.pending = { offer, intent, hex: intentHex(intent), retry: false };
+    this.lastExchange = null;
+    this.sendExchange();
+  }
+
+  /** Sends the waiting exchange again with the same intent: the server answers from its receipt if it was done. */
+  public retryExchange(): void {
+    if (!this.pending) return;
+    this.pending.retry = false;
+    this.sendExchange();
+  }
+
+  private sendExchange(): void {
+    const p = this.pending;
+    if (!p) return;
+    const bytes = buildExchangeCommand(p.offer, p.intent);
+    if (this.options.sendBytes) this.options.sendBytes(bytes);
+    else this.options.send('HnmoMuunCommand', { Action: MUUN_COMMAND.Exchange, Slot: p.offer });
+    if (this.pendingTimer) clearTimeout(this.pendingTimer);
+    this.pendingTimer = setTimeout(() => {
+      if (this.pending === p) {
+        p.retry = true;
+        if (this.panel.isOpen()) this.render();
+      }
+    }, this.options.retryAfterMs ?? 8000);
+    if (this.panel.isOpen()) this.render();
+  }
+
+  private settleExchange(event: MuunEvent, text: string): void {
+    const p = this.pending;
+    if (!p) return;
+    // An answer for another intent (a periodic state) doesn't settle this one.
+    if (event.operation && event.operation !== p.hex) return;
+    if (!event.operation && event.result === 'Exchanged') return;
+    if (!event.operation && !EXCHANGE_RESULTS.has(event.result)) return;
+    this.pending = null;
+    if (this.pendingTimer) {
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+    }
+
+    const received = event.received;
+    this.lastExchange = event.result === 'Exchanged' && received
+      ? { ok: true, text: describeReceived(received) }
+      : { ok: false, text };
   }
 
   private send(action: number, slot = 0): void {
@@ -214,9 +359,32 @@ export class MuunWindow {
       title.textContent = tx(`Wizardry Stone exchange (stones in bag: ${have})`, `Đổi Đá Pháp Thuật (đá trong túi: ${have})`);
       left.append(title);
       const right = document.createElement('div');
-      right.className = 'hnmo-row';
+      right.className = 'hnmo-column';
+      const waiting = this.pending !== null;
       for (const e of s.exchange) {
-        right.append(this.button(tx(`${e.name} (${e.stones} stones)`, `${e.name} (${e.stones} đá)`), () => this.send(MUUN_COMMAND.Exchange, e.index), have < e.stones));
+        const row = document.createElement('div');
+        row.className = 'hnmo-row';
+        row.setAttribute('data-exchange-index', String(e.index));
+        const label = document.createElement('span');
+        label.textContent = describeOffer(e);
+        const isWaiting = this.pending?.offer === e.index;
+        const retry = isWaiting && this.pending?.retry === true;
+        const button = this.button(
+          retry ? tx('Retry', 'Thử lại') : isWaiting ? tx('Waiting…', 'Đang chờ…') : tx('Exchange', 'Đổi'),
+          () => (retry ? this.retryExchange() : this.exchange(e.index)),
+          retry ? false : waiting || have < e.stones,
+          `muun-exchange-${e.index}`,
+        );
+        row.append(label, button);
+        right.append(row);
+      }
+
+      if (this.lastExchange) {
+        const result = document.createElement('div');
+        result.id = 'muun-exchange-result';
+        result.className = this.lastExchange.ok ? 'hnmo-ok' : 'hnmo-muted';
+        result.textContent = this.lastExchange.text;
+        right.append(result);
       }
 
       card.append(left, right);

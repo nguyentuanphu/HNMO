@@ -47,10 +47,14 @@ A host updates from the admin panel ("HNMO update", `/hnmo-update`); the launche
 5. If it doesn't come up: the old files back, HNMO restarted, the backup restored. `save/updates/last.json` and
    `save/logs/update.log` say what happened. A backup leaves out `save/updates/`, `save/backups/` and the logs.
 
-The package workflow uploads to R2 (secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
-`R2_BUCKET`): new file hashes, `builds/<run>/manifest.json`, and `releases/<version>/` plus `HNMO.zip` when that version
-isn't there yet. The hub serves it once its console's "Newest HNMO release" names the version (Netlify setting
-`UPDATES_URL` = the bucket's public address). Tests: `launcher-tests/` (`dotnet test`).
+The package workflow's release job (push to `main` only, after every smoke job, from the tested artifacts) uploads to R2
+(secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; it fails when they are missing) with
+`tools/hnmo/upload-release.sh`: the three archives and the new file hashes first, `releases/<version>/manifest.json` last
+(so a manifest means a complete release), plus `builds/<run>/manifest.json`. A version is written once: the same bytes
+again are skipped, other bytes under the same version stop the job with `version_conflict` (raise `VERSION`). Then
+`tools/hnmo/publish-latest.sh` asks the hub to offer the version, and last the GitHub release page is mirrored (its failure
+is reported on its own). The hub serves it (Netlify setting `UPDATES_URL` = the bucket's public address). Tests of both
+scripts: `tools/hnmo/test-release-scripts.sh`. Tests: `launcher-tests/` (`dotnet test`).
 
 ### From source (developers)
 

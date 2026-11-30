@@ -34,6 +34,37 @@ public static class AssetOperationCommitter
     public static bool IsUncertain(Guid accountId) => UncertainOperations.ContainsKey(accountId);
 
     /// <summary>
+    /// Reads the receipt of an operation with a context of its own (never the player's, which may be the suspect one).
+    /// </summary>
+    /// <param name="player">The player (for the database and the log).</param>
+    /// <param name="operationId">The operation.</param>
+    /// <returns><c>Read</c> is <c>false</c> when the database couldn't tell; otherwise the receipt, or <c>null</c> when the operation wasn't committed.</returns>
+    public static async ValueTask<(bool Read, DataModel.Entities.AssetOperation? Receipt)> TryReadReceiptAsync(Player player, Guid operationId)
+    {
+        try
+        {
+            using var check = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+            return (true, await check.GetAssetOperationAsync(operationId).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Asset operation {Operation}: the receipt couldn't be read.", operationId);
+            return (false, null);
+        }
+    }
+
+    /// <summary>Lifts the wait of an account once the outcome of its uncertain operation is known.</summary>
+    /// <param name="accountId">The account.</param>
+    /// <param name="operationId">The operation whose outcome is known.</param>
+    public static void ClearUncertain(Guid accountId, Guid operationId)
+    {
+        if (UncertainOperations.TryGetValue(accountId, out var open) && open == operationId)
+        {
+            UncertainOperations.TryRemove(accountId, out _);
+        }
+    }
+
+    /// <summary>
     /// Commits an asset operation with the player's other changes. When the commit fails or its answer is lost, the
     /// outcome is read with a context of its own; while the database can't tell, it is asked again for a while, and then
     /// the account's asset operations wait (<see cref="IsUncertain"/>).

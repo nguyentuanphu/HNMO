@@ -75,6 +75,7 @@ const CSS = `
 }
 .hnmo-muted { color: #9aa0b2; font-size: 12px; }
 .hnmo-ok { color: #7cc98a; }
+.hnmo-column { display: flex; flex-direction: column; gap: 6px; }
 .hnmo-warn { color: #f1cf7a; }
 .hnmo-err { color: #ef7a6c; }
 .hnmo-bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }

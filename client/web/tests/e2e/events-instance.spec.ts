@@ -7,13 +7,21 @@
 // its boxes (generic_confirm_dialog.rml). The account `quest2`'s characters are level 220
 // (TestAccounts/Quest220.cs): the first temple. A real start with the game master `testgm2`
 // (/startit, /skipwait) runs at the end when the server lets it in.
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { requireIsolatedDemo, test } from './server-config-fixture.js';
+
+// The real entry test opens the Illusion Temple gate and creates an item in the game master's world: run only on a
+// fresh, isolated demo, and put both back afterwards (below).
+test.describe.configure({ retries: 0 });
+test.beforeEach(requireIsolatedDemo);
 
 interface InstanceGame {
   mapNumber: number | null;
   connection: { dispatch(bytes: Uint8Array): void };
-  online: { playerId: number; characters: Map<number, { id: number; kind: string; monsterNumber?: number | null }>; say(text: string): void; talkTo(character: unknown): void; walkTo(cell: { x: number; y: number }): boolean };
+  inventory: { items: Map<number, { group: number; number: number }>; dropToGround(slot: number, cell: { x: number; y: number }): void };
+  chat: { entries: { text: string }[] };
+  online: { playerId: number; hero: { cell: { x: number; y: number } }; characters: Map<number, { id: number; kind: string; monsterNumber?: number | null }>; say(text: string): void; talkTo(character: unknown): void; walkTo(cell: { x: number; y: number }): boolean };
   instanceEvents: { events: { temple: { shown: boolean; state: number }; lastBox: string[] | null } };
   events: { dialogs: { isOpen: boolean; lines: string[] } };
 }
@@ -221,15 +229,70 @@ test('the Illusion Temple, Doppelganger and Imperial Guardian windows', async ({
 // the request (C1 BF 00) and the server answers. The master temple's fee is 8,000,000 zen, more than
 // testgm2 has (and /setmoney is off by default), so the server refuses with result 3: the red line.
 // A whole match needs two players with the fee, which these test accounts don't have.
+const GATE_OPEN = /Illusion Temple entrance is open/;
+const GATE_CLOSED = /Illusion Temple entrance closed/;
+// Counts the chat lines of a pattern, and where the last one is (-1: none).
+const chatLines = (page: Page, pattern: RegExp) => page.evaluate(([source]) => {
+  const re = new RegExp(source!);
+  const hits = (window as unknown as Win).__game.chat.entries.flatMap((entry, index) => re.test(entry.text) ? [index] : []);
+  return { count: hits.length, last: hits.length ? hits[hits.length - 1]! : -1 };
+}, [pattern.source]);
+const bagKeys = (page: Page) => page.evaluate(() => [...(window as unknown as Win).__game.inventory.items]
+  .filter(([slot]) => slot >= 12).map(([slot, item]) => `${slot}:${item.group}:${item.number}`).sort());
+
+// Puts the game master's bag back as it was and waits until the gate /startit opened has closed on its own
+// (the entrance lasts 5 minutes; the server announces "entrance closed" once).
+async function restoreTempleState(page: Page, bagBefore: string[], startedGate: () => boolean, openLinesBefore: () => number): Promise<void> {
+  await expect(async () => {
+    const extra = await page.evaluate((before) => {
+      const g = (window as unknown as Win).__game;
+      return [...g.inventory.items].filter(([slot, item]) => slot >= 12 && !before.includes(`${slot}:${item.group}:${item.number}`)).map(([slot]) => slot);
+    }, bagBefore);
+    for (const slot of extra) {
+      await page.evaluate((s) => { const g = (window as unknown as Win).__game; const c = g.online.hero.cell; g.inventory.dropToGround(s, { x: c.x + 1, y: c.y }); }, slot);
+    }
+    expect(await bagKeys(page), 'the game master bag is as before').toEqual(bagBefore);
+  }).toPass({ timeout: 60_000 });
+  if (!startedGate()) return;
+  // The open line repeats every minute while the gate is open and the close line comes once after the last of them:
+  // closed means a close line after the last open line (it may already have come while the test was running).
+  const openedBefore = openLinesBefore();
+  const announced = await expect.poll(async () => (await chatLines(page, GATE_OPEN)).count, { timeout: 90_000 }).toBeGreaterThan(openedBefore).then(() => true, () => false);
+  if (!announced) {
+    console.log('[events] the gate never announced itself: nothing to wait for');
+    return;
+  }
+  await expect.poll(async () => (await chatLines(page, GATE_CLOSED)).last > (await chatLines(page, GATE_OPEN)).last, { timeout: 8 * 60_000, intervals: [5_000] }).toBe(true);
+  console.log('[events] gate closed and bag restored');
+}
+
+// What the real-entry test changed, for its afterEach (set once the test has looked at the world).
+const touched: { page: Page | null; bagBefore: string[] | null; startedGate: boolean; openLinesBefore: number } = { page: null, bagBefore: null, startedGate: false, openLinesBefore: 0 };
+
+test.afterEach(async ({}, info) => {
+  if (!touched.page || !touched.bagBefore) return;
+  // Runs after a pass, a failure or a timeout; the gate takes up to 5 minutes to close.
+  test.setTimeout(info.timeout + 10 * 60_000);
+  const { page, bagBefore, startedGate, openLinesBefore } = touched;
+  touched.page = null;
+  touched.bagBefore = null;
+  await restoreTempleState(page, bagBefore, () => startedGate, () => openLinesBefore);
+});
+
 test('a real Illusion Temple entry request (game master)', async ({ page }) => {
   test.setTimeout(15 * 60_000);
+  touched.startedGate = false;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'testgm2');
+  touched.bagBefore = await bagKeys(page);
+  touched.page = page;
   const say = (text: string) => page.evaluate((t) => (window as unknown as Win).__game.online.say(t), text);
   await moveTo(page, 'devias', 2);
   await say('/item 13 61');
   await page.waitForTimeout(3_000);
+  touched.openLinesBefore = (await chatLines(page, GATE_OPEN)).count;
+  touched.startedGate = true;
   await say('/startit');
   await walkAndTalk(page, { x: 198, y: 51 }, 385, '.rml-cursed_temple_enter #panel');
   await expect(page.locator('.rml-cursed_temple_enter #ct_temple')).toHaveText('The 6 Illusion Temple');

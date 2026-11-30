@@ -6,6 +6,19 @@
 import { read, type PacketValues } from '../net/packets.js';
 import { currentLanguage } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { realmTexts, type RealmReason, type RealmView } from '../net/realmDiscovery.js';
+
+/** The Arena's realm as the window sees it (net/realmDiscovery.ts through main.ts). */
+export interface ArenaRealm {
+  view(): RealmView;
+  subscribe(listener: () => void): () => void;
+  /** A UI is open: refresh now and every 10-15 s, on 'online' and 'focus'; returns the stop. */
+  watch(): () => void;
+  /** The Retry button. */
+  retry(): void;
+  /** Before travelling: fresh metadata (never a stale view) says the Arena is open, closed, or can't be told. */
+  confirm(): Promise<'open' | 'closed' | RealmReason>;
+}
 
 /** What the server answers (F5 53). */
 export interface ArenaTravelState {
@@ -228,6 +241,9 @@ export class ArenaWindow {
   private readonly panel: HnmoPanel;
   private state: ArenaTravelState | null = null;
   private travelling = false;
+  private stopRealm: (() => void) | null = null;
+  /** Writes the realm's state into the drawn window (set while the 'Go to the Arena' part is shown). */
+  private syncRealm: (() => void) | null = null;
   private refreshTimer: number | undefined;
   private battleTimer: number | undefined;
   private scoreboard: HTMLElement | null = null;
@@ -237,8 +253,8 @@ export class ArenaWindow {
   constructor(private readonly options: {
     send: Send;
     message: (text: string) => void;
-    /** Whether the Arena runs (the web server's seasons.json). */
-    arenaRunning: () => Promise<boolean>;
+    /** The Arena's discovery (the web server's seasons.json). */
+    realm: ArenaRealm;
     /** The server being played, to come back to. */
     home: () => ArenaHome | null;
     /** The hero's tile, to tell whether it stands in the battle royale's safe zone. */
@@ -257,6 +273,7 @@ export class ArenaWindow {
     this.panel.setTitle(tx('Arena', 'Đấu trường'));
     this.panel.open();
     this.drawn = '';
+    this.startWatching();
     this.render();
     this.options.send('HnmoArenaTravelRequest', { Action: 0, Index: 0 });
     // While open, the queue and the leaderboards stay current.
@@ -267,8 +284,22 @@ export class ArenaWindow {
     }, 5000);
   }
 
+  /** The discovery refreshes while the window is open, and the window follows it in place; closing stops both. */
+  private startWatching(): void {
+    this.stopWatching();
+    const stopWatch = this.options.realm.watch();
+    const unsubscribe = this.options.realm.subscribe(() => { if (this.panel.isOpen()) this.syncRealm?.(); });
+    this.stopRealm = () => { stopWatch(); unsubscribe(); this.syncRealm = null; };
+  }
+
+  private stopWatching(): void {
+    this.stopRealm?.();
+    this.stopRealm = null;
+  }
+
   close(): void {
     window.clearInterval(this.refreshTimer);
+    this.stopWatching();
     this.panel.close();
   }
 
@@ -364,13 +395,35 @@ export class ArenaWindow {
       const note = document.createElement('p');
       note.className = 'hnmo-muted';
       note.id = 'arena-closed';
-      void this.options.arenaRunning().then((running) => {
-        button.disabled = !running || this.travelling;
-        note.textContent = running ? '' : tx('The Arena isn\'t open right now.', 'Đấu trường hiện chưa mở.');
-      });
-      body.append(button, note);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'hnmo-btn';
+      retry.id = 'arena-retry';
+      retry.hidden = true;
+      // The Arena's state, written in place (the button and Retry stay the same elements): checking, open, closed, or
+      // unknown with the reason and a Retry. Nothing here ever reads "unknown" as "closed".
+      const texts = realmTexts(currentLanguage() === 'vi');
+      const sync = (): void => {
+        const view = this.options.realm.view();
+        const open = view.state === 'active' && !view.stale;
+        button.disabled = !open || this.travelling;
+        retry.hidden = !(view.state === 'unknown' || (view.state === 'active' && view.stale));
+        let text = '';
+        if (view.state === 'loading') text = texts.checking;
+        else if (view.state === 'disabled') text = tx('The Arena isn\'t open right now.', 'Đấu trường hiện chưa mở.');
+        else if (view.state === 'unknown') text = `${tx('Couldn\'t check the Arena.', 'Không kiểm tra được Đấu trường.')} ${texts.reason(view.reason)}`;
+        else if (view.stale) text = `${texts.stale} ${texts.reason(view.reason)}`;
+        if (note.textContent !== text) note.textContent = text;
+        if (retry.hidden && document.activeElement === retry) button.focus({ preventScroll: true });
+      };
+      retry.textContent = texts.retry;
+      retry.addEventListener('click', () => { this.options.realm.retry(); sync(); });
+      this.syncRealm = sync;
+      sync();
+      body.append(button, note, retry);
       if (state.shop) this.renderShop(body, state.shop);
     } else {
+      this.syncRealm = null;
       body.append(button);
       if (state.guildWar) this.renderGuildWar(body, state.guildWar);
       if (state.royale) this.renderRoyale(body, state.royale);
@@ -678,9 +731,28 @@ export class ArenaWindow {
 
   private async travel(): Promise<void> {
     if (this.travelling || !this.state) return;
-    if (!this.state.inArena && !(await this.options.arenaRunning())) return;
+    // The click is taken once: the guard is set before anything is awaited, so a double click can't send twice.
     this.travelling = true;
-    this.render();
+    if (!this.state.inArena) {
+      this.render();
+      let answer: 'open' | 'closed' | RealmReason;
+      try {
+        answer = await this.options.realm.confirm();
+      } catch {
+        answer = { kind: 'network' };
+      }
+      if (answer !== 'open') {
+        // Closed or not confirmable: nothing is sent, and the window says why (a Retry stays).
+        this.travelling = false;
+        if (this.panel.isOpen()) { this.drawn = ''; this.render(); }
+        this.options.message(answer === 'closed'
+          ? tx('The Arena isn\'t open right now.', 'Đấu trường hiện chưa mở.')
+          : `${tx('Couldn\'t confirm that the Arena is open.', 'Không xác nhận được Đấu trường đang mở.')} ${realmTexts(currentLanguage() === 'vi').reason(answer)}`);
+        return;
+      }
+    } else {
+      this.render();
+    }
     this.options.send('HnmoArenaTravelRequest', { Action: 1, Index: 0 });
   }
 }

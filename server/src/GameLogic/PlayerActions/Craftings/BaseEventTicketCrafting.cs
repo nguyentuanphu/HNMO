@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Craftings;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.NPC;
@@ -42,11 +43,23 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     /// </summary>
     protected virtual byte MaximumSuccessRate => 100;
 
+    /// <summary>
+    /// Determines whether the item definitions are in the state this crafting expects. A crafting which finds its items by
+    /// name must not run on data which is waiting for an update (it would make the wrong item).
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <returns><c>true</c> if the crafting may run.</returns>
+    protected virtual bool IsConfigurationReady(GameConfiguration configuration) => true;
+
     /// <inheritdoc />
     public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> itemLinks, out byte successRate)
     {
         successRate = 0;
         itemLinks = new List<CraftingRequiredItemLink>(3);
+        if (!this.IsConfigurationReady(player.GameContext.Configuration))
+        {
+            return this.IncorrectMixItemsResult;
+        }
 
         var item1 = player.TemporaryStorage!.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName1);
         var item2 = player.TemporaryStorage.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName2);

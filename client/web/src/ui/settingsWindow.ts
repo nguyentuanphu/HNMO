@@ -2,7 +2,8 @@
 // window_shell frame, COptionWindow) with what the web game can switch. HNMO extras:
 //  - Display: render scale (the desktop's resolution row), windowed / full screen, the FPS limit
 //    (the desktop's choices), the UI size (the desktop's 75-150 %, plus 175 and 200 % for large screens;
-//    never larger than the window fits) and the text size (small / normal / large).
+//    never larger than the window fits) and the text size (small / normal / large); the plain screens
+//    (the server and character choice as plain lists, without the 3D World 74 scene, for weak devices).
 //  - Graphics: a low-spec mode switch, the view distance and skill effects off (render/quality.ts).
 //  - Audio: the desktop's sound and music volume bars (levels 0..10, audioSystem) and a mute
 //    switch (the same as the ♪ button).
@@ -51,6 +52,10 @@ export interface GameSettings {
   textureQuality: TextureQuality;
   wakeLock: boolean;
   hudMode: HudMode;
+  /** The server and character choice as plain lists, without the 3D World 74 scene (weak devices). Off by default. */
+  plainScreens: boolean;
+  /** Names of the items and the zen on the ground stay on (the Alt key toggles them too). */
+  groundNames: boolean;
 }
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -61,6 +66,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   textureQuality: 'compressed',
   wakeLock: false,
   hudMode: 'auto',
+  plainScreens: false,
+  groundNames: false,
 };
 
 function pick<T>(list: readonly T[], value: unknown, fallback: T): T {
@@ -80,6 +87,8 @@ export function loadSettings(): GameSettings {
       textureQuality?: unknown;
       wakeLock?: unknown;
       hudMode?: unknown;
+      plainScreens?: unknown;
+      groundNames?: unknown;
     };
     const q = saved.quality ?? {};
     settings.quality = {
@@ -98,10 +107,17 @@ export function loadSettings(): GameSettings {
     if (typeof saved.wakeLock === 'boolean') settings.wakeLock = saved.wakeLock;
     else settings.wakeLock = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
     settings.hudMode = pick(HUD_MODES, saved.hudMode, 'auto');
+    settings.plainScreens = saved.plainScreens === true;
+    if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
   } catch {
     /* storage unavailable or damaged: defaults */
   }
   return settings;
+}
+
+/** Whether the server and character choice are plain lists, without the 3D scene (the saved setting). */
+export function plainScreensOn(): boolean {
+  return loadSettings().plainScreens;
 }
 
 /** Returns the active texture quality setting ('compressed' or 'original'). */
@@ -165,6 +181,12 @@ export interface SettingsActions {
   textureQualityChanged?: (quality: TextureQuality) => void;
   /** Called when the player changes touch HUD layout mode (auto / modern / classic). */
   hudModeChanged?: (mode: HudMode) => void;
+  /** Called when the player switches the plain server and character screens on or off. */
+  plainScreensChanged?: (on: boolean) => void;
+  /** Called when the player switches the names of the items and the zen on the ground on or off. */
+  groundNamesChanged?: (on: boolean) => void;
+  /** Whether those names are on now (the Alt key toggles them too); none: what the settings say. */
+  groundNamesState?: () => boolean;
 }
 
 export class SettingsWindow {
@@ -173,7 +195,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -340,10 +362,24 @@ export class SettingsWindow {
     this.update();
   }
 
+  /** Switches the names of the items and the zen on the ground on or off, and keeps the choice in the browser. */
+  setGroundNames(on: boolean): void {
+    this.settings.groundNames = on;
+    saveSettings(this.settings);
+    this.actions.groundNamesChanged?.(on);
+  }
+
   setWakeLock(enabled: boolean): void {
     this.settings.wakeLock = enabled;
     setWakeLockEnabled(enabled);
     saveSettings(this.settings);
+    this.update();
+  }
+
+  setPlainScreens(on: boolean): void {
+    this.settings.plainScreens = on;
+    saveSettings(this.settings);
+    this.actions.plainScreensChanged?.(on);
     this.update();
   }
 
@@ -454,6 +490,12 @@ export class SettingsWindow {
         this.update();
       });
       reducedEffects.row.id = 'hnmo_reduced_effects';
+      const groundNames = checkboxRow('Show item and zen names on the ground (Alt)', () => {
+        this.setGroundNames(!(this.actions.groundNamesState?.() ?? this.settings.groundNames));
+        this.update();
+      });
+      groundNames.row.id = 'hnmo_ground_names';
+      groundNames.row.title = 'Shows the names of the items and the zen on the ground. The Alt key does the same: hold it, or press it once to keep them on.';
       // View distance: a dropdown like the window's own.
       const row = document.createElement('div');
       row.className = 'option-row option-select-row hnmo-extra';
@@ -479,8 +521,8 @@ export class SettingsWindow {
       dropdown.append(value, list);
       row.append(label, dropdown);
       const first = graphics.querySelector(':scope > .option-section');
-      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, row);
-      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, row);
+      if (first) first.after(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
+      else graphics.prepend(lowSpec.row, batterySaver.row, perfMode.row, hidePlayers.row, hideWingsPets.row, reducedEffects.row, groundNames.row, row);
       const tex = this.dropdownRow('Texture quality', TEXTURE_QUALITY_DROPDOWN, TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
@@ -503,7 +545,7 @@ export class SettingsWindow {
       this.extras = {
         ...this.extras,
         lowSpec: lowSpec.box, batterySaver: batterySaver.box, perfMode: perfMode.box, hidePlayers: hidePlayers.box,
-        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box,
+        hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, groundNames: groundNames.box,
         viewValue: value, viewList: list, viewOptions: options,
         texValue: tex.value, texList: tex.list, texOptions: tex.options,
       };
@@ -522,7 +564,18 @@ export class SettingsWindow {
       });
       wake.row.id = 'hnmo_wake_lock';
       hud.row.after(wake.row);
-      this.extras = { ...this.extras, textValue: value, textList: list, textOptions: options, hudValue: hud.value, hudList: hud.list, hudOptions: hud.options, wakeLock: wake.box };
+      // The server and character choice without the 3D scene (weak devices); applies to the next choice, and at once
+      // to a scene on screen.
+      const vi = currentLanguage() === 'vi';
+      const plain = checkboxRow(vi ? 'Màn hình chọn đơn giản (không 3D)' : 'Plain server and character screens', () => {
+        this.setPlainScreens(!this.settings.plainScreens);
+      });
+      plain.row.id = 'hnmo_plain_screens';
+      plain.row.title = vi
+        ? 'Chọn máy chủ và nhân vật bằng danh sách, không tải cảnh 3D (cho máy yếu)'
+        : 'Pick the server and the character from plain lists, without loading the 3D scene (for weak devices)';
+      wake.row.after(plain.row);
+      this.extras = { ...this.extras, textValue: value, textList: list, textOptions: options, hudValue: hud.value, hudList: hud.list, hudOptions: hud.options, wakeLock: wake.box, plainScreens: plain.box };
     }
     const interfaceTab = panels[4];
     if (interfaceTab) {
@@ -577,6 +630,7 @@ export class SettingsWindow {
     hudList?.classList.toggle('hidden', this.model.open_dropdown !== HUD_MODE_DROPDOWN);
     hudOptions.forEach((option, i) => option.classList.toggle('selected', i === hudIndex));
     wakeLock?.classList.toggle('checked', this.settings.wakeLock);
+    this.extras.plainScreens?.classList.toggle('checked', this.settings.plainScreens);
     const q = this.settings.quality;
     lowSpec?.classList.toggle('checked', isLowSpec(q));
     batterySaver?.classList.toggle('checked', isBatterySaver(q));
@@ -584,6 +638,7 @@ export class SettingsWindow {
     this.extras.hidePlayers?.classList.toggle('checked', q.hideOtherPlayers);
     this.extras.hideWingsPets?.classList.toggle('checked', q.hideWingsPets);
     this.extras.reducedEffects?.classList.toggle('checked', q.reducedEffects);
+    this.extras.groundNames?.classList.toggle('checked', this.actions.groundNamesState?.() ?? this.settings.groundNames);
     mute?.classList.toggle('checked', audioSystem().getSettings().muted);
     const index = VIEW_DISTANCES.indexOf(q.viewDistance);
     if (viewValue) viewValue.textContent = VIEW_DISTANCE_LABELS[index] ?? '';

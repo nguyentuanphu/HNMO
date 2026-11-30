@@ -82,10 +82,12 @@ export interface ServerSelectOptions<T> {
   parent?: HTMLElement;
 }
 
-export interface ServerSelectWindow {
+export interface ServerSelectWindow<T = unknown> {
   readonly document: RmlDocument;
   /** The index of the open group, or null. */
   readonly openGroup: number | null;
+  /** Replaces the groups in place (a realm answered): the open group stays open when it is still there, by its label. */
+  update(groups: ServerSelectGroup<T>[]): void;
   close(): void;
 }
 
@@ -110,8 +112,29 @@ const FALLBACK_FULL = '#e0483e';
 /** ServerList.json colors.loadRed in the legacy theme: the load texts. */
 const LOAD_RED = '#FF5A5A';
 
-export async function openServerSelect<T>(options: ServerSelectOptions<T>): Promise<ServerSelectWindow> {
-  const { groups, vi } = options;
+/** A screen narrower than 520 px and taller than wide (a phone held upright): the stacked layout. */
+export function narrowScreen(width = window.innerWidth, height = window.innerHeight): boolean {
+  return width < 520 && height > width;
+}
+
+/** The stacked window's width in original pixels (its panel and padding). */
+const NARROW_WIDTH = 256;
+
+/** One original pixel of the window, as rml.ts writes the documents' rem. */
+const rem = (px: number) => `calc(${px} * var(--rml-rem, 12px))`;
+
+/** The stacked layout: the groups over the servers, each column as tall as it needs up to a height, then scrolling. */
+const NARROW_CSS = `
+.narrow #panel { width: ${rem(236)}; }
+.narrow #columns { flex-direction: column; align-items: center; height: auto; gap: ${rem(8)}; }
+.narrow #group_col { width: auto; height: auto; max-height: ${rem(124)}; justify-content: flex-start; }
+.narrow #server_col { height: calc(var(--narrow-rows, 3) * ${rem(42)}); max-height: ${rem(216)}; padding: 0 ${rem(6)}; }
+.narrow #desc_panel { white-space: normal; overflow-wrap: anywhere; }
+`;
+
+export async function openServerSelect<T>(options: ServerSelectOptions<T>): Promise<ServerSelectWindow<T>> {
+  let { groups } = options;
+  const { vi } = options;
   const [base, full] = await Promise.all([themeToken('server-load-base'), themeToken('server-load-full')]);
   let open: number | null = null;
   const rows = (group: ServerSelectGroup<T> | undefined): ServerRow[] => (group?.servers ?? []).map((s, index) => {
@@ -137,7 +160,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     groups: groups.map((g, index) => ({ label: g.label, btn_pos: index, checked: false })),
     servers: [] as ServerRow[],
     // Every text a button can have, laid out unseen: the buttons are as wide as the longest.
-    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map((s) => serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi))))],
+    sizer_names: [...new Set(groups.flatMap((g) => g.servers.map((s) => serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi))))] as string[],
     sizer_loads: [{ text: loadText(FULL_LOAD_PERCENT, vi), bold: true, italic: false }, { text: loadText(OVERLOADED_LOAD_PERCENT, vi), bold: true, italic: true }],
     server_list_visible: false,
     pvp_notice: false,
@@ -158,10 +181,16 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
       else options.onBusy(entry.server);
     },
   };
-  const document = await openDocument('server_select', model, { parent: options.parent });
+  const document = await openDocument('server_select', model, { parent: options.parent, sceneWidth: () => (narrowScreen() ? NARROW_WIDTH : 640) });
   // .center-both centres the panel in its document, which has no size here: in the window instead.
   const panel = document.$('#panel');
   if (panel) Object.assign(panel.style, { position: 'fixed', left: '50%', top: '50%' });
+  // On a phone held upright the two columns stand one over the other, so the window can be as wide as the screen.
+  const narrowStyle = window.document.createElement('style');
+  narrowStyle.textContent = NARROW_CSS;
+  document.root.before(narrowStyle);
+  const layOut = () => document.root.classList.toggle('narrow', narrowScreen());
+  layOut();
   function showGroup(position: number): void {
     const group = groups[position];
     if (!group) return;
@@ -169,6 +198,8 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     model.groups = groups.map((g, index) => ({ label: g.label, btn_pos: index, checked: index === position }));
     model.servers = rows(group);
     model.server_list_visible = true;
+    // The stacked layout's server column is as tall as its rows (a row and its gap: 42 original pixels), up to a height.
+    document.root.style.setProperty('--narrow-rows', String(Math.max(1, group.servers.length)));
     model.description_text = group.description;
     requestAnimationFrame(fitLoadTexts);
   }
@@ -195,10 +226,28 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     if (changed) document.update();
   }
   // A rem is one original pixel at the window's scale (scene-window-scale): a new window size lays it out again.
-  const onResize = () => { document.update(); requestAnimationFrame(fitLoadTexts); };
+  const onResize = () => { layOut(); document.update(); requestAnimationFrame(fitLoadTexts); };
   window.addEventListener('resize', onResize);
+  const sizerNames = (list: ServerSelectGroup<T>[]): string[] => [...new Set(list.flatMap((g) => g.servers.map((x) => serverButtonName(x.name, !!x.vip, !!x.nonPvp, vi))))];
+  function update(next: ServerSelectGroup<T>[]): void {
+    const openLabel = open === null ? null : groups[open]?.label ?? null;
+    groups = next;
+    model.sizer_names = sizerNames(next);
+    const again = openLabel === null ? -1 : next.findIndex((g) => g.label === openLabel);
+    if (again >= 0) showGroup(again);
+    else if (next.length === 1) showGroup(0);
+    else {
+      open = null;
+      model.groups = next.map((g, index) => ({ label: g.label, btn_pos: index, checked: false }));
+      model.servers = [];
+      model.server_list_visible = false;
+      model.description_text = '';
+    }
+    document.update();
+  }
   return {
     document,
+    update,
     get openGroup() { return open; },
     close: () => { window.removeEventListener('resize', onResize); document.close(); },
   };

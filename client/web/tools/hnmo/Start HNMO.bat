@@ -6,6 +6,22 @@ rem Visible console window: pass /window (or --window / /console), set HNMO_WIND
 rem or set "ConsoleWindow": true in save\hnmo-settings.json.
 rem No blocks in brackets: a folder like "HNMO (1)" would end them early.
 cd /d "%~dp0"
+rem Host account commands for a computer without a browser (HNMO must be running):
+rem   "Start HNMO.bat" --create-admin --email you@example.com [--name admin]
+rem   "Start HNMO.bat" --reset-admin-password [--name admin]
+if /i "%~1"=="--create-admin" goto :hostaccount
+if /i "%~1"=="--reset-admin-password" goto :hostaccount
+
+rem A zip downloaded from the internet marks every file it holds ("Mark of the Web"): Windows then checks each
+rem program and slows the first start a lot. When the marker is there, take it off (once; the save folder is not touched).
+if defined HNMO_UNBLOCKED goto :unblocked
+if not exist "web\HNMO.dll" goto :unblocked
+more < "web\HNMO.dll:Zone.Identifier" >nul 2>nul
+if errorlevel 1 goto :unblocked
+echo [--------------------]   0%%  Preparing the HNMO files (done once, a minute at most)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='SilentlyContinue'; $save = Join-Path (Get-Location) 'save'; Get-ChildItem -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($save, [System.StringComparison]::OrdinalIgnoreCase) } | Unblock-File" >nul 2>nul
+:unblocked
+set "HNMO_UNBLOCKED=1"
 rem A problem at start (still in the zip, no game data) is shown in the window, which stays open.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :window
 if not exist "Data\Monsters" if not exist "Data\packs" goto :window
@@ -29,6 +45,11 @@ exit /b
 :start
 title HNMO - close this window to stop the game
 cd /d "%~dp0"
+echo HNMO is starting. Please wait: the first start creates the save game database and can take
+echo several minutes (later starts take about a minute). This window will show each step; keep it open.
+echo A bar with a percentage shows how far the start is. When it says "HNMO is ready", the last lines
+echo name the address to open (the game opens in your browser by itself; if not, type that address there).
+echo.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :notunzipped
 if not exist "Data\Monsters" if not exist "Data\packs" goto :nodata
 cd web
@@ -42,6 +63,14 @@ echo.
 echo HNMO has stopped. If it stopped by itself, the lines above say why
 echo (the logs are in the "save\logs" folder). You can close this window.
 goto :eof
+:hostaccount
+cd /d "%~dp0web"
+if exist "..\runtime\win-x64\dotnet.exe" goto :hostaccountportable
+HNMO.exe %*
+exit /b
+:hostaccountportable
+"..\runtime\win-x64\dotnet.exe" HNMO.dll %*
+exit /b
 :notunzipped
 echo HNMO can't start from inside the zip file.
 echo Right-click HNMO.zip, choose "Extract All...", then open the extracted HNMO folder

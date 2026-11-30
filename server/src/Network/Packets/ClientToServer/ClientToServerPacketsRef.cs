@@ -20550,7 +20550,7 @@ public readonly ref struct HnmoPentagramCommandRef
     /// <summary>
     /// Gets the initial length of this data packet. When the size is dynamic, this value may be bigger than actually needed.
     /// </summary>
-    public static int Length => 7;
+    public static int Length => 11;
 
     /// <summary>
     /// Gets the header of this packet.
@@ -20582,6 +20582,15 @@ public readonly ref struct HnmoPentagramCommandRef
     {
         get => this._data[6];
         set => this._data[6] = value;
+    }
+
+    /// <summary>
+    /// Gets or sets for the mixes and the extraction (actions 5, 6 and 7): the terms token of the state entry the player confirmed (F5 5C: levelUp, rankUp or worn.extract "terms"). The server refuses the action when the Zen, chance, place or items no longer match. Packets of 7 bytes (no token) are refused for these actions.
+    /// </summary>
+    public uint Terms
+    {
+        get => ReadUInt32LittleEndian(this._data[7..]);
+        set => WriteUInt32LittleEndian(this._data[7..], value);
     }
 
     /// <summary>
@@ -20782,7 +20791,7 @@ public readonly ref struct HnmoMuunCommandRef
     public C1HeaderWithSubCodeRef Header => new (this._data);
 
     /// <summary>
-    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot).
+    /// Gets or sets 1 = Request state, 2 = Make the Muun in the bag slot active, 3 = Put the active Muun away, 4 = Evolve the active Muun, 5 = Convert the Muun in the bag slot into energy, 6 = Level up the active Muun, 7 = Level up the active Muun by feeding a duplicate Muun from the bag slot, 8 = Exchange Wizardry Stones for a Muun (the exchange number is in Slot; the web client appends 16 random bytes naming its intent, so a repeat of the same intent changes nothing, and an older client may send none).
     /// </summary>
     public byte Action
     {

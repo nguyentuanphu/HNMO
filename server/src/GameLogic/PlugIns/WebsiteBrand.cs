@@ -10,7 +10,10 @@ namespace HNMO.GameLogic.PlugIns;
 /// <param name="BackgroundColor">A valid background color, or null for the theme default.</param>
 /// <param name="PanelColor">A valid panel color, or null for the theme default.</param>
 /// <param name="TextColor">A valid text color, or null for the theme default.</param>
-public sealed record WebsiteBrand(string? LogoUrl, string? AccentColor, string? BackgroundColor, string? PanelColor, string? TextColor)
+/// <param name="ShortDescription">The short description as plain text (at most 200 characters), or null.</param>
+/// <param name="WebsiteLink">The host's website as an HTTPS address, or null.</param>
+/// <param name="DiscordLink">The Discord invitation as an HTTPS address, or null.</param>
+public sealed record WebsiteBrand(string? LogoUrl, string? AccentColor, string? BackgroundColor, string? PanelColor, string? TextColor, string? ShortDescription = null, string? WebsiteLink = null, string? DiscordLink = null)
 {
     /// <summary>Projects only public fields, validating even manually edited configuration JSON.</summary>
     /// <param name="configuration">The host's saved brand settings.</param>
@@ -23,7 +26,26 @@ public sealed record WebsiteBrand(string? LogoUrl, string? AccentColor, string? 
             SafeColor(configuration.AccentColor),
             SafeColor(configuration.BackgroundColor),
             SafeColor(configuration.PanelColor),
-            SafeColor(configuration.TextColor));
+            SafeColor(configuration.TextColor),
+            SafeText(configuration.ShortDescription),
+            SafeHttps(configuration.WebsiteLink),
+            SafeHttps(configuration.DiscordLink));
+    }
+
+    private static string? SafeText(string? value)
+    {
+        const int MaximumLength = 200;
+        var text = new string((value ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return text.Length == 0 ? null : text.Length > MaximumLength ? text[..MaximumLength] : text;
+    }
+
+    private static string? SafeHttps(string? value)
+    {
+        const int MaximumLength = 200;
+        return !string.IsNullOrWhiteSpace(value) && value.Length <= MaximumLength && !value.Any(char.IsWhiteSpace) && !value.Contains('\\')
+            && Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo)
+            ? uri.AbsoluteUri
+            : null;
     }
 
     private static string? SafeColor(string? value)

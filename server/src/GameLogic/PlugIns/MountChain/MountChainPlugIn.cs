@@ -20,7 +20,7 @@ using HNMO.PlugIns;
 /// <summary>
 /// Progressive Mount Chain plug-in (OFF by default, hotkey <kbd>Shift+U</kbd>):
 /// Golden Boss kills grant Mount Shards; duplicate bag mounts craft next tiers or salvage into shards;
-/// unlocked collection tiers grant modest PvE-only bonuses and display on the website collection widget.
+/// unlocked collection tiers grant modest PvE-only bonuses (monster defence only, never PvP; never in the Arena) and display on the website collection widget.
 /// </summary>
 [PlugIn]
 [Display(Name = "HNMO Mount Chain", Description = "Golden Boss shard drops, duplicate-mount upgrades, salvage, and PvE collection aura (OFF by default).")]
@@ -46,7 +46,13 @@ public sealed class MountChainPlugIn :
         SendDuration = false,
     };
 
-    private (MountChainConfiguration Config, MountChainEngine Engine)? _engine;
+    private (MountChainConfiguration Config, bool Enabled, MountChainEngine Engine)? _engine;
+
+    /// <summary>Gets or sets a test override of the "this program is the Arena" check (<c>null</c> = read the real season).</summary>
+    public static bool? ArenaOverride { get; set; }
+
+    /// <summary>Gets a value indicating whether this program is the HNMO Arena, where Mount Chain never works.</summary>
+    public static bool IsArenaProgram => ArenaOverride ?? HnmoSeasonInstance.IsArena;
 
     /// <inheritdoc />
     public MountChainConfiguration? Configuration { get; set; }
@@ -65,20 +71,21 @@ public sealed class MountChainPlugIn :
     public MountChainEngine GetEngine()
     {
         var cfg = this.Configuration ?? new MountChainConfiguration();
-        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg))
+        var enabled = this.Configuration is not null && !IsArenaProgram;
+        if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg) && cached.Enabled == enabled)
         {
             return cached.Engine;
         }
 
-        var engine = new MountChainEngine(cfg, MountChainStore.Open(cfg.FileName), enabled: this.Configuration is not null);
-        this._engine = (cfg, engine);
+        var engine = new MountChainEngine(cfg, MountChainStore.Open(cfg.FileName), enabled);
+        this._engine = (cfg, enabled, engine);
         return engine;
     }
 
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (this.Configuration is null || currentState != PlayerState.EnteredWorld)
+        if (this.Configuration is null || currentState != PlayerState.EnteredWorld || IsArenaProgram)
         {
             return;
         }
@@ -94,7 +101,8 @@ public sealed class MountChainPlugIn :
             || killed is not Monster monster
             || monster.Definition is not { } def
             || killer is not Player player
-            || player.Account is not { } account)
+            || player.Account is not { } account
+            || IsArenaProgram)
         {
             return;
         }
@@ -143,6 +151,12 @@ public sealed class MountChainPlugIn :
     {
         if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null)
         {
+            return;
+        }
+
+        if (IsArenaProgram)
+        {
+            await this.RefuseInArenaAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -224,6 +238,12 @@ public sealed class MountChainPlugIn :
             return;
         }
 
+        if (IsArenaProgram)
+        {
+            await this.RefuseInArenaAsync(player).ConfigureAwait(false);
+            return;
+        }
+
         var engine = this.GetEngine();
         var res = engine.ActivateTier(player.Account.LoginName, tierId);
         if (res != MountActionResult.Ok)
@@ -253,6 +273,12 @@ public sealed class MountChainPlugIn :
             return;
         }
 
+        if (IsArenaProgram)
+        {
+            await this.RefuseInArenaAsync(player).ConfigureAwait(false);
+            return;
+        }
+
         var engine = this.GetEngine();
         var bag = this.ReadPlayerBag(player);
         var check = engine.PlanSalvage(tierId, bag, out var slot);
@@ -271,6 +297,14 @@ public sealed class MountChainPlugIn :
         var msgVi = $"Đã tách {tier.NameVi} trùng nhận +{tier.ShardsOnSalvage} Mảnh (Tổng: {total}).";
         await player.ShowBlueMessageAsync(IsVietnamese(player) ? msgVi : msgEn).ConfigureAwait(false);
         await this.SendStateAsync(player, requested: true, ("ok", msgEn, msgVi)).ConfigureAwait(false);
+    }
+
+    private async ValueTask RefuseInArenaAsync(Player player)
+    {
+        const string En = "Mount Chain is not available in the Arena.";
+        const string Vi = "Chuỗi thú cưỡi không áp dụng trong Đấu trường.";
+        await player.ShowBlueMessageAsync(IsVietnamese(player) ? Vi : En).ConfigureAwait(false);
+        await this.SendStateAsync(player, requested: true, ("error", En, Vi)).ConfigureAwait(false);
     }
 
     private static (string En, string Vi) DescribeFailure(MountActionResult result) => result switch
@@ -327,8 +361,10 @@ public sealed class MountChainPlugIn :
         }
 
         var tier = this.GetEngine().GetActiveTier(acc.LoginName);
-        player.MagicEffectList.TryGetEffect(BuffEffectNumber, out var existing);
-        if (existing is not null)
+
+        // Only this plug-in's own effect is removed; other buffs (e.g. marriage 241) stay.
+        foreach (var existing in player.MagicEffectList.GetActiveEffectsSnapshot()
+                     .Where(e => e.Definition.Number == BuffEffectNumber).ToList())
         {
             await existing.DisposeAsync().ConfigureAwait(false);
         }
@@ -351,7 +387,7 @@ public sealed class MountChainPlugIn :
 
         if (tier.PveDefenseBonus > 0)
         {
-            elements.Add(new MagicEffect.ElementWithTarget(new ConstantElement(tier.PveDefenseBonus, AggregateType.AddFinal), Stats.DefenseFinal));
+            elements.Add(new MagicEffect.ElementWithTarget(new ConstantElement(tier.PveDefenseBonus, AggregateType.AddFinal), Stats.DefensePvm));
         }
 
         if (elements.Count > 0)

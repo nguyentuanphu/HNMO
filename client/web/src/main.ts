@@ -1,5 +1,6 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
+import { SpeechBalloons } from './game/speechBalloons.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
 import * as THREE from 'three';
@@ -24,7 +25,7 @@ import { ItemWindows } from './ui/itemWindows.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { setUpGuide } from './ui/guide.js';
-import { setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { setKtx2Renderer, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
@@ -51,7 +52,7 @@ import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
-import { ArenaWindow, savedArenaHome, type ArenaHome } from './ui/arenaWindow.js';
+import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, setAutoErrorSender } from './autoErrors.js';
 import { EscrowWindow } from './ui/escrowWindow.js';
@@ -94,7 +95,7 @@ import { PartyWindow } from './ui/partyWindow.js';
 import { PartyOptionsWindow } from './ui/partyOptionsWindow.js';
 import { CommandWindow } from './ui/commandWindow.js';
 import { ChatCommandWindow } from './ui/chatCommandWindow.js';
-import { hideLoadingScreen, showLoadingScreen } from './ui/loadingScreen.js';
+import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './ui/loadingScreen.js';
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { confirmInGame } from './ui/confirmDialog.js';
@@ -102,6 +103,7 @@ import { installExtraNpcWindows } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
+import { KanturuGateway } from './ui/kanturuWindow.js';
 import { setUpDuelAndGens, type DuelAndGens } from './ui/duelAndGens.js';
 import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { MiniMap } from './ui/miniMap.js';
@@ -132,17 +134,26 @@ import { CombatOverlay } from './ui/combatOverlay.js';
 import { GroundItems } from './game/groundItems.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
-import { chooseServerBySeason, groupBySeason, seasonColumnTexts } from './ui/seasonColumns.js';
+import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
+import { mountRealmBar } from './ui/realmStatusBar.js';
+import { RealmServers } from './net/realmServers.js';
 import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, fetchServerList, fetchGameServerAddress, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
+import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
-import type { Connection } from './net/connection.js';
+import { Connection } from './net/connection.js';
+import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
+import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
+import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
+import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
+import { LoadMeter, trackLoad } from './loadProgress.js';
+import { devLoginOn } from './devLogin.js';
+import { requestLoginTicket, signInWebsite } from './websiteSession.js';
 import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 
 // Record the build stamp so it survives bundling/minification and can be read from a
@@ -245,7 +256,9 @@ export interface GameState {
   /** The 3D character stage while the character choice shows (scenes/characterStage.ts). */
   characterStage?: CharacterStage | null;
   /** The server choice's window over the stage while it shows (ui/serverSelectWindow.ts). */
-  serverSelect?: ServerSelectWindow | null;
+  serverSelect?: ServerSelectWindow<SeasonServer> | null;
+  /** The reconnect box while a lost connection is being restored (ui/reconnectDialog.ts, net/reconnect.ts). */
+  reconnect?: ReconnectDialog | null;
   escrow?: EscrowWindow;
   jewelBank?: JewelBankWindow;
   muun?: MuunWindow;
@@ -315,6 +328,10 @@ export interface GameDebug {
   setCulling(on: boolean): void;
   /** Per-frame movement recorder for the hero and the 5 nearest monsters (off by default). */
   movementRecorder: MovementRecorder;
+  /** The speech balloons now over characters (ObjectMessage, C1 01), for tests and probes. */
+  speechBubbles(): { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }[];
+  /** What the last canvas click picked (the game's own pick, monsters before NPCs), for probes: a click that hit nothing has a null id. */
+  lastPick: { seq: number; x: number; y: number; id: number | null; kind: string | null; monsterNumber: number | null } | null;
 }
 
 declare global {
@@ -404,6 +421,11 @@ const movementRecorder = new MovementRecorder();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
   movementRecorder,
+  lastPick: null,
+  speechBubbles: () => speechBalloons.list(performance.now()).map((b) => {
+    const who = b.speaker as Character;
+    return { id: who.id, name: who.name, kind: who.kind, lines: b.lines, text: b.text, remainingMs: b.remainingMs };
+  }),
   setCulling: (on) => { cullingOn = on; },
   benchFrames: (count, { dt = 1 / 60, draw = true } = {}) => {
     const sums = new Float64Array(FRAME_SECTIONS.length);
@@ -478,12 +500,15 @@ async function loadMap(mapNumber: number): Promise<void> {
 /** Maps being loaded (LoadingWorld): gates wait for them. */
 let mapsLoading = 0;
 
+/** The loading bar's meter while the game world loads after the character choice (ui/loadingProgress.ts). */
+let worldMeter: LoadMeter | null = null;
+
 async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.online || ui.login.hidden) void mapBanner.show(mapNumber, mapName(mapNumber));
   if (state.worldGroup) root.remove(state.worldGroup);
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
-  const world = await createWorld(data, FOG, (progress) => setStatus('Loading world objects…', 0.1 + progress * 0.8));
+  const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   state.world = { ...data, terrain: world.terrain };
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
@@ -658,8 +683,10 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'touch' && !event.isPrimary) return; // a second finger pinches or turns
   if (event.button === 2) { view.dragging = true; view.lastX = event.clientX; view.rightDownX = event.clientX; view.rightDownY = event.clientY; return; }
   const monster = pickCharacter(event, ['monster']);
+  const npc = monster && state.combat ? null : pickCharacter(event, ['npc']);
+  const picked = monster && state.combat ? monster : npc ?? monster;
+  if (state.debug) state.debug.lastPick = { seq: (state.debug.lastPick?.seq ?? 0) + 1, x: event.clientX, y: event.clientY, id: picked?.id ?? null, kind: picked?.kind ?? null, monsterNumber: picked?.monsterNumber ?? null };
   if (monster && state.combat) { state.combat.attack(monster); return; }
-  const npc = pickCharacter(event, ['npc']);
   if (npc) {
     state.combat?.cancel();
     state.online!.talkTo(npc);
@@ -797,24 +824,16 @@ window.addEventListener('keyup', (event) => {
 window.addEventListener('blur', () => { altPressedAlone = false; });
 
 const labelsShown = new Set<Character>();
-const speechBalloons = new Map<Character, { lines: string[]; expiresAt: number }>();
+const speechBalloons = new SpeechBalloons<Character>();
 function showSpeechBalloon(speaker: Character | null, message: string): void {
-  const text = message.trim();
-  if (!speaker || !text) return;
-  const prev = speechBalloons.get(speaker);
-  const now = performance.now();
-  const lines = prev && prev.expiresAt > now ? [...prev.lines, text].slice(-2) : [text];
-  // Matches desktop AddChat lifetime: 160 + length * 2 ticks at 25 FPS (ms).
-  speechBalloons.set(speaker, { lines, expiresAt: now + 6400 + text.length * 80 });
+  speechBalloons.show(speaker, message, performance.now());
 }
 function updateLabels(): void {
   const visible = labelsShown;
   visible.clear();
   const hero = state.hero, world = state.world;
   const now = performance.now();
-  for (const [who, balloon] of speechBalloons) {
-    if (balloon.expiresAt <= now) speechBalloons.delete(who);
-  }
+  speechBalloons.prune(now);
   const inChaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
   const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
@@ -1044,6 +1063,8 @@ function saveSettings(settings: Record<string, string>): void {
 }
 
 function showError(error: unknown): void {
+  worldMeter?.dispose();
+  worldMeter = null;
   hideLoadingScreen();
   ui.loginError.textContent = error instanceof Error ? error.message : String(error);
   ui.loginError.hidden = false;
@@ -1081,18 +1102,39 @@ function saveQuickPlay(quick: QuickPlay): void {
 /** The character quick play asked for, picked without showing the list (once). */
 let quickPlayCharacter: string | null = null;
 
-/** A "Play now" button above the server list for the last server and character; it answers the same promise. */
-function withQuickPlay<T>(container: HTMLElement, choice: Promise<T>, server: T | undefined, quick: QuickPlay | null, label: string): Promise<T> {
-  if (!server || !quick) return choice;
+/**
+ * A "Play now" button above the server list for the last server and character. It appears when the server is in the
+ * list (a realm's server only once that realm answered) and goes when it isn't; its click is a pick like any other
+ * (a realm's server is confirmed with fresh metadata first), and the character is kept only when that server is the one entered.
+ */
+function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer>, choice: Promise<SeasonServer>, quick: QuickPlay | null): Promise<SeasonServer> {
+  if (!quick) return choice;
   const vi = currentLanguage() === 'vi';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.id = 'quickPlay';
-  button.className = 'primary quick-play';
-  button.innerHTML = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
-  container.prepend(button);
-  return Promise.race([choice, new Promise<T>((resolve) => button.addEventListener('click', () => { quickPlayCharacter = quick.character; resolve(server); }, { once: true }))])
-    .finally(() => button.remove());
+  let button: HTMLButtonElement | null = null;
+  let requested: SeasonServer | null = null;
+  const target = (): SeasonServer | undefined => source.servers().find((s) => columnOfServer(s) === quick.column && s.id === quick.serverId);
+  const sync = (): void => {
+    const server = target();
+    if (!server) { button?.remove(); button = null; return; }
+    if (!button) {
+      const created = document.createElement('button');
+      created.type = 'button';
+      created.id = 'quickPlay';
+      created.className = 'primary quick-play';
+      created.addEventListener('click', () => { const now = target(); if (now) { requested = now; source.pick(now); } });
+      container.prepend(created);
+      button = created;
+    }
+    const label = server.meta?.description || server.meta?.worldLabel || `${vi ? 'Máy chủ' : 'Server'} ${server.id + 1}`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    if (button.innerHTML !== html) button.innerHTML = html;
+  };
+  const stop = source.subscribe(sync);
+  sync();
+  return choice.then((chosen) => {
+    if (chosen === requested) quickPlayCharacter = quick.character;
+    return chosen;
+  }).finally(() => { stop(); button?.remove(); });
 }
 
 /** A random valid name: 4 to 10 letters and digits. */
@@ -1127,6 +1169,8 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   quickPlayCharacter = null;
   // Quick play skips the list: the stage of the server choice goes before the world loads.
   if (quick) { releaseStage(); return quick; }
+  // Coming back after a lost connection to a character that isn't there any more: the list, as usual.
+  if (resuming) endResume();
   // The 3D stage (the desktop's CharacterScene) behind the list; the list's buttons stay the way in.
   const stage = openCharacterStage(characters);
   try {
@@ -1229,8 +1273,8 @@ let stageLabelsClose: (() => void) | null = null;
 
 /**
  * Starts the 3D stage: world 74, the world of the server choice and of the character choice (the desktop draws its
- * login and character scenes over it). It loads in the background; the plain lists work at once and stay when it
- * can't load (no WebGL). One stage serves both choices: the world isn't loaded again between them.
+ * login and character scenes over it). While it loads only the background and the loading bar show (body.stage-pending);
+ * the plain lists show when it can't load (no WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
  */
 function startStage(): CharacterStage {
   if (characterStage) return characterStage;
@@ -1253,16 +1297,28 @@ function startStage(): CharacterStage {
   });
   characterStage = stage;
   state.characterStage = stage;
-  stageLabelsClose = () => labels.remove();
-  stageLoaded = stage.load()
+  // Until world 74 is drawn the plain lists stay out of sight: the background and the loading bar only (index.html).
+  document.body.classList.add('stage-pending');
+  // The loading bar while world 74 comes (its data, its objects, the rings), over the plain list that already works.
+  const bar = new LoadingProgress(loadingWord(), 25);
+  const meter = new LoadMeter((reading) => bar.set(reading));
+  const STAGE_SHARES = { data: 0.1, objects: 0.85, rings: 0.05 } as const;
+  stageLabelsClose = () => { meter.dispose(); bar.close(); labels.remove(); };
+  stageLoaded = stage.load((step) => meter.stage(STAGE_SHARES[step]), (fraction) => meter.progress(fraction))
     .then(() => {
+      meter.finish();
+      // The full bar a moment, then away.
+      window.setTimeout(() => bar.close(), 400);
       if (characterStage !== stage) return false;
       // The world is drawn: the login screen's art and boxes give way to it (index.html, body.stage-world).
       document.body.classList.add('stage-world');
+      document.body.classList.remove('stage-pending');
       resize();
       return true;
     })
     .catch((error: unknown) => {
+      meter.dispose();
+      bar.close();
       console.warn('The character stage could not load; the plain list stays.', error);
       if (characterStage === stage) releaseStage();
       return false;
@@ -1284,7 +1340,8 @@ function releaseStage(): void {
   characterStage = null;
   state.characterStage = null;
   stageLoaded = null;
-  document.body.classList.remove('stage-world', 'character-stage', 'stage-dialog', 'stage-create');
+  // Without the stage (it couldn't load, the plain screens, or the world comes next) the plain lists may show.
+  document.body.classList.remove('stage-world', 'stage-pending', 'character-stage', 'stage-dialog', 'stage-create');
 }
 
 /**
@@ -1292,6 +1349,8 @@ function releaseStage(): void {
  * places, the desktop's char_sel_main window under them.
  */
 function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | null {
+  // The plain screens (game options): the list alone, no world 74.
+  if (plainScreensOn() && !characterStage) return null;
   // The desktop's char_sel_main window: Create, and Delete / OK once a character is picked (CharSelMainWin::UpdateDisplay).
   let plates: RmlDocument | null = null;
   const click = (kind: string) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); };
@@ -1327,7 +1386,10 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
   const stage = startStage();
   stageHooks.onSelectionChange = (slot) => mark(slot);
   stageHooks.onEnter = (slot) => characterButton(slot)?.click();
-  stageClose = () => { plates?.close(); plates = null; };
+  // A new window size lays the plates out again (their rem follows the screen, ui/rml.ts sceneRemPx).
+  const onResize = () => plates?.update();
+  window.addEventListener('resize', onResize);
+  stageClose = () => { window.removeEventListener('resize', onResize); plates?.close(); plates = null; };
   stageRefresh = refreshPlates;
   const loaded = stageLoaded ?? Promise.resolve(false);
   loaded
@@ -1339,7 +1401,8 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
       resize();
       const first = characters[0];
       if (first) stage.select(first.slot);
-      plates = await openDocument('char_sel_main', model, { parent: document.body });
+      // On a phone held upright the plates grow to the screen's width: the four buttons need 280 original pixels.
+      plates = await openDocument('char_sel_main', model, { parent: document.body, sceneWidth: () => 280 });
       if (characterStage !== stage) { plates.close(); plates = null; return; }
       plates.host.id = 'stagePlates';
       // The desktop's CharSelMainWin lays the bar out across the window (its #panel spans it; Connect and Delete anchor
@@ -1582,85 +1645,149 @@ interface SeasonServer extends ServerListEntry {
   meta?: WebsiteServerMeta;
 }
 
-/**
- * The connect servers of the programs next to Season 6.3's, when they run (the web server's seasons.json): Season 9's
- * and the Arena's; null for one that doesn't run.
- */
-async function otherConnectServers(seasonSix: { host: string; port: number }): Promise<{ s9: { host: string; port: number } | null; arena: { host: string; port: number } | null }> {
-  try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    if (!response.ok) return { s9: null, arena: null };
-    const data: unknown = await response.json();
-    const connect = typeof data === 'object' && data !== null && 'connect' in data ? (data as { connect: unknown }).connect : null;
-    const portOf = (key: 's9' | 'arena') => {
-      const port = typeof connect === 'object' && connect !== null && key in connect ? (connect as Record<string, unknown>)[key] : null;
-      return typeof port === 'number' && port > 0 && port !== seasonSix.port ? { host: seasonSix.host, port } : null;
-    };
-    return { s9: portOf('s9'), arena: portOf('arena') };
-  } catch {
-    return { s9: null, arena: null }; // an older web server: Season 6.3 only
+/** A destination the page was asked to go to is not there (any more): the login screen comes back with the message. */
+class DestinationGoneError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DestinationGoneError';
   }
 }
+
+const destinationGone = (): string => (currentLanguage() === 'vi'
+  ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
+  : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
 
-/** Whether the HNMO Arena runs (the web server's seasons.json). */
-async function arenaRunning(): Promise<boolean> {
-  try {
-    const response = await fetch('/data/seasons.json', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
-    const data = response.ok ? (await response.json()) as { connect?: { arena?: unknown } } : null;
-    return typeof data?.connect?.arena === 'number';
-  } catch {
-    return false;
-  }
+/** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
+const arenaRealm: ArenaRealm = {
+  view: () => realmDiscovery().view('arena'),
+  subscribe: (listener) => realmDiscovery().subscribe(listener),
+  watch: () => realmDiscovery().watch(),
+  retry: () => { void realmDiscovery().refresh({ force: true }); },
+  // Before Action 1: fresh metadata only (a stale view is never enough), with a valid route of its own.
+  confirm: async () => {
+    const fresh = await realmDiscovery().requireFresh();
+    if (!fresh.fresh) return fresh.reason;
+    const observation = fresh.realms.arena;
+    if (observation.kind === 'disabled') return 'closed';
+    if (observation.kind === 'unknown') return observation.reason;
+    return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
+  },
+};
+
+/** The connect server this page logs in with (Season 6.3's): the Arena's route must differ from it. */
+let seasonSixConnect: { host: string; port: number } | null = null;
+
+/** The servers of an optional realm: its connect server's list (Season 9's with its own world data). */
+async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
+  const [list, meta] = await Promise.all([
+    fetchServerList(settings.relay, route),
+    key === 's9' ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
+  ]);
+  // A Season 9 program's server ids start at 0 again: its own program's world data names them; a web server without it
+  // falls back to Season 9 worlds of Season 6.3's data. The Arena plays on the base game data, in a column of its own.
+  return list.map((s): SeasonServer => (key === 's9'
+    ? { ...s, connect: route, season: 's9', meta: seasonNineServerMeta(s.id, meta, seasonSixMeta) }
+    : { ...s, connect: route, season: 's6', column: 'arena', meta: undefined }));
 }
 
-async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home'): Promise<void> {
+/** The start screen's column of a server. */
+const columnOfServer = (s: SeasonServer): ColumnKey => s.column ?? s.season;
+
+/**
+ * The destination of a ticket aimed at somewhere (a reconnect, the Arena, the way home): Season 6.3's own servers
+ * as they are, another realm's only through FRESH metadata of that realm and a valid route of its own; else a
+ * DestinationGoneError. Never quick play, the single server or another realm.
+ */
+async function travelDestination(settings: LoginSettings, connectServer: { host: string; port: number }, base: SeasonServer[], seasonSixMeta: Map<number, WebsiteServerMeta>,
+  want: { column: string; serverId?: number; port?: number; realm?: RealmKey }): Promise<SeasonServer> {
+  const matches = (s: SeasonServer): boolean => columnOfServer(s) === want.column && (want.serverId === undefined || s.id === want.serverId);
+  if (!want.realm) {
+    const inBase = base.find((s) => matches(s) && (want.port === undefined || s.connect.port === want.port));
+    if (inBase) return inBase;
+    if (want.column !== 's9') throw new DestinationGoneError(destinationGone());
+  }
+  const realm: RealmKey = want.realm ?? 's9';
+  const fresh = await realmDiscovery().requireFresh();
+  const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
+  if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
+  const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
+  const found = servers.find(matches);
+  if (!found) throw new DestinationGoneError(destinationGone());
+  return found;
+}
+
+async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan): Promise<void> {
   state.connection?.close();
   state.connection = undefined;
+  // A password login keeps the password in this page only, for a reconnect without a website session (net/reconnect.ts).
+  if (settings.password) reconnectPassword = { account: settings.username, password: settings.password };
   const connectServer = { host: settings.host, port: Number(settings.port) };
+  seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
-  // their servers are listed next to Season 6.3's, each asking its own connect server for the address.
-  const { s9: seasonNineConnect, arena: arenaConnect } = await otherConnectServers(connectServer);
+  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports); the
+  // asking starts now and the start screen does not wait for it (net/realmDiscovery.ts).
+  const discovery = realmDiscovery();
+  void discovery.refresh();
   // The world names below are read in the current language: a page loading slowly (the 3D stage) mustn't name them in
   // English for a Vietnamese player because its texts came later.
   await languageReady;
-  const [seasonSixServers, seasonNineServers, arenaServers, serverMeta, seasonNineMeta] = await Promise.all([
-    fetchServerList(settings.relay, connectServer),
-    seasonNineConnect ? fetchServerList(settings.relay, seasonNineConnect).catch(() => [] as ServerListEntry[]) : Promise.resolve([] as ServerListEntry[]),
-    arenaConnect ? fetchServerList(settings.relay, arenaConnect).catch(() => [] as ServerListEntry[]) : Promise.resolve([] as ServerListEntry[]),
-    fetchServerMetadata(),
-    seasonNineConnect ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
-  ]);
-  const servers: SeasonServer[] = [
-    ...seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) })),
-    // A Season 9 program's server ids start at 0 again: its own program's world data names them (as Season 6.3's
-    // names its servers); a web server without it falls back to Season 9 worlds of Season 6.3's data.
-    ...seasonNineServers.map((s) => ({ ...s, connect: seasonNineConnect!, season: 's9' as const, meta: seasonNineServerMeta(s.id, seasonNineMeta, serverMeta) })),
-    // The Arena plays on the base game data (Season 6.3's), in a column of its own.
-    ...arenaServers.map((s) => ({ ...s, connect: arenaConnect!, season: 's6' as const, column: 'arena' as const, meta: undefined })),
-  ];
-  if (!servers.length) throw new Error('The connect server lists no game servers.');
+  const [seasonSixServers, serverMeta] = await Promise.all([fetchServerList(settings.relay, connectServer), fetchServerMetadata()]);
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  // A ticket aimed at somewhere: that place or an error, never another server.
+  if (resume) {
+    // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
+    const otherRealm = resume.connect.port !== connectServer.port;
+    const back = await travelDestination(settings, connectServer, base, serverMeta, {
+      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
+    });
+    quickPlayCharacter = resume.character;
+    ui.servers.hidden = true;
+    await enterChosenServer(settings, back, ticket);
+    return;
+  }
+  if (go) {
+    // The way to the Arena is the Arena's own fresh route; the way home is the saved home server (Season 6.3's needs no
+    // discovery at all, so leaving the Arena works even when the Arena's metadata can't be read).
+    const home = go === 'home' ? savedArenaHome() : null;
+    if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
+    const target = go === 'arena'
+      ? await travelDestination(settings, connectServer, base, serverMeta, { column: 'arena', realm: 'arena' })
+      : await travelDestination(settings, connectServer, base, serverMeta, { column: home!.column, serverId: home!.serverId });
+    ui.servers.hidden = true;
+    try {
+      await enterChosenServer(settings, target, ticket);
+    } catch (error) {
+      releaseStage();
+      throw error;
+    }
+    return;
+  }
+  // Season 6.3 lists nothing: the optional realms' answer decides whether there is anything to enter.
+  if (!base.length) await whenSettled(discovery, 8_600);
+  const source = new RealmServers<SeasonServer>({
+    discovery,
+    seasonSix: connectServer,
+    base,
+    loadRealm: (key, route) => loadRealmServers(settings, key, route, serverMeta),
+  });
+  // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
+  // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
+  await Promise.race([source.choice, whenSettled(discovery, 500)]);
+  if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
   // The list is there: the status line says what to do next and fades, instead of covering the servers.
   setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
-  servers.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
-  // Arena travel (a ticket from the Arena window): straight to the Arena's first server, or back to the home server.
-  const columnOf = (s: SeasonServer) => s.column ?? s.season;
-  const home = go === 'home' ? savedArenaHome() : null;
-  const travelTarget = go === 'arena'
-    ? servers.find((s) => s.column === 'arena')
-    : home ? servers.find((s) => columnOf(s) === home.column && s.id === home.serverId) : undefined;
+  base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
-  const quickServer = quick && quick.username === settings.username ? servers.find((s) => columnOf(s) === quick.column && s.id === quick.serverId) : undefined;
-  const server = travelTarget ?? (servers.length === 1
-    ? servers[0]
-    : await withQuickPlay(ui.servers, chooseServerOnStage(servers),
-      quickServer, quick, quickServer ? (quickServer.meta?.description || quickServer.meta?.worldLabel || `${currentLanguage() === 'vi' ? 'Máy chủ' : 'Server'} ${quickServer.id + 1}`) : ''));
+  const server = source.decided
+    ? await source.choice
+    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quick && quick.username === settings.username ? quick : null);
   ui.servers.hidden = true;
   serverSelectClose?.();
+  source.dispose();
   try {
     await enterChosenServer(settings, server, ticket);
   } catch (error) {
@@ -1670,28 +1797,38 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   }
 }
 
+/** Resolves when the discovery has an answer (good or failed), or after `ms`. */
+function whenSettled(discovery: RealmDiscovery, ms: number): Promise<void> {
+  if (discovery.settled) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let stop: () => void = () => undefined;
+    const timer = setTimeout(() => { stop(); resolve(); }, ms);
+    stop = discovery.subscribe(() => { if (discovery.settled) { clearTimeout(timer); stop(); resolve(); } });
+  });
+}
+
 /**
  * The server choice over world 74 (the desktop's login scene: CServerSelWin over the scene's world), the stage that the
  * character choice goes on with. The plain list stays in the page: before the world is up it is the choice, then its
- * buttons are invisible hooks (keyboard and tests).
+ * buttons are invisible hooks (keyboard and tests). Both follow `source` in place (a realm answering later adds its
+ * column or group without rebuilding what is there), and a status bar says what an optional realm is doing.
  */
-function chooseServerOnStage(servers: SeasonServer[]): Promise<SeasonServer> {
+function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<SeasonServer> {
   const vi = currentLanguage() === 'vi';
-  let pickFromWindow: (server: SeasonServer) => void = () => {};
-  const fromWindow = new Promise<SeasonServer>((resolve) => { pickFromWindow = resolve; });
-  const choice = Promise.race([
-    chooseServerBySeason(ui.servers, servers, (s) => s.column ?? s.season, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi),
-    fromWindow,
-  ]);
+  const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
+    (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
+  const unmountBar = mountRealmBar(source, vi);
+  // The plain screens (game options): the list alone, no world 74.
+  if (plainScreensOn()) return source.choice.finally(() => { unmountList(); unmountBar(); });
   const stage = startStage();
-  let selectWindow: ServerSelectWindow | null = null;
+  let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
   void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
     if (!ok || done || characterStage !== stage) return;
-    const opened = await openServerSelect({
-      groups: serverSelectGroups(servers, vi),
+    const opened = await openServerSelect<SeasonServer>({
+      groups: serverSelectGroups(source, vi),
       vi,
-      onPick: (server) => pickFromWindow(server),
+      onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
       onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
       playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
@@ -1701,15 +1838,19 @@ function chooseServerOnStage(servers: SeasonServer[]): Promise<SeasonServer> {
     selectWindow = opened;
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
+  const stopUpdates = source.subscribe(() => { selectWindow?.update(serverSelectGroups(source, vi)); });
   const close = () => {
     done = true;
+    stopUpdates();
+    unmountList();
+    unmountBar();
     selectWindow?.close();
     selectWindow = null;
     state.serverSelect = null;
     if (serverSelectClose === close) serverSelectClose = null;
   };
   serverSelectClose = close;
-  return choice.finally(close);
+  return source.choice.finally(close);
 }
 
 /** Closes the server choice's window (also when quick play answered the choice instead). */
@@ -1718,15 +1859,22 @@ let serverSelectClose: (() => void) | null = null;
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
  * order; a season's column is one group when the website names no worlds. With more than one season, a world's name
- * says its season.
+ * says its season. A realm still being checked, or unknown, is a group of its own without servers, whose text says so
+ * (it is not "closed").
  */
-function serverSelectGroups(servers: readonly SeasonServer[], vi: boolean): ServerSelectGroup<SeasonServer>[] {
+function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): ServerSelectGroup<SeasonServer>[] {
+  const servers = source.servers();
   const texts = seasonColumnTexts(vi);
-  const columns = groupBySeason(servers, (s) => s.column ?? s.season);
-  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length).length > 1;
+  const columns = groupBySeason(servers, columnOfServer);
+  const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
+  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
   const groups: ServerSelectGroup<SeasonServer>[] = [];
   for (const key of ['s6', 's9', 'arena'] as const) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
+    if (key !== 's6' && !columns[key].length && pending(key)) {
+      groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
+      continue;
+    }
     for (const server of columns[key]) {
       const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
       let group = byWorld.get(world);
@@ -1762,10 +1910,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   setSeason(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
   setStatus(`Logging in to ${address.host}:${address.port}…`);
+  resumeStep('loggingIn');
   const connection = ticket
     ? await loginWithTicket(settings.relay, address, settings.username, ticket)
     : await login(settings.relay, address, settings.username, settings.password);
   state.connection = connection; // tests feed recorded packets through it (dispatch)
+  resumeStep('characters');
+  // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
+  let closedByServer = false;
+  connection.onPacket((bytes) => {
+    if ((bytes[0] === 0xc1 || bytes[0] === 0xc3) && bytes[2] === 0xf1 && bytes[3] === 0x02) closedByServer = true; // LogoutResponse
+    if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x29) closedByServer = true; // HnmoBanNotice
+  });
   // Automatic error reports (autoErrors.ts) go to the server's owner through this connection from now on.
   const scope = await autoErrorScope(address.host, address.port, settings.username);
   connection.onUnexpectedDisconnect = setAutoErrorSender((json) => {
@@ -1775,8 +1931,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const character = await chooseCharacter(connection);
   ui.characters.hidden = true;
   saveQuickPlay({ username: settings.username, column: columnOf(server), serverId: server.id, character: character.name });
+  resumeStep('joining');
+  // What a reconnect comes back to (net/reconnect.ts): this server and this character.
+  const comeBack: Omit<ResumePlan, 'attempt' | 'lostAt'> = {
+    account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: character.name,
+  };
   showLoadingScreen(); // until the world is ready (CLoadingScene)
-  await Promise.all([loadMonsterCatalog(), loadItemCatalog(), loadGlowColors(), loadSkillData(), loadBuffData()]);
+  // The loading bar follows the loads by stage: the catalogs, entering, the map, the hero, the windows.
+  const loadingBar = loadingScreenProgress();
+  worldMeter?.dispose();
+  const meter = worldMeter = new LoadMeter((reading) => loadingBar?.set(reading));
+  meter.stage(0.1);
+  await Promise.all([loadMonsterCatalog(), loadItemCatalog(), loadGlowColors(), loadSkillData(), loadBuffData()].map((load: Promise<unknown>) => trackLoad(load)));
+  meter.stage(0.05);
   // The server sends who is in view right after the character information, while
   // the map is still loading: keep those packets and replay them once it's ready.
   const earlyPackets: Uint8Array[] = [];
@@ -1819,8 +1986,12 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   wearInventory(character); // what the hero wears now, from the inventory the server sent with the character
   ui.login.hidden = true;
   const playerId = connection.playerId!; // known since login()
+  meter.stage(0.7);
+  loadingBar?.setLabel(`${loadingWord()} ${mapName(info.MapId)}`);
   await loadMap(info.MapId);
+  meter.stage(0.1);
   await placeHero({ id: playerId, name: character.name, bodySet: character.classIndex + 1, equipment: character.equipment, x: info.X, y: info.Y });
+  meter.stage(0.05);
   stopBuffering();
   // The world and the hero are there now; the map changes only come once state.online is set.
   state.online = new OnlineWorld({
@@ -1852,6 +2023,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     walkTo: (cell) => { online.walkTo(cell); },
     send: (id) => connection.send('ClientToServer', 'PickupItemRequest', { ItemId: id }),
   });
+  state.ground.setNamesToggled(loadGameSettings().groundNames); // the settings window's checkbox, kept in the browser
   // The Dark Raven's attacks the server reports (ReceivePetAttack, C1 A8): a rush at the target or a missile.
   connection.onPacket((bytes) => {
     if (bytes[0] !== 0xc1 || bytes[2] !== 0xa8 || bytes.length < 9) return;
@@ -1948,6 +2120,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     });
     for (const buff of now) if (!before.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), true, player);
     for (const buff of before) if (!now.includes(buff)) playBuffEffect(effects, buff, ownerFromCharacter(who), false, player);
+    if (who === online.hero) state.hud?.setPoisoned(has(Buff.POISON));
   });
   // Dark Side's dash (the desktop keeps one, the hero's): its state ticks with the effects, its copies are drawn here.
   const darkSideGhosts = new DarkSideGhosts(root);
@@ -2151,6 +2324,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   void loadItemValueData().then(() => { itemWindows.shop.repairAllCost = () => repairAllCost(inventory.items, false); itemWindows.refresh(); })
     .catch((error: unknown) => console.warn('Item prices', error));
   // The smiths and weapon merchants also repair (SetRepairShop: Eo, Zienna, Hanzo, Rhea, Bolo).
+  online.onCharactersCleared = () => speechBalloons.clear();
   online.onObjectMessage = (speaker, _id, message) => showSpeechBalloon(speaker, message);
   online.onTalk = (npc) => { itemWindows.shop.repairShop = [243, 246, 251, 416, 578].includes(npc.monsterNumber ?? -1); };
   inventory.onChange((what) => { if (what === 'buyFailed') chat.add('You cannot buy this item.', 'system'); });
@@ -2184,9 +2358,23 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!characterWindow.isOpen) void characterWindow.open();
     },
   });
+  const dockedRightPx = () => {
+    const columns = itemWindows.dockedRight
+      + (itemWindows.bag.isOpen ? 1 : 0)
+      + (itemWindows.extension.isOpen ? 1 : 0)
+      + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
+    return columns * 190;
+  };
+  let buffStrip: BuffStrip | null = null;
+  let partyList: PartyList | null = null;
+  const syncHudDocking = () => {
+    buffStrip?.place();
+    partyList?.place();
+  };
   const prevPlaced = itemWindows.onPlaced;
   itemWindows.onPlaced = () => {
     prevPlaced();
+    syncHudDocking();
     if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
   const characterWindow = new CharacterWindow({
@@ -2200,6 +2388,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       else petInfoWindow.close();
       state.addStats?.setCharacterWindowOpen(open);
       state.hud?.setOpenStates({ character: open });
+      state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
       itemWindows.dockedRight = open ? 1 : 0;
       itemWindows.placeAll();
     },
@@ -2217,7 +2406,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     void state.social?.friendWindow.toggle();
   };
-  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); };
+  itemWindows.onBagToggle = (open) => { state.hud?.setOpenStates({ inventory: open }); syncHudDocking(); };
   state.hud = new Hud(stats, {
     inventory: () => { void itemWindows.toggle(); },
     character: () => { void characterWindow.toggle(); },
@@ -2233,8 +2422,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     use: useHotkey,
   });
   const hud = state.hud;
+  let lastHeartMs = 0;
+  stats.onChange(() => {
+    hud.setAlertStates({ character: stats.levelUpPoints > 0 && !characterWindow.isOpen });
+    const now = performance.now();
+    if (!online.hero.dead && stats.life > 0 && stats.maxLife > 0 && (stats.life / stats.maxLife) < 0.2 && now - lastHeartMs >= 1200) {
+      lastHeartMs = now;
+      sounds.play('SOUND_HEART');
+    }
+  });
   // The buff strip: the hero's buffs; hover for what they do, right-click to cancel a skill's buff.
-  const buffStrip = new BuffStrip({
+  buffStrip = new BuffStrip({
     active: () => [...buffs.of(playerId), ...(state.guildLevels?.activeBuffs() ?? [])],
     secondsLeft: (buff) => buffs.secondsLeft(buff),
     tooltip: (lines, box) => {
@@ -2245,8 +2443,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (window.confirm(translate(`Do you want to cancel the ${name} skill?`) ?? `Do you want to cancel the ${name} skill?`)) connection.send('ClientToServer', 'MagicEffectCancelRequest', { SkillId: skill, PlayerId: playerId });
     },
     skillName: (skill) => skillInfo(skill)?.name ?? `Skill ${skill}`,
+    dockedRight: dockedRightPx,
   });
-  buffs.onChange((id) => { if (id === playerId) buffStrip.refresh(); });
+  buffs.onChange((id) => { if (id === playerId) buffStrip?.refresh(); });
   void buffStrip.open();
   // Auto play (the desktop's helper): Home starts and stops it, the bar shows where the hero is.
   const autoPlay = new AutoPlay(connection, {
@@ -2608,7 +2807,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vaultPages = vaultPages;
   connection.onPacket((bytes) => { vaultPages.handle(bytes); });
   itemWindows.onVaultShown = (shown) => { if (shown) vaultPages.show(); else { vaultPages.hide(); itemStacks.hidePanel(); } };
-  itemWindows.onPlaced = () => vaultPages.place();
+  const prevVaultPlaced = itemWindows.onPlaced;
+  itemWindows.onPlaced = () => {
+    prevVaultPlaced();
+    vaultPages.place();
+  };
   // HNMO's Escrow Contracts (F9, /contract, CommandWindow Contract -> right-click player).
   const escrow = new EscrowWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -2627,10 +2830,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const arena = new ArenaWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
-    arenaRunning,
+    realm: arenaRealm,
     home: () => playedServer,
     heroCell: () => (state.online ? { ...state.online.hero.cell } : null),
     travel: (account, ticket, to) => {
+      leavingPage = true;
       const params = new URLSearchParams({ account, ticket, go: to });
       location.hash = params.toString();
       location.reload();
@@ -2689,6 +2893,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // HNMO's Season 9 Muun companions (Alt+N): the active Muun, its bonus and its condition; the server decides.
   const muun = new MuunWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
+    sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
   });
   state.muun = muun;
@@ -2701,7 +2906,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
-    send: (name, fields) => connection.send('ClientToServer', name, fields),
+    sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
   });
@@ -3085,11 +3290,21 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, inventory });
   // Illusion Temple, Doppelganger, Imperial Guardian (ui/instanceEventWindows.ts).
   state.instanceEvents = setUpInstanceEvents({ connection, events: state.events, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }), heroCharacter: () => online.hero, heroId: () => online.playerId, characters: () => online.characters.values(), mapNumber: () => state.mapNumber, message: (text, kind) => chat.add(text, kind), audio: sounds.audio, sounds, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, inventory, online, pickPlayer: (event) => pickCharacter(event, ['player']) });
+  // The Kanturu gateway machine's dialog (D1 00 state answer, Enter D1 01; ui/kanturuWindow.ts).
+  const kanturuGateway = new KanturuGateway({
+    connection, ok: (text) => state.events?.dialogs.ok(text), messageBoxOpen: () => state.events?.dialogs.isOpen ?? false,
+    equipment: () => inventory.items, tagsOf: (item) => itemDefinition(item.group, item.number)?.tags ?? [],
+    hero: () => online.hero, heroAlive: () => !(online.hero?.dead ?? true), click: () => sounds.audio.play('SOUND_CLICK01'),
+    closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); },
+  });
+  const talkBeforeKanturu = online.onTalk;
+  online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
-  void new PartyList(party, {
+  partyList = new PartyList(party, {
     heroName: character.name,
     inSight: (name) => name === character.name || [...online.characters.values()].some((c) => c.kind === 'player' && c.name === name),
+    dockedRight: dockedRightPx,
   });
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
@@ -3105,7 +3320,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     online.say(text);
   });
   // Guild, friends, letters and whispers (game/social.ts): G, F, /guild, the guild master NPC.
-  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); } });
+  const syncFriendAlert = () => {
+    const messenger = state.social?.messenger;
+    if (!messenger) return;
+    const unread = messenger.newMailAlert || messenger.letters.some((letter) => !letter.read);
+    hud.setAlertStates({ friends: unread && !state.social?.friendWindow.isOpen });
+  };
+  state.social = setupSocial({ connection, chat, heroName: character.name, earlyPackets, click: () => sounds.click(), heroCharacter: () => online.hero, players: () => online.characters.values(), hero: () => ({ level: stats.level, leadership: stats.leadership, classIndex: character.classIndex }), closeDocked: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, dockedChanged: (open) => { itemWindows.dockedRight = open ? 1 : 0; itemWindows.placeAll(); }, guildWindowToggled: (open) => { state.hud?.setOpenStates({ guild: open }); if (open) state.guildLevels?.open(); else state.guildLevels?.close(); }, friendWindowToggled: (open) => { state.hud?.setOpenStates({ friends: open }); syncFriendAlert(); } });
+  state.social.messenger.onChange(() => syncFriendAlert());
+  syncFriendAlert();
   // Duels (/DuelChallenge, the score window, Doorkeeper Titus) and Gens (the stewards, B); ui/duelAndGens.ts.
   state.duelAndGens = setUpDuelAndGens({ connection, heroName: character.name, hero: () => online.hero, players: () => online.characters.values(), level: () => stats.level, mapNumber: () => state.mapNumber, chat, buffs, quests, camera, canvas: ui.canvas, click: () => sounds.click(), sound: (id) => sounds.audio.play(id), duelBlocked: () => !!state.chaosMachine?.isOpen || itemWindows.vault.isOpen, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, earlyPackets });
   const toggleGuide = () => {
@@ -3115,6 +3338,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const leaveWorld = (logOutType: number, question: string) => {
     void confirmInGame(question).then((yes) => {
       if (!yes) return;
+      leavingPage = true; // the server closes the connection after the logout: no reconnect
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
       window.setTimeout(() => window.location.reload(), 120);
     });
@@ -3282,13 +3506,197 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.mobileHud.setMode(gameOptionsWindow?.current.hudMode ?? 'auto');
   state.mobileHud.setInWorld(true);
   earlyPackets.forEach((bytes) => online.handle(bytes));
+  meter.finish();
+  worldMeter = null;
   hideLoadingScreen();
-  connection.onClose = () => { vip.reset(); vip.close(); giftBox.reset(); giftBox.close(); setStatus('Disconnected from the server. Reload the page to log in again.'); };
+  // Back after a lost connection: the box goes, and a line in the chat says what happened.
+  if (resuming) {
+    chat.add('Reconnected: the connection to the server was lost.', 'system');
+    endResume();
+  }
+  connection.onClose = () => {
+    window.dispatchEvent(new Event('hnmo-connection-closed'));
+    vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
+    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
+    // being left): the reconnect box, and tries to come back to this server and this character.
+    if (!connection.closedByGame && !closedByServer && !leavingPage) {
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+      return;
+    }
+    setStatus('Disconnected from the server. Reload the page to log in again.');
+  };
   warmCharacterModels();
   // The touch HUD shows this line as a short toast with touch wording (mobileHud.ts styles #loading).
   setStatus(state.mobileHud.active
     ? `${character.name}: ${currentLanguage() === 'vi' ? 'Kéo cần để đi, chạm quái để đánh, chạm NPC để nói chuyện' : 'Drag the stick to walk, tap a monster to attack, tap an NPC to talk'}`
     : `${character.name} entered the world. Left-click to walk, right-drag to turn, wheel to zoom, I for the inventory, click an NPC to talk.`, 1);
+}
+
+// ---------- reconnect after a lost connection (net/reconnect.ts) ----------
+
+/** The page is being left or the player logged out: a closing connection is no reason to reconnect. */
+let leavingPage = false;
+// A page really leaving (not a BFCache stop) ends the tries still in flight without the Cancel path: no late ticket is taken.
+window.addEventListener('pagehide', (event) => {
+  leavingPage = true;
+  if (event.persisted) return;
+  reconnector?.stop();
+  returnToChoice?.abort();
+});
+/** Another tab signed the website in or out: a ticket asked for before that may belong to someone else. */
+let websiteSessionRevision = 0;
+window.addEventListener('hnmo-website-session-changed', () => { websiteSessionRevision++; });
+/** The return to the server choice after Cancel (one at a time), with its own abort. */
+let returnToChoice: AbortController | null = null;
+/** A password login's account and password, in this page only (a reconnect without a website session signs in with it). */
+let reconnectPassword: { account: string; password: string } | null = null;
+/** The plan being come back to after the reload, until the world is there again (or Cancel). */
+let resuming: ResumePlan | null = null;
+let reconnectBox: ReconnectDialog | null = null;
+let reconnector: Reconnector | null = null;
+
+/** The reconnect box (one), over the world or over the page. */
+function showReconnectBox(over: 'world' | 'page'): ReconnectDialog {
+  reconnectBox ??= new ReconnectDialog({ onCancel: () => { sounds.click(); if (reconnector?.active) reconnector.cancel(); else cancelReconnect(); } });
+  reconnectBox.setDim(over);
+  state.reconnect = reconnectBox;
+  return reconnectBox;
+}
+
+function closeReconnectBox(): void {
+  reconnectBox?.close();
+  reconnectBox = null;
+  state.reconnect = null;
+}
+
+/** The step of a come-back after the reload (the box follows the login). */
+function resumeStep(step: ReconnectStep): void {
+  if (!resuming) return;
+  reconnectBox?.set(step);
+  // Entering: the loading picture and its bar come under the box, seen through the light dim.
+  if (step === 'joining') reconnectBox?.setDim('world');
+}
+
+/** The come-back is over (in the world again, or on the character list): the box and the plan go. */
+function endResume(): void {
+  resuming = null;
+  clearResumePlan();
+  closeReconnectBox();
+}
+
+/** Starts the tries for a plan (a lost connection, or the next try after a failed reload); they go on until Cancel. */
+function startReconnect(plan: ResumePlan): void {
+  if (reconnector?.active || returnToChoice) return;
+  const box = showReconnectBox(state.online ? 'world' : 'page');
+  const run = new Reconnector({
+    show: (step, countdown) => box.set(step, countdown),
+    probe: probeGameServer,
+    ticket: reconnectTicket,
+    resume: (_plan, entry) => {
+      leavingPage = true;
+      location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
+      location.reload();
+    },
+    cancelled: cancelReconnect,
+  });
+  reconnector = run;
+  void run.run(plan);
+}
+
+/** The game server is back: the connect server gives its address and the server greets a new connection. */
+async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<void> {
+  const address = await fetchGameServerAddress(plan.relay, plan.connect, plan.serverId, signal);
+  const probe = new Connection(plan.relay, { ...address, encrypted: true });
+  // A socket closed before it ever opened rejects open(); a server that never answers ends the probe after 6 s.
+  await withProbeAbort(probe, signal, async (connection) => {
+    const greeted = connection.waitFor(0xf1, 0x00, 4000);
+    greeted.catch(() => undefined);
+    await connection.open();
+    await greeted;
+  }, 6000);
+}
+
+/** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
+async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
+  const revision = websiteSessionRevision;
+  // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
+  const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
+  const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  let entry = await requestLoginTicket(signal);
+  if (signal.aborted) gone();
+  if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
+    const signedIn = await signInWebsite(reconnectPassword.account, reconnectPassword.password, signal);
+    if (signal.aborted) gone();
+    if (signedIn.ok) {
+      entry = await requestLoginTicket(signal);
+      if (signal.aborted) gone();
+    }
+  }
+  if (stale()) return 'signed-out';
+  // The website signed in as another account: that one's characters aren't these.
+  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
+  return entry;
+}
+
+/** Cancel (the box's button): the box closes at once, the tries are already stopped, and the game goes back to the server choice. */
+function cancelReconnect(): void {
+  closeReconnectBox();
+  resuming = null;
+  clearResumePlan();
+  if (returnToChoice) return;
+  const controller = new AbortController();
+  returnToChoice = controller;
+  void backToServerChoice(controller.signal).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
+}
+
+/**
+ * Back to the server choice (Cancel), the website session checked first by asking it for a ticket (owner 2026-11-28):
+ * valid, the page reloads into the server choice with the new ticket; ended, the login screen with only the website's
+ * login button and a line saying so; the website unreachable, a box saying so with Retry, which asks again (the player
+ * isn't told they are signed out). A page that logged in with the developers' password form goes to its login. The page
+ * leaving (`signal` aborts, or leavingPage) ends it after whatever await it is in.
+ */
+async function backToServerChoice(signal: AbortSignal): Promise<void> {
+  const over = (): boolean => signal.aborted || leavingPage;
+  for (;;) {
+    let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
+    try {
+      entry = await requestLoginTicket(signal);
+    } catch {
+      if (over()) return;
+      if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
+      const vi = currentLanguage() === 'vi';
+      await showConfirm({
+        lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
+        primaryLabel: vi ? 'Thử lại' : 'Retry',
+        tag: 'reconnect-unreachable',
+      });
+      if (over()) return;
+      continue;
+    }
+    if (over()) return;
+    leavingPage = true;
+    if (entry !== 'signed-out') {
+      location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
+      location.reload();
+      return;
+    }
+    location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
+    return;
+  }
+}
+
+/** The login screen after a reconnect found the website session ended: one line over the website's login button. */
+function showSessionEnded(): void {
+  const params = new URLSearchParams(location.search);
+  if (params.get('session') !== 'ended') return;
+  params.delete('session');
+  history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
+  ui.loginError.textContent = currentLanguage() === 'vi'
+    ? 'Phiên đăng nhập trên trang web đã hết. Hãy đăng nhập lại trên trang web.'
+    : 'Your website session has ended. Log in on the website again.';
+  ui.loginError.hidden = false;
+  ui.loginError.classList.add('session-ended');
 }
 
 function startGame(play: () => Promise<void>): void {
@@ -3305,11 +3713,24 @@ function startGame(play: () => Promise<void>): void {
     ui.login.hidden = false;
     ui.servers.hidden = ui.characters.hidden = true;
     ui.loginForm.querySelector('fieldset')!.disabled = false;
+    // The login screen comes back with the error: the website's login button (the ticket is spent).
+    document.body.classList.remove('stage-pending', 'ticket-entry');
     showError(error);
+    // A come-back that failed after the reload (the server still busy with the old session, say): the next try.
+    const plan = resuming;
+    if (error instanceof DestinationGoneError) {
+      // The place the ticket was for is gone (or can't be confirmed): no more tries there, the login screen says so.
+      if (plan) endResume();
+      return;
+    }
+    if (plan) {
+      resuming = null;
+      startReconnect({ ...plan, attempt: plan.attempt + 1 });
+    }
   });
 }
 
-function readTicketFromHash(): { account: string; ticket: string; go?: 'arena' | 'home' } | null {
+function readTicketFromHash(): { account: string; ticket: string; go?: 'arena' | 'home'; resume: boolean } | null {
   const hash = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
   if (!hash) return null;
   const params = new URLSearchParams(hash);
@@ -3320,7 +3741,7 @@ function readTicketFromHash(): { account: string; ticket: string; go?: 'arena' |
   if (!ticket) return null;
   // Remove the one-time ticket from the address bar right away so it doesn't linger in history.
   history.replaceState(null, '', location.pathname + location.search);
-  return { account, ticket, go };
+  return { account, ticket, go, resume: params.get('resume') === '1' };
 }
 
 function updateWebsiteLoginButtonLanguage(): void {
@@ -3412,6 +3833,8 @@ function renderSavedAccounts(): void {
 }
 
 function initLogin() {
+  document.body.classList.toggle('dev-login', devLoginOn());
+  showSessionEnded();
   const saved = loadSettings();
   // HNMO.Web serves the page and the relay from the same address.
   const defaults = { relay: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`, host: '127.0.0.1', port: 44406, username: '' };
@@ -3452,6 +3875,8 @@ function initLogin() {
 
   const pendingTicket = readTicketFromHash();
   if (pendingTicket) {
+    // Entering with the website's ticket: nothing of the login screen shows, only what comes next (index.html).
+    document.body.classList.add('ticket-entry');
     const form: LoginSettings = {
       username: pendingTicket.account || String(initial.username ?? ''),
       password: '',
@@ -3461,7 +3886,19 @@ function initLogin() {
     };
     const usernameInput = ui.loginForm.elements.namedItem('username') as HTMLInputElement | null;
     if (usernameInput && form.username) usernameInput.value = form.username;
-    startGame(async () => playOnline(await resolveConnectPort(form), pendingTicket.ticket, pendingTicket.go));
+    // Back after a lost connection (net/reconnect.ts): the same server and character, the box until the world is there.
+    const plan = pendingTicket.resume ? loadResumePlan(form.username) : null;
+    if (plan) {
+      resuming = plan;
+      showReconnectBox('page').set('connecting');
+      startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
+    } else if (pendingTicket.resume) {
+      // A come-back ticket without its plan (another account's, expired or lost): never the server choice with a ticket
+      // meant for a place; the login screen says so.
+      startGame(async () => { throw new DestinationGoneError(destinationGone()); });
+    } else {
+      startGame(async () => playOnline(await resolveConnectPort(form), pendingTicket.ticket, pendingTicket.go));
+    }
   }
 
   ui.loginForm.addEventListener('submit', (event) => {
@@ -3493,6 +3930,10 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     performanceReport: () => { void perfWindow.open().then(() => perfWindow.record()); },
     textureQualityChanged: () => { clearTextureCache(); },
     hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
+    // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
+    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage(); },
+    groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
+    groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
   },
 );
 // The login theme (it starts with the first click or key: browsers hold sound back until then).

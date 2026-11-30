@@ -57,3 +57,174 @@ test('every server result has a text, an unknown one none', () => {
   assert.equal(window.pentagramResultText('Whatever'), '');
   assert.equal(window.pentagramResultText(null), '');
 });
+
+const terms = (zen, successRate, token) => ({ zen, successRate, terms: token });
+const wornFire = { number: 210, element: 1, usable: 3, errtels: [{ number: 221, element: 1, options: [{ index: 0, level: 8, value: 50, name: 'Elemental Dmg +%d' }] }, null, null, null, null], extract: [{ slot: 0, ...terms(100000, 9000, 777) }] };
+const anger8 = { number: 221, element: 1, options: [{ index: 0, level: 8, value: 50, name: 'Elemental Dmg +%d' }] };
+const detailed = {
+  v: 1, enabled: true, details: 1, worn: wornFire,
+  items: [
+    { slot: 12, number: 221, element: 1, errtel: anger8, levelUp: { toLevel: 9, ...terms(450000, 5000, 111) }, rankUp: { toRank: 2, partnerSlot: 20, partnerOptions: [{ index: 0, level: 1 }], ...terms(1000000, 6000, 222) } },
+    { slot: 20, number: 221, element: 1, errtel: { ...anger8, options: [{ ...anger8.options[0], level: 1 }] }, levelUp: { toLevel: 2, ...terms(100000, 9000, 333) }, rankUp: null },
+  ],
+  costs: { levelUpZenPerLevel: 100000, rankUpZen: 1000000, extractZen: 100000, mixNpc: 0 },
+};
+const oldServer = { v: 1, enabled: true, worn: { ...wornFire, extract: undefined }, items: detailed.items.map(({ levelUp, rankUp, ...rest }) => rest) };
+
+test('the level-up card shows price, rate, place, materials, result and warning', () => {
+  const card = pentagram.levelUpCard(detailed, detailed.items[0]);
+  const text = JSON.stringify(card.lines);
+  assert.match(text, /450,000 Zen/);
+  assert.match(text, /50%/);
+  assert.match(text, /safe zone/);
+  assert.match(text, /Materials/);
+  assert.match(text, /\+9/);
+  assert.ok(card.warning);
+  assert.deepEqual([card.slot, card.index, card.terms], [12, 0, 111]);
+});
+
+test('the rank-up card names the slot and options of the Errtel that is used up', () => {
+  const card = pentagram.rankUpCard(detailed, detailed.items[0]);
+  const used = card.lines.find((l) => l.label === 'Second Errtel used up');
+  assert.match(used.text, /row 2, column 1/);
+  assert.match(used.text, /\(\+1\)/);
+  assert.match(card.lines.find((l) => l.label === 'Price').text, /1,000,000 Zen/);
+  assert.match(card.lines.find((l) => l.label === 'Success rate').text, /60%/);
+  assert.match(card.warning, /LOST/);
+  assert.deepEqual([card.slot, card.index, card.terms], [12, 20, 222]);
+  assert.equal(pentagram.rankUpCard(detailed, detailed.items[1]), null, 'no partner, no card');
+});
+
+test('the extraction card says the Errtel can break', () => {
+  const card = pentagram.extractCard({ ...detailed, costs: { ...detailed.costs, mixNpc: 543 } }, 0);
+  assert.match(card.lines.find((l) => l.label === 'Where').text, /543/);
+  assert.match(card.lines.find((l) => l.label === 'Success rate').text, /90%/);
+  assert.match(card.warning, /10%.*BREAKS/);
+  assert.deepEqual([card.slot, card.index, card.terms], [0, 0, 777]);
+  assert.equal(pentagram.extractCard(detailed, 1), null, 'an empty slot has no card');
+});
+
+test('an old server has no details: no cards, and the window says so', () => {
+  assert.equal(pentagram.hasMixDetails(oldServer), false);
+  assert.equal(pentagram.hasMixDetails(detailed), true);
+  assert.equal(pentagram.hasMixDetails(null), false);
+  assert.equal(pentagram.levelUpCard(oldServer, oldServer.items[0]), null);
+  assert.equal(pentagram.rankUpCard(oldServer, oldServer.items[0]), null);
+  assert.equal(pentagram.extractCard(oldServer, 0), null);
+});
+
+test('rates and Zen read well', () => {
+  assert.equal(pentagram.rateText(5000), '50%');
+  assert.equal(pentagram.rateText(3350), '33.5%');
+  assert.equal(pentagram.zenText(1000000), '1,000,000 Zen');
+});
+
+test('the terms-changed result has a text', () => {
+  assert.notEqual(window.pentagramResultText('TermsChanged'), '');
+});
+
+// ---- the F5 5B sender (7 bytes for 1-4, 11 bytes only for 5-7) and the card lifecycle ----
+const u32 = (bytes, at) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at, true);
+
+test('the actions 1 to 4 send exactly 7 bytes with their own header length', () => {
+  for (const action of [1, 2, 3, 4]) {
+    const bytes = pentagram.encodePentagramCommand(action, 20, 2);
+    assert.equal(bytes.length, 7, `action ${action}`);
+    assert.deepEqual([...bytes], [0xc1, 7, 0xf5, 0x5b, action, 20, 2]);
+  }
+});
+
+test('the actions 5 to 7 send exactly 11 bytes with the token as a little-endian uint32', () => {
+  for (const action of [5, 6, 7]) {
+    const bytes = pentagram.encodePentagramCommand(action, 12, 3, 0xdeadbeef);
+    assert.equal(bytes.length, 11);
+    assert.equal(bytes[1], 11);
+    assert.deepEqual([...bytes.slice(4, 7)], [action, 12, 3]);
+    assert.equal(u32(bytes, 7), 0xdeadbeef);
+    assert.deepEqual([...bytes.slice(7, 11)], [0xef, 0xbe, 0xad, 0xde]);
+  }
+});
+
+test('no packet for a bad action, a bad byte, or a missing or invalid token', () => {
+  assert.equal(pentagram.encodePentagramCommand(0, 0, 0), null);
+  assert.equal(pentagram.encodePentagramCommand(8, 0, 0), null);
+  assert.equal(pentagram.encodePentagramCommand(2, 256, 0), null);
+  assert.equal(pentagram.encodePentagramCommand(2, 0, -1), null);
+  assert.equal(pentagram.encodePentagramCommand(5, 0, 0), null, 'a mix without a token');
+  assert.equal(pentagram.encodePentagramCommand(6, 0, 0, -1), null);
+  assert.equal(pentagram.encodePentagramCommand(6, 0, 0, 2 ** 32), null);
+  assert.equal(pentagram.encodePentagramCommand(7, 0, 0, 1.5), null);
+  assert.equal(pentagram.encodePentagramCommand(7, 0, 0, Number.NaN), null);
+  assert.notEqual(pentagram.encodePentagramCommand(7, 0, 0, 0), null, 'token 0 is a valid uint32');
+});
+
+test('a mix is sent only for the card on screen that still matches the state', () => {
+  const session = new pentagram.PentagramCardSession();
+  session.setState(detailed, false);
+  const item = detailed.items[0];
+  const card = pentagram.levelUpCard(detailed, item);
+  session.show(card);
+  assert.equal(session.card, card);
+  assert.equal(session.confirm({ ...card }), null, 'another object is not the card shown');
+  assert.equal(session.card, null, 'a refused confirmation drops the card');
+  session.show(card);
+  const bytes = session.confirm(card);
+  assert.equal(bytes.length, 11);
+  assert.deepEqual([...bytes.slice(4, 7)], [6, 12, 0]);
+  assert.equal(u32(bytes, 7), 111);
+  assert.equal(session.card, null);
+  assert.equal(session.confirm(card), null, 'it can only be confirmed once');
+});
+
+test('a rank-up and an extraction send their own action and slots', () => {
+  const session = new pentagram.PentagramCardSession();
+  session.setState(detailed, false);
+  const rank = pentagram.rankUpCard(detailed, detailed.items[0]);
+  session.show(rank);
+  const r = session.confirm(rank);
+  assert.deepEqual([...r.slice(4, 7)], [7, 12, rank.index]);
+  const extract = pentagram.extractCard(detailed, 0);
+  session.show(extract);
+  const e = session.confirm(extract);
+  assert.deepEqual([...e.slice(4, 7)], [5, 0, 0]);
+  assert.equal(e.length, 11);
+});
+
+test('the card is dropped when the state changes its terms, answers an action, or the server has no details', () => {
+  const session = new pentagram.PentagramCardSession();
+  session.setState(detailed, false);
+  const card = pentagram.levelUpCard(detailed, detailed.items[0]);
+  session.show(card);
+  assert.equal(session.setState(detailed, false), false, 'the same terms keep it');
+  assert.equal(session.card, card);
+  const changed = { ...detailed, items: [{ ...detailed.items[0], levelUp: { ...detailed.items[0].levelUp, terms: 999 } }, detailed.items[1]] };
+  assert.equal(session.setState(changed, false), true, 'new terms drop it and say so');
+  assert.equal(session.card, null);
+  session.setState(detailed, false);
+  session.show(card);
+  assert.equal(session.setState({ ...detailed, result: 'Ok' }, true), false, 'an answer ends it without the stale message');
+  assert.equal(session.card, null);
+  session.setState(detailed, false);
+  session.show(card);
+  session.setState({ ...detailed, details: undefined }, false);
+  assert.equal(session.card, null, 'a server without details cannot confirm');
+  assert.equal(session.confirm(card), null);
+});
+
+test('close, disconnect and a restored page drop the card; a card cannot be shown without details', () => {
+  const session = new pentagram.PentagramCardSession();
+  session.setState(detailed, false);
+  const card = pentagram.levelUpCard(detailed, detailed.items[0]);
+  session.show(card);
+  session.clear();
+  assert.equal(session.confirm(card), null);
+  session.show(card);
+  session.reset();
+  assert.equal(session.card, null);
+  assert.equal(session.confirm(card), null, 'no state after a reset');
+  session.show(card);
+  assert.equal(session.card, null, 'no card without a state');
+  session.setState({ ...detailed, details: 0 }, false);
+  session.show(card);
+  assert.equal(session.card, null);
+});

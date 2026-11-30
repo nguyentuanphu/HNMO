@@ -34,7 +34,8 @@ internal class KanturuInfoRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
         if (packet.Length < KanturuInfoRequest.Length
-            || !player.OpenedNpc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext))
+            || !player.OpenedNpc.IsNpcOf<KanturuGatewayPlugIn>(player.GameContext)
+            || !await KanturuGatewayPlugIn.EnsureInTalkRangeAsync(player).ConfigureAwait(false))
         {
             return;
         }

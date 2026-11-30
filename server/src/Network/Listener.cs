@@ -7,6 +7,7 @@ namespace HNMO.Network;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Pipelines.Sockets.Unofficial;
@@ -14,14 +15,25 @@ using Pipelines.Sockets.Unofficial;
 /// <summary>
 /// A tcp listener which automatically creates instances of <see cref="Connection"/>s for accepted clients.
 /// </summary>
+/// <remarks>
+/// Every <see cref="Start"/> creates one <see cref="AcceptRun"/> (a generation) with its own <see cref="TcpListener"/> and
+/// exactly one worker, which keeps exactly one accept pending. Callbacks never read a shared "current listener" field:
+/// everything which belongs to a generation is reached through its run, so a late result of an old generation can
+/// neither act on a newer listener nor be handed to the subscribers.
+/// </remarks>
 public class Listener
 {
+    private const long AcceptErrorLogIntervalMs = 10_000;
     private readonly ILogger _logger;
     private readonly int _port;
     private readonly Func<PipeReader, IPipelinedDecryptor?>? _decryptorCreator;
     private readonly Func<PipeWriter, IPipelinedEncryptor?>? _encryptorCreator;
     private readonly ILoggerFactory _loggerFactory;
-    private TcpListener? _clientListener;
+    private readonly object _lifecycleLock = new();
+    private AcceptRun? _run;
+    private AcceptRun? _lastRun;
+    private long _lastAcceptErrorLogTicks;
+    private long _suppressedAcceptErrors;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Listener" /> class.
@@ -53,25 +65,103 @@ public class Listener
     /// <summary>
     /// Gets a value indicating whether this listener is bound to a specific local port.
     /// </summary>
-    public bool IsBound => this._clientListener?.Server.IsBound ?? false;
+    public bool IsBound => Volatile.Read(ref this._run)?.IsBound ?? false;
 
     /// <summary>
-    /// Starts the tcp listener and begins to accept connections.
+    /// Gets the local port the listener is bound to (useful when it was created with port 0); 0 when it is not running.
+    /// </summary>
+    public int BoundPort => Volatile.Read(ref this._run)?.BoundPort ?? 0;
+
+    /// <summary>
+    /// Gets a task which completes when the worker of the latest started generation has ended (for tests).
+    /// </summary>
+    internal Task? WorkerStopped => Volatile.Read(ref this._lastRun)?.Stopped.Task;
+
+    /// <summary>
+    /// Starts the tcp listener and begins to accept connections. Starting a listener which is running already does nothing.
     /// </summary>
     /// <param name="backlog">The maximum length of the pending connections queue.</param>
     public void Start(int backlog = (int)SocketOptionName.MaxConnections)
     {
-        this._clientListener = new TcpListener(IPAddress.Any, this._port);
-        this._clientListener.Start(backlog);
-        this._clientListener.BeginAcceptSocket(this.OnAccept, null);
+        lock (this._lifecycleLock)
+        {
+            if (this._run is not null)
+            {
+                return;
+            }
+
+            var tcpListener = new TcpListener(IPAddress.Any, this._port);
+            try
+            {
+                tcpListener.Start(backlog);
+            }
+            catch
+            {
+                StopQuietly(tcpListener);
+                throw;
+            }
+
+            var run = new AcceptRun(tcpListener);
+            this._run = run;
+            this._lastRun = run;
+            var firstAccept = this.BeginAccept(run);
+            run.Worker = Task.Run(() => this.RunAsync(run, firstAccept));
+        }
     }
 
     /// <summary>
-    /// Stops the tcp listener.
+    /// Stops the tcp listener: the port is closed before this method returns, and the worker ends.
     /// </summary>
     public void Stop()
     {
-        this._clientListener?.Stop();
+        lock (this._lifecycleLock)
+        {
+            var run = this._run;
+            this._run = null;
+            run?.Close();
+        }
+    }
+
+    /// <summary>
+    /// Gets the delay before the next accept is armed after <paramref name="failures"/> failed accepts in a row.
+    /// </summary>
+    /// <param name="failures">The number of failed accepts in a row (at least one).</param>
+    /// <returns>The delay: 25, 50, 100, 200, 400, 800 and then 1000 milliseconds.</returns>
+    protected static TimeSpan GetRetryDelay(int failures)
+    {
+        var exponent = Math.Clamp(failures - 1, 0, 6);
+        return TimeSpan.FromMilliseconds(Math.Min(1000, 25 << exponent));
+    }
+
+    /// <summary>
+    /// Takes the pending accept of the specified tcp listener. Virtual so that tests can script accepts.
+    /// </summary>
+    /// <param name="listener">The tcp listener of one generation.</param>
+    /// <returns>The task which completes with the accepted socket.</returns>
+    protected virtual Task<Socket> AcceptOnceAsync(TcpListener listener)
+    {
+        return Task.Factory.FromAsync(listener.BeginAcceptSocket, result => this.EndAcceptSocket(listener, result), null);
+    }
+
+    /// <summary>
+    /// Waits before the next accept is tried after a transient failure. Virtual so that tests can control the time.
+    /// </summary>
+    /// <param name="delay">The delay.</param>
+    /// <returns>The task which completes when the wait is over.</returns>
+    protected virtual Task WaitBeforeRetryAsync(TimeSpan delay)
+    {
+        return Task.Delay(delay);
+    }
+
+    /// <summary>
+    /// Completes an asynchronous accept operation. Virtual so that tests can simulate accept failures.
+    /// </summary>
+    /// <param name="listener">The tcp listener.</param>
+    /// <param name="result">The result of the accept operation.</param>
+    /// <returns>The accepted socket.</returns>
+    protected virtual Socket EndAcceptSocket(TcpListener listener, IAsyncResult result)
+    {
+        return listener.EndAcceptSocket(result);
     }
 
     /// <summary>
@@ -94,78 +184,372 @@ public class Listener
         return this._encryptorCreator?.Invoke(writer);
     }
 
-    private IConnection CreateConnection(Socket clientSocket, EndPoint? remoteEndPoint)
+    private static bool IsTransient(Exception exception)
     {
-        var socketConnection = SocketConnection.Create(clientSocket);
-        return new Connection(socketConnection, this.CreateDecryptor(socketConnection.Input), this.CreateEncryptor(socketConnection.Output), this._loggerFactory.CreateLogger<Connection>(), remoteEndPoint);
+        return exception is SocketException
+        {
+            SocketErrorCode: SocketError.ConnectionReset
+                or SocketError.ConnectionAborted
+                or SocketError.Interrupted
+                or SocketError.OperationAborted
+                or SocketError.NoBufferSpaceAvailable
+                or SocketError.TooManyOpenSockets,
+        };
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Exceptions are catched.")]
-    private async void OnAccept(IAsyncResult result)
+    private static Exception Unwrap(Exception exception)
+    {
+        return exception is AggregateException { InnerExceptions.Count: 1 } aggregate ? aggregate.InnerExceptions[0] : exception;
+    }
+
+    private static void DiscardLate(Task<Socket> accept)
+    {
+        _ = accept.ContinueWith(
+            static task =>
+            {
+                if (task.IsCompletedSuccessfully)
+                {
+                    DisposeQuietly(task.Result);
+                }
+                else
+                {
+                    _ = task.Exception; // observed.
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private static void StopQuietly(TcpListener listener)
     {
         try
         {
-            Socket socket;
-            try
+            listener.Stop();
+        }
+        catch (Exception)
+        {
+            // already closed.
+        }
+    }
+
+    private static void DisposeQuietly(Socket socket)
+    {
+        try
+        {
+            socket.Dispose();
+        }
+        catch (Exception)
+        {
+            // already closed.
+        }
+    }
+
+    private Task<Socket> BeginAccept(AcceptRun run)
+    {
+        try
+        {
+            return this.AcceptOnceAsync(run.Listener);
+        }
+        catch (Exception ex)
+        {
+            // A synchronous failure of the begin part is handled like an asynchronous one.
+            return Task.FromException<Socket>(ex);
+        }
+    }
+
+    private void CloseRun(AcceptRun run)
+    {
+        lock (this._lifecycleLock)
+        {
+            if (ReferenceEquals(this._run, run))
             {
-                if (this._clientListener is null)
+                this._run = null;
+            }
+
+            run.Close();
+        }
+    }
+
+    private void LogAcceptError(Exception ex)
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref this._lastAcceptErrorLogTicks);
+        if (last != 0 && now - last < AcceptErrorLogIntervalMs)
+        {
+            Interlocked.Increment(ref this._suppressedAcceptErrors);
+            return;
+        }
+
+        Interlocked.Exchange(ref this._lastAcceptErrorLogTicks, now == 0 ? 1 : now);
+        var suppressed = Interlocked.Exchange(ref this._suppressedAcceptErrors, 0);
+        this._logger.LogWarning(ex, "Error accepting the client socket on port {Port}; the listener keeps accepting ({Suppressed} similar errors not logged).", this._port, suppressed);
+    }
+
+    /// <summary>
+    /// The one worker of a generation: it keeps exactly one accept pending until the generation ends.
+    /// </summary>
+    private async Task RunAsync(AcceptRun run, Task<Socket> firstAccept)
+    {
+        var failures = 0;
+        var pending = firstAccept;
+        try
+        {
+            while (run.IsActive)
+            {
+                var current = pending ?? this.BeginAccept(run);
+                pending = null;
+                Socket socket;
+                try
                 {
+                    if (!ReferenceEquals(await Task.WhenAny(current, run.StopRequested.Task).ConfigureAwait(false), current))
+                    {
+                        // Stopped while the accept is pending: the worker ends at once. A socket which is accepted
+                        // later still belongs to the old generation and is closed, never dispatched.
+                        DiscardLate(current);
+                        return;
+                    }
+
+                    socket = await current.ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    var error = Unwrap(ex);
+                    if (!run.IsActive)
+                    {
+                        // Stopped: the accept was aborted, which is expected and not logged as an error.
+                        this._logger.LogDebug(error, "The listener on port {Port} was stopped.", this._port);
+                        return;
+                    }
+
+                    if (!IsTransient(error))
+                    {
+                        this._logger.LogError(error, "The listener on port {Port} cannot accept clients anymore and is closed.", this._port);
+                        this.CloseRun(run);
+                        return;
+                    }
+
+                    failures++;
+                    this.LogAcceptError(error);
+                    await this.WaitOrStopAsync(run, GetRetryDelay(failures)).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (!run.IsActive)
+                {
+                    // Accepted by an old generation: never dispatched.
+                    DisposeQuietly(socket);
                     return;
                 }
 
-                socket = this._clientListener.EndAcceptSocket(result);
-            }
-            catch (ObjectDisposedException)
-            {
-                // this exception is expected when the clientListener got disposed. In this case we don't want to spam the log.
-                return;
-            }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.OperationAborted)
-            {
-                this._logger.LogDebug(ex, "The listener was stopped.");
-                return;
-            }
-            catch (Exception ex)
-            {
-                this._logger.LogError(ex, "Error accepting the client socket");
-                return;
-            }
-
-            // Accept the next client:
-            if (this._clientListener?.Server.IsBound ?? false)
-            {
-                // todo: refactor to use AcceptSocketAsync
-                this._clientListener.BeginAcceptSocket(this.OnAccept, null);
-            }
-
-            ClientAcceptingEventArgs? cancel = null;
-            if (this.ClientAccepting is { } clientAccepting)
-            {
-                cancel = new ClientAcceptingEventArgs(socket);
-                await clientAccepting.Invoke(cancel).ConfigureAwait(false);
-            }
-
-            if (cancel is null || !cancel.Cancel)
-            {
-                socket.NoDelay = true; // todo: option?
-
-                // HNMO's web bridge tells the browser's address first (only trusted from this computer).
-                var relayed = await ProxyHeader.TryReadAsync(socket).ConfigureAwait(false);
-                var connection = this.CreateConnection(socket, relayed);
-
-                if (this.ClientAccepted is { } clientAccepted)
-                {
-                    await clientAccepted.Invoke(new ClientAcceptedEventArgs(connection)).ConfigureAwait(false);
-                }
-            }
-            else
-            {
-                socket.Dispose();
+                failures = 0;
+                this.Dispatch(run, socket);
             }
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Unexpected error in OnAccept.");
+            this._logger.LogError(ex, "Unexpected error in the accept loop of port {Port}; the listener is closed.", this._port);
+            this.CloseRun(run);
+        }
+        finally
+        {
+            if (pending is not null)
+            {
+                // The generation ended before the first accept was taken: a socket it gets later is closed.
+                DiscardLate(pending);
+            }
+
+            run.Stopped.TrySetResult();
+        }
+    }
+
+    private async Task WaitOrStopAsync(AcceptRun run, TimeSpan delay)
+    {
+        try
+        {
+            await Task.WhenAny(this.WaitBeforeRetryAsync(delay), run.StopRequested.Task).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogDebug(ex, "The wait before the next accept failed.");
+        }
+    }
+
+    private void Dispatch(AcceptRun run, Socket socket)
+    {
+        try
+        {
+            // On the thread pool, so that the subscribers can never block the next accept.
+            _ = Task.Run(() => this.HandleAcceptedAsync(run, socket));
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Could not dispatch an accepted client.");
+            DisposeQuietly(socket);
+        }
+    }
+
+    /// <summary>
+    /// Handles one accepted socket. The raw socket belongs to this method until a <see cref="Connection"/> exists and
+    /// the subscribers took it; every other way out releases the admission and closes everything.
+    /// </summary>
+    private async Task HandleAcceptedAsync(AcceptRun run, Socket socket)
+    {
+        ClientAcceptingEventArgs? admission = null;
+        Connection? connection = null;
+        var handedOff = false;
+        try
+        {
+            if (!run.IsActive)
+            {
+                return;
+            }
+
+            if (this.ClientAccepting is { } clientAccepting)
+            {
+                admission = new ClientAcceptingEventArgs(socket);
+                await clientAccepting.SafeInvokeAsync(admission).ConfigureAwait(false);
+                admission.Seal();
+                if (admission.Cancel)
+                {
+                    return;
+                }
+            }
+
+            if (!run.IsActive)
+            {
+                return;
+            }
+
+            socket.NoDelay = true; // todo: option?
+
+            // HNMO's web bridge tells the browser's address first (only trusted from this computer).
+            var relayed = await ProxyHeader.TryReadAsync(socket).ConfigureAwait(false);
+            connection = this.CreateConnection(socket, relayed);
+            if (admission is not null)
+            {
+                // From now on the lease is given back by the connection, whichever way it ends.
+                var lease = admission;
+                connection.Disconnected += () =>
+                {
+                    lease.Release();
+                    return ValueTask.CompletedTask;
+                };
+            }
+
+            if (!run.IsActive)
+            {
+                return;
+            }
+
+            if (this.ClientAccepted is { } clientAccepted)
+            {
+                await clientAccepted.SafeInvokeAsync(new ClientAcceptedEventArgs(connection)).ConfigureAwait(false);
+                handedOff = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Unexpected error while handling an accepted client of port {Port}.", this._port);
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                await this.DropAsync(socket, connection, admission).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async ValueTask DropAsync(Socket socket, Connection? connection, ClientAcceptingEventArgs? admission)
+    {
+        try
+        {
+            if (connection is not null)
+            {
+                await connection.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogDebug(ex, "Error while disconnecting a client which was not handed over.");
+        }
+        finally
+        {
+            DisposeQuietly(socket);
+            admission?.Release();
+        }
+    }
+
+    private Connection CreateConnection(Socket clientSocket, EndPoint? remoteEndPoint)
+    {
+        SocketConnection? socketConnection = null;
+        try
+        {
+            socketConnection = SocketConnection.Create(clientSocket);
+            return new Connection(socketConnection, this.CreateDecryptor(socketConnection.Input), this.CreateEncryptor(socketConnection.Output), this._loggerFactory.CreateLogger<Connection>(), remoteEndPoint);
+        }
+        catch
+        {
+            try
+            {
+                socketConnection?.Dispose();
+            }
+            catch (Exception)
+            {
+                // the caller closes the socket anyway.
+            }
+
+            throw;
+        }
+    }
+
+    private sealed class AcceptRun
+    {
+        private int _active = 1;
+
+        public AcceptRun(TcpListener listener)
+        {
+            this.Listener = listener;
+            this.BoundPort = (listener.LocalEndpoint as IPEndPoint)?.Port ?? 0;
+        }
+
+        public int BoundPort { get; }
+
+        public TcpListener Listener { get; }
+
+        public Task? Worker { get; set; }
+
+        public TaskCompletionSource StopRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsActive => Volatile.Read(ref this._active) == 1;
+
+        public bool IsBound
+        {
+            get
+            {
+                try
+                {
+                    return this.IsActive && this.Listener.Server.IsBound;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return false;
+                }
+            }
+        }
+
+        public void Close()
+        {
+            if (Interlocked.Exchange(ref this._active, 0) == 0)
+            {
+                return;
+            }
+
+            this.StopRequested.TrySetResult();
+            StopQuietly(this.Listener);
         }
     }
 }

@@ -45,4 +45,7 @@ public enum PentagramActionResult
 
     /// <summary>The errtel broke while being taken out.</summary>
     Broken,
+
+    /// <summary>The Zen, chance, place or items differ from what the window showed (or it sent no terms); nothing changed.</summary>
+    TermsChanged,
 }

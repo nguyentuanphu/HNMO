@@ -5,14 +5,14 @@
 namespace HNMO.ConnectServer;
 
 using System.Net;
-using System.Net.Sockets;
 using HNMO.Interfaces;
+using HNMO.Network;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The client connection count plugin.
 /// </summary>
-internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin, IAfterDisconnectPlugin
+internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin
 {
     private readonly ILogger<ClientConnectionCountPlugin> _logger;
     private readonly ClientConnectionCounter _clientCounter;
@@ -31,8 +31,9 @@ internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin, IAfterDis
     }
 
     /// <inheritdoc/>
-    public bool OnAfterSocketAccept(Socket socket)
+    public bool OnAfterSocketAccept(ClientAcceptingEventArgs admission)
     {
+        var socket = admission.AcceptingSocket;
         var ipAddress = (socket.RemoteEndPoint as IPEndPoint)?.Address;
         if (ipAddress is null)
         {
@@ -48,13 +49,17 @@ internal class ClientConnectionCountPlugin : IAfterSocketAcceptPlugin, IAfterDis
             return false;
         }
 
+        // The slot belongs to the address which was counted here (the raw one, not a relayed one), and is given back
+        // by the listener exactly once, on whichever path the socket is dropped or disconnected.
         this._clientCounter.AddConnection(ipAddress);
+        admission.RegisterCleanup(() => this._clientCounter.RemoveConnection(ipAddress));
         return true;
     }
 
-    /// <inheritdoc/>
-    public void OnAfterDisconnect(Client client)
-    {
-        this._clientCounter.RemoveConnection(client.Address);
-    }
+    /// <summary>
+    /// Gets the number of connections which are counted for the address.
+    /// </summary>
+    /// <param name="address">The raw address of the sockets.</param>
+    /// <returns>The count.</returns>
+    internal int GetConnectionCount(IPAddress address) => this._clientCounter.GetConnectionCount(address);
 }

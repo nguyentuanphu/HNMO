@@ -47,6 +47,8 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
     private const string VaultPassword = "secret-vault-password";
 
+    private const string PlugInSecret = "secret-sepay-key";
+
     private static readonly string[] RolesWithoutAccountAccess = [AdminRoles.Viewer, AdminRoles.CashShop];
 
     private WebApplication? _app;
@@ -54,6 +56,8 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private string[] _downloadUris = [];
     private Account? _account;
     private string _accountUri = string.Empty;
+    private string _configurationUri = string.Empty;
+    private AdminUser? _adminUser;
 
     /// <summary>Stops the host of the test.</summary>
     [TearDown]
@@ -62,6 +66,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         this.Dispose();
         this._downloadUris = [];
         this._accountUri = string.Empty;
+        this._configurationUri = string.Empty;
         if (this._app is { } app)
         {
             this._app = null;
@@ -115,14 +120,42 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
             await LogInAsync(http).ConfigureAwait(false);
         }
 
-        var responses = await GetAllAsync(http, this._downloadUris).ConfigureAwait(false);
+        var responses = await GetAllAsync(http, role == nameof(AdminRole.Operator) ? this._downloadUris.Except([this._configurationUri]) : this._downloadUris).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
-            foreach (var (uri, status, _, _) in responses)
+            foreach (var (uri, status, _, content) in responses)
             {
                 Assert.That(status, Is.EqualTo(HttpStatusCode.OK), uri);
+                if (uri == this._configurationUri)
+                {
+                    // Proves that the download has the plug-in settings, which the roles below administrator mustn't get.
+                    Assert.That(content, Does.Contain(PlugInSecret), uri);
+                }
             }
+        });
+    }
+
+    /// <summary>
+    /// The game configuration contains the settings of all plug-ins, e.g. the keys of the bank webhooks. Only an
+    /// administrator gets it, a viewer, an operator or a cash shop user doesn't see any of them.
+    /// </summary>
+    /// <param name="role">The role of the admin user which logs in.</param>
+    [TestCase(nameof(AdminRole.Viewer))]
+    [TestCase(nameof(AdminRole.Operator))]
+    [TestCase("CashShop")]
+    public async Task ConfigurationDownloadRequiresAdministratorAsync(string role)
+    {
+        var http = await this.StartHostAsync(role).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        var configuration = (await GetAllAsync(http, [this._configurationUri]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(configuration.Status, Is.EqualTo(HttpStatusCode.Redirect), $"{configuration.Uri} answered for a {role}: {configuration.Content}");
+            Assert.That(configuration.Location, Is.EqualTo(AdminAuthenticationDefaults.AccessDeniedPath), configuration.Uri);
+            Assert.That(configuration.Content, Does.Not.Contain(PlugInSecret), configuration.Uri);
         });
     }
 
@@ -162,7 +195,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         await LogInAsync(http).ConfigureAwait(false);
 
         var account = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
-        var others = await GetAllAsync(http, this._downloadUris.Except([this._accountUri])).ConfigureAwait(false);
+        var others = await GetAllAsync(http, this._downloadUris.Except([this._accountUri, this._configurationUri])).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
@@ -174,6 +207,158 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
                 Assert.That(status, Is.EqualTo(HttpStatusCode.OK), uri);
             }
         });
+    }
+
+    /// <summary>
+    /// An id which is not a guid, or the empty guid, finds nothing. It must not return the first owner of the data source.
+    /// </summary>
+    /// <param name="id">The id in the address.</param>
+    [TestCase("not-a-guid")]
+    [TestCase("00000000-0000-0000-0000-000000000000")]
+    public async Task DownloadWithInvalidIdIsNotFoundAsync(string id)
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        var responses = await GetAllAsync(
+            http,
+            [$"/download/{nameof(Account)}/{nameof(Account)}_{id}.json", $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{id}.json"]).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (uri, status, _, content) in responses)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.NotFound), $"{uri}: {content}");
+            }
+        });
+    }
+
+    /// <summary>
+    /// A well-formed id which doesn't exist is "not found" and not a server error, and it doesn't break the
+    /// next download of the real object.
+    /// </summary>
+    [Test]
+    public async Task DownloadOfUnknownObjectIsNotFoundAndKeepsWorkingAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var unknownId = Guid.NewGuid();
+
+        var unknown = await GetAllAsync(
+            http,
+            [$"/download/{nameof(Account)}/{nameof(Account)}_{unknownId}.json", $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{unknownId}.json"]).ConfigureAwait(false);
+        var real = await GetAllAsync(http, [this._configurationUri, this._accountUri]).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var (uri, status, _, content) in unknown)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.NotFound), $"{uri}: {content}");
+            }
+
+            foreach (var (uri, status, _, content) in real)
+            {
+                Assert.That(status, Is.EqualTo(HttpStatusCode.OK), $"{uri}: {content}");
+            }
+        });
+    }
+
+    /// <summary>
+    /// The unknown id gives "not found" to every role which may call the download, and the roles which may not
+    /// call it still get refused for the real object afterwards.
+    /// </summary>
+    /// <param name="role">The role of the admin user.</param>
+    [TestCase(nameof(AdminRole.Viewer))]
+    [TestCase(nameof(AdminRole.Operator))]
+    public async Task UnknownObjectDoesNotOpenTheDownloadForLowerRolesAsync(string role)
+    {
+        var http = await this.StartHostAsync(role).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        await GetAllAsync(http, [$"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{Guid.NewGuid()}.json"]).ConfigureAwait(false);
+        var configuration = (await GetAllAsync(http, [this._configurationUri]).ConfigureAwait(false)).Single();
+
+        Assert.That(configuration.Status, Is.EqualTo(HttpStatusCode.Redirect), configuration.Content);
+        Assert.That(configuration.Content, Does.Not.Contain(PlugInSecret));
+    }
+
+    /// <summary>
+    /// An operator who was demoted to a viewer loses the account download with the next request, without a new login.
+    /// </summary>
+    [Test]
+    public async Task DemotedOperatorLosesAccessOnTheNextRequestAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Operator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var before = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        this._adminUser!.Roles = nameof(AdminRole.Viewer);
+        var after = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+        var stillViewer = (await GetAllAsync(http, [this._downloadUris[2]]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Status, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(after.Status, Is.EqualTo(HttpStatusCode.Redirect), after.Content);
+            Assert.That(after.Location, Is.EqualTo(AdminAuthenticationDefaults.AccessDeniedPath));
+            Assert.That(after.Content, Does.Not.Contain(PasswordHash));
+            Assert.That(stillViewer.Status, Is.EqualTo(HttpStatusCode.OK), "A viewer is still logged in.");
+        });
+    }
+
+    /// <summary>
+    /// A user who was disabled, or whose security stamp changed, is signed out with the next request.
+    /// </summary>
+    [Test]
+    public async Task DisabledUserIsRejectedOnTheNextRequestAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+        var before = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        this._adminUser!.IsDisabled = true;
+        var after = (await GetAllAsync(http, [this._accountUri]).ConfigureAwait(false)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.Status, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(after.Status, Is.EqualTo(HttpStatusCode.Redirect), after.Content);
+            Assert.That(after.Location, Is.EqualTo(AdminAuthenticationDefaults.LoginPath));
+            Assert.That(after.Content, Does.Not.Contain(PasswordHash));
+        });
+    }
+
+    /// <summary>
+    /// A user whose account didn't change keeps its access over many requests.
+    /// </summary>
+    [Test]
+    public async Task UnchangedUserKeepsAccessAsync()
+    {
+        var http = await this.StartHostAsync(nameof(AdminRole.Administrator)).ConfigureAwait(false);
+        await LogInAsync(http).ConfigureAwait(false);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var responses = await GetAllAsync(http, this._downloadUris).ConfigureAwait(false);
+            Assert.That(responses.Select(r => r.Status), Is.All.EqualTo(HttpStatusCode.OK));
+        }
+    }
+
+    /// <summary>
+    /// A controller which fails to load discards the shared data source, so that the failure isn't kept for everybody.
+    /// </summary>
+    [Test]
+    public async Task FailedLoadDiscardsTheDataSourceAsync()
+    {
+        var dataSource = new Mock<IDataSource<Account>>();
+        dataSource.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid _, CancellationToken _) => throw new InvalidOperationException("cannot be tracked"));
+        var controller = new JsonDownloadController<Account, Account>(dataSource.Object);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await controller.GetConfigurationByIdAsync(Guid.NewGuid(), CancellationToken.None).ConfigureAwait(false));
+
+        dataSource.Verify(source => source.ForceDiscardChangesAsync(), Times.Once);
+        await Task.CompletedTask.ConfigureAwait(false);
     }
 
     /// <summary>
@@ -219,6 +404,13 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     {
         var dataSource = new Mock<IDataSource<T>>();
         dataSource.Setup(source => source.GetOwnerAsync(owner.GetId(), It.IsAny<CancellationToken>())).ReturnsAsync(owner);
+
+        // Like the real data source, an empty id returns the first owner.
+        dataSource.Setup(source => source.GetOwnerAsync(Guid.Empty, It.IsAny<CancellationToken>())).ReturnsAsync(owner);
+
+        // Like the real data source, an id which doesn't exist throws.
+        dataSource.Setup(source => source.GetOwnerAsync(It.Is<Guid>(id => id != Guid.Empty && id != owner.GetId()), It.IsAny<CancellationToken>()))
+            .Returns((Guid id, CancellationToken _) => throw new OwnerNotFoundException(typeof(T), id));
         return dataSource.Object;
     }
 
@@ -252,6 +444,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
     private async Task<HttpClient> StartHostAsync(string? adminUserRole)
     {
         var adminUser = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = adminUserRole ?? string.Empty, SecurityStamp = Guid.NewGuid().ToString() };
+        this._adminUser = adminUser;
         var users = new InMemoryAdminUserRepository();
         if (adminUserRole is not null)
         {
@@ -275,16 +468,25 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         builder.Services.AddSingleton(CreateDataSource(account));
         this._account = account;
 
+        var plugIn = context.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+        plugIn.CustomConfiguration = $"{{\"SepayApiKey\":\"{PlugInSecret}\"}}";
+        configuration.PlugInConfigurations.Add(plugIn);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
         this._accountUri = $"/download/{nameof(Account)}/{nameof(Account)}_{account.GetId()}.json";
+        this._configurationUri = $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{configuration.GetId()}.json";
         this._downloadUris =
         [
-            $"/download/{nameof(GameConfiguration)}/{nameof(GameConfiguration)}_{configuration.GetId()}.json",
+            this._configurationUri,
             this._accountUri,
             $"/download/{client.GetType()}/{client.GetId()}/{nameof(GameClientDefinition.Serial)}",
         ];
 
         var app = builder.Build();
         this._app = app;
+
+        // The tests change a user and expect the next request to see it.
+        app.Services.GetRequiredService<AdminPrincipalValidator>().CacheDuration = TimeSpan.Zero;
 
         // Like ConfigureDaprService and the Program.cs of the admin panel of the distributed deployment.
         app.MapControllers();

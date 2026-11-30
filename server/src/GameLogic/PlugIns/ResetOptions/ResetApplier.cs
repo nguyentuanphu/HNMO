@@ -202,6 +202,26 @@ public static class ResetApplier
     }
 
     /// <summary>
+    /// Undoes <see cref="ClearMasterSkillsOfflineAsync"/> of an offline character whose save failed.
+    /// </summary>
+    /// <param name="character">The offline character.</param>
+    /// <param name="context">The persistence context which creates the skill rows again.</param>
+    /// <param name="skills">The cleared master skills with their levels, taken before the clear.</param>
+    /// <param name="masterPoints">The master points before the clear.</param>
+    public static void RestoreMasterSkillsOffline(Character character, IContext context, IEnumerable<(Skill Skill, int Level)> skills, int masterPoints)
+    {
+        foreach (var (skill, level) in skills)
+        {
+            var entry = context.CreateNew<SkillEntry>();
+            entry.Skill = skill;
+            entry.Level = level;
+            character.LearnedSkills.Add(entry);
+        }
+
+        character.MasterLevelUpPoints = masterPoints;
+    }
+
+    /// <summary>
     /// The stats a player may raise (strength, agility, vitality, energy and, for the lord, command).
     /// </summary>
     /// <param name="character">The character.</param>

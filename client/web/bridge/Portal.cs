@@ -239,7 +239,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to finish the setup (README.txt)." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -350,7 +350,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         var result = new Dictionary<string, string>();
         if (root.TryGetProperty("brand", out var brand) && brand.ValueKind == JsonValueKind.Object)
         {
-            foreach (var key in new[] { "logoUrl", "accentColor", "backgroundColor", "panelColor", "textColor" })
+            foreach (var key in new[] { "logoUrl", "accentColor", "backgroundColor", "panelColor", "textColor", "shortDescription", "websiteLink", "discordLink" })
             {
                 if (brand.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { } text && text.Length <= MaximumBrandValueLength)
                 {
@@ -488,7 +488,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to finish the setup (README.txt)." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
         }
 
         var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);

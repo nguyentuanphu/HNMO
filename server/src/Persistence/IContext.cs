@@ -56,6 +56,14 @@ public interface IContext : IDisposable
     void Attach(object item);
 
     /// <summary>
+    /// Takes back the deletion of <paramref name="item"/> (<see cref="DeleteAsync{T}"/>) before it was saved: the same object with the
+    /// same identity is tracked again as it was (an unsaved new item as new, a stored one as unchanged), so a later save neither
+    /// deletes nor inserts a second row. Used when a change which deleted an item is taken back.
+    /// </summary>
+    /// <param name="item">The item whose deletion is taken back.</param>
+    void RestoreDeleted(object item) => this.Attach(item);
+
+    /// <summary>
     /// Attaches an item and its aggregate members without traversing its parent storage.
     /// This prevents an incoming trade item from recursively attaching unrelated inventory items
     /// which might already be tracked by the receiving player's context.
