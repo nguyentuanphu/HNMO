@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.AdminAuth;
 
+using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.DataProtection;
@@ -197,6 +198,80 @@ public sealed class FirstHostAccountServiceTests
     }
 
     /// <summary>
+    /// Tests that the account comes with one enabled Administrator API key for the player website: only its hash is
+    /// stored, the registry the public API uses accepts it, and the key of the setup mode stays disabled.
+    /// </summary>
+    [Test]
+    public async Task CreatesTheWebsiteKeyWithTheAccountAsync()
+    {
+        using var fixture = new Fixture();
+        await fixture.Keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "early", KeyHash = "h", KeyPrefix = "p" }).ConfigureAwait(false);
+
+        var created = await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(created.Status, Is.EqualTo(HostAccountStatus.Done));
+        Assert.That(created.WebsiteKey, Does.StartWith(ApiKeyGenerator.KeyPrefix));
+        var stored = (await fixture.Keys.GetAllAsync().ConfigureAwait(false)).Single(k => k.Name == FirstHostAccountService.WebsiteKeyName);
+        Assert.That(stored.Roles, Is.EqualTo(AdminRoles.Administrator));
+        Assert.That(stored.IsDisabled, Is.False);
+        Assert.That(stored.KeyHash, Is.EqualTo(ApiKeyGenerator.Hash(created.WebsiteKey!)).And.Not.EqualTo(created.WebsiteKey));
+        Assert.That(stored.KeyPrefix, Is.EqualTo(ApiKeyGenerator.GetVisiblePrefix(created.WebsiteKey!)));
+        Assert.That((await fixture.Keys.GetAllAsync().ConfigureAwait(false)).Single(k => k.Name == "early").IsDisabled, Is.True);
+
+        // The check of the public API (api/status with X-Api-Key) goes through this registry.
+        var client = await new ApiKeyRegistry(fixture.Keys).FindAsync(created.WebsiteKey!).ConfigureAwait(false);
+        Assert.That(client, Is.Not.Null);
+        Assert.That(client!.Roles, Does.Contain(AdminRoles.Administrator));
+        Assert.That(string.Join('\n', fixture.Log.Messages), Does.Not.Contain(created.WebsiteKey));
+    }
+
+    /// <summary>
+    /// Tests that the second call makes neither an account nor a key, and a refused form makes no key.
+    /// </summary>
+    [Test]
+    public async Task MakesTheWebsiteKeyOnlyOnceAsync()
+    {
+        using var fixture = new Fixture();
+        var refused = await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin", "bad", Password, Password).ConfigureAwait(false);
+        var first = await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        var second = await fixture.Service.CreateFirstWithWebsiteKeyAsync("other", "x@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(refused, Is.EqualTo(new HostAccountCreation(HostAccountStatus.InvalidEmail)));
+        Assert.That(first.WebsiteKey, Is.Not.Null);
+        Assert.That(second, Is.EqualTo(new HostAccountCreation(HostAccountStatus.NotAllowed)));
+        Assert.That(await fixture.Keys.GetAllAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Tests that the plain form of the call (no website key wanted) makes none.
+    /// </summary>
+    [Test]
+    public async Task CreateFirstAloneMakesNoKeyAsync()
+    {
+        using var fixture = new Fixture();
+
+        await fixture.Service.CreateFirstAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(await fixture.Keys.GetAllAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// Tests that a key which can't be stored doesn't lose the account.
+    /// </summary>
+    [Test]
+    public async Task KeepsTheAccountWhenTheKeyCannotBeStoredAsync()
+    {
+        using var fixture = new Fixture(failingKeys: true);
+
+        var created = await fixture.Service.CreateFirstWithWebsiteKeyAsync("admin", "me@example.com", Password, Password).ConfigureAwait(false);
+
+        Assert.That(created, Is.EqualTo(new HostAccountCreation(HostAccountStatus.Done)));
+        Assert.That(await fixture.Users.GetCountAsync().ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(string.Join('\n', fixture.Log.Messages), Does.Contain("could not be created"));
+    }
+
+    /// <summary>
     /// Tests that a lost password is reset for the only Administrator, which also lifts a lockout.
     /// </summary>
     [Test]
@@ -235,6 +310,12 @@ public sealed class FirstHostAccountServiceTests
         Assert.That(await fixture.Service.ResetPasswordAsync("second", "short", "short").ConfigureAwait(false), Is.EqualTo(HostAccountStatus.WeakPassword));
     }
 
+    private sealed class FailingApiKeyRepository : InMemoryApiKeyRepository
+    {
+        public override ValueTask AddAsync(ApiKey apiKey, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The key table is gone.");
+    }
+
     private sealed class CapturingLogger : ILoggerProvider, ILogger
     {
         public List<string> Messages { get; } = [];
@@ -258,10 +339,10 @@ public sealed class FirstHostAccountServiceTests
     {
         private readonly ServiceProvider _services;
 
-        public Fixture(IAdminUserRepository? users = null, BootstrapAdminUserOptions? bootstrap = null, Func<DateTime>? clock = null)
+        public Fixture(IAdminUserRepository? users = null, BootstrapAdminUserOptions? bootstrap = null, Func<DateTime>? clock = null, bool failingKeys = false)
         {
             this.Users = users ?? new InMemoryAdminUserRepository();
-            this.Keys = new InMemoryApiKeyRepository();
+            this.Keys = failingKeys ? new FailingApiKeyRepository() : new InMemoryApiKeyRepository();
             var services = new ServiceCollection();
             services.AddLogging(builder => builder.AddProvider(this.Log));
             services.AddDataProtection();
@@ -290,7 +371,8 @@ public sealed class FirstHostAccountServiceTests
                 provider.GetRequiredService<AdminUserAvailabilityService>(),
                 provider.GetRequiredService<AdminPanelSetupMode>(),
                 provider.GetRequiredService<ILogger<FirstHostAccountService>>(),
-                clock));
+                clock,
+                provider.GetRequiredService<IApiKeyRepository>()));
             this._services = services.BuildServiceProvider();
         }
 

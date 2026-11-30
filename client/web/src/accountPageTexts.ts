@@ -137,7 +137,7 @@ export const accountPageTexts = {
   linkHint: ['Open this community link in a new tab.', 'Mở liên kết cộng đồng này trong thẻ mới.'],
   loginError: ['The account name or password is incorrect, or the account is unavailable.', 'Tên tài khoản hoặc mật khẩu không đúng, hoặc tài khoản hiện không thể sử dụng.'],
   serverError: ['The account service is unavailable. Try again later.', 'Dịch vụ tài khoản chưa sẵn sàng. Vui lòng thử lại sau.'],
-  setupError: ['The host needs to finish the website connection setup.', 'Chủ máy chủ cần hoàn tất thiết lập kết nối website.'],
+  setupError: ['The website connection is not set up yet. The host: open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html.', 'Kết nối website chưa được thiết lập. Chủ máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.'],
   rateError: ['Too many requests. Please try again shortly.', 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.'],
   busy: ['Loading…', 'Đang tải…'],
   giftBoxHistoryReason: ['Gift collected: {0}', 'Đã nhận quà: {0}'],

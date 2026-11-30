@@ -83,7 +83,7 @@
 
     <section id="wizardCard" class="card" style="display:none">
       <h2 data-i18n="wizardTitle">First-start setup wizard</h2>
-      <p class="muted" style="margin:0 0 10px" data-i18n="wizardHint">After starting HNMO, create the host account on this page (it appears when the database is ready), then create an Administrator API key on /api-keys for Website Portal registration.</p>
+      <p class="muted" style="margin:0 0 10px" data-i18n="wizardHint">After starting HNMO, create the host account on this page (it appears when the database is ready). The website connection (player registration and login) is made together with the account. Only if this page says it was not made: open the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.</p>
       <div class="grid2">
         <div><label data-i18n="gameNameLabel">Game name</label><input id="wizName" type="text" value="HNMO" /></div>
         <div><label data-i18n="pubAddrLabel">Public address</label><input id="wizAddr" type="text" value="localhost" /></div>
@@ -205,7 +205,7 @@
         helpTitle: 'How to use this page',
         helpBody: 'This local control page manages the database, game server, web game, backups, auto-start, and updates. It is only reachable from this computer.',
         wizardTitle: 'First-start setup wizard',
-        wizardHint: 'After starting HNMO, create the host account on this page (it appears when the database is ready), then create an Administrator API key on /api-keys for Website Portal registration.',
+        wizardHint: 'After starting HNMO, create the host account on this page (it appears when the database is ready). The website connection (player registration and login) is made together with the account. Only if this page says it was not made: open the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.',
         gameNameLabel: 'Game name',
         pubAddrLabel: 'Public address',
         langLabel: 'Language',
@@ -266,7 +266,7 @@
         helpTitle: 'Cách sử dụng trang này',
         helpBody: 'Trang điều khiển cục bộ này quản lý cơ sở dữ liệu, máy chủ trò chơi, trò chơi web, sao lưu, tự khởi động và cập nhật. Chỉ truy cập được từ máy tính này.',
         wizardTitle: 'Trình hướng dẫn cài đặt lần đầu',
-        wizardHint: 'Sau khi khởi động HNMO, tạo tài khoản chủ máy chủ ngay trên trang này (hiện khi cơ sở dữ liệu sẵn sàng), rồi tạo khóa API quyền Administrator tại /api-keys cho Website Portal.',
+        wizardHint: 'Sau khi khởi động HNMO, tạo tài khoản chủ máy chủ ngay trên trang này (hiện khi cơ sở dữ liệu sẵn sàng). Kết nối cho trang web (đăng ký và đăng nhập của người chơi) được tạo cùng lúc với tài khoản. Chỉ khi trang này báo chưa tạo được: mở trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.',
         gameNameLabel: 'Tên trò chơi',
         pubAddrLabel: 'Địa chỉ công khai',
         langLabel: 'Ngôn ngữ',
@@ -313,7 +313,7 @@
       "helpTitle": "Bedienung",
       "helpBody": "Diese Seite verwaltet Dienste, Sicherungen und Updates auf dem Hostcomputer.",
       "wizardTitle": "Ersteinrichtung",
-      "wizardHint": "Starten Sie die Dienste und erstellen Sie anschließend den ersten Administrator im Admin-Panel.",
+      "wizardHint": "Starten Sie HNMO und erstellen Sie das Host-Konto auf dieser Seite (erscheint, sobald die Datenbank bereit ist). Die Website-Verbindung (Registrierung und Anmeldung der Spieler) wird zusammen mit dem Konto angelegt. Nur wenn diese Seite meldet, dass sie fehlt: Admin-Panel öffnen, API keys, einen Administrator-Schlüssel erstellen und auf diesem Computer unter localhost:8080/account.html einfügen.",
       "gameNameLabel": "Spielname",
       "pubAddrLabel": "Öffentliche Adresse",
       "langLabel": "Sprache",
@@ -366,7 +366,7 @@
       "helpTitle": "使用说明",
       "helpBody": "此页面用于在主机上管理服务、备份和更新。",
       "wizardTitle": "首次设置",
-      "wizardHint": "启动服务后，在管理面板中创建第一个管理员。",
+      "wizardHint": "启动 HNMO 后，在本页创建主机账户（数据库就绪后显示）。网站连接（玩家注册和登录）会随账户一起创建。仅当本页提示未创建时：打开管理面板，进入 API keys，创建 Administrator 密钥，并在本机的 localhost:8080/account.html 粘贴。",
       "gameNameLabel": "游戏名称",
       "pubAddrLabel": "公开地址",
       "langLabel": "语言",
@@ -466,6 +466,10 @@
       vacuumComplete: ["VACUUM ANALYZE complete.", "Đã chạy xong VACUUM ANALYZE.", "VACUUM ANALYZE abgeschlossen.", "VACUUM ANALYZE 已完成。"],
       retentionSaved: ["Retention settings saved.", "Đã lưu cài đặt lưu trữ.", "Aufbewahrungseinstellungen gespeichert.", "保留设置已保存。"],
       crashesAcknowledged: ["Crash notices acknowledged.", "Đã xác nhận cảnh báo sự cố.", "Absturzwarnungen bestätigt.", "已确认崩溃通知。"],
+      haWebsiteCreated: ["The account was created, and the website connection too: players can register and sign in at once. Opening the admin panel...", "Đã tạo tài khoản và cả kết nối cho trang web: người chơi đăng ký, đăng nhập được ngay. Đang mở trang quản trị...", "Das Konto wurde angelegt, ebenso die Website-Verbindung: Spieler können sich sofort registrieren und anmelden. Admin-Panel wird geöffnet…", "账户已创建，网站连接也已创建：玩家可立即注册和登录。正在打开管理面板…"],
+      haWebsiteKept: ["The account was created. The website already had a key (save/api-key.txt); it was kept. Opening the admin panel...", "Đã tạo tài khoản. Trang web đã có khóa (save/api-key.txt) nên được giữ nguyên. Đang mở trang quản trị...", "Das Konto wurde angelegt. Die Website hatte bereits einen Schlüssel (save/api-key.txt); er wurde beibehalten. Admin-Panel wird geöffnet…", "账户已创建。网站已有密钥（save/api-key.txt），已保留。正在打开管理面板…"],
+      haWebsiteManual: ["The account was created, but the website connection could not be made. In the admin panel open API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.", "Đã tạo tài khoản nhưng chưa tạo được kết nối cho trang web. Trong trang quản trị, mở API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.", "Das Konto wurde angelegt, die Website-Verbindung konnte aber nicht erstellt werden. Im Admin-Panel unter API keys einen Administrator-Schlüssel erstellen und auf diesem Computer unter localhost:8080/account.html einfügen.", "账户已创建，但无法创建网站连接。请在管理面板的 API keys 中创建 Administrator 密钥，并在本机的 localhost:8080/account.html 粘贴。"],
+      running: ["Running.", "Đang chạy.", "Läuft.", "正在运行。"],
       starting: ["Starting...", "Đang khởi động...", "Wird gestartet…", "正在启动…"],
       stopped: ["Stopped.", "Đã dừng.", "Gestoppt.", "已停止。"],
       restarting: ["Restarting...", "Đang khởi động lại...", "Wird neu gestartet…", "正在重启…"],
@@ -543,6 +547,27 @@
       const box = document.getElementById('helpBox');
       box.style.display = box.style.display === 'block' ? 'none' : 'block';
     };
+
+    // After Start or Restart the banner says "Starting..." until the four lights are green (or 90 s), then "Running.".
+    let startWatch = 0;
+    function watchStart() {
+      const mine = ++startWatch;
+      const until = Date.now() + 90000;
+      const tick = async () => {
+        if (mine !== startWatch) return;
+        try {
+          const s = await api('/api/control/status');
+          if (mine !== startWatch) return;
+          if (s.database && s.gameServer && s.webGame && s.adminPanel) {
+            showMsg(copy('running'));
+            return;
+          }
+        } catch { /* the page's own refresh reports it */ }
+        if (Date.now() < until) setTimeout(tick, 2000);
+        else if (mine === startWatch) document.getElementById('statusMsg').style.display = 'none';
+      };
+      setTimeout(tick, 2000);
+    }
 
     function showMsg(text, err = false) {
       const el = document.getElementById('statusMsg');
@@ -732,14 +757,14 @@
       crashDiscordWebhookUrl: document.getElementById('cfgCrashDiscord').value.trim() || (currentStatus?.crashWatch?.hasDiscordWebhook ? '__KEEP__' : ''),
     }).then(() => { document.getElementById('cfgCrashDiscord').value = ''; showMsg(copy('retentionSaved')); refresh(); }).catch((e) => showMsg(e.message, true));
     document.getElementById('btnAckCrash').onclick = () => api('/api/control/crash-watch/ack', 'POST').then(() => { showMsg(copy('crashesAcknowledged')); refresh(); }).catch((e) => showMsg(e.message, true));
-    document.getElementById('btnStart').onclick = () => api('/api/control/start', 'POST').then(() => { showMsg(copy('starting')); refresh(); }).catch((e) => showMsg(e.message, true));
+    document.getElementById('btnStart').onclick = () => api('/api/control/start', 'POST').then(() => { showMsg(copy('starting')); watchStart(); refresh(); }).catch((e) => showMsg(e.message, true));
     document.getElementById('btnStop').onclick = () => {
       if (!window.confirm(consoleCopy[lang][3])) return;
-      return api('/api/control/stop', 'POST').then(() => { showMsg(copy('stopped')); refresh(); }).catch((e) => showMsg(e.message, true));
+      return api('/api/control/stop', 'POST').then(() => { startWatch++; showMsg(copy('stopped')); refresh(); }).catch((e) => showMsg(e.message, true));
     };
     document.getElementById('btnRestart').onclick = () => {
       if (!window.confirm(consoleCopy[lang][3])) return;
-      return api('/api/control/restart', 'POST').then(() => { showMsg(copy('restarting')); refresh(); }).catch((e) => showMsg(e.message, true));
+      return api('/api/control/restart', 'POST').then(() => { showMsg(copy('restarting')); watchStart(); refresh(); }).catch((e) => showMsg(e.message, true));
     };
     document.getElementById('btnAutoStart').onclick = () => api('/api/control/autostart', 'POST', { enabled: !(currentStatus && currentStatus.autoStartEnabled) }).then(refresh).catch((e) => showMsg(e.message, true));
     document.getElementById('btnService').onclick = () => api('/api/control/service', 'POST', { action: (currentStatus && currentStatus.serviceInstalled) ? 'remove' : 'install' }).then(refresh).catch((e) => showMsg(e.message, true));
@@ -787,6 +812,7 @@
           language: document.getElementById('wizLang').value,
         });
         showMsg(copy('setupSaved'));
+        watchStart();
         refresh();
       } catch (e) { showMsg(e.message, true); }
     };
@@ -826,7 +852,10 @@
         if (res && res.ok) {
           // The admin panel's sign-in page, with the name filled in (the panel signs in with its own cookie).
           const adminUrl = (document.getElementById('hostAccountCard').dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
-          location.href = `${adminUrl}/login?user=${encodeURIComponent(name)}`;
+          const site = { created: 'haWebsiteCreated', kept: 'haWebsiteKept' }[data.websiteConnection] || 'haWebsiteManual';
+          showMsg(copy(site), site === 'haWebsiteManual');
+          // The host reads the website note first; when a manual key is still needed it stays longer.
+          setTimeout(() => { location.href = `${adminUrl}/login?user=${encodeURIComponent(name)}`; }, site === 'haWebsiteManual' ? 15000 : 3500);
           return;
         }
         const keys = { InvalidName: 'haInvalidName', InvalidEmail: 'haInvalidEmail', WeakPassword: 'haShort', PasswordsDiffer: 'haDifferent',

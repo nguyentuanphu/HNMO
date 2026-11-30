@@ -60,8 +60,9 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
-                    var status = await service.CreateFirstAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
-                    return ToResult(status);
+                    var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+                    context.Response.Headers.CacheControl = "no-store";
+                    return ToResult(created.Status, created.WebsiteKey);
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
@@ -113,7 +114,7 @@ public static class HostSetupEndpoints
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
     }
 
-    private static IResult ToResult(HostAccountStatus status)
+    private static IResult ToResult(HostAccountStatus status, string? websiteKey = null)
     {
         var code = status switch
         {
@@ -124,7 +125,9 @@ public static class HostSetupEndpoints
             HostAccountStatus.Failed => StatusCodes.Status500InternalServerError,
             _ => StatusCodes.Status400BadRequest,
         };
-        return Results.Json(new { status = status.ToString() }, statusCode: code);
+        return websiteKey is null
+            ? Results.Json(new { status = status.ToString() }, statusCode: code)
+            : Results.Json(new { status = status.ToString(), websiteKey }, statusCode: code);
     }
 
     /// <summary>The body of the account creation.</summary>

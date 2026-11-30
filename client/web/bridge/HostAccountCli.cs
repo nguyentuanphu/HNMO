@@ -107,17 +107,19 @@ internal static class HostAccountCli
         {
             using var response = await http.SendAsync(request).ConfigureAwait(false);
             var status = "Failed";
+            var connection = string.Empty;
             try
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 status = document.RootElement.TryGetProperty("status", out var value) ? value.GetString() ?? status : status;
+                connection = document.RootElement.TryGetProperty("websiteConnection", out var site) ? site.GetString() ?? string.Empty : string.Empty;
             }
             catch (JsonException)
             {
                 // The text below covers it.
             }
 
-            await output.WriteLineAsync(Describe(status, parsed, response.StatusCode)).ConfigureAwait(false);
+            await output.WriteLineAsync(Describe(status, parsed, response.StatusCode, connection)).ConfigureAwait(false);
             return response.IsSuccessStatusCode ? 0 : 1;
         }
         catch (HttpRequestException ex)
@@ -127,10 +129,16 @@ internal static class HostAccountCli
         }
     }
 
-    public static string Describe(string status, HostAccountCliArguments parsed, HttpStatusCode code) => status switch
+    public static string Describe(string status, HostAccountCliArguments parsed, HttpStatusCode code, string websiteConnection = "") => status switch
     {
         "Done" when parsed.Reset => "The password was changed. Sign in to the admin panel with it. / Đã đổi mật khẩu.",
-        "Done" => $"The admin account '{parsed.Name}' was created. Open the admin panel and sign in. / Đã tạo tài khoản quản trị '{parsed.Name}'.",
+        "Done" => $"The admin account '{parsed.Name}' was created. Open the admin panel and sign in. / Đã tạo tài khoản quản trị '{parsed.Name}'."
+            + websiteConnection switch
+            {
+                "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
+                "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
+                _ => " The website still needs a key: in the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.",
+            },
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
         "InvalidName" => "The name needs 3 to 100 characters.",

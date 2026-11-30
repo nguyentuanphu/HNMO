@@ -2,6 +2,13 @@
 "language": "vi",
 "name": "Tiếng Việt",
 "texts": {
+"The website connection is normally made when the host account is created. If it is missing, make it once on this computer:": "Kết nối cho trang web thường được tạo cùng lúc với tài khoản chủ máy chủ. Nếu thiếu, hãy tạo một lần trên máy này:",
+"control page": "trang điều khiển",
+", then its admin panel (the private address), and sign in.": ", rồi mở trang quản trị của nó (địa chỉ riêng) và đăng nhập.",
+"The website isn't connected yet. On the host computer: open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html.": "Trang web chưa được kết nối. Trên máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.",
+"Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer.": "Chưa thể đăng ký. Hãy nhờ chủ máy chủ mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy chủ.",
+"Accounts aren't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer.": "Chưa thể dùng tài khoản. Hãy nhờ chủ máy chủ mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy chủ.",
+"The website connection is not set up yet. The host: open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html.": "Kết nối website chưa được thiết lập. Chủ máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.",
 "See the server guide for the guild creation requirement.": "Xem hướng dẫn máy chủ để biết yêu cầu lập bang hội.",
 "See the live event guide for entry requirements and durations. Mini games refuse entry while dead, trading, duelling, or inside another NPC dialog. In Kanturu, strike Maya’s hands while her body is invulnerable.": "Xem hướng dẫn sự kiện trực tiếp để biết điều kiện vào và thời lượng. Không thể vào mini game khi đang chết, giao dịch, đấu tay đôi hoặc mở hội thoại NPC. Trong Kanturu, hãy đánh tay của Maya khi thân của cô ấy bất tử.",
 "See the live quest guide for class-change requirements.": "Xem hướng dẫn nhiệm vụ trực tiếp để biết yêu cầu chuyển lớp.",

@@ -43,11 +43,85 @@ internal static class HostSetupSecret
            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
 }
 
+/// <summary>The API key file the player website (Portal) reads, written once when the host account is created.</summary>
+internal static class WebsiteKeyFile
+{
+    public enum Outcome
+    {
+        /// <summary>The key was written; the website works at once.</summary>
+        Created,
+
+        /// <summary>The file already holds a key; it is never overwritten.</summary>
+        Kept,
+
+        /// <summary>No key arrived, or it could not be written; the host makes one by hand.</summary>
+        Failed,
+    }
+
+    /// <summary>Writes the key only when the file is missing or empty (same permissions as the other secrets of the save folder).</summary>
+    public static Outcome SaveIfMissing(string path, string? key)
+    {
+        try
+        {
+            if (File.Exists(path) && File.ReadAllText(path).Trim().Length > 0)
+            {
+                return Outcome.Kept;
+            }
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return Outcome.Failed;
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.WriteAllText(path, string.Empty);
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            File.WriteAllText(path, key.Trim());
+            return Outcome.Created;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return Outcome.Failed;
+        }
+    }
+
+    /// <summary>Takes the key out of the admin panel's answer (it never goes on to the browser) and saves it.</summary>
+    public static (string Body, Outcome? Outcome) Handle(string path, string responseText, int statusCode)
+    {
+        if (statusCode != StatusCodes.Status200OK)
+        {
+            return (responseText, null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(responseText);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) || status.GetString() != "Done")
+            {
+                return (responseText, null);
+            }
+
+            var key = root.TryGetProperty("websiteKey", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            var outcome = SaveIfMissing(path, key);
+            return (JsonSerializer.Serialize(new { status = "Done", websiteConnection = outcome.ToString().ToLowerInvariant() }), outcome);
+        }
+        catch (JsonException)
+        {
+            return (responseText, null);
+        }
+    }
+}
+
 internal static class HostAccountEndpoints
 {
     private const int MaxBodyBytes = 8 * 1024;
 
-    public static void Map(WebApplication app, LauncherOptions options, HttpClient http)
+    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath)
     {
         app.MapGet("/api/control/host-account", async (HttpContext ctx) =>
         {
@@ -87,7 +161,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -98,11 +172,11 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, "reset").ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, "reset", websiteKeyPath).ConfigureAwait(false);
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -122,6 +196,12 @@ internal static class HostAccountEndpoints
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using var response = await SendAsync(http, options, HttpMethod.Post, content, ctx.RequestAborted, kind).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
+            if (kind != "reset")
+            {
+                // The key of the website comes back once, only here; it goes to the file and not on to the browser.
+                text = WebsiteKeyFile.Handle(websiteKeyPath, text, (int)response.StatusCode).Body;
+            }
+
             return Results.Content(text, "application/json", Encoding.UTF8, (int)response.StatusCode);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

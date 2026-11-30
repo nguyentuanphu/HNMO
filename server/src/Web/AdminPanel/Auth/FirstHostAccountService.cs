@@ -44,6 +44,16 @@ public enum HostAccountStatus
 }
 
 /// <summary>
+/// The result of creating the first host account.
+/// </summary>
+/// <param name="Status">How it went.</param>
+/// <param name="WebsiteKey">
+/// The plain text of the Administrator API key made for the player website, only when the account was created and the
+/// key could be stored; <c>null</c> otherwise. It is returned once and never stored or logged in plain text.
+/// </param>
+public sealed record HostAccountCreation(HostAccountStatus Status, string? WebsiteKey = null);
+
+/// <summary>
 /// The state the host's control page needs to decide whether to show the first-account form.
 /// </summary>
 /// <param name="DatabaseReady">Whether the admin users can be read yet.</param>
@@ -62,12 +72,16 @@ public sealed class FirstHostAccountService
     /// <summary>The longest password.</summary>
     public const int MaximumPasswordLength = 100;
 
+    /// <summary>The name of the API key made together with the host account (the player website's connection).</summary>
+    public const string WebsiteKeyName = "Website connection (created with the host account)";
+
     private const int AttemptsPerWindow = 8;
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     private readonly IServiceScopeFactory _scopes;
     private readonly IAdminUserRepository _users;
+    private readonly IApiKeyRepository? _apiKeys;
     private readonly AdminUserAvailabilityService _availability;
     private readonly AdminPanelSetupMode _setupMode;
     private readonly ILogger<FirstHostAccountService> _logger;
@@ -84,16 +98,19 @@ public sealed class FirstHostAccountService
     /// <param name="setupMode">The setup mode of the panel.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="clock">The clock (tests).</param>
+    /// <param name="apiKeys">The API keys; without it no website key is made.</param>
     public FirstHostAccountService(
         IServiceScopeFactory scopes,
         IAdminUserRepository users,
         AdminUserAvailabilityService availability,
         AdminPanelSetupMode setupMode,
         ILogger<FirstHostAccountService> logger,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        IApiKeyRepository? apiKeys = null)
     {
         this._scopes = scopes;
         this._users = users;
+        this._apiKeys = apiKeys;
         this._availability = availability;
         this._setupMode = setupMode;
         this._logger = logger;
@@ -156,32 +173,48 @@ public sealed class FirstHostAccountService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
     public async Task<HostAccountStatus> CreateFirstAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
+        => (await this.CreateAsync(name, email, password, confirmation, withWebsiteKey: false, cancellationToken).ConfigureAwait(false)).Status;
+
+    /// <summary>
+    /// Creates the first Administrator like <see cref="CreateFirstAsync"/> and, after it, one Administrator API key which the
+    /// player website needs (registration and login). If the key can't be made the account still stands and no key is returned.
+    /// </summary>
+    /// <param name="name">The login name.</param>
+    /// <param name="email">The private e-mail address.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="confirmation">The password again.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result, with the key in plain text when one was made (shown once, only to the launcher).</returns>
+    public Task<HostAccountCreation> CreateFirstWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, cancellationToken);
+
+    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, CancellationToken cancellationToken)
     {
         if (this.IsRateLimited())
         {
-            return HostAccountStatus.RateLimited;
+            return new(HostAccountStatus.RateLimited);
         }
 
         name = name?.Trim();
         email = email?.Trim();
         if (!IsValidName(name))
         {
-            return HostAccountStatus.InvalidName;
+            return new(HostAccountStatus.InvalidName);
         }
 
         if (!IsValidEmail(email))
         {
-            return HostAccountStatus.InvalidEmail;
+            return new(HostAccountStatus.InvalidEmail);
         }
 
         if (password is not { Length: >= MinimumPasswordLength and <= MaximumPasswordLength })
         {
-            return HostAccountStatus.WeakPassword;
+            return new(HostAccountStatus.WeakPassword);
         }
 
         if (!string.Equals(password, confirmation, StringComparison.Ordinal))
         {
-            return HostAccountStatus.PasswordsDiffer;
+            return new(HostAccountStatus.PasswordsDiffer);
         }
 
         await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -189,13 +222,13 @@ public sealed class FirstHostAccountService
         {
             if (!await this._users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
             {
-                return HostAccountStatus.DatabaseNotReady;
+                return new(HostAccountStatus.DatabaseNotReady);
             }
 
             // Re-checked inside the gate: two requests at once can't both create the first account.
             if (!await this._setupMode.IsActiveAsync(cancellationToken).ConfigureAwait(false))
             {
-                return HostAccountStatus.NotAllowed;
+                return new(HostAccountStatus.NotAllowed);
             }
 
             using var scope = this._scopes.CreateScope();
@@ -205,13 +238,14 @@ public sealed class FirstHostAccountService
             if (!result.Succeeded)
             {
                 this._logger.LogWarning("The first host account could not be created: {Errors}", string.Join(' ', result.Errors.Select(e => e.Code)));
-                return HostAccountStatus.Failed;
+                return new(HostAccountStatus.Failed);
             }
 
             this._availability.NotifyUserCreated();
             var disabledKeys = await this._setupMode.DisableApiKeysAsync(cancellationToken).ConfigureAwait(false);
             this._logger.LogInformation("The first host account '{LoginName}' was created ({DisabledKeys} API key(s) of the setup mode disabled).", name, disabledKeys);
-            return HostAccountStatus.Done;
+            var websiteKey = withWebsiteKey ? await this.TryCreateWebsiteKeyAsync(cancellationToken).ConfigureAwait(false) : null;
+            return new(HostAccountStatus.Done, websiteKey);
         }
         finally
         {
@@ -219,7 +253,39 @@ public sealed class FirstHostAccountService
         }
     }
 
-    /// <summary>
+    private async Task<string?> TryCreateWebsiteKeyAsync(CancellationToken cancellationToken)
+    {
+        if (this._apiKeys is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // After the setup mode's keys were disabled, so this one stays enabled.
+            var key = ApiKeyGenerator.GenerateKey();
+            await this._apiKeys.AddAsync(
+                new ApiKey
+                {
+                    Id = Guid.NewGuid(),
+                    Name = WebsiteKeyName,
+                    KeyHash = ApiKeyGenerator.Hash(key),
+                    KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(key),
+                    Roles = AdminRoles.Administrator,
+                },
+                cancellationToken).ConfigureAwait(false);
+            this._logger.LogInformation("The API key of the player website was created with the host account.");
+            return key;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The account is kept; the host makes the key by hand (API keys page).
+            this._logger.LogWarning(ex, "The API key of the player website could not be created with the host account.");
+            return null;
+        }
+    }
+
+/// <summary>
     /// Sets a new password for an Administrator (a lost password) and clears its lockout. Only the host computer's
     /// command may call this (see <see cref="HostSetupEndpoints"/>).
     /// </summary>
