@@ -183,6 +183,7 @@ public static class AdminNavCatalog
                 new("create-game-server", "host", "oi-plus", "Create Game Server", "Tạo Game Server mới", "Create a new game server instance definition.", "Tạo cấu hình máy chủ trò chơi mới.", false, "servers", "worlds", "setup"),
                 new("create-connect-server", "host", "oi-plus", "Create Connect Server", "Tạo Connect Server mới", "Create a new connect server gateway definition.", "Tạo cấu hình cổng kết nối Connect Server mới.", false, "servers", "create-game-server", "setup"),
                 new("email-settings", "host", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", false, "host-settings", "account/security", "users"),
+                new("team", "host", "oi-people", "Team & Permissions", "Nhóm & Phân quyền", "Manage members, custom roles from templates, and API keys.", "Quản lý thành viên, vai trò tùy chỉnh từ mẫu và khóa API.", true, "users", "api-keys", "host-profile"),
             ]),
     ];
 

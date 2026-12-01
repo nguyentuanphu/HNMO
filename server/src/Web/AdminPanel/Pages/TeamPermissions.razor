@@ -14,20 +14,20 @@
 
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item" role="presentation">
-        <button type="button" class="nav-link @(this._tab == "members" ? "active" : "")" @onclick='() => this._tab = "members"'>@L("Members", "Thành viên")</button>
+        <button type="button" class="nav-link @(this._tab == "members" ? "active" : "")" title="@L("View and assign member roles", "Xem và phân quyền thành viên")" @onclick='() => this._tab = "members"'>@L("Members", "Thành viên")</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button type="button" class="nav-link @(this._tab == "roles" ? "active" : "")" @onclick='() => this._tab = "roles"'>@L("Roles & permissions", "Vai trò & quyền hạn")</button>
+        <button type="button" class="nav-link @(this._tab == "roles" ? "active" : "")" title="@L("Edit roles and permission templates", "Chỉnh sửa vai trò và mẫu quyền")" @onclick='() => this._tab = "roles"'>@L("Roles & permissions", "Vai trò & quyền hạn")</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button type="button" class="nav-link @(this._tab == "keys" ? "active" : "")" @onclick='() => this._tab = "keys"'>@L("API keys", "Khóa API")</button>
+        <button type="button" class="nav-link @(this._tab == "keys" ? "active" : "")" title="@L("Manage API keys and MCP tool allowlists", "Quản lý khóa API và công cụ MCP")" @onclick='() => this._tab = "keys"'>@L("API keys", "Khóa API")</button>
     </li>
 </ul>
 
 @if (this._tab == "members")
 {
     <div class="mb-3 d-flex gap-2 align-items-center">
-        <button type="button" class="btn btn-primary btn-sm" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
+        <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
         <input type="password" class="form-control form-control-sm w-auto" placeholder="@L("Your password (for Administrator changes)", "Mật khẩu của bạn (khi đổi quyền Quản trị)")" @bind="this._reauthSecret" />
     </div>
     <table class="table table-sm table-striped align-middle">
@@ -52,13 +52,13 @@
                         @foreach (var r in this._roles)
                         {
                             var has = this.UserHasRole(user.Id, r.Role.Id, user.Roles, r.Role.Name);
-                            <button type="button" class="btn btn-sm @(has ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.ToggleUserRoleAsync(user, r.Role)">@r.Role.Name</button>
+                            <button type="button" class="btn btn-sm @(has ? "btn-primary" : "btn-outline-secondary")" title="@L("Toggle role assignment", "Bật/tắt vai trò")" @onclick="() => this.ToggleUserRoleAsync(user, r.Role)">@r.Role.Name</button>
                         }
                         @if (user.IsTwoFactorEnabled)
                         {
-                            <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.UserManagementService.ResetTwoFactorAsync(user)">@L("Reset 2FA", "Đặt lại 2FA")</button>
+                            <button type="button" class="btn btn-sm btn-outline-warning" title="@L("Reset two-factor authenticator", "Đặt lại xác thực 2 lớp")" @onclick="() => this.UserManagementService.ResetTwoFactorAsync(user)">@L("Reset 2FA", "Đặt lại 2FA")</button>
                         }
-                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.DeleteUserAsync(user)">@L("Remove", "Xóa")</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Remove this member", "Xóa thành viên này")" @onclick="() => this.DeleteUserAsync(user)">@L("Remove", "Xóa")</button>
                     </td>
                 </tr>
             }
@@ -71,7 +71,7 @@ else if (this._tab == "roles")
         <span class="small text-muted">@L("Copy from template:", "Tạo từ mẫu:")</span>
         @foreach (var tpl in AdminPermissionRegistry.Templates)
         {
-            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => this.CopyTemplateAsync(tpl)">@(this._isVi ? tpl.NameVi : tpl.NameEn)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Create a custom role from this template", "Tạo vai trò tùy chỉnh từ mẫu này")" @onclick="() => this.CopyTemplateAsync(tpl)">@(this._isVi ? tpl.NameVi : tpl.NameEn)</button>
         }
     </div>
     <div class="row g-3">
@@ -115,7 +115,7 @@ else if (this._tab == "roles")
                         </table>
                         @if (!summary.Role.IsBuiltIn)
                         {
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.DeleteRoleAsync(summary.Role.Id)">@L("Delete role", "Xóa vai trò")</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Delete this custom role", "Xóa vai trò tùy chỉnh này")" @onclick="() => this.DeleteRoleAsync(summary.Role.Id)">@L("Delete role", "Xóa vai trò")</button>
                         }
                     </div>
                 </div>
@@ -126,7 +126,7 @@ else if (this._tab == "roles")
 else
 {
     <div class="mb-3">
-        <button type="button" class="btn btn-primary btn-sm" @onclick="this.CreateApiKeyAsync">@L("Create API key", "Tạo khóa API")</button>
+        <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new API key", "Tạo khóa API mới")" @onclick="this.CreateApiKeyAsync">@L("Create API key", "Tạo khóa API")</button>
     </div>
     @if (!string.IsNullOrEmpty(this._newSecretKey))
     {
@@ -154,8 +154,8 @@ else
                     <td>@key.Roles</td>
                     <td><code>@(string.IsNullOrWhiteSpace(key.AllowedToolGroups) ? "(legacy: all)" : key.AllowedToolGroups)</code></td>
                     <td class="d-flex gap-1">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => this.EditKeyToolsAsync(key)">@L("Edit tools", "Sửa công cụ")</button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RevokeKeyAsync(key)">@L("Revoke", "Thu hồi")</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Edit MCP tool allowlist", "Sửa danh sách công cụ MCP")" @onclick="() => this.EditKeyToolsAsync(key)">@L("Edit tools", "Sửa công cụ")</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this API key", "Thu hồi khóa API này")" @onclick="() => this.RevokeKeyAsync(key)">@L("Revoke", "Thu hồi")</button>
                     </td>
                 </tr>
             }

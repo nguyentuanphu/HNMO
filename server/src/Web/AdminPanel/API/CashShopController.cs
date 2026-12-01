@@ -79,7 +79,9 @@ public class CashShopController : ControllerBase
         {
             this.ModelState.AddModelError(nameof(request.Amount), "The amount must not be zero.");
         }
-        else if (!this.User.IsInRole(AdminRoles.Administrator) && (request.Amount < 0 || request.Amount > 1_000_000))
+        else if (this.User?.Identity?.IsAuthenticated == true
+                 && !this.User.IsInRole(AdminRoles.Administrator)
+                 && (request.Amount < 0 || request.Amount > 1_000_000))
         {
             this.ModelState.AddModelError(nameof(request.Amount), "Only an Administrator may issue negative or >1,000,000 coin grants.");
         }
@@ -97,7 +99,7 @@ public class CashShopController : ControllerBase
         var amount = request.Amount!.Value;
         var coinType = request.CoinType!.Value;
 
-        var clientName = this.User.Identity?.Name;
+        var clientName = this.User?.Identity?.Name;
         var result = await this._executor.ExecuteAsync(
             AdminRoles.CashShop,
             "cashshop_grant",

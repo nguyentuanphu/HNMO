@@ -272,7 +272,10 @@ public class EveryAdminPageHelpTests
         rbac.Setup(r => r.GetUserRolesAsync(default)).ReturnsAsync([]);
         services.AddSingleton(rbac.Object);
         services.AddScoped<AdminOperationExecutor>(_ => AdminOperationTestServices.CreateExecutor());
-        services.AddScoped<IAdminOperationContext, UnconfiguredAdminOperationContext>();
+        var opContext = new Mock<IAdminOperationContext>();
+        opContext.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AdminActor("page-help", "page-help", "panel", [AdminRoles.Administrator]));
+        services.AddScoped<IAdminOperationContext>(_ => opContext.Object);
 
         services.AddScoped<ModalService>();
         services.AddScoped<IModalService>(sp => sp.GetRequiredService<ModalService>());
