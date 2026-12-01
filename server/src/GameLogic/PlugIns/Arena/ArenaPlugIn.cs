@@ -49,10 +49,11 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
             lock (this._duelsGate)
             {
                 this._configuration = value;
-                this._duels = null;
-                this._teams = null;
-                this._royale = null;
-                this._guildWar = null;
+                var cfg = value ?? new ArenaConfiguration();
+                this._duels?.UpdateConfiguration(cfg);
+                this._teams?.UpdateConfiguration(cfg);
+                this._royale?.UpdateConfiguration(cfg);
+                this._guildWar?.UpdateConfiguration(cfg);
             }
         }
     }
