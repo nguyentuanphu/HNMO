@@ -59,7 +59,7 @@ else if (this._plainLoadError)
 {
     <div class="alert alert-danger mb-3" role="alert">
         <span>@this._plainErrorMessage</span>
-        <button id="servers-plain-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="this.LoadPlainServersAsync">@L("Retry", "Thử lại")</button>
+        <button id="servers-plain-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.LoadPlainServersAsync">@L("Retry", "Thử lại")</button>
     </div>
 }
 else if (this._plainServers.Count > 0)

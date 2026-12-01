@@ -20,7 +20,7 @@ else
             <input class="form-check-input" id="duplicate-active" type="checkbox" @bind="this._isActive" />
             <label class="form-check-label" for="duplicate-active">@L("Enabled", "Bật kiểm tra đồ nhân bản")</label>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" id="duplicate-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
+        <button type="button" class="btn btn-sm btn-primary" id="duplicate-save" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
     </div>
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3" id="duplicate-status">
         <span>@L("Last scan (Sydney):", "Lần quét gần nhất (giờ Sydney):") <strong>@(this._data.LastScanUtc is { } last ? SydneyTime(last) : L("not yet", "chưa có"))</strong></span>

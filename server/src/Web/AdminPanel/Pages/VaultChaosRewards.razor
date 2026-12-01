@@ -41,7 +41,7 @@ else if (this._loadError)
 {
     <div class="alert alert-danger" role="alert">
         <span>@L("Could not load Chaos, Multi-vault & Rewards settings.", "Không thể tải cài đặt Chaos, Rương & Thưởng.")</span>
-        <button id="vcr-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="this.LoadAsync">@L("Retry", "Thử lại")</button>
+        <button id="vcr-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.LoadAsync">@L("Retry", "Thử lại")</button>
     </div>
 }
 else

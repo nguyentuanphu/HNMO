@@ -54,7 +54,7 @@ else if (this._loadError)
 {
     <div class="alert alert-danger" role="alert">
         <span>@this._error</span>
-        <button id="gm-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="this.ReloadAsync">@this.L("Retry", "Thử lại")</button>
+        <button id="gm-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.ReloadAsync">@this.L("Retry", "Thử lại")</button>
     </div>
 }
 else

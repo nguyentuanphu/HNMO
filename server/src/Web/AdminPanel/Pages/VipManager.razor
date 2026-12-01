@@ -27,7 +27,7 @@ else if (this._loadError && this._snapshot is null)
 {
     <div class="alert alert-danger" role="alert">
         <span>@Resources.VipManagerUnavailable</span>
-        <button id="vip-load-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" disabled="@this._busy" @onclick="() => this.LoadAsync(true)">@Resources.VipManagerRetry</button>
+        <button id="vip-load-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@Resources.PageHelpHintRefresh" disabled="@this._busy" @onclick="() => this.LoadAsync(true)">@Resources.VipManagerRetry</button>
     </div>
 }
 else if (this._snapshot is { } snapshot)

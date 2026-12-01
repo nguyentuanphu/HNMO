@@ -27,7 +27,7 @@ else if (this._loadError && this._entries is null)
 {
     <div class="alert alert-danger" role="alert">
         <span>@this._errorMessage</span>
-        <button id="ca-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="() => this.LoadDataAsync(this._disposeCts?.Token ?? default)">Retry</button>
+        <button id="ca-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="() => this.LoadDataAsync(this._disposeCts?.Token ?? default)">Retry</button>
     </div>
     return;
 }
