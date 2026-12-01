@@ -106,6 +106,7 @@
         <div class="light"><span id="dotWeb" class="dot"></span><span data-i18n="svcWeb">Web game</span></div>
         <div class="light"><span id="dotAdmin" class="dot"></span><span data-i18n="svcAdmin">Admin panel</span></div>
       </div>
+      <div id="gameDownReason" class="muted" style="margin-bottom:10px;display:none"></div>
       <div class="row">
         <button type="button" id="btnStart" class="primary" data-i18n="btnStart">Start</button>
         <button type="button" id="btnStop" class="danger" data-i18n="btnStop">Stop</button>
@@ -589,8 +590,9 @@
       if (!res.ok) {
         const key = /^\w+$/.test(data.messageKey ?? '') && Object.hasOwn(dynamicCopy, data.messageKey)
           ? data.messageKey : 'requestFailed';
-        const message = copy(key, { status: res.status });
-        throw new Error(message);
+        const fallback = copy(key, { status: res.status });
+        const detail = typeof data.message === 'string' && data.message.trim() ? data.message.trim() : '';
+        throw new Error(detail ? `${fallback}: ${detail}` : fallback);
       }
       return data;
     }
@@ -610,6 +612,16 @@
         currentStatus = s;
         document.getElementById('dotDb').classList.toggle('on', !!s.database);
         document.getElementById('dotGame').classList.toggle('on', !!s.gameServer);
+        const downEl = document.getElementById('gameDownReason');
+        if (!s.gameServer && s.gameServerDownReason) {
+          const reasonLabels = lang === 'vi'
+            ? { stopped: 'Đã dừng bởi bạn', crashed: 'Gặp sự cố', limit: 'Đã đạt giới hạn tự khởi động lại theo giờ' }
+            : { stopped: 'Stopped by you', crashed: 'Crashed', limit: 'Hourly restart limit reached' };
+          downEl.textContent = reasonLabels[s.gameServerDownReason] || s.gameServerDownReason;
+          downEl.style.display = 'block';
+        } else {
+          downEl.style.display = 'none';
+        }
         document.getElementById('dotWeb').classList.toggle('on', !!s.webGame);
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
         document.getElementById('openGame').href = s.gameUrl;

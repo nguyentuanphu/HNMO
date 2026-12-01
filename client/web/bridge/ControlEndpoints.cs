@@ -118,6 +118,8 @@ internal static class ControlEndpoints
                 webGame = true,
                 database = dbUp,
                 gameServer = gameUp,
+                gameServerDownReason = gameUp ? null : launcher?.DownReason,
+                secondaryServers = launcher?.SecondaryStatusSnapshots() ?? [],
                 adminPanel = adminUp,
                 launcherEnabled = options.Enabled,
                 isLaunching = launcher?.IsLaunching ?? false,
@@ -193,6 +195,22 @@ internal static class ControlEndpoints
             }
 
             _ = Task.Run(() => launcher.StartGameAsync(CancellationToken.None));
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapPost("/api/control/seasons/sync", (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            _ = Task.Run(() => launcher.SyncSecondaryProgramsAsync(CancellationToken.None));
             return Results.Ok(new { ok = true });
         });
 
@@ -845,18 +863,32 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static void ConfigureService(bool install, string contentRoot)
+    private static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot)
     {
         var exe = Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
+        var fileName = Path.GetFileNameWithoutExtension(exe);
+        if (string.Equals(fileName, "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            var dll = Path.Combine(contentRoot, "HNMO.dll");
+            return (exe, $"\"{dll}\" ");
+        }
+
+        return (exe, string.Empty);
+    }
+
+    private static void ConfigureService(bool install, string contentRoot)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot);
         if (OperatingSystem.IsWindows())
         {
             if (install)
             {
-                RunSystemTool("sc.exe", $"create HNMO binPath= \"\\\"{exe}\\\"\" start= auto");
+                var binPath = $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+                RunElevatedSystemTool("sc.exe", $"create HNMO binPath= \"{binPath}\" start= auto");
             }
             else
             {
-                RunSystemTool("sc.exe", "delete HNMO");
+                RunElevatedSystemTool("sc.exe", "delete HNMO");
             }
         }
         else if (OperatingSystem.IsLinux())
@@ -866,7 +898,7 @@ internal static class ControlEndpoints
             if (install)
             {
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(unit, $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\nExecStart=\"{exe}\"\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n");
+                File.WriteAllText(unit, $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\nExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n");
                 RunSystemTool("systemctl", "--user daemon-reload");
                 RunSystemTool("systemctl", "--user enable hnmo.service");
             }
@@ -883,6 +915,28 @@ internal static class ControlEndpoints
         else
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
+        }
+    }
+
+    private static void RunElevatedSystemTool(string fileName, string arguments)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo(fileName, arguments)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            }) ?? throw new InvalidOperationException($"{fileName} could not start.");
+            proc.WaitForExit(15_000);
+            if (proc.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"{fileName} exited with code {proc.ExitCode}.");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
     }
 

@@ -96,8 +96,32 @@ public partial class SeasonsPage
         }
 
         await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
-        this._needsRestart = this._settings.SeasonNineEnabled != this._initialSeasonNine
+        var seasonsChanged = this._settings.SeasonNineEnabled != this._initialSeasonNine
             || this._settings.ArenaEnabled != this._initialArena;
+        var syncedWithLauncher = false;
+        if (seasonsChanged
+            && int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            && launcherPort is >= 1 and <= 65535)
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var resp = await http.PostAsync($"http://127.0.0.1:{launcherPort}/api/control/seasons/sync", content: null).ConfigureAwait(false);
+                syncedWithLauncher = resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                // Fall back to restart notice if launcher isn't reachable.
+            }
+        }
+
+        if (syncedWithLauncher)
+        {
+            this._initialSeasonNine = this._settings.SeasonNineEnabled;
+            this._initialArena = this._settings.ArenaEnabled;
+        }
+
+        this._needsRestart = seasonsChanged && !syncedWithLauncher;
         this._statusMessage = Resources.SeasonsSaved;
         this.RefreshPanels();
     }
