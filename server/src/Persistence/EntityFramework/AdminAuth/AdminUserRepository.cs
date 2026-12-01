@@ -94,7 +94,19 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
             {
                 using var migrationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 migrationCts.CancelAfter(MigrationTimeout);
-                await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                var connString = PersistenceContextProvider.ResolveConnectionString();
+                if (!string.IsNullOrWhiteSpace(connString))
+                {
+                    await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                        connString,
+                        async _ => await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false),
+                        migrationCts.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                }
+
                 this._isStorageReady = true;
             }
         }

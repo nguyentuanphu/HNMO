@@ -42,49 +42,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                 return;
             }
 
-            using var conn = new NpgsqlConnection(this._connectionString);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                CREATE SCHEMA IF NOT EXISTS hnmo;
-                CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (
-                    feature TEXT NOT NULL,
-                    scope_id TEXT NOT NULL,
-                    payload_json JSONB NOT NULL,
-                    updated_at_utc TIMESTAMPTZ NOT NULL,
-                    expires_at_utc TIMESTAMPTZ NULL,
-                    PRIMARY KEY (feature, scope_id)
-                );
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_expires
-                    ON hnmo.player_feature_state (expires_at_utc)
-                    WHERE expires_at_utc IS NOT NULL;
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_feature_recent
-                    ON hnmo.player_feature_state (feature, updated_at_utc DESC, scope_id);
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_item_serials
-                    ON hnmo.player_feature_state USING GIN (string_to_array(payload_json ->> 'itemSerials', ','))
-                    WHERE feature = 'activityLog.entry';
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_combat
-                    ON hnmo.player_feature_state ((payload_json ->> 'kind'), (payload_json ->> 'pvpMode'), updated_at_utc DESC, scope_id DESC)
-                    WHERE feature = 'activityLog.entry';
-                CREATE TABLE IF NOT EXISTS hnmo.archived_feature_state (
-                    feature TEXT NOT NULL,
-                    scope_id TEXT NOT NULL,
-                    payload_json JSONB NOT NULL,
-                    updated_at_utc TIMESTAMPTZ NOT NULL,
-                    archived_at_utc TIMESTAMPTZ NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS ix_hnmo_afs_feature_archived
-                    ON hnmo.archived_feature_state (feature, archived_at_utc);
-                DO $$
-                BEGIN
-                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'account') THEN
-                        GRANT USAGE ON SCHEMA hnmo TO account;
-                        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE hnmo.player_feature_state TO account;
-                    END IF;
-                END
-                $$;
-                """;
-            cmd.ExecuteNonQuery();
+            PostgresBootstrap.EnsureSharedSchema(this._connectionString);
             this._schemaEnsured = true;
         }
     }

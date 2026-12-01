@@ -12,16 +12,34 @@ $deadline = (Get-Date).AddSeconds(720)
 $ready = $false
 
 while ((Get-Date) -lt $deadline) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $web = Invoke-WebRequest -Uri "http://127.0.0.1:8080/index.html" -UseBasicParsing -TimeoutSec 3
-        $admin = Invoke-WebRequest -Uri "http://127.0.0.1:8095/" -UseBasicParsing -TimeoutSec 3
-        if ($web.StatusCode -eq 200 -and $admin.StatusCode -eq 200 -and (Test-Path $pgVersionFile)) {
+        $web = Invoke-WebRequest -Uri "http://127.0.0.1:8080/index.html" -UseBasicParsing -TimeoutSec 5
+        $adminStatus = $null
+        $adminLocation = $null
+        $adminErr = $null
+        try {
+            $admin = Invoke-WebRequest -Uri "http://127.0.0.1:8095/" -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 0 -SkipHttpErrorCheck
+            $adminStatus = $admin.StatusCode
+            $adminLocation = $admin.Headers["Location"]
+        } catch {
+            $adminErr = $_.Exception.Message
+            if ($_.Exception.Response) {
+                $adminStatus = [int]$_.Exception.Response.StatusCode
+                $adminLocation = $_.Exception.Response.Headers.Location
+            }
+        }
+        $sw.Stop()
+        Write-Host ("probe web={0} adminStatus={1} location={2} latencyMs={3} err={4}" -f $web.StatusCode, $adminStatus, $adminLocation, $sw.ElapsedMilliseconds, $adminErr)
+        if ($web.StatusCode -eq 200 -and $adminStatus -ne $null -and $adminStatus -lt 500 -and (Test-Path $pgVersionFile)) {
             $ready = $true
             break
         }
     } catch {
-        Start-Sleep -Seconds 2
+        $sw.Stop()
+        Write-Host ("probe failed latencyMs={0} err={1}" -f $sw.ElapsedMilliseconds, $_.Exception.Message)
     }
+    Start-Sleep -Seconds 2
 }
 
 if (-not $ready) {

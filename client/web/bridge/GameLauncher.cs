@@ -569,6 +569,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this.StartServer();
             logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
             await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
+            if (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) && adminUri.Port > 0)
+            {
+                await WaitForPortAsync(adminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+            }
+
             progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
             foreach (var secondary in this._secondary)
             {

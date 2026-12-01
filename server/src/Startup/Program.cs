@@ -1201,6 +1201,11 @@ internal sealed class Program : IDisposable
                     : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
+            if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
+            {
+                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
+            }
+
             this._logger.Information("...initialization finished.");
 
             // The data initialization installs the configuration updates itself.
@@ -1232,6 +1237,11 @@ internal sealed class Program : IDisposable
         }
 
         await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
+        if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
+        {
+            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+        }
+
         return contextProvider;
     }
 
