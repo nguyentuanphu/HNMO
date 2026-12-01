@@ -200,6 +200,12 @@ builder.Services.AddSingleton(services => new GameLauncher(
 builder.Services.AddHostedService(services => services.GetRequiredService<GameLauncher>());
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
+builder.Host.UseWindowsService();
+if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
+{
+    launcherOptions.OpenBrowserUrl = null;
+}
+
 builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient();
 builder.Services.AddHttpForwarder();
