@@ -38,7 +38,29 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
-    private string? ApiKey => File.Exists(this.KeyFile) ? File.ReadAllText(this.KeyFile).Trim() : null;
+    private string? ApiKey => ReadValidKey(this.KeyFile);
+
+    private static string? ReadValidKey(string path)
+    {
+        try
+        {
+            if (WebsiteKeyFile.IsLinkOrReparsePoint(path) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            var key = File.ReadAllText(path).Trim();
+            return WebsiteKeyFile.IsHeaderSafe(key) ? key : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsUpstreamKeyRejected(HttpResponseMessage response, string body) =>
+        response.StatusCode == HttpStatusCode.Unauthorized
+        && (response.Headers.WwwAuthenticate.Count > 0 || string.IsNullOrWhiteSpace(body));
 
     public static void Map(WebApplication app, Portal portal)
     {
@@ -163,9 +185,14 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         try
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/overview", new { request.LoginName, request.Password, page = 0 }), context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode == HttpStatusCode.Unauthorized) return Results.StatusCode(401);
             if (!response.IsSuccessStatusCode) return Results.Json(new { error = "server" }, statusCode: 502);
-            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             using var parsed = JsonDocument.Parse(text);
             if (parsed.RootElement.ValueKind != JsonValueKind.Object || !parsed.RootElement.TryGetProperty("loginName", out var identity)
                 || !string.Equals(identity.GetString(), request.LoginName, StringComparison.OrdinalIgnoreCase)) return Results.StatusCode(502);
@@ -284,22 +311,39 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "The setup only works on the host computer (http://localhost:8080/account.html)." }, statusCode: 403);
         }
 
-        var body = await context.Request.ReadFromJsonAsync<Dictionary<string, string>>(context.RequestAborted).ConfigureAwait(false);
-        var key = body?.GetValueOrDefault("apiKey")?.Trim();
-        if (string.IsNullOrEmpty(key))
+        Dictionary<string, string>? body;
+        try
         {
-            return Results.Json(new { error = "Paste the API key." }, statusCode: 400);
+            body = await context.Request.ReadFromJsonAsync<Dictionary<string, string>>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return Results.Json(new { error = "Invalid JSON." }, statusCode: 400);
+        }
+
+        var key = body?.GetValueOrDefault("apiKey")?.Trim();
+        if (!WebsiteKeyFile.IsHeaderSafe(key))
+        {
+            return Results.Json(new { error = "Paste a valid API key." }, statusCode: 400);
+        }
+
+        if (await this.IsKeyAcceptedAsync(context.RequestAborted).ConfigureAwait(false))
+        {
+            return Results.Json(new { error = "A working website key is already configured." }, statusCode: 409);
         }
 
         // Only a key the game server accepts replaces the saved one.
         using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/status", apiKey: key), context.RequestAborted).ConfigureAwait(false);
         if (!check.IsSuccessStatusCode)
         {
-            return Results.Json(new { error = $"The game server refused this key ({(int)check.StatusCode}). Create a key with the role Administrator and paste it again." }, statusCode: 400);
+            return Results.Json(new { error = $"The game server refused this key ({(int)check.StatusCode})." }, statusCode: 400);
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(this.KeyFile)!);
-        await File.WriteAllTextAsync(this.KeyFile, key, context.RequestAborted).ConfigureAwait(false);
+        if (!WebsiteKeyFile.TryWriteAtomic(this.KeyFile, key!))
+        {
+            return Results.Json(new { error = "Could not save the API key file safely." }, statusCode: 500);
+        }
+
         return Results.Json(new { saved = true });
     }
 

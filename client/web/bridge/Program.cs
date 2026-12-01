@@ -263,6 +263,25 @@ var connectTimeout = TimeSpan.FromSeconds(hostSettings?.RelayConnectTimeoutSecon
 var sendClientAddress = app.Configuration.GetValue("Relay:SendClientAddress", true);
 const int MaximumPacketSize = 0xFFFF;
 
+var forwardedHeaders = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost,
+};
+var knownProxiesRaw = Environment.GetEnvironmentVariable("HNMO_KNOWN_PROXIES") ?? app.Configuration["HNMO:KnownProxies"];
+if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
+{
+    foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
+    {
+        if (IPAddress.TryParse(entry.Trim(), out var proxyIp))
+        {
+            forwardedHeaders.KnownProxies.Add(proxyIp);
+        }
+    }
+}
+
+app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRateLimiter();
 
