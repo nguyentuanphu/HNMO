@@ -76,16 +76,17 @@ public sealed class MoneyAuditReproTests
     [TearDown]
     public void TearDown() => this._dir.Delete(recursive: true);
 
-    /// <summary>(1) Two different transfers without any id must not share one reference (the second one is real money).</summary>
+    /// <summary>(1) Transfers without any id are parked for manual review instead of inventing a random GUID reference.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task TwoTransfersWithoutIdsAreTwoCreditsAsync()
+    public async Task TwoTransfersWithoutIdsAreParkedForReviewAsync()
     {
         var first = await this._service.CreditAsync(new BankTransfer("casso", string.Empty, null, 50_000, "HNMO buyer"), this._config).ConfigureAwait(false);
         var second = await this._service.CreditAsync(new BankTransfer("casso", string.Empty, null, 70_000, "HNMO other"), this._config).ConfigureAwait(false);
-        Assert.That(first, Is.EqualTo(BankTopUpResult.Credited));
-        Assert.That(second, Is.Not.EqualTo(BankTopUpResult.AlreadyCredited), "reference 'topup:casso:' is the same for every id-less transfer");
-        Assert.That((await this._wallet.GetSummaryAsync("other").ConfigureAwait(false))!.Grants, Is.Not.Empty);
+        Assert.That(first, Is.EqualTo(BankTopUpResult.MissingTransferId));
+        Assert.That(second, Is.EqualTo(BankTopUpResult.MissingTransferId));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+        Assert.That((await this._wallet.GetSummaryAsync("other").ConfigureAwait(false))!.Grants, Is.Empty);
     }
 
     /// <summary>(1) A second, different bank transaction with the same transfer code is a second payment: it must not vanish as "already credited".</summary>
@@ -200,6 +201,74 @@ public sealed class MoneyAuditReproTests
         await controller.CassoAsync(body).ConfigureAwait(false);
         var status = EscrowStore.Open(file).Read(d => d.Contracts.First(c => c.ContractId == created.ContractId).Status);
         Assert.That(status, Is.Not.EqualTo(EscrowContractStatus.Completed), "escrow settled although EscrowContractsPlugIn.IsActive == false");
+    }
+
+    /// <summary>Admin confirm followed by webhook for the same pending top-up must credit once (unified reference).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdminThenWebhookCreditsOnceAsync()
+    {
+        var (_, topUp) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, "0123456789abcdef0123456789abcdef").ConfigureAwait(false);
+        var admin = await this._service.ConfirmPendingAsync(topUp!.Id, this._config, "admin").ConfigureAwait(false);
+        var hook = await this._service.CreditAsync(new BankTransfer("casso", "10", "FTADMIN1", 50_000, topUp.Code, "0123456789", "VND"), this._config).ConfigureAwait(false);
+        Assert.That(admin, Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(hook, Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Webhook followed by admin confirm for the same pending top-up must credit once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebhookThenAdminCreditsOnceAsync()
+    {
+        var (_, topUp) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, "0123456789abcdef0123456789abcdef").ConfigureAwait(false);
+        var hook = await this._service.CreditAsync(new BankTransfer("sepay", "11", "FTHOOK1", 50_000, topUp!.Code, "0123456789", "VND"), this._config).ConfigureAwait(false);
+        var admin = await this._service.ConfirmPendingAsync(topUp.Id, this._config, "admin").ConfigureAwait(false);
+        Assert.That(hook, Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(admin, Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Transfers with a wrong receiving account or non-VND currency are rejected before crediting.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WrongRecipientOrCurrencyIsRejectedAsync()
+    {
+        var wrongBank = await this._service.CreditAsync(new BankTransfer("casso", "12", "FTWRONGBANK", 50_000, "HNMO buyer", "9999999999", "VND"), this._config).ConfigureAwait(false);
+        var wrongCurrency = await this._service.CreditAsync(new BankTransfer("casso", "13", "FTWRONGCUR", 50_000, "HNMO buyer", "0123456789", "USD"), this._config).ConfigureAwait(false);
+        Assert.That(wrongBank, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+        Assert.That(wrongCurrency, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+    }
+
+    /// <summary>If a pending grant reference already belongs to another account, the pending record must stay uncredited.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReferenceUsedByOtherAccountDoesNotMarkPendingCreditedAsync()
+    {
+        var (_, topUp) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, "0123456789abcdef0123456789abcdef").ConfigureAwait(false);
+        await this._wallet.GrantAsync("other", this._config.CoinType, 100, "pre-existing", topUp!.Reference, "test").ConfigureAwait(false);
+        var res = await this._service.ConfirmPendingAsync(topUp.Id, this._config, "admin").ConfigureAwait(false);
+        Assert.That(res, Is.EqualTo(BankTopUpResult.ReferenceConflict));
+        Assert.That(this._store.Find(topUp.Id)!.Status, Is.EqualTo(BankTopUpPendingStatus.Pending));
+    }
+
+    /// <summary>A batch with one valid and one failing transfer returns 422; retrying the batch credits only the remaining transfer.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartialBatchRetryDoesNotDoubleCreditAsync()
+    {
+        var controller = this.CreateController(active: true, this._config);
+        var firstBatch = JsonDocument.Parse("""{"error":0,"data":[{"id":501,"tid":"FTB1","description":"HNMO buyer","amount":50000,"accountNumber":"0123456789"},{"id":502,"tid":"FTB2","description":"HNMO missing","amount":50000,"accountNumber":"0123456789"}]}""").RootElement;
+        var firstResult = await controller.CassoAsync(firstBatch).ConfigureAwait(false) as ObjectResult;
+        Assert.That(firstResult?.StatusCode, Is.EqualTo(422));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+
+        var retryBatch = JsonDocument.Parse("""{"error":0,"data":[{"id":501,"tid":"FTB1","description":"HNMO buyer","amount":50000,"accountNumber":"0123456789"},{"id":502,"tid":"FTB2","description":"HNMO other","amount":50000,"accountNumber":"0123456789"}]}""").RootElement;
+        var retryResult = await controller.CassoAsync(retryBatch).ConfigureAwait(false) as OkObjectResult;
+        Assert.That(retryResult?.StatusCode, Is.EqualTo(200));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+        Assert.That((await this._wallet.GetSummaryAsync("other").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
     }
 
     private TopUpController CreateController(bool active, BankTopUpConfiguration cfg, string? token = CassoToken, (bool Active, EscrowConfiguration Config)? escrow = null)
