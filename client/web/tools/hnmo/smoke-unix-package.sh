@@ -57,4 +57,23 @@ esac
 grep -F "postgres/$rid/bin" "$folder/save/logs/launcher.log"
 "$folder/postgres/$rid/bin/pg_ctl" status -D "$folder/save/database"
 "$folder/postgres/$rid/bin/pg_dump" --version
+
+# Verify files requested by the web client on login -> server -> character path are present (no 404s).
+for path in \
+  /data/World74/EncTerrain74.att \
+  /data/World75/EncTerrain75.att \
+  /data/World75/EncTerrain75.map \
+  /data/World75/EncTerrain75.obj \
+  /data/World75/TerrainHeight.OZB \
+  /data/Interface/RmlUi/reconnect_dialog.rml \
+  /data/Interface/RmlUi/themes/legacy/reconnect_dialog.rcss \
+  /data/Interface/RmlUi/themes/legacy/base.rcss \
+  /data/Interface/RmlUi/themes/legacy/tokens.ini \
+  /data/Interface/RmlUi/server_select.rml \
+  /data/Interface/RmlUi/themes/legacy/server_select.rcss \
+  /data/Interface/RmlUi/char_sel_main.rml \
+  /data/Interface/RmlUi/themes/legacy/char_sel_main.rcss; do
+  curl --max-time 5 -fsS "http://127.0.0.1:8080$path" -o /dev/null || { echo "Missing web asset (404): $path" >&2; exit 1; }
+done
+
 echo "HNMO game, admin panel and bundled database started on $rid."

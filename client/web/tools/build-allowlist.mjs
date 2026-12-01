@@ -251,8 +251,8 @@ addFolder('Interface', (rel, lower) => {
   return !withoutRoot.includes('/') && /\.(tga|jpg|jpeg|png|ozj|ozt|json|rml|rcss)$/.test(lower);
 });
 
-// 7. Worlds & Objects for KNOWN_MAPS
-const worldNumbers = new Set(KNOWN_MAPS.map((m) => filesFolder(m)));
+// 7. Worlds & Objects for KNOWN_MAPS + login/character 3D stage worlds (74, 75)
+const worldNumbers = new Set([...KNOWN_MAPS.map((m) => filesFolder(m)), 74, 75]);
 for (const wn of worldNumbers) {
   const worldDir = `World${wn}`;
   const objDir = `Object${wn}`;
