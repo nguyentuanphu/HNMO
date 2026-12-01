@@ -291,6 +291,7 @@ export interface GameState {
   windowMenu?: WindowMenu;
   sysMenu?: SysMenu;
   mobileHud?: MobileHud;
+  pingMs?: number | null;
   connection?: Connection;
   cooldowns?: typeof skillCooldowns;
   /** The camera's turn and distance (the mouse and the touch controls change them). */
@@ -1034,6 +1035,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
         targetName: lockedTarget && !lockedTarget.dead ? lockedTarget.name : null,
         targetHealth: lockedTarget && !lockedTarget.dead ? lockedTarget.healthStatus : null,
         zen: state.inventory?.money,
+        pingMs: state.pingMs,
         skillHotkeys,
         potionCounts,
       });
@@ -1068,6 +1070,7 @@ function showError(error: unknown): void {
   worldMeter?.dispose();
   worldMeter = null;
   hideLoadingScreen();
+  setStatus('');
   ui.loginError.textContent = error instanceof Error ? error.message : String(error);
   ui.loginError.hidden = false;
 }
@@ -1846,7 +1849,18 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
     selectWindow = opened;
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
-  const stopUpdates = source.subscribe(() => { selectWindow?.update(serverSelectGroups(source, vi)); });
+  const stopUpdates = source.subscribe(() => {
+    selectWindow?.update(serverSelectGroups(source, vi));
+    const list = source.servers();
+    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+      source.pick(list[0]);
+    }
+  });
+  // If only one server is already open and other realms aren't loading, skip the choice immediately.
+  const initialServers = source.servers();
+  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+    queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
+  }
   // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
   const stageGone = () => {
     selectWindow?.close();
@@ -1930,6 +1944,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const connection = ticket
     ? await loginWithTicket(settings.relay, address, settings.username, ticket)
     : await login(settings.relay, address, settings.username, settings.password);
+  document.body.classList.remove('hnmo-offline');
+  if (!ticket && settings.username) {
+    const { password: _pw, ...remembered } = settings;
+    saveSettings(remembered);
+    rememberSavedAccount(remembered);
+    renderSavedAccounts();
+  }
   state.connection = connection; // tests feed recorded packets through it (dispatch)
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
@@ -3687,6 +3708,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }
   connection.onClose = () => {
     window.dispatchEvent(new Event('hnmo-connection-closed'));
+    document.body.classList.add('hnmo-offline');
     vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
     // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
     // being left): the reconnect box, and tries to come back to this server and this character.
@@ -3694,8 +3716,40 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
       return;
     }
-    setStatus('Disconnected from the server. Reload the page to log in again.');
+    setStatus('Disconnected from the server.', 1);
+    document.getElementById('hnmoDisconnectBar')?.remove();
+    const bar = document.createElement('div');
+    bar.id = 'hnmoDisconnectBar';
+    Object.assign(bar.style, {
+      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '95',
+      display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px',
+      borderRadius: '10px', border: '1px solid #d9b155', background: 'rgba(12,16,26,0.92)',
+      color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
+    });
+    const label = document.createElement('span');
+    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
+    Object.assign(btn.style, {
+      padding: '6px 12px', borderRadius: '6px', border: '1px solid #d9b155',
+      background: '#d9b155', color: '#1b1408', fontWeight: '700', cursor: 'pointer',
+    });
+    btn.onclick = () => {
+      bar.remove();
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+    };
+    bar.append(label, btn);
+    document.body.append(bar);
   };
+  const measurePing = () => {
+    const start = performance.now();
+    void fetch('/api/website/settings', { method: 'HEAD', cache: 'no-store' })
+      .then(() => { state.pingMs = Math.max(1, Math.round(performance.now() - start)); })
+      .catch(() => { /* offline */ });
+  };
+  measurePing();
+  window.setInterval(() => { if (state.connection === connection) measurePing(); }, 10000);
   warmCharacterModels();
   // The touch HUD shows this line as a short toast with touch wording (mobileHud.ts styles #loading).
   setStatus(state.mobileHud.active
@@ -4083,10 +4137,8 @@ function initLogin() {
       const resolved = await resolveConnectPort(form);
       const portInput = ui.loginForm.elements.namedItem('port') as HTMLInputElement | null;
       if (portInput && portInput.value === '44406' && resolved.port !== '44406') portInput.value = resolved.port;
-      const { password, ...remembered } = resolved;
-      saveSettings(remembered);
-      rememberSavedAccount(remembered);
-      renderSavedAccounts();
+      const { password, username: _u, ...withoutUser } = resolved;
+      saveSettings(withoutUser);
       return playOnline(resolved);
     });
   });

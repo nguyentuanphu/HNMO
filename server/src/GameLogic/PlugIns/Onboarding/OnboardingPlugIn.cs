@@ -376,7 +376,8 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             player.Party is not null,
             stats,
             character.LearnedSkills.Count,
-            player.IsCashShopOpen);
+            player.IsCashShopOpen,
+            character.LevelUpPoints);
     }
 
     /// <summary>

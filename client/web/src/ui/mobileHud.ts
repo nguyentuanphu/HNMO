@@ -1023,13 +1023,12 @@ export class MobileHud {
   private renderStatus(snap: MobileHudSnapshot): void {
     const l = labels();
     const parts: string[] = [];
-    if (typeof snap.zen === 'number') parts.push(`💰 ${snap.zen.toLocaleString()}`);
+    if (typeof snap.zen === 'number') parts.push(snap.zen.toLocaleString());
     parts.push(`${snap.fps} FPS`);
     if (typeof snap.pingMs === 'number') parts.push(`${Math.round(snap.pingMs)} ms`);
-    const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
-    parts.push(navigator.onLine === false ? '📵' : `📶 ${conn?.effectiveType ?? ''}`.trim());
-    if (this.batteryLevel !== null && Number.isFinite(this.batteryLevel)) parts.push(`🔋 ${Math.round(this.batteryLevel * 100)}%`);
-    parts.push(`${l.lv}.${snap.level} · ${snap.expPercentText}`);
+    if (navigator.onLine === false) parts.push('Offline');
+    if (this.batteryLevel !== null && Number.isFinite(this.batteryLevel)) parts.push(`${Math.round(this.batteryLevel * 100)}%`);
+    parts.push(`EXP ${snap.expPercentText}`);
     const text = this.statusEl.querySelector<HTMLSpanElement>('.mh-status-text');
     if (text) text.textContent = parts.join(' · ');
     const save = this.statusEl.querySelector<HTMLButtonElement>('.mh-power');
