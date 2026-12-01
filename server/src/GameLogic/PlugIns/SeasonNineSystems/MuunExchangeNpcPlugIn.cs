@@ -24,7 +24,6 @@ public sealed class MuunExchangeNpcPlugIn : IPlayerTalkToNpcPlugIn
         if (eventArgs.HasBeenHandled
             || SeasonNineSystemsPlugIn.Get(player.GameContext) is not { Configuration: { MuunExchangeEnabled: true } cfg } plugIn
             || !plugIn.IsActive()
-            || !cfg.MuunEnabled
             || cfg.MuunExchangeNpcNumber <= 0
             || npc.Definition.Number != cfg.MuunExchangeNpcNumber)
         {

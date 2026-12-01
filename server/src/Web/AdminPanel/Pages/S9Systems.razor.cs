@@ -151,6 +151,7 @@ public partial class S9Systems : ComponentBase
         this._statusIsError = false;
         try
         {
+            cfg.Enabled = this._isActive;
             cfg.MasterLevelMaxCap = (short)Math.Clamp((int)cfg.MasterLevelMaxCap, 200, 400);
             cfg.ShieldBurnSdPercent = Math.Clamp(cfg.ShieldBurnSdPercent, 1, 100);
             cfg.SpellOfProtectionDefensePct = Math.Clamp(cfg.SpellOfProtectionDefensePct, 1, 100);
