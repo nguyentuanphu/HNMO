@@ -237,7 +237,18 @@ public sealed class MarketPlugIn :
             return;
         }
 
-        var feePaid = fee > 0 && player.TryRemoveMoney(fee);
+        var feePaid = false;
+        if (fee > 0)
+        {
+            feePaid = player.TryRemoveMoney(fee);
+            if (!feePaid)
+            {
+                engine.WithdrawListing(listing.Id);
+                await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
+                await this.NotifyAsync(player, "InsufficientFunds", $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí đăng bán.").ConfigureAwait(false);
+                return;
+            }
+        }
         bool saved;
         try
         {
@@ -415,12 +426,29 @@ public sealed class MarketPlugIn :
         }
 
         long zenGiven = 0;
+        var paidZenIds = new List<string>();
         foreach (var z in engine.PeekZenPayouts(login))
         {
             if (player.TryAddMoney(z.NetZen))
             {
-                engine.CompleteZenPayout(z.Id);
+                paidZenIds.Add(z.Id);
                 zenGiven += z.NetZen;
+            }
+        }
+
+        if (zenGiven > 0)
+        {
+            if (await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                foreach (var id in paidZenIds)
+                {
+                    engine.CompleteZenPayout(id);
+                }
+            }
+            else
+            {
+                player.TryRemoveMoney((int)Math.Min(int.MaxValue, zenGiven));
+                zenGiven = 0;
             }
         }
 
@@ -456,6 +484,12 @@ public sealed class MarketPlugIn :
         await this._accessGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (seller ? engine.HasAccess(login) : engine.HasBuyerAccess(login))
+            {
+                await this.NotifyAsync(player, "AccessPaid", seller ? "Your account can already sell on this market." : "Your account can already buy on this market.", seller ? "Tài khoản của bạn đã được bán ở chợ này." : "Tài khoản của bạn đã được mua ở chợ này.").ConfigureAwait(false);
+                return;
+            }
+
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
             var balance = account.GetCashShopCoins(cfg.AccessFeeCoinType);
             if (balance < fee)
@@ -507,9 +541,8 @@ public sealed class MarketPlugIn :
         var result = await HeldItems.GiveAsync(player, item.StorageId).ConfigureAwait(false);
         if (result == HeldItems.GiveResult.Gone)
         {
-            // Given before (a delivery can't be paid twice): count it as done, so the list doesn't keep it forever.
-            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was given before.", reference, item.StorageId);
-            return true;
+            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found.", reference, item.StorageId);
+            return false;
         }
 
         return result == HeldItems.GiveResult.Given;
@@ -559,7 +592,18 @@ public sealed class MarketPlugIn :
     {
         if (currency == MarketCurrency.Zen)
         {
-            return player.TryRemoveMoney(price);
+            if (!player.TryRemoveMoney(price))
+            {
+                return false;
+            }
+
+            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                player.TryAddMoney(price);
+                return false;
+            }
+
+            return true;
         }
 
         var account = player.Account;
