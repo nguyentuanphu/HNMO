@@ -30,18 +30,14 @@ public sealed class WorldsOperations(
     AdminOperationExecutor executor,
     ILoginServer? loginServer = null)
 {
-    /// <summary>Gets all configured worlds synchronized with active servers.</summary>
+    /// <summary>Gets all configured worlds with live online counts (read-only; gated by Viewer).</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Worlds list.</returns>
     [NotExposedToAgents("World database topology management uses the interactive Admin Panel /worlds page.")]
-    public IReadOnlyList<WorldDefinition> GetWorlds()
+    public async ValueTask<IReadOnlyList<WorldDefinition>> GetWorldsAsync(CancellationToken cancellationToken = default)
     {
+        await executor.RequireAsync(AdminRoles.Viewer, cancellationToken).ConfigureAwait(false);
         var liveServers = serverProvider.Servers.OfType<IGameServer>().ToArray();
-        if (liveServers.Length > 0 && worldRegistry.GetWorldContextProvider("main") is null)
-        {
-            worldRegistry.RegisterWorldContextProvider("main", persistenceProvider);
-        }
-
-        worldRegistry.EnsureDefaultWorld(liveServers.Select(s => s.Id));
         var worlds = worldRegistry.GetWorlds();
         var liveLookup = liveServers.ToDictionary(s => s.Id);
         foreach (var world in worlds)
@@ -58,6 +54,28 @@ public sealed class WorldsOperations(
 
         return worlds;
     }
+
+    /// <summary>Ensures the default "main" world exists and is registered (explicit write path).</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Audited operation result.</returns>
+    [NotExposedToAgents("World database topology management uses the interactive Admin Panel /worlds page.")]
+    public ValueTask<JsonObject> EnsureDefaultWorldAsync(CancellationToken cancellationToken = default)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "world_ensure_default",
+            new { },
+            _ =>
+            {
+                var liveServers = serverProvider.Servers.OfType<IGameServer>().ToArray();
+                if (liveServers.Length > 0 && worldRegistry.GetWorldContextProvider("main") is null)
+                {
+                    worldRegistry.RegisterWorldContextProvider("main", persistenceProvider);
+                }
+
+                worldRegistry.EnsureDefaultWorld(liveServers.Select(s => s.Id));
+                return ValueTask.FromResult(AdminReadResult.From(new { summary = "Ensured default world." }));
+            },
+            cancellationToken);
 
     /// <summary>Gets recorded one-off character transfers.</summary>
     /// <returns>Transfer audit records.</returns>

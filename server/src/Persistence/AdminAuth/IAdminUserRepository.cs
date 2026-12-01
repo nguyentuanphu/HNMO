@@ -6,6 +6,22 @@ namespace HNMO.Persistence.AdminAuth;
 
 using System.Threading;
 
+/// <summary>Outcome of an atomic admin-user role update or deletion.</summary>
+public enum AdminUserMutationResult
+{
+    /// <summary>The change succeeded.</summary>
+    Succeeded,
+
+    /// <summary>The target user no longer exists.</summary>
+    NotFound,
+
+    /// <summary>The change would leave zero active Administrators.</summary>
+    LastAdministrator,
+
+    /// <summary>An Administrator cannot delete their own account.</summary>
+    CannotDeleteSelf,
+}
+
 /// <summary>
 /// A repository for the <see cref="AdminUser"/>s of the admin panel.
 /// </summary>
@@ -95,4 +111,72 @@ public interface IAdminUserRepository
     /// <param name="user">The user.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     ValueTask DeleteAsync(AdminUser user, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically updates a user's roles, refusing if it would leave zero active Administrators.
+    /// </summary>
+    /// <param name="userId">The target user identifier.</param>
+    /// <param name="roles">The new comma-separated roles.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The mutation outcome.</returns>
+    async ValueTask<AdminUserMutationResult> TrySetRoleAsync(Guid userId, string roles, CancellationToken cancellationToken = default)
+    {
+        var user = await this.GetByIdAsync(userId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserMutationResult.NotFound;
+        }
+
+        var wasActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(user.Roles);
+        var willBeActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(roles);
+        if (wasActiveAdmin && !willBeActiveAdmin)
+        {
+            var all = await this.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var activeAdmins = all.Count(u => !u.IsDisabled && u.Id != AdminRoles.BootstrapUserId && AdminRoles.HasAdministrator(u.Roles));
+            if (activeAdmins <= 1)
+            {
+                return AdminUserMutationResult.LastAdministrator;
+            }
+        }
+
+        user.Roles = roles;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await this.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
+        return AdminUserMutationResult.Succeeded;
+    }
+
+    /// <summary>
+    /// Atomically deletes a user, refusing if it would leave zero active Administrators or delete the acting Administrator's own account.
+    /// </summary>
+    /// <param name="userId">The target user identifier.</param>
+    /// <param name="actingUserId">The acting user identifier, if known.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The mutation outcome.</returns>
+    async ValueTask<AdminUserMutationResult> TryDeleteAsync(Guid userId, Guid? actingUserId, CancellationToken cancellationToken = default)
+    {
+        var user = await this.GetByIdAsync(userId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserMutationResult.NotFound;
+        }
+
+        var isActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(user.Roles);
+        if (isActiveAdmin)
+        {
+            var all = await this.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var activeAdmins = all.Count(u => !u.IsDisabled && u.Id != AdminRoles.BootstrapUserId && AdminRoles.HasAdministrator(u.Roles));
+            if (activeAdmins <= 1)
+            {
+                return AdminUserMutationResult.LastAdministrator;
+            }
+
+            if (actingUserId == userId)
+            {
+                return AdminUserMutationResult.CannotDeleteSelf;
+            }
+        }
+
+        await this.DeleteAsync(user, cancellationToken).ConfigureAwait(false);
+        return AdminUserMutationResult.Succeeded;
+    }
 }

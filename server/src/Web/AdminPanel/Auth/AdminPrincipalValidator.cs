@@ -96,8 +96,8 @@ public class AdminPrincipalValidator
         {
             this._logger.LogWarning(ex, "The authentication state of an admin panel user couldn't be revalidated.");
 
-            // Don't kick the user out just because the database hiccuped.
-            return (AdminPrincipalStatus.Valid, null);
+            // Fail closed: never keep old cookie claims (which may have revoked roles) when the database cannot be reached.
+            return (AdminPrincipalStatus.Invalid, null);
         }
     }
 
