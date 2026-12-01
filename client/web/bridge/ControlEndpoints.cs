@@ -167,13 +167,17 @@ internal static class ControlEndpoints
             }
 
             var admin = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var address) ? address.Port : 8095;
-            var ports = new[]
+            var ports = new List<(string Service, int Port)>
             {
-                (Service: "web", Port: options.WebPort),
-                (Service: "admin", Port: admin),
-                (Service: "game", Port: options.ConnectServerPort),
-                (Service: "database", Port: options.DatabasePort),
+                ("web", options.WebPort),
+                ("admin", admin),
+                ("game", options.ConnectServerPort),
+                ("database", options.DatabasePort),
             };
+            if (options.ConnectServerPort != 44405)
+            {
+                ports.Insert(3, ("classic", 44405));
+            }
             var listeners = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
                 .GetActiveTcpListeners().Select(listener => listener.Port).ToHashSet();
             return Results.Ok(ports.Select(port => new

@@ -282,20 +282,28 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
 
     private async ValueTask CreateConnectServerDefinitionAsync()
     {
+        var port = 44405;
+        byte serverId = 0;
         var clients = await this.Context.GetAsync<GameClientDefinition>().ConfigureAwait(false);
-        var client = clients.OrderByDescending(c => c.Season).ThenByDescending(c => c.Episode).FirstOrDefault();
-        if (client is null)
+        foreach (var client in clients.OrderBy(c => c.Season))
         {
-            return;
-        }
+            var connectServer = this.Context.CreateNew<ConnectServerDefinition>();
+            connectServer.InitializeDefaults();
+            connectServer.SetGuid(client.Season, client.Episode);
 
-        var connectServer = this.Context.CreateNew<ConnectServerDefinition>();
-        connectServer.InitializeDefaults();
-        connectServer.SetGuid(client.Season, client.Episode);
-        connectServer.ServerId = 0;
-        connectServer.Client = client;
-        connectServer.ClientListenerPort = 44406;
-        connectServer.Description = $"Connect Server ({client.Description})";
+            // The server id is part of the id of the manageable server, so it has to be unique.
+            connectServer.ServerId = serverId;
+            connectServer.Client = client;
+            connectServer.ClientListenerPort = port;
+            connectServer.Description = port switch
+            {
+                44405 => "Classic Windows client (port 44405)",
+                44406 => "Web game (port 44406)",
+                _ => $"Connect Server ({client.Description})",
+            };
+            port++;
+            serverId++;
+        }
     }
 
     private async ValueTask CreateGameServerDefinitionsAsync(GameServerConfiguration gameServerConfiguration, int numberOfServers)

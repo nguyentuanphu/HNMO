@@ -195,6 +195,7 @@
         statusTitle: 'Services & Actions',
         svcDb: 'Database',
         svcServer: 'Game server',
+        svcClassic: 'Classic Windows client (open firewall port)',
         svcWeb: 'Web game',
         svcAdmin: 'Admin panel',
         adminPathLabel: 'Admin panel through the website (keep it secret):',
@@ -256,6 +257,7 @@
         statusTitle: 'Dịch vụ & Thao tác',
         svcDb: 'Cơ sở dữ liệu',
         svcServer: 'Máy chủ game',
+        svcClassic: 'Client Windows cổ điển (mở cổng tường lửa)',
         svcWeb: 'Trò chơi web',
         svcAdmin: 'Trang quản trị',
         adminPathLabel: 'Trang quản trị qua website (giữ bí mật):',
@@ -303,6 +305,7 @@
       "statusTitle": "Dienste und Aktionen",
       "svcDb": "Datenbank",
       "svcServer": "Spielserver",
+      "svcClassic": "Klassischer Windows-Client (Firewall-Port öffnen)",
       "svcWeb": "Webspiel",
       "svcAdmin": "Admin-Panel",
       "adminPathLabel": "Privater Website-Pfad zum Admin-Panel:",
@@ -356,6 +359,7 @@
       "statusTitle": "服务与操作",
       "svcDb": "数据库",
       "svcServer": "游戏服务器",
+      "svcClassic": "经典 Windows 客户端（需开放防火墙端口）",
       "svcWeb": "网页游戏",
       "svcAdmin": "管理面板",
       "adminPathLabel": "管理面板的私有网站路径：",
@@ -768,7 +772,7 @@
     document.getElementById('btnCheckPorts').onclick = async () => {
       try {
         const ports = await api('/api/control/ports');
-        const portLabels = { web: 'svcWeb', admin: 'svcAdmin', game: 'svcServer', database: 'svcDb' };
+        const portLabels = { web: 'svcWeb', admin: 'svcAdmin', game: 'svcServer', classic: 'svcClassic', database: 'svcDb' };
         document.getElementById('portInfo').textContent = ports.map(p =>
           `${i18n[lang][portLabels[p.service]] ?? p.service} · ${p.port} · ${consoleCopy[lang][p.listening ? 4 : 5]}${p.owner ? ' · ' + p.owner : ''}`).join('\n');
       } catch (error) {
