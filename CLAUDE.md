@@ -65,6 +65,9 @@ A release is not finished when the package workflow is green. In this order:
 1. Raise `VERSION` in its own commit on the working branch (a published version's files are written to the update
    storage once and never replaced); open a draft PR to `main`; wait for CI to complete.
 2. **Ask the owner (popup) before squash-merging to `main`.** Main is always squashed. Never merge or deploy to main alone.
+   - **Release PR conflicts with `main`:** `main` holds only the squash of the earlier release, so the working branch
+     can show conflicts even though its tree already contains everything. Run `git merge -s ours origin/main` on the
+     working branch and push: the tree does not change, the PR becomes mergeable and CI runs again. Never force-push.
 3. The `HNMO package` workflow on `main` (a push; a manual run only builds and tests) builds the folder and starts it on
    Windows, Linux and macOS. Then its release job, from those same tested artifacts, uploads `releases/<version>/` to
    Cloudflare R2 with `client/web/tools/hnmo/upload-release.sh`: HNMO.zip, HNMO-macos.zip, HNMO-linux.deb and the
