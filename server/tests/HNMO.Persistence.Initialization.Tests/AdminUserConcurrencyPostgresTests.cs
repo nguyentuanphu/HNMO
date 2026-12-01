@@ -36,7 +36,7 @@ internal class AdminUserConcurrencyPostgresTests
         {
         }
 
-        this._repository = new AdminUserRepository(NullLogger<AdminUserRepository>.Instance);
+        this._repository = new AdminUserRepository(new SetupService(recreate, new HNMO.PlugIns.PlugInManager(null, NullLoggerFactory.Instance, null, null)), NullLogger<AdminUserRepository>.Instance);
         await this._repository.EnsureStorageAsync().ConfigureAwait(false);
     }
 

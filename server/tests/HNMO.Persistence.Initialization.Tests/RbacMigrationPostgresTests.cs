@@ -47,8 +47,8 @@ internal class RbacMigrationPostgresTests
                 LoginName = "legacy-op",
                 NormalizedLoginName = "LEGACY-OP",
                 PasswordHash = "bcrypt-hash-1",
-                TwoFactorEnabled = true,
-                AuthenticatorKey = "totp-key-1",
+                IsTwoFactorEnabled = true,
+                ProtectedAuthenticatorKey = "totp-key-1",
                 SecurityStamp = "stamp-1",
                 Roles = $"{AdminRoles.Operator},{AdminRoles.CashShop}",
             });
@@ -76,7 +76,7 @@ internal class RbacMigrationPostgresTests
 
         var preservedUser = await verify.AdminUsers.SingleAsync(u => u.Id == userId).ConfigureAwait(false);
         Assert.That(preservedUser.PasswordHash, Is.EqualTo("bcrypt-hash-1"));
-        Assert.That(preservedUser.TwoFactorEnabled, Is.True);
+        Assert.That(preservedUser.IsTwoFactorEnabled, Is.True);
         var preservedKey = await verify.ApiKeys.SingleAsync(k => k.Id == keyId).ConfigureAwait(false);
         Assert.That(preservedKey.AllowedToolGroups, Is.EqualTo(string.Empty));
 
