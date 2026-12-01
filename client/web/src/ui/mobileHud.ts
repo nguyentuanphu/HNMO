@@ -477,7 +477,7 @@ body.hnmo-modern-hud #touchBar {
   padding: 0;
   background: none;
   border: 0;
-  z-index: 25;
+  z-index: 30;
 }
 body.hnmo-modern-hud #touchBar button:not([data-key="i"]):not(.names):not(.more) { display: none; }
 body.hnmo-modern-hud #touchBar button {
