@@ -4,9 +4,13 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -62,10 +66,48 @@ public static class HostSetupEndpoints
 
                     var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
                     context.Response.Headers.CacheControl = "no-store";
-                    return ToResult(created.Status, created.WebsiteKey);
+                    var signInToken = created.Status == HostAccountStatus.Done && !string.IsNullOrWhiteSpace(request.Name)
+                        ? service.CreateOneTimeSignInToken(request.Name.Trim())
+                        : null;
+                    return ToResult(created.Status, created.WebsiteKey, signInToken);
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
+
+        endpoints.MapGet(
+                "/api/host-setup/auto-signin",
+                async (HttpContext context, string? token, FirstHostAccountService service, IAdminUserRepository users) =>
+                {
+                    if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    if (!service.TryConsumeOneTimeSignInToken(token, out var loginName))
+                    {
+                        return Results.Redirect("/login");
+                    }
+
+                    var user = await users.GetByNormalizedLoginNameAsync(loginName.Trim().ToUpperInvariant(), context.RequestAborted).ConfigureAwait(false);
+                    if (user is null)
+                    {
+                        return Results.Redirect("/login");
+                    }
+
+                    var claims = new List<System.Security.Claims.Claim>
+                    {
+                        new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                        new(ClaimTypes.Name, user.LoginName),
+                        new(ClaimTypes.Role, user.Roles),
+                    };
+                    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
+                    await context.SignInAsync(
+                        CookieAuthenticationDefaults.AuthenticationScheme,
+                        new ClaimsPrincipal(identity),
+                        new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
+                    return Results.Redirect("/");
+                })
+            .AllowAnonymous();
 
         endpoints.MapPost(
                 ResetPasswordPath,
@@ -114,7 +156,7 @@ public static class HostSetupEndpoints
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
     }
 
-    private static IResult ToResult(HostAccountStatus status, string? websiteKey = null)
+    private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null)
     {
         var code = status switch
         {
@@ -125,9 +167,12 @@ public static class HostSetupEndpoints
             HostAccountStatus.Failed => StatusCodes.Status500InternalServerError,
             _ => StatusCodes.Status400BadRequest,
         };
-        return websiteKey is null
-            ? Results.Json(new { status = status.ToString() }, statusCode: code)
-            : Results.Json(new { status = status.ToString(), websiteKey }, statusCode: code);
+        if (websiteKey is not null || signInToken is not null)
+        {
+            return Results.Json(new { status = status.ToString(), websiteKey, signInToken }, statusCode: code);
+        }
+
+        return Results.Json(new { status = status.ToString() }, statusCode: code);
     }
 
     /// <summary>The body of the account creation.</summary>

@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using Microsoft.AspNetCore.Identity;
@@ -161,6 +163,40 @@ public sealed class FirstHostAccountService
         }
 
         return new HostAccountState(true, await this._setupMode.IsActiveAsync(cancellationToken).ConfigureAwait(false));
+    }
+
+    private readonly ConcurrentDictionary<string, (string LoginName, DateTimeOffset ExpiresAt)> _signInTokens = new(StringComparer.Ordinal);
+
+    /// <summary>Creates a short-lived single-use sign-in token for the newly created host account.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The token.</returns>
+    public string CreateOneTimeSignInToken(string loginName)
+    {
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        this._signInTokens[token] = (loginName.Trim(), DateTimeOffset.UtcNow.AddMinutes(3));
+        return token;
+    }
+
+    /// <summary>Consumes a single-use sign-in token if valid and unexpired.</summary>
+    /// <param name="token">The token.</param>
+    /// <param name="loginName">The associated login name.</param>
+    /// <returns><c>true</c> if valid and consumed.</returns>
+    public bool TryConsumeOneTimeSignInToken(string? token, out string loginName)
+    {
+        loginName = string.Empty;
+        if (string.IsNullOrWhiteSpace(token) || !this._signInTokens.TryRemove(token.Trim(), out var entry))
+        {
+            return false;
+        }
+
+        if (entry.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            return false;
+        }
+
+        loginName = entry.LoginName;
+        return true;
     }
 
     /// <summary>
