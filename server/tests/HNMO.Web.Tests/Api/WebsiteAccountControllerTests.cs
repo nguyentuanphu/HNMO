@@ -64,6 +64,7 @@ public class WebsiteAccountControllerTests
             grant.Amount = index;
             grant.Reason = $"Own reward {index}";
             grant.CreatedAt = new DateTime(2026, 11, 16, 0, index, 0, DateTimeKind.Utc);
+            grant.AppliedAt = grant.CreatedAt;
         }
 
         var other = players.CreateNew<Account>();
@@ -434,6 +435,27 @@ public class WebsiteAccountControllerTests
         Assert.That(await this._controller.ChangePasswordAsync(new("ann", "secret", password)).ConfigureAwait(false), Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(BCrypt.Net.BCrypt.Verify("secret", this._account.PasswordHash), Is.True);
         this._login.Verify(s => s.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    /// <summary>Pending coin grants (such as starter 1,000 WCoin C) are reflected in balances before first login.</summary>
+    [Test]
+    public async Task OverviewIncludesPendingStarterCoinsAsync()
+    {
+        using (var players = this._persistence.CreateNewPlayerContext(this._configuration))
+        {
+            var grant = players.CreateNew<CashShopCoinGrant>();
+            grant.AccountId = this._account.GetId();
+            grant.CoinType = CashShopCoinType.WCoinC;
+            grant.Amount = 1000;
+            grant.Reason = "Welcome coins";
+            grant.Reference = "welcome-ann";
+            grant.CreatedAt = DateTime.UtcNow;
+            await players.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var snapshot = await this.ReadAsync(0).ConfigureAwait(false);
+        var balances = snapshot.GetProperty("balances");
+        Assert.That(balances.GetProperty("wCoinC").GetInt32(), Is.EqualTo(1150));
     }
 
     private async ValueTask<JsonElement> ReadAsync(int page)

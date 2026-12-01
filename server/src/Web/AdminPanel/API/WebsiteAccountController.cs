@@ -73,13 +73,17 @@ public sealed class WebsiteAccountController(
 
         var offset = request.Page * PageSize;
         var grants = await context.GetCashShopCoinHistoryAsync(account.GetId(), offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
+        var pendingGrants = await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
+        var wCoinC = SumBalanceWithPending(account.WCoinC, pendingGrants, CashShopCoinType.WCoinC);
+        var wCoinP = SumBalanceWithPending(account.WCoinP, pendingGrants, CashShopCoinType.WCoinP);
+        var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
         var presence = await WebsiteAccountPresence.ReadAsync(account, online, servers, logger, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
             account.LoginName,
             accountOnline = online.ContainsKey(account.LoginName),
-            balances = new { account.WCoinC, account.WCoinP, account.GoblinPoints },
+            balances = new { wCoinC, wCoinP, goblinPoints },
             vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow),
             storedItems = StoredItemRows(account),
             characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => new
@@ -215,4 +219,9 @@ public sealed class WebsiteAccountController(
         return new { inventory = Storage(bagItems), vault = Storage(vaultItems) };
     }
 
+    private static int SumBalanceWithPending(int baseBalance, IReadOnlyList<CashShopCoinGrant> pending, CashShopCoinType coinType)
+    {
+        var total = (long)baseBalance + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
+        return (int)Math.Clamp(total, 0L, int.MaxValue);
+    }
 }
