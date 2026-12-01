@@ -304,18 +304,30 @@ public sealed class HnmoSaveFolder
             return;
         }
 
-        var missing = sourceSections.Where(s => !targetSections.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
-        foreach (var key in sourceSections.Keys.Where(targetSections.ContainsKey).Order(StringComparer.Ordinal))
+        var sourceIsNewer = File.GetLastWriteTimeUtc(source) > File.GetLastWriteTimeUtc(target).AddSeconds(2);
+        if (sourceIsNewer)
         {
-            log.Add($"Section '{key}': kept the one of {target} (newer), the one of {source} is in {oldCopy}.");
-        }
-
-        if (missing.Count > 0)
-        {
-            new HnmoStateStore(target).AddMissingSections(missing);
-            foreach (var key in missing.Keys.Order(StringComparer.Ordinal))
+            new HnmoStateStore(target).AddMissingSections(sourceSections, overwriteExisting: true);
+            foreach (var key in sourceSections.Keys.Order(StringComparer.Ordinal))
             {
-                log.Add($"Section '{key}': taken from {source} into {target}.");
+                log.Add($"Section '{key}': kept {source} (newer) over {target}.");
+            }
+        }
+        else
+        {
+            var missing = sourceSections.Where(s => !targetSections.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
+            foreach (var key in sourceSections.Keys.Where(targetSections.ContainsKey).Order(StringComparer.Ordinal))
+            {
+                log.Add($"Section '{key}': kept the one of {target} (newer), the one of {source} is in {oldCopy}.");
+            }
+
+            if (missing.Count > 0)
+            {
+                new HnmoStateStore(target).AddMissingSections(missing);
+                foreach (var key in missing.Keys.Order(StringComparer.Ordinal))
+                {
+                    log.Add($"Section '{key}': taken from {source} into {target}.");
+                }
             }
         }
 

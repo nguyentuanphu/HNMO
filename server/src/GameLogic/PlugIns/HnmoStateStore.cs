@@ -37,12 +37,17 @@ public sealed class HnmoStateStore
             ["account-safety.json"] = "accountSafety",
             ["offline-whispers.json"] = "offlineWhispers",
             ["community.json"] = "community",
+            ["custom-ranks-state.json"] = "customRanks",
+            ["event-alerts-state.json"] = "eventAlerts",
             ["gift-codes.json"] = "giftCodes",
             ["guilds.json"] = "guilds",
+            ["hnmo-s6-events.json"] = "s6Events",
+            ["hnmo-s9-events.json"] = "s9Events",
             ["missions.json"] = "missions",
             ["onboarding.json"] = "onboarding",
             ["resets.json"] = "resets",
             ["top-races.json"] = "topRaces",
+            ["topup-milestones.json"] = "topUpMilestones",
             ["world-bosses.json"] = "worldBosses",
         };
 
@@ -274,25 +279,33 @@ public sealed class HnmoStateStore
     }
 
     /// <summary>
-    /// Adds the sections this store doesn't have yet and flushes once; sections it has are left as they are.
+    /// Adds the sections this store doesn't have yet (or overwrites existing ones when <paramref name="overwriteExisting"/> is <c>true</c>) and flushes once.
     /// </summary>
-    /// <param name="sections">The sections to add.</param>
-    /// <returns>The keys that were added.</returns>
-    public IReadOnlyList<string> AddMissingSections(IReadOnlyDictionary<string, JsonElement> sections)
+    /// <param name="sections">The sections to add or update.</param>
+    /// <param name="overwriteExisting">Whether newer incoming sections should overwrite existing keys.</param>
+    /// <returns>The keys that were added or updated.</returns>
+    public IReadOnlyList<string> AddMissingSections(IReadOnlyDictionary<string, JsonElement> sections, bool overwriteExisting = false)
     {
         ArgumentNullException.ThrowIfNull(sections);
         lock (this._lock)
         {
+            var changed = new List<string>();
             var added = new List<string>();
             foreach (var (key, value) in sections)
             {
                 if (this._sections.TryAdd(key, value.Clone()))
                 {
                     added.Add(key);
+                    changed.Add(key);
+                }
+                else if (overwriteExisting)
+                {
+                    this._sections[key] = value.Clone();
+                    changed.Add(key);
                 }
             }
 
-            if (added.Count > 0)
+            if (changed.Count > 0)
             {
                 try
                 {
@@ -305,7 +318,7 @@ public sealed class HnmoStateStore
                 }
             }
 
-            return added;
+            return changed;
         }
     }
 
