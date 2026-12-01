@@ -133,8 +133,17 @@ public sealed class HostOverviewService
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
         var database = ProbeAsync(settings.DatabaseHost, settings.DatabasePort, cancellationToken);
         var connect = ProbeAsync("127.0.0.1", settings.ConnectServerPort, cancellationToken);
-        var nine = settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false);
-        var arena = settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false);
+        var current = HnmoSeasonInstance.Current;
+        var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
+        var six = current == HnmoSeasonInstance.SeasonSix
+            ? Task.FromResult(localRunning)
+            : ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken);
+        var nine = current == HnmoSeasonInstance.SeasonNine
+            ? Task.FromResult(localRunning)
+            : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
+        var arena = current == HnmoSeasonInstance.Arena
+            ? Task.FromResult(localRunning)
+            : (settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false));
         var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
@@ -143,9 +152,9 @@ public sealed class HostOverviewService
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
             [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, true, servers.Any(s => s.ServerState == ServerState.Started)),
-                new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled, await nine.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled, await arena.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonSix, true, await six.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
             ],
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
