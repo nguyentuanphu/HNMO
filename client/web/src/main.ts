@@ -3877,8 +3877,8 @@ function initLogin() {
     }
   });
 
-  const resolveConnectPort = async (form: LoginSettings): Promise<LoginSettings> => {
-    if (!saved.port && form.port === '44406') {
+  const resolveConnectPort = async (form: LoginSettings, forceWebsitePort = false): Promise<LoginSettings> => {
+    if (forceWebsitePort || (!saved.port && form.port === '44406')) {
       const d = await websiteSettingsPromise;
       if (d?.connectServerPort && d.connectServerPort > 0) {
         return { ...form, port: String(d.connectServerPort) };
@@ -3905,13 +3905,13 @@ function initLogin() {
     if (plan) {
       resuming = plan;
       showReconnectBox('page').set('connecting');
-      startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
+      startGame(async () => playOnline({ ...(await resolveConnectPort(form, true)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
     } else if (pendingTicket.resume) {
       // A come-back ticket without its plan (another account's, expired or lost): never the server choice with a ticket
       // meant for a place; the login screen says so.
       startGame(async () => { throw new DestinationGoneError(destinationGone()); });
     } else {
-      startGame(async () => playOnline(await resolveConnectPort(form), pendingTicket.ticket, pendingTicket.go));
+      startGame(async () => playOnline(await resolveConnectPort(form, true), pendingTicket.ticket, pendingTicket.go));
     }
   }
 
