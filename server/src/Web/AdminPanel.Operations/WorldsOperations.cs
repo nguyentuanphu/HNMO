@@ -186,9 +186,9 @@ public sealed class WorldsOperations(
             return;
         }
 
-        var experience = (float)Math.Clamp(world.ExperienceMultiplier, 0.1, 1000.0);
-        var drop = (float)Math.Clamp(world.DropMultiplier, 0.1, 50.0);
-        var zen = (float)Math.Clamp(world.ZenMultiplier, 0.1, 50.0);
+        var experience = double.IsFinite(world.ExperienceMultiplier) ? (float)Math.Max(0.1, world.ExperienceMultiplier) : 1.0f;
+        var drop = double.IsFinite(world.DropMultiplier) ? (float)Math.Max(0.1, world.DropMultiplier) : 1.0f;
+        var zen = double.IsFinite(world.ZenMultiplier) ? (float)Math.Max(0.1, world.ZenMultiplier) : 1.0f;
         foreach (var definition in own)
         {
             definition.ExperienceRate = experience;

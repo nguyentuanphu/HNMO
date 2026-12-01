@@ -197,8 +197,16 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Zen drop multiplier", "Hệ số Zen")">@this.T("Zen Multiplier", "Hệ số Zen")</label>
-                    <input type="number" step="0.1" class="form-control" @bind="this._editingWorld.ZenMultiplier" />
+                    <input type="number" step="0.1" min="0.1" class="form-control" @bind="this._editingWorld.ZenMultiplier" />
                 </div>
+                @if (this._editingWorld.ExperienceMultiplier > 1000 || this._editingWorld.MasterExperienceMultiplier > 1000 || this._editingWorld.DropMultiplier > 1000 || this._editingWorld.ZenMultiplier > 1000)
+                {
+                    <div class="col-12">
+                        <div class="alert alert-warning py-2 mb-0" role="alert">
+                            @this.T("High rate warning: one or more multipliers exceed 1000×.", "Cảnh báo tỉ lệ cao: có hệ số vượt quá 1000×.")
+                        </div>
+                    </div>
+                }
                 <div class="col-md-4">
                     <label class="form-label" title="@this.T("Assigned game server IDs separated by commas", "Mã sub-server cách nhau bởi dấu phẩy")">@this.T("Server IDs", "Mã Sub-Server")</label>
                     <input class="form-control" @bind="this._editingServerIds" />

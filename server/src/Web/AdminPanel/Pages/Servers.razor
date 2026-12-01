@@ -70,6 +70,12 @@ else if (this._plainServers.Count > 0)
             <h2 class="h5 mb-0">@L("Server rates & VIP access", "Tỉ lệ máy chủ & Phòng VIP")</h2>
             <small class="text-muted">@L("Shared single-source VIP access (Stats.IsVip)", "Dùng chung quyền VIP với trang Tài khoản")</small>
         </div>
+        @if (this._plainServers.Any(s => s.ExperienceRate > 1000f || s.DropRate > 1000f || s.ZenRate > 1000f))
+        {
+            <div class="alert alert-warning py-2 mb-2" role="alert">
+                @L("High rate warning: one or more servers exceed 1000×.", "Cảnh báo tỉ lệ cao: có máy chủ vượt quá 1000×.")
+            </div>
+        }
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0" id="servers-plain-table">
                 <thead>
@@ -100,13 +106,13 @@ else if (this._plainServers.Count > 0)
                                 </div>
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" max="1000" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của máy chủ.")" @bind="entry.ExperienceRate" />
+                                <input class="form-control form-control-sm server-exp-input" type="number" step="0.1" min="0.1" title="@L("EXP rate multiplier for this server.", "Hệ số EXP riêng của máy chủ.")" @bind="entry.ExperienceRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" max="50" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của máy chủ.")" @bind="entry.DropRate" />
+                                <input class="form-control form-control-sm server-drop-input" type="number" step="0.1" min="0.1" title="@L("Item drop rate multiplier for this server.", "Hệ số rơi vật phẩm riêng của máy chủ.")" @bind="entry.DropRate" />
                             </td>
                             <td style="width:92px">
-                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" max="50" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của máy chủ.")" @bind="entry.ZenRate" />
+                                <input class="form-control form-control-sm server-zen-input" type="number" step="0.1" min="0.1" title="@L("Zen drop amount multiplier for this server.", "Hệ số lượng Zen rơi riêng của máy chủ.")" @bind="entry.ZenRate" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Allow player-versus-player combat.", "Cho phép PvP giữa người chơi.")">
