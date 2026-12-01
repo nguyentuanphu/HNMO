@@ -22,7 +22,7 @@ using HNMO.PlugIns;
 [PlugIn]
 [Display(Name = "Item stacks", Description = "Bigger stacks (up to 255 in one slot): free kinds and kinds an account unlocks with coins.")]
 [Guid("C7E43A18-5B92-4D06-8F1A-3E7D9B2C6A54")]
-public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<ItemStackConfiguration>, ISupportDefaultCustomConfiguration
+public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<ItemStackConfiguration>, ISupportDefaultCustomConfiguration, IDisposable
 {
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default };
 
@@ -32,7 +32,6 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
     /// <summary>Initializes a new instance of the <see cref="ItemStackPlugIn"/> class.</summary>
     public ItemStackPlugIn()
     {
-        ItemStackRules.Configure(new ItemStackConfiguration());
     }
 
     /// <inheritdoc />
@@ -44,6 +43,13 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             this._configuration = value;
             ItemStackRules.Configure(value ?? new ItemStackConfiguration());
         }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        ItemStackRules.Configure(null);
+        this._purchaseGate.Dispose();
     }
 
     /// <summary>Gets the active plug-in of a game.</summary>

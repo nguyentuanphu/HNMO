@@ -38,8 +38,24 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
     private DateTime _nextMatchUtc;
     private DateTime _nextReturnUtc;
 
+    private ArenaConfiguration? _configuration;
+
     /// <inheritdoc />
-    public ArenaConfiguration? Configuration { get; set; }
+    public ArenaConfiguration? Configuration
+    {
+        get => this._configuration;
+        set
+        {
+            lock (this._duelsGate)
+            {
+                this._configuration = value;
+                this._duels = null;
+                this._teams = null;
+                this._royale = null;
+                this._guildWar = null;
+            }
+        }
+    }
 
     /// <summary>Gets the ranked 1v1 duels of this game server.</summary>
     public ArenaDuels Duels

@@ -12,14 +12,14 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.PlugIns;
 
-/// <summary>Chat command <c>/mine</c> excavating minerals, Zen, or jewels with cooldown &amp; optional pick requirement.</summary>
+/// <summary>Chat command <c>/qolmine</c> excavating minerals, Zen, or jewels with cooldown &amp; optional pick requirement.</summary>
 [Guid("9F3C4D5E-6A7B-4C8D-0E9F-1A2B3C4D5E6F")]
 [PlugIn]
-[Display(Name = "Mining Command (/mine)", Description = "Excavates Zen or jewels cleanly with cooldown and optional pick requirement.")]
+[Display(Name = "Mining Command (/qolmine)", Description = "Excavates Zen or jewels cleanly with cooldown and optional pick requirement.")]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class MineChatCommandPlugIn : IChatCommandPlugIn
 {
-    private const string Command = "/mine";
+    private const string Command = "/qolmine";
 
     /// <inheritdoc />
     public string Key => Command;
@@ -33,7 +33,7 @@ public sealed class MineChatCommandPlugIn : IChatCommandPlugIn
         if (QolPlugIn.Get(player.GameContext) is not { } plugin)
         {
             var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-            await player.ShowBlueMessageAsync(isVi ? "Tính năng đào khoáng (/mine) chưa được bật." : "Mining (/mine) is disabled on this server.").ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(isVi ? "Tính năng đào khoáng (/qolmine) chưa được bật." : "Mining (/qolmine) is disabled on this server.").ConfigureAwait(false);
             return;
         }
 

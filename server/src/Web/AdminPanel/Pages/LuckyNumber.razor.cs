@@ -123,6 +123,12 @@ public partial class LuckyNumber
         }
     }
 
+    [Inject]
+    private HNMO.Interfaces.IServerProvider? ServerProvider { get; set; }
+
+    [Inject]
+    private HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>? ConfigurationSource { get; set; }
+
     private async Task DrawNowAsync()
     {
         var engine = new LuckyNumberEngine(this._configuration, LuckyNumberStore.Open(this._configuration.FileName), this._isActive);
@@ -133,6 +139,17 @@ public partial class LuckyNumber
         }
         else
         {
+            if (this.ConfigurationSource is not null)
+            {
+                var config = await this.ConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+                var contexts = (this.ServerProvider?.Servers ?? [])
+                    .OfType<HNMO.GameLogic.IGameServerContextProvider>()
+                    .Select(s => s.Context)
+                    .Cast<HNMO.GameLogic.IGameContext>()
+                    .ToList();
+                await LuckyNumberPlugIn.PayAndAnnounceAsync(this.PersistenceContextProvider, config, contexts, engine, outcome).ConfigureAwait(true);
+            }
+
             this.ToastService.ShowSuccess(L($"Drew number {outcome.DrawnNumber:00} ({outcome.Winners.Count} winners)!", $"Đã quay số {outcome.DrawnNumber:00} ({outcome.Winners.Count} người thắng)!"));
         }
 
