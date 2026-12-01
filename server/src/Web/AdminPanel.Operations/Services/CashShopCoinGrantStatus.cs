@@ -28,4 +28,9 @@ public enum CashShopCoinGrantStatus
     /// Another account already got a grant with the same reference.
     /// </summary>
     ReferenceUsedByOtherAccount,
+
+    /// <summary>
+    /// The same account already got a grant with this reference, but with a different coin type or amount.
+    /// </summary>
+    ReferenceConflict,
 }

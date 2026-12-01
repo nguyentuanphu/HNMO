@@ -65,15 +65,28 @@ public sealed class WebsiteAccountController(
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
-        if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
+        var offset = request.Page * PageSize;
+        var snapshot = await context.InReadSnapshotAsync(async () =>
+        {
+            var foundAccount = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+            if (foundAccount is null || foundAccount.IsBot || foundAccount.State is AccountState.Banned or AccountState.TemporarilyBanned)
+            {
+                return (Account: (Account?)null, Grants: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>(), Pending: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>());
+            }
+
+            var accountId = foundAccount.GetId();
+            var historyGrants = await context.GetCashShopCoinHistoryAsync(accountId, offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
+            var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+            return (Account: foundAccount, Grants: historyGrants, Pending: pending);
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (snapshot.Account is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
 
-        var offset = request.Page * PageSize;
-        var grants = await context.GetCashShopCoinHistoryAsync(account.GetId(), offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
-        var pendingGrants = await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
+        var grants = snapshot.Grants;
+        var pendingGrants = snapshot.Pending;
         var wCoinC = SumBalanceWithPending(account.WCoinC, pendingGrants, CashShopCoinType.WCoinC);
         var wCoinP = SumBalanceWithPending(account.WCoinP, pendingGrants, CashShopCoinType.WCoinP);
         var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);

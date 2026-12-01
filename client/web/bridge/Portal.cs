@@ -264,9 +264,10 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private async Task<IResult> RegisterAsync(HttpContext context, RegisterRequest request)
     {
-        if (string.IsNullOrEmpty(this.ApiKey))
+        var apiKey = this.ApiKey;
+        if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -275,12 +276,31 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "Too many registrations from your address. Try again in an hour." }, statusCode: 429);
         }
 
-        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName = request.LoginName, password = request.Password, eMail = request.EMail }), context.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName.Trim();
+        var welcomeReference = $"welcome-{loginName.ToLowerInvariant()}";
+        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
         {
             case HttpStatusCode.Created:
                 break;
             case HttpStatusCode.Conflict:
+                if (options.StartingCoins > 0)
+                {
+                    using var verify = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/overview", new { loginName, password = request.Password, page = 0 }, apiKey), context.RequestAborted).ConfigureAwait(false);
+                    if (verify.IsSuccessStatusCode)
+                    {
+                        var retryGrant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
+                        using var retried = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", retryGrant, apiKey), context.RequestAborted).ConfigureAwait(false);
+                        if (retried.IsSuccessStatusCode)
+                        {
+                            return Results.Json(new { created = true, recovered = true, coins = this.StartingCoinsText });
+                        }
+
+                        logger.LogWarning("Welcome coins retry for {Account} failed: {Status}", loginName, retried.StatusCode);
+                        return Results.Json(new { error = "Your account exists, but the welcome coins couldn't be granted right now. Try again in a moment." }, statusCode: 502);
+                    }
+                }
+
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);
             case HttpStatusCode.BadRequest:
                 return Results.Json(new { error = "The account name needs 3 to 10 characters and the password 3 to 20 (letters, digits and symbols, no spaces in the name)." }, statusCode: 400);
@@ -291,15 +311,16 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         if (options.StartingCoins > 0)
         {
-            var grant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = $"welcome-{request.LoginName}" };
-            using var granted = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(request.LoginName)}/cash-shop/grants", grant), context.RequestAborted).ConfigureAwait(false);
+            var grant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
+            using var granted = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", grant, apiKey), context.RequestAborted).ConfigureAwait(false);
             if (!granted.IsSuccessStatusCode)
             {
-                logger.LogWarning("Welcome coins for {Account} failed: {Status}", request.LoginName, granted.StatusCode);
+                logger.LogWarning("Welcome coins for {Account} failed: {Status}", loginName, granted.StatusCode);
+                return Results.Json(new { created = true, coins = (string?)null, grantFailed = true, warning = "Account created, but the welcome coins couldn't be granted right now. Submit the form again to retry." });
             }
         }
 
-        logger.LogInformation("Registered account {Account} from {Address}.", request.LoginName, address);
+        logger.LogInformation("Registered account {Account} from {Address}.", loginName, address);
         return Results.Json(new { created = true, coins = this.StartingCoinsText });
     }
 
