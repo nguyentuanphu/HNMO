@@ -161,7 +161,16 @@ export class AccountVip {
     help.disabled = false; help.setAttribute('aria-expanded', String(this.helpOpen)); help.setAttribute('aria-controls', 'accountVipHelp');
     const explanation = this.node('p', this.t('helpBody')); explanation.id = 'accountVipHelp'; explanation.hidden = !this.helpOpen;
     this.root.append(help, explanation, this.button('refresh', 'refreshHint', () => { void this.read(); }));
-    const status = this.node('p', this.busy ? this.t('loading') : this.status()); status.setAttribute('role', 'status'); this.root.append(status);
+    const status = this.node('p', this.busy ? this.t('loading') : this.status()); status.setAttribute('role', 'status');
+    if (!this.busy && this.state?.status === 'Refused' && this.state.rule === 'InsufficientCoins') {
+      const link = document.createElement('a');
+      link.href = 'topup.html';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = this.options.language() === 'vi' ? ' Nạp coin →' : ' Top up →';
+      status.append(link);
+    }
+    this.root.append(status);
     if (!this.state) { if (!this.busy) status.textContent = this.t('unavailable'); return; }
     if (!this.state.enabled) this.root.append(this.node('p', this.t('off')));
     if (this.state.active) {
@@ -192,7 +201,7 @@ export class AccountVip {
       const card = this.node('div'); card.className = 'account-card';
       card.append(this.node('h4', this.name(offer)), this.node('p', this.t('days', offer.days)), this.node('p', this.t('price', offer.price, this.coin(offer.coinType))), this.benefits(offer));
       const review = this.button('choose', 'chooseHint', () => { this.selected = offer; this.render(); });
-      review.disabled ||= (this.state.legacyLevel ?? 0) > 0 || (this.state.active !== null && this.state.active.levelId !== offer.levelId);
+      review.disabled ||= this.state.active !== null && this.state.active.levelId !== offer.levelId;
       card.append(review); this.root.append(card);
     }
   }

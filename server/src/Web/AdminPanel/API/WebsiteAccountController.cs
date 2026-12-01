@@ -79,12 +79,18 @@ public sealed class WebsiteAccountController(
         var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
         var presence = await WebsiteAccountPresence.ReadAsync(account, online, servers, logger, cancellationToken).ConfigureAwait(false);
+        var vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
+        var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
+        var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
         return this.Ok(new
         {
             account.LoginName,
             accountOnline = online.ContainsKey(account.LoginName),
             balances = new { wCoinC, wCoinP, goblinPoints },
-            vipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow),
+            vipLevel,
+            vipEnabled = vipConfig is { Enabled: true },
+            vipNameEn = vipTier?.NameEn ?? string.Empty,
+            vipNameVi = vipTier?.NameVi ?? string.Empty,
             storedItems = StoredItemRows(account),
             characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => new
             {

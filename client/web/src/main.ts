@@ -2878,9 +2878,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
+  let vipEnabled = true;
+  void fetch('/api/website/settings/public').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean } | null) => {
+    if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
+  }).catch(() => {});
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'u' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); vip.toggle(); }
+    if (event.key.toLowerCase() === 'u' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (!vipEnabled) return;
+      event.preventDefault();
+      vip.toggle();
+    }
   });
   window.addEventListener('hnmo-vip-open', () => { vip.open(); });
   // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.

@@ -30,6 +30,9 @@ interface AccountSnapshot {
   accountOnline: boolean;
   balances: { wCoinC: number; wCoinP: number; goblinPoints: number };
   vipLevel: number;
+  vipEnabled?: boolean;
+  vipNameEn?: string;
+  vipNameVi?: string;
   storedItems?: { inventory: StoredItems; vault: StoredItems };
   characters: readonly { name: string; className: string; classNameVi?: string; level: number; resets: number; map: number | null; online?: boolean | null }[];
   history: readonly { id: string; coinType: string; amount: number; reason: string | null; purchase?: { nameEn: string; nameVi: string; giftRecipient: string | null } | null; balanceChange?: { action: string; otherCharacter: string | null } | null; vipPurchase?: { nameEn: string; nameVi: string; days: number } | null; vipDaily?: { nameEn: string; nameVi: string } | null; vipRemoved?: boolean; giftBox?: { titleEn: string; titleVi: string } | null; createdAt: string; pending: boolean }[];
@@ -183,7 +186,10 @@ function renderOverview(): void {
   root.append(quick, characters);
   root.append(snapshot.characters.length ? table([t('character'), t('className'), t('level'), t('resetCount'), t('map'), t('status')],
     snapshot.characters.map(c => [c.name, (language === 'vi' ? c.classNameVi || c.className : c.className) || t('unknown'), String(c.level), String(c.resets), c.map === null ? t('unknown') : String(c.map), t(c.online === true ? 'online' : c.online === false ? 'offline' : 'presenceUnknown')])) : node('p', t('noCharacters')));
-  root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${snapshot.vipLevel}`));
+  const vipLabel = snapshot.vipLevel > 0
+    ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
+    : (language === 'vi' ? 'Không' : 'None');
+  root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
   root.append(integrations.play);
 }
 
@@ -405,6 +411,8 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    const vipTab = document.querySelector<HTMLElement>('[data-account-tab="vip"], button[data-section="vip"]');
+    if (vipTab) vipTab.hidden = data.vipEnabled === false;
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
   finally { if (current === generation) { loading = false; renderCoins(); } }

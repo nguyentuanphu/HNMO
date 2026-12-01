@@ -59,7 +59,7 @@ public static class AdminNavCatalog
                 new("escrow-contracts", "economy", "oi-briefcase", "Escrow Contracts", "Giao dịch trung gian", "Manage Shift+F6 escrow contracts, holds, and dispute resolution.", "Quản lý hợp đồng giao dịch trung gian Shift+F6 và tranh chấp.", true, "market", "account-safety", "activity-log"),
                 new("jewel-bank", "economy", "oi-box", "Jewel Bank", "Ngân hàng ngọc", "Configure F7 shared jewel storage, fees, and master skill clears.", "Cấu hình Ngân hàng ngọc F7, phí và tẩy điểm master.", true, "resets-relife", "leftovers", "economy-dashboard"),
                 new("off-trade", "economy", "oi-dollar", "Offline Trade", "Bán hàng offline", "Configure /offtrade Zen or coin personal stores while offline.", "Cấu hình cửa hàng cá nhân /offtrade treo máy offline.", false, "market", "qol-settings", "account-safety"),
-                new("vip", "economy", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/drop boosts, and coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/rớt đồ và xu.", true, "servers", "cash-shop-catalog", "topup-milestones"),
+                new("vip", "economy", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/Zen boosts, and daily coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/Zen và xu hàng ngày.", true, "servers", "cash-shop-catalog", "topup-milestones"),
                 new("merchants/legacy", "economy", "oi-list", "Merchant Stores (Classic)", "Cửa hàng NPC (Cũ)", "Legacy raw view of NPC merchant definitions and inventories.", "Giao diện quản lý cửa hàng NPC dạng bảng truyền thống.", false, "merchants", "item-definitions", "cash-shop-catalog"),
             ]),
         new(

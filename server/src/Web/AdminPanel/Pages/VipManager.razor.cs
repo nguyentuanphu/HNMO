@@ -172,10 +172,10 @@ public partial class VipManager
             var json = serialized.CustomConfiguration!;
             var preview = await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
             await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
-            if (this._snapshot?.IsActive != true)
+            if (this._snapshot?.IsActive != this._configuration.Enabled)
             {
-                var activation = await this.Plugins.SetActiveAsync(id, true, false, null, default).ConfigureAwait(true);
-                await this.Plugins.SetActiveAsync(id, true, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
+                var activation = await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, false, null, default).ConfigureAwait(true);
+                await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
             }
 
             await this.ReadAsync(true).ConfigureAwait(true);
