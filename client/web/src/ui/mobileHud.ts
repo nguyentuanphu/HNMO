@@ -258,60 +258,60 @@ function writeValue(key: string, value: string): void {
 interface MenuEntry { icon: string; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
-    { icon: '🎒', en: 'Bag', vi: 'Túi đồ', key: 'i' },
-    { icon: '🧍', en: 'Character', vi: 'Nhân vật', key: 'c' },
-    { icon: '➕', en: 'Add stats', vi: 'Cộng điểm', event: 'hnmo-add-stats-open' },
-    { icon: '📜', en: 'Quests', vi: 'Nhiệm vụ', key: 't' },
-    { icon: '🎯', en: 'Missions', vi: 'Nhiệm vụ ngày', key: 'j' },
-    { icon: '🤖', en: 'Auto play', vi: 'Treo máy', key: 'z' },
-    { icon: '🧭', en: 'Warp', vi: 'Dịch chuyển', key: 'm' },
-    { icon: '✨', en: 'Auto buff', vi: 'Tự buff', run: (hud) => hud.autoBuff() },
-    { icon: '🔄', en: 'Reset', vi: 'Reset', run: (hud) => hud.resetInfo() },
-    { icon: '🗺️', en: 'Full map', vi: 'Bản đồ', key: 'Tab' },
-    { icon: '🐴', en: 'Mount chain', vi: 'Bộ sưu tập thú cưỡi', event: 'hnmo-mount-chain-open' },
+    { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
+    { icon: 'C', en: 'Character', vi: 'Nhân vật', key: 'c' },
+    { icon: '+', en: 'Add stats', vi: 'Cộng điểm', event: 'hnmo-add-stats-open' },
+    { icon: 'T', en: 'Quests', vi: 'Nhiệm vụ', key: 't' },
+    { icon: 'J', en: 'Missions', vi: 'Nhiệm vụ ngày', key: 'j' },
+    { icon: 'Z', en: 'Auto play', vi: 'Treo máy', key: 'z' },
+    { icon: 'M', en: 'Warp', vi: 'Dịch chuyển', key: 'm' },
+    { icon: 'B', en: 'Auto buff', vi: 'Tự buff', run: (hud) => hud.autoBuff() },
+    { icon: 'R', en: 'Reset', vi: 'Reset', run: (hud) => hud.resetInfo() },
+    { icon: 'MAP', en: 'Full map', vi: 'Bản đồ', key: 'Tab' },
+    { icon: 'MNT', en: 'Mount chain', vi: 'Bộ sưu tập thú cưỡi', event: 'hnmo-mount-chain-open' },
   ] },
   { id: 'social', entries: [
-    { icon: '👥', en: 'Party', vi: 'Tổ đội', key: 'p' },
-    { icon: '🤝', en: 'Friends', vi: 'Bạn bè', key: 'f' },
-    { icon: '🛡️', en: 'Guild', vi: 'Bang hội', key: 'g' },
-    { icon: '⌨️', en: 'Commands', vi: 'Lệnh', key: 'd' },
-    { icon: '🌐', en: 'Community', vi: 'Cộng đồng', key: 'k' },
-    { icon: '⚔️', en: 'Gens', vi: 'Gens', key: 'b' },
-    { icon: '💍', en: 'Marriage', vi: 'Kết hôn', event: 'hnmo-marriage-open' },
-    { icon: '📬', en: 'Mailbox', vi: 'Hộp thư', event: 'hnmo-giftbox-open' },
+    { icon: 'P', en: 'Party', vi: 'Tổ đội', key: 'p' },
+    { icon: 'F', en: 'Friends', vi: 'Bạn bè', key: 'f' },
+    { icon: 'G', en: 'Guild', vi: 'Bang hội', key: 'g' },
+    { icon: 'D', en: 'Commands', vi: 'Lệnh', key: 'd' },
+    { icon: 'K', en: 'Community', vi: 'Cộng đồng', key: 'k' },
+    { icon: 'GN', en: 'Gens', vi: 'Gens', key: 'b' },
+    { icon: 'MR', en: 'Marriage', vi: 'Kết hôn', event: 'hnmo-marriage-open' },
+    { icon: 'BOX', en: 'Mailbox', vi: 'Hộp thư', event: 'hnmo-giftbox-open' },
   ] },
   { id: 'trade', entries: [
-    { icon: '🛒', en: 'Cash shop', vi: 'Cửa hàng', key: 'x' },
-    { icon: '🏪', en: 'Market', vi: 'Chợ', event: 'hnmo-market-open' },
-    { icon: '📜', en: 'Escrow', vi: 'Ký quỹ', event: 'hnmo-escrow-open' },
-    { icon: '💎', en: 'Jewel bank', vi: 'Ngân hàng ngọc', event: 'hnmo-jewel-bank-open' },
-    { icon: '♻️', en: 'Leftovers', vi: 'Đồ thừa', event: 'hnmo-leftovers-open' },
-    { icon: '💳', en: 'Top-up', vi: 'Nạp', event: 'hnmo-topup-milestones-open' },
-    { icon: '🎁', en: 'Gift code', vi: 'Mã quà', event: 'hnmo-gift-codes-open' },
-    { icon: '👑', en: 'VIP', vi: 'VIP', event: 'hnmo-vip-open' },
+    { icon: 'X', en: 'Cash shop', vi: 'Cửa hàng', key: 'x' },
+    { icon: 'MKT', en: 'Market', vi: 'Chợ', event: 'hnmo-market-open' },
+    { icon: 'ESC', en: 'Escrow', vi: 'Ký quỹ', event: 'hnmo-escrow-open' },
+    { icon: 'JWL', en: 'Jewel bank', vi: 'Ngân hàng ngọc', event: 'hnmo-jewel-bank-open' },
+    { icon: 'EXC', en: 'Leftovers', vi: 'Đồ thừa', event: 'hnmo-leftovers-open' },
+    { icon: 'TOP', en: 'Top-up', vi: 'Nạp', event: 'hnmo-topup-milestones-open' },
+    { icon: 'GFT', en: 'Gift code', vi: 'Mã quà', event: 'hnmo-gift-codes-open' },
+    { icon: 'VIP', en: 'VIP', vi: 'VIP', event: 'hnmo-vip-open' },
   ] },
   { id: 'activities', entries: [
-    { icon: '🕒', en: 'Events', vi: 'Sự kiện', key: 'h' },
-    { icon: '🐉', en: 'World bosses', vi: 'Boss thế giới', key: 'n' },
-    { icon: '🍀', en: 'Lucky number', vi: 'Số may mắn', key: 'l' },
-    { icon: '🏆', en: 'Top races', vi: 'Đua top', event: 'hnmo-top-races-open' },
-    { icon: '📊', en: 'Rankings', vi: 'Xếp hạng', event: 'hnmo-ranking-open' },
-    { icon: '📅', en: 'Season plan', vi: 'Lộ trình mùa', event: 'hnmo-season-plan-open' },
-    { icon: '🏟', en: 'Arena', vi: 'Đấu trường', event: 'hnmo-arena-open' },
+    { icon: 'H', en: 'Events', vi: 'Sự kiện', key: 'h' },
+    { icon: 'N', en: 'World bosses', vi: 'Boss thế giới', key: 'n' },
+    { icon: 'L', en: 'Lucky number', vi: 'Số may mắn', key: 'l' },
+    { icon: 'TOP', en: 'Top races', vi: 'Đua top', event: 'hnmo-top-races-open' },
+    { icon: 'RNK', en: 'Rankings', vi: 'Xếp hạng', event: 'hnmo-ranking-open' },
+    { icon: 'PLN', en: 'Season plan', vi: 'Lộ trình mùa', event: 'hnmo-season-plan-open' },
+    { icon: 'AR', en: 'Arena', vi: 'Đấu trường', event: 'hnmo-arena-open' },
   ] },
   { id: 'settings', entries: [
-    { icon: '⚙️', en: 'Settings', vi: 'Cài đặt', key: 'o' },
-    { icon: '🔍', en: 'HUD size', vi: 'Cỡ giao diện', run: (hud) => hud.cycleScale() },
-    { icon: '🔧', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
+    { icon: 'O', en: 'Settings', vi: 'Cài đặt', key: 'o' },
+    { icon: 'SZ', en: 'HUD size', vi: 'Cỡ giao diện', run: (hud) => hud.cycleScale() },
+    { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
   ] },
   { id: 'help', entries: [
-    { icon: 'ℹ️', en: 'Guide', vi: 'Cẩm nang', run: (hud) => hud.openGuideFromMenu() },
-    { icon: '🧭', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
-    { icon: '📷', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
-    { icon: '🐞', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
+    { icon: 'i', en: 'Guide', vi: 'Cẩm nang', run: (hud) => hud.openGuideFromMenu() },
+    { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
+    { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
+    { icon: '!', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
   ] },
   { id: 'switchChar', entries: [
-    { icon: '🔁', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
+    { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
   ] },
 ];
 const MENU_GROUP_KEY = 'hnmo.mobileMenuGroup';
@@ -491,10 +491,10 @@ body.hnmo-modern-hud #touchBar button {
   background: rgba(10, 13, 20, 0.62);
   border-color: rgba(201, 162, 74, 0.55);
 }
-body.hnmo-modern-hud #touchBar button::before { font-size: 17px; line-height: 1; }
-body.hnmo-modern-hud #touchBar button[data-key="i"]::before { content: '🎒'; }
-body.hnmo-modern-hud #touchBar button.names::before { content: '🏷'; }
-body.hnmo-modern-hud #touchBar button.more::before { content: '☰'; color: #f3e4bc; }
+body.hnmo-modern-hud #touchBar button::before { font-size: 12px; font-weight: 700; line-height: 1; }
+body.hnmo-modern-hud #touchBar button[data-key="i"]::before { content: 'Bag'; }
+body.hnmo-modern-hud #touchBar button.names::before { content: 'Alt'; }
+body.hnmo-modern-hud #touchBar button.more::before { content: 'Menu'; color: #f3e4bc; }
 body.hnmo-modern-hud #touchBar button.on { background: rgba(201, 162, 74, 0.35); border-color: #ffd666; }
 /* The ⋯ list lives in the menu sheet while the modern HUD shows. */
 body.hnmo-modern-hud > #touchMore { display: none !important; }
@@ -1170,7 +1170,7 @@ export class MobileHud {
     mapCard.id = 'mobileMiniMap';
     mapCard.className = 'mh-minimap mh-interactive';
     stop(mapCard);
-    this.mapToggleEl = round('mobileMiniMapToggle', '🗺', 'mh-top-btn mh-map-btn', () => {
+    this.mapToggleEl = round('mobileMiniMapToggle', 'Map', 'mh-top-btn mh-map-btn', () => {
       this.mapOpen = !this.mapOpen;
       writeValue(MAP_OPEN_KEY, this.mapOpen ? '1' : '0');
       this.applyMapOpen();
@@ -1773,7 +1773,7 @@ export class MobileHud {
     this.lvEl.textContent = `${l.lv}.${snap.level} · ${l.rs}:${snap.resets}`;
     this.zoneEl.textContent = snap.safeZone ? l.safeZone : l.combatZone;
     this.zoneEl.classList.toggle('combat', !snap.safeZone);
-    this.telemetryEl.textContent = `${snap.className || '-'}${snap.batterySaver ? ' · ⚡' : ''}${isWakeLockActive() ? ` · ${l.wakeActive}` : ''}`;
+    this.telemetryEl.textContent = `${snap.className || '-'}${snap.batterySaver ? ' · Saver' : ''}${isWakeLockActive() ? ` · ${l.wakeActive}` : ''}`;
 
     this.buffsEl.replaceChildren();
     for (const b of snap.buffs.slice(0, 6)) {

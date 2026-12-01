@@ -112,6 +112,11 @@
     :root body.stage-world.stage-dialog #login .panel { pointer-events: auto; width: min(360px, 100%); background: rgba(10, 12, 18, .9); }
     :root body.stage-world.stage-dialog #loginForm > :not(#characters, #loginError) { display: none; }
     body:not(.character-stage) #characters .character-actions { display: none; }
+    * { scrollbar-width: thin; scrollbar-color: #8a6a30 #0e121c; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track { background: #0e121c; border-left: 1px solid rgba(201, 162, 74, 0.2); }
+    *::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #8a6a30, #5a421a); border: 1px solid #c9a24a; border-radius: 4px; }
+    *::-webkit-scrollbar-thumb:hover { background: #b0883e; }
     :root body.stage-world .website-back-home, :root body.stage-world #loading, :root body.in-world .website-back-home { display: none; }
     body[data-website-page="game"] .website-back-home { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); bottom: auto; min-height: 36px; min-width: 72px; padding: 0 12px; font-size: 13px; }
     body.hnmo-offline #mobileHud, body.hnmo-offline #hud, body.hnmo-offline #touchBar, body.hnmo-offline #touchFight { pointer-events: none !important; opacity: 0.45 !important; }
@@ -268,7 +273,7 @@
       <span class="hud-tools-items" id="hudToolsDrawer">
         <button type="button" id="soundButton" title="Sound on / off" aria-label="Sound on or off" aria-pressed="false">♪</button>
         <button type="button" id="guideButton" title="Guide: what to play and what each feature does" aria-label="Open the guide" data-game-name="Open the {game} guide" data-game-name-attr="aria-label">i</button>
-        <button type="button" id="hnmoBugButton" title="Report a bug (Alt+B)" aria-label="Report a bug">🐞</button>
+        <button type="button" id="hnmoBugButton" title="Report a bug (Alt+B)" aria-label="Report a bug">!</button>
         <span class="hud-sep" aria-hidden="true"></span>
         <span class="language-picker" data-no-i18n role="group" aria-label="Language / Ngôn ngữ"><button type="button" data-lang="en" aria-pressed="true" title="English">EN</button><button type="button" data-lang="vi" aria-pressed="false" title="Tiếng Việt">VN</button><select class="language-more" title="More languages" aria-label="More languages"><option value="">More…</option></select></span>
         <span class="hud-sep" aria-hidden="true"></span>

@@ -37,23 +37,23 @@ const MORE: { label: string; title: string; key: string; event?: string }[] = [
   { label: 'N', title: 'World bosses', key: 'n' },
   { label: 'Y', title: 'New-player guide', key: 'y' },
   { label: 'K', title: 'Community', key: 'k' },
-  { label: '🏆', title: 'Top races', key: '', event: 'hnmo-top-races-open' },
-  { label: '🎁', title: 'Gift code', key: '', event: 'hnmo-gift-codes-open' },
-  { label: '💎', title: 'Top-up milestones', key: 'u', event: 'hnmo-topup-milestones-open' },
-  { label: '💍', title: 'Marriage', key: '', event: 'hnmo-marriage-open' },
-  { label: '🏪', title: 'Item market', key: '', event: 'hnmo-market-open' },
-  { label: '🏟', title: 'Arena', key: '', event: 'hnmo-arena-open' },
-  { label: '🐞', title: 'Report a bug', key: '', event: 'hnmo-bug-report-open' },
-  { label: '📜', title: 'Escrow contracts', key: '', event: 'hnmo-escrow-open' },
-  { label: '💎', title: 'Jewel bank', key: '', event: 'hnmo-jewel-bank-open' },
+  { label: 'Top', title: 'Top races', key: '', event: 'hnmo-top-races-open' },
+  { label: 'Gift', title: 'Gift code', key: '', event: 'hnmo-gift-codes-open' },
+  { label: 'Mil', title: 'Top-up milestones', key: 'u', event: 'hnmo-topup-milestones-open' },
+  { label: 'Mar', title: 'Marriage', key: '', event: 'hnmo-marriage-open' },
+  { label: 'Mkt', title: 'Item market', key: '', event: 'hnmo-market-open' },
+  { label: 'Arn', title: 'Arena', key: '', event: 'hnmo-arena-open' },
+  { label: 'Bug', title: 'Report a bug', key: '', event: 'hnmo-bug-report-open' },
+  { label: 'Esc', title: 'Escrow contracts', key: '', event: 'hnmo-escrow-open' },
+  { label: 'Jwl', title: 'Jewel bank', key: '', event: 'hnmo-jewel-bank-open' },
   { label: 'VIP', title: 'VIP', key: '', event: 'hnmo-vip-open' },
-  { label: '📅', title: 'Season plan', key: '', event: 'hnmo-season-plan-open' },
-  { label: '♻️', title: 'Combining leftovers & exchange', key: '', event: 'hnmo-leftovers-open' },
-  { label: '🐴', title: 'Mount chain collection', key: '', event: 'hnmo-mount-chain-open' },
-  { label: '📊', title: 'Player rankings', key: '', event: 'hnmo-ranking-open' },
-  { label: '➕', title: 'Add stats (bulk)', key: '', event: 'hnmo-add-stats-open' },
-  { label: '📷', title: 'Screenshot / share', key: '', event: 'hnmo-share-open' },
-  { label: '📬', title: 'Mailbox / Gift Box', key: '', event: 'hnmo-giftbox-open' },
+  { label: 'Pln', title: 'Season plan', key: '', event: 'hnmo-season-plan-open' },
+  { label: 'Ex', title: 'Combining leftovers & exchange', key: '', event: 'hnmo-leftovers-open' },
+  { label: 'Mnt', title: 'Mount chain collection', key: '', event: 'hnmo-mount-chain-open' },
+  { label: 'Rnk', title: 'Player rankings', key: '', event: 'hnmo-ranking-open' },
+  { label: '+', title: 'Add stats (bulk)', key: '', event: 'hnmo-add-stats-open' },
+  { label: 'Cam', title: 'Screenshot / share', key: '', event: 'hnmo-share-open' },
+  { label: 'Box', title: 'Mailbox / Gift Box', key: '', event: 'hnmo-giftbox-open' },
 ];
 const SKILL_KEYS = ['1', '2', '3', '4', '5'];
 /** The second skill page (the modern HUD's 1/2 button): keys 6-0. */
@@ -69,9 +69,9 @@ const BUTTONS: { label: string; title: string; key: string }[] = [
   { label: 'M', title: 'Move', key: 'm' },
   { label: 'Map', title: 'Mini map', key: 'Tab' },
   { label: 'Z', title: 'Auto play settings', key: 'z' },
-  { label: '▶', title: 'Auto play on / off', key: 'Home' },
-  { label: '⚙', title: 'Settings', key: 'o' },
-  { label: '💬', title: 'Chat', key: 'Enter' },
+  { label: 'Auto', title: 'Auto play on / off', key: 'Home' },
+  { label: 'Opt', title: 'Settings', key: 'o' },
+  { label: 'Chat', title: 'Chat', key: 'Enter' },
 ];
 
 const CSS = `
@@ -233,13 +233,13 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     wireLongPress(el, () => window.dispatchEvent(new CustomEvent('hnmo-assign-potion', { detail: { slot, key: name.toUpperCase(), anchor: el } })));
     fight.append(el);
   });
-  fight.append(button('⚔', 'Fight the nearest monster', () => { actions.fight(); }, 'fight'));
+  fight.append(button('ATK', 'Fight the nearest monster', () => { actions.fight(); }, 'fight'));
   // A phone held upright: a hint to turn it (the game is laid out for landscape).
   const rotate = document.createElement('div');
   rotate.id = 'touchRotate';
   const phone = document.createElement('div');
   phone.className = 'phone';
-  phone.textContent = '📱';
+  phone.textContent = '[ ]';
   const text = document.createElement('div');
   const vi = document.documentElement.lang === 'vi' || (() => { try { return localStorage.getItem('hnmo.language') === 'vi'; } catch { return false; } })();
   text.textContent = vi ? 'Xoay ngang điện thoại để chơi.' : 'Turn your phone sideways to play.';

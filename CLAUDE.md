@@ -17,6 +17,7 @@ when you learn something new about how they work (see the `hnmo` skill).
 - **Desktop client paused (owner, 2026-11-28):** do not work on the C++ client and do not mention it in reports. Anything it needs goes into `docs/desktop-client-backlog.md`; the owner will say when to do them all in one pass.
 - **Same as the desktop:** the web game must do everything the desktop client does, the same
   way. Check each feature against the desktop client's code and data before calling it done.
+- **Art & UI (owner, 2026-12-01):** every button, icon and scrollbar uses the game's own art from the client data. If the client has none, the new art must match its style, and there are no emoji.
 - **TypeScript:** all web client code is strict TypeScript (`client/web/src`); no `any`
   without a reason, no `@ts-ignore`.
 - **Small steps:** build features one at a time, test each in the real game
