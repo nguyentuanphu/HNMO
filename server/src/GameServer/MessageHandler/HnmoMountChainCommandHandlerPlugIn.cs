@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.MountChain;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -30,8 +31,15 @@ internal class HnmoMountChainCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || MountChainPlugIn.Get(player.GameContext) is not { } plugIn)
+        if (player.SelectedCharacter is null)
         {
+            return;
+        }
+
+        if (MountChainPlugIn.Get(player.GameContext) is not { } plugIn)
+        {
+            await player.InvokeViewPlugInAsync<IHnmoMountChainViewPlugIn>(p =>
+                p.ShowMountChainAsync("{\"v\":1,\"enabled\":false,\"shards\":0,\"activeTierId\":\"\",\"tiers\":[]}", requested: true)).ConfigureAwait(false);
             return;
         }
 

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PartyOptions;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -31,8 +32,15 @@ internal class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || PartyOptionsPlugIn.Get(player.GameContext) is not { } plugIn)
+        if (player.SelectedCharacter is null)
         {
+            return;
+        }
+
+        if (PartyOptionsPlugIn.Get(player.GameContext) is not { } plugIn)
+        {
+            await player.InvokeViewPlugInAsync<IHnmoPartyOptionsViewPlugIn>(p =>
+                p.ShowPartyOptionsAsync("{\"v\":1,\"enabled\":false,\"allowPasswordJoin\":false,\"allowAutoSpotParty\":false,\"huntingSpots\":[],\"hasParty\":false,\"isLeader\":false,\"ads\":[]}", requested: true)).ConfigureAwait(false);
             return;
         }
 
