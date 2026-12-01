@@ -7,6 +7,8 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -29,12 +31,16 @@ public partial class ArenaSettings : ComponentBase
     private readonly List<string> _errors = new();
     private readonly List<TemplateRow> _rows = new();
     private ArenaConfiguration? _configuration;
+    private IReadOnlyList<ItemDefinition> _itemDefinitions = [];
     private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -193,6 +199,8 @@ public partial class ArenaSettings : ComponentBase
             }
 
             this._isActive = isActive;
+            var gameConfig = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            this._itemDefinitions = gameConfig?.Items.Where(i => i.IsActive).OrderBy(i => i.Group).ThenBy(i => i.Number).ToList() ?? [];
 
             // A copy, so that an unsaved edit doesn't change a cached configuration.
             var configuration = JsonSerializer.Deserialize<ArenaConfiguration>(JsonSerializer.Serialize(saved ?? new ArenaConfiguration())) ?? new ArenaConfiguration();
@@ -223,6 +231,42 @@ public partial class ArenaSettings : ComponentBase
             row.Template = template;
             row.ItemsText = ItemsText(template.Items);
         }
+    }
+
+    private string ItemDisplayName(byte group, short number) =>
+        this._itemDefinitions.FirstOrDefault(d => d.Group == group && d.Number == number)?.Name.ToString()
+        ?? $"({group}, {number})";
+
+    private void AddGearItem(TemplateRow row, ItemDefinition def)
+    {
+        var slot = def.ItemSlot?.ItemSlots.FirstOrDefault() ?? 0;
+        row.Template.Items.Add(new ArenaTemplateItem
+        {
+            Slot = (byte)slot,
+            Group = def.Group,
+            Number = def.Number,
+            Level = 11,
+            Skill = true,
+            Luck = true,
+            OptionLevel = 4,
+            ExcellentOptions = 0,
+            Durability = (byte)Math.Clamp((int)def.Durability, 1, 255),
+        });
+        row.ItemsText = ItemsText(row.Template.Items);
+    }
+
+    private void RemoveGearItem(TemplateRow row, int index)
+    {
+        if (index >= 0 && index < row.Template.Items.Count)
+        {
+            row.Template.Items.RemoveAt(index);
+            row.ItemsText = ItemsText(row.Template.Items);
+        }
+    }
+
+    private void SyncGearText(TemplateRow row)
+    {
+        row.ItemsText = ItemsText(row.Template.Items);
     }
 
     private async Task SaveAsync()

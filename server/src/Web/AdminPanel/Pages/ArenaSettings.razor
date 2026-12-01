@@ -3,6 +3,7 @@
 
 @using HNMO.GameLogic.PlugIns.Arena
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.Shared.Components.ItemPicker
 
 <PageTitle>HNMO: @Resources.ArenaSettingsPage</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ArenaSettingsPage" />
@@ -62,10 +63,74 @@ else
                     <div class="col-6 col-md-2"><label class="form-label">@L("Command", "Mệnh lệnh")<input type="number" class="form-control" min="0" @bind="t.Leadership" /></label></div>
                     <div class="col-6 col-md-2"><label class="form-label">@L("Damage %", "Sát thương %")<input type="number" class="form-control arena-damage" min="10" max="500" @bind="t.DamagePercent" /></label></div>
                     <div class="col-6 col-md-2"><label class="form-label">@L("Toughness %", "Chịu đòn %")<input type="number" class="form-control" min="10" max="500" @bind="t.DefensePercent" /></label></div>
-                    <div class="col-12 col-md-8">
-                        <label class="form-label w-100">@L("Gear, one item a line: slot, group, number, level, skill (0/1), luck (0/1), option (0-7), excellent (bits), durability", "Trang bị, mỗi dòng một món: ô, nhóm, số, cấp, skill (0/1), luck (0/1), option (0-7), excellent (bit), độ bền")
-                            <textarea class="form-control font-monospace arena-items" rows="5" @bind="row.ItemsText"></textarea>
-                        </label>
+                    <div class="col-12 mt-2">
+                        <div class="fw-semibold mb-1">@L("Gear", "Trang bị") (@t.Items.Count)</div>
+                        @if (t.Items.Count > 0)
+                        {
+                            <div class="table-responsive mb-2">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>@L("Slot", "Ô")</th>
+                                            <th>@L("Item", "Vật phẩm")</th>
+                                            <th>@L("Lv", "Cấp")</th>
+                                            <th>@L("Skill", "Skill")</th>
+                                            <th>@L("Luck", "Luck")</th>
+                                            <th>@L("Opt", "Opt")</th>
+                                            <th>@L("Exc", "Exc")</th>
+                                            <th>@L("Dur", "Độ bền")</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var gi = 0; gi < t.Items.Count; gi++)
+                                        {
+                                            var idx = gi;
+                                            var item = t.Items[idx];
+                                            <tr>
+                                                <td style="width:5.5rem;">
+                                                    <select class="form-select form-select-sm" value="@item.Slot" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var s)) { item.Slot = s; this.SyncGearText(row); } }">
+                                                        <option value="0">@L("0: Right hand", "0: Tay phải")</option>
+                                                        <option value="1">@L("1: Left hand", "1: Tay trái")</option>
+                                                        <option value="2">@L("2: Helm", "2: Mũ")</option>
+                                                        <option value="3">@L("3: Armor", "3: Áo")</option>
+                                                        <option value="4">@L("4: Pants", "4: Quần")</option>
+                                                        <option value="5">@L("5: Gloves", "5: Găng")</option>
+                                                        <option value="6">@L("6: Boots", "6: Giày")</option>
+                                                        <option value="7">@L("7: Wings", "7: Cánh")</option>
+                                                        <option value="8">@L("8: Pet", "8: Pet")</option>
+                                                        <option value="9">@L("9: Pendant", "9: Dây chuyền")</option>
+                                                        <option value="10">@L("10: Ring 1", "10: Nhẫn 1")</option>
+                                                        <option value="11">@L("11: Ring 2", "11: Nhẫn 2")</option>
+                                                        @if (item.Slot > 11)
+                                                        {
+                                                            <option value="@item.Slot">@item.Slot</option>
+                                                        }
+                                                    </select>
+                                                </td>
+                                                <td>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <img src="@($"/item-icons/{item.Group}/{item.Number}.png")" alt="" width="24" height="24" onerror="this.style.display='none'" />
+                                                        <span>@this.ItemDisplayName(item.Group, item.Number)</span>
+                                                    </div>
+                                                </td>
+                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="15" value="@item.Level" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.Level = v; this.SyncGearText(row); } }" /></td>
+                                                <td><input type="checkbox" class="form-check-input" checked="@item.Skill" @onchange="e => { item.Skill = e.Value is true; this.SyncGearText(row); }" /></td>
+                                                <td><input type="checkbox" class="form-check-input" checked="@item.Luck" @onchange="e => { item.Luck = e.Value is true; this.SyncGearText(row); }" /></td>
+                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="7" value="@item.OptionLevel" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.OptionLevel = v; this.SyncGearText(row); } }" /></td>
+                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="63" value="@item.ExcellentOptions" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.ExcellentOptions = v; this.SyncGearText(row); } }" /></td>
+                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="255" value="@item.Durability" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.Durability = v; this.SyncGearText(row); } }" /></td>
+                                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@Resources.PageHelpHintDelete" @onclick="() => this.RemoveGearItem(row, idx)">×</button></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        @if (this._itemDefinitions.Count > 0)
+                        {
+                            <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Add="def => this.AddGearItem(row, def)" />
+                        }
                     </div>
                 </div>
             </div>
