@@ -92,7 +92,7 @@ public class ApiKeyManagementService
             KeyHash = ApiKeyGenerator.Hash(generatedKey),
             KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(generatedKey),
             Roles = input.Role.ToString(),
-            AllowedToolGroups = input.AllowedToolGroups.Trim(),
+            AllowedToolGroups = string.IsNullOrWhiteSpace(input.AllowedToolGroups) ? AdminToolGroups.DenyAllSentinel : input.AllowedToolGroups.Trim(),
         };
 
         try

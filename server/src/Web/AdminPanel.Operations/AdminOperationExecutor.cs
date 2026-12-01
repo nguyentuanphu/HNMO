@@ -33,6 +33,24 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         return actor;
     }
 
+    /// <summary>Checks an RBAC permission category and minimum access level independently of the front end.</summary>
+    /// <param name="permissionId">Permission id from <see cref="AdminPermissionRegistry"/>.</param>
+    /// <param name="requiredLevel">Minimum required level.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The authorized caller.</returns>
+    public async ValueTask<AdminActor> RequirePermissionAsync(string permissionId, AdminPermissionLevel requiredLevel, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var actor = await caller.GetActorAsync(cancellationToken).ConfigureAwait(false);
+        var effective = AdminPermissionRegistry.FromCsvRoles(string.Join(',', actor.Roles));
+        if (effective.GetValueOrDefault(permissionId, AdminPermissionLevel.None) < requiredLevel)
+        {
+            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+        }
+
+        return actor;
+    }
+
     /// <summary>Runs an audited action. Arguments must be an explicit projection which excludes secrets.</summary>
     /// <typeparam name="T">The safe result type.</typeparam>
     /// <param name="role">The required role.</param>

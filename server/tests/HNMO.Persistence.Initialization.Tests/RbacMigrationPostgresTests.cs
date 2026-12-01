@@ -79,5 +79,38 @@ internal class RbacMigrationPostgresTests
         Assert.That(preservedUser.TwoFactorEnabled, Is.True);
         var preservedKey = await verify.ApiKeys.SingleAsync(k => k.Id == keyId).ConfigureAwait(false);
         Assert.That(preservedKey.AllowedToolGroups, Is.EqualTo(string.Empty));
+
+        // Verify delegation bounds and atomic AdminAuditEntry on PostgreSQL.
+        var rbacService = new AdminRbacService();
+        var opPerms = AdminPermissionRegistry.FromCsvRoles(AdminRoles.Operator);
+        var overreach = await rbacService.CreateRoleAsync(
+            "Escalated",
+            "Tries to grant CashShop",
+            new Dictionary<string, AdminPermissionLevel> { [AdminPermissionRegistry.CashShop] = AdminPermissionLevel.Change },
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: false,
+            opPerms).ConfigureAwait(false);
+        Assert.That(overreach.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
+
+        var allowed = await rbacService.CreateRoleAsync(
+            "ServerHelper",
+            "Server view only",
+            new Dictionary<string, AdminPermissionLevel> { [AdminPermissionRegistry.Server] = AdminPermissionLevel.View },
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: false,
+            opPerms).ConfigureAwait(false);
+        Assert.That(allowed.Status, Is.EqualTo(RbacMutationStatus.Succeeded));
+
+        var selfEdit = await rbacService.AssignUserRolesAsync(
+            userId,
+            [allowed.RoleId!.Value],
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: false,
+            opPerms).ConfigureAwait(false);
+        Assert.That(selfEdit.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
+        Assert.That(await verify.AdminAuditEntries.CountAsync(e => e.Operation == "rbac_role_create").ConfigureAwait(false), Is.EqualTo(1));
     }
 }
