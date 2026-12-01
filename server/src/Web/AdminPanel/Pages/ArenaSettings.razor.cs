@@ -239,7 +239,11 @@ public partial class ArenaSettings : ComponentBase
 
     private void AddGearItem(TemplateRow row, ItemDefinition def)
     {
-        var slot = def.ItemSlot?.ItemSlots.FirstOrDefault() ?? 0;
+        var candidateSlots = def.ItemSlot?.ItemSlots.ToList() ?? [];
+        var usedSlots = row.Template.Items.Select(i => (int)i.Slot).ToHashSet();
+        var slot = candidateSlots.Cast<int?>().FirstOrDefault(s => !usedSlots.Contains(s!.Value))
+            ?? (candidateSlots.Count > 0 ? candidateSlots[0] : 0);
+
         row.Template.Items.Add(new ArenaTemplateItem
         {
             Slot = (byte)slot,
@@ -306,8 +310,21 @@ public partial class ArenaSettings : ComponentBase
                 }
             }
 
+            var unknownItems = this._itemDefinitions.Count == 0
+                ? 0
+                : configuration.Templates.SelectMany(t => t.Items)
+                    .Count(i => !this._itemDefinitions.Any(d => d.Group == i.Group && d.Number == i.Number));
+            if (unknownItems > 0)
+            {
+                this.ToastService.ShowWarning(L(
+                    $"Warning: {unknownItems} gear item(s) are unknown or disabled in the item definitions.",
+                    $"Cảnh báo: có {unknownItems} trang bị không tồn tại hoặc đang tắt trong danh sách vật phẩm."));
+            }
+
             this.Logger.LogInformation("Saved the Arena configuration: {Templates} class templates.", configuration.Templates.Count);
-            this.ToastService.ShowSuccess(L("Saved. New arena characters use it from their next entry.", "Đã lưu. Nhân vật Đấu trường dùng cài đặt mới từ lần vào tiếp theo."));
+            this.ToastService.ShowSuccess(InArena
+                ? L("Saved. New arena entries, queues, and matches use the updated settings.", "Đã lưu. Lần vào, hàng chờ và trận đấu Đấu trường mới sẽ dùng cài đặt mới.")
+                : L("Saved to this server's configuration. Open the Arena admin panel to update the Arena server.", "Đã lưu vào cấu hình máy chủ này. Mở trang quản trị Đấu trường để cập nhật máy chủ Đấu trường."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)
