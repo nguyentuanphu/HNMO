@@ -133,8 +133,18 @@ public sealed class HnmoStateStore
     /// </summary>
     /// <param name="path">The file path.</param>
     /// <returns>The sections, or <c>null</c> when the file is missing, unreadable or not a unified state file.</returns>
-    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path)
+    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path) =>
+        TryReadSections(path, out _);
+
+    /// <summary>
+    /// Reads the sections of a unified state file without opening a store for it, reporting whether reading/parsing failed.
+    /// </summary>
+    /// <param name="path">The file path.</param>
+    /// <param name="parseOrReadError">True when the file could not be read or failed JSON parsing.</param>
+    /// <returns>The sections, or <c>null</c> when the file is missing, unreadable, failed to parse, or not a unified state file.</returns>
+    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path, out bool parseOrReadError)
     {
+        parseOrReadError = false;
         try
         {
             var bytes = File.ReadAllBytes(path);
@@ -155,6 +165,7 @@ public sealed class HnmoStateStore
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
+            parseOrReadError = true;
             return null;
         }
     }
@@ -451,6 +462,7 @@ public sealed class HnmoStateStore
         var migratedAny = false;
         var oldDirectory = Path.Combine(directory, OldDirectoryName);
 
+        var toMove = new List<(string LegacyPath, string Destination)>();
         foreach (var (legacyFileName, sectionKey) in LegacyFileToSection)
         {
             var legacyPath = Path.Combine(directory, legacyFileName);
@@ -472,13 +484,32 @@ public sealed class HnmoStateStore
                     }
                 }
 
-                Directory.CreateDirectory(oldDirectory);
-                var destination = Path.Combine(oldDirectory, legacyFileName);
-                File.Move(legacyPath, destination, overwrite: true);
+                toMove.Add((legacyPath, Path.Combine(oldDirectory, legacyFileName)));
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
                 // Leave unreadable or broken legacy file untouched so it can be inspected or retried.
+            }
+        }
+
+        if (migratedAny)
+        {
+            this.SaveLocked();
+        }
+
+        if (toMove.Count > 0)
+        {
+            Directory.CreateDirectory(oldDirectory);
+            foreach (var (legacyPath, destination) in toMove)
+            {
+                try
+                {
+                    File.Move(legacyPath, HnmoSaveFolder.MakeUniquePath(destination), overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // State is already persisted in the unified file; keep going.
+                }
             }
         }
 

@@ -205,10 +205,32 @@ public sealed class HnmoSaveFolder
         return path.StartsWith(prefix, PathComparison);
     }
 
+    internal static string MakeUniquePath(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return path;
+        }
+
+        var dir = Path.GetDirectoryName(path) ?? string.Empty;
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var ext = Path.GetExtension(path);
+        for (var i = 1; i < 10000; i++)
+        {
+            var candidate = Path.Combine(dir, $"{stem}.{i}{ext}");
+            if (!File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return Path.Combine(dir, $"{stem}.{Guid.NewGuid():N}{ext}");
+    }
+
     private static void CopyToOld(string source, string oldCopy)
     {
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(oldCopy)!);
-        File.Copy(source, oldCopy, overwrite: true);
+        File.Copy(source, MakeUniquePath(oldCopy), overwrite: false);
     }
 
     private static void CopyArchive(string source, string target, List<string> log)
@@ -296,38 +318,40 @@ public sealed class HnmoSaveFolder
             return;
         }
 
-        var sourceSections = HnmoStateStore.TryReadSections(source);
-        var targetSections = HnmoStateStore.TryReadSections(target);
+        var sourceSections = HnmoStateStore.TryReadSections(source, out var sourceError);
+        var targetSections = HnmoStateStore.TryReadSections(target, out var targetError);
+        if (sourceError || targetError)
+        {
+            throw new IOException($"Could not parse state file while merging {source} into {target}.");
+        }
+
         if (sourceSections is null || targetSections is null)
         {
             log.Add($"Kept {target}; {source} is not a state file to merge, so it was only copied to {oldCopy}.");
             return;
         }
 
-        var sourceIsNewer = File.GetLastWriteTimeUtc(source) > File.GetLastWriteTimeUtc(target).AddSeconds(2);
-        if (sourceIsNewer)
+        var missing = sourceSections.Where(s => !targetSections.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
+        foreach (var key in sourceSections.Keys.Where(targetSections.ContainsKey).Order(StringComparer.Ordinal))
         {
-            new HnmoStateStore(target).AddMissingSections(sourceSections, overwriteExisting: true);
-            foreach (var key in sourceSections.Keys.Order(StringComparer.Ordinal))
+            var srcJson = System.Text.Json.JsonSerializer.Serialize(sourceSections[key]);
+            var tgtJson = System.Text.Json.JsonSerializer.Serialize(targetSections[key]);
+            if (!string.Equals(srcJson, tgtJson, StringComparison.Ordinal))
             {
-                log.Add($"Section '{key}': kept {source} (newer) over {target}.");
+                log.Add($"Section '{key}': kept the one of {target} (conflict with {source}; copy saved to {oldCopy}).");
+            }
+            else
+            {
+                log.Add($"Section '{key}': kept {target} (identical to {source}).");
             }
         }
-        else
-        {
-            var missing = sourceSections.Where(s => !targetSections.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
-            foreach (var key in sourceSections.Keys.Where(targetSections.ContainsKey).Order(StringComparer.Ordinal))
-            {
-                log.Add($"Section '{key}': kept the one of {target} (newer), the one of {source} is in {oldCopy}.");
-            }
 
-            if (missing.Count > 0)
+        if (missing.Count > 0)
+        {
+            new HnmoStateStore(target).AddMissingSections(missing);
+            foreach (var key in missing.Keys.Order(StringComparer.Ordinal))
             {
-                new HnmoStateStore(target).AddMissingSections(missing);
-                foreach (var key in missing.Keys.Order(StringComparer.Ordinal))
-                {
-                    log.Add($"Section '{key}': taken from {source} into {target}.");
-                }
+                log.Add($"Section '{key}': taken from {source} into {target}.");
             }
         }
 
