@@ -35,7 +35,7 @@ else if (this._snapshot is { } snapshot)
     <div class="table-responsive"><table class="table"><thead><tr><th>@Resources.VipManagerAccount</th><th>@Resources.VipManagerLevel</th><th>@Resources.VipManagerUntil</th><th>@Resources.VipManagerActivity</th></tr></thead><tbody>
     @foreach (var row in snapshot.Accounts)
     {
-        <tr><td>@row.LoginName</td><td>@this.Name(row.NameEn, row.NameVi)</td><td>@this.Sydney(row.UntilUtc)</td><td><a href="@($"/activity-log?account={Uri.EscapeDataString(row.LoginName)}")" title="@Resources.VipManagerActivityHint">@Resources.VipManagerActivity</a></td></tr>
+        <tr><td>@row.LoginName</td><td>@this.Name(row.NameEn, row.NameVi)</td><td>@this.Sydney(row.UntilUtc)</td><td><a href="@($"activity-log?account={Uri.EscapeDataString(row.LoginName)}")" title="@Resources.VipManagerActivityHint">@Resources.VipManagerActivity</a></td></tr>
     }
     </tbody></table></div>
     @if (snapshot.Accounts.Count == 0) { <p>@Resources.VipManagerNoAccounts</p> }

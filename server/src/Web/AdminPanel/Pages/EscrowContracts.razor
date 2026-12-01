@@ -497,7 +497,7 @@ else if (this._configuration is { } c)
                 <h2 class="h5 mb-0">@L("Trade Credit Reconciliation, Cash-Outs & Ledger", "Đối soát Tín Dụng, Rút Tiền & Sổ Cái")</h2>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Reconcile now", "Đối soát ngay")</button>
-                    <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="/api/website/escrow/trade-credit/export.csv">@L("Export CSV", "Xuất CSV")</a>
+                    <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="api/website/escrow/trade-credit/export.csv">@L("Export CSV", "Xuất CSV")</a>
                 </div>
             </div>
             @if (this._tcReconciliation is { } rec)

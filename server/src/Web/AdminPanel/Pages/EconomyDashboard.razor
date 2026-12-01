@@ -134,11 +134,11 @@ else if (this._configuration is { } c)
                                         <td>
                                             @if (!string.IsNullOrEmpty(a.AccountLogin))
                                             {
-                                                <a href="/activity-log?account=@Uri.EscapeDataString(a.AccountLogin)">@L("View logs", "Xem nhật ký")</a>
+                                                <a href="activity-log?account=@Uri.EscapeDataString(a.AccountLogin)">@L("View logs", "Xem nhật ký")</a>
                                             }
                                             else
                                             {
-                                                <a href="/activity-log">@L("View logs", "Xem nhật ký")</a>
+                                                <a href="activity-log">@L("View logs", "Xem nhật ký")</a>
                                             }
                                         </td>
                                     </tr>
@@ -169,7 +169,7 @@ else if (this._configuration is { } c)
                                     @foreach (var h in latest.TopHolders)
                                     {
                                         <tr>
-                                            <td><a href="/activity-log?account=@Uri.EscapeDataString(h.AccountLogin)">@h.AccountLogin</a></td>
+                                            <td><a href="activity-log?account=@Uri.EscapeDataString(h.AccountLogin)">@h.AccountLogin</a></td>
                                             <td class="text-end">@h.Zen.ToString("N0", CultureInfo.InvariantCulture)</td>
                                             <td class="text-end">@h.Jewels</td>
                                             <td class="text-end">@h.Coins</td>
@@ -224,7 +224,7 @@ else if (this._configuration is { } c)
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h2 class="h5 mb-0">@L("Escrow contract fee income", "Thu nhập phí hợp đồng ký gửi")</h2>
-                <a class="btn btn-sm btn-outline-secondary" href="/escrow-contracts">@L("Manage escrow", "Quản lý ký gửi")</a>
+                <a class="btn btn-sm btn-outline-secondary" href="escrow-contracts">@L("Manage escrow", "Quản lý ký gửi")</a>
             </div>
             @if (this._escrowFeeTotals.Count == 0)
             {

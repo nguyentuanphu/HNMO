@@ -84,11 +84,11 @@
                                 {
                                   urlPrefix = "edit-config";
                                 }
-                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)\/(.+)?\/M") is { Success: true } match)
+                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)\/(.+)?\/(?:HNMO|M)") is { Success: true } match)
                                 {
                                   urlPrefix = $"edit-{match.Groups[1]}/{match.Groups[2]}";
                                 }
-                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)?\/M") is { Success: true } matchConfig)
+                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)?\/(?:HNMO|M)") is { Success: true } matchConfig)
                                 {
                                   urlPrefix = $"edit-{matchConfig.Groups[1]}";
                                 }

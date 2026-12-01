@@ -65,10 +65,7 @@ public partial class SeasonsPage
             return;
         }
 
-        var uri = new Uri(this.Navigation.Uri);
-        this._panels = new Uri(this.Navigation.BaseUri).AbsolutePath.Length > 1
-            ? SeasonPanels.ForWebsite(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri)
-            : SeasonPanels.For(HnmoSeasonInstance.Current, this._settings, uri.Scheme, uri.Host);
+        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     private async Task SaveAsync()
