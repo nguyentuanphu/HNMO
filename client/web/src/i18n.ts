@@ -203,7 +203,7 @@ export async function availableLanguages(): Promise<LanguageInfo[]> {
     const response = await fetch('/data/lang/index.json');
     if (!response.ok) throw new Error(String(response.status));
     const { languages } = (await response.json()) as { languages: LanguageInfo[] };
-    return languages.filter((language) => typeof language.code === 'string' && typeof language.name === 'string');
+    return languages.filter((language) => (language.code === 'en' || language.code === 'vi') && typeof language.name === 'string');
   } catch {
     return [{ code: 'en', name: 'English' }];
   }

@@ -21,8 +21,6 @@
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button" class="btn @(this._lang == "en" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in English.", "Hiện trang này bằng tiếng Anh.", "Diese Seite auf Englisch anzeigen.", "以英文显示此页面。")" @onclick='() => this.SetLanguage("en")'>EN</button>
         <button type="button" class="btn @(this._lang == "vi" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in Vietnamese.", "Hiện trang này bằng tiếng Việt.", "Diese Seite auf Vietnamesisch anzeigen.", "以越南文显示此页面。")" @onclick='() => this.SetLanguage("vi")'>VI</button>
-        <button type="button" class="btn @(this._lang == "de" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in German.", "Hiện trang này bằng tiếng Đức.", "Diese Seite auf Deutsch anzeigen.", "以德文显示此页面。")" @onclick='() => this.SetLanguage("de")'>DE</button>
-        <button type="button" class="btn @(this._lang == "zh-CN" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in Chinese.", "Hiện trang này bằng tiếng Trung.", "Diese Seite auf Chinesisch anzeigen.", "以中文显示此页面。")" @onclick='() => this.SetLanguage("zh-CN")'>中文</button>
     </div>
 </div>
 

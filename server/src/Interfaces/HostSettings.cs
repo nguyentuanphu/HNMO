@@ -170,4 +170,15 @@ public sealed class HostSettings
 
         return TimeZoneInfo.Local;
     }
+
+    /// <summary>
+    /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,
+    /// defaulting to <see cref="TimeZoneInfo.Local"/> when not set.
+    /// </summary>
+    /// <returns>The active <see cref="TimeZoneInfo"/>.</returns>
+    public static TimeZoneInfo CurrentTimeZone()
+    {
+        var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        return ResolveTimeZone(settings?.TimeZoneId);
+    }
 }

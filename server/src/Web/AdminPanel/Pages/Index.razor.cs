@@ -33,6 +33,10 @@ public partial class Index : IDisposable
 
     private SetupChecklistState _checklist = new();
 
+    private string _selectedTimeZoneId = string.Empty;
+
+    private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
+
     [Inject]
     private IServerProvider ServerProvider { get; set; } = null!;
 
@@ -163,6 +167,38 @@ public partial class Index : IDisposable
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
+        this.LoadTimeZone();
+    }
+
+    private void LoadTimeZone()
+    {
+        try
+        {
+            this._timeZones = TimeZoneInfo.GetSystemTimeZones();
+            var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the host timezone.");
+        }
+    }
+
+    private void OnTimeZoneChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString() ?? string.Empty;
+        this._selectedTimeZoneId = value;
+        try
+        {
+            var path = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
+            settings.TimeZoneId = value;
+            HostSettingsStore.Save(path, settings);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't save the host timezone.");
+        }
     }
 
     private void LoadChecklist()

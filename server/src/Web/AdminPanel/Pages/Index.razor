@@ -15,7 +15,22 @@
 
 <p class="text-body-secondary">@Resources.WelcomeMessage</p>
 
-<SeasonChooser />
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <SeasonChooser />
+    <div class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 small text-body-secondary" for="dashboard-timezone">
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Múi giờ:" : "Timezone:")
+        </label>
+        <select id="dashboard-timezone" class="form-select form-select-sm" style="width:auto;max-width:20rem;"
+                value="@this._selectedTimeZoneId" @onchange="this.OnTimeZoneChanged">
+            <option value="">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? $"Mặc định máy chủ ({TimeZoneInfo.Local.DisplayName})" : $"Computer default ({TimeZoneInfo.Local.DisplayName})")</option>
+            @foreach (var tz in this._timeZones)
+            {
+                <option value="@tz.Id">@tz.DisplayName</option>
+            }
+        </select>
+    </div>
+</div>
 
 <div class="dashboard">
     <div class="dashboard-grid dashboard-statistics">
