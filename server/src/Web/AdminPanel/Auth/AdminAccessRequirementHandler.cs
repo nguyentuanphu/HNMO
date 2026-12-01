@@ -4,33 +4,39 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
 
 /// <summary>
 /// Handles the <see cref="AdminAccessRequirement"/>.
 /// </summary>
 /// <remarks>
-/// As long as no user exists at all, the panel has to stay reachable: it's the tool which creates
-/// the database and therefore the first user. That initial setup mode ends as soon as the first
-/// user exists, or immediately when a bootstrap user is configured.
+/// On a real installation the admin panel stays locked until the host account is created (on the
+/// control page). Only the in-memory demo server allows anonymous access before a user exists.
 /// </remarks>
 public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessRequirement>
 {
     private readonly AdminUserAvailabilityService _userAvailability;
+    private readonly AdminAuditSettings? _auditSettings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminAccessRequirementHandler"/> class.
     /// </summary>
     /// <param name="userAvailability">The service which knows whether any user exists.</param>
-    public AdminAccessRequirementHandler(AdminUserAvailabilityService userAvailability)
+    /// <param name="auditSettings">Optional audit settings identifying the in-memory demo mode.</param>
+    public AdminAccessRequirementHandler(
+        AdminUserAvailabilityService userAvailability,
+        AdminAuditSettings? auditSettings = null)
     {
         this._userAvailability = userAvailability;
+        this._auditSettings = auditSettings;
     }
 
     /// <inheritdoc />
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, AdminAccessRequirement requirement)
     {
-        if (!await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false))
+        if (this._auditSettings?.IsDemo is true
+            && !await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false))
         {
             context.Succeed(requirement);
             return;
