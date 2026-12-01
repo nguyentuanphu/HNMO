@@ -1699,41 +1699,12 @@ export class MobileHud {
       return b;
     };
 
-    addAction(`🧹 ${l.sellJunk}`, () => { this.actions.sellJunk(); this.closeSheet(); }, 'mobileQolSellJunk');
-    addAction(`🔧 ${l.repairAll}`, () => { this.actions.repairAll(); this.closeSheet(); }, 'mobileQolRepairAll');
-    const lootBtn = addAction(`💎 ${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
-      const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
-      this.lootFilter = next;
-      saveAutoLootFilter(next);
-      this.actions.setLootFilter?.(next);
-      lootBtn.textContent = `💎 ${l.lootFilter}: ${l.lootNames[next]}`;
-    }, 'mobileQolLootFilter');
-    addAction(`${l.autoPlay} ⚙`, () => { this.closeSheet(); this.actions.openAutoSettings(); });
-    addAction(`${l.batterySaver}: ${snap?.batterySaver ? 'ON' : 'OFF'}`, () => {
-      const on = this.actions.toggleBatterySaver();
-      this.closeSheet();
-      void on;
-    }, 'mobileQolBattery');
-    addAction(`${l.wakeLock}: ${snap?.wakeLock ? 'ON' : 'OFF'}`, () => {
-      this.actions.toggleWakeLock();
-      this.closeSheet();
-    }, 'mobileQolWakeLock');
-    addAction(`${l.hidePlayers}: ${snap?.hideOtherPlayers ? 'ON' : 'OFF'}`, () => {
-      this.actions.toggleHidePlayers();
-      this.closeSheet();
-    });
-
-    const sizeBtn = addAction(`🔍 ${l.hudSize}: ${this.sizeName()}`, () => {
-      this.cycleScale();
-      sizeBtn.textContent = `🔍 ${l.hudSize}: ${this.sizeName()}`;
-    }, 'mobileQolHudSize');
+    addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
+    addAction(l.repairAll, () => { this.actions.repairAll(); this.closeSheet(); }, 'mobileQolRepairAll');
+    addAction(l.sellJunk, () => { this.actions.sellJunk(); this.closeSheet(); }, 'mobileQolSellJunk');
+    addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
 
     this.sheet.append(head, grid, this.buildGroupedMenu());
-    // The key bar's list of windows, at the bottom of the menu.
-    if (this.touchMoreEl) {
-      this.touchMoreEl.classList.add('open');
-      this.sheet.append(this.touchMoreEl);
-    }
     this.sheet.classList.add('mh-menu-sheet');
   }
 
@@ -1753,7 +1724,13 @@ export class MobileHud {
       side.querySelectorAll<HTMLButtonElement>('button').forEach((b) => b.classList.toggle('active', b.dataset.group === current));
       body.replaceChildren();
       const group = MENU_GROUPS.find((g) => g.id === current) ?? MENU_GROUPS[0];
+      const cls = document.body.classList;
       for (const entry of group.entries) {
+        if (entry.key === 'x' && cls.contains('hnmo-no-cash-shop')) continue;
+        if (entry.event === 'hnmo-vip-open' && cls.contains('hnmo-no-vip')) continue;
+        if (entry.event === 'hnmo-arena-open' && cls.contains('hnmo-no-arena')) continue;
+        if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
+        if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';
@@ -1797,7 +1774,7 @@ export class MobileHud {
     this.lvEl.textContent = `${l.lv}.${snap.level} · ${l.rs}:${snap.resets}`;
     this.zoneEl.textContent = snap.safeZone ? l.safeZone : l.combatZone;
     this.zoneEl.classList.toggle('combat', !snap.safeZone);
-    this.telemetryEl.textContent = `${snap.className || '-'}${snap.batterySaver ? ' · ⚡' : ''}${isWakeLockActive() || snap.wakeLock ? ` · ${l.wakeActive}` : ''}`;
+    this.telemetryEl.textContent = `${snap.className || '-'}${snap.batterySaver ? ' · ⚡' : ''}${isWakeLockActive() ? ` · ${l.wakeActive}` : ''}`;
 
     this.buffsEl.replaceChildren();
     for (const b of snap.buffs.slice(0, 6)) {

@@ -384,8 +384,19 @@ export class SettingsWindow {
     this.update();
   }
 
+  private preBatterySaverQuality: QualitySettings | null = null;
+
   setBatterySaver(enabled: boolean): void {
-    this.setQuality(enabled ? { ...BATTERY_SAVER } : { ...DEFAULT_QUALITY });
+    if (enabled) {
+      if (!isBatterySaver(this.settings.quality)) {
+        this.preBatterySaverQuality = { ...this.settings.quality };
+      }
+      this.setQuality({ ...BATTERY_SAVER });
+    } else {
+      const restore = this.preBatterySaverQuality ?? { ...DEFAULT_QUALITY };
+      this.preBatterySaverQuality = null;
+      this.setQuality(restore);
+    }
     this.update();
   }
 

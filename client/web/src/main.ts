@@ -148,7 +148,7 @@ import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
 import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
-import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
+import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
 import { LoadMeter, trackLoad } from './loadProgress.js';
@@ -838,9 +838,11 @@ function updateLabels(): void {
   const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
     const rect = canvasRect();
+    const hideOtherPlayers = performanceFlags().hideOtherPlayers;
     const candidates: Character[] = [...state.online.characters.values()];
     if (speechBalloons.has(hero)) candidates.push(hero);
     for (const character of candidates) {
+      if (hideOtherPlayers && character.kind === 'player' && character !== hero) continue;
       const balloon = speechBalloons.get(character);
       // A pointed player's name box (with its Gens mark and guild line) is the Gens marks' (ui/gensWindow.ts).
       const showByAlt = alwaysShowNames && !inChaosCastle;
@@ -2499,6 +2501,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     worn: () => {
       const result: { slot: number; percent: number; cost: number }[] = [];
       for (let slot = 0; slot < 12; slot++) {
+        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {
@@ -2512,6 +2515,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     itemName: (item) => itemName(item.group, item.number),
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
+    lootFilter: () => loadAutoLootFilter(),
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
@@ -3296,7 +3300,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     if (event.key.toLowerCase() === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) { event.preventDefault(); void state.commandWindow?.toggle(); }
-    else if (event.key.toLowerCase() === 'j' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
+    else if (event.key.toLowerCase() === 'j' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
       if (chatCommandWindow.commandCount > 0 || chatCommandWindow.isOpen) { event.preventDefault(); void chatCommandWindow.toggle(); }
     }
   });
@@ -3505,24 +3509,84 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       return next;
     },
     sellJunk: () => {
-      let sold = 0;
-      if (itemWindows.shop.isOpen) {
-        for (const [slot, item] of inventory.items) {
-          if (slot >= 12 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
-            inventory.sell(slot);
-            sold++;
-            if (sold >= 8) break;
-          }
+      if (!itemWindows.shop.isOpen) {
+        chat.add('Talk to an NPC merchant first, then tap Sell Junk.', 'system');
+        return;
+      }
+      // Regular inventory slots only (12..75), excluding personal store slots (>= 76).
+      const junkSlots: number[] = [];
+      for (const [slot, item] of inventory.items) {
+        if (slot >= 12 && slot < 76 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
+          junkSlots.push(slot);
         }
       }
-      chat.add(sold > 0 ? `Queued selling ${sold} junk item(s).` : 'Talk to an NPC merchant first, then tap Sell Junk.', 'system');
+      if (junkSlots.length === 0) {
+        chat.add('No junk items to sell.', 'system');
+        return;
+      }
+      chat.add(`Selling ${junkSlots.length} junk item(s)...`, 'system');
+      let index = 0;
+      const sellNext = () => {
+        if (!itemWindows.shop.isOpen || index >= junkSlots.length) return;
+        const slot = junkSlots[index];
+        if (!inventory.items.has(slot)) { index++; sellNext(); return; }
+        if (inventory.sell(slot)) {
+          index++;
+          window.setTimeout(sellNext, 180);
+        } else {
+          window.setTimeout(sellNext, 180);
+        }
+      };
+      sellNext();
     },
     repairAll: () => {
-      let sent = 0;
-      for (let slot = 0; slot < 12; slot++) {
-        if (inventory.items.has(slot)) { inventory.repair(slot, true); sent++; }
+      if (itemWindows.shop.isOpen) {
+        inventory.repair(0xff, false);
+        chat.add('Repair All sent to merchant.', 'system');
+        return;
       }
-      chat.add(sent > 0 ? `Repair requested for ${sent} equipped item(s).` : 'No equipped items need repair.', 'system');
+      const slots: number[] = [];
+      for (let slot = 0; slot < 12; slot++) {
+        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        const item = inventory.items.get(slot);
+        if (!item) continue;
+        try {
+          if (item.durability < maxDurability(item)) slots.push(slot);
+        } catch {
+          slots.push(slot);
+        }
+      }
+      if (slots.length === 0) {
+        chat.add('No equipped items need repair.', 'system');
+        return;
+      }
+      let cost = 0;
+      try { cost = repairAllCost(slots.map((s) => [s, inventory.items.get(s)!]), true); } catch { /* ignore */ }
+      const note = cost > 0
+        ? `Self-repair away from a merchant costs 2.5× Zen (${cost.toLocaleString()} Zen). Continue?`
+        : 'Self-repair away from a merchant costs 2.5× Zen. Continue?';
+      void confirmInGame(note).then((yes) => {
+        if (!yes) return;
+        for (const slot of slots) inventory.repair(slot, true);
+        chat.add(`Self-repair requested for ${slots.length} equipped item(s) (2.5× cost).`, 'system');
+      });
+    },
+    switchCharacter: () => {
+      const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };
+      saveResumePlan(switchPlan);
+      leavingPage = true;
+      try { connection.send('ClientToServer', 'LogOut', { Type: 1 }); } catch { /* closing */ }
+      const controller = new AbortController();
+      void reconnectTicket(switchPlan, controller.signal)
+        .then((entry) => {
+          if (entry !== 'signed-out') {
+            location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
+          }
+          location.reload();
+        })
+        .catch(() => {
+          location.reload();
+        });
     },
   });
   const initialHudMode = gameOptionsWindow?.current.hudMode ?? 'auto';
