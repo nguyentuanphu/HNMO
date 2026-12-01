@@ -412,8 +412,17 @@ public sealed class EscrowContractsPlugIn :
             })
             .ToList();
 
-        var jewelBalances = JewelBankStore.Open(cfg.JewelBankFileName).Read(d =>
-            d.Accounts.TryGetValue(login, out var m) ? m : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        if (accountId != Guid.Empty)
+        {
+            await EnsureJewelBankImportedAsync(player, cfg.JewelBankFileName).ConfigureAwait(false);
+        }
+
+        var jewelBalances = accountId == Guid.Empty
+            ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, int>(
+                await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false),
+                StringComparer.OrdinalIgnoreCase);
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
         var tcAcct = this.GetTradeCreditEngine().GetAccount(login);
         var nowUtc = DateTime.UtcNow;
@@ -564,24 +573,65 @@ public sealed class EscrowContractsPlugIn :
         _ => CashShopCoinType.WCoinC,
     };
 
-    private static void RefundJewelsToBank(JewelBankStore store, string login, IReadOnlyList<EscrowJewelLine> jewels)
+    private static async ValueTask EnsureJewelBankImportedAsync(Player player, string jewelBankFileName)
     {
-        store.Mutate(d =>
+        if (player.Account is not { } account)
         {
-            if (!d.Accounts.TryGetValue(login, out var bal))
-            {
-                bal = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                d.Accounts[login] = bal;
-            }
+            return;
+        }
 
-            foreach (var j in jewels)
-            {
-                bal.TryGetValue(j.JewelKey, out var have);
-                bal[j.JewelKey] = have + j.Quantity;
-            }
+        await JewelBankDatabaseImport.RunAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            JewelBankStore.Open(jewelBankFileName),
+            dryRun: false,
+            account.LoginName,
+            account.GetId()).ConfigureAwait(false);
+    }
 
-            return (true, true);
-        });
+    private static async ValueTask<bool> TryAdjustJewelBankAsync(
+        Player player,
+        string kind,
+        string payload,
+        IReadOnlyList<JewelBankDelta> deltas)
+    {
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        if (accountId == Guid.Empty || deltas.Count == 0)
+        {
+            return false;
+        }
+
+        var request = new AssetOperationRequest(
+            Guid.NewGuid(),
+            accountId,
+            kind,
+            AssetOperationCommitter.PayloadHash(payload),
+            "escrow",
+            payload,
+            deltas);
+        var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+        return status == AssetCommitStatus.Committed;
+    }
+
+    private static async ValueTask RefundJewelsToBankAsync(Player player, IReadOnlyList<EscrowJewelLine> jewels)
+    {
+        if (jewels.Count == 0)
+        {
+            return;
+        }
+
+        var deltas = jewels
+            .GroupBy(j => j.JewelKey, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new JewelBankDelta(g.Key, g.Sum(x => x.Quantity), int.MaxValue))
+            .Where(d => d.Delta > 0)
+            .ToList();
+        if (deltas.Count == 0)
+        {
+            return;
+        }
+
+        var payload = "refund|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{d.Delta}"));
+        await TryAdjustJewelBankAsync(player, "escrow-refund", payload, deltas).ConfigureAwait(false);
     }
 
     private static (string En, string Vi) TranslateError(string err, EscrowConfiguration cfg) => err switch
@@ -759,31 +809,15 @@ public sealed class EscrowContractsPlugIn :
             }
         }
 
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
         if (jewelsList.Count > 0)
         {
-            var okJewels = jewelStore.Mutate(d =>
-            {
-                if (!d.Accounts.TryGetValue(login, out var bal))
-                {
-                    return (false, false);
-                }
-
-                foreach (var j in jewelsList)
-                {
-                    if (!bal.TryGetValue(j.JewelKey, out var have) || have < j.Quantity)
-                    {
-                        return (false, false);
-                    }
-                }
-
-                foreach (var j in jewelsList)
-                {
-                    bal[j.JewelKey] -= j.Quantity;
-                }
-
-                return (true, true);
-            });
+            await EnsureJewelBankImportedAsync(player, cfg.JewelBankFileName).ConfigureAwait(false);
+            var deltas = jewelsList
+                .GroupBy(j => j.JewelKey, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new JewelBankDelta(g.Key, -g.Sum(x => x.Quantity), int.MaxValue))
+                .ToList();
+            var payload = "create|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{-d.Delta}"));
+            var okJewels = await TryAdjustJewelBankAsync(player, "escrow-create", payload, deltas).ConfigureAwait(false);
             if (!okJewels)
             {
                 RefundAccountCoins(player, coinType, sellerCoinDebit);
@@ -805,10 +839,7 @@ public sealed class EscrowContractsPlugIn :
                 }
 
                 RefundAccountCoins(player, coinType, sellerCoinDebit);
-                if (jewelsList.Count > 0)
-                {
-                    RefundJewelsToBank(jewelStore, login, jewelsList);
-                }
+                await RefundJewelsToBankAsync(player, jewelsList).ConfigureAwait(false);
 
                 await this.SendStateAsync(player, true, "The items couldn't be placed in escrow; they stay in your bag.", "Không thể ký gửi vật phẩm; chúng vẫn ở trong túi đồ.", true).ConfigureAwait(false);
                 return;
@@ -874,10 +905,7 @@ public sealed class EscrowContractsPlugIn :
             }
 
             RefundAccountCoins(player, coinType, sellerCoinDebit);
-            if (jewelsList.Count > 0)
-            {
-                RefundJewelsToBank(jewelStore, login, jewelsList);
-            }
+            await RefundJewelsToBankAsync(player, jewelsList).ConfigureAwait(false);
 
             var (en, vi) = TranslateError(err, cfg);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
@@ -1214,7 +1242,6 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
         if (targetContract.PriceCurrency == EscrowCurrency.Zen)
         {
             (err, completed) = engine.AcceptContractAtomic(
@@ -1240,22 +1267,36 @@ public sealed class EscrowContractsPlugIn :
         else if (targetContract.PriceCurrency is >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife)
         {
             var jk = targetContract.PriceCurrency.ToString();
-            (err, completed) = engine.AcceptContractAtomic(
-                login,
-                charName,
-                contractId,
-                confirmHighValue,
-                now,
-                c => jewelStore.Mutate(d =>
+            var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
+            await EnsureJewelBankImportedAsync(player, cfg.JewelBankFileName).ConfigureAwait(false);
+            var paid = await TryAdjustJewelBankAsync(
+                player,
+                "escrow-accept",
+                $"accept:{contractId}:{jk}:{debitAmount}",
+                [new JewelBankDelta(jk, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
+            if (!paid)
+            {
+                err = "PaymentFailed";
+                completed = null;
+            }
+            else
+            {
+                (err, completed) = engine.AcceptContractAtomic(
+                    login,
+                    charName,
+                    contractId,
+                    confirmHighValue,
+                    now,
+                    _ => true);
+                if (err != "Ok" || completed is null)
                 {
-                    if (!d.Accounts.TryGetValue(login, out var bal) || !bal.TryGetValue(jk, out var have) || have < c.BuyerTotalDebit)
-                    {
-                        return (false, false);
-                    }
-
-                    bal[jk] -= (int)c.BuyerTotalDebit;
-                    return (true, true);
-                }));
+                    await TryAdjustJewelBankAsync(
+                        player,
+                        "escrow-accept-rollback",
+                        $"rollback:{contractId}:{jk}:{debitAmount}",
+                        [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                }
+            }
         }
         else if (targetContract.PriceCurrency == EscrowCurrency.TradeCredit)
         {
@@ -1367,7 +1408,6 @@ public sealed class EscrowContractsPlugIn :
         }
 
         var cfg = engine.Configuration;
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
         var deliveredCount = 0;
 
         foreach (var peeked in deliveries)
@@ -1433,7 +1473,8 @@ public sealed class EscrowContractsPlugIn :
 
             if (delivery.Jewels.Count > 0)
             {
-                RefundJewelsToBank(jewelStore, login, delivery.Jewels);
+                await EnsureJewelBankImportedAsync(player, cfg.JewelBankFileName).ConfigureAwait(false);
+                await RefundJewelsToBankAsync(player, delivery.Jewels).ConfigureAwait(false);
             }
 
             if (delivery.Coins > 0)
