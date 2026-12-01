@@ -73,7 +73,11 @@ async function findDocument(name: string): Promise<FoundFile> {
 async function findStylesheet(href: string, documentUrl: string): Promise<FoundFile | null> {
   const relative = new URL(href, `http://x${documentUrl}`).pathname;
   const fileName = href.split('/').pop();
-  const candidates = [relative, ...themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`), `${ROOT}/${fileName}`];
+  const themed = themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`);
+  // When a shared root .rml references a stylesheet by name, check the active theme chain first so it doesn't 404 on ROOT.
+  const candidates = relative === `${ROOT}/${fileName}`
+    ? [...themed, relative]
+    : [...new Set([relative, ...themed, `${ROOT}/${fileName}`])];
   for (const url of candidates) {
     const text = await fetchText(url);
     if (text) return { url, text };
