@@ -819,7 +819,8 @@ internal sealed class Program : IDisposable
         var typesWithMissingCustomConfigs = configs.Where(c => string.IsNullOrWhiteSpace(c.CustomConfiguration) && typesWithCustomConfig.ContainsKey(c.TypeId)).ToList();
         if (typesWithMissingCustomConfigs.Any())
         {
-            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, referenceHandler));
+            var gameConfig = context.GetAsync<GameConfiguration>().AsTask().WaitAndUnwrapException().FirstOrDefault();
+            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, gameConfig, referenceHandler));
             _ = context.SaveChangesAsync().AsTask().WaitAndUnwrapException();
         }
 
@@ -910,7 +911,7 @@ internal sealed class Program : IDisposable
             gameConfiguration.PlugInConfigurations.Add(plugInConfiguration);
             if (plugInType.GetInterfaces().Contains(typeof(ISupportDefaultCustomConfiguration)))
             {
-                this.CreateDefaultPlugInConfiguration(plugInType, plugInConfiguration, referenceHandler);
+                this.CreateDefaultPlugInConfiguration(plugInType, plugInConfiguration, gameConfiguration, referenceHandler);
             }
 
             this._logger.Information("Created missing plugin configuration for plugin type {plugInType}", plugInType);
@@ -921,12 +922,14 @@ internal sealed class Program : IDisposable
         _ = saveContext.SaveChangesAsync().AsTask().WaitAndUnwrapException();
     }
 
-    private void CreateDefaultPlugInConfiguration(Type plugInType, PlugInConfiguration plugInConfiguration, ReferenceHandler referenceHandler)
+    private void CreateDefaultPlugInConfiguration(Type plugInType, PlugInConfiguration plugInConfiguration, GameConfiguration? gameConfiguration, ReferenceHandler referenceHandler)
     {
         try
         {
             var plugin = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
-            var defaultConfig = plugin.CreateDefaultConfig();
+            var defaultConfig = plugin is HNMO.GameLogic.PlugIns.NpcTalkPlugInBase npcTalk && gameConfiguration is not null
+                ? npcTalk.CreateDefaultConfig(gameConfiguration)
+                : plugin.CreateDefaultConfig();
             plugInConfiguration.SetConfiguration(defaultConfig, referenceHandler);
         }
         catch (Exception ex)
