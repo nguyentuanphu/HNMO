@@ -351,7 +351,7 @@ body.hnmo-modern-hud #loading #track { display: none; }
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 26;
+  z-index: 24;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color: #e6e8ef;
   user-select: none;
@@ -477,7 +477,7 @@ body.hnmo-modern-hud #touchBar {
   padding: 0;
   background: none;
   border: 0;
-  z-index: 30;
+  z-index: 25;
 }
 body.hnmo-modern-hud #touchBar button:not([data-key="i"]):not(.names):not(.more) { display: none; }
 body.hnmo-modern-hud #touchBar button {
@@ -666,8 +666,8 @@ body.hnmo-modern-hud #touchFight, .mh-right-tools {
   height: 200px;
   pointer-events: none;
 }
-body.hnmo-modern-hud #touchFight { display: block !important; z-index: 27; }
-.mh-right-tools { z-index: 28; }
+body.hnmo-modern-hud #touchFight { display: block !important; z-index: 25; }
+.mh-right-tools { z-index: 25; }
 body.hnmo-modern-hud #touchFight button, .mh-right-tools .mh-arc {
   position: absolute;
   pointer-events: auto;
@@ -1442,6 +1442,15 @@ export class MobileHud {
   private wireThumbstick(): void {
     const MAX_R = 34;
     let activeId: number | null = null;
+    let floating = false;
+    const resetFloat = () => {
+      if (!floating) return;
+      floating = false;
+      this.stickEl.style.position = '';
+      this.stickEl.style.left = '';
+      this.stickEl.style.top = '';
+      this.stickEl.style.zIndex = '';
+    };
     const updateStick = (clientX: number, clientY: number) => {
       const rect = this.stickEl.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
@@ -1467,6 +1476,7 @@ export class MobileHud {
       this.stickEl.dataset.nx = '0';
       this.stickEl.dataset.ny = '0';
       this.actions.stickMove(0, 0);
+      resetFloat();
     };
     this.stickEl.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -1475,11 +1485,27 @@ export class MobileHud {
       this.stickEl.setPointerCapture?.(e.pointerId);
       updateStick(e.clientX, e.clientY);
     });
-    this.stickEl.addEventListener('pointermove', (e) => {
+    // Floating joystick: appears wherever the thumb touches the left half of the screen.
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.active || e.pointerType !== 'touch' || activeId !== null) return;
+      if (e.clientX >= window.innerWidth * 0.5 || e.clientY < 74) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.mh-interactive, #panel, button, input, select, textarea, a, .rml-window')) return;
+      floating = true;
+      activeId = e.pointerId;
+      const left = Math.max(8, Math.min(window.innerWidth * 0.5 - 104, e.clientX - 48));
+      const top = Math.max(74, Math.min(window.innerHeight - 104, e.clientY - 48));
+      this.stickEl.style.position = 'fixed';
+      this.stickEl.style.left = `${left}px`;
+      this.stickEl.style.top = `${top}px`;
+      this.stickEl.style.zIndex = '25';
+      updateStick(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointermove', (e) => {
       if (activeId === e.pointerId) updateStick(e.clientX, e.clientY);
     });
-    this.stickEl.addEventListener('pointerup', (e) => release(e.pointerId));
-    this.stickEl.addEventListener('pointercancel', (e) => release(e.pointerId));
+    window.addEventListener('pointerup', (e) => release(e.pointerId));
+    window.addEventListener('pointercancel', (e) => release(e.pointerId));
   }
 
   private wireMiniMapGestures(): void {

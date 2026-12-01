@@ -75,18 +75,18 @@ const BUTTONS: { label: string; title: string; key: string }[] = [
 ];
 
 const CSS = `
-#touchBar { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 40; display: none;
+#touchBar { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 25; display: none;
   flex-direction: column; gap: 6px; pointer-events: auto; }
 #touchBar button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,220,150,.45);
   background: rgba(20,16,10,.72); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 #touchBar button:active { background: rgba(80,60,30,.9); }
 #touchBar button.on { background: rgba(140,100,40,.95); border-color: #ffd98a; }
 #touchBar.shown { display: flex; }
-#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 40; display: none; flex-direction: column; gap: 6px; }
+#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; }
 #touchMore.open { display: flex; }
 #touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,220,150,.45);
   background: rgba(20,16,10,.72); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
-#touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 40; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
+#touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
 #touchFight.shown { display: grid; }
 #touchFight button { min-width: 40px; min-height: 40px; padding: 0; }
 #touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; border-radius: 50%; font-size: 30px; background: rgba(110,30,20,.8); }
@@ -191,14 +191,48 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   const fight = document.createElement('div');
   fight.id = 'touchFight';
   // The skill buttons follow the skill page (keys 1-5, or 6-0 from the modern HUD's 1/2 button).
+  // Long-press on a skill or potion button opens its assignment picker.
+  const wireLongPress = (el: HTMLButtonElement, onHold: () => void) => {
+    let timer = 0;
+    let held = false;
+    const clear = () => { if (timer) { window.clearTimeout(timer); timer = 0; } };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      held = false;
+      clear();
+      timer = window.setTimeout(() => {
+        timer = 0;
+        held = true;
+        onHold();
+      }, LONG_PRESS_MS);
+    });
+    el.addEventListener('pointerup', clear);
+    el.addEventListener('pointercancel', clear);
+    el.addEventListener('pointerleave', clear);
+    el.addEventListener('click', (e) => {
+      if (held) {
+        held = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+  };
   let skillKeys = SKILL_KEYS;
-  const skillButtons = SKILL_KEYS.map((name, slot) => button(name, `Skill ${name}`, () => key(skillKeys[slot])));
+  const skillButtons = SKILL_KEYS.map((name, slot) => {
+    const el = button(name, `Skill ${name} (hold to assign)`, () => key(skillKeys[slot]));
+    wireLongPress(el, () => window.dispatchEvent(new CustomEvent('hnmo-assign-skill', { detail: { slot, key: skillKeys[slot], anchor: el } })));
+    return el;
+  });
   fight.append(...skillButtons);
   window.addEventListener('hnmo-skill-page', (event) => {
     skillKeys = (event as CustomEvent<{ page: number }>).detail?.page === 1 ? SKILL_KEYS_PAGE2 : SKILL_KEYS;
-    skillButtons.forEach((b, slot) => { b.textContent = skillKeys[slot]; b.title = `Skill ${skillKeys[slot]}`; });
+    skillButtons.forEach((b, slot) => { b.textContent = skillKeys[slot]; b.title = `Skill ${skillKeys[slot]} (hold to assign)`; });
   });
-  for (const name of POTION_KEYS) fight.append(button(name.toUpperCase(), `Potion ${name.toUpperCase()}`, () => key(name), 'potion'));
+  POTION_KEYS.forEach((name, slot) => {
+    const el = button(name.toUpperCase(), `Potion ${name.toUpperCase()} (hold to assign)`, () => key(name), 'potion');
+    wireLongPress(el, () => window.dispatchEvent(new CustomEvent('hnmo-assign-potion', { detail: { slot, key: name.toUpperCase(), anchor: el } })));
+    fight.append(el);
+  });
   fight.append(button('⚔', 'Fight the nearest monster', () => { actions.fight(); }, 'fight'));
   // A phone held upright: a hint to turn it (the game is laid out for landscape).
   const rotate = document.createElement('div');
@@ -222,15 +256,36 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     rotate.classList.toggle('shown', upright && !dismissed && bar.classList.contains('shown'));
   };
   window.addEventListener('resize', portrait);
-  // Shown on touch screens, and from the first touch on any screen.
+  // Shown on touch screens, and from the first touch anywhere on screen (unless locked to Mouse & keyboard).
+  let hudMode: 'auto' | 'modern' | 'classic' = 'auto';
+  let touchSeen = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   const show = () => {
+    if (hudMode === 'classic') return;
     const first = !bar.classList.contains('shown');
     bar.classList.add('shown');
     fight.classList.add('shown');
     portrait();
     if (first) (actions as TouchActions & { onShow?: () => void }).onShow?.();
   };
-  if (window.matchMedia?.('(pointer: coarse)').matches) show();
+  const hide = () => {
+    bar.classList.remove('shown');
+    fight.classList.remove('shown');
+    more.classList.remove('open');
+    rotate.classList.remove('shown');
+  };
+  window.addEventListener('hnmo-hud-mode', (event) => {
+    const mode = (event as CustomEvent<{ mode?: 'auto' | 'modern' | 'classic' }>).detail?.mode;
+    if (!mode) return;
+    hudMode = mode;
+    if (mode === 'classic') hide();
+    else if (mode === 'modern' || touchSeen) show();
+  });
+  window.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') return;
+    touchSeen = true;
+    if (hudMode !== 'classic') show();
+  }, { capture: true, passive: true });
+  if (touchSeen) show();
 
   const fingers = new Map<number, { x: number; y: number }>();
   let press: { id: number; x: number; y: number; timer: number } | null = null;

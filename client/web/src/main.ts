@@ -3525,8 +3525,93 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       chat.add(sent > 0 ? `Repair requested for ${sent} equipped item(s).` : 'No equipped items need repair.', 'system');
     },
   });
-  state.mobileHud.setMode(gameOptionsWindow?.current.hudMode ?? 'auto');
+  const initialHudMode = gameOptionsWindow?.current.hudMode ?? 'auto';
+  state.mobileHud.setMode(initialHudMode);
+  window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: initialHudMode } }));
   state.mobileHud.setInWorld(true);
+
+  const openTouchAssignPicker = (title: string, choices: { label: string; onPick: () => void }[]) => {
+    document.getElementById('hnmoTouchAssign')?.remove();
+    const box = document.createElement('div');
+    box.id = 'hnmoTouchAssign';
+    Object.assign(box.style, {
+      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
+      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
+      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
+      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
+      font: '600 12px system-ui, sans-serif',
+    });
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.justifyContent = 'space-between';
+    header.style.alignItems = 'center';
+    header.textContent = title;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.onclick = () => box.remove();
+    header.append(closeBtn);
+    box.append(header);
+    if (choices.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.color = '#9aa0b2';
+      empty.textContent = 'None available';
+      box.append(empty);
+    }
+    for (const c of choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = c.label;
+      Object.assign(btn.style, {
+        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
+        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
+      });
+      btn.onclick = () => { c.onPick(); box.remove(); };
+      box.append(btn);
+    }
+    document.body.append(box);
+  };
+
+  window.addEventListener('hnmo-assign-skill', (event) => {
+    const detail = (event as CustomEvent<{ slot: number; key: string }>).detail;
+    if (!detail) return;
+    const hotkey = Number(detail.key);
+    if (Number.isNaN(hotkey)) return;
+    if (hud.hoveredSkill >= 0) {
+      skills.setHotkey(hotkey, hud.hoveredSkill);
+      return;
+    }
+    const choices: { label: string; onPick: () => void }[] = [];
+    for (const [idx, skillNum] of skills.skills) {
+      if (skillNum <= 0) continue;
+      const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
+      choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
+    }
+    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+  });
+
+  window.addEventListener('hnmo-assign-potion', (event) => {
+    const detail = (event as CustomEvent<{ slot: number; key: string }>).detail;
+    if (!detail) return;
+    const hovered = (itemWindows.bag.isOpen ? itemWindows.bag.hoverSlot : null)
+      ?? (itemWindows.extension.isOpen ? itemWindows.extension.hoverSlot : null);
+    const hoveredItem = hovered !== null && hovered >= 12 ? inventory.items.get(hovered) : undefined;
+    if (hoveredItem && hotkeys.bind(detail.slot, hoveredItem)) return;
+    const seen = new Set<string>();
+    const choices: { label: string; onPick: () => void }[] = [];
+    for (const [slotIdx, item] of inventory.items) {
+      if (slotIdx < 12) continue;
+      const id = `${item.group}:${item.number}:${item.level}`;
+      if (seen.has(id)) continue;
+      const label = itemName(item.group, item.number) || `${item.group}:${item.number}`;
+      // Show potions / consumables (group 14).
+      if (item.group !== 14) continue;
+      seen.add(id);
+      choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
+    }
+    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+  });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   meter.finish();
   worldMeter = null;
@@ -3951,7 +4036,10 @@ gameOptionsWindow = settingsWindow = setUpSettings(
   {
     performanceReport: () => { void perfWindow.open().then(() => perfWindow.record()); },
     textureQualityChanged: () => { clearTextureCache(); },
-    hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
+    hudModeChanged: (mode: HudMode) => {
+      state.mobileHud?.setMode(mode);
+      window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode } }));
+    },
     // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
     plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
