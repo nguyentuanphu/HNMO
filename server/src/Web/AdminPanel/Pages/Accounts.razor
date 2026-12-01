@@ -143,7 +143,11 @@
                                     <td>@rec.PurgeAfterUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>
                                         <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
-                                        @if (this._confirmPermanentLogin == rec.LoginName)
+                                        @if (DateTime.UtcNow < rec.PurgeAfterUtc)
+                                        {
+                                            <span class="badge bg-secondary">@L($"Eligible in {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))}d", $"Chờ {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))} ngày")</span>
+                                        }
+                                        else if (this._confirmPermanentLogin == rec.LoginName)
                                         {
                                             <button type="button" class="btn btn-sm btn-danger me-1" disabled="@this._busy" @onclick="() => this.PermanentDeleteAsync(rec.LoginName)">@L("Confirm delete", "Xác nhận xóa")</button>
                                             <button type="button" class="btn btn-sm btn-secondary" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = null">@Resources.Cancel</button>
