@@ -1320,15 +1320,21 @@ function startStage(): CharacterStage {
       meter.dispose();
       bar.close();
       console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage();
+      if (characterStage === stage) releaseStage({ keepChoice: true });
       return false;
     });
   return stage;
 }
 
-/** Puts the stage away: its world, models, listeners, windows and labels (before the game world loads, or on an error). */
-function releaseStage(): void {
-  serverSelectClose?.();
+/**
+ * Puts the stage away: its world, models, listeners, windows and labels (before the game world loads, or on an error).
+ * `keepChoice`: the stage goes but the server choice under it stays live (the stage couldn't load, or the plain screens
+ * were switched on while the choice is open). Without it the plain list's buttons stayed on screen with their clicks
+ * switched off, so a tap on a server did nothing (1.0.2 review).
+ */
+function releaseStage(options: { keepChoice?: boolean } = {}): void {
+  if (!options.keepChoice) serverSelectClose?.();
+  else serverSelectStageGone?.();
   characterStage?.dispose();
   stageClose?.();
   stageClose = null;
@@ -1413,7 +1419,7 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
     })
     .catch((error: unknown) => {
       console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage();
+      if (characterStage === stage) releaseStage({ keepChoice: true });
     });
   return stage;
 }
@@ -1839,22 +1845,30 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
   const stopUpdates = source.subscribe(() => { selectWindow?.update(serverSelectGroups(source, vi)); });
+  // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
+  const stageGone = () => {
+    selectWindow?.close();
+    selectWindow = null;
+    state.serverSelect = null;
+  };
   const close = () => {
     done = true;
     stopUpdates();
     unmountList();
     unmountBar();
-    selectWindow?.close();
-    selectWindow = null;
-    state.serverSelect = null;
+    stageGone();
     if (serverSelectClose === close) serverSelectClose = null;
+    if (serverSelectStageGone === stageGone) serverSelectStageGone = null;
   };
   serverSelectClose = close;
+  serverSelectStageGone = stageGone;
   return source.choice.finally(close);
 }
 
 /** Closes the server choice's window (also when quick play answered the choice instead). */
 let serverSelectClose: (() => void) | null = null;
+/** Closes only the server choice's window over the stage; the plain list keeps taking clicks. */
+let serverSelectStageGone: (() => void) | null = null;
 
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
@@ -3931,7 +3945,7 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     textureQualityChanged: () => { clearTextureCache(); },
     hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
     // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
-    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage(); },
+    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
   },
