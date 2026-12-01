@@ -84,4 +84,13 @@ public sealed class EscrowHostVndDetails
 
     /// <summary>Gets or sets admin dispute resolution summary.</summary>
     public string DisputeResolution { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets previous payment references superseded by reservation timeouts (used to catch late payments).</summary>
+    public List<string> SupersededPaymentReferences { get; set; } = [];
+
+    /// <summary>Gets or sets bank reference when a buyer refund is transferred.</summary>
+    public string RefundReference { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets UTC timestamp when a buyer refund was completed.</summary>
+    public DateTime? RefundedAtUtc { get; set; }
 }

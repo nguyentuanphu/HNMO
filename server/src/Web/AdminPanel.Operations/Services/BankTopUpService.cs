@@ -142,9 +142,18 @@ public class BankTopUpService
     /// <returns>The reference.</returns>
     public static string ReferenceOf(BankTransfer transfer)
     {
-        return string.IsNullOrWhiteSpace(transfer.BankReference)
-            ? $"topup:{transfer.Provider}:{transfer.ProviderId}"
-            : $"topup:bank:{transfer.BankReference.Trim().ToUpperInvariant()}";
+        if (!string.IsNullOrWhiteSpace(transfer.BankReference))
+        {
+            return $"topup:bank:{transfer.BankReference.Trim().ToUpperInvariant()}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(transfer.ProviderId))
+        {
+            return $"topup:{transfer.Provider}:{transfer.ProviderId.Trim()}";
+        }
+
+        // Neither provider id nor bank reference: keep each receipt distinct so two transfers never collide.
+        return $"topup:anon:{transfer.Provider}:{Guid.NewGuid():N}";
     }
 
     /// <summary>
@@ -175,7 +184,10 @@ public class BankTopUpService
                 return BankTopUpResult.BelowRequested;
             }
 
-            var result = await this.GrantPendingAsync(pending, CoinsFor(transfer.AmountVnd, configuration.VndPerCoin), transfer.AmountVnd, configuration, transfer.Provider, $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider}, {pending.Code})", cancellationToken).ConfigureAwait(false);
+            var txRef = (!string.IsNullOrWhiteSpace(transfer.BankReference) || !string.IsNullOrWhiteSpace(transfer.ProviderId))
+                ? ReferenceOf(transfer)
+                : null;
+            var result = await this.GrantPendingAsync(pending, CoinsFor(transfer.AmountVnd, configuration.VndPerCoin), transfer.AmountVnd, configuration, transfer.Provider, $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider}, {pending.Code})", cancellationToken, txRef).ConfigureAwait(false);
             return result;
         }
 
@@ -196,17 +208,12 @@ public class BankTopUpService
             switch (status)
             {
                 case CashShopCoinGrantStatus.Created:
-                    var milestoneStore = TopUpMilestoneStore.Open(TopUpMilestonesConfiguration.DefaultFileName);
-                    var milestoneEngine = new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), milestoneStore, enabled: true);
-                    milestoneEngine.RecordTopUp(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", DateTime.UtcNow);
-                    lock (milestoneStore.Lock)
-                    {
-                        milestoneStore.SaveIfChanged();
-                    }
-
+                    RecordMilestone(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}");
                     this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND -> {Coins} {CoinType} for {Login}.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.CoinType, login);
                     return BankTopUpResult.Credited;
                 case CashShopCoinGrantStatus.AlreadyGranted:
+                    RecordMilestone(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}");
+                    return BankTopUpResult.AlreadyCredited;
                 case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
                     return BankTopUpResult.AlreadyCredited;
                 case CashShopCoinGrantStatus.AccountNotFound:
@@ -299,13 +306,24 @@ public class BankTopUpService
             _ => BankTopUpResult.Rejected,
         };
 
-    private async ValueTask<BankTopUpResult> GrantPendingAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken)
+    private static void RecordMilestone(string login, long amountVnd, string reference, string source)
+    {
+        var milestoneStore = TopUpMilestoneStore.Open(TopUpMilestonesConfiguration.DefaultFileName);
+        var milestoneEngine = new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), milestoneStore, enabled: true);
+        milestoneEngine.RecordTopUp(login, amountVnd, reference, source, DateTime.UtcNow);
+        lock (milestoneStore.Lock)
+        {
+            milestoneStore.SaveIfChanged();
+        }
+    }
+
+    private async ValueTask<BankTopUpResult> GrantPendingAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken, string? overrideReference = null)
     {
         var gate = Gates.GetOrAdd(pending.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await this.GrantPendingLockedAsync(pending, coins, amountVnd, configuration, by, reason, cancellationToken).ConfigureAwait(false);
+            return await this.GrantPendingLockedAsync(pending, coins, amountVnd, configuration, by, reason, cancellationToken, overrideReference).ConfigureAwait(false);
         }
         finally
         {
@@ -313,24 +331,21 @@ public class BankTopUpService
         }
     }
 
-    private async ValueTask<BankTopUpResult> GrantPendingLockedAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken)
+    private async ValueTask<BankTopUpResult> GrantPendingLockedAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken, string? overrideReference = null)
     {
-        var (status, _) = await this._coins.GrantAsync(pending.Login, configuration.CoinType, coins, reason, pending.Reference, by, cancellationToken).ConfigureAwait(false);
+        var reference = string.IsNullOrWhiteSpace(overrideReference) ? pending.Reference : overrideReference;
+        var (status, _) = await this._coins.GrantAsync(pending.Login, configuration.CoinType, coins, reason, reference, by, cancellationToken).ConfigureAwait(false);
         switch (status)
         {
             case CashShopCoinGrantStatus.Created:
                 this.Pending.Finish(pending.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow);
-                var milestoneStore = TopUpMilestoneStore.Open(TopUpMilestonesConfiguration.DefaultFileName);
-                var milestoneEngine = new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), milestoneStore, enabled: true);
-                milestoneEngine.RecordTopUp(pending.Login, amountVnd, pending.Reference, $"{by} {pending.Code}", DateTime.UtcNow);
-                lock (milestoneStore.Lock)
-                {
-                    milestoneStore.SaveIfChanged();
-                }
-
+                RecordMilestone(pending.Login, amountVnd, reference, $"{by} {pending.Code}");
                 this._logger.LogInformation("Top-up {Code}: {Amount} VND -> {Coins} {CoinType} for {Login} ({By}).", pending.Code, amountVnd, coins, configuration.CoinType, pending.Login, by);
                 return BankTopUpResult.Credited;
             case CashShopCoinGrantStatus.AlreadyGranted:
+                this.Pending.Finish(pending.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow);
+                RecordMilestone(pending.Login, amountVnd, reference, $"{by} {pending.Code}");
+                return BankTopUpResult.AlreadyCredited;
             case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
                 this.Pending.Finish(pending.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow);
                 return BankTopUpResult.AlreadyCredited;
