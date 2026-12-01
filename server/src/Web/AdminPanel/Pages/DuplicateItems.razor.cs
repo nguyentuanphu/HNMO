@@ -7,7 +7,9 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.Persistence;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -24,12 +26,17 @@ public partial class DuplicateItems : ComponentBase
     private readonly Dictionary<Guid, string> _notes = [];
     private DuplicateItemsData _data = new();
     private DuplicateItemsConfiguration _configuration = new();
+    private bool _isActive = true;
     private bool _isLoading = true;
+    private bool _isSaving;
     private bool _isScanning;
     private bool _hasDatabase;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private PluginWriteOperations PluginOperations { get; set; } = null!;
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
@@ -74,7 +81,8 @@ public partial class DuplicateItems : ComponentBase
         this._isLoading = true;
         try
         {
-            var (_, _, saved) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
+            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
+            this._isActive = !exists || isActive;
             this._configuration = saved ?? new DuplicateItemsConfiguration();
             this._data = DuplicateItemsStore.Open(this._configuration.FileName).Read(d => d);
             this._hasDatabase = ItemSerials.Database is not null;
@@ -137,5 +145,44 @@ public partial class DuplicateItems : ComponentBase
         }
 
         await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task SaveAsync()
+    {
+        this._isSaving = true;
+        try
+        {
+            var id = typeof(DuplicateItemsPlugIn).GUID;
+            var serialized = new PlugInConfiguration();
+            serialized.SetConfiguration(this._configuration, null);
+            var json = serialized.CustomConfiguration ?? "{}";
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
+            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+            {
+                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
+            if (active != this._isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
+            }
+
+            this.ToastService.ShowSuccess(L("Saved duplicate items settings.", "Đã lưu cài đặt đồ nhân bản."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error saving Duplicate Items settings.");
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._isSaving = false;
+        }
     }
 }

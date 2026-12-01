@@ -29,6 +29,7 @@ public partial class ArenaSettings : ComponentBase
     private readonly List<string> _errors = new();
     private readonly List<TemplateRow> _rows = new();
     private ArenaConfiguration? _configuration;
+    private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -184,12 +185,14 @@ public partial class ArenaSettings : ComponentBase
         this._errors.Clear();
         try
         {
-            var (exists, _, saved) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
+            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
             if (!exists)
             {
                 this._configuration = null;
                 return;
             }
+
+            this._isActive = isActive;
 
             // A copy, so that an unsaved edit doesn't change a cached configuration.
             var configuration = JsonSerializer.Deserialize<ArenaConfiguration>(JsonSerializer.Serialize(saved ?? new ArenaConfiguration())) ?? new ArenaConfiguration();
@@ -247,6 +250,16 @@ public partial class ArenaSettings : ComponentBase
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
+            if (active != this._isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.Logger.LogInformation("Saved the Arena configuration: {Templates} class templates.", configuration.Templates.Count);

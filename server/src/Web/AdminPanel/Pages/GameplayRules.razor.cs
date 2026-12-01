@@ -25,6 +25,7 @@ public partial class GameplayRules : ComponentBase
     private BonusEventsConfiguration _bonusConfig = new();
     private CombatLimitsConfiguration _combatConfig = new();
     private MonsterAiConfiguration _monsterAiConfig = new();
+    private bool _monsterAiActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _showHelp;
@@ -72,15 +73,31 @@ public partial class GameplayRules : ComponentBase
         this._isLoading = true;
         try
         {
-            var (_, _, mapSaved) = await PlugInSettings.ReadStoredAsync<MapRulesConfiguration>(this.PersistenceContextProvider, typeof(MapRulesPlugIn), default).ConfigureAwait(true);
-            var (_, _, bonusSaved) = await PlugInSettings.ReadStoredAsync<BonusEventsConfiguration>(this.PersistenceContextProvider, typeof(BonusEventsPlugIn), default).ConfigureAwait(true);
-            var (_, _, combatSaved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(this.PersistenceContextProvider, typeof(CombatLimitsPlugIn), default).ConfigureAwait(true);
-            var (_, _, monsterAiSaved) = await PlugInSettings.ReadStoredAsync<MonsterAiConfiguration>(this.PersistenceContextProvider, typeof(MonsterAiPlugIn), default).ConfigureAwait(true);
+            var (mapExists, mapActive, mapSaved) = await PlugInSettings.ReadStoredAsync<MapRulesConfiguration>(this.PersistenceContextProvider, typeof(MapRulesPlugIn), default).ConfigureAwait(true);
+            var (bonusExists, bonusActive, bonusSaved) = await PlugInSettings.ReadStoredAsync<BonusEventsConfiguration>(this.PersistenceContextProvider, typeof(BonusEventsPlugIn), default).ConfigureAwait(true);
+            var (combatExists, combatActive, combatSaved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(this.PersistenceContextProvider, typeof(CombatLimitsPlugIn), default).ConfigureAwait(true);
+            var (monsterAiExists, monsterAiActive, monsterAiSaved) = await PlugInSettings.ReadStoredAsync<MonsterAiConfiguration>(this.PersistenceContextProvider, typeof(MonsterAiPlugIn), default).ConfigureAwait(true);
 
             this._mapConfig = CloneConfig(mapSaved ?? new MapRulesConfiguration());
+            if (mapExists && !mapActive)
+            {
+                this._mapConfig.Enabled = false;
+            }
+
             this._bonusConfig = CloneConfig(bonusSaved ?? new BonusEventsConfiguration());
+            if (bonusExists && !bonusActive)
+            {
+                this._bonusConfig.Enabled = false;
+            }
+
             this._combatConfig = CloneConfig(combatSaved ?? new CombatLimitsConfiguration());
+            if (combatExists && !combatActive)
+            {
+                this._combatConfig.Enabled = false;
+            }
+
             this._monsterAiConfig = CloneConfig(monsterAiSaved ?? new MonsterAiConfiguration());
+            this._monsterAiActive = !monsterAiExists || monsterAiActive;
         }
         catch (Exception ex)
         {
@@ -119,23 +136,24 @@ public partial class GameplayRules : ComponentBase
     }
 
     private Task SaveMapRulesAsync() =>
-        this.SavePlugInAsync(typeof(MapRulesPlugIn).GUID, this._mapConfig, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
+        this.SavePlugInAsync(typeof(MapRulesPlugIn), this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
 
     private Task SaveBonusEventsAsync() =>
-        this.SavePlugInAsync(typeof(BonusEventsPlugIn).GUID, this._bonusConfig, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
+        this.SavePlugInAsync(typeof(BonusEventsPlugIn), this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
 
     private Task SaveCombatLimitsAsync() =>
-        this.SavePlugInAsync(typeof(CombatLimitsPlugIn).GUID, this._combatConfig, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
+        this.SavePlugInAsync(typeof(CombatLimitsPlugIn), this._combatConfig, this._combatConfig.Enabled, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
 
     private Task SaveMonsterAiAsync() =>
-        this.SavePlugInAsync(typeof(MonsterAiPlugIn).GUID, this._monsterAiConfig, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
+        this.SavePlugInAsync(typeof(MonsterAiPlugIn), this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
 
-    private async Task SavePlugInAsync<T>(Guid plugInTypeId, T cfg, string successMessage)
-        where T : notnull
+    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
+        where T : class
     {
         this._isSaving = true;
         try
         {
+            var plugInTypeId = plugInType.GUID;
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(cfg, null);
             var json = serialized.CustomConfiguration ?? "{}";
@@ -143,6 +161,16 @@ public partial class GameplayRules : ComponentBase
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<T>(this.PersistenceContextProvider, plugInType, default).ConfigureAwait(true);
+            if (active != isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.ToastService.ShowSuccess(successMessage);

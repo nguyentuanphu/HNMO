@@ -89,8 +89,8 @@ public partial class VaultChaosRewards : ComponentBase
         this._loadError = false;
         try
         {
-            var (_, _, chaosSaved) = await PlugInSettings.ReadStoredAsync<ChaosRatesConfiguration>(this.PersistenceContextProvider, typeof(ChaosRatesPlugIn), default).ConfigureAwait(true);
-            var (_, _, vaultSaved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(this.PersistenceContextProvider, typeof(MultiVaultPlugIn), default).ConfigureAwait(true);
+            var (chaosExists, chaosActive, chaosSaved) = await PlugInSettings.ReadStoredAsync<ChaosRatesConfiguration>(this.PersistenceContextProvider, typeof(ChaosRatesPlugIn), default).ConfigureAwait(true);
+            var (vaultExists, vaultActive, vaultSaved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(this.PersistenceContextProvider, typeof(MultiVaultPlugIn), default).ConfigureAwait(true);
             var recipes = await this.RewardsOperations.LoadChaosRecipesAsync(default).ConfigureAwait(true);
             var (defs, rows, groups) = await this.RewardsOperations.LoadRewardsAsync(default).ConfigureAwait(true);
             if (this._disposed)
@@ -99,7 +99,16 @@ public partial class VaultChaosRewards : ComponentBase
             }
 
             this._chaosConfig = Clone(chaosSaved ?? new ChaosRatesConfiguration());
+            if (chaosExists && !chaosActive)
+            {
+                this._chaosConfig.Enabled = false;
+            }
+
             this._vaultConfig = Clone(vaultSaved ?? new MultiVaultConfiguration());
+            if (vaultExists && !vaultActive)
+            {
+                this._vaultConfig.Enabled = false;
+            }
             this._recipes = recipes;
             this._definitions = defs;
             this._allRewards = rows.ToList();
@@ -177,10 +186,10 @@ public partial class VaultChaosRewards : ComponentBase
     }
 
     private Task SaveChaosAsync() =>
-        this.SavePlugInAsync(typeof(ChaosRatesPlugIn).GUID, this._chaosConfig, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
+        this.SavePlugInAsync(typeof(ChaosRatesPlugIn), this._chaosConfig, this._chaosConfig.Enabled, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
 
     private Task SaveVaultAsync() =>
-        this.SavePlugInAsync(typeof(MultiVaultPlugIn).GUID, this._vaultConfig, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
+        this.SavePlugInAsync(typeof(MultiVaultPlugIn), this._vaultConfig, this._vaultConfig.Enabled, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
 
     private async Task SaveEventRewardsAsync()
     {
@@ -207,12 +216,13 @@ public partial class VaultChaosRewards : ComponentBase
         }
     }
 
-    private async Task SavePlugInAsync<T>(Guid plugInTypeId, T cfg, string successMessage)
-        where T : notnull
+    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
+        where T : class
     {
         this._isSaving = true;
         try
         {
+            var plugInTypeId = plugInType.GUID;
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(cfg, null);
             var json = serialized.CustomConfiguration ?? "{}";
@@ -220,6 +230,16 @@ public partial class VaultChaosRewards : ComponentBase
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<T>(this.PersistenceContextProvider, plugInType, default).ConfigureAwait(true);
+            if (active != isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.ToastService.ShowSuccess(successMessage);

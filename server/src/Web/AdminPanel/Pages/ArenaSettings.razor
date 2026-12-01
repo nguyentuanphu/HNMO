@@ -38,6 +38,11 @@ else
         </div>
     }
 
+    <div class="form-check form-switch mb-3">
+        <input class="form-check-input" id="arena-active" type="checkbox" @bind="this._isActive" />
+        <label class="form-check-label" for="arena-active">@L("Enabled", "Bật Đấu trường")</label>
+    </div>
+
     <h2 class="h4 mt-3">@L("Arena characters", "Nhân vật Đấu trường")</h2>
     @foreach (var row in this._rows)
     {

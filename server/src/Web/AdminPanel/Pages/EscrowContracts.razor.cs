@@ -110,7 +110,7 @@ public partial class EscrowContracts : ComponentBase
         this._isLoading = true;
         try
         {
-            var (_, _, saved) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
+            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
                 this.PersistenceContextProvider,
                 typeof(EscrowContractsPlugIn),
                 default).ConfigureAwait(true);
@@ -118,6 +118,10 @@ public partial class EscrowContracts : ComponentBase
             var cfg = saved ?? new EscrowConfiguration();
             this._configuration = JsonSerializer.Deserialize<EscrowConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EscrowConfiguration();
+            if (!exists || !isActive)
+            {
+                this._configuration.Enabled = false;
+            }
             this._bannedItemsText = string.Join(", ", this._configuration.BannedItems ?? []);
 
             var engine = this.ResolveEngine();
@@ -189,6 +193,19 @@ public partial class EscrowContracts : ComponentBase
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
+                this.PersistenceContextProvider,
+                typeof(EscrowContractsPlugIn),
+                default).ConfigureAwait(true);
+            if (active != cfg.Enabled)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.ToastService.ShowSuccess(L("Saved escrow settings.", "Đã lưu cấu hình hợp đồng ký gửi."));

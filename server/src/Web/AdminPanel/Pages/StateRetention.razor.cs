@@ -25,6 +25,7 @@ public partial class StateRetention : ComponentBase
     private HnmoStateRetentionMetadata _meta = new();
     private int _activeRows;
     private int _archivedRows;
+    private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _showHelp;
@@ -68,10 +69,12 @@ public partial class StateRetention : ComponentBase
         this._isLoading = true;
         try
         {
-            var (_, _, saved) = await PlugInSettings.ReadStoredAsync<HnmoStateRetentionConfiguration>(
+            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<HnmoStateRetentionConfiguration>(
                 this.PersistenceContextProvider,
                 typeof(HnmoStateRetentionPlugIn),
                 default).ConfigureAwait(true);
+
+            this._isActive = !exists || isActive;
 
             var cfg = saved ?? new HnmoStateRetentionConfiguration();
             cfg = JsonSerializer.Deserialize<HnmoStateRetentionConfiguration>(JsonSerializer.Serialize(cfg)) ?? new HnmoStateRetentionConfiguration();
@@ -112,6 +115,19 @@ public partial class StateRetention : ComponentBase
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+            }
+
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<HnmoStateRetentionConfiguration>(
+                this.PersistenceContextProvider,
+                typeof(HnmoStateRetentionPlugIn),
+                default).ConfigureAwait(true);
+            if (active != this._isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.ToastService.ShowSuccess(L("Saved retention settings.", "Đã lưu cài đặt lưu trữ."));
