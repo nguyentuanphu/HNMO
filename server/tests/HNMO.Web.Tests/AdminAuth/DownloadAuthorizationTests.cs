@@ -106,9 +106,9 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
 
     /// <summary>
     /// An administrator and an operator get all downloads. Before the first admin user is created,
-    /// they work without a login by design, so that the server can be set up.
+    /// anonymous downloads are blocked until the host creates their account.
     /// </summary>
-    /// <param name="role">The role of the admin user which logs in, or <c>null</c> for the setup mode without an admin user.</param>
+    /// <param name="role">The role of the admin user which logs in, or <c>null</c> for setup mode without an admin user.</param>
     [TestCase(nameof(AdminRole.Administrator), TestName = "DownloadsWorkForAnAdministrator")]
     [TestCase(nameof(AdminRole.Operator), TestName = "DownloadsWorkForAnOperator")]
     [TestCase(null, TestName = "DownloadsWorkWithoutLoginInSetupMode")]
@@ -126,11 +126,19 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         {
             foreach (var (uri, status, _, content) in responses)
             {
-                Assert.That(status, Is.EqualTo(HttpStatusCode.OK), uri);
-                if (uri == this._configurationUri)
+                if (role is null)
                 {
-                    // Proves that the download has the plug-in settings, which the roles below administrator mustn't get.
-                    Assert.That(content, Does.Contain(PlugInSecret), uri);
+                    Assert.That(status, Is.EqualTo(HttpStatusCode.Found), uri);
+                    Assert.That(content, Does.Not.Contain(PlugInSecret), uri);
+                }
+                else
+                {
+                    Assert.That(status, Is.EqualTo(HttpStatusCode.OK), uri);
+                    if (uri == this._configurationUri)
+                    {
+                        // Proves that the download has the plug-in settings, which the roles below administrator mustn't get.
+                        Assert.That(content, Does.Contain(PlugInSecret), uri);
+                    }
                 }
             }
         });
