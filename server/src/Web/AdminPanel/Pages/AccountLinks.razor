@@ -53,7 +53,17 @@ else
                 </td>
                 <td>@link.CharacterName</td>
                 <td>@link.LinkedAt?.ToLocalTime()</td>
-                <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-danger" disabled="@this._isRemoving" @onclick="() => this.OnRemoveAsync(link.Provider)">@Resources.Remove</button></td>
+                <td>
+                    @if (this._confirmRemoveProvider == link.Provider)
+                    {
+                        <button type="button" class="btn btn-sm btn-danger me-1" disabled="@this._isRemoving" @onclick="async () => { this._confirmRemoveProvider = null; await this.OnRemoveAsync(link.Provider); }">@Resources.Remove?</button>
+                        <button type="button" class="btn btn-sm btn-secondary" disabled="@this._isRemoving" @onclick="() => this._confirmRemoveProvider = null">@Resources.Cancel</button>
+                    }
+                    else
+                    {
+                        <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-danger" disabled="@this._isRemoving" @onclick="() => this._confirmRemoveProvider = link.Provider">@Resources.Remove</button>
+                    }
+                </td>
             </tr>
         }
         @if (links.Count == 0)
@@ -65,4 +75,8 @@ else
         </tbody>
     </table>
     </div>
+}
+
+@code {
+    private string? _confirmRemoveProvider;
 }

@@ -718,8 +718,13 @@
         }
         tbody.querySelectorAll('button[data-restore]').forEach((btn) => {
           btn.onclick = async () => {
+            const file = btn.getAttribute('data-restore');
+            const promptText = lang === 'vi'
+              ? `Khôi phục bản sao lưu "${file}"? Dữ liệu hiện tại sẽ bị ghi đè.`
+              : `Restore backup "${file}"? Current save/database data will be overwritten.`;
+            if (!window.confirm(promptText)) return;
             try {
-              const r = await api('/api/control/restore', 'POST', { fileName: btn.getAttribute('data-restore') });
+              const r = await api('/api/control/restore', 'POST', { fileName: file });
               showMsg(copy(r.dbRestored ? 'restoredDatabase' : 'restoredFiles'));
               refresh();
             } catch (e) { showMsg(e.message, true); }
