@@ -267,6 +267,10 @@ public class EveryAdminPageHelpTests
         services.AddSingleton(new AdminAuditSettings());
         services.AddSingleton(new AdminLogAccess { LocalFilesAvailable = false });
         services.AddSingleton(new AdminChangeConfirmation(TimeProvider.System));
+        var rbac = new Mock<IAdminRbacService>();
+        rbac.Setup(r => r.GetRolesAsync(default)).ReturnsAsync([]);
+        rbac.Setup(r => r.GetUserRolesAsync(default)).ReturnsAsync([]);
+        services.AddSingleton(rbac.Object);
         services.AddScoped<AdminOperationExecutor>(_ => AdminOperationTestServices.CreateExecutor());
         services.AddScoped<IAdminOperationContext, UnconfiguredAdminOperationContext>();
 
