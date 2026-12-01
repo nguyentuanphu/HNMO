@@ -1,5 +1,6 @@
 @page "/vip"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@implements IDisposable
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.Vip
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
@@ -14,7 +15,22 @@
     <div class="col"><label for="vip-filter">@Resources.VipManagerFilter</label><input id="vip-filter" class="form-control" maxlength="10" title="@Resources.VipManagerFilterHint" @bind="this._filter" /></div>
     <div class="col-auto align-self-end"><button class="btn btn-secondary" title="@Resources.VipManagerReloadHint" disabled="@this._busy" @onclick="() => this.LoadAsync(false)">@Resources.VipManagerReload</button></div>
 </div>
-@if (this._snapshot is { } snapshot)
+@if (this._loading && this._snapshot is null)
+{
+    <p><em>@Resources.Loading</em></p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning" role="alert">@this.Name("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError && this._snapshot is null)
+{
+    <div class="alert alert-danger" role="alert">
+        <span>@Resources.VipManagerUnavailable</span>
+        <button id="vip-load-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" disabled="@this._busy" @onclick="() => this.LoadAsync(true)">@Resources.VipManagerRetry</button>
+    </div>
+}
+else if (this._snapshot is { } snapshot)
 {
     <div class="table-responsive"><table class="table"><thead><tr><th>@Resources.VipManagerAccount</th><th>@Resources.VipManagerLevel</th><th>@Resources.VipManagerUntil</th><th>@Resources.VipManagerActivity</th></tr></thead><tbody>
     @foreach (var row in snapshot.Accounts)

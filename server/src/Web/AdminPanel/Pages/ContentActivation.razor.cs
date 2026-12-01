@@ -34,6 +34,10 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     private Task? _loadTask;
     private CancellationTokenSource? _disposeCts;
     private IDisposable? _navigationLockDisposable;
+    private bool _isLoading = true;
+    private bool _accessDenied;
+    private bool _loadError;
+    private string? _errorMessage;
     private int _loadGeneration;
 
     private Dictionary<ContentActivationType, IReadOnlyList<ContentActivationEntry>>? _entries;
@@ -165,13 +169,20 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     /// <remarks>
     /// The page has no parameters, so it loads its data only once, and not again when its parameters are set again.
     /// </remarks>
-    protected override Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         this._navigationLockDisposable = this.NavigationManager.RegisterLocationChangingHandler(this.OnBeforeInternalNavigationAsync);
-        var cts = new CancellationTokenSource();
-        this._disposeCts = cts;
-        this._loadTask = Task.Run(() => this.LoadDataAsync(cts.Token));
-        return base.OnInitializedAsync();
+        this._disposeCts = new CancellationTokenSource();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            this._loadTask = this.LoadDataAsync(this._disposeCts?.Token ?? default);
+            await this._loadTask.ConfigureAwait(true);
+        }
     }
 
     private static string GetCaption(ContentActivationType contentType)
@@ -348,6 +359,10 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     {
         // A load which completes after a newer one started must not overwrite the newer data.
         var generation = Interlocked.Increment(ref this._loadGeneration);
+        this._isLoading = true;
+        this._accessDenied = false;
+        this._loadError = false;
+        this._errorMessage = null;
         using var loading = this.LoadingService.ShowLoadingIndicator();
         try
         {
@@ -362,19 +377,39 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             this._entries = entries
                 .GroupBy(entry => entry.Type)
                 .ToDictionary(group => group.Key, group => (IReadOnlyList<ContentActivationEntry>)group.ToList());
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
             // Expected when navigating away - ignore
         }
-        catch (AdminOperationException ex)
+        catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
         {
-            this.ToastService.ShowError(ex.Message);
+            if (generation != Volatile.Read(ref this._loadGeneration))
+            {
+                return;
+            }
+
+            this._accessDenied = true;
         }
         catch (Exception ex)
         {
+            if (generation != Volatile.Read(ref this._loadGeneration))
+            {
+                return;
+            }
+
+            this._loadError = true;
+            this._errorMessage = ex.Message;
             this.Logger.LogError(ex, "Error loading the content activation data");
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._isLoading = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
         }
     }
 }

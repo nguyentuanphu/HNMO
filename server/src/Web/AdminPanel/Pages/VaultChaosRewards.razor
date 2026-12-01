@@ -1,5 +1,6 @@
 @page "/vault-chaos-rewards"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@implements IDisposable
 
 @using HNMO.DataModel.Configuration
 @using HNMO.DataModel.Configuration.Items
@@ -31,6 +32,17 @@
 @if (this._isLoading)
 {
     <p>@Resources.Loading</p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning" role="alert">@L("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError)
+{
+    <div class="alert alert-danger" role="alert">
+        <span>@L("Could not load Chaos, Multi-vault & Rewards settings.", "Không thể tải cài đặt Chaos, Rương & Thưởng.")</span>
+        <button id="vcr-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="this.LoadAsync">@L("Retry", "Thử lại")</button>
+    </div>
 }
 else
 {

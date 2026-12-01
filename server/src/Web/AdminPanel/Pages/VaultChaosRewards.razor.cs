@@ -32,6 +32,9 @@ public partial class VaultChaosRewards : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _showHelp;
+    private bool _accessDenied;
+    private bool _loadError;
+    private bool _disposed;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -49,7 +52,20 @@ public partial class VaultChaosRewards : ComponentBase
     private ILogger<VaultChaosRewards> Logger { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override Task OnInitializedAsync() => this.LoadAsync();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this.StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._disposed = true;
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -63,16 +79,28 @@ public partial class VaultChaosRewards : ComponentBase
 
     private async Task LoadAsync()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
         this._isLoading = true;
+        this._accessDenied = false;
+        this._loadError = false;
         try
         {
             var (_, _, chaosSaved) = await PlugInSettings.ReadStoredAsync<ChaosRatesConfiguration>(this.PersistenceContextProvider, typeof(ChaosRatesPlugIn), default).ConfigureAwait(true);
             var (_, _, vaultSaved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(this.PersistenceContextProvider, typeof(MultiVaultPlugIn), default).ConfigureAwait(true);
+            var recipes = await this.RewardsOperations.LoadChaosRecipesAsync(default).ConfigureAwait(true);
+            var (defs, rows, groups) = await this.RewardsOperations.LoadRewardsAsync(default).ConfigureAwait(true);
+            if (this._disposed)
+            {
+                return;
+            }
 
             this._chaosConfig = Clone(chaosSaved ?? new ChaosRatesConfiguration());
             this._vaultConfig = Clone(vaultSaved ?? new MultiVaultConfiguration());
-            this._recipes = await this.RewardsOperations.LoadChaosRecipesAsync(default).ConfigureAwait(true);
-            var (defs, rows, groups) = await this.RewardsOperations.LoadRewardsAsync(default).ConfigureAwait(true);
+            this._recipes = recipes;
             this._definitions = defs;
             this._allRewards = rows.ToList();
             this._dropGroups = groups;
@@ -84,8 +112,23 @@ public partial class VaultChaosRewards : ComponentBase
 
             this.RefreshSelectedRewards();
         }
+        catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._accessDenied = true;
+        }
         catch (Exception ex)
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._loadError = true;
             this.Logger.LogError(ex, "Error loading Chaos/Vault/Rewards page.");
             this.ToastService.ShowError(ex.Message);
         }
