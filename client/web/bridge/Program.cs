@@ -585,6 +585,11 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     // Never kept: the page asks again while the server choice or the Arena window is open, and a kept answer would send
     // a player to a realm that has stopped (or hide one that started).
     context.Response.Headers.CacheControl = "no-store";
+    var liveSettings = File.Exists(settingsPath)
+        ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+        : null;
+    var s9Enabled = liveSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arenaEnabled = liveSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
     // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200.
     return Results.Json(new
     {
@@ -593,8 +598,8 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
         connect = new
         {
             s6 = launcherOptions.ConnectServerPort,
-            s9 = launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineConnectServerPort : (int?)null,
-            arena = launcherOptions.ArenaEnabled ? launcherOptions.ArenaConnectServerPort : (int?)null,
+            s9 = s9Enabled ? launcherOptions.SeasonNineConnectServerPort : (int?)null,
+            arena = arenaEnabled ? launcherOptions.ArenaConnectServerPort : (int?)null,
         },
     });
 });

@@ -153,8 +153,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             adminUrl = s.AdminUrl(),
         }).ToList();
 
-    public async Task SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)
+    public async Task<(int Started, int Stopped)> SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)
     {
+        var started = 0;
+        var stopped = 0;
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -165,11 +167,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (secondary.Process is not { HasExited: false })
                     {
                         await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+                        if (secondary.Process is { HasExited: false })
+                        {
+                            started++;
+                        }
                     }
                 }
                 else if (secondary.Process is { HasExited: false })
                 {
                     this.StopSecondary(secondary);
+                    stopped++;
                 }
             }
         }
@@ -177,6 +184,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             this._lifecycleLock.Release();
         }
+
+        return (started, stopped);
     }
 
     public string SaveFullPath => this.Full(options.SavePath);
@@ -444,8 +453,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (this._databaseStarted)
         {
-            logger.LogInformation("Stopping the database...");
-            this.StopDatabase("fast");
+            var alivePrimary = this._server is { HasExited: false };
+            var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
+            if (alivePrimary || aliveSecondary is not null)
+            {
+                logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", alivePrimary ? "Season 6.3" : aliveSecondary!.Name);
+            }
+            else
+            {
+                logger.LogInformation("Stopping the database...");
+                this.StopDatabase("fast");
+            }
         }
 
         this._closeWindow?.Dispose();
@@ -832,6 +850,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var startedProc = this._server;
         startedProc.Exited += (_, _) =>
         {
+            if (!ReferenceEquals(this._server, startedProc))
+            {
+                return;
+            }
+
             var exitCode = startedProc.ExitCode;
             if (exitCode == HostSettingsStore.RestartExitCode && Volatile.Read(ref this._stopped) == 0)
             {
@@ -893,6 +916,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
             }
 
+            secondary.StopCts.Cancel();
+            secondary.StopCts.Dispose();
+            secondary.StopCts = new CancellationTokenSource();
+            secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+            start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
             secondary.IntentionalStop = false;
             secondary.DownReason = null;
             var cfg = MaintenanceSettings.Load(this.SaveFullPath);
@@ -913,6 +941,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) =>
             {
+                if (!ReferenceEquals(secondary.Process, process))
+                {
+                    return;
+                }
+
                 var exitCode = process.ExitCode;
                 if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0 || secondary.IntentionalStop)
                 {
@@ -938,17 +971,48 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    private static readonly HttpClient ShutdownClient = new() { Timeout = TimeSpan.FromSeconds(2) };
+
     private void StopSecondary(SecondaryProgram secondary)
     {
         secondary.IntentionalStop = true;
         secondary.DownReason = "stopped";
         try
         {
+            secondary.StopCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        try
+        {
             if (secondary.Process is { HasExited: false } process)
             {
                 logger.LogInformation("Stopping the {Name} game server...", secondary.Name);
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit(5000);
+                var exitedGracefully = false;
+                if (!string.IsNullOrEmpty(secondary.ShutdownToken))
+                {
+                    try
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Post, $"{secondary.AdminUrl().TrimEnd('/')}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", secondary.ShutdownToken);
+                        using var resp = ShutdownClient.Send(req);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            exitedGracefully = process.WaitForExit(5000);
+                        }
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+                    {
+                    }
+                }
+
+                if (!exitedGracefully && !process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(5000);
+                }
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -1029,10 +1093,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             if (decision.ShouldRestart && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
             {
-                await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds)).ConfigureAwait(false);
-                if (!this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
+                try
                 {
-                    await this.StartGameAsync(CancellationToken.None).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds), this._shutdownCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (!this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && this._server is not { HasExited: false })
+                    {
+                        await this.LaunchAsync(this._shutdownCts.Token).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    this._lifecycleLock.Release();
                 }
             }
         }
@@ -1102,7 +1182,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             if (decision.ShouldRestart && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop)
             {
-                await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds)).ConfigureAwait(false);
+                try
+                {
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, secondary.StopCts.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(decision.DelaySeconds), linked.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
                 await this.RestartSecondaryAsync(secondary).ConfigureAwait(false);
             }
         }
@@ -1301,4 +1390,8 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public volatile bool IntentionalStop;
 
     public volatile string? DownReason;
+
+    public string? ShutdownToken { get; set; }
+
+    public CancellationTokenSource StopCts { get; set; } = new();
 }

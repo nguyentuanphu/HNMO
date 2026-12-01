@@ -124,6 +124,32 @@ public static class HostSetupEndpoints
             .AllowAnonymous()
             .DisableAntiforgery();
 
+        endpoints.MapPost(
+                "/api/internal/shutdown",
+                (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
+                {
+                    if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var expected = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN");
+                    var provided = context.Request.Headers["X-HNMO-Shutdown-Token"].ToString();
+                    if (string.IsNullOrEmpty(expected)
+                        || string.IsNullOrEmpty(provided)
+                        || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                            System.Text.Encoding.UTF8.GetBytes(expected),
+                            System.Text.Encoding.UTF8.GetBytes(provided)))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    lifetime.StopApplication();
+                    return Results.Ok(new { ok = true });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
         return endpoints;
     }
 

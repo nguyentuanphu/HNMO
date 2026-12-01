@@ -198,7 +198,7 @@ internal static class ControlEndpoints
             return Results.Ok(new { ok = true });
         });
 
-        app.MapPost("/api/control/seasons/sync", (HttpContext ctx) =>
+        app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
         {
             if (!IsLoopback(ctx))
             {
@@ -210,8 +210,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            _ = Task.Run(() => launcher.SyncSecondaryProgramsAsync(CancellationToken.None));
-            return Results.Ok(new { ok = true });
+            var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped });
         });
 
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
