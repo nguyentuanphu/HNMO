@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "Name": "accounts_create",
     "InputSchema": {
@@ -35,6 +35,42 @@
     }
   },
   {
+    "Name": "accounts_delete_retention",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "retentionDays": {
+          "description": "Retention days (1-3650).",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "retentionDays"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "Name": "accounts_deleted_list",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
     "Name": "accounts_get",
     "InputSchema": {
       "type": "object",
@@ -54,6 +90,42 @@
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": true
+    }
+  },
+  {
+    "Name": "accounts_permanent_delete",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "loginName": {
+          "description": "Account login name to permanently purge.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "loginName"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "Name": "accounts_purge_expired",
+    "InputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
     }
   },
   {
@@ -83,6 +155,28 @@
     "Annotations": {
       "title": null,
       "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "Name": "accounts_restore",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "loginName": {
+          "description": "Account login name to restore.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "loginName"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false
@@ -164,6 +258,44 @@
       "required": [
         "loginName",
         "state",
+        "reason"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "Name": "accounts_soft_delete",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "loginNames": {
+          "description": "Account login names to soft-delete.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "description": "Mandatory deletion reason.",
+          "type": "string"
+        },
+        "actor": {
+          "description": "Optional actor name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "loginNames",
         "reason"
       ]
     },
