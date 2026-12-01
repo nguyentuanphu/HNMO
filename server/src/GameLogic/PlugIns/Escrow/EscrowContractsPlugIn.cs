@@ -413,11 +413,6 @@ public sealed class EscrowContractsPlugIn :
             .ToList();
 
         var accountId = player.Account?.GetId() ?? Guid.Empty;
-        if (accountId != Guid.Empty)
-        {
-            await EnsureJewelBankImportedAsync(player, cfg.JewelBankFileName).ConfigureAwait(false);
-        }
-
         var jewelBalances = accountId == Guid.Empty
             ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, int>(
