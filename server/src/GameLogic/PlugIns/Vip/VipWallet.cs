@@ -302,18 +302,22 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
 
                 var name = account.LoginName.Trim().ToUpperInvariant();
                 var owned = store.Data.OwnedGrants.TryGetValue(name, out var ids) ? ids.ToList() : [];
-                // Expire any legacy/unowned VIP grants and clear raw IsVip attributes so old grants never block purchases.
-                foreach (var legacyGrant in account.AttributeGrants.Where(grant => grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId())))
+                if (store.Data.Memberships.TryGetValue(name, out var legacyMembership) && legacyMembership.UntilUtc > nowUtc)
                 {
-                    legacyGrant.ValidUntil = nowUtc;
+                    var verifiedLegacy = account.AttributeGrants
+                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.ValidUntil == legacyMembership.UntilUtc && (int)grant.Value == legacyMembership.LevelId)
+                        .Select(grant => grant.GetId())
+                        .ToList();
+                    if (verifiedLegacy.Count > 0)
+                    {
+                        owned.AddRange(verifiedLegacy);
+                        store.Data.OwnedGrants[name] = owned;
+                    }
                 }
 
-                foreach (var rawAttr in account.Attributes.Where(attribute => attribute.Definition?.Id == Stats.IsVip.Id && attribute.Value > 0))
-                {
-                    rawAttr.Value = 0;
-                }
-
-                if (account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc)
+                if (account.AttributeGrants.Any(grant => grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()))
+                    || account.Attributes.Any(attribute => attribute.Definition?.Id == Stats.IsVip.Id && attribute.Value > 0)
+                    || account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc)
                         && (!store.Data.Memberships.TryGetValue(name, out var current) || grant.ValidUntil != current.UntilUtc || grant.Value != current.LevelId))
                     || (store.Data.Memberships.TryGetValue(name, out var known) && known.UntilUtc > nowUtc && !account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc))))
                 {
