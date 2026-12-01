@@ -61,6 +61,7 @@ else if (this._configuration is { } c)
 
     @if (this.Latest is { } latest)
     {
+        <h2 class="h6 text-muted mb-2">@L("Total stock (on accounts)", "Tổng tồn kho (trên tài khoản)")</h2>
         <div class="row g-3 mb-3" id="ed-kpis">
             <div class="col-md-3">
                 <div class="card"><div class="card-body">
@@ -88,9 +89,37 @@ else if (this._configuration is { } c)
             </div>
         </div>
 
+        <h2 class="h6 text-muted mb-2">@L($"Today's activity ({latest.DateSydney})", $"Hoạt động hôm nay ({latest.DateSydney})")</h2>
+        <div class="row g-3 mb-3" id="ed-today-kpis">
+            <div class="col-md-3">
+                <div class="card"><div class="card-body">
+                    <div class="text-muted small">@L("Valuable drops today", "Nhặt đồ quý hôm nay")</div>
+                    <div class="h4 mb-0" id="ed-today-drops">@latest.DropsPickedPerDay.ToString("N0", CultureInfo.InvariantCulture)</div>
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card"><div class="card-body">
+                    <div class="text-muted small">@L("Chaos mixes today", "Xoay Chaos hôm nay")</div>
+                    <div class="h4 mb-0" id="ed-today-chaos">@latest.ChaosMixesPerDay.ToString("N0", CultureInfo.InvariantCulture)</div>
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card"><div class="card-body">
+                    <div class="text-muted small">@L("NPC Zen sink today", "Tiêu Zen NPC hôm nay")</div>
+                    <div class="h4 mb-0" id="ed-today-sink">@latest.NpcBuyZenSinkPerDay.ToString("N0", CultureInfo.InvariantCulture)</div>
+                </div></div>
+            </div>
+            <div class="col-md-3">
+                <div class="card"><div class="card-body">
+                    <div class="text-muted small">@L("NPC Zen drop today", "Bán đồ NPC hôm nay")</div>
+                    <div class="h4 mb-0" id="ed-today-sell">@latest.NpcSellZenDropPerDay.ToString("N0", CultureInfo.InvariantCulture)</div>
+                </div></div>
+            </div>
+        </div>
+
         <section class="card mb-3" id="ed-chart-card">
             <div class="card-body">
-                <h2 class="h5">@L("Economy history chart (Sydney dates)", "Biểu đồ xu hướng theo ngày (Giờ Sydney)")</h2>
+                <h2 class="h5">@L("Economy history chart (host timezone)", "Biểu đồ xu hướng theo ngày (múi giờ máy chủ)")</h2>
                 <svg viewBox="0 0 640 160" class="w-100 border rounded bg-light" id="ed-trend-svg" role="img" aria-label="@L("Economy daily chart", "Biểu đồ kinh tế theo ngày")">
                     <polyline fill="none" stroke="#0d6efd" stroke-width="3" points="@this.ZenPolyline()" />
                     <polyline fill="none" stroke="#198754" stroke-width="2" stroke-dasharray="5,4" points="@this.JewelPolyline()" />

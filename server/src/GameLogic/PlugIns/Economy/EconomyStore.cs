@@ -8,10 +8,12 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -60,12 +62,41 @@ public sealed class EconomyStore
     /// <summary>Clears cached store wrappers (tests only).</summary>
     public static void ResetForTests() => Stores.Clear();
 
+    /// <summary>Converts a UTC timestamp into the host timezone calendar date key (<c>yyyy-MM-dd</c>).</summary>
+    /// <param name="utc">UTC timestamp.</param>
+    /// <param name="timeZone">Target timezone, or <c>null</c> to use the computer's local timezone.</param>
+    /// <returns>Date key.</returns>
+    public static string DateKey(DateTime utc, TimeZoneInfo? timeZone = null) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone ?? TimeZoneInfo.Local)
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     /// <summary>Converts a UTC timestamp into the Sydney calendar date key (<c>yyyy-MM-dd</c>).</summary>
     /// <param name="utc">UTC timestamp.</param>
     /// <returns>Sydney date key.</returns>
-    public static string SydneyDateKey(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
-            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static string SydneyDateKey(DateTime utc) => DateKey(utc, SydneyZone);
+
+    /// <summary>Returns whether an account should be excluded from economy totals (bots, templates, GMs, seeded/test accounts).</summary>
+    /// <param name="account">The account.</param>
+    /// <returns><c>true</c> if excluded.</returns>
+    public static bool IsExcludedAccount(Account? account)
+    {
+        if (account is null || account.IsBot || account.IsTemplate || string.IsNullOrWhiteSpace(account.LoginName))
+        {
+            return true;
+        }
+
+        if (account.State is AccountState.GameMaster or AccountState.GameMasterInvisible
+            || account.Characters.Any(c => c.CharacterStatus == CharacterStatus.GameMaster))
+        {
+            return true;
+        }
+
+        var login = account.LoginName.Trim();
+        return login.Equals("testgm", StringComparison.OrdinalIgnoreCase)
+            || login.Equals("socmas", StringComparison.OrdinalIgnoreCase)
+            || login.Equals("socmem", StringComparison.OrdinalIgnoreCase)
+            || Regex.IsMatch(login, @"^test\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
 
     /// <summary>Counts jewel pieces represented by <paramref name="item"/> (bundles expand by <c>(Level + 1) * 10</c>).</summary>
     /// <param name="item">The item.</param>
@@ -120,13 +151,15 @@ public sealed class EconomyStore
         var prevByAccount = previous.AccountSamples.ToDictionary(a => a.AccountLogin, StringComparer.OrdinalIgnoreCase);
         foreach (var curr in current.AccountSamples)
         {
-            prevByAccount.TryGetValue(curr.AccountLogin, out var prev);
-            var prevZen = prev?.Zen ?? 0;
-            var prevCoins = prev?.Coins ?? 0;
-            var prevJewels = prev?.Jewels ?? 0;
-            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Zen", prevZen, curr.Zen, config.AnomalyMinZenDelta, pctThreshold);
-            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Coins", prevCoins, curr.Coins, config.AnomalyMinCoinDelta, pctThreshold);
-            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Jewels", prevJewels, curr.Jewels, config.AnomalyMinJewelDelta, pctThreshold);
+            if (!prevByAccount.TryGetValue(curr.AccountLogin, out var prev))
+            {
+                // New accounts have no prior baseline; do not flag them as +100%.
+                continue;
+            }
+
+            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Zen", prev.Zen, curr.Zen, config.AnomalyMinZenDelta, pctThreshold);
+            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Coins", prev.Coins, curr.Coins, config.AnomalyMinCoinDelta, pctThreshold);
+            CheckMetric(anomalies, current.DateSydney, "Account", curr.AccountLogin, "Jewels", prev.Jewels, curr.Jewels, config.AnomalyMinJewelDelta, pctThreshold);
         }
 
         return anomalies;
@@ -151,7 +184,8 @@ public sealed class EconomyStore
         DateTime utcNow,
         GameConfiguration? world = null,
         JewelBankConfiguration? jewelBank = null,
-        long? bankPieces = null)
+        long? bankPieces = null,
+        TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(externalBalances);
@@ -162,7 +196,7 @@ public sealed class EconomyStore
 
         foreach (var acc in accounts)
         {
-            if (acc.IsBot || acc.IsTemplate || string.IsNullOrWhiteSpace(acc.LoginName))
+            if (IsExcludedAccount(acc))
             {
                 continue;
             }
@@ -201,13 +235,14 @@ public sealed class EconomyStore
             entry.ValuableItems += ext.ValuableItems;
         }
 
-        var dateKey = SydneyDateKey(utcNow);
-        var (dayStartUtc, dayEndUtc) = SydneyDayWindowUtc(dateKey);
+        var zone = timeZone ?? TimeZoneInfo.Local;
+        var dateKey = DateKey(utcNow, zone);
+        var (dayStartUtc, dayEndUtc) = DayWindowUtc(dateKey, zone);
         var dayActivities = ActivityLogStore.Open(config.FileName).Query(new ActivityLogQuery
         {
             FromUtc = dayStartUtc,
             ToUtc = dayEndUtc,
-            MaxResults = 2000,
+            Unlimited = true,
         });
 
         var allAccounts = byAccount.Values.ToList();
@@ -221,7 +256,7 @@ public sealed class EconomyStore
         var mixes = world?.JewelMixes;
         var bankJewels = jewelBank?.Jewels?.Select(jewel => (jewel.Group, jewel.Number)).ToArray() ?? [];
         var jewelActivity = mixes is { Count: > 0 } || bankJewels.Length > 0
-            ? EconomyJewelActivity.Capture(accounts, dayActivities, dayActivities.Count == 2000, new ConfiguredJewelCounter(mixes ?? [], bankJewels))
+            ? EconomyJewelActivity.Capture(accounts, dayActivities, false, new ConfiguredJewelCounter(mixes ?? [], bankJewels))
             : null;
         if (jewelActivity is not null && jewelBank is not null && bankPieces is { } banked)
         {
@@ -322,12 +357,12 @@ public sealed class EconomyStore
         }
     }
 
-    private static (DateTime StartUtc, DateTime EndUtc) SydneyDayWindowUtc(string dateSydney)
+    private static (DateTime StartUtc, DateTime EndUtc) DayWindowUtc(string dateKey, TimeZoneInfo timeZone)
     {
-        var day = DateTime.ParseExact(dateSydney, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var day = DateTime.ParseExact(dateKey, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var startLocal = DateTime.SpecifyKind(day, DateTimeKind.Unspecified);
         var endLocal = DateTime.SpecifyKind(day.AddDays(1).AddTicks(-1), DateTimeKind.Unspecified);
-        return (TimeZoneInfo.ConvertTimeToUtc(startLocal, SydneyZone), TimeZoneInfo.ConvertTimeToUtc(endLocal, SydneyZone));
+        return (TimeZoneInfo.ConvertTimeToUtc(startLocal, timeZone), TimeZoneInfo.ConvertTimeToUtc(endLocal, timeZone));
     }
 
     private static EconomyAccountTotals GetOrCreateAccount(Dictionary<string, EconomyAccountTotals> map, string login)

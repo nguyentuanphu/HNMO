@@ -140,4 +140,34 @@ public sealed class HostSettings
     /// Gets or sets the player license file path (relative to the package root or server directory).
     /// </summary>
     public string LicenseFilePath { get; set; } = "license.hnmo";
+
+    /// <summary>
+    /// Gets or sets the host timezone ID for the admin panel and daily schedules.
+    /// Empty defaults to the computer's local timezone.
+    /// </summary>
+    public string TimeZoneId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Resolves <paramref name="timeZoneId"/>, falling back to <see cref="TimeZoneInfo.Local"/> when empty or unknown.
+    /// </summary>
+    /// <param name="timeZoneId">The configured timezone ID.</param>
+    /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
+    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
+    {
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
+            }
+        }
+
+        return TimeZoneInfo.Local;
+    }
 }
