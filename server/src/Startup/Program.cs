@@ -78,12 +78,19 @@ internal sealed class Program : IDisposable
     {
         AppDomain.CurrentDomain.UnhandledException += this.OnUnhandledException;
         SelfLog.Enable(Console.Error);
-        var configuration = new ConfigurationBuilder()
+        var builder = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
             .AddJsonFile("appsettings.json", false, true)
             .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", true, true)
-            .AddEnvironmentVariables()
-            .Build();
+            .AddEnvironmentVariables();
+        if (HnmoSeasonInstance.IsSecondary)
+        {
+            builder.AddInMemoryCollection([
+                new KeyValuePair<string, string?>("Serilog:WriteTo:1:Args:path", $"logs/log-{HnmoSeasonInstance.Current}.txt"),
+            ]);
+        }
+
+        var configuration = builder.Build();
 
         this._configuration = configuration;
         this._logger = new LoggerConfiguration()
