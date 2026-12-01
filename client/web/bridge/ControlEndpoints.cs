@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -39,6 +39,8 @@ internal static class ControlEndpoints
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
+        bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
+
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
         async Task<IResult> SendControlAsync(HttpContext ctx, string fileName = "control.html")
@@ -49,6 +51,7 @@ internal static class ControlEndpoints
                 return Results.NotFound();
             }
 
+            HostOnly.IssueHostTokenCookie(ctx, options.HostSetupToken);
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.ContentType = "text/html; charset=utf-8";
             await ctx.Response.SendFileAsync(path, ctx.RequestAborted).ConfigureAwait(false);
@@ -184,7 +187,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/start", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -200,7 +203,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -216,7 +219,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -265,7 +268,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/update", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -287,7 +290,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/restart", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -359,7 +362,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/maintenance-settings", (HttpContext ctx, MaintenanceSettings req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -395,7 +398,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/crash-watch/ack", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -406,7 +409,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/vacuum", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -422,7 +425,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/autostart", (HttpContext ctx, ControlAutoStartRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -441,7 +444,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/service", (HttpContext ctx, ControlServiceRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -460,7 +463,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/backup", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -503,7 +506,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -584,7 +587,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/setup", async (HttpContext ctx, ControlSetupRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }

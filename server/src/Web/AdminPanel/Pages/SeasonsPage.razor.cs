@@ -113,7 +113,13 @@ public partial class SeasonsPage
             try
             {
                 using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                using var resp = await http.PostAsync($"http://127.0.0.1:{launcherPort}/api/control/seasons/sync", content: null).ConfigureAwait(false);
+                using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/seasons/sync");
+                if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+                {
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+                }
+
+                using var resp = await http.SendAsync(req).ConfigureAwait(false);
                 syncedWithLauncher = resp.IsSuccessStatusCode;
             }
             catch

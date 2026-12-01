@@ -79,6 +79,10 @@ public class CashShopController : ControllerBase
         {
             this.ModelState.AddModelError(nameof(request.Amount), "The amount must not be zero.");
         }
+        else if (!this.User.IsInRole(AdminRoles.Administrator) && (request.Amount < 0 || request.Amount > 1_000_000))
+        {
+            this.ModelState.AddModelError(nameof(request.Amount), "Only an Administrator may issue negative or >1,000,000 coin grants.");
+        }
 
         if (request.CoinType is not { } requestedCoinType || !Enum.IsDefined(requestedCoinType))
         {
