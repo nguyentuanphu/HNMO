@@ -103,13 +103,130 @@ else
                 <label class="form-label" title="@this.T("Energy of each level up: the 1st number from level 1 to 2, the 2nd from 2 to 3, and so on. HNMO's defaults wait for the desktop client's values from the Season 9 pack.", "Năng lượng mỗi lần lên cấp: số thứ 1 từ cấp 1 lên 2, số thứ 2 từ 2 lên 3, v.v. Giá trị mặc định của HNMO chờ số liệu từ bộ client desktop Season 9.", "Energie je Stufenaufstieg: die 1. Zahl von Stufe 1 auf 2, die 2. von 2 auf 3 usw. HNMOs Standardwerte warten auf die Werte des Season-9-Desktop-Clients.", "每次升级所需能量：第 1 个数字为 1 级升 2 级，第 2 个为 2 级升 3 级，以此类推。HNMO 默认值待第 9 赛季桌面客户端数据确认。")">@this.T("Level up energy by level", "Năng lượng lên cấp theo cấp", "Energie je Stufe", "各等级升级能量")</label>
                 <input type="text" class="form-control form-control-sm" @bind="this._muunCostsText" />
             </div>
-            <div class="col-md-6">
-                <label class="form-label" title="@this.T("The Muun pets (item, rank, option, add option, evolved item) as JSON. The built-in values wait for the desktop client's Season 9 pack.", "Danh sách Muun (vật phẩm, hạng, tùy chọn, cộng thêm, bản tiến hóa) dạng JSON. Giá trị có sẵn chờ bộ client desktop Season 9.", "Die Muun-Begleiter (Gegenstand, Rang, Option, Zusatz, entwickelte Form) als JSON. Die eingebauten Werte warten auf den Season-9-Desktop-Client.", "萌宠列表（物品、等级、选项、附加、进化形态）JSON。内置数值待第 9 赛季桌面客户端数据确认。")">@this.T("Muun pets (JSON)", "Danh sách Muun (JSON)", "Muun-Begleiter (JSON)", "萌宠列表 (JSON)")</label>
-                <textarea class="form-control form-control-sm font-monospace" rows="8" @bind="this._muunPetsJson"></textarea>
+            <div class="col-md-12">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <span class="fw-semibold">@this.T($"Muun Pets ({this._muunPets.Count})", $"Danh sách Muun ({this._muunPets.Count})", $"Muun-Begleiter ({this._muunPets.Count})", $"萌宠列表 ({this._muunPets.Count})")</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search ID or name...", "Tìm ID hoặc tên...", "Suche...", "搜索...")" @bind="this._muunSearch" @bind:event="oninput" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Muun pets table.", "Hiện hoặc ẩn bảng thú cưng Muun.", "Tabelle ein-/ausblenden.", "显示/隐藏萌宠表。")" @onclick="() => this._showMuunPets = !this._showMuunPets">
+                            @(this._showMuunPets ? this.T("Hide", "Ẩn", "Ausblenden", "隐藏") : this.T("Edit Table", "Sửa Bảng", "Tabelle bearbeiten", "编辑表格"))
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a Muun pet row.", "Thêm một thú cưng Muun.", "Muun hinzufügen.", "添加萌宠。")" @onclick="this.AddMuunPet">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Muun pets to built-in defaults.", "Khôi phục danh sách Muun mặc định.", "Zurücksetzen.", "重置默认。") " @onclick="this.ResetMuunPetsToDefault">@this.T("Defaults", "Mặc định", "Standard", "默认")</button>
+                    </div>
+                </div>
+                @if (this._showMuunPets)
+                {
+                    <div class="table-responsive border rounded" style="max-height: 360px;">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>ID</th>
+                                    <th>@this.T("Name", "Tên", "Name", "名称")</th>
+                                    <th>@this.T("Grp:Num", "Nhóm:Số", "Grp:Nr", "组:号")</th>
+                                    <th>@this.T("Type", "Loại", "Typ", "类型")</th>
+                                    <th>@this.T("Rank", "Hạng", "Rang", "阶")</th>
+                                    <th>@this.T("Opt#", "Mã Opt", "Opt#", "选项")</th>
+                                    <th>@this.T("AddType", "Loại+", "ZusTyp", "附加")</th>
+                                    <th>@this.T("AddVal", "Giá trị+", "ZusWert", "附加值")</th>
+                                    <th>@this.T("Evo Grp:Num", "Tiến hóa", "Evo", "进化")</th>
+                                    <th>@this.T("Delay ms", "Trễ ms", "Verz ms", "延迟")</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var pet in this.FilteredMuunPets)
+                                {
+                                    <tr>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="pet.Id" /></td>
+                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 140px;" @bind="pet.Name" /></td>
+                                        <td>
+                                            <div class="input-group input-group-sm" style="width: 120px;">
+                                                <input type="number" class="form-control" min="0" max="15" @bind="pet.ItemGroup" />
+                                                <input type="number" class="form-control" min="0" max="511" @bind="pet.ItemNumber" />
+                                            </div>
+                                        </td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="pet.MuunType" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="pet.MaxRank" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 70px;" @bind="pet.OptionIndex" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="pet.AddOptionType" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="pet.AddOptionValue" /></td>
+                                        <td>
+                                            <div class="input-group input-group-sm" style="width: 120px;">
+                                                <input type="number" class="form-control" @bind="pet.EvolutionItemGroup" />
+                                                <input type="number" class="form-control" @bind="pet.EvolutionItemNumber" />
+                                            </div>
+                                        </td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="pet.SkillDelayMs" /></td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun pet.", "Xóa thú cưng Muun này.", "Entfernen.", "移除。")" @onclick="() => this._muunPets.Remove(pet)">×</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
-            <div class="col-md-6">
-                <label class="form-label" title="@this.T("The Muun options (stat type, values by level, condition) as JSON. The built-in values wait for the desktop client's Season 9 pack.", "Tùy chọn Muun (loại chỉ số, giá trị theo cấp, điều kiện) dạng JSON. Giá trị có sẵn chờ bộ client desktop Season 9.", "Die Muun-Optionen (Werttyp, Werte je Stufe, Bedingung) als JSON. Die eingebauten Werte warten auf den Season-9-Desktop-Client.", "萌宠选项（属性类型、各级数值、条件）JSON。内置数值待第 9 赛季桌面客户端数据确认。")">@this.T("Muun options (JSON)", "Tùy chọn Muun (JSON)", "Muun-Optionen (JSON)", "萌宠选项 (JSON)")</label>
-                <textarea class="form-control form-control-sm font-monospace" rows="8" @bind="this._muunOptionsJson"></textarea>
+
+            <div class="col-md-12 mt-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <span class="fw-semibold">@this.T($"Muun Options ({this._muunOptions.Count})", $"Tùy chọn Muun ({this._muunOptions.Count})", $"Muun-Optionen ({this._muunOptions.Count})", $"萌宠选项 ({this._muunOptions.Count})")</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search index or name...", "Tìm mã hoặc tên...", "Suche...", "搜索...")" @bind="this._muunOptionSearch" @bind:event="oninput" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Muun options table.", "Hiện hoặc ẩn bảng tùy chọn Muun.", "Tabelle ein-/ausblenden.", "显示/隐藏选项表。")" @onclick="() => this._showMuunOptions = !this._showMuunOptions">
+                            @(this._showMuunOptions ? this.T("Hide", "Ẩn", "Ausblenden", "隐藏") : this.T("Edit Table", "Sửa Bảng", "Tabelle bearbeiten", "编辑表格"))
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a Muun option row.", "Thêm một tùy chọn Muun.", "Option hinzufügen.", "添加选项。")" @onclick="this.AddMuunOption">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Muun options to built-in defaults.", "Khôi phục tùy chọn Muun mặc định.", "Zurücksetzen.", "重置默认。")" @onclick="this.ResetMuunOptionsToDefault">@this.T("Defaults", "Mặc định", "Standard", "默认")</button>
+                    </div>
+                </div>
+                @if (this._showMuunOptions)
+                {
+                    <div class="table-responsive border rounded" style="max-height: 360px;">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>@this.T("Idx", "Mã", "Idx", "序号")</th>
+                                    <th>@this.T("Name", "Tên", "Name", "名称")</th>
+                                    <th>@this.T("Type", "Loại", "Typ", "类型")</th>
+                                    <th>@this.T("Evo", "Tiến hóa", "Evo", "进化")</th>
+                                    <th>Lv1</th>
+                                    <th>Lv2</th>
+                                    <th>Lv3</th>
+                                    <th>Lv4</th>
+                                    <th>Lv5</th>
+                                    <th>@this.T("Cond", "ĐK", "Bed", "条件")</th>
+                                    <th>@this.T("Val1", "GT1", "W1", "值1")</th>
+                                    <th>@this.T("Val2", "GT2", "W2", "值2")</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var opt in this.FilteredMuunOptions)
+                                {
+                                    <tr>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.Index" /></td>
+                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 150px;" @bind="opt.Name" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="opt.OptionType" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueEvolved" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv1" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv2" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv3" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv4" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv5" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="opt.ConditionType" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ConditionValue1" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ConditionValue2" /></td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun option.", "Xóa tùy chọn Muun này.", "Entfernen.", "移除。")" @onclick="() => this._muunOptions.Remove(opt)">×</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </div>
     </div>
@@ -136,6 +253,219 @@ else
             <div class="col-md-2">
                 <label class="form-label">@this.T("Errtel Extract Bonus %", "Cộng tháo Errtel %", "Errtel-Extrakt +%", "艾尔特提取加成%")</label>
                 <input type="number" min="-50" max="100" class="form-control form-control-sm" @bind="this._configuration.PentagramErrtelExtractBonusPct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Mix NPC (0 = safe zone)", "NPC ép (0 = vùng an toàn)", "Mix-NPC", "合成 NPC")</label>
+                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.PentagramMixNpcNumber" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Pentagram Drop (/10000)", "Tỉ lệ rơi Sách (/10000)", "Drop (/10000)", "掉落 (/10000)")</label>
+                <input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._configuration.PentagramDropChance" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Errtel Drop (/10000)", "Tỉ lệ rơi Errtel (/10000)", "Errtel-Drop", "艾尔特掉落")</label>
+                <input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._configuration.ErrtelDropChance" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Min Monster Lv", "Cấp quái tối thiểu", "Min-Monster-Lv", "最低怪物等级")</label>
+                <input type="number" min="1" max="1000" class="form-control form-control-sm" @bind="this._configuration.PentagramDropMinimumMonsterLevel" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Errtel Lv-Up Zen/Lv", "Zen nâng cấp Errtel/cấp", "Errtel Zen/Lv", "升级费用")</label>
+                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpZenPerLevel" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Lv-Up Base Rate %", "Tỉ lệ gốc nâng cấp %", "Basis-Rate %", "基础成功率%")</label>
+                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpBaseRatePct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Lv-Up Step -%", "Giảm mỗi cấp %", "Schritt -%", "每级递减%")</label>
+                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpRateStepPct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Lv-Up Min Rate %", "Tỉ lệ tối thiểu %", "Min-Rate %", "最低成功率%")</label>
+                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpMinimumRatePct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Rank-Up Zen", "Zen lên hạng", "Rang-Up Zen", "升阶费用")</label>
+                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelRankUpZen" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Rank-Up Rate %", "Tỉ lệ lên hạng %", "Rang-Up %", "升阶成功率%")</label>
+                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelRankUpRatePct" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Extract Zen", "Zen tháo Errtel", "Extrakt Zen", "提取费用")</label>
+                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelExtractZen" />
+            </div>
+
+            <div class="col-md-6 mt-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-semibold">@this.T($"Monster Elements ({this._monsterElements.Count})", $"Hệ Quái Vật ({this._monsterElements.Count})", $"Monster-Elemente ({this._monsterElements.Count})", $"怪物元素 ({this._monsterElements.Count})")</span>
+                    <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a monster element mapping.", "Thêm gán hệ cho quái vật.", "Monster hinzufügen.", "添加怪物元素。")" @onclick="this.AddMonsterElement">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 240px;">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>@this.T("Monster #", "Mã Quái", "Monster #", "怪物编号")</th>
+                                <th>@this.T("Element", "Ngũ Hành", "Element", "元素")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (this._monsterElements.Count == 0)
+                            {
+                                <tr><td colspan="3" class="text-muted text-center py-2">@this.T("No monster elements configured.", "Chưa cấu hình hệ quái vật.", "Keine Einträge.", "暂无配置。")</td></tr>
+                            }
+                            @foreach (var me in this._monsterElements)
+                            {
+                                <tr>
+                                    <td><input type="number" min="1" class="form-control form-control-sm" @bind="me.MonsterNumber" /></td>
+                                    <td>
+                                        <select class="form-select form-select-sm" @bind="me.Element">
+                                            @foreach (var elem in Enum.GetValues<PentagramElement>())
+                                            {
+                                                <option value="@elem">@elem</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this monster element.", "Xóa hệ quái vật này.", "Entfernen.", "移除。")" @onclick="() => this._monsterElements.Remove(me)">×</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="col-md-6 mt-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-semibold">@this.T($"Pentagram Grades ({this._pentagramGrades.Count})", $"Bậc Sách Pentagram ({this._pentagramGrades.Count})", $"Pentagramm-Grade ({this._pentagramGrades.Count})", $"五芒星阶级 ({this._pentagramGrades.Count})")</span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a pentagram grade.", "Thêm bậc sách Pentagram.", "Grad hinzufügen.", "添加阶级。")" @onclick="this.AddPentagramGrade">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset pentagram grades to defaults.", "Khôi phục bậc Pentagram mặc định.", "Standard.", "默认。")" @onclick="this.ResetPentagramGradesToDefault">@this.T("Defaults", "Mặc định", "Standard", "默认")</button>
+                    </div>
+                </div>
+                <div class="table-responsive border rounded" style="max-height: 240px;">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>@this.T("Item # (12/x)", "Mã Sách (12/x)", "Item #", "物品编号")</th>
+                                <th>@this.T("Grade (1-3)", "Bậc (1-3)", "Grad (1-3)", "阶级 (1-3)")</th>
+                                <th>@this.T("Slots", "Số ô", "Plätze", "插槽数")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var pg in this._pentagramGrades)
+                            {
+                                <tr>
+                                    <td><input type="number" min="0" max="511" class="form-control form-control-sm" @bind="pg.PentagramNumber" /></td>
+                                    <td><input type="number" min="1" max="3" class="form-control form-control-sm" @bind="pg.Grade" /></td>
+                                    <td class="text-muted small">@Math.Min(5, pg.Grade + 2)</td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this pentagram grade.", "Xóa bậc Pentagram này.", "Entfernen.", "移除。")" @onclick="() => this._pentagramGrades.Remove(pg)">×</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="col-md-12 mt-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <span class="fw-semibold">@this.T($"Errtel Options ({this._errtelOptions.Count})", $"Tùy chọn Errtel ({this._errtelOptions.Count})", $"Errtel-Optionen ({this._errtelOptions.Count})", $"艾尔特选项 ({this._errtelOptions.Count})")</span>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search Errtel # or name...", "Tìm mã Errtel hoặc tên...", "Suche...", "搜索...")" @bind="this._errtelSearch" @bind:event="oninput" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Errtel options table.", "Hiện hoặc ẩn bảng tùy chọn Errtel.", "Tabelle ein-/ausblenden.", "显示/隐藏。")" @onclick="() => this._showErrtelOptions = !this._showErrtelOptions">
+                            @(this._showErrtelOptions ? this.T("Hide", "Ẩn", "Ausblenden", "隐藏") : this.T("Edit Table", "Sửa Bảng", "Tabelle bearbeiten", "编辑表格"))
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add an Errtel option row.", "Thêm tùy chọn Errtel.", "Neu.", "添加。")" @onclick="this.AddErrtelOption">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Errtel options to defaults.", "Khôi phục tùy chọn Errtel mặc định.", "Standard.", "默认。")" @onclick="this.ResetErrtelOptionsToDefault">@this.T("Defaults", "Mặc định", "Standard", "默认")</button>
+                    </div>
+                </div>
+                @if (this._showErrtelOptions)
+                {
+                    <div class="table-responsive border rounded" style="max-height: 320px;">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>@this.T("Idx", "Mã", "Idx", "序号")</th>
+                                    <th>@this.T("Errtel #", "Số Errtel", "Errtel #", "编号")</th>
+                                    <th>@this.T("Rank", "Hạng", "Rang", "阶")</th>
+                                    <th>@this.T("Rate", "Tỉ trọng", "Rate", "权重")</th>
+                                    <th>Lv0</th>
+                                    <th>Lv5</th>
+                                    <th>Lv10</th>
+                                    <th>@this.T("Name", "Tên", "Name", "名称")</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var eo in this.FilteredErrtelOptions)
+                                {
+                                    <tr>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.Index" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="eo.ErrtelNumber" /></td>
+                                        <td><input type="number" min="1" max="5" class="form-control form-control-sm" style="width: 60px;" @bind="eo.Rank" /></td>
+                                        <td><input type="number" min="0" class="form-control form-control-sm" style="width: 75px;" @bind="eo.Rate" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv0" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv5" /></td>
+                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv10" /></td>
+                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 180px;" @bind="eo.Name" /></td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Errtel option.", "Xóa tùy chọn Errtel này.", "Entfernen.", "移除。")" @onclick="() => this._errtelOptions.Remove(eo)">×</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="col-md-12 mt-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                    <span class="fw-semibold">@this.T($"Errtel Extraction Rates ({this._errtelExtractionRates.Count})", $"Tỉ lệ tháo Errtel ({this._errtelExtractionRates.Count})", $"Extrakt-Raten ({this._errtelExtractionRates.Count})", $"提取率 ({this._errtelExtractionRates.Count})")</span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Errtel extraction rates table.", "Hiện hoặc ẩn bảng tỉ lệ tháo Errtel.", "Ein-/ausblenden.", "显示/隐藏。")" @onclick="() => this._showErrtelRates = !this._showErrtelRates">
+                            @(this._showErrtelRates ? this.T("Hide", "Ẩn", "Ausblenden", "隐藏") : this.T("Edit Table", "Sửa Bảng", "Tabelle bearbeiten", "编辑表格"))
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add an Errtel extraction rate row.", "Thêm dòng tỉ lệ tháo Errtel.", "Neu.", "添加。")" @onclick="this.AddErrtelExtractionRate">+ @this.T("Add", "Thêm", "Neu", "添加")</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Errtel extraction rates to defaults.", "Khôi phục tỉ lệ tháo Errtel mặc định.", "Standard.", "默认。")" @onclick="this.ResetErrtelExtractionRatesToDefault">@this.T("Defaults", "Mặc định", "Standard", "默认")</button>
+                    </div>
+                </div>
+                @if (this._showErrtelRates)
+                {
+                    <div class="table-responsive border rounded" style="max-height: 240px;">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>@this.T("Rank (1-5)", "Hạng (1-5)", "Rang", "阶")</th>
+                                    <th>@this.T("Level (0-10)", "Cấp (0-10)", "Level", "级")</th>
+                                    <th>@this.T("Rate (/10000)", "Tỉ lệ (/10000)", "Rate (/10000)", "成功率 (/10000)")</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var er in this._errtelExtractionRates)
+                                {
+                                    <tr>
+                                        <td><input type="number" min="1" max="5" class="form-control form-control-sm" @bind="er.Rank" /></td>
+                                        <td><input type="number" min="0" max="10" class="form-control form-control-sm" @bind="er.Level" /></td>
+                                        <td><input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="er.Rate" /></td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this extraction rate.", "Xóa dòng tỉ lệ này.", "Entfernen.", "移除。")" @onclick="() => this._errtelExtractionRates.Remove(er)">×</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </div>
     </div>
