@@ -646,6 +646,11 @@ label {
 
 /* Small screens: a bit tighter, and tables scroll sideways inside the content. */
 @media (max-width: 767.98px) {
+  html, body, .page, main {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   h1, .h1 {
     font-size: 1.35rem;
   }

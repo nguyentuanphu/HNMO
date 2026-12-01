@@ -16,7 +16,7 @@ async function setSwitch(browser: Browser, on: boolean): Promise<void> {
     // The page answers clicks once its live connection is up: click until the state shows.
     await expect(async () => {
       if ((await toggle.isChecked()) !== on) await toggle.click();
-      await expect(admin.locator('#cash-shop-state')).toHaveText(on ? /On|Bật/ : /Off|Tắt/, { timeout: 2_000 });
+      await expect(admin.locator('#cash-shop-state')).toHaveText(on ? /^(On|Bật)$/ : /^(Off|Tắt)/, { timeout: 2_000 });
     }).toPass({ timeout: 60_000 });
     await admin.screenshot({ path: `test-results/cash-shop-switch-${on ? 'on' : 'off'}.png` });
   } finally {

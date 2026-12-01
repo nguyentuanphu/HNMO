@@ -1701,6 +1701,13 @@ export class MobileHud {
     addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
     addAction(l.repairAll, () => { this.actions.repairAll(); this.closeSheet(); }, 'mobileQolRepairAll');
     addAction(l.sellJunk, () => { this.actions.sellJunk(); this.closeSheet(); }, 'mobileQolSellJunk');
+    const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
+      const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
+      this.lootFilter = next;
+      saveAutoLootFilter(next);
+      this.actions.setLootFilter?.(next);
+      lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
+    }, 'mobileQolLootFilter');
     addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
 
     this.sheet.append(head, grid, this.buildGroupedMenu());
