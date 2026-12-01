@@ -43,10 +43,13 @@ public partial class SeasonsPage
 
     private bool IsHostComputer { get; set; }
 
+    private bool SeasonNineDataAvailable { get; set; } = true;
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._settings = this.SettingsService.Load();
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
@@ -77,6 +80,13 @@ public partial class SeasonsPage
 
         this._errors.Clear();
         this._statusMessage = null;
+        if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
+        {
+            this._errors.Add(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                ? "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."
+                : "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.");
+            return;
+        }
 
         var bound = new HashSet<int>
         {

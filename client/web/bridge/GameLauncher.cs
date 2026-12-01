@@ -42,6 +42,9 @@ internal sealed class LauncherOptions
 
     public int WebPort { get; set; } = 8080;
 
+    /// <summary>Gets or sets a value indicating whether the Season 9 data pack is present in this package.</summary>
+    public bool SeasonNineDataAvailable { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether a Season 9 game server program runs too (HostSettings.SeasonNineEnabled).</summary>
     public bool SeasonNineEnabled { get; set; }
 
@@ -820,6 +823,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         if (options.HostSetupToken.Length > 0)
         {
             start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
@@ -880,6 +884,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         if (!secondary.Enabled() || secondary.Process is { HasExited: false })
         {
+            return;
+        }
+
+        if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
+        {
+            secondary.DownReason = "missing-data";
+            logger.LogWarning("Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.");
             return;
         }
 

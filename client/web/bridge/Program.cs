@@ -251,6 +251,7 @@ var s9Root = Path.GetFullPath(s9DataPath);
 var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
     ? new GameFiles(s9Root, app.Logger)
     : null;
+launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);

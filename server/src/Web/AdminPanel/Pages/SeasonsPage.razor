@@ -88,11 +88,19 @@
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
+                    @if (!this.SeasonNineDataAvailable)
+                    {
+                        <div class="alert alert-warning py-1 px-2 small mb-2" id="season-s9-missing-data">
+                            @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                                ? "Chưa có gói dữ liệu Season 9 (Data_S9) trong thư mục cài đặt."
+                                : "Season 9 data pack (Data_S9) is not included in this build.")
+                        </div>
+                    }
                     <div class="form-check form-switch mb-2">
                         <input id="season-nine-enabled"
                                type="checkbox"
                                class="form-check-input"
-                               disabled="@(!this.IsHostComputer)"
+                               disabled="@(!this.IsHostComputer || !this.SeasonNineDataAvailable)"
                                @bind="settings.SeasonNineEnabled" />
                         <label class="form-check-label" for="season-nine-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
