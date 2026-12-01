@@ -99,12 +99,17 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
                 {
                     await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
                         connString,
-                        async _ => await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false),
+                        async _ =>
+                        {
+                            await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                            await AdminRbacMigration.EnsureReadyAndMigratedAsync(context, migrationCts.Token).ConfigureAwait(false);
+                        },
                         migrationCts.Token).ConfigureAwait(false);
                 }
                 else
                 {
                     await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                    await AdminRbacMigration.EnsureReadyAndMigratedAsync(context, migrationCts.Token).ConfigureAwait(false);
                 }
 
                 this._isStorageReady = true;
