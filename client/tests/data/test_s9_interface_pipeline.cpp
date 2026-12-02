@@ -1,0 +1,337 @@
+#include <doctest.h>
+
+#include "GameLogic/SeasonNine/S9DdsDecoder.h"
+#include "GameLogic/SeasonNine/S9GfxParser.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "Render/Models/BmdModulusCipher.h"
+#include "../render/BmdModulusTestEncryption.h"
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <vector>
+
+namespace
+{
+using namespace GameLogic::SeasonNine;
+
+void PushU16(std::vector<std::uint8_t>& buf, std::uint16_t v)
+{
+    buf.push_back(static_cast<std::uint8_t>(v & 0xFFu));
+    buf.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFu));
+}
+
+void PushU32(std::vector<std::uint8_t>& buf, std::uint32_t v)
+{
+    buf.push_back(static_cast<std::uint8_t>(v & 0xFFu));
+    buf.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFu));
+    buf.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFFu));
+    buf.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFFu));
+}
+
+std::vector<std::uint8_t> MakeDdsHeader(std::uint32_t width, std::uint32_t height, std::uint32_t pfFlags,
+                                        std::uint32_t fourCC, std::uint32_t rgbBits,
+                                        std::uint32_t rMask, std::uint32_t gMask,
+                                        std::uint32_t bMask, std::uint32_t aMask)
+{
+    std::vector<std::uint8_t> h(128, 0);
+    auto write32 = [&](std::size_t off, std::uint32_t val) {
+        h[off + 0] = static_cast<std::uint8_t>(val & 0xFFu);
+        h[off + 1] = static_cast<std::uint8_t>((val >> 8) & 0xFFu);
+        h[off + 2] = static_cast<std::uint8_t>((val >> 16) & 0xFFu);
+        h[off + 3] = static_cast<std::uint8_t>((val >> 24) & 0xFFu);
+    };
+    write32(0, 0x20534444u); // "DDS "
+    write32(4, 124u);        // dwSize
+    write32(8, 0x1007u);     // dwFlags
+    write32(12, height);
+    write32(16, width);
+    write32(76, 32u);        // ddspf.dwSize
+    write32(80, pfFlags);
+    write32(84, fourCC);
+    write32(88, rgbBits);
+    write32(92, rMask);
+    write32(96, gMask);
+    write32(100, bMask);
+    write32(104, aMask);
+    return h;
+}
+
+std::vector<std::uint8_t> MakeTag(std::uint16_t tag, std::span<const std::uint8_t> body)
+{
+    std::vector<std::uint8_t> out;
+    if (body.size() < 63)
+    {
+        PushU16(out, static_cast<std::uint16_t>((tag << 6) | body.size()));
+    }
+    else
+    {
+        PushU16(out, static_cast<std::uint16_t>((tag << 6) | 0x3Fu));
+        PushU32(out, static_cast<std::uint32_t>(body.size()));
+    }
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+}
+} // namespace
+
+TEST_CASE("S9DdsDecoder decodes non-block-multiple DXT3 with alpha, crops POT padding, and encodes PNG [data][season]")
+{
+    // 5x3 DXT3 -> 2x1 blocks (32 bytes of block data)
+    auto dds = MakeDdsHeader(5, 3, 0x4u, 0x33545844u /* DXT3 */, 0, 0, 0, 0, 0);
+    std::array<std::uint8_t, 32> blocks{};
+    // Block 0 (x=0..3, y=0..2): alpha row 0 = 0xF0 (px0 alpha=0, px1 alpha=255), color c0 = pure red (0xF800)
+    blocks[0] = 0xF0;
+    blocks[8] = 0x00;
+    blocks[9] = 0xF8; // c0 = 0xF800 (red)
+    // Block 1 (x=4, y=0..2): alpha row 0 = 0x08 (px0 alpha=8*17=136), color c0 = pure blue (0x001F)
+    blocks[16] = 0x08;
+    blocks[24] = 0x1F;
+    blocks[25] = 0x00;
+    dds.insert(dds.end(), blocks.begin(), blocks.end());
+
+    const DecodedDdsImage img = DecodeDdsToRgba(dds);
+    REQUIRE(img.ok);
+    CHECK(img.width == 5);
+    CHECK(img.height == 3);
+    // (0,0): red, alpha 0
+    CHECK(img.rgba[0] == 255);
+    CHECK(img.rgba[1] == 0);
+    CHECK(img.rgba[2] == 0);
+    CHECK(img.rgba[3] == 0);
+    // (1,0): red, alpha 255
+    CHECK(img.rgba[4] == 255);
+    CHECK(img.rgba[7] == 255);
+    // (4,0): blue, alpha 136
+    const std::size_t p40 = 4 * 4;
+    CHECK(img.rgba[p40 + 0] == 0);
+    CHECK(img.rgba[p40 + 2] == 255);
+    CHECK(img.rgba[p40 + 3] == 136);
+
+    const DecodedDdsImage cropped = CropRgbaImage(img, 3, 2);
+    REQUIRE(cropped.ok);
+    CHECK(cropped.width == 3);
+    CHECK(cropped.height == 2);
+
+    std::vector<std::uint8_t> png;
+    CHECK(EncodeRgbaToPng(cropped.width, cropped.height, cropped.rgba, png));
+    REQUIRE(png.size() > 8);
+    CHECK(png[0] == 0x89);
+    CHECK(png[1] == 'P');
+    CHECK(png[2] == 'N');
+    CHECK(png[3] == 'G');
+}
+
+TEST_CASE("S9DdsDecoder decodes RGBA32 with explicit channel masks and rejects malformed DDS [data][season]")
+{
+    // 2x1 BGRA32 (B=0xFF000000? standard little-endian BGRA: B=0x000000FF, G=0x0000FF00, R=0x00FF0000, A=0xFF000000)
+    auto dds = MakeDdsHeader(2, 1, 0x41u, 0, 32, 0x00FF0000u, 0x0000FF00u, 0x000000FFu, 0xFF000000u);
+    // Pixel 0: B=10, G=20, R=30, A=40; Pixel 1: B=50, G=60, R=70, A=80
+    dds.insert(dds.end(), {10, 20, 30, 40, 50, 60, 70, 80});
+    const DecodedDdsImage img = DecodeDdsToRgba(dds);
+    REQUIRE(img.ok);
+    CHECK(img.rgba[0] == 30);
+    CHECK(img.rgba[1] == 20);
+    CHECK(img.rgba[2] == 10);
+    CHECK(img.rgba[3] == 40);
+    CHECK(img.rgba[4] == 70);
+    CHECK(img.rgba[7] == 80);
+
+    // Truncated / bad magic / unsupported FourCC
+    CHECK_FALSE(DecodeDdsToRgba(std::span<const std::uint8_t>(dds.data(), 100)).ok);
+    auto badMagic = dds;
+    badMagic[0] = 'X';
+    CHECK(DecodeDdsToRgba(badMagic).errorCode == "dds_bad_magic");
+    auto badFourcc = MakeDdsHeader(4, 4, 0x4u, 0x39393939u, 0, 0, 0, 0, 0);
+    CHECK(DecodeDdsToRgba(badFourcc).errorCode == "dds_unsupported_fourcc");
+}
+
+TEST_CASE("S9GfxParser extracts DefineExternalImage2, PlaceObject2, ImportAssets2 and rejects corrupt GFX [data][season]")
+{
+    std::vector<std::uint8_t> tags;
+
+    // Tag 1009: DefineExternalImage2 (charId=1, imgFmt=14, gfxW=150, gfxH=64, export="mf1", file="mainframe1.dds")
+    std::vector<std::uint8_t> extBody;
+    PushU16(extBody, 1);
+    PushU16(extBody, 14);
+    PushU16(extBody, 150);
+    PushU16(extBody, 64);
+    extBody.push_back(3);
+    extBody.insert(extBody.end(), {'m', 'f', '1'});
+    extBody.push_back(14);
+    const char* fn = "mainframe1.dds";
+    extBody.insert(extBody.end(), fn, fn + 14);
+    auto tExt = MakeTag(1009, extBody);
+    tags.insert(tags.end(), tExt.begin(), tExt.end());
+
+    // Tag 71: ImportAssets2 ("gfxfontlib.swf")
+    std::vector<std::uint8_t> impBody;
+    const char* swf = "gfxfontlib.swf";
+    impBody.insert(impBody.end(), swf, swf + std::strlen(swf) + 1);
+    impBody.push_back(1);
+    impBody.push_back(0);
+    PushU16(impBody, 0);
+    auto tImp = MakeTag(71, impBody);
+    tags.insert(tags.end(), tImp.begin(), tImp.end());
+
+    // Tag 26: PlaceObject2 (flags = HasCharacter(2) | HasName(0x20), depth=5, charId=1, name="hud")
+    std::vector<std::uint8_t> placeBody = {0x22, 5, 0, 1, 0, 'h', 'u', 'd', 0};
+    auto tPlace = MakeTag(26, placeBody);
+    tags.insert(tags.end(), tPlace.begin(), tPlace.end());
+
+    // Tag 0: End
+    auto tEnd = MakeTag(0, {});
+    tags.insert(tags.end(), tEnd.begin(), tEnd.end());
+
+    // Minimal GFX v9 header: "GFX", ver=9, fileLength, minimal 1-byte RECT (nbits=0 -> 0x00), fps=30.0 (0x1E00), frames=1
+    std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+    gfx.insert(gfx.end(), tags.begin(), tags.end());
+    const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+    gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+    gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+    gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+    gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+
+    const ParsedGfxLayout parsed = ParseGfxLayout(gfx);
+    REQUIRE(parsed.ok);
+    CHECK(parsed.version == 9);
+    CHECK(parsed.usesClientTtfFallback);
+    REQUIRE(parsed.externalImages.size() == 1);
+    CHECK(parsed.externalImages[0].fileName == "mainframe1.dds");
+    CHECK(parsed.externalImages[0].gfxWidth == 150);
+    CHECK(parsed.externalImages[0].gfxHeight == 64);
+    REQUIRE(parsed.rootPlacements.size() == 1);
+    CHECK(parsed.rootPlacements[0].depth == 5);
+    CHECK(parsed.rootPlacements[0].name == "hud");
+
+    // Corrupt / truncated GFX
+    auto badGfx = gfx;
+    badGfx[0] = 'X';
+    CHECK(ParseGfxLayout(badGfx).errorCode == "gfx_bad_magic");
+    CHECK(ParseGfxLayout(std::span<const std::uint8_t>(gfx.data(), gfx.size() - 5)).errorCode == "gfx_length_mismatch");
+}
+
+TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, and rejects escape/corrupt assets [data][season]")
+{
+    namespace fs = std::filesystem;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_importer_test";
+    std::error_code ec;
+    fs::remove_all(tempRoot, ec);
+    const fs::path sourceRoot = tempRoot / "src";
+    const fs::path gfxDir = sourceRoot / "Interface" / "GFx";
+    const fs::path cacheRoot = tempRoot / "cache";
+    fs::create_directories(gfxDir, ec);
+
+    auto writeBytes = [](const fs::path& p, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream out(p, std::ios::binary | std::ios::trunc);
+        REQUIRE(out.good());
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.flush();
+        REQUIRE(out.good());
+    };
+
+    // Build synthetic 4x4 RGBA32 DDS (cropped to 3x2 by DefineExternalImage2)
+    auto makeDds = [](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {
+        std::vector<std::uint8_t> dds(128 + 4 * 4 * 4, 0);
+        dds[0] = 'D'; dds[1] = 'D'; dds[2] = 'S'; dds[3] = ' ';
+        dds[4] = 124; dds[8] = 0x07; dds[9] = 0x10;
+        dds[12] = 4; dds[16] = 4;
+        dds[76] = 32; dds[80] = 0x41; dds[88] = 32;
+        dds[92] = 0x00; dds[93] = 0x00; dds[94] = 0xFF; dds[95] = 0x00;
+        dds[96] = 0x00; dds[97] = 0xFF; dds[98] = 0x00; dds[99] = 0x00;
+        dds[100] = 0xFF; dds[101] = 0x00; dds[102] = 0x00; dds[103] = 0x00;
+        dds[104] = 0x00; dds[105] = 0x00; dds[106] = 0x00; dds[107] = 0xFF;
+        for (std::size_t i = 0; i < 16; ++i)
+        {
+            const std::size_t off = 128 + i * 4;
+            dds[off + 0] = b;
+            dds[off + 1] = g;
+            dds[off + 2] = r;
+            dds[off + 3] = a;
+        }
+        return dds;
+    };
+
+    auto makeGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 3); // gfxWidth
+        PushU16(extBody, 2); // gfxHeight
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    const fs::path recipePath = tempRoot / "recipe.json";
+    {
+        std::ofstream rOut(recipePath, std::ios::binary | std::ios::trunc);
+        rOut << R"({"schemaVersion":1,"recipeVersion":1,"gfxSubdir":"Interface/GFx","frames":[{"id":"MainFrame","ozgFile":"MainFrame.ozg"}]})";
+    }
+
+    writeBytes(gfxDir / "MainFrame.ozg", BmdModulusTest::Encrypt(0, 3, makeGfx("MainFrame1.dds")));
+    writeBytes(gfxDir / "MainFrame1.ozd", BmdModulusTest::Encrypt(0, 3, makeDds(200, 100, 50, 255)));
+
+    S9ImportOptions opts;
+    opts.sourceRoot = sourceRoot;
+    opts.cacheRoot = cacheRoot;
+    opts.recipePath = recipePath;
+    opts.realmId = "s9";
+
+    const S9ImportResult first = ImportS9InterfaceAssets(opts);
+    REQUIRE(first.ok);
+    CHECK_FALSE(first.cacheHit);
+    CHECK(first.convertedGfxCount == 1);
+    CHECK(first.convertedPngCount == 1);
+    CHECK(ValidateS9BundleManifest(first.bundleDir));
+    const auto activeBundle = FindActiveS9BundleDir(cacheRoot, "s9");
+    REQUIRE(activeBundle.has_value());
+    CHECK(*activeBundle == first.bundleDir);
+    CHECK(ResolveS9BundleTexture(*activeBundle, "MainFrame1.png").has_value());
+
+    // Re-running with identical inputs hits cache
+    const S9ImportResult second = ImportS9InterfaceAssets(opts);
+    REQUIRE(second.ok);
+    CHECK(second.cacheHit);
+    CHECK(second.cacheKey == first.cacheKey);
+
+    // Changing input bytes (even if mtime is kept or bumped) misses cache and produces a new key
+    const auto origTime = fs::last_write_time(gfxDir / "MainFrame1.ozd");
+    writeBytes(gfxDir / "MainFrame1.ozd", BmdModulusTest::Encrypt(0, 3, makeDds(10, 20, 30, 255)));
+    fs::last_write_time(gfxDir / "MainFrame1.ozd", origTime, ec);
+    const S9ImportResult third = ImportS9InterfaceAssets(opts);
+    REQUIRE(third.ok);
+    CHECK_FALSE(third.cacheHit);
+    CHECK(third.cacheKey != first.cacheKey);
+
+    // Tampered output fails manifest SHA-256 validation
+    {
+        std::ofstream tamper(*ResolveS9BundleTexture(third.bundleDir, "MainFrame1.png"), std::ios::binary | std::ios::app);
+        tamper << "corrupt";
+    }
+    CHECK_FALSE(ValidateS9BundleManifest(third.bundleDir));
+    CHECK_FALSE(FindActiveS9BundleDir(cacheRoot, "s9").has_value());
+
+    // Path traversal inside DefineExternalImage2 is rejected
+    writeBytes(gfxDir / "MainFrame.ozg", BmdModulusTest::Encrypt(0, 3, makeGfx("../escape.dds")));
+    const S9ImportResult escaped = ImportS9InterfaceAssets(opts);
+    CHECK_FALSE(escaped.ok);
+    CHECK(escaped.errorCode == "path_traversal_rejected");
+
+    fs::remove_all(tempRoot, ec);
+}

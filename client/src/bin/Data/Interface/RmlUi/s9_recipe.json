@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "recipeVersion": 1,
+  "gfxSubdir": "Interface/GFx",
+  "frames": [
+    {
+      "id": "MainFrame",
+      "ozgFile": "MainFrame.ozg"
+    },
+    {
+      "id": "InventoryFrame",
+      "ozgFile": "InventoryFrame.ozg"
+    },
+    {
+      "id": "CharacterFrame",
+      "ozgFile": "CharacterFrame.ozg"
+    }
+  ]
+}

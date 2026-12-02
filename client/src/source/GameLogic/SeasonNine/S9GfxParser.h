@@ -1,0 +1,102 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace GameLogic::SeasonNine
+{
+inline constexpr std::size_t kMaxGfxTags = 10000;
+inline constexpr std::size_t kMaxGfxSpriteDepth = 16;
+inline constexpr std::size_t kMaxGfxStringBytes = 4096;
+
+struct GfxRect
+{
+    float xMin = 0.0f;
+    float yMin = 0.0f;
+    float xMax = 0.0f;
+    float yMax = 0.0f;
+};
+
+struct GfxMatrix
+{
+    float sx = 1.0f;
+    float sy = 1.0f;
+    float r0 = 0.0f;
+    float r1 = 0.0f;
+    float tx = 0.0f; // pixels
+    float ty = 0.0f; // pixels
+};
+
+struct GfxExternalImage
+{
+    std::uint16_t charId = 0;
+    std::uint16_t imgFormat = 0;
+    std::uint16_t gfxWidth = 0;
+    std::uint16_t gfxHeight = 0;
+    std::string exportName;
+    std::string fileName;
+};
+
+struct GfxShapeFill
+{
+    std::uint16_t bitmapCharId = 0;
+    GfxMatrix matrix;
+    bool isBitmap = false;
+    bool smoothed = false;
+    bool repeat = false;
+};
+
+struct GfxShape
+{
+    std::uint16_t charId = 0;
+    GfxRect bounds;
+    std::vector<GfxShapeFill> bitmapFills;
+};
+
+struct GfxPlacement
+{
+    std::uint16_t depth = 0;
+    std::uint16_t charId = 0;
+    std::uint16_t clipDepth = 0;
+    std::string name;
+    GfxMatrix matrix;
+    std::uint16_t alphaMul = 256; // 256 = 1.0
+    bool hasMatrix = false;
+    bool hasDropShadow = false;
+};
+
+struct GfxSprite
+{
+    std::uint16_t charId = 0;
+    std::uint16_t frameCount = 0;
+    std::vector<GfxPlacement> placements;
+};
+
+struct GfxScalingGrid
+{
+    std::uint16_t charId = 0;
+    GfxRect splitter;
+};
+
+struct ParsedGfxLayout
+{
+    bool ok = false;
+    std::uint8_t version = 0;
+    GfxRect canvasRect; // pixels
+    float fps = 0.0f;
+    std::uint16_t frameCount = 0;
+    bool usesClientTtfFallback = false;
+    std::vector<GfxExternalImage> externalImages;
+    std::vector<GfxShape> shapes;
+    std::vector<GfxSprite> sprites;
+    std::vector<GfxScalingGrid> scalingGrids;
+    std::vector<GfxPlacement> rootPlacements;
+    std::string errorCode;
+};
+
+// Parses an uncompressed Scaleform GFX (or FWS) buffer into declarative layout structures.
+// Never executes ActionScript (DoAction/DoInitAction tags are skipped).
+ParsedGfxLayout ParseGfxLayout(std::span<const std::uint8_t> gfxBytes);
+} // namespace GameLogic::SeasonNine
