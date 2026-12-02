@@ -1,0 +1,138 @@
+#include "stdafx.h"
+
+#include "doctest.h"
+
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+
+using namespace GameLogic::SeasonNine;
+
+TEST_CASE("ParseSeasonsJson parses active S6, S9 and disabled Arena [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": null }
+    })");
+
+    CHECK(res.ok);
+    CHECK(res.s6.state == RealmState::Active);
+    CHECK(res.s6.port == 44406);
+    CHECK(res.s9.state == RealmState::Active);
+    CHECK(res.s9.port == 44506);
+    CHECK(res.arena.state == RealmState::Disabled);
+}
+
+TEST_CASE("ParseSeasonsJson marks S9 disabled when s9 flag is false [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": false,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
+    })");
+
+    CHECK(res.ok);
+    CHECK(res.s6.state == RealmState::Active);
+    CHECK(res.s9.state == RealmState::Disabled);
+    CHECK(res.arena.state == RealmState::Active);
+    CHECK(res.arena.port == 44606);
+}
+
+TEST_CASE("ParseSeasonsJson rejects invalid JSON, missing connect, bad ports, and duplicate ports [data][season]")
+{
+    {
+        const auto badJson = ParseSeasonsJson("{not json");
+        CHECK_FALSE(badJson.ok);
+        CHECK(badJson.errorKind == RealmFailureKind::BadJson);
+        CHECK(badJson.s9.state == RealmState::Unknown);
+    }
+    {
+        const auto noConnect = ParseSeasonsJson(R"({"s6": true, "s9": true})");
+        CHECK_FALSE(noConnect.ok);
+        CHECK(noConnect.errorKind == RealmFailureKind::BadSchema);
+        CHECK(noConnect.s9.reason == RealmFailureKind::BadSchema);
+    }
+    {
+        const auto badPort = ParseSeasonsJson(R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 70000}})");
+        CHECK_FALSE(badPort.ok);
+        CHECK(badPort.errorKind == RealmFailureKind::BadPort);
+        CHECK(badPort.s9.state == RealmState::Unknown);
+        CHECK(badPort.s9.reason == RealmFailureKind::BadPort);
+    }
+    {
+        const auto dupPort = ParseSeasonsJson(R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 44406}})");
+        CHECK_FALSE(dupPort.ok);
+        CHECK(dupPort.errorKind == RealmFailureKind::DuplicatePort);
+        CHECK(dupPort.s6.state == RealmState::Unknown);
+        CHECK(dupPort.s9.state == RealmState::Unknown);
+        CHECK(dupPort.s9.reason == RealmFailureKind::DuplicatePort);
+    }
+}
+
+TEST_CASE("ParseWebsiteDataJson parses /website/data and /website/data/s9 snapshots [data][season]")
+{
+    const auto s9 = ParseWebsiteDataJson(R"({
+        "updatedAt": "2026-12-02T00:00:00Z",
+        "worlds": [{
+            "worldId": "s9-1",
+            "season": "s9",
+            "seasonBadge": "S9",
+            "nameEn": "Aurora",
+            "nameVi": "Bình minh",
+            "isRunning": true,
+            "isOpen": true,
+            "experienceMultiplier": 10.0,
+            "totalPlayers": 12,
+            "totalCapacity": 100
+        }],
+        "servers": [{
+            "id": 0,
+            "players": 12,
+            "capacity": 100,
+            "isRunning": true,
+            "experienceRate": 10,
+            "masterExperienceRate": 5,
+            "maximumLevel": 400,
+            "maximumMasterLevel": 200,
+            "maximumPartySize": 5,
+            "maximumCharactersPerAccount": 5
+        }]
+    })");
+
+    REQUIRE(s9.ok);
+    REQUIRE(s9.worlds.size() == 1);
+    CHECK(s9.worlds[0].season == "s9");
+    CHECK(s9.worlds[0].nameEn == "Aurora");
+    CHECK(s9.worlds[0].isRunning);
+    REQUIRE(s9.servers.size() == 1);
+    CHECK(s9.servers[0].id == 0);
+    CHECK(s9.servers[0].experienceRate == doctest::Approx(10.0));
+
+    CHECK_FALSE(ParseWebsiteDataJson("invalid").ok);
+}
+
+TEST_CASE("RealmSessionCache clears website cache and SeasonNineClientState on realm switch [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+
+    WebsiteDataSnapshot snap;
+    snap.ok = true;
+    cache.SetWebsiteData(RealmKey::SeasonNine, snap);
+    REQUIRE(cache.GetWebsiteData(RealmKey::SeasonNine).has_value());
+
+    const char* json = R"({"minimap":true})";
+    std::vector<BYTE> pkt = {0xC2, 0x00, 0x00, 0xF5, 0x59};
+    pkt.insert(pkt.end(), json, json + std::strlen(json));
+    pkt[1] = static_cast<BYTE>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<BYTE>(pkt.size() & 0xFF);
+    REQUIRE(SeasonNineClientState::Instance().HandlePacket(pkt.data(), static_cast<int32_t>(pkt.size())));
+    REQUIRE(SeasonNineClientState::Instance().IsSeasonNineRealm());
+
+    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+    CHECK(cache.ActiveConnectPort() == 44406);
+    CHECK_FALSE(cache.GetWebsiteData(RealmKey::SeasonNine).has_value());
+    CHECK_FALSE(SeasonNineClientState::Instance().IsSeasonNineRealm());
+}

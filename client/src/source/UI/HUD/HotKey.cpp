@@ -3,6 +3,7 @@
 #include "I18N/All.h"
 
 #include "UI/HUD/HotKey.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -226,14 +227,20 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     }
     else if (mu::ui::window::IsRepeat(VK_CONTROL) && !mu::ui::window::IsRepeat(VK_MENU) && mu::ui::window::IsPress('P'))
     {
-        g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_PENTAGRAM);
-        PlayBuffer(SOUND_CLICK01);
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_PENTAGRAM);
+            PlayBuffer(SOUND_CLICK01);
+        }
         return false;
     }
     else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('N'))
     {
-        g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUUN);
-        PlayBuffer(SOUND_CLICK01);
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUUN);
+            PlayBuffer(SOUND_CLICK01);
+        }
         return false;
     }
     else if (mu::ui::window::IsPress('P'))

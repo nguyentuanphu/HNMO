@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UI/Core/WindowSystem.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Dialogs/MessageBox.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/Scaling/UITransform.h"
@@ -928,11 +929,15 @@ void CSystem::Show(DWORD dwKey)
     }
     else if (dwKey == INTERFACE_MUUN)
     {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
         HideAllGroupA();
         m_pNewMuunWindow->OpenningProcess();
     }
     else if (dwKey == INTERFACE_PENTAGRAM)
     {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
         HideAllGroupA();
         m_pNewPentagramWindow->OpenningProcess();
     }
