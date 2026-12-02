@@ -98,16 +98,14 @@ bool DecryptFirstStage(std::uint8_t* payload, std::size_t size)
     }
     return true;
 }
-} // namespace
-
-bool Render::Models::BmdModulusCipher::DecryptInPlace(std::uint8_t* payload, std::size_t size)
+bool DecryptWithMinSize(std::uint8_t* payload, std::size_t size, std::size_t minSize)
 {
-    if (payload == nullptr || size < BodyOffset + ModelHeaderSize)
+    if (payload == nullptr || size < minSize)
     {
         return false;
     }
 
-    // The file picks the ciphers and gives the second key, so a corrupt file must not throw out of model loading:
+    // The file picks the ciphers and gives the second key, so a corrupt file must not throw out of loading:
     // Crypto++ reports a bad key or state with an exception.
     try
     {
@@ -120,11 +118,23 @@ bool Render::Models::BmdModulusCipher::DecryptInPlace(std::uint8_t* payload, std
         {
             return false;
         }
-        DecryptBlocks(*cipher, payload + BodyOffset, size - BodyOffset);
+        DecryptBlocks(*cipher, payload + Render::Models::BmdModulusCipher::BodyOffset,
+                      size - Render::Models::BmdModulusCipher::BodyOffset);
     }
     catch (const CryptoPP::Exception&)
     {
         return false;
     }
     return true;
+}
+} // namespace
+
+bool Render::Models::BmdModulusCipher::DecryptInPlace(std::uint8_t* payload, std::size_t size)
+{
+    return DecryptWithMinSize(payload, size, BodyOffset + ModelHeaderSize);
+}
+
+bool Render::Models::BmdModulusCipher::DecryptRawInPlace(std::uint8_t* payload, std::size_t size)
+{
+    return DecryptWithMinSize(payload, size, BodyOffset);
 }
