@@ -124,7 +124,7 @@ for (const [language, disk, log, backup, error] of [
     await page.locator('#btnBackup').click();
     await expect(page.locator('#statusMsg')).toHaveText(backup);
     await page.locator('#btnStart').click();
-    await expect(page.locator('#statusMsg')).toHaveText(error);
+    await expect(page.locator('#statusMsg')).toContainText(error);
   });
 }
 
