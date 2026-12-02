@@ -202,10 +202,17 @@ void CServerSelWin::Show(bool bShow)
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
         if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
         {
-            GameLogic::SeasonNine::RefreshRealmMetadata(
-                StringUtils::WideToNarrow(szServerIpAddress),
-                GameConfig::GetInstance().GetWebPort(),
-                cache.ActiveRealm());
+            const std::string base = GameLogic::SeasonNine::BuildWebBaseUrl(
+                StringUtils::WideToNarrow(szServerIpAddress), GameConfig::GetInstance().GetWebPort());
+            const auto resp = GameLogic::SeasonNine::FetchHttpJson(base + "/data/seasons.json", 500);
+            if (resp.ok)
+            {
+                const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
+                if (discovery.ok)
+                {
+                    cache.SetDiscovery(discovery);
+                }
+            }
             UpdateDisplay();
         }
     }
