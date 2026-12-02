@@ -468,6 +468,7 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
             ByteReader r(body);
             GfxExternalImage img;
             img.charId = r.ReadU16();
+            (void)r.ReadU16(); // upper 16 bits of 32-bit characterId / reserved in Scaleform GFx DefineExternalImage2
             img.imgFormat = r.ReadU16();
             img.gfxWidth = r.ReadU16();
             img.gfxHeight = r.ReadU16();

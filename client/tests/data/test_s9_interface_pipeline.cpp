@@ -152,9 +152,10 @@ TEST_CASE("S9GfxParser extracts DefineExternalImage2, PlaceObject2, ImportAssets
 {
     std::vector<std::uint8_t> tags;
 
-    // Tag 1009: DefineExternalImage2 (charId=1, imgFmt=14, gfxW=150, gfxH=64, export="mf1", file="mainframe1.dds")
+    // Tag 1009: DefineExternalImage2 (charId=1 u32, imgFmt=14, gfxW=150, gfxH=64, export="mf1", file="mainframe1.dds")
     std::vector<std::uint8_t> extBody;
     PushU16(extBody, 1);
+    PushU16(extBody, 0);
     PushU16(extBody, 14);
     PushU16(extBody, 150);
     PushU16(extBody, 64);
@@ -258,6 +259,7 @@ TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, an
         std::vector<std::uint8_t> extBody;
         PushU16(extBody, 1);
         PushU16(extBody, 0);
+        PushU16(extBody, 14);
         PushU16(extBody, 3); // gfxWidth
         PushU16(extBody, 2); // gfxHeight
         extBody.push_back(4);
