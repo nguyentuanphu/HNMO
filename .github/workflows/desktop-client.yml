@@ -1,0 +1,46 @@
+name: Desktop Client (C++)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'client/src/**'
+      - 'client/tests/**'
+      - 'client/CMakeLists.txt'
+      - 'client/CMakePresets.json'
+      - '.github/workflows/desktop-client.yml'
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+      - name: Configure and build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          cd client
+          cmake --preset windows-x64 -DBUILD_TESTING=ON
+          cmake --build --preset windows-x64-release
+      - name: Run CTest ([data])
+        working-directory: client/out/build/windows-x64
+        run: ctest -C Release --output-on-failure -R "\[data\]"
+
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure and build
+        working-directory: client
+        run: |
+          cmake --preset macos-arm64 -DBUILD_TESTING=ON
+          cmake --build --preset macos-arm64-release
+      - name: Run CTest ([data])
+        working-directory: client/out/build/macos-arm64
+        run: ctest -C Release --output-on-failure -R "\[data\]"
