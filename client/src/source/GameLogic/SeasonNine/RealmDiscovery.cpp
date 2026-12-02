@@ -1032,6 +1032,8 @@ void RealmSessionCache::ClearAll()
         m_dialable.clear();
         m_discovery = {};
         m_classicDirectMode = true;
+        m_activeRealm = RealmKey::SeasonSix;
+        m_activeConnectPort = 44406;
         m_pendingServerId = -1;
         m_pendingGeneration = 0;
     }

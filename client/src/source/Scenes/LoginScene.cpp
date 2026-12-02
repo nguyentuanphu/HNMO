@@ -271,7 +271,7 @@ void CreateLogInScene()
     const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (reconnect.IsActive())
     {
-        if (cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+        if (reconnect.CanDialCachedSession())
         {
             ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby(), ConnectionKind::GameServer);
         }

@@ -68,6 +68,7 @@ public:
 
     // Read by ReconnectDialog.
     bool IsActive() const { return m_active || m_beginPending; }
+    bool CanDialCachedSession() const;
     Phase GetPhase() const { return m_phase; }
     int GetStepIndex() const;        // 1-based progress step for the bar
     static int GetStepCount();       // total steps the bar represents
@@ -107,6 +108,7 @@ private:
 
     wchar_t m_serverIp[256] = {};  // IPv4 literal or hostname
     unsigned short m_serverPort = 0;
+    uint64_t m_realmGeneration = 0;
     wchar_t m_username[MAX_USERNAME_SIZE + 1] = {};
     wchar_t m_password[MAX_PASSWORD_SIZE + 1] = {};
     wchar_t m_characterName[MAX_USERNAME_SIZE + 1] = {};

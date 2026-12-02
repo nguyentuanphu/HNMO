@@ -62,6 +62,7 @@ void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port)
         wcscpy_s(m_serverIp, _countof(m_serverIp), ip);
     }
     m_serverPort = port;
+    m_realmGeneration = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
 }
 
 void ReconnectManager::CacheCredentials(const wchar_t* username, const wchar_t* password)
@@ -92,6 +93,7 @@ void ReconnectManager::CacheCharacter(const wchar_t* characterName)
 void ReconnectManager::ClearSession()
 {
     m_hasSession = false;
+    m_realmGeneration = 0;
     m_serverIp[0] = L'\0';
     m_username[0] = L'\0';
     m_password[0] = L'\0';
@@ -226,8 +228,24 @@ void ReconnectManager::UpdateProbing()
     PollStandby();
 }
 
+bool ReconnectManager::CanDialCachedSession() const
+{
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (m_realmGeneration != 0 && !cache.IsCurrentGeneration(m_realmGeneration))
+    {
+        return false;
+    }
+    return cache.CanDialConnectEndpoint(cache.ActiveRealm());
+}
+
 void ReconnectManager::StartStandby()
 {
+    if (!CanDialCachedSession())
+    {
+        m_standby.reset();
+        m_phaseStartTime = WorldTime;
+        return;
+    }
     // The cached address works both as an IP literal and as a host name.
     m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, ConnectionKind::GameServer);
     m_phaseStartTime = WorldTime;
@@ -235,6 +253,14 @@ void ReconnectManager::StartStandby()
 
 void ReconnectManager::PollStandby()
 {
+    if (!m_standby)
+    {
+        if (ElapsedMs() > PROBE_TIMEOUT_MS)
+        {
+            EnterPhase(Phase::Probing);
+        }
+        return;
+    }
     switch (m_standby->State())
     {
     case Network::ConnectionState::Connecting:
@@ -366,8 +392,7 @@ void ReconnectManager::UpdateRetrying()
         return;
     }
 
-    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-    if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+    if (!CanDialCachedSession())
     {
         EnterPhase(Phase::Retrying);
         return;
