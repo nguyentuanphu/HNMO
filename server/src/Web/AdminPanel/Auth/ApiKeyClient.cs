@@ -31,12 +31,25 @@ public record ApiKeyClient(Guid Id, string Name, IReadOnlyList<string> Roles)
         yield return new Claim(ClaimTypes.Name, this.Name);
         yield return new Claim(AdminToolGroups.ClaimType, this.AllowedToolGroups);
         yield return new Claim(ApiKeyAuthenticationDefaults.ClientNameClaimType, this.Name);
-        foreach (var role in this.Roles)
+        var roles = new HashSet<string>(this.Roles, StringComparer.OrdinalIgnoreCase);
+        var perms = this.Permissions ?? AdminPermissionRegistry.FromCsvRoles(string.Join(',', this.Roles));
+        if (AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change))
+        {
+            roles.Add(AdminRoles.CashShop);
+        }
+
+        if (AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+            && AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Players, AdminPermissionLevel.Change))
+        {
+            roles.Add(AdminRoles.Operator);
+            roles.Add(AdminRoles.Viewer);
+        }
+
+        foreach (var role in roles)
         {
             yield return new Claim(ClaimTypes.Role, role);
         }
 
-        var perms = this.Permissions ?? AdminPermissionRegistry.FromCsvRoles(string.Join(',', this.Roles));
         var any = false;
         foreach (var claim in AdminPermissionRegistry.CreatePermissionClaims(perms))
         {

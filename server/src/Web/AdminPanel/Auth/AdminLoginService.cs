@@ -74,14 +74,25 @@ public class AdminLoginService
             new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, authenticationMethod),
         };
 
-        var effectiveRoles = rbacState?.Roles ?? (user.Roles ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .SelectMany(AdminRoles.GetEffectiveRoles)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        claims.AddRange(effectiveRoles.Select(role => new Claim(ClaimTypes.Role, role)));
-
+        var effectiveRoles = new HashSet<string>(
+            rbacState?.Roles ?? (user.Roles ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .SelectMany(AdminRoles.GetEffectiveRoles),
+            StringComparer.OrdinalIgnoreCase);
         var permissions = rbacState?.Permissions ?? AdminPermissionRegistry.FromCsvRoles(user.Roles);
+        if (AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change))
+        {
+            effectiveRoles.Add(AdminRoles.CashShop);
+        }
+
+        if (AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+            && AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Players, AdminPermissionLevel.Change))
+        {
+            effectiveRoles.Add(AdminRoles.Operator);
+            effectiveRoles.Add(AdminRoles.Viewer);
+        }
+
+        claims.AddRange(effectiveRoles.Select(role => new Claim(ClaimTypes.Role, role)));
         var permClaims = AdminPermissionRegistry.CreatePermissionClaims(permissions).ToList();
         if (permClaims.Count == 0)
         {

@@ -189,4 +189,115 @@ internal class RbacMigrationPostgresTests
             opPerms).ConfigureAwait(false);
         Assert.That(selfRoleEdit.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
     }
+
+    /// <summary>Concurrent last-Administrator demotions/deletes across RBAC and legacy repository never leave zero active Administrators.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ConcurrentLastAdministratorRacesKeepOneActiveAdminAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter());
+        var provider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using (await provider.ReCreateDatabaseAsync().ConfigureAwait(false))
+        {
+        }
+
+        var repo = new AdminUserRepository(new SetupService(provider, new HNMO.PlugIns.PlugInManager(null, NullLoggerFactory.Instance, null, null)), NullLogger<AdminUserRepository>.Instance);
+        await repo.EnsureStorageAsync().ConfigureAwait(false);
+
+        var admin1 = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin-race-1", NormalizedLoginName = "ADMIN-RACE-1", Roles = AdminRoles.Administrator, SecurityStamp = "s1" };
+        var admin2 = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin-race-2", NormalizedLoginName = "ADMIN-RACE-2", Roles = AdminRoles.Administrator, SecurityStamp = "s2" };
+        await ((IAdminUserRepository)repo).AddAsync(admin1).ConfigureAwait(false);
+        await ((IAdminUserRepository)repo).AddAsync(admin2).ConfigureAwait(false);
+
+        await using (var ctx = new AdminPanelContext())
+        {
+            await AdminRbacMigration.EnsureReadyAndMigratedAsync(ctx).ConfigureAwait(false);
+        }
+
+        var viewerRoleId = Guid.Empty;
+        await using (var ctx = new AdminPanelContext())
+        {
+            viewerRoleId = (await ctx.Roles.SingleAsync(r => r.Name == AdminRoles.Viewer).ConfigureAwait(false)).Id;
+        }
+
+        var rbacService = new AdminRbacService();
+        var adminPerms = AdminPermissionRegistry.FromCsvRoles(AdminRoles.Administrator);
+        var tasks = new Task[]
+        {
+            rbacService.AssignUserRolesAsync(admin1.Id, [viewerRoleId], admin2.Id.ToString(), "admin-race-2", true, adminPerms, adminChangeAuthorized: true).AsTask(),
+            rbacService.AssignUserRolesAsync(admin2.Id, [viewerRoleId], admin1.Id.ToString(), "admin-race-1", true, adminPerms, adminChangeAuthorized: true).AsTask(),
+            ((IAdminUserRepository)repo).TrySetRoleAsync(admin1.Id, AdminRoles.Viewer).AsTask(),
+            ((IAdminUserRepository)repo).TryDeleteAsync(admin2.Id, admin1.Id).AsTask(),
+        };
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        await using var check = new AdminPanelContext();
+        var activeAdmins = await check.AdminUsers.AsNoTracking().CountAsync(u => !u.IsDisabled && u.Roles.Contains(AdminRoles.Administrator)).ConfigureAwait(false);
+        Assert.That(activeAdmins, Is.GreaterThanOrEqualTo(1));
+    }
+
+    /// <summary>An audit insert failure inside the PostgreSQL transaction rolls back the RBAC mutation.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AuditFailureRollsBackRbacMutationAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter());
+        var provider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using (await provider.ReCreateDatabaseAsync().ConfigureAwait(false))
+        {
+        }
+
+        var repo = new AdminUserRepository(new SetupService(provider, new HNMO.PlugIns.PlugInManager(null, NullLoggerFactory.Instance, null, null)), NullLogger<AdminUserRepository>.Instance);
+        await repo.EnsureStorageAsync().ConfigureAwait(false);
+        await using (var ctx = new AdminPanelContext())
+        {
+            await AdminRbacMigration.EnsureReadyAndMigratedAsync(ctx).ConfigureAwait(false);
+            await ctx.Database.ExecuteSqlRawAsync(
+                """
+                CREATE OR REPLACE FUNCTION admin.fail_audit_insert() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'simulated audit failure';
+                END;
+                $$ LANGUAGE plpgsql;
+                CREATE TRIGGER trg_fail_audit_insert
+                BEFORE INSERT ON admin."AdminAuditEntry"
+                FOR EACH ROW EXECUTE FUNCTION admin.fail_audit_insert();
+                """).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var rbacService = new AdminRbacService();
+            Assert.CatchAsync<Exception>(async () => await rbacService.CreateRoleAsync(
+                "RolledBackRole",
+                "Should roll back",
+                new Dictionary<string, AdminPermissionLevel> { [AdminPermissionRegistry.Server] = AdminPermissionLevel.View },
+                Guid.NewGuid().ToString(),
+                "admin",
+                actorIsAdmin: true,
+                AdminPermissionRegistry.FromCsvRoles(AdminRoles.Administrator)).ConfigureAwait(false));
+
+            await using var verify = new AdminPanelContext();
+            Assert.That(await verify.Roles.AnyAsync(r => r.Name == "RolledBackRole").ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            await using var cleanup = new AdminPanelContext();
+            await cleanup.Database.ExecuteSqlRawAsync(
+                """
+                DROP TRIGGER IF EXISTS trg_fail_audit_insert ON admin."AdminAuditEntry";
+                DROP FUNCTION IF EXISTS admin.fail_audit_insert();
+                """).ConfigureAwait(false);
+        }
+    }
 }
