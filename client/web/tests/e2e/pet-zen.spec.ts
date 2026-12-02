@@ -6,6 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
 
 interface PetGame {
+  mapNumber: number;
   hero: { cell: { x: number; y: number }; companions: { kind: string; position: { x: number; y: number } }[] };
   inventory: { items: Map<number, { group: number; number: number }>; move(a: number, b: number, c: number, d: number): void };
   ground: { drops: Map<number, { id: number; item: { group: number; number: number } | null }>; pickUp(drop: unknown): void };
@@ -21,6 +22,10 @@ test('a Panda picks up zen next to the hero', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'testgm');
+  if (await game(page, (g) => g.mapNumber) !== 0) {
+    await game(page, (g) => g.online.say('/move lorencia'));
+    await expect.poll(() => game(page, (g) => g.mapNumber), OPEN).toBe(0);
+  }
   const isPanda = (g: PetGame) => { const it = g.inventory.items.get(8); return !!it && it.group === 13 && it.number === 80; };
   if (!(await game(page, isPanda))) {
     const old = await game(page, (g) => g.inventory.items.has(8));
@@ -41,12 +46,11 @@ test('a Panda picks up zen next to the hero', async ({ page }) => {
     // A Panda from the game master's command, picked up and put in the helper slot (8).
     await game(page, (g) => g.online.say('/item 13 80'));
     await expect.poll(() => game(page, (g) => {
+      if ([...g.inventory.items].some(([slot, it]) => slot >= 12 && it.group === 13 && it.number === 80)) return true;
       const drop = [...g.ground.drops.values()].find((d) => d.item?.group === 13 && d.item.number === 80);
-      if (!drop) return false;
-      g.ground.pickUp(drop);
-      return true;
-    }), OPEN).toBe(true);
-    await expect.poll(() => game(page, (g) => [...g.inventory.items].some(([slot, it]) => slot >= 12 && it.group === 13 && it.number === 80)), OPEN).toBe(true);
+      if (drop) g.ground.pickUp(drop);
+      return false;
+    }), { ...OPEN, intervals: [500, 1000] }).toBe(true);
     await game(page, (g) => { const slot = [...g.inventory.items].find(([s, it]) => s >= 12 && it.group === 13 && it.number === 80)![0]; g.inventory.move(0, slot, 0, 8); });
     await expect.poll(() => game(page, isPanda), OPEN).toBe(true);
   }

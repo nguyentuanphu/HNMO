@@ -190,8 +190,12 @@ test('the Dark Raven rushes at and casts at the target the server names', async 
       if (held) { const free = inv.firstEmptySlot(inv.items, BAG, held); if (free !== null) inv.move(0, 1, 0, free); }
     });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __game: { inventory: Inv } }).__game.inventory.items.has(1)), { timeout: 30_000 }).toBe(false);
-    await page.evaluate(() => { const inv = (window as unknown as { __game: { inventory: Inv } }).__game.inventory; const at = [...inv.items].find(([, it]) => it.group === 13 && it.number === 5)![0]; inv.move(0, at, 0, 1); });
-    await expect.poll(ravenIn, { timeout: 30_000 }).toBe(1);
+    await expect(async () => {
+      if (await ravenIn() !== 1) {
+        await page.evaluate(() => { const inv = (window as unknown as { __game: { inventory: Inv } }).__game.inventory; const at = [...inv.items].find(([, it]) => it.group === 13 && it.number === 5)?.[0]; if (at !== undefined && at !== 1) inv.move(0, at, 0, 1); });
+      }
+      await expect.poll(ravenIn, { timeout: 5_000 }).toBe(1);
+    }).toPass({ timeout: 30_000 });
   }
   await expect.poll(ravenAi, { timeout: 60_000 }).toBeGreaterThanOrEqual(0);
   await walkAndWait(page, await fieldCell(page));
