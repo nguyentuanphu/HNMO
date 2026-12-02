@@ -457,7 +457,7 @@ export class AutoPlaySettingsWindow {
     this.blurField();
     for (const stop of this.stops.splice(0)) stop();
     this.hnmoTabs?.unmount();
-    this.configDoc.close();
+    this.configDoc?.close();
     this.detailDoc?.close();
     this.pickerDoc?.close();
     this.configDoc = this.detailDoc = this.pickerDoc = null;
@@ -472,11 +472,20 @@ export class AutoPlaySettingsWindow {
     if (current !== this.loadedFrom) this.load(current);
     const scale = uiScale();
     const parent = this.parent;
-    const [configDoc, detailDoc, pickerDoc] = await Promise.all([
+    const pending = [
       openDocument('mu_helper_config', this.configModel, { parent, scale }),
       openDocument('mu_helper_detail', this.detailModel, { parent, scale }),
       openDocument('mu_helper_skill_picker', this.pickerModel, { parent, scale }),
-    ]);
+    ] as const;
+    let configDoc: RmlDocument, detailDoc: RmlDocument, pickerDoc: RmlDocument;
+    try {
+      [configDoc, detailDoc, pickerDoc] = await Promise.all(pending);
+    } catch (error) {
+      void Promise.allSettled(pending).then((results) => {
+        for (const r of results) if (r.status === 'fulfilled') r.value.close();
+      });
+      throw error;
+    }
     if (this.configDoc) { configDoc.close(); detailDoc.close(); pickerDoc.close(); return; }
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;

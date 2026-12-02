@@ -1495,7 +1495,9 @@ export class EffectSystem {
     await this.ready;
     const { waitForUrgentUi } = await import('../../ui/rml.js');
     await waitForUrgentUi();
+    if (!stillWanted()) return 0;
     await Promise.all(PREWARM_LOADS.map((load) => load()));
+    if (!stillWanted()) return 0;
     const files = new Map<string, [string, string, number, Effect['renderType'], string | undefined]>();
     const add = (type: EffectType, file: [string, string], skin?: string): void => {
       const blend = PREWARM_BLEND_MESH[type] ?? EXTRA_EFFECTS[type]?.prewarmBlendMesh ?? -1;
@@ -1522,6 +1524,7 @@ export class EffectSystem {
     for (const [key, [dir, file, blend, renderType, skin]] of files) {
       if (!stillWanted()) break;
       await waitForUrgentUi();
+      if (!stillWanted()) break;
       if ((modelPool.get(key)?.length ?? 0) > 0) continue;
       const animated = await buildEffectModel(dir, file, blend, renderType, skin);
       if (!animated) continue;

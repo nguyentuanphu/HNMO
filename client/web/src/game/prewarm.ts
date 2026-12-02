@@ -64,6 +64,7 @@ export async function prewarmMapMonsters(warmer: Warmer, map: number, stillOnMap
       if (warmedNumbers.has(key)) continue;
       if (!stillOnMap()) return count;
       await waitForUrgentUi();
+      if (!stillOnMap()) return count;
       warmedNumbers.add(key);
       let character: Character | null = null;
       try {

@@ -565,6 +565,7 @@ function warmCharacterModels(): void {
   const bodySets = [1, 2, 3, 4, 5, 6, 7];
   const next = () => {
     void waitForUrgentUi().then(() => {
+      if (!state.connection || state.connection.closed) { charactersWarmed = false; return; }
       const bodySet = bodySets.shift();
       if (bodySet === undefined) return;
       void createPlayerCharacter({ id: -bodySet, name: '', bodySet }).catch(() => undefined).finally(() => {
@@ -1666,6 +1667,13 @@ class DestinationGoneError extends Error {
   }
 }
 
+class StartupAbortedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StartupAbortedError';
+  }
+}
+
 const destinationGone = (): string => (currentLanguage() === 'vi'
   ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
   : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
@@ -1974,6 +1982,62 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // What a reconnect comes back to (net/reconnect.ts): this server and this character.
   const comeBack: Omit<ResumePlan, 'attempt' | 'lostAt'> = {
     account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: character.name,
+  };
+  let startupActive = true;
+  let abortStartup: ((reason: unknown) => void) | null = null;
+  let cleanupStartupUi: (() => void) | null = null;
+  let onCloseExtras: (() => void) | null = null;
+  let pingTimerId = 0;
+  const cleanupAttempt = () => {
+    startupActive = false;
+    if (pingTimerId) { clearInterval(pingTimerId); pingTimerId = 0; }
+    deferBackgroundPrepare(false);
+    worldMeter?.dispose();
+    worldMeter = null;
+    hideLoadingScreen();
+    cleanupStartupUi?.();
+  };
+  connection.onClose = () => {
+    const stale = state.connection !== connection;
+    if (startupActive) {
+      cleanupAttempt();
+      abortStartup?.(new StartupAbortedError('Connection closed during startup'));
+    }
+    if (stale) return;
+    window.dispatchEvent(new Event('hnmo-connection-closed'));
+    document.body.classList.add('hnmo-offline');
+    onCloseExtras?.();
+    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
+    // being left): the reconnect box, and tries to come back to this server and this character.
+    if (!connection.closedByGame && !closedByServer && !leavingPage) {
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+      return;
+    }
+    setStatus('Disconnected from the server.', 1);
+    document.getElementById('hnmoDisconnectBar')?.remove();
+    const bar = document.createElement('div');
+    bar.id = 'hnmoDisconnectBar';
+    Object.assign(bar.style, {
+      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '95',
+      display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px',
+      borderRadius: '10px', border: '1px solid #d9b155', background: 'rgba(12,16,26,0.92)',
+      color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
+    });
+    const label = document.createElement('span');
+    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
+    Object.assign(btn.style, {
+      padding: '6px 12px', borderRadius: '6px', border: '1px solid #d9b155',
+      background: '#d9b155', color: '#1b1408', fontWeight: '700', cursor: 'pointer',
+    });
+    btn.onclick = () => {
+      bar.remove();
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+    };
+    bar.append(label, btn);
+    document.body.append(bar);
   };
   showLoadingScreen(); // until the world is ready (CLoadingScene)
   deferBackgroundPrepare(true);
@@ -3694,8 +3758,36 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
+  cleanupStartupUi = () => {
+    buffStrip.close();
+    autoPlayBar.close();
+    hud.close();
+    chat.closeDocs();
+    settingsWindow.close();
+  };
+  onCloseExtras = () => {
+    vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
+  };
   // Wait for essential HUD/bar/chat RML documents to mount before hiding the loading screen and marking __viewerReady.
-  await Promise.all([buffStripReady, autoPlayBarReady, hudReady, chat.ready]);
+  try {
+    if (!startupActive || state.connection !== connection || connection.closed) {
+      throw new StartupAbortedError('Connection closed before essential UI mount');
+    }
+    const aborted = new Promise<never>((_, reject) => { abortStartup = reject; });
+    await Promise.race([Promise.all([buffStripReady, autoPlayBarReady, hudReady, chat.ready]), aborted]);
+    if (!startupActive || state.connection !== connection || connection.closed) {
+      throw new StartupAbortedError('Connection closed during essential UI mount');
+    }
+  } catch (error) {
+    cleanupAttempt();
+    if (!(error instanceof StartupAbortedError)) {
+      await Promise.allSettled([buffStripReady, autoPlayBarReady, hudReady, chat.ready]);
+      cleanupStartupUi();
+    }
+    throw error;
+  }
+  startupActive = false;
+  abortStartup = null;
   deferBackgroundPrepare(false);
   meter.finish();
   worldMeter = null;
@@ -3705,42 +3797,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     chat.add('Reconnected: the connection to the server was lost.', 'system');
     endResume();
   }
-  connection.onClose = () => {
-    window.dispatchEvent(new Event('hnmo-connection-closed'));
-    document.body.classList.add('hnmo-offline');
-    vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
-    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
-    // being left): the reconnect box, and tries to come back to this server and this character.
-    if (!connection.closedByGame && !closedByServer && !leavingPage) {
-      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
-      return;
-    }
-    setStatus('Disconnected from the server.', 1);
-    document.getElementById('hnmoDisconnectBar')?.remove();
-    const bar = document.createElement('div');
-    bar.id = 'hnmoDisconnectBar';
-    Object.assign(bar.style, {
-      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '95',
-      display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px',
-      borderRadius: '10px', border: '1px solid #d9b155', background: 'rgba(12,16,26,0.92)',
-      color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
-    });
-    const label = document.createElement('span');
-    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
-    Object.assign(btn.style, {
-      padding: '6px 12px', borderRadius: '6px', border: '1px solid #d9b155',
-      background: '#d9b155', color: '#1b1408', fontWeight: '700', cursor: 'pointer',
-    });
-    btn.onclick = () => {
-      bar.remove();
-      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
-    };
-    bar.append(label, btn);
-    document.body.append(bar);
-  };
   const measurePing = () => {
     const start = performance.now();
     void fetch('/api/website/settings', { method: 'HEAD', cache: 'no-store' })
@@ -3748,16 +3804,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       .catch(() => { /* offline */ });
   };
   measurePing();
-  window.setInterval(() => { if (state.connection === connection) measurePing(); }, 10000);
+  pingTimerId = window.setInterval(() => { if (state.connection === connection) measurePing(); }, 10000);
+  const stillSession = () => state.connection === connection && !connection.closed;
   if (initialMap !== null) {
-    setTimeout(() => { void prewarmMapMonsters(warmer, initialMap, () => state.mapNumber === initialMap); }, 1_500);
+    setTimeout(() => { void prewarmMapMonsters(warmer, initialMap, () => stillSession() && state.mapNumber === initialMap); }, 1_500);
   }
   // The effect models, textures and programs are made ready in the background, so the first cast of a skill doesn't stall.
-  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object)); }, 3_000);
+  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object), stillSession); }, 3_000);
   // The items' glow passes (levels, shines, excellent, ancient, the cloak's chrome) likewise, on a sword.
   setTimeout(() => {
     void prewarmItemGlow((level, excellent, ancient, place) => createItemModel({ group: 0, number: 0, glowLevel: level, excellent, ancient }, place),
-      (object) => warmObject(warmer, object));
+      (object) => warmObject(warmer, object), stillSession);
   }, 6_000);
   warmCharacterModels();
   // The touch HUD shows this line as a short toast with touch wording (mobileHud.ts styles #loading).
@@ -3937,11 +3994,19 @@ function startGame(play: () => Promise<void>): void {
   ui.loginError.hidden = true;
   ui.loginForm.querySelector('fieldset')!.disabled = true;
   play().then(() => {
+    if (!state.connection || state.connection.closed) return;
     document.body.classList.add('ready');
     ui.hud.hidden = false;
     window.__viewerReady = true;
   }).catch((error) => {
     deferBackgroundPrepare(false);
+    worldMeter?.dispose();
+    worldMeter = null;
+    hideLoadingScreen();
+    if (error instanceof StartupAbortedError) {
+      state.connection = undefined;
+      return;
+    }
     state.connection?.close();
     state.connection = undefined;
     console.error(error);

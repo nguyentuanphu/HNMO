@@ -146,8 +146,13 @@ export class Hud {
     this.doc?.update();
   }
 
+  private closed = false;
+
   async open(parent: HTMLElement = document.body): Promise<void> {
-    this.doc = await openDocument('main_frame', this.model, { parent });
+    this.closed = false;
+    const doc = await openDocument('main_frame', this.model, { parent });
+    if (this.closed) { doc.close(); return; }
+    this.doc = doc;
     this.doc.host.style.zIndex = '20';
     this.setCashShopShown(this.cashShopShown);
     this.doc.root.addEventListener('mouseover', (event) => {
@@ -168,6 +173,12 @@ export class Hud {
     }
     this.place();
     this.refresh();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.doc?.close();
+    this.doc = null;
   }
 
   // The root stands for the 640 x 480 reference screen, scaled to the window; the HUD docks to its bottom centre.
