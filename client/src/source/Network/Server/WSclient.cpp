@@ -392,12 +392,6 @@ static int64_t SaturatingAddToUpper(const int64_t current, const int64_t add, in
     return current + add;
 }
 
-bool IsGameServerPort(unsigned short Port)
-{
-    // todo: generally, it's a bad idea to assume a specific port number (range).
-    return Port > 0xADFF || Port < 0xAD00;
-}
-
 namespace
 {
 // Where SocketClient connects to: for the message when it can't, and for the auto-reconnect once a game server
@@ -487,7 +481,7 @@ wchar_t LogInID[MAX_USERNAME_SIZE + 1] = {
     0,
 };
 
-BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr<Connection> opened, ConnectionKind kind)
+BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind, std::unique_ptr<Connection> opened)
 {
     DeleteSocket();
     LogIn = 0;

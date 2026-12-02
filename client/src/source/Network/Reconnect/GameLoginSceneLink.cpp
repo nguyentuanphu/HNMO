@@ -69,7 +69,15 @@ bool GameLoginSceneLink::Connect(LoginServer server)
         return false;
     }
 
-    return ConnectForLogin(address.host, address.port) != FALSE;
+    // The cached game server belongs to the Realm session it was learned in: dial it only while that session is
+    // still the current one, and as a game server (a connect server connection is not encrypted).
+    if (server == LoginServer::Game && !ReconnectManager::Instance().CanDialCachedSession())
+    {
+        return false;
+    }
+
+    const ConnectionKind kind = server == LoginServer::Game ? ConnectionKind::GameServer : ConnectionKind::ConnectServer;
+    return ConnectForLogin(address.host, address.port, kind) != FALSE;
 }
 
 void GameLoginSceneLink::SendServerListRequest()

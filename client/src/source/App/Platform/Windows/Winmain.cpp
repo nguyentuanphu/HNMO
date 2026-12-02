@@ -1964,12 +1964,15 @@ static void SelectConnectServer(wchar_t* commandLine)
     {
         szServerIpAddress = g_lpszCmdURL;
         g_ServerPort = port;
+        g_ServerRole = 0; // a launcher only gives host and port
     }
     else
     {
         static std::wstring serverIPFromConfig = GameConfig::GetInstance().GetServerIP();
         szServerIpAddress = serverIPFromConfig.c_str();
         g_ServerPort = GameConfig::GetInstance().GetServerPort();
+        const std::wstring role = GameConfig::GetInstance().GetServerRole();
+        g_ServerRole = (role == L"connect") ? 1 : (role == L"game") ? 2 : 0;
     }
     g_ErrorReport.Write(L"> Server = %hs, from %ls.\r\n",
                         Network::DescribeEndpointForLog(mu_wchar_to_utf8(szServerIpAddress), g_ServerPort).c_str(),

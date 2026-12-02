@@ -605,7 +605,7 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     m_pSelectServerGroup = nullptr;
     UpdateDisplay();
 
-    if (ConnectForLogin(szServerIpAddress, connectPort, nullptr, ConnectionKind::ConnectServer) == FALSE)
+    if (ConnectForLogin(szServerIpAddress, connectPort, ConnectionKind::ConnectServer) == FALSE)
     {
         m_RmlView.GetModel().realmStatusText = "Failed to connect to the selected realm.";
         UpdateDisplay();

@@ -3556,21 +3556,15 @@ extern int  SoccerTime;
 extern wchar_t SoccerTeamName[2][8 + 1];
 extern bool SoccerObserver;
 
-enum class ConnectionKind
-{
-    ConnectServer,
-    GameServer,
-};
+#include "Network/Server/ConnectionKind.h" // ConnectionKind, ClassifyEndpointKind
 
 // Starts connecting SocketClient and returns at once; FALSE only when no connect could even start. A server that
 // can't be reached closes the connection later, and the frame that sees it calls FinishFailedConnect.
-BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind = ConnectionKind::ConnectServer);
+BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind);
 // For a SocketClient that closed before it opened: says the server can't be reached, as CreateSocket did when it
 // waited for the answer, and deletes the connection. True when that was all to do (a server pick on the login
 // screen, which LoginSceneReconnect then reports); otherwise the loss is handled as a lost connection.
 bool FinishFailedConnect();
-// Fallback port-range check only when no explicit ConnectionKind was provided.
-bool IsGameServerPort(unsigned short Port);
 // Closes and deletes the connection (SocketClient is null afterwards).
 void DeleteSocket();
 // Closes the connection there is (DeleteSocket) and connects for a fresh login: the
@@ -3579,12 +3573,12 @@ void DeleteSocket();
 // map server change.
 // With `opened`, a connection to that address opened beforehand (OpenConnectionForLater),
 // the login goes over it instead of a new one.
-BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr<Connection> opened = nullptr,
-                     ConnectionKind kind = ConnectionKind::ConnectServer);
+// `kind` is required: it selects the encryption of the new connection.
+BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind,
+                     std::unique_ptr<Connection> opened = nullptr);
 // Connects in the background without receiving yet: what the server sends waits until
 // ConnectForLogin takes the connection over.
-std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port,
-                                                   ConnectionKind kind = ConnectionKind::GameServer);
+std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind);
 
 // Tears the live game session down to a clean login-scene state (matching the
 // in-game logout path). Used by the auto-reconnect flow before it replays login.

@@ -52,6 +52,7 @@ int g_iLengthAuthorityCode = 20;
 
 const wchar_t* szServerIpAddress = L"127.127.127.127";
 WORD g_ServerPort = 44406;
+int g_ServerRole = 0;
 
 EGameScene  SceneFlag = WEBZEN_SCENE;
 

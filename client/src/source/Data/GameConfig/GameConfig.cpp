@@ -83,6 +83,7 @@ void GameConfig::Load()
         ReadInt(CfgSectionConnectionSettings, CfgKeyServerPort, CfgDefaultServerPort), CfgDefaultServerPort);
     m_webPort = GameConfigValidation::ValidateServerPort(
         ReadInt(CfgSectionConnectionSettings, CfgKeyWebPort, CfgDefaultWebPort), CfgDefaultWebPort);
+    m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
 
     m_chatCommandFavourites = ReadStringList(L"ChatCommands", L"Favourite");
     m_chatCommandTemplates = ReadStringList(L"ChatCommands", L"Template");

@@ -273,16 +273,17 @@ void CreateLogInScene()
     {
         if (reconnect.CanDialCachedSession())
         {
-            ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby(), ConnectionKind::GameServer);
+            ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), ConnectionKind::GameServer, reconnect.TakeStandby());
         }
     }
     else
     {
-        const ConnectionKind kind =
-            IsGameServerPort(g_ServerPort) ? ConnectionKind::GameServer : ConnectionKind::ConnectServer;
+        // The role of this endpoint is what config.ini declares (ServerRole) or, for a bare host and port from a
+        // launcher, the classic port range.
+        const ConnectionKind kind = ClassifyEndpointKind(g_ServerPort, g_ServerRole);
         if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))
         {
-            ConnectForLogin(szServerIpAddress, g_ServerPort, nullptr, kind);
+            ConnectForLogin(szServerIpAddress, g_ServerPort, kind);
         }
     }
 

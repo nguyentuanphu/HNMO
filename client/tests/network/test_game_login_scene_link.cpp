@@ -372,14 +372,27 @@ TEST_SUITE("Game login scene link")
 
     TEST_CASE("a game server is told by its port")
     {
-        // ConnectForLogin names the server it connected to by the port, also for a client
-        // started straight on a game server.
+        // The fallback for an endpoint that only came as host and port (a launcher's command line, a config.ini
+        // that declares no ServerRole).
         CHECK_FALSE(IsGameServerPort(44405)); // HNMO's connect server
         CHECK_FALSE(IsGameServerPort(0xAD00));
         CHECK_FALSE(IsGameServerPort(0xADFF));
         CHECK(IsGameServerPort(0xAD00 - 1));
         CHECK(IsGameServerPort(0xADFF + 1));
         CHECK(IsGameServerPort(55901)); // HNMO's first game server
+    }
+
+    TEST_CASE("a declared server role beats the port range")
+    {
+        // A connect server behind a proxy or on a custom port is declared in config.ini (ServerRole), so it is not
+        // dialled as a game server (its login would then go out unencrypted).
+        CHECK(ClassifyEndpointKind(46005, 1) == ConnectionKind::ConnectServer);
+        CHECK(ClassifyEndpointKind(44440, 2) == ConnectionKind::GameServer);
+        CHECK(ClassifyEndpointKind(44426, 2) == ConnectionKind::GameServer);
+        // Not declared: the port range decides, as before.
+        CHECK(ClassifyEndpointKind(44405, 0) == ConnectionKind::ConnectServer);
+        CHECK(ClassifyEndpointKind(55901, 0) == ConnectionKind::GameServer);
+        CHECK(ClassifyEndpointKind(46005, 0) == ConnectionKind::GameServer);
     }
 
     TEST_CASE("no failure message is up on a fresh screen")

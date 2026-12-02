@@ -63,6 +63,8 @@ public:
     std::wstring GetServerIP() const { return m_serverIP; }
     int GetServerPort() const { return m_serverPort; }
     int GetWebPort() const { return m_webPort; }
+    // The role config.ini declares for ServerIP:ServerPort: "connect", "game" or "" (not declared).
+    std::wstring GetServerRole() const { return m_serverRole; }
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
@@ -232,6 +234,7 @@ private:
     std::wstring m_serverIP;
     int m_serverPort;
     int m_webPort;
+    std::wstring m_serverRole;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;
