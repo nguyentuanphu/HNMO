@@ -497,7 +497,8 @@
     }
 
     let lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('hnmo_lang') || 'en';
-    if (lang !== 'en' && lang !== 'vi') lang = 'en';
+    if (lang === 'zh-CN') lang = 'zh';
+    if (!locales.includes(lang)) lang = 'en';
     function applyLang() {
       ['btnApplyUpdate', 'btnShutdown', 'btnCheckPorts'].forEach((id, index) => {
         document.getElementById(id).textContent = consoleCopy[lang][index];

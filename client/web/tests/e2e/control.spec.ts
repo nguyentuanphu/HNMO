@@ -54,6 +54,9 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
         await new Promise((r) => setTimeout(r, 250));
       }
 
+      await page.route('**/api/control/host-account', route => route.fulfill({
+        json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+      }));
       await page.goto(`${base}/control`, { waitUntil: 'networkidle' });
       await expect(page.locator('#diskSummary')).toContainText('Drive (');
 
