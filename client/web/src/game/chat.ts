@@ -106,6 +106,7 @@ export class Chat {
   private systemLog: RmlDocument | null = null;
   private enabled = false;
   private building = false;
+  private buildPromise: Promise<void> | null = null;
   private open = false;
   private measure: HTMLElement | null = null;
   private readonly inputModel: InputModel;
@@ -147,6 +148,11 @@ export class Chat {
     fadeTimer.unref?.();
   }
 
+  /** Resolves once the chat RML documents (`system_log`, `chat_log`, `chat_input`) are mounted. */
+  get ready(): Promise<void> {
+    return this.buildPromise ?? Promise.resolve();
+  }
+
   /** The windows show and the line is sent to `send` (CheckCommand and the public chat). */
   enable(send: ChatSender, buildDocs = true): void {
     this.send = send;
@@ -157,7 +163,7 @@ export class Chat {
     this.all = [...history.chat.map(old), ...this.all];
     this.whispers = this.all.filter((m) => m.kind === 'whisper');
     this.systemHistory = [...history.system.map(old), ...this.systemHistory];
-    if (buildDocs) void this.build();
+    if (buildDocs) this.buildPromise ??= this.build();
   }
 
   /** Adds a line: a said line has the speaker's name, the game's own messages go to the system log. */

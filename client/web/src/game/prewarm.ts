@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createMonsterCharacter } from './characters.js';
 import { monsterCatalog } from './monsterData.js';
 import type { Character } from './characters.js';
+import { waitForUrgentUi } from '../ui/rml.js';
 
 const uploaded = new WeakSet<THREE.Texture>();
 const warmedNumbers = new Set<string>();
@@ -62,6 +63,7 @@ export async function prewarmMapMonsters(warmer: Warmer, map: number, stillOnMap
       const key = `${number}:${map}:${look}`;
       if (warmedNumbers.has(key)) continue;
       if (!stillOnMap()) return count;
+      await waitForUrgentUi();
       warmedNumbers.add(key);
       let character: Character | null = null;
       try {
@@ -73,6 +75,7 @@ export async function prewarmMapMonsters(warmer: Warmer, map: number, stillOnMap
       } finally {
         character?.release();
       }
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
     }
   }
   return count;
