@@ -8,6 +8,8 @@
 #include "Core/Platform/WinIni.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "Core/Text/Utf8Path.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
@@ -143,7 +145,13 @@ namespace UI::RmlBridge
 
     void SetActiveThemeName(const std::string& themeName)
     {
-        ActiveThemeNameStorage() = ToLower(themeName);
+        std::string resolvedName = ToLower(themeName);
+        if (resolvedName == "s9" && !ThemeExists("s9") && ThemeExists("legacy"))
+        {
+            g_ErrorReport.Write(L"> [RmlTheme] Theme 's9' is unavailable for the active realm or has no valid bundle; falling back to 'legacy'.\r\n");
+            resolvedName = "legacy";
+        }
+        ActiveThemeNameStorage() = resolvedName;
         UsesNativeTextSizeStorage() = ComputeUsesNativeTextSize(ActiveThemeNameStorage());
         ActiveThemeInheritanceStorage().reset();
 
@@ -171,9 +179,18 @@ namespace UI::RmlBridge
 
     bool ThemeExists(const std::string& themeName)
     {
-        if (!ThemeInheritance::IsValidName(ToLower(themeName)))
+        const std::string lower = ToLower(themeName);
+        if (!ThemeInheritance::IsValidName(lower))
             return false;
-        const ThemeInheritance theme(std::filesystem::path("Data/Interface/RmlUi/themes") / ToLower(themeName));
+        if (lower == "s9")
+        {
+            const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+            if (cache.ActiveRealm() != GameLogic::SeasonNine::RealmKey::SeasonNine)
+                return false;
+            if (!GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9").has_value())
+                return false;
+        }
+        const ThemeInheritance theme(std::filesystem::path("Data/Interface/RmlUi/themes") / lower);
         const auto base = theme.ResolveFile("base.rcss");
         if (!base)
             return false;

@@ -2,6 +2,7 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "Core/Platform/PathResolve.h"
 #include "Core/Text/Utf8Path.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 
 #include <algorithm>
 #include <cctype>
@@ -222,6 +223,19 @@ std::optional<std::filesystem::path> ThemeDirectoryForResource(const std::string
 
 std::string ResolveThemeResource(const std::string& path, bool texture)
 {
+    constexpr std::string_view kS9TexScheme = "s9tex://";
+    if (path.rfind(kS9TexScheme, 0) == 0)
+    {
+        if (const auto bundleDir = GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9"))
+        {
+            if (const auto resolved =
+                    GameLogic::SeasonNine::ResolveS9BundleTexture(*bundleDir, path.substr(kS9TexScheme.size())))
+            {
+                return ThemePathUtf8(*resolved);
+            }
+        }
+        return {};
+    }
     const auto directory = ThemeDirectoryForResource(path);
     if (!directory)
         return path;

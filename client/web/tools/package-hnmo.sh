@@ -405,6 +405,7 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
+python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
 
 # The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
 # the files that changed (owner, 2026-11-21). Written last, after everything else is in place.
