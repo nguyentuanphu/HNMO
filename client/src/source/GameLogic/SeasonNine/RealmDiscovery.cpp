@@ -190,6 +190,16 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
             info.experienceMultiplier = w.value("experienceMultiplier", 1.0);
             info.totalPlayers = w.value("totalPlayers", 0);
             info.totalCapacity = w.value("totalCapacity", 0);
+            if (w.contains("servers") && w["servers"].is_array())
+            {
+                for (const auto& ws : w["servers"])
+                {
+                    if (ws.is_object() && ws.contains("id") && ws["id"].is_number_integer())
+                    {
+                        info.serverIds.push_back(ws["id"].get<int>());
+                    }
+                }
+            }
             snapshot.worlds.push_back(std::move(info));
         }
     }
@@ -231,6 +241,70 @@ std::string BuildWebBaseUrl(std::string_view host, int webPort)
     const std::string_view cleanHost = host.empty() ? std::string_view("localhost") : host;
     const int validPort = (webPort >= 1 && webPort <= 65535) ? webPort : 8080;
     return "http://" + std::string(cleanHost) + ":" + std::to_string(validPort);
+}
+
+bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
+{
+    const auto& obs = discovery.For(realm);
+    return obs.state == RealmState::Active && obs.port > 0;
+}
+
+std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId)
+{
+    std::optional<std::string> matched;
+    for (const auto& world : snapshot.worlds)
+    {
+        for (int id : world.serverIds)
+        {
+            if (id == serverId)
+            {
+                if (matched.has_value() && *matched != world.season)
+                {
+                    return std::nullopt; // conflicting worlds claim the same server ID
+                }
+                matched = world.season;
+                break;
+            }
+        }
+    }
+    return matched;
+}
+
+bool RefreshRealmMetadata(const std::string& host, int webPort, RealmKey targetRealm)
+{
+    auto& cache = RealmSessionCache::Instance();
+    const uint64_t gen = cache.Generation();
+    const std::string base = BuildWebBaseUrl(host, webPort);
+
+    const HttpFetchResult seasonsResp = FetchHttpJson(base + "/data/seasons.json", 2500);
+    if (!seasonsResp.ok || !cache.IsCurrentGeneration(gen))
+    {
+        return false;
+    }
+
+    const SeasonsDiscoveryResult discovery = ParseSeasonsJson(seasonsResp.body);
+    if (!cache.IsCurrentGeneration(gen))
+    {
+        return false;
+    }
+    cache.SetDiscovery(discovery);
+    if (!CanDialRealm(discovery, targetRealm))
+    {
+        return false;
+    }
+
+    const std::string dataPath = (targetRealm == RealmKey::SeasonNine) ? "/website/data/s9" : "/website/data";
+    const HttpFetchResult dataResp = FetchHttpJson(base + dataPath, 2500);
+    if (!dataResp.ok || !cache.IsCurrentGeneration(gen))
+    {
+        return false;
+    }
+    const WebsiteDataSnapshot snapshot = ParseWebsiteDataJson(dataResp.body);
+    if (!snapshot.ok)
+    {
+        return false;
+    }
+    return cache.ApplyWebsiteDataIfCurrent(gen, targetRealm, snapshot);
 }
 
 HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs)

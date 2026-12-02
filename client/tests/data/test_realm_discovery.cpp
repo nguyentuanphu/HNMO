@@ -194,3 +194,38 @@ TEST_CASE("S6.3 -> S9 -> S6.3 switch drops stale callbacks by generation and rej
     })");
     CHECK_FALSE(dupWorld.ok);
 }
+
+TEST_CASE("CanDialRealm blocks unknown/disabled and FindWorldSeasonForServerId matches or detects conflicts [data][season]")
+{
+    const auto active = ParseSeasonsJson(R"({
+        "s6": true, "s9": false,
+        "connect": { "s6": 44406, "s9": 44506, "arena": null }
+    })");
+    CHECK(CanDialRealm(active, RealmKey::SeasonSix));
+    CHECK_FALSE(CanDialRealm(active, RealmKey::SeasonNine));
+    CHECK_FALSE(CanDialRealm(active, RealmKey::Arena));
+
+    const auto unknown = ParseSeasonsJson("{bad");
+    CHECK_FALSE(CanDialRealm(unknown, RealmKey::SeasonSix));
+    CHECK_FALSE(CanDialRealm(unknown, RealmKey::SeasonNine));
+
+    const auto worlds = ParseWebsiteDataJson(R"({
+        "worlds": [
+            {"worldId": "w-s6", "season": "s6", "servers": [{"id": 0}, {"id": 1}]},
+            {"worldId": "w-s9", "season": "s9", "servers": [{"id": 7}]}
+        ]
+    })");
+    REQUIRE(worlds.ok);
+    CHECK(FindWorldSeasonForServerId(worlds, 0) == std::optional<std::string>("s6"));
+    CHECK(FindWorldSeasonForServerId(worlds, 7) == std::optional<std::string>("s9"));
+    CHECK_FALSE(FindWorldSeasonForServerId(worlds, 99).has_value());
+
+    const auto conflict = ParseWebsiteDataJson(R"({
+        "worlds": [
+            {"worldId": "w-s6", "season": "s6", "servers": [{"id": 5}]},
+            {"worldId": "w-s9", "season": "s9", "servers": [{"id": 5}]}
+        ]
+    })");
+    REQUIRE(conflict.ok);
+    CHECK_FALSE(FindWorldSeasonForServerId(conflict, 5).has_value());
+}

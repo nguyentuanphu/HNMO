@@ -68,6 +68,7 @@ struct WebsiteWorldInfo
     double experienceMultiplier = 1.0;
     int totalPlayers = 0;
     int totalCapacity = 0;
+    std::vector<int> serverIds;
 };
 
 struct WebsiteServerInfo
@@ -111,6 +112,15 @@ HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs = 2500);
 
 /// Builds the base HTTP URL for `/data/seasons.json` and `/website/data*`.
 std::string BuildWebBaseUrl(std::string_view host, int webPort);
+
+/// True only when `realm` is in `RealmState::Active` (never dials `Disabled` or `Unknown`).
+bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
+
+/// Finds the world `season` (`s6`, `s9`, `arena`) owning `serverId`; returns `std::nullopt` if absent or conflicting.
+std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
+
+/// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` guarded by the current generation.
+bool RefreshRealmMetadata(const std::string& host, int webPort, RealmKey targetRealm);
 
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache
