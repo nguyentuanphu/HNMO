@@ -551,29 +551,98 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
   xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
 }
 
+let backgroundDeferral = false;
+const backgroundQueue = new Map<string, () => Promise<void>>();
+let drainingBackground = false;
+let activeUrgentCount = 0;
+const urgentWaiters: Array<() => void> = [];
+
+function finishUrgent(): void {
+  activeUrgentCount--;
+  if (activeUrgentCount === 0) {
+    for (const resolve of urgentWaiters.splice(0)) resolve();
+    drainBackgroundQueue();
+  }
+}
+
+/** Resolves immediately unless an urgent `openDocument` / `prepareDocument` is currently running. */
+export function waitForUrgentUi(): Promise<void> {
+  if (activeUrgentCount === 0) return Promise.resolve();
+  return new Promise((resolve) => urgentWaiters.push(resolve));
+}
+
+function drainBackgroundQueue(): void {
+  if (drainingBackground || backgroundDeferral || activeUrgentCount > 0 || backgroundQueue.size === 0) return;
+  drainingBackground = true;
+  const step = async () => {
+    while (!backgroundDeferral && activeUrgentCount === 0 && backgroundQueue.size > 0) {
+      const next = backgroundQueue.entries().next();
+      if (next.done) break;
+      const [name, start] = next.value;
+      backgroundQueue.delete(name);
+      await start().catch(() => undefined);
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
+    drainingBackground = false;
+  };
+  setTimeout(() => { void step(); }, 100);
+}
+
+/**
+ * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting, then drains them
+ * one at a time in the background so they never contend with essential UI or interactive opens (e.g. `Alt+Z`).
+ */
+export function deferBackgroundPrepare(defer: boolean): void {
+  backgroundDeferral = defer;
+  if (!defer) drainBackgroundQueue();
+}
+
+async function compileDocument(name: string): Promise<PreparedDocument> {
+  const { url, text } = await findDocument(name);
+  const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
+  const templateName = xml.body.getAttribute('template');
+  if (templateName) await applyTemplate(xml, templateName);
+  for (const img of xml.querySelectorAll('img[src]')) {
+    const src = img.getAttribute('src') ?? '';
+    if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }
+  }
+  const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute('href') ?? '');
+  const sprites: Sprites = new Map();
+  const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
+  const styles: string[] = [];
+  // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
+  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
+  // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
+  // converted here and taken out, so its raw RCSS doesn't land in the window.
+  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
+  return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
+}
+
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
-export function prepareDocument(name: string): Promise<PreparedDocument> {
+export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
+  if ((urgent || !backgroundDeferral) && backgroundQueue.has(name)) {
+    const start = backgroundQueue.get(name)!;
+    backgroundQueue.delete(name);
+    if (urgent) {
+      activeUrgentCount++;
+      void start().finally(finishUrgent);
+    } else {
+      void start();
+    }
+  }
   if (!compiled.has(name)) {
-    compiled.set(name, (async () => {
-      const { url, text } = await findDocument(name);
-      const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
-      const templateName = xml.body.getAttribute('template');
-      if (templateName) await applyTemplate(xml, templateName);
-      for (const img of xml.querySelectorAll('img[src]')) {
-        const src = img.getAttribute('src') ?? '';
-        if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }
-      }
-      const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute('href') ?? '');
-      const sprites: Sprites = new Map();
-      const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
-      const styles: string[] = [];
-      // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
-      for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
-      // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
-      // converted here and taken out, so its raw RCSS doesn't land in the window.
-      for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
-      return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
-    })());
+    if (!urgent && backgroundDeferral) {
+      let resolve!: (value: PreparedDocument) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<PreparedDocument>((res, rej) => { resolve = res; reject = rej; });
+      compiled.set(name, promise);
+      backgroundQueue.set(name, () => compileDocument(name).then(resolve, reject));
+    } else if (urgent) {
+      activeUrgentCount++;
+      compiled.set(name, compileDocument(name).finally(finishUrgent));
+    } else {
+      compiled.set(name, compileDocument(name));
+    }
   }
   return compiled.get(name)!;
 }
@@ -601,7 +670,7 @@ export interface OpenDocumentOptions {
 }
 
 export async function openDocument(name: string, model: RmlModel, { parent = document.body as HTMLElement, scale = 1, sceneWidth }: OpenDocumentOptions = {}): Promise<RmlDocument> {
-  const { xml, css } = await prepareDocument(name);
+  const { xml, css } = await prepareDocument(name, true);
 
   const host = document.createElement('div');
   host.className = `rml-document rml-${name}`;

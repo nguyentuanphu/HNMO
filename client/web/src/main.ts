@@ -86,7 +86,7 @@ import { BuffTracker, loadBuffData } from './game/buffs.js';
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
-import { prepareDocument, openDocument, type RmlDocument, type RmlModel } from './ui/rml.js';
+import { deferBackgroundPrepare, prepareDocument, openDocument, waitForUrgentUi, type RmlDocument, type RmlModel } from './ui/rml.js';
 import { MapNameBanner } from './ui/mapNameBanner.js';
 import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
@@ -563,11 +563,13 @@ function warmCharacterModels(): void {
   charactersWarmed = true;
   const bodySets = [1, 2, 3, 4, 5, 6, 7];
   const next = () => {
-    const bodySet = bodySets.shift();
-    if (bodySet === undefined) return;
-    void createPlayerCharacter({ id: -bodySet, name: '', bodySet }).catch(() => undefined).finally(() => {
-      const idle = (window as { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
-      if (idle) idle(next, { timeout: 2000 }); else setTimeout(next, 200);
+    void waitForUrgentUi().then(() => {
+      const bodySet = bodySets.shift();
+      if (bodySet === undefined) return;
+      void createPlayerCharacter({ id: -bodySet, name: '', bodySet }).catch(() => undefined).finally(() => {
+        const idle = (window as { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+        if (idle) idle(next, { timeout: 2000 }); else setTimeout(next, 200);
+      });
     });
   };
   setTimeout(next, 1500);
@@ -1937,6 +1939,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: character.name,
   };
   showLoadingScreen(); // until the world is ready (CLoadingScene)
+  deferBackgroundPrepare(true);
   // The loading bar follows the loads by stage: the catalogs, entering, the map, the hero, the windows.
   const loadingBar = loadingScreenProgress();
   worldMeter?.dispose();
@@ -2010,7 +2013,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const online = state.online;
   // A monster or player is drawn first with its textures uploaded and programs ready (no stall the frame it shows).
   online.prepare = (character) => warmObject(warmer, character.group);
-  if (state.mapNumber !== null) { const map = state.mapNumber; void prewarmMapMonsters(warmer, map, () => state.mapNumber === map); }
+  const initialMap = state.mapNumber;
   // Players coming into view bring their buffs; leaving it forgets them.
   online.onEffects = (id, effects) => { if (effects) buffs.replace(id, effects); else buffs.forget(id); };
   const itemWindows = state.itemWindows;
@@ -2067,13 +2070,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (state.objectFires?.length && state.hero) tickObjectFires(effects, state.objectFires, state.hero.position.x, state.hero.position.y);
     return true;
   });
-  // The effect models, textures and programs are made ready in the background, so the first cast of a skill doesn't stall.
-  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object)); }, 3_000);
-  // The items' glow passes (levels, shines, excellent, ancient, the cloak's chrome) likewise, on a sword.
-  setTimeout(() => {
-    void prewarmItemGlow((level, excellent, ancient, place) => createItemModel({ group: 0, number: 0, glowLevel: level, excellent, ancient }, place),
-      (object) => warmObject(warmer, object));
-  }, 6_000);
   setCompanionEffects(effects); // pets' and mounts' glows
   // The weapon trails of swinging players (CreateWeaponBlur).
   const weaponTrails = new WeaponTrails(() => (performanceFlags().reducedEffects ? [] : [online.hero, ...online.characters.values()]));
@@ -2446,7 +2442,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     dockedRight: dockedRightPx,
   });
   buffs.onChange((id) => { if (id === playerId) buffStrip?.refresh(); });
-  void buffStrip.open();
+  const buffStripReady = buffStrip.open();
   // Auto play (the desktop's helper): Home starts and stops it, the bar shows where the hero is.
   const autoPlay = new AutoPlay(connection, {
     hero: () => online.hero,
@@ -2525,7 +2521,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   earlyPackets.forEach(applyServerConfig);
   const autoPlayBar = new AutoPlayBar({ settings: () => { void settingsWindow.toggle(); }, toggle: () => autoPlay.toggle() });
   state.autoPlayBar = autoPlayBar;
-  void autoPlayBar.open();
+  const autoPlayBarReady = autoPlayBar.open();
   // The move window (M): the warp list; a click warps (WarpCommandRequest).
   const moveWindow = new MoveWindow({
     check: () => ({
@@ -3141,7 +3137,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // on entering, before the world loads). Until then the page assumes a shop, so windows opened before entering a
   // world (and their tests) keep their coin rewards; the script arriving later clears it (ui/cashShop.ts).
   document.body.classList.toggle(NO_CASH_SHOP_CLASS, !(state.cashShop?.available ?? false));
-  void hud.open();
+  const hudReady = hud.open();
   // ReceiveQuestPrize (LegacyQuestReward, C1 A3): the class change quests' rewards — level-up
   // points (200, 202) for the hero; a class change (201-203) salutes; all of them light up the player.
   connection.onPacket((bytes) => {
@@ -3506,6 +3502,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.mobileHud.setMode(gameOptionsWindow?.current.hudMode ?? 'auto');
   state.mobileHud.setInWorld(true);
   earlyPackets.forEach((bytes) => online.handle(bytes));
+  // Wait for essential HUD/bar/chat RML documents to mount before hiding the loading screen and marking __viewerReady.
+  await Promise.all([buffStripReady, autoPlayBarReady, hudReady, chat.ready]);
+  deferBackgroundPrepare(false);
   meter.finish();
   worldMeter = null;
   hideLoadingScreen();
@@ -3525,6 +3524,16 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     setStatus('Disconnected from the server. Reload the page to log in again.');
   };
+  if (initialMap !== null) {
+    setTimeout(() => { void prewarmMapMonsters(warmer, initialMap, () => state.mapNumber === initialMap); }, 1_500);
+  }
+  // The effect models, textures and programs are made ready in the background, so the first cast of a skill doesn't stall.
+  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object)); }, 3_000);
+  // The items' glow passes (levels, shines, excellent, ancient, the cloak's chrome) likewise, on a sword.
+  setTimeout(() => {
+    void prewarmItemGlow((level, excellent, ancient, place) => createItemModel({ group: 0, number: 0, glowLevel: level, excellent, ancient }, place),
+      (object) => warmObject(warmer, object));
+  }, 6_000);
   warmCharacterModels();
   // The touch HUD shows this line as a short toast with touch wording (mobileHud.ts styles #loading).
   setStatus(state.mobileHud.active
@@ -3707,6 +3716,7 @@ function startGame(play: () => Promise<void>): void {
     ui.hud.hidden = false;
     window.__viewerReady = true;
   }).catch((error) => {
+    deferBackgroundPrepare(false);
     state.connection?.close();
     state.connection = undefined;
     console.error(error);

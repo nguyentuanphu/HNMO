@@ -1493,6 +1493,8 @@ export class EffectSystem {
    */
   async prewarm(warm: (object: THREE.Object3D) => Promise<void>, stillWanted: () => boolean = () => true): Promise<number> {
     await this.ready;
+    const { waitForUrgentUi } = await import('../../ui/rml.js');
+    await waitForUrgentUi();
     await Promise.all(PREWARM_LOADS.map((load) => load()));
     const files = new Map<string, [string, string, number, Effect['renderType'], string | undefined]>();
     const add = (type: EffectType, file: [string, string], skin?: string): void => {
@@ -1519,6 +1521,7 @@ export class EffectSystem {
     let count = 0;
     for (const [key, [dir, file, blend, renderType, skin]] of files) {
       if (!stillWanted()) break;
+      await waitForUrgentUi();
       if ((modelPool.get(key)?.length ?? 0) > 0) continue;
       const animated = await buildEffectModel(dir, file, blend, renderType, skin);
       if (!animated) continue;
