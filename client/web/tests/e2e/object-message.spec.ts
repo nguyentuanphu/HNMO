@@ -131,6 +131,10 @@ test('leaving the map while a balloon is open removes it (no balloon over the ne
   await expect(label).toHaveCount(0, { timeout: 5_000 });
   // The old NPC's id may belong to another object on the new map: it must not carry the old balloon.
   expect((await page.evaluate(() => (window as unknown as { __game: Game }).__game.debug.speechBubbles())).some((b) => b.text === text)).toBe(false);
+  if (other !== 0) {
+    await page.evaluate(() => { const g = (window as unknown as { __game: Game }).__game; g.online.say(`/move ${g.online.hero.name} 0`); });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: Game }).__game.mapNumber), { timeout: 60_000 }).toBe(0);
+  }
   await expectNoPageErrors(errors);
 });
 

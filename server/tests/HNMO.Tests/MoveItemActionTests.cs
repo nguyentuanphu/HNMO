@@ -16,6 +16,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -536,6 +537,41 @@ public class MoveItemActionTests
         Assert.That(player.Inventory.GetItem(InventoryConstants.WingsSlot), Is.SameAs(wings));
         Assert.That(player.Inventory.GetItem(20), Is.Null);
         Assert.That(player.Attributes![Stats.CanFly], Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Verifies that a rolled-back normal move sends exactly one <see cref="IItemMoveFailedPlugIn"/> reply
+    /// and leaves the inventory ready for the next move.
+    /// </summary>
+    [Test]
+    public async ValueTask MoveNormalRollbackSendsSingleFailedReplyAndNextMoveWorksAsync()
+    {
+        var player = await CreateTestPlayerOnFlyingMapAsync().ConfigureAwait(false);
+        var wings = CreateItem(CreateFlyingWingsDefinition(), 1);
+        var bagItem = CreateItem(CreateDefinition(), 1);
+        await player.Inventory!.AddItemAsync(InventoryConstants.WingsSlot, wings).ConfigureAwait(false);
+        await player.Inventory.AddItemAsync(21, bagItem).ConfigureAwait(false);
+
+        var moveFailedMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IItemMoveFailedPlugIn>()!);
+        var itemMovedMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IItemMovedPlugIn>()!);
+        var action = new MoveItemAction();
+
+        // Rolled-back unequip sends exactly one ItemMoveFailedAsync and zero ItemMovedAsync.
+        await action.MoveItemAsync(player, InventoryConstants.WingsSlot, Storages.Inventory, 20, Storages.Inventory).ConfigureAwait(false);
+
+        moveFailedMock.Verify(p => p.ItemMoveFailedAsync(wings), Times.Once);
+        moveFailedMock.Verify(p => p.ItemMoveFailedAsync(It.IsAny<Item?>()), Times.Once);
+        itemMovedMock.Verify(p => p.ItemMovedAsync(It.IsAny<Item>(), It.IsAny<byte>(), It.IsAny<Storages>()), Times.Never);
+        Assert.That(player.Inventory.GetItem(InventoryConstants.WingsSlot), Is.SameAs(wings));
+        Assert.That(player.Inventory.GetItem(20), Is.Null);
+
+        // Next valid move succeeds cleanly.
+        await action.MoveItemAsync(player, 21, Storages.Inventory, 22, Storages.Inventory).ConfigureAwait(false);
+
+        itemMovedMock.Verify(p => p.ItemMovedAsync(bagItem, 22, Storages.Inventory), Times.Once);
+        moveFailedMock.Verify(p => p.ItemMoveFailedAsync(It.IsAny<Item?>()), Times.Once);
+        Assert.That(player.Inventory.GetItem(21), Is.Null);
+        Assert.That(player.Inventory.GetItem(22), Is.SameAs(bagItem));
     }
 
     /// <summary>
