@@ -171,3 +171,34 @@ test('failure evicts failed key by identity, allows retry, and continues backgro
   assert.equal(retry, 'ok:flaky:2');
   assert.equal(attempts, 2);
 });
+
+test('urgent rejection while background job is queued drains the queued background job cleanly', async () => {
+  const gates = new Map();
+  const events = [];
+  const scheduler = createDocumentScheduler((name) => {
+    events.push(`start:${name}`);
+    const d = deferred();
+    gates.set(name, d);
+    return d.promise;
+  }, { drainGapMs: 0, drainStartDelayMs: 0 });
+
+  // Outside deferral: start an urgent job, then queue a background job while urgent is active.
+  const urgent = scheduler.prepare('urgent-fail', true);
+  const queuedBg = scheduler.prepare('queued-bg', false);
+  assert.deepEqual(events, ['start:urgent-fail']);
+  assert.equal(scheduler.queuedCount(), 1);
+  assert.equal(scheduler.hasActiveUrgent(), true);
+
+  // Urgent job rejects -> activeUrgent resets and queued background job drains & completes cleanly.
+  gates.get('urgent-fail').reject(new Error('HTTP 502'));
+  await assert.rejects(() => urgent, /HTTP 502/);
+  assert.equal(scheduler.hasActiveUrgent(), false);
+  assert.equal(scheduler.pendingUrgentCount(), 0);
+  await scheduler.waitForUrgent();
+
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(events, ['start:urgent-fail', 'start:queued-bg']);
+  gates.get('queued-bg').resolve('bg-ok');
+  assert.equal(await queuedBg, 'bg-ok');
+  assert.equal(scheduler.queuedCount(), 0);
+});
