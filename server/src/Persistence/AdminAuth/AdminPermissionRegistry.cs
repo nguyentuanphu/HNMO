@@ -4,6 +4,8 @@
 
 namespace HNMO.Persistence.AdminAuth;
 
+using System.Security.Claims;
+
 /// <summary>Access level for an admin permission category.</summary>
 public enum AdminPermissionLevel
 {
@@ -64,6 +66,9 @@ public static class AdminPermissionRegistry
 
     /// <summary>Team members, roles, permissions, and API keys.</summary>
     public const string Team = "team";
+
+    /// <summary>Claim type storing effective RBAC permissions as <c>{permissionId}:{level}</c>.</summary>
+    public const string PermissionClaimType = "hnmo:perm";
 
     /// <summary>All defined permission categories.</summary>
     public static IReadOnlyList<AdminPermissionDefinition> All { get; } =
@@ -193,4 +198,67 @@ public static class AdminPermissionRegistry
 
         return MergeAdditive(maps);
     }
+
+    /// <summary>Creates claims representing an effective permission map.</summary>
+    /// <param name="permissions">Effective permissions.</param>
+    /// <returns>Permission claims.</returns>
+    public static IEnumerable<Claim> CreatePermissionClaims(IReadOnlyDictionary<string, AdminPermissionLevel> permissions) =>
+        permissions
+            .Where(kv => kv.Value != AdminPermissionLevel.None)
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => new Claim(PermissionClaimType, $"{kv.Key}:{(int)kv.Value}"));
+
+    /// <summary>Parses effective permissions from a principal's claims, falling back to role claims when no permission claims exist.</summary>
+    /// <param name="principal">The claims principal.</param>
+    /// <returns>Merged permission map.</returns>
+    public static IReadOnlyDictionary<string, AdminPermissionLevel> GetPermissions(ClaimsPrincipal? principal)
+    {
+        if (principal?.Identity?.IsAuthenticated is not true)
+        {
+            return new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal);
+        }
+
+        var permClaims = principal.FindAll(PermissionClaimType).ToList();
+        if (permClaims.Count > 0)
+        {
+            var map = new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal);
+            foreach (var claim in permClaims)
+            {
+                var sep = claim.Value.IndexOf(':', StringComparison.Ordinal);
+                if (sep <= 0 || !int.TryParse(claim.Value.AsSpan(sep + 1), out var rawLevel))
+                {
+                    continue;
+                }
+
+                var permId = claim.Value[..sep];
+                var level = (AdminPermissionLevel)rawLevel;
+                if (level != AdminPermissionLevel.None && (!map.TryGetValue(permId, out var cur) || level > cur))
+                {
+                    map[permId] = level;
+                }
+            }
+
+            return map;
+        }
+
+        // Only fall back to role claims when the principal has no explicit permission claims marker.
+        if (principal.HasClaim(c => c.Type == PermissionClaimType + ":empty"))
+        {
+            return new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal);
+        }
+
+        var roles = principal.FindAll(ClaimTypes.Role).Select(c => c.Value);
+        return FromCsvRoles(string.Join(',', roles));
+    }
+
+    /// <summary>Checks whether a permission map satisfies the required permission and minimum level.</summary>
+    /// <param name="permissions">Effective permission map.</param>
+    /// <param name="permissionId">Permission id.</param>
+    /// <param name="requiredLevel">Required minimum level.</param>
+    /// <returns><c>true</c> if allowed.</returns>
+    public static bool HasPermission(
+        IReadOnlyDictionary<string, AdminPermissionLevel> permissions,
+        string permissionId,
+        AdminPermissionLevel requiredLevel) =>
+        permissions.TryGetValue(permissionId, out var held) && held >= requiredLevel;
 }

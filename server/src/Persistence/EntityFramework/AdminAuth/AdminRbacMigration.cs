@@ -80,16 +80,9 @@ public static class AdminRbacMigration
                 };
                 context.Roles.Add(role);
                 byName[roleName] = role;
-            }
 
-            var existingGrants = await context.RoleGrants
-                .Where(g => g.RoleId == role.Id)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            var existingPerms = existingGrants.Select(g => g.PermissionId).ToHashSet(StringComparer.Ordinal);
-            foreach (var (permId, level) in grants)
-            {
-                if (!existingPerms.Contains(permId))
+                // Seed built-in grants only when the role is first created so removed grants are not re-seeded after restart.
+                foreach (var (permId, level) in grants)
                 {
                     context.RoleGrants.Add(new AdminRoleGrant { RoleId = role.Id, PermissionId = permId, Level = level });
                 }

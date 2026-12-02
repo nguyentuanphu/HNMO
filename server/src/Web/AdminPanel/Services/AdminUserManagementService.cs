@@ -154,10 +154,19 @@ public class AdminUserManagementService
     /// </summary>
     /// <param name="user">The user.</param>
     /// <param name="role">The role.</param>
-    public async Task SetRoleAsync(AdminUser user, string role)
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP when changing Administrator access.</param>
+    public async Task SetRoleAsync(AdminUser user, string role, string? actorReauthSecret = null)
     {
         if (!this.EnsureIsEditable(user))
         {
+            return;
+        }
+
+        var wasAdmin = AdminRoles.HasAdministrator(user.Roles);
+        var willBeAdmin = AdminRoles.HasAdministrator(role);
+        if (wasAdmin != willBeAdmin && !await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        {
+            this._toastService.ShowError("Re-authentication with your password or 2FA code is required to change Administrator access.");
             return;
         }
 
@@ -223,6 +232,39 @@ public class AdminUserManagementService
         this._userAvailability.Invalidate();
         this._toastService.ShowSuccess(Resources.UserDeleted);
         return true;
+    }
+
+    /// <summary>Verifies the acting user's own password or valid 2FA code for high-privilege changes.</summary>
+    /// <param name="secret">Password or 6-digit TOTP code.</param>
+    /// <returns><c>true</c> if verified.</returns>
+    public ValueTask<bool> VerifyActorReauthAsync(string? secret) => this.VerifyActingAdminSecretAsync(secret);
+
+    private async ValueTask<bool> VerifyActingAdminSecretAsync(string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            return false;
+        }
+
+        var actorId = this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(actorId, out var id))
+        {
+            return false;
+        }
+
+        var actor = await this._userManager.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (actor is null || actor.IsDisabled)
+        {
+            return false;
+        }
+
+        if (await this._userManager.CheckPasswordAsync(actor, secret).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return actor.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, secret.Trim()).ConfigureAwait(false);
     }
 
     private bool EnsureIsEditable(AdminUser user)

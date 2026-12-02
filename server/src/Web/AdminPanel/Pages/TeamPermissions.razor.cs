@@ -77,8 +77,17 @@ public partial class TeamPermissions : ComponentBase
         var id = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         var name = user.Identity?.Name ?? "admin";
         var isAdmin = user.IsInRole(AdminRoles.Administrator);
-        var csv = string.Join(',', user.FindAll(ClaimTypes.Role).Select(c => c.Value));
-        return (id, name, isAdmin, AdminPermissionRegistry.FromCsvRoles(csv));
+        if (Guid.TryParse(id, out var userId))
+        {
+            var rbacState = await this.RbacService.GetUserEffectiveStateAsync(userId).ConfigureAwait(true);
+            var isAdminFromDb = rbacState.Roles.Any(r => r.Equals(AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase)) || isAdmin;
+            if (rbacState.Permissions.Count > 0 || rbacState.Roles.Count > 0)
+            {
+                return (id, name, isAdminFromDb, rbacState.Permissions);
+            }
+        }
+
+        return (id, name, isAdmin, AdminPermissionRegistry.GetPermissions(user));
     }
 
     private async Task CreateUserAsync()
@@ -99,22 +108,27 @@ public partial class TeamPermissions : ComponentBase
 
     private async Task ToggleUserRoleAsync(AdminUser user, AdminRbacRole role)
     {
-        var touchesAdmin = string.Equals(role.Name, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase);
-        if (touchesAdmin && string.IsNullOrWhiteSpace(this._reauthSecret))
-        {
-            this._statusError = true;
-            this._statusMessage = this.L("Enter your password above before changing Administrator assignments.", "Hãy nhập mật khẩu của bạn ở trên trước khi thay đổi quyền Quản trị viên.");
-            return;
-        }
-
         var currentIds = this._userRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToHashSet();
+        var hadRole = currentIds.Contains(role.Id);
         if (!currentIds.Remove(role.Id))
         {
             currentIds.Add(role.Id);
         }
 
+        var adminChangeAuthorized = true;
+        if (string.Equals(role.Name, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase) || (hadRole && AdminRoles.HasAdministrator(user.Roles)))
+        {
+            if (string.IsNullOrWhiteSpace(this._reauthSecret)
+                || !await this.UserManagementService.VerifyActorReauthAsync(this._reauthSecret).ConfigureAwait(true))
+            {
+                this._statusError = true;
+                this._statusMessage = this.L("Invalid or missing password / 2FA code for Administrator change.", "Mật khẩu hoặc mã 2FA không đúng hoặc bị thiếu khi đổi quyền Quản trị viên.");
+                return;
+            }
+        }
+
         var (actorId, actorName, isAdmin, perms) = await this.GetActorAsync().ConfigureAwait(true);
-        var res = await this.RbacService.AssignUserRolesAsync(user.Id, currentIds.ToList(), actorId, actorName, isAdmin, perms).ConfigureAwait(true);
+        var res = await this.RbacService.AssignUserRolesAsync(user.Id, currentIds.ToList(), actorId, actorName, isAdmin, perms, adminChangeAuthorized).ConfigureAwait(true);
         this.ApplyResult(res);
         await this.ReloadAsync().ConfigureAwait(true);
     }
@@ -157,6 +171,12 @@ public partial class TeamPermissions : ComponentBase
         {
             await this.ReloadAsync().ConfigureAwait(true);
         }
+    }
+
+    private async Task RotateKeyAsync(ApiKey key)
+    {
+        this._newSecretKey = await this.ApiKeyManagementService.RotateAsync(key).ConfigureAwait(true);
+        await this.ReloadAsync().ConfigureAwait(true);
     }
 
     private async Task RevokeKeyAsync(ApiKey key)

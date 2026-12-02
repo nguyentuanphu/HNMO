@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Security.Claims;
+using HNMO.Persistence.AdminAuth;
 
 /// <summary>
 /// An external application which is allowed to use the public API.
@@ -16,6 +17,9 @@ public record ApiKeyClient(Guid Id, string Name, IReadOnlyList<string> Roles)
 {
     /// <summary>Gets the optional MCP tool allowlist in addition to the key's role.</summary>
     public string AllowedToolGroups { get; init; } = string.Empty;
+
+    /// <summary>Gets the effective RBAC permissions resolved for this key.</summary>
+    public IReadOnlyDictionary<string, AdminPermissionLevel>? Permissions { get; init; }
 
     /// <summary>
     /// Creates the claims of this client.
@@ -30,6 +34,19 @@ public record ApiKeyClient(Guid Id, string Name, IReadOnlyList<string> Roles)
         foreach (var role in this.Roles)
         {
             yield return new Claim(ClaimTypes.Role, role);
+        }
+
+        var perms = this.Permissions ?? AdminPermissionRegistry.FromCsvRoles(string.Join(',', this.Roles));
+        var any = false;
+        foreach (var claim in AdminPermissionRegistry.CreatePermissionClaims(perms))
+        {
+            any = true;
+            yield return claim;
+        }
+
+        if (!any)
+        {
+            yield return new Claim(AdminPermissionRegistry.PermissionClaimType + ":empty", "1");
         }
     }
 }

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
 
@@ -48,6 +49,32 @@ public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessReq
         }
 
         if (requirement.RequiredRole is null || context.User.IsInRole(requirement.RequiredRole))
+        {
+            context.Succeed(requirement);
+            return;
+        }
+
+        var perms = AdminPermissionRegistry.GetPermissions(context.User);
+        var allowed = false;
+        if (string.Equals(requirement.RequiredRole, AdminRoles.Viewer, StringComparison.Ordinal))
+        {
+            allowed = perms.Values.Any(l => l >= AdminPermissionLevel.View);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.Operator, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+                || AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Players, AdminPermissionLevel.Change);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.CashShop, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.Administrator, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Team, AdminPermissionLevel.Change)
+                && context.User.IsInRole(AdminRoles.Administrator);
+        }
+        if (allowed)
         {
             context.Succeed(requirement);
         }

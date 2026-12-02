@@ -82,7 +82,10 @@ internal class RbacMigrationPostgresTests
 
         // Verify delegation bounds and atomic AdminAuditEntry on PostgreSQL.
         var rbacService = new AdminRbacService();
-        var opPerms = AdminPermissionRegistry.FromCsvRoles(AdminRoles.Operator);
+        var opPerms = new Dictionary<string, AdminPermissionLevel>(AdminPermissionRegistry.FromCsvRoles(AdminRoles.Operator), StringComparer.Ordinal)
+        {
+            [AdminPermissionRegistry.Team] = AdminPermissionLevel.Change,
+        };
         var overreach = await rbacService.CreateRoleAsync(
             "Escalated",
             "Tries to grant CashShop",
@@ -112,5 +115,78 @@ internal class RbacMigrationPostgresTests
             opPerms).ConfigureAwait(false);
         Assert.That(selfEdit.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
         Assert.That(await verify.AdminAuditEntries.CountAsync(e => e.Operation == "rbac_role_create").ConfigureAwait(false), Is.EqualTo(1));
+
+        // Verify custom role runtime resolution for user & key, and that removing all roles never grants Viewer.
+        var assignKey = await rbacService.AssignKeyRolesAsync(
+            keyId,
+            [allowed.RoleId!.Value],
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: true,
+            opPerms).ConfigureAwait(false);
+        Assert.That(assignKey.Status, Is.EqualTo(RbacMutationStatus.Succeeded));
+
+        var keyState = await rbacService.GetKeyEffectiveStateAsync(keyId).ConfigureAwait(false);
+        Assert.That(keyState.Permissions.GetValueOrDefault(AdminPermissionRegistry.Server, AdminPermissionLevel.None), Is.EqualTo(AdminPermissionLevel.View));
+        Assert.That(keyState.Permissions.GetValueOrDefault(AdminPermissionRegistry.CashShop, AdminPermissionLevel.None), Is.EqualTo(AdminPermissionLevel.None));
+
+        var clearKey = await rbacService.AssignKeyRolesAsync(
+            keyId,
+            [],
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: true,
+            opPerms).ConfigureAwait(false);
+        Assert.That(clearKey.Status, Is.EqualTo(RbacMutationStatus.Succeeded));
+        var clearedKeyState = await rbacService.GetKeyEffectiveStateAsync(keyId).ConfigureAwait(false);
+        Assert.That(clearedKeyState.Roles, Is.Empty);
+        Assert.That(clearedKeyState.Permissions, Is.Empty);
+
+        // Verify removed grant on a built-in role is not re-seeded after restart.
+        var viewerRole = await verify.Roles.SingleAsync(r => r.Name == AdminRoles.Viewer).ConfigureAwait(false);
+        var removeViewerEconomy = await rbacService.UpdateRoleGrantsAsync(
+            viewerRole.Id,
+            new Dictionary<string, AdminPermissionLevel>
+            {
+                [AdminPermissionRegistry.Server] = AdminPermissionLevel.View,
+                [AdminPermissionRegistry.Players] = AdminPermissionLevel.View,
+                [AdminPermissionRegistry.Logs] = AdminPermissionLevel.View,
+            },
+            userId.ToString(),
+            "admin",
+            actorIsAdmin: true,
+            AdminPermissionRegistry.FromCsvRoles(AdminRoles.Administrator)).ConfigureAwait(false);
+        Assert.That(removeViewerEconomy.Status, Is.EqualTo(RbacMutationStatus.Succeeded));
+        await AdminRbacMigration.EnsureReadyAndMigratedAsync(verify).ConfigureAwait(false);
+        var viewerGrantsAfterRestart = await verify.RoleGrants.Where(g => g.RoleId == viewerRole.Id).ToListAsync().ConfigureAwait(false);
+        Assert.That(viewerGrantsAfterRestart.Any(g => g.PermissionId == AdminPermissionRegistry.Economy), Is.False);
+
+        // Verify Administrator change requires re-auth and non-admin cannot edit a held role.
+        var adminRole = await verify.Roles.SingleAsync(r => r.Name == AdminRoles.Administrator).ConfigureAwait(false);
+        var noReauth = await rbacService.AssignUserRolesAsync(
+            userId,
+            [adminRole.Id],
+            Guid.NewGuid().ToString(),
+            "admin",
+            actorIsAdmin: true,
+            AdminPermissionRegistry.FromCsvRoles(AdminRoles.Administrator),
+            adminChangeAuthorized: false).ConfigureAwait(false);
+        Assert.That(noReauth.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
+
+        await rbacService.AssignUserRolesAsync(
+            userId,
+            [allowed.RoleId!.Value],
+            Guid.NewGuid().ToString(),
+            "admin",
+            actorIsAdmin: true,
+            AdminPermissionRegistry.FromCsvRoles(AdminRoles.Administrator)).ConfigureAwait(false);
+        var selfRoleEdit = await rbacService.UpdateRoleGrantsAsync(
+            allowed.RoleId!.Value,
+            new Dictionary<string, AdminPermissionLevel> { [AdminPermissionRegistry.Server] = AdminPermissionLevel.Change },
+            userId.ToString(),
+            "legacy-op",
+            actorIsAdmin: false,
+            opPerms).ConfigureAwait(false);
+        Assert.That(selfRoleEdit.Status, Is.EqualTo(RbacMutationStatus.Forbidden));
     }
 }

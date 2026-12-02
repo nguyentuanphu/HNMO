@@ -64,16 +64,73 @@ public sealed class AdminRbacService : IAdminRbacService
     public async ValueTask<IReadOnlyDictionary<string, AdminPermissionLevel>> GetUserPermissionsAsync(
         Guid userId,
         string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default) =>
+        (await this.GetUserEffectiveStateAsync(userId, fallbackCsvRoles, cancellationToken).ConfigureAwait(false)).Permissions;
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyDictionary<string, AdminPermissionLevel>> GetKeyPermissionsAsync(
+        Guid keyId,
+        string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default) =>
+        (await this.GetKeyEffectiveStateAsync(keyId, fallbackCsvRoles, cancellationToken).ConfigureAwait(false)).Permissions;
+
+    /// <inheritdoc />
+    public async ValueTask<EffectiveRbacState> GetUserEffectiveStateAsync(
+        Guid userId,
+        string? fallbackCsvRoles = null,
         CancellationToken cancellationToken = default)
     {
         await using var ctx = this._contextFactory();
         var roleIds = await ctx.UserRoles.AsNoTracking().Where(ur => ur.UserId == userId).Select(ur => ur.RoleId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await ResolveEffectiveStateAsync(ctx, roleIds, fallbackCsvRoles, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<EffectiveRbacState> GetKeyEffectiveStateAsync(
+        Guid keyId,
+        string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var ctx = this._contextFactory();
+        var roleIds = await ctx.KeyRoles.AsNoTracking().Where(kr => kr.KeyId == keyId).Select(kr => kr.RoleId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await ResolveEffectiveStateAsync(ctx, roleIds, fallbackCsvRoles, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<EffectiveRbacState> ResolveEffectiveStateAsync(
+        AdminPanelContext ctx,
+        IReadOnlyList<Guid> roleIds,
+        string? fallbackCsvRoles,
+        CancellationToken cancellationToken)
+    {
         if (roleIds.Count == 0)
         {
-            return AdminPermissionRegistry.FromCsvRoles(fallbackCsvRoles);
+            if (string.IsNullOrWhiteSpace(fallbackCsvRoles))
+            {
+                return new EffectiveRbacState([], new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal));
+            }
+
+            var csvRoles = fallbackCsvRoles
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .SelectMany(AdminRoles.GetEffectiveRoles)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return new EffectiveRbacState(csvRoles, AdminPermissionRegistry.FromCsvRoles(fallbackCsvRoles));
         }
 
-        var grants = await ctx.RoleGrants.AsNoTracking().Where(g => roleIds.Contains(g.RoleId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var roleNames = await ctx.Roles.AsNoTracking()
+            .Where(r => roleIds.Contains(r.Id))
+            .Select(r => r.Name)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var effectiveRoles = roleNames
+            .SelectMany(AdminRoles.GetEffectiveRoles)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var grants = await ctx.RoleGrants.AsNoTracking()
+            .Where(g => roleIds.Contains(g.RoleId))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
         var merged = new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal);
         foreach (var g in grants)
         {
@@ -83,7 +140,7 @@ public sealed class AdminRbacService : IAdminRbacService
             }
         }
 
-        return merged;
+        return new EffectiveRbacState(effectiveRoles, merged);
     }
 
     /// <inheritdoc />
@@ -101,6 +158,11 @@ public sealed class AdminRbacService : IAdminRbacService
         if (trimmed.Length is < 2 or > 64)
         {
             return new(RbacMutationStatus.Forbidden, "Role name must be 2–64 characters.");
+        }
+
+        if (!HasTeamChange(actorIsAdmin, actorPermissions))
+        {
+            return new(RbacMutationStatus.Forbidden, "Team change permission is required.");
         }
 
         if (!actorIsAdmin && ExceedsPermissions(grants, actorPermissions))
@@ -145,6 +207,16 @@ public sealed class AdminRbacService : IAdminRbacService
         IReadOnlyDictionary<string, AdminPermissionLevel> actorPermissions,
         CancellationToken cancellationToken = default)
     {
+        if (!HasTeamChange(actorIsAdmin, actorPermissions))
+        {
+            return new(RbacMutationStatus.Forbidden, "Team change permission is required.");
+        }
+
+        if (!HasTeamChange(actorIsAdmin, actorPermissions))
+        {
+            return new(RbacMutationStatus.Forbidden, "Team change permission is required.");
+        }
+
         if (!actorIsAdmin && ExceedsPermissions(grants, actorPermissions))
         {
             return new(RbacMutationStatus.Forbidden, "You cannot grant permissions you do not hold.");
@@ -161,6 +233,13 @@ public sealed class AdminRbacService : IAdminRbacService
         if (role.IsBuiltIn && string.Equals(role.Name, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase))
         {
             return new(RbacMutationStatus.Forbidden, "The built-in Administrator role cannot be edited.");
+        }
+
+        if (!actorIsAdmin
+            && Guid.TryParse(actorId, out var actorGuid)
+            && await ctx.UserRoles.AnyAsync(ur => ur.UserId == actorGuid && ur.RoleId == roleId, cancellationToken).ConfigureAwait(false))
+        {
+            return new(RbacMutationStatus.Forbidden, "Non-Administrators cannot edit a role they hold.");
         }
 
         var existingGrants = await ctx.RoleGrants.Where(g => g.RoleId == roleId).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -222,58 +301,92 @@ public sealed class AdminRbacService : IAdminRbacService
         string actorName,
         bool actorIsAdmin,
         IReadOnlyDictionary<string, AdminPermissionLevel> actorPermissions,
+        bool adminChangeAuthorized = true,
         CancellationToken cancellationToken = default)
     {
+        if (!HasTeamChange(actorIsAdmin, actorPermissions))
+        {
+            return new(RbacMutationStatus.Forbidden, "Team change permission is required.");
+        }
+
         if (!actorIsAdmin && string.Equals(actorId, targetUserId.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             return new(RbacMutationStatus.Forbidden, "Non-Administrators cannot edit their own role assignments.");
         }
 
-        await using var ctx = this._contextFactory();
-        await using var tx = await BeginSerializableAsync(ctx, cancellationToken).ConfigureAwait(false);
-        var user = await ctx.AdminUsers.FirstOrDefaultAsync(u => u.Id == targetUserId, cancellationToken).ConfigureAwait(false);
-        if (user is null)
+        try
         {
-            return new(RbacMutationStatus.NotFound, "User not found.");
-        }
-
-        var roles = await ctx.Roles.Where(r => roleIds.Contains(r.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (!actorIsAdmin)
-        {
-            var grants = await ctx.RoleGrants.Where(g => roleIds.Contains(g.RoleId)).ToListAsync(cancellationToken).ConfigureAwait(false);
-            var map = grants.GroupBy(g => g.PermissionId).ToDictionary(g => g.Key, g => g.Max(x => x.Level));
-            if (ExceedsPermissions(map, actorPermissions))
+            await using var ctx = this._contextFactory();
+            await using var tx = await BeginSerializableAsync(ctx, cancellationToken).ConfigureAwait(false);
+            var user = await ctx.AdminUsers.FirstOrDefaultAsync(u => u.Id == targetUserId, cancellationToken).ConfigureAwait(false);
+            if (user is null)
             {
-                return new(RbacMutationStatus.Forbidden, "You cannot assign roles with permissions you do not hold.");
+                return new(RbacMutationStatus.NotFound, "User not found.");
             }
-        }
 
-        var wasAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(user.Roles);
-        var willBeAdmin = !user.IsDisabled && roles.Any(r => string.Equals(r.Name, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase));
-        if (wasAdmin && !willBeAdmin)
-        {
-            var allUsers = await ctx.AdminUsers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-            var activeAdmins = allUsers.Count(u => !u.IsDisabled && u.Id != AdminRoles.BootstrapUserId && AdminRoles.HasAdministrator(u.Roles));
-            if (activeAdmins <= 1)
+            var roles = await ctx.Roles.Where(r => roleIds.Contains(r.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (!actorIsAdmin)
             {
-                return new(RbacMutationStatus.Forbidden, "Cannot remove the last active Administrator.");
+                var grants = await ctx.RoleGrants.Where(g => roleIds.Contains(g.RoleId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+                var map = grants.GroupBy(g => g.PermissionId).ToDictionary(g => g.Key, g => g.Max(x => x.Level));
+                if (ExceedsPermissions(map, actorPermissions))
+                {
+                    return new(RbacMutationStatus.Forbidden, "You cannot assign roles with permissions you do not hold.");
+                }
             }
-        }
 
-        var existing = await ctx.UserRoles.Where(ur => ur.UserId == targetUserId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var beforeCsv = user.Roles;
-        ctx.UserRoles.RemoveRange(existing);
-        foreach (var rid in roles.Select(r => r.Id).Distinct())
+            var existing = await ctx.UserRoles.Where(ur => ur.UserId == targetUserId).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var adminRoleIds = await ctx.Roles.AsNoTracking()
+                .Where(r => r.Name.ToLower() == AdminRoles.Administrator.ToLower())
+                .Select(r => r.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var wasAdminRole = AdminRoles.HasAdministrator(user.Roles) || existing.Any(ur => adminRoleIds.Contains(ur.RoleId));
+            var willBeAdminRole = roles.Any(r => string.Equals(r.Name, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase));
+            if (wasAdminRole != willBeAdminRole && !adminChangeAuthorized)
+            {
+                return new(RbacMutationStatus.Forbidden, "Re-authentication with password or TOTP is required to change Administrator access.");
+            }
+
+            var wasActiveAdmin = !user.IsDisabled && wasAdminRole;
+            var willBeActiveAdmin = !user.IsDisabled && willBeAdminRole;
+            if (wasActiveAdmin && !willBeActiveAdmin)
+            {
+                var allUsers = await ctx.AdminUsers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+                var adminUserIdsFromLinks = (await ctx.UserRoles.AsNoTracking()
+                    .Where(ur => adminRoleIds.Contains(ur.RoleId))
+                    .Select(ur => ur.UserId)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false))
+                    .ToHashSet();
+                var activeAdmins = allUsers.Count(u =>
+                    !u.IsDisabled
+                    && u.Id != AdminRoles.BootstrapUserId
+                    && (AdminRoles.HasAdministrator(u.Roles) || adminUserIdsFromLinks.Contains(u.Id)));
+                if (activeAdmins <= 1)
+                {
+                    return new(RbacMutationStatus.Forbidden, "Cannot remove the last active Administrator.");
+                }
+            }
+
+            var beforeCsv = user.Roles;
+            ctx.UserRoles.RemoveRange(existing);
+            foreach (var rid in roles.Select(r => r.Id).Distinct())
+            {
+                ctx.UserRoles.Add(new AdminUserRole { UserId = targetUserId, RoleId = rid });
+            }
+
+            user.Roles = string.Join(',', roles.Select(r => r.Name));
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            AddAudit(ctx, actorId, actorName, "rbac_user_roles", new { targetUserId, user.LoginName, before = beforeCsv, after = user.Roles });
+            await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await CommitAsync(tx, cancellationToken).ConfigureAwait(false);
+            return new(RbacMutationStatus.Succeeded);
+        }
+        catch (Exception ex) when (IsSerializationConflict(ex))
         {
-            ctx.UserRoles.Add(new AdminUserRole { UserId = targetUserId, RoleId = rid });
+            return new(RbacMutationStatus.Conflict, "Concurrent update detected; please retry.");
         }
-
-        user.Roles = string.Join(',', roles.Select(r => r.Name));
-        user.SecurityStamp = Guid.NewGuid().ToString("N");
-        AddAudit(ctx, actorId, actorName, "rbac_user_roles", new { targetUserId, user.LoginName, before = beforeCsv, after = user.Roles });
-        await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await CommitAsync(tx, cancellationToken).ConfigureAwait(false);
-        return new(RbacMutationStatus.Succeeded);
     }
 
     /// <inheritdoc />
@@ -286,38 +399,66 @@ public sealed class AdminRbacService : IAdminRbacService
         IReadOnlyDictionary<string, AdminPermissionLevel> actorPermissions,
         CancellationToken cancellationToken = default)
     {
-        await using var ctx = this._contextFactory();
-        await using var tx = await BeginSerializableAsync(ctx, cancellationToken).ConfigureAwait(false);
-        var key = await ctx.ApiKeys.FirstOrDefaultAsync(k => k.Id == keyId, cancellationToken).ConfigureAwait(false);
-        if (key is null)
+        if (!HasTeamChange(actorIsAdmin, actorPermissions))
         {
-            return new(RbacMutationStatus.NotFound, "API key not found.");
+            return new(RbacMutationStatus.Forbidden, "Team change permission is required.");
         }
 
-        var roles = await ctx.Roles.Where(r => roleIds.Contains(r.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (!actorIsAdmin)
+        try
         {
-            var grants = await ctx.RoleGrants.Where(g => roleIds.Contains(g.RoleId)).ToListAsync(cancellationToken).ConfigureAwait(false);
-            var map = grants.GroupBy(g => g.PermissionId).ToDictionary(g => g.Key, g => g.Max(x => x.Level));
-            if (ExceedsPermissions(map, actorPermissions))
+            await using var ctx = this._contextFactory();
+            await using var tx = await BeginSerializableAsync(ctx, cancellationToken).ConfigureAwait(false);
+            var key = await ctx.ApiKeys.FirstOrDefaultAsync(k => k.Id == keyId, cancellationToken).ConfigureAwait(false);
+            if (key is null)
             {
-                return new(RbacMutationStatus.Forbidden, "You cannot assign roles with permissions you do not hold.");
+                return new(RbacMutationStatus.NotFound, "API key not found.");
+            }
+
+            var roles = await ctx.Roles.Where(r => roleIds.Contains(r.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (!actorIsAdmin)
+            {
+                var grants = await ctx.RoleGrants.Where(g => roleIds.Contains(g.RoleId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+                var map = grants.GroupBy(g => g.PermissionId).ToDictionary(g => g.Key, g => g.Max(x => x.Level));
+                if (ExceedsPermissions(map, actorPermissions))
+                {
+                    return new(RbacMutationStatus.Forbidden, "You cannot assign roles with permissions you do not hold.");
+                }
+            }
+
+            var existing = await ctx.KeyRoles.Where(kr => kr.KeyId == keyId).ToListAsync(cancellationToken).ConfigureAwait(false);
+            var beforeCsv = key.Roles;
+            ctx.KeyRoles.RemoveRange(existing);
+            foreach (var rid in roles.Select(r => r.Id).Distinct())
+            {
+                ctx.KeyRoles.Add(new AdminKeyRole { KeyId = keyId, RoleId = rid });
+            }
+
+            key.Roles = string.Join(',', roles.Select(r => r.Name));
+            AddAudit(ctx, actorId, actorName, "rbac_key_roles", new { keyId, key.Name, before = beforeCsv, after = key.Roles });
+            await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await CommitAsync(tx, cancellationToken).ConfigureAwait(false);
+            return new(RbacMutationStatus.Succeeded);
+        }
+        catch (Exception ex) when (IsSerializationConflict(ex))
+        {
+            return new(RbacMutationStatus.Conflict, "Concurrent update detected; please retry.");
+        }
+    }
+
+    private static bool HasTeamChange(bool actorIsAdmin, IReadOnlyDictionary<string, AdminPermissionLevel> actorPermissions) =>
+        actorIsAdmin || actorPermissions.GetValueOrDefault(AdminPermissionRegistry.Team, AdminPermissionLevel.None) >= AdminPermissionLevel.Change;
+
+    private static bool IsSerializationConflict(Exception ex)
+    {
+        for (var cur = ex; cur is not null; cur = cur.InnerException!)
+        {
+            if (cur is Npgsql.PostgresException pg && pg.SqlState == Npgsql.PostgresErrorCodes.SerializationFailure)
+            {
+                return true;
             }
         }
 
-        var existing = await ctx.KeyRoles.Where(kr => kr.KeyId == keyId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var beforeCsv = key.Roles;
-        ctx.KeyRoles.RemoveRange(existing);
-        foreach (var rid in roles.Select(r => r.Id).Distinct())
-        {
-            ctx.KeyRoles.Add(new AdminKeyRole { KeyId = keyId, RoleId = rid });
-        }
-
-        key.Roles = string.Join(',', roles.Select(r => r.Name));
-        AddAudit(ctx, actorId, actorName, "rbac_key_roles", new { keyId, key.Name, before = beforeCsv, after = key.Roles });
-        await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await CommitAsync(tx, cancellationToken).ConfigureAwait(false);
-        return new(RbacMutationStatus.Succeeded);
+        return false;
     }
 
     private static bool ExceedsPermissions(

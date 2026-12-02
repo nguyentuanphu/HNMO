@@ -37,6 +37,13 @@ public sealed record AdminRbacRoleSummary(
     IReadOnlyDictionary<string, AdminPermissionLevel> Grants,
     int MemberCount);
 
+/// <summary>Resolved roles and effective additive permissions for a user or API key.</summary>
+/// <param name="Roles">Effective role names.</param>
+/// <param name="Permissions">Effective additive permission grants.</param>
+public sealed record EffectiveRbacState(
+    IReadOnlyList<string> Roles,
+    IReadOnlyDictionary<string, AdminPermissionLevel> Permissions);
+
 /// <summary>Service managing RBAC roles, assignments, effective permissions, and atomic audit logs.</summary>
 public interface IAdminRbacService
 {
@@ -62,6 +69,36 @@ public interface IAdminRbacService
     /// <returns>Effective permission map.</returns>
     ValueTask<IReadOnlyDictionary<string, AdminPermissionLevel>> GetUserPermissionsAsync(
         Guid userId,
+        string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Resolves effective additive permissions for an API key.</summary>
+    /// <param name="keyId">Key id.</param>
+    /// <param name="fallbackCsvRoles">Fallback CSV roles when DB RBAC has no rows.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Effective permission map.</returns>
+    ValueTask<IReadOnlyDictionary<string, AdminPermissionLevel>> GetKeyPermissionsAsync(
+        Guid keyId,
+        string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Resolves both role names and effective permissions for an admin user.</summary>
+    /// <param name="userId">User id.</param>
+    /// <param name="fallbackCsvRoles">Fallback CSV roles when DB RBAC has no rows.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Effective roles and permissions.</returns>
+    ValueTask<EffectiveRbacState> GetUserEffectiveStateAsync(
+        Guid userId,
+        string? fallbackCsvRoles = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Resolves both role names and effective permissions for an API key.</summary>
+    /// <param name="keyId">Key id.</param>
+    /// <param name="fallbackCsvRoles">Fallback CSV roles when DB RBAC has no rows.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Effective roles and permissions.</returns>
+    ValueTask<EffectiveRbacState> GetKeyEffectiveStateAsync(
+        Guid keyId,
         string? fallbackCsvRoles = null,
         CancellationToken cancellationToken = default);
 
@@ -122,6 +159,7 @@ public interface IAdminRbacService
     /// <param name="actorName">Actor name.</param>
     /// <param name="actorIsAdmin">Whether actor is Administrator.</param>
     /// <param name="actorPermissions">Actor permissions.</param>
+    /// <param name="adminChangeAuthorized">Whether the actor re-authenticated with password or TOTP for Administrator changes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Mutation result.</returns>
     ValueTask<RbacMutationResult> AssignUserRolesAsync(
@@ -131,6 +169,7 @@ public interface IAdminRbacService
         string actorName,
         bool actorIsAdmin,
         IReadOnlyDictionary<string, AdminPermissionLevel> actorPermissions,
+        bool adminChangeAuthorized = true,
         CancellationToken cancellationToken = default);
 
     /// <summary>Assigns roles to an API key and audits atomically.</summary>

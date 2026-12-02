@@ -28,7 +28,7 @@
 {
     <div class="mb-3 d-flex gap-2 align-items-center">
         <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
-        <input type="password" class="form-control form-control-sm w-auto" placeholder="@L("Your password (for Administrator changes)", "Mật khẩu của bạn (khi đổi quyền Quản trị)")" @bind="this._reauthSecret" />
+        <input type="password" class="form-control form-control-sm w-auto" placeholder="@L("Your password or 2FA code (for Administrator changes)", "Mật khẩu hoặc mã 2FA của bạn (khi đổi Quản trị)")" @bind="this._reauthSecret" />
     </div>
     <table class="table table-sm table-striped align-middle">
         <thead>
@@ -47,7 +47,7 @@
                     <td>@user.LoginName</td>
                     <td>@user.Roles</td>
                     <td>@(user.IsTwoFactorEnabled ? "ON" : "OFF")</td>
-                    <td>@(user.IsDisabled ? "Disabled" : "Active")</td>
+                    <td>@(user.LastLoginAt?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "-") @(user.IsDisabled ? $"({L("Disabled", "Đã khóa")})" : string.Empty)</td>
                     <td class="d-flex flex-wrap gap-1">
                         @foreach (var r in this._roles)
                         {
@@ -155,6 +155,7 @@ else
                     <td><code>@(string.IsNullOrWhiteSpace(key.AllowedToolGroups) ? "(legacy: all)" : key.AllowedToolGroups)</code></td>
                     <td class="d-flex gap-1">
                         <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Edit MCP tool allowlist", "Sửa danh sách công cụ MCP")" @onclick="() => this.EditKeyToolsAsync(key)">@L("Edit tools", "Sửa công cụ")</button>
+                        <button type="button" class="btn btn-sm btn-outline-info" title="@L("Rotate API key secret", "Xoay vòng khóa API")" @onclick="() => this.RotateKeyAsync(key)">@L("Rotate", "Xoay vòng")</button>
                         <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this API key", "Thu hồi khóa API này")" @onclick="() => this.RevokeKeyAsync(key)">@L("Revoke", "Thu hồi")</button>
                     </td>
                 </tr>

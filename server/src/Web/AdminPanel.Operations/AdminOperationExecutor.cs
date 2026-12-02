@@ -25,12 +25,17 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     {
         cancellationToken.ThrowIfCancellationRequested();
         var actor = await caller.GetActorAsync(cancellationToken).ConfigureAwait(false);
-        if (!actor.Roles.SelectMany(AdminRoles.GetEffectiveRoles).Contains(role, StringComparer.Ordinal))
+        if (actor.Roles.SelectMany(AdminRoles.GetEffectiveRoles).Contains(role, StringComparer.Ordinal))
         {
-            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+            return actor;
         }
 
-        return actor;
+        if (actor.Permissions is { } perms && IsRoleSatisfiedByPermissions(role, perms))
+        {
+            return actor;
+        }
+
+        throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
     }
 
     /// <summary>Checks an RBAC permission category and minimum access level independently of the front end.</summary>
@@ -42,13 +47,34 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     {
         cancellationToken.ThrowIfCancellationRequested();
         var actor = await caller.GetActorAsync(cancellationToken).ConfigureAwait(false);
-        var effective = AdminPermissionRegistry.FromCsvRoles(string.Join(',', actor.Roles));
+        var effective = actor.Permissions ?? AdminPermissionRegistry.FromCsvRoles(string.Join(',', actor.Roles));
         if (effective.GetValueOrDefault(permissionId, AdminPermissionLevel.None) < requiredLevel)
         {
             throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
         }
 
         return actor;
+    }
+
+    private static bool IsRoleSatisfiedByPermissions(string role, IReadOnlyDictionary<string, AdminPermissionLevel> permissions)
+    {
+        if (string.Equals(role, AdminRoles.Viewer, StringComparison.Ordinal))
+        {
+            return permissions.Values.Any(l => l >= AdminPermissionLevel.View);
+        }
+
+        if (string.Equals(role, AdminRoles.Operator, StringComparison.Ordinal))
+        {
+            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+                || AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Players, AdminPermissionLevel.Change);
+        }
+
+        if (string.Equals(role, AdminRoles.CashShop, StringComparison.Ordinal))
+        {
+            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change);
+        }
+
+        return false;
     }
 
     /// <summary>Runs an audited action. Arguments must be an explicit projection which excludes secrets.</summary>

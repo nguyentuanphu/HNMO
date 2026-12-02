@@ -39,10 +39,10 @@ public class AdminPrincipalValidator
     }
 
     /// <summary>
-    /// Gets or sets how long the stored user is reused, so that a cookie check on every request doesn't
-    /// read the user from the database every time. A role change takes effect after this time at the latest.
+    /// Gets or sets how long the stored user is reused. Defaults to <see cref="TimeSpan.Zero"/> so role revocations
+    /// and disabled users take effect immediately across hot cookie caches, open circuits, and multiple processes.
     /// </summary>
-    public TimeSpan CacheDuration { get; set; } = TimeSpan.FromSeconds(3);
+    public TimeSpan CacheDuration { get; set; } = TimeSpan.Zero;
 
     /// <summary>
     /// Determines whether the principal is authenticated, its user is still valid and its roles are
@@ -67,50 +67,95 @@ public class AdminPrincipalValidator
     /// </returns>
     public async ValueTask<(AdminPrincipalStatus Status, AdminUser? User)> ValidateAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
+        var (status, user, _) = await this.ValidateWithStateAsync(principal, cancellationToken).ConfigureAwait(false);
+        return (status, user);
+    }
+
+    /// <summary>
+    /// Checks the principal against the current state of its user and RBAC grants in the database.
+    /// </summary>
+    /// <param name="principal">The principal.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The status, user, and resolved DB RBAC state.</returns>
+    public async ValueTask<(AdminPrincipalStatus Status, AdminUser? User, EffectiveRbacState? RbacState)> ValidateWithStateAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
+    {
         if (principal.Identity?.IsAuthenticated is not true)
         {
-            return (AdminPrincipalStatus.Invalid, null);
+            return (AdminPrincipalStatus.Invalid, null, null);
         }
 
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var securityStamp = principal.FindFirstValue(AdminAuthenticationDefaults.SecurityStampClaimType);
         if (!Guid.TryParse(userId, out var id) || securityStamp is null)
         {
-            return (AdminPrincipalStatus.Invalid, null);
+            return (AdminPrincipalStatus.Invalid, null, null);
         }
 
         try
         {
-            var user = await this.GetUserAsync(id, cancellationToken).ConfigureAwait(false);
+            var (user, rbacState) = await this.GetUserAndRbacAsync(id, cancellationToken).ConfigureAwait(false);
             if (user is not { IsDisabled: false }
                 || !string.Equals(user.SecurityStamp, securityStamp, StringComparison.Ordinal))
             {
-                return (AdminPrincipalStatus.Invalid, null);
+                return (AdminPrincipalStatus.Invalid, null, null);
             }
 
-            return HasSameRoles(principal, user)
-                ? (AdminPrincipalStatus.Valid, user)
-                : (AdminPrincipalStatus.RolesChanged, user);
+            return HasSameClaims(principal, user, rbacState)
+                ? (AdminPrincipalStatus.Valid, user, rbacState)
+                : (AdminPrincipalStatus.RolesChanged, user, rbacState);
         }
         catch (Exception ex)
         {
             this._logger.LogWarning(ex, "The authentication state of an admin panel user couldn't be revalidated.");
 
             // Fail closed: never keep old cookie claims (which may have revoked roles) when the database cannot be reached.
-            return (AdminPrincipalStatus.Invalid, null);
+            return (AdminPrincipalStatus.Invalid, null, null);
         }
     }
 
-    private static bool HasSameRoles(ClaimsPrincipal principal, AdminUser user)
+    private static bool HasSameClaims(ClaimsPrincipal principal, AdminUser user, EffectiveRbacState? rbacState)
     {
-        var current = AdminLoginService.CreateClaims(user, false)
+        var expected = AdminLoginService.CreateClaims(user, false, rbacState);
+        var currentRoles = expected
             .Where(claim => claim.Type == ClaimTypes.Role)
             .Select(claim => claim.Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var issued = principal.FindAll(ClaimTypes.Role)
+        var issuedRoles = principal.FindAll(ClaimTypes.Role)
             .Select(claim => claim.Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return current.SetEquals(issued);
+        if (!currentRoles.SetEquals(issuedRoles))
+        {
+            return false;
+        }
+
+        var currentPerms = expected
+            .Where(claim => claim.Type == AdminPermissionRegistry.PermissionClaimType || claim.Type == AdminPermissionRegistry.PermissionClaimType + ":empty")
+            .Select(claim => $"{claim.Type}={claim.Value}")
+            .ToHashSet(StringComparer.Ordinal);
+        var issuedPerms = principal.Claims
+            .Where(claim => claim.Type == AdminPermissionRegistry.PermissionClaimType || claim.Type == AdminPermissionRegistry.PermissionClaimType + ":empty")
+            .Select(claim => $"{claim.Type}={claim.Value}")
+            .ToHashSet(StringComparer.Ordinal);
+        return currentPerms.SetEquals(issuedPerms);
+    }
+
+    private async ValueTask<(AdminUser? User, EffectiveRbacState? RbacState)> GetUserAndRbacAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var user = await this.GetUserAsync(id, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return (null, null);
+        }
+
+        await using var scope = this._scopeFactory.CreateAsyncScope();
+        var rbacService = scope.ServiceProvider.GetService<IAdminRbacService>();
+        if (rbacService is null || BootstrapAdminUserProvider.IsBootstrapUser(user))
+        {
+            return (user, null);
+        }
+
+        var state = await rbacService.GetUserEffectiveStateAsync(user.Id, user.Roles, cancellationToken).ConfigureAwait(false);
+        return (user, state);
     }
 
     private async ValueTask<AdminUser?> GetUserAsync(Guid id, CancellationToken cancellationToken)

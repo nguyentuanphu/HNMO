@@ -85,4 +85,87 @@ public class RbacEnforcementTests
         var (afterStatus, _) = await validator.ValidateAsync(principal).ConfigureAwait(false);
         Assert.That(afterStatus, Is.EqualTo(AdminPrincipalStatus.Invalid));
     }
+
+    /// <summary>Removing all roles from an API key never falls back to Viewer.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AllRolesRemovedKeyDoesNotGrantViewerAsync()
+    {
+        var keys = new InMemoryApiKeyRepository();
+        var secret = "omu_empty_roles_test_key";
+        await keys.AddAsync(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "cleared",
+            KeyHash = ApiKeyGenerator.Hash(secret),
+            KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(secret),
+            Roles = string.Empty,
+            AllowedToolGroups = AdminToolGroups.DenyAllSentinel,
+        }).ConfigureAwait(false);
+
+        var registry = new ApiKeyRegistry(keys);
+        var client = await registry.FindAsync(secret).ConfigureAwait(false);
+        Assert.That(client, Is.Not.Null);
+        Assert.That(client!.Roles, Is.Empty);
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(client.CreateClaims(), ApiKeyAuthenticationDefaults.AuthenticationScheme));
+        Assert.That(AdminPermissionRegistry.GetPermissions(principal), Is.Empty);
+    }
+
+    /// <summary>Custom DB-backed RBAC permissions resolved by <see cref="IAdminRbacService"/> flow through <see cref="ApiKeyRegistry"/> and <see cref="AdminOperationExecutor"/>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CustomKeyRolePermissionsFlowFromRbacServiceToExecutorAsync()
+    {
+        var keyId = Guid.NewGuid();
+        var secret = "omu_custom_rbac_key_test";
+        var keys = new InMemoryApiKeyRepository();
+        await keys.AddAsync(new ApiKey
+        {
+            Id = keyId,
+            Name = "custom-cash",
+            KeyHash = ApiKeyGenerator.Hash(secret),
+            KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(secret),
+            Roles = "CustomCashier",
+            AllowedToolGroups = "cashshop_*",
+        }).ConfigureAwait(false);
+
+        var rbac = new Mock<IAdminRbacService>();
+        rbac.Setup(r => r.GetKeyEffectiveStateAsync(keyId, "CustomCashier", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EffectiveRbacState(
+                ["CustomCashier"],
+                new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal)
+                {
+                    [AdminPermissionRegistry.CashShop] = AdminPermissionLevel.Change,
+                }));
+
+        var registry = new ApiKeyRegistry(keys, rbac.Object);
+        var client = await registry.FindAsync(secret).ConfigureAwait(false);
+        Assert.That(client, Is.Not.Null);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(client!.CreateClaims(), ApiKeyAuthenticationDefaults.AuthenticationScheme));
+        var perms = AdminPermissionRegistry.GetPermissions(principal);
+        Assert.That(AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change), Is.True);
+        Assert.That(AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Server, AdminPermissionLevel.View), Is.False);
+
+        var caller = new Mock<IAdminOperationContext>();
+        caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AdminActor(keyId.ToString(), "custom-cash", "api", client.Roles)
+            {
+                AllowedToolGroups = client.AllowedToolGroups,
+                Permissions = perms,
+            });
+        var executor = new AdminOperationExecutor(caller.Object, Mock.Of<IAdminAuditRepository>(), new AdminWriteSettings { ReadOnly = false }, NullLogger<AdminOperationExecutor>.Instance, new AdminAuditSettings());
+        await executor.RequirePermissionAsync(AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change, CancellationToken.None).ConfigureAwait(false);
+        Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await executor.RequirePermissionAsync(AdminPermissionRegistry.Team, AdminPermissionLevel.View, CancellationToken.None).ConfigureAwait(false));
+    }
+
+    /// <summary>Validator defaults to zero cache duration so revocations take effect immediately.</summary>
+    [Test]
+    public void ValidatorCacheDurationDefaultsToZero()
+    {
+        var services = new ServiceCollection().BuildServiceProvider();
+        var validator = new AdminPrincipalValidator(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<AdminPrincipalValidator>.Instance);
+        Assert.That(validator.CacheDuration, Is.EqualTo(TimeSpan.Zero));
+    }
 }

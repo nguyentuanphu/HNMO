@@ -243,7 +243,7 @@ public static class AdminPanelAuthExtensions
         }
 
         var validator = context.HttpContext.RequestServices.GetRequiredService<AdminPrincipalValidator>();
-        var (status, user) = await validator.ValidateAsync(principal, context.HttpContext.RequestAborted).ConfigureAwait(false);
+        var (status, user, rbacState) = await validator.ValidateWithStateAsync(principal, context.HttpContext.RequestAborted).ConfigureAwait(false);
         switch (status)
         {
             case AdminPrincipalStatus.Invalid:
@@ -254,7 +254,7 @@ public static class AdminPanelAuthExtensions
                 var usedSecondFactor = principal.FindFirst(AdminAuthenticationDefaults.AuthenticationMethodClaimType)?.Value
                                        == AdminAuthenticationDefaults.MultiFactorAuthenticationMethod;
                 var identity = new ClaimsIdentity(
-                    AdminLoginService.CreateClaims(user, usedSecondFactor),
+                    AdminLoginService.CreateClaims(user, usedSecondFactor, rbacState),
                     CookieAuthenticationDefaults.AuthenticationScheme,
                     ClaimTypes.Name,
                     ClaimTypes.Role);
