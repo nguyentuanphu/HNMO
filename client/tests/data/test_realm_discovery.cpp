@@ -136,3 +136,26 @@ TEST_CASE("RealmSessionCache clears website cache and SeasonNineClientState on r
     CHECK_FALSE(cache.GetWebsiteData(RealmKey::SeasonNine).has_value());
     CHECK_FALSE(SeasonNineClientState::Instance().IsSeasonNineRealm());
 }
+
+TEST_CASE("BuildWebBaseUrl and SeasonNineClientState CashShopEnabled gate [data][season]")
+{
+    CHECK(BuildWebBaseUrl("127.0.0.1", 8080) == "http://127.0.0.1:8080");
+    CHECK(BuildWebBaseUrl("", 0) == "http://localhost:8080");
+
+    auto& s9 = SeasonNineClientState::Instance();
+    s9.Reset();
+    CHECK(s9.CashShopEnabled());
+
+    const char* json = R"({"minimap":false,"cashShop":false})";
+    std::vector<BYTE> pkt = {0xC2, 0x00, 0x00, 0xF5, 0x59};
+    pkt.insert(pkt.end(), json, json + std::strlen(json));
+    pkt[1] = static_cast<BYTE>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<BYTE>(pkt.size() & 0xFF);
+    REQUIRE(s9.HandlePacket(pkt.data(), static_cast<int32_t>(pkt.size())));
+    CHECK(s9.IsSeasonNineRealm());
+    CHECK_FALSE(s9.MinimapMarkersEnabled());
+    CHECK_FALSE(s9.CashShopEnabled());
+
+    s9.Reset();
+    CHECK(s9.CashShopEnabled());
+}

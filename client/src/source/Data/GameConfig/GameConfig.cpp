@@ -81,6 +81,8 @@ void GameConfig::Load()
         ReadString(CfgSectionConnectionSettings, CfgKeyServerIP, CfgDefaultServerIP), CfgDefaultServerIP);
     m_serverPort = GameConfigValidation::ValidateServerPort(
         ReadInt(CfgSectionConnectionSettings, CfgKeyServerPort, CfgDefaultServerPort), CfgDefaultServerPort);
+    m_webPort = GameConfigValidation::ValidateServerPort(
+        ReadInt(CfgSectionConnectionSettings, CfgKeyWebPort, CfgDefaultWebPort), CfgDefaultWebPort);
 
     m_chatCommandFavourites = ReadStringList(L"ChatCommands", L"Favourite");
     m_chatCommandTemplates = ReadStringList(L"ChatCommands", L"Template");
@@ -156,6 +158,7 @@ void GameConfig::Save()
 
     WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
     WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
+    WriteInt(CfgSectionConnectionSettings, CfgKeyWebPort, m_webPort);
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);
     WriteStringList(L"ChatCommands", L"Template", m_chatCommandTemplates);
@@ -383,6 +386,11 @@ void GameConfig::SetServerIP(const std::wstring& ip)
 void GameConfig::SetServerPort(int port)
 {
     m_serverPort = GameConfigValidation::ValidateServerPort(port, CfgDefaults::CfgDefaultServerPort);
+}
+
+void GameConfig::SetWebPort(int port)
+{
+    m_webPort = GameConfigValidation::ValidateServerPort(port, CfgDefaults::CfgDefaultWebPort);
 }
 
 void GameConfig::SetZoom(int zoom)

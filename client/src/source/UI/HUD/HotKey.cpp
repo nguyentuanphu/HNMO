@@ -341,7 +341,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)
         {
-            if (g_InGameShopSystem->GetIsRequestShopOpenning() == false)
+            if (GameLogic::SeasonNine::ClientState().CashShopEnabled()
+                && g_InGameShopSystem->GetIsRequestShopOpenning() == false)
             {
                 SocketClient->ToGameServer()->SendCashShopOpenState(0);
                 g_InGameShopSystem->SetIsRequestShopOpenning(true);

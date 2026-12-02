@@ -62,9 +62,11 @@ public:
     // Connection
     std::wstring GetServerIP() const { return m_serverIP; }
     int GetServerPort() const { return m_serverPort; }
+    int GetWebPort() const { return m_webPort; }
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
+    void SetWebPort(int port);
 
     // UI — I18N locale code ("en", "de", ...) for the typed translation
     // accessors. Distinct from GetLanguageSelection above, which is the
@@ -229,6 +231,7 @@ private:
 
     std::wstring m_serverIP;
     int m_serverPort;
+    int m_webPort;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;

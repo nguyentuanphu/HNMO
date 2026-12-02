@@ -109,6 +109,9 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText);
 /// Fetches a JSON endpoint via libcurl with a bounded timeout.
 HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs = 2500);
 
+/// Builds the base HTTP URL for `/data/seasons.json` and `/website/data*`.
+std::string BuildWebBaseUrl(std::string_view host, int webPort);
+
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache
 {

@@ -216,6 +216,13 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
     return snapshot;
 }
 
+std::string BuildWebBaseUrl(std::string_view host, int webPort)
+{
+    const std::string_view cleanHost = host.empty() ? std::string_view("localhost") : host;
+    const int validPort = (webPort >= 1 && webPort <= 65535) ? webPort : 8080;
+    return "http://" + std::string(cleanHost) + ":" + std::to_string(validPort);
+}
+
 HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs)
 {
     HttpFetchResult res;
