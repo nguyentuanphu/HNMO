@@ -228,7 +228,7 @@ void ReconnectManager::UpdateProbing()
 void ReconnectManager::StartStandby()
 {
     // The cached address works both as an IP literal and as a host name.
-    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort);
+    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, ConnectionKind::GameServer);
     m_phaseStartTime = WorldTime;
 }
 

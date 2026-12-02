@@ -159,3 +159,38 @@ TEST_CASE("BuildWebBaseUrl and SeasonNineClientState CashShopEnabled gate [data]
     s9.Reset();
     CHECK(s9.CashShopEnabled());
 }
+
+TEST_CASE("S6.3 -> S9 -> S6.3 switch drops stale callbacks by generation and rejects duplicate IDs [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    const uint64_t genS6 = cache.Generation();
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    const uint64_t genS9 = cache.Generation();
+    CHECK(genS9 > genS6);
+
+    WebsiteDataSnapshot staleS6;
+    staleS6.ok = true;
+    CHECK_FALSE(cache.ApplyWebsiteDataIfCurrent(genS6, RealmKey::SeasonSix, staleS6));
+    CHECK_FALSE(cache.GetWebsiteData(RealmKey::SeasonSix).has_value());
+
+    WebsiteDataSnapshot freshS9;
+    freshS9.ok = true;
+    CHECK(cache.ApplyWebsiteDataIfCurrent(genS9, RealmKey::SeasonNine, freshS9));
+    CHECK(cache.GetWebsiteData(RealmKey::SeasonNine).has_value());
+
+    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
+    CHECK(cache.Generation() > genS9);
+    CHECK_FALSE(cache.ApplyWebsiteDataIfCurrent(genS9, RealmKey::SeasonNine, freshS9));
+
+    const auto dupServer = ParseWebsiteDataJson(R"({
+        "servers": [{"id": 0}, {"id": 0}]
+    })");
+    CHECK_FALSE(dupServer.ok);
+
+    const auto dupWorld = ParseWebsiteDataJson(R"({
+        "worlds": [{"worldId": "w1"}, {"worldId": "w1"}]
+    })");
+    CHECK_FALSE(dupWorld.ok);
+}

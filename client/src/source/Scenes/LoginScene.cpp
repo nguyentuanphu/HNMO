@@ -268,9 +268,10 @@ void CreateLogInScene()
     // that found it back; otherwise the login starts at the connect server's list.
     ReconnectManager& reconnect = ReconnectManager::Instance();
     if (reconnect.IsActive())
-        ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby());
+        ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby(), ConnectionKind::GameServer);
     else
-        ConnectForLogin(szServerIpAddress, g_ServerPort);
+        ConnectForLogin(szServerIpAddress, g_ServerPort, nullptr,
+                        IsGameServerPort(g_ServerPort) ? ConnectionKind::GameServer : ConnectionKind::ConnectServer);
 
     GuildInputEnable = false;
     TabInputEnable = false;

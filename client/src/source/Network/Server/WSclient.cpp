@@ -68,6 +68,7 @@
 #include "UI/Inventory/InventoryContents.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/Events/Cinematic/CDirection.h"
 #include "Character/CSParts.h"
 #include "Engine/Physics/PhysicsManager.h"
@@ -404,6 +405,7 @@ struct ConnectAttempt
 {
     std::wstring host;
     unsigned short port = 0;
+    ConnectionKind kind = ConnectionKind::ConnectServer;
     bool serverPick = false; // a game server the connect server sent the client to
 };
 ConnectAttempt s_connectAttempt;
@@ -433,12 +435,12 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
 }
 } // namespace
 
-BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
+BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"[Connect to Server] ip address = %ls, port = %d", IpAddr, Port);
 
-    s_connectAttempt = ConnectAttempt{IpAddr, Port};
-    SocketClient = new Connection(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket);
+    s_connectAttempt = ConnectAttempt{IpAddr, Port, kind};
+    SocketClient = new Connection(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket);
     // Only a connect that couldn't even start fails here; one the server refuses closes later (FinishFailedConnect).
     if (SocketClient->FailedToOpen())
     {
@@ -451,9 +453,9 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
     return TRUE;
 }
 
-std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port)
+std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
-    return std::make_unique<Connection>(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket,
+    return std::make_unique<Connection>(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket,
                                         /*startReceiving=*/false);
 }
 
@@ -484,7 +486,7 @@ wchar_t LogInID[MAX_USERNAME_SIZE + 1] = {
     0,
 };
 
-BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr<Connection> opened)
+BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr<Connection> opened, ConnectionKind kind)
 {
     DeleteSocket();
     LogIn = 0;
@@ -495,16 +497,16 @@ BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr
     g_bGameServerConnected = FALSE;
     if (opened)
     {
-        s_connectAttempt = ConnectAttempt{IpAddr, Port};
+        s_connectAttempt = ConnectAttempt{IpAddr, Port, kind};
         SocketClient = opened.release();
         SocketClient->StartReceiving();
     }
-    else if (!CreateSocket(IpAddr, Port))
+    else if (!CreateSocket(IpAddr, Port, kind))
     {
         return FALSE;
     }
 
-    g_bGameServerConnected = IsGameServerPort(Port) ? TRUE : FALSE;
+    g_bGameServerConnected = (kind == ConnectionKind::GameServer) ? TRUE : FALSE;
     return TRUE;
 }
 
@@ -617,7 +619,7 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer)
     g_ErrorReport.Write(L"[ReceiveServerConnect]");
     DeleteSocket();
 
-    if (!CreateSocket(IP, Data->Port))
+    if (!CreateSocket(IP, Data->Port, ConnectionKind::GameServer))
     {
         // The connect server still lists a game server that is down.
         LoginSceneReconnect::Instance().OnServerUnreachable(LoginServer::Game);
@@ -646,7 +648,7 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
     // login/character/join sequence, which the connect server can't answer. Cached on its greeting,
     // not when connecting, so a server that couldn't be reached never replaces the last good one.
-    if (IsGameServerPort(s_connectAttempt.port))
+    if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
         ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port);
     }
@@ -1371,7 +1373,10 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::SeasonNine::ClientState().Reset();
-    GameLogic::SeasonNine::ClientState().RequestAllOnce();
+    if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
+    {
+        GameLogic::SeasonNine::ClientState().RequestAllOnce();
+    }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x03 [ReceiveJoinMapServer]");
 

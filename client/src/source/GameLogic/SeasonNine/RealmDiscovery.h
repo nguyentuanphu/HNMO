@@ -120,14 +120,18 @@ public:
 
     RealmKey ActiveRealm() const { return m_activeRealm; }
     uint16_t ActiveConnectPort() const { return m_activeConnectPort; }
+    uint64_t Generation() const { return m_generation; }
+    bool IsCurrentGeneration(uint64_t generation) const { return m_generation == generation; }
 
     void SetDiscovery(const SeasonsDiscoveryResult& discovery);
     const SeasonsDiscoveryResult& Discovery() const { return m_discovery; }
 
     void SetWebsiteData(RealmKey realm, const WebsiteDataSnapshot& snapshot);
+    /// Applies fetched website metadata only if `generation` matches the current realm generation.
+    bool ApplyWebsiteDataIfCurrent(uint64_t generation, RealmKey realm, const WebsiteDataSnapshot& snapshot);
     std::optional<WebsiteDataSnapshot> GetWebsiteData(RealmKey realm) const;
 
-    /// Switches the active realm/port, clears cached metadata, and resets SeasonNineClientState.
+    /// Switches the active realm/port, increments generation, clears cached metadata, and resets SeasonNineClientState.
     void SwitchRealm(RealmKey realm, uint16_t connectPort);
 
     /// Clears all cached realm discovery and website metadata and resets SeasonNineClientState.
@@ -138,6 +142,7 @@ private:
 
     RealmKey m_activeRealm = RealmKey::SeasonSix;
     uint16_t m_activeConnectPort = 44406;
+    uint64_t m_generation = 1;
     SeasonsDiscoveryResult m_discovery;
     std::map<RealmKey, WebsiteDataSnapshot> m_websiteCache;
 };

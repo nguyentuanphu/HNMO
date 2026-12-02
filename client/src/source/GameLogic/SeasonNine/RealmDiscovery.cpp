@@ -166,6 +166,7 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
     }
 
     snapshot.updatedAt = parsed.value("updatedAt", std::string{});
+    std::set<std::string> seenWorldIds;
     if (parsed.contains("worlds") && parsed["worlds"].is_array())
     {
         for (const auto& w : parsed["worlds"])
@@ -176,6 +177,10 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
             }
             WebsiteWorldInfo info;
             info.worldId = w.value("worldId", std::string{});
+            if (!info.worldId.empty() && !seenWorldIds.insert(info.worldId).second)
+            {
+                return WebsiteDataSnapshot{};
+            }
             info.season = w.value("season", std::string{});
             info.seasonBadge = w.value("seasonBadge", std::string{});
             info.nameEn = w.value("nameEn", std::string{});
@@ -189,6 +194,7 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
         }
     }
 
+    std::set<int> seenServerIds;
     if (parsed.contains("servers") && parsed["servers"].is_array())
     {
         for (const auto& s : parsed["servers"])
@@ -199,6 +205,10 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
             }
             WebsiteServerInfo srv;
             srv.id = s.value("id", 0);
+            if (!seenServerIds.insert(srv.id).second)
+            {
+                return WebsiteDataSnapshot{};
+            }
             srv.players = s.value("players", 0);
             srv.capacity = s.value("capacity", 0);
             srv.isRunning = s.value("isRunning", true);
@@ -288,6 +298,16 @@ void RealmSessionCache::SetWebsiteData(RealmKey realm, const WebsiteDataSnapshot
     m_websiteCache[realm] = snapshot;
 }
 
+bool RealmSessionCache::ApplyWebsiteDataIfCurrent(uint64_t generation, RealmKey realm, const WebsiteDataSnapshot& snapshot)
+{
+    if (generation != m_generation)
+    {
+        return false;
+    }
+    m_websiteCache[realm] = snapshot;
+    return true;
+}
+
 std::optional<WebsiteDataSnapshot> RealmSessionCache::GetWebsiteData(RealmKey realm) const
 {
     if (const auto* found = FindInMap(m_websiteCache, realm))
@@ -301,6 +321,7 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
 {
     if (m_activeRealm != realm || m_activeConnectPort != connectPort)
     {
+        ++m_generation;
         m_websiteCache.clear();
         SeasonNineClientState::Instance().Reset();
     }
@@ -310,6 +331,7 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
 
 void RealmSessionCache::ClearAll()
 {
+    ++m_generation;
     m_websiteCache.clear();
     m_discovery = {};
     SeasonNineClientState::Instance().Reset();
