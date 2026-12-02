@@ -358,6 +358,7 @@ mu_add_test(
     NAME realm_discovery_tests
     SOURCES
         test_realm_discovery.cpp
+        test_ozp_file.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient
