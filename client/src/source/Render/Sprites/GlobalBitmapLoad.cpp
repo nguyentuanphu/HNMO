@@ -14,6 +14,7 @@
 #include "Render/Textures/AlphaTestHoles.h"
 #include "Render/Textures/MipChain.h"
 #include "Render/Textures/OztFile.h"
+#include "Render/Textures/OzpFile.h"
 #include "Render/Textures/TextureFiltering.h"
 #include "Render/Textures/TexturePack.h"
 #include "Render/Textures/UpscaleMarker.h"
@@ -400,13 +401,15 @@ bool CGlobalBitmap::LoadImage(GLuint uiBitmapIndex, const std::wstring& filename
     const auto start = std::chrono::steady_clock::now();
     bool loaded = false;
     bool queued = false;
-    if (jpeg || 0 == _wcsicmp(ext.c_str(), L"tga"))
+    const bool png = 0 == _wcsicmp(ext.c_str(), L"png") || 0 == _wcsicmp(ext.c_str(), L"ozp");
+    if (jpeg || png || 0 == _wcsicmp(ext.c_str(), L"tga"))
     {
         Render::Sprites::TextureDecodeRequest request;
         request.index = uiBitmapIndex;
         request.filename = filename;
-        ExchangeExt(filename, jpeg ? L"OZJ" : L"OZT", request.path);
+        ExchangeExt(filename, jpeg ? L"OZJ" : (png ? L"OZP" : L"OZT"), request.path);
         request.jpeg = jpeg;
+        request.png = png;
         request.filter = uiFilter;
         request.wrapMode = uiWrapMode;
         request.worldTexture = Render::Textures::IsWorldTexturePath(filename);
@@ -767,15 +770,84 @@ std::optional<DecodedTexture> DecodeTga(const TextureDecodeRequest& request, con
     decoded.bitmap = std::move(pNewBitmap);
     return decoded;
 }
+
+std::optional<DecodedTexture> DecodeOzp(const TextureDecodeRequest& request, const TextureFileBytes& file,
+                                        TextureDecodeResult& result)
+{
+    namespace Ozp = Render::Textures::Ozp;
+
+    const std::vector<unsigned char>& pakBuffer = file.bytes;
+    const int markedScale = Render::Textures::Upscale::ReadMarkedScale(pakBuffer);
+    const int maxWidth = Render::Sprites::kBitmapMaximumWidth * markedScale;
+    const int maxHeight = Render::Sprites::kBitmapMaximumHeight * markedScale;
+
+    std::vector<std::uint8_t> rgba;
+    int imgWidth = 0;
+    int imgHeight = 0;
+    if (!Ozp::DecodeRgba(pakBuffer, maxWidth, maxHeight, rgba, imgWidth, imgHeight))
+    {
+        result.errors.push_back(
+            FormatError(L"OpenOzp: invalid format %ls (%zu bytes)\r\n", file.path.c_str(), pakBuffer.size()));
+        return std::nullopt;
+    }
+
+    const int Width = request.padToPowerOfTwo ? NextPowerOfTwo(imgWidth, maxWidth) : imgWidth;
+    const int Height = request.padToPowerOfTwo ? NextPowerOfTwo(imgHeight, maxHeight) : imgHeight;
+    const int scale = Render::Textures::Upscale::ReadScale(pakBuffer, Width, Height);
+    const bool upscaled = scale > Render::Textures::Upscale::NoScale && !request.keepPixels;
+
+    auto pNewBitmap = CreateBitmapStorage(request.index, request.filename, Width, Height, 4);
+    pNewBitmap->Width = static_cast<float>(Width / scale);
+    pNewBitmap->Height = static_cast<float>(Height / scale);
+    const std::size_t BufferSize = pNewBitmap->BufferStorage.size();
+    const std::size_t srcRowBytes = static_cast<std::size_t>(imgWidth) * 4u;
+    const std::size_t dstRowBytes = static_cast<std::size_t>(Width) * 4u;
+    for (int y = 0; y < imgHeight; ++y)
+    {
+        std::copy_n(rgba.data() + static_cast<std::size_t>(y) * srcRowBytes, srcRowBytes,
+                    pNewBitmap->Buffer + static_cast<std::size_t>(y) * dstRowBytes);
+    }
+
+    pNewBitmap->hasHoles = Render::Textures::HasAlphaTestHoles(
+        std::span<const std::uint8_t>(pNewBitmap->Buffer, BufferSize), imgWidth, imgHeight, Width);
+    if (request.premultiplyAlpha)
+    {
+        Render::RmlUi::PremultiplyAlpha(pNewBitmap->Buffer, BufferSize / 4u);
+    }
+
+    DecodedTexture decoded;
+    decoded.uploadWidth = Width;
+    decoded.uploadHeight = Height;
+    if (request.keepPixels && scale > Render::Textures::Upscale::NoScale)
+    {
+        ShrinkCanvas(*pNewBitmap, decoded.uploadWidth, decoded.uploadHeight, scale);
+    }
+
+    pNewBitmap->TextureNumber = request.index;
+    pNewBitmap->worldTexture = request.worldTexture;
+    pNewBitmap->wrapRepeat = request.wrapMode == GL_REPEAT;
+    pNewBitmap->scale = static_cast<std::uint8_t>(upscaled ? scale : 1);
+    pNewBitmap->fromTexturePack = file.fromTexturePack;
+    decoded.mips = PlanMipLevels(upscaled || (request.worldTexture && request.filteringEnabled), pNewBitmap->Buffer,
+                                 decoded.uploadWidth, decoded.uploadHeight, true, result.mipSeconds);
+    decoded.bitmap = std::move(pNewBitmap);
+    return decoded;
+}
 } // namespace
 
 TextureDecodeResult Render::Sprites::DecodeTextureFile(const Render::Textures::TexturePackFiles& pack,
                                                        const TextureDecodeRequest& request)
 {
-    const char* loader = request.jpeg ? "OpenJpegTurbo" : "OpenTga";
+    const char* loader = request.jpeg ? "OpenJpegTurbo" : (request.png ? "OpenOzp" : "OpenTga");
     TextureDecodeResult result;
     const auto decode = [&](const TextureFileBytes& file)
-    { return request.jpeg ? DecodeJpeg(request, file, result) : DecodeTga(request, file, result); };
+    {
+        if (request.jpeg)
+            return DecodeJpeg(request, file, result);
+        if (request.png)
+            return DecodeOzp(request, file, result);
+        return DecodeTga(request, file, result);
+    };
 
     if (const std::optional<TextureFileBytes> packCopy =
             TimedRead(result.readSeconds, [&] { return ReadPackCopy(pack, request.path); }))
@@ -1277,12 +1349,13 @@ bool CGlobalBitmap::ReadBitmapPixels(const BITMAP_t& bitmap, std::vector<std::ui
     std::wstring ext;
     SplitExt(filename, ext, false);
     const bool jpeg = 0 == _wcsicmp(ext.c_str(), L"jpg");
-    if (!jpeg && 0 != _wcsicmp(ext.c_str(), L"tga"))
+    const bool png = 0 == _wcsicmp(ext.c_str(), L"png") || 0 == _wcsicmp(ext.c_str(), L"ozp");
+    if (!jpeg && !png && 0 != _wcsicmp(ext.c_str(), L"tga"))
     {
         return false;
     }
     std::wstring packed;
-    ExchangeExt(filename, jpeg ? L"OZJ" : L"OZT", packed);
+    ExchangeExt(filename, jpeg ? L"OZJ" : (png ? L"OZP" : L"OZT"), packed);
     // The file the texture was loaded from, so the mip levels match level 0.
     const std::optional<TextureFileBytes> read =
         bitmap.fromTexturePack ? ReadPackCopy(m_texturePack, packed) : ReadOriginal(packed);
@@ -1296,6 +1369,24 @@ bool CGlobalBitmap::ReadBitmapPixels(const BITMAP_t& bitmap, std::vector<std::ui
     const auto width = static_cast<int>(bitmap.Width);
     const auto height = static_cast<int>(bitmap.Height);
     rgba.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u, 0u);
+    if (png)
+    {
+        std::vector<std::uint8_t> decoded;
+        int imgWidth = 0;
+        int imgHeight = 0;
+        if (!Render::Textures::Ozp::DecodeRgba(file, width, height, decoded, imgWidth, imgHeight))
+        {
+            return false;
+        }
+        const std::size_t srcRowBytes = static_cast<std::size_t>(imgWidth) * 4u;
+        const std::size_t dstRowBytes = static_cast<std::size_t>(width) * 4u;
+        for (int y = 0; y < imgHeight; ++y)
+        {
+            std::copy_n(decoded.data() + static_cast<std::size_t>(y) * srcRowBytes, srcRowBytes,
+                        rgba.data() + static_cast<std::size_t>(y) * dstRowBytes);
+        }
+        return true;
+    }
     if (!jpeg)
     {
         const Ozt::Header header = Ozt::ReadHeader(file, width, height);

@@ -69,6 +69,7 @@
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "UI/RmlBridge/RmlTheme.h"
 #include "GameLogic/Events/Cinematic/CDirection.h"
 #include "Character/CSParts.h"
 #include "Engine/Physics/PhysicsManager.h"
@@ -13927,9 +13928,19 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
-        else if (!GameLogic::SeasonNine::ClientState().HandlePacket(ReceiveBuffer, Size))
+        else
         {
-            g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
+            const bool wasS9 = GameLogic::SeasonNine::ClientState().IsSeasonNineRealm();
+            if (!GameLogic::SeasonNine::ClientState().HandlePacket(ReceiveBuffer, Size))
+            {
+                g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
+            }
+            else if (!wasS9 && GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() != "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName("s9");
+                UI::RmlBridge::ReloadAllThemedDocuments();
+            }
         }
     }
     break;

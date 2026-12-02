@@ -581,6 +581,20 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     cache.SwitchRealm(targetRealm, connectPort);
     GameLogic::SeasonNine::RefreshRealmMetadata(hostUtf8, webPort, targetRealm);
 
+    if (targetRealm == RealmKey::SeasonNine)
+    {
+        if (UI::RmlBridge::GetActiveThemeName() != "s9")
+        {
+            UI::RmlBridge::SetActiveThemeName("s9");
+            UI::RmlBridge::ReloadAllThemedDocuments();
+        }
+    }
+    else if (UI::RmlBridge::GetActiveThemeName() == "s9")
+    {
+        UI::RmlBridge::SetActiveThemeName(StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str()));
+        UI::RmlBridge::ReloadAllThemedDocuments();
+    }
+
     g_ServerPort = connectPort;
     if (SocketClient != nullptr)
     {
