@@ -96,6 +96,7 @@ public static class AdminNavHints
         ["plugins"] = ("Turn features on/off", "Bật/tắt tính năng"),
         ["chat-commands"] = ("All slash commands", "Tất cả lệnh chat"),
         ["users"] = ("Who can use this panel", "Ai được vào trang quản trị"),
+        ["team"] = ("Members, roles and API keys", "Thành viên, vai trò, khóa API"),
         ["api-keys"] = ("Keys for website, tools", "Khóa cho website, công cụ"),
         ["discord"] = ("Connect Discord", "Kết nối Discord"),
         ["server-control"] = ("Services, ports, backups", "Dịch vụ, cổng, sao lưu"),

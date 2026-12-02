@@ -94,17 +94,20 @@ test('a long walk goes on after the server puts the hero back a little', async (
   await expect.poll(() => game(page, (g) => (!g.hero.isWalking && !g.online.goal ? `${g.hero.cell.x},${g.hero.cell.y}` : 'walking')), { timeout: 90_000 }).toBe(`${FIELD.x},${FIELD.y}`);
 
   // A big jump (a knock-back, a pull, more than 3 cells) still ends the walk where it puts the hero.
-  await page.evaluate((target) => (window as unknown as Win).__game.online.walkTo(target), TOWN);
-  await page.evaluate(async (fromX) => {
+  await page.evaluate(async ({ target, fromX }) => {
     const { write } = await import('/js/net/packets.js' as string) as { write(group: string, name: string, values: Record<string, unknown>): Uint8Array };
     const g = (window as unknown as Win).__game;
+    g.online.walkTo(target);
     const started = performance.now();
     while (!(g.online.goal && g.hero.cell.x <= fromX - 4)) {
+      if (!g.online.goal && g.hero.cell.x <= fromX - 4) break;
       if (performance.now() - started > 30_000) throw new Error(`the hero didn't walk back: ${g.hero.cell.x},${g.hero.cell.y}`);
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
-    g.connection.dispatch(write('ServerToClient', 'ObjectMoved', { HeaderCode: 0x15, ObjectId: g.online.playerId, PositionX: g.hero.cell.x + 6, PositionY: g.hero.cell.y }));
-  }, FIELD.x);
+    if (g.online.goal) {
+      g.connection.dispatch(write('ServerToClient', 'ObjectMoved', { HeaderCode: 0x15, ObjectId: g.online.playerId, PositionX: g.hero.cell.x + 6, PositionY: g.hero.cell.y }));
+    }
+  }, { target: TOWN, fromX: FIELD.x });
   expect(await game(page, (g) => g.online.goal ?? null)).toBeNull();
   await expectNoPageErrors(errors);
 });

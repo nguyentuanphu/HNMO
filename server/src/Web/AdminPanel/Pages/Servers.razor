@@ -124,7 +124,7 @@ else if (this._plainServers.Count > 0)
                             </td>
                             <td><span class="badge text-bg-secondary">@entry.OnlinePlayers</span></td>
                             <td>
-                                <button type="button" class="btn btn-sm btn-primary server-save-btn" disabled="@this._isSavingPlain" @onclick="() => this.SavePlainAsync(entry)">
+                                <button type="button" class="btn btn-sm btn-primary server-save-btn" title="@L("Save changes for this server.", "Lưu thay đổi cho máy chủ này.")" disabled="@this._isSavingPlain" @onclick="() => this.SavePlainAsync(entry)">
                                     @L("Save", "Lưu")
                                 </button>
                             </td>

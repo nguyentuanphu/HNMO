@@ -55,7 +55,13 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
   await page.waitForTimeout(3000);
   await page.locator('#touchBar button', { hasText: '⋯' }).tap();
-  await page.locator('#touchMore button', { hasText: 'D' }).tap();
+  const modernMenu = page.locator('#mobileMenuGroups');
+  if (await modernMenu.isVisible()) {
+    await modernMenu.locator('button[data-group="social"]').tap();
+    await modernMenu.locator('button[data-key="d"]').tap();
+  } else {
+    await page.locator('#touchMore button', { hasText: 'D' }).tap();
+  }
   await expect(page.locator('.rml-command_window')).toHaveCount(1, { timeout: 30_000 });
   await page.keyboard.press('Escape');
   await expect(page.locator('#touchFight .fight')).toBeVisible();
