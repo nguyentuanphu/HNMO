@@ -248,6 +248,8 @@ body {
 	padding: calc(2 * var(--px)) calc(6 * var(--px));
 	background-color: #181818;
 	color: #e6d6a8;
+	pointer-events: auto;
+	cursor: pointer;
 	click-sound: select;
 }
 .realm-tab-btn.checked {

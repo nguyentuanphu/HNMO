@@ -211,6 +211,10 @@ void CServerSelWin::Show(bool bShow)
                 if (discovery.ok)
                 {
                     cache.SetDiscovery(discovery);
+                    GameLogic::SeasonNine::RefreshRealmMetadata(
+                        StringUtils::WideToNarrow(szServerIpAddress),
+                        GameConfig::GetInstance().GetWebPort(),
+                        cache.ActiveRealm());
                 }
             }
             UpdateDisplay();
@@ -323,6 +327,8 @@ void CServerSelWin::UpdateDisplay()
     }
 
     // Unconditional: this is a genuine rebuild (clear + repopulate), not a per-frame poll.
+    m_RmlView.MarkDirty("realms");
+    m_RmlView.MarkDirty("realm_status_text");
     m_RmlView.MarkDirty("groups");
     m_RmlView.MarkDirty("servers");
     m_RmlView.MarkDirty("sizer_names");

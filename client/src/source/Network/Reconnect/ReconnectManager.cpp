@@ -401,7 +401,7 @@ void ReconnectManager::UpdateRetrying()
     // Already torn down (Begin ran once); just re-open the socket and let the
     // Connecting phase re-drive the login. ConnectForLogin resets the protocol
     // state so the server hello is treated as a fresh login rather than a map change.
-    if (ConnectForLogin(m_serverIp, m_serverPort))
+    if (ConnectForLogin(m_serverIp, m_serverPort, nullptr, ConnectionKind::GameServer))
     {
         EnterPhase(Phase::Connecting);
         return;

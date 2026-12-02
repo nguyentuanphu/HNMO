@@ -222,6 +222,8 @@
 	padding: 3rem 8rem;
 	background-color: #1a1a1a;
 	color: token(text-primary);
+	pointer-events: auto;
+	cursor: pointer;
 	click-sound: select;
 }
 .realm-tab-btn.checked {
