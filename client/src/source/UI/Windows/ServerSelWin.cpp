@@ -493,23 +493,12 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     if (pServerInfo == nullptr || m_pSelectServerGroup == nullptr || RefuseOfflinePreview(*pServerInfo))
         return false;
 
-    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-    if (const auto snapshot = cache.GetWebsiteData(cache.ActiveRealm()); snapshot.has_value() && snapshot->ok)
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(pServerInfo->m_iConnectIndex))
     {
-        if (const auto worldSeason =
-                GameLogic::SeasonNine::FindWorldSeasonForServerId(*snapshot, pServerInfo->m_iConnectIndex);
-            worldSeason.has_value())
-        {
-            const std::string expectedSeason = (cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
-                                                   ? "s9"
-                                                   : (cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::Arena ? "arena" : "s6");
-            if (*worldSeason != expectedSeason)
-            {
-                g_pSystemLogBox->AddText(L"Selected server does not match the active realm.",
-                                         mu::ui::window::TYPE_SYSTEM_MESSAGE);
-                return false;
-            }
-        }
+        g_pSystemLogBox->AddText(L"Selected server is not validated for the active realm.",
+                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        return false;
     }
 
     Show(false);
@@ -576,10 +565,22 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
 
     const auto& obs = cache.Discovery().For(targetRealm);
     const uint16_t connectPort = (obs.port != 0) ? obs.port : fallbackPort;
+    const auto validatedDiscovery = cache.Discovery();
+    const auto validatedSnapshot = cache.GetWebsiteData(targetRealm);
 
     m_RmlView.GetModel().realmStatusText.clear();
     cache.SwitchRealm(targetRealm, connectPort);
-    GameLogic::SeasonNine::RefreshRealmMetadata(hostUtf8, webPort, targetRealm);
+    cache.SetDiscovery(validatedDiscovery);
+    if (validatedSnapshot.has_value() && validatedSnapshot->ok)
+    {
+        cache.ApplyWebsiteDataIfCurrent(cache.Generation(), targetRealm, *validatedSnapshot);
+    }
+    if (!cache.CanDialConnectEndpoint(targetRealm))
+    {
+        m_RmlView.GetModel().realmStatusText = "Realm validation failed.";
+        UpdateDisplay();
+        return false;
+    }
 
     if (targetRealm == RealmKey::SeasonNine)
     {

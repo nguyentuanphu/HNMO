@@ -14,6 +14,7 @@
 #include "MUHelper/MuHelper.h"         // MUHelper::g_MuHelper
 #include "UI/Chat/ChatMessages.h"
 #include "I18N/All.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 // Timing (milliseconds). WorldTime is the wall-clock ms timer the rest of the
 // client uses for timeouts (see ZzzAI.cpp).
@@ -362,6 +363,13 @@ void ReconnectManager::UpdateRetrying()
 {
     if (ElapsedMs() < RETRY_INTERVAL_MS)
     {
+        return;
+    }
+
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+    {
+        EnterPhase(Phase::Retrying);
         return;
     }
 

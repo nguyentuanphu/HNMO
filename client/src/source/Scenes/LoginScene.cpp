@@ -23,6 +23,7 @@
 #include "UI/Windows/CreditWin.h"
 #include "Core/Input/Input.h"
 #include "Network/Server/WSclient.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Network/Reconnect/ReconnectManager.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
 #include "I18N/All.h"
@@ -267,11 +268,23 @@ void CreateLogInScene()
     // The in-game reconnect logs in again on the game server it lost, over the connection
     // that found it back; otherwise the login starts at the connect server's list.
     ReconnectManager& reconnect = ReconnectManager::Instance();
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (reconnect.IsActive())
-        ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby(), ConnectionKind::GameServer);
+    {
+        if (cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+        {
+            ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby(), ConnectionKind::GameServer);
+        }
+    }
     else
-        ConnectForLogin(szServerIpAddress, g_ServerPort, nullptr,
-                        IsGameServerPort(g_ServerPort) ? ConnectionKind::GameServer : ConnectionKind::ConnectServer);
+    {
+        const ConnectionKind kind =
+            IsGameServerPort(g_ServerPort) ? ConnectionKind::GameServer : ConnectionKind::ConnectServer;
+        if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+        {
+            ConnectForLogin(szServerIpAddress, g_ServerPort, nullptr, kind);
+        }
+    }
 
     GuildInputEnable = false;
     TabInputEnable = false;

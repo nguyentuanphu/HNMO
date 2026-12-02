@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -9,7 +11,6 @@
 
 namespace GameLogic::SeasonNine
 {
-
 enum class RealmKey
 {
     SeasonSix,
@@ -19,7 +20,6 @@ enum class RealmKey
 
 enum class RealmState
 {
-    Loading,
     Active,
     Disabled,
     Unknown,
@@ -31,10 +31,12 @@ enum class RealmFailureKind
     Timeout,
     Network,
     Http,
+    Redirect,
     BadJson,
     BadSchema,
     BadPort,
     DuplicatePort,
+    WrongTarget,
 };
 
 struct RealmObservation
@@ -49,6 +51,7 @@ struct SeasonsDiscoveryResult
 {
     bool ok = false;
     RealmFailureKind errorKind = RealmFailureKind::None;
+    std::string errorPath;
     RealmObservation s6;
     RealmObservation s9;
     RealmObservation arena;
@@ -88,9 +91,12 @@ struct WebsiteServerInfo
 struct WebsiteDataSnapshot
 {
     bool ok = false;
+    RealmFailureKind errorKind = RealmFailureKind::None;
+    std::string errorPath;
     std::string updatedAt;
     std::vector<WebsiteWorldInfo> worlds;
     std::vector<WebsiteServerInfo> servers;
+    std::map<int, std::string> serverSeasonIndex;
 };
 
 struct HttpFetchResult
@@ -101,26 +107,35 @@ struct HttpFetchResult
     std::string body;
 };
 
-/// Parses `/data/seasons.json` using the same rules as `client/web/src/net/realmDiscovery.ts`.
-SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText);
+using HttpGetFn = std::function<HttpFetchResult(const std::string& url, long timeoutMs)>;
 
-/// Parses `/website/data` or `/website/data/s9` metadata snapshots.
+/// Parses `/data/seasons.json` using the bridge/web discovery contract and checks port uniqueness.
+/// `effectiveS6Port` (if > 0) checks that active S9/Arena ports do not collide with the configured S6 port.
+SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effectiveS6Port = 0);
+
+/// Parses `/website/data` or `/website/data/s9` metadata snapshots with full cross-level validation.
 WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText);
 
-/// Fetches a JSON endpoint via libcurl with a bounded timeout.
+/// Fetches a JSON endpoint via libcurl with a bounded timeout (redirects refused).
 HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs = 2500);
 
 /// Builds the base HTTP URL for `/data/seasons.json` and `/website/data*`.
 std::string BuildWebBaseUrl(std::string_view host, int webPort);
 
-/// True only when `realm` is in `RealmState::Active` (never dials `Disabled` or `Unknown`).
+/// True only when `discovery.ok` and `realm` is in `RealmState::Active` with a valid port (`1..65535`).
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 
-/// Finds the world `season` (`s6`, `s9`, `arena`) owning `serverId`; returns `std::nullopt` if absent or conflicting.
+/// Finds the world `season` (`s6`, `s9`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
 
-/// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` guarded by the current generation.
+/// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
 bool RefreshRealmMetadata(const std::string& host, int webPort, RealmKey targetRealm);
+
+/// Testable overload accepting a custom HTTP fetcher and optional `effectiveS6Port`.
+bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, RealmKey targetRealm,
+                                     const HttpGetFn& fetcher, uint16_t effectiveS6Port = 0,
+                                     RealmFailureKind* outErrorKind = nullptr,
+                                     std::string* outErrorPath = nullptr);
 
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache
@@ -128,18 +143,44 @@ class RealmSessionCache
 public:
     static RealmSessionCache& Instance();
 
-    RealmKey ActiveRealm() const { return m_activeRealm; }
-    uint16_t ActiveConnectPort() const { return m_activeConnectPort; }
-    uint64_t Generation() const { return m_generation; }
-    bool IsCurrentGeneration(uint64_t generation) const { return m_generation == generation; }
+    RealmKey ActiveRealm() const;
+    uint16_t ActiveConnectPort() const;
+    uint64_t Generation() const;
+    bool IsCurrentGeneration(uint64_t generation) const;
+
+    void SetClassicDirectMode(bool enabled);
+    bool IsClassicDirectMode() const;
 
     void SetDiscovery(const SeasonsDiscoveryResult& discovery);
-    const SeasonsDiscoveryResult& Discovery() const { return m_discovery; }
+    SeasonsDiscoveryResult Discovery() const;
 
     void SetWebsiteData(RealmKey realm, const WebsiteDataSnapshot& snapshot);
     /// Applies fetched website metadata only if `generation` matches the current realm generation.
     bool ApplyWebsiteDataIfCurrent(uint64_t generation, RealmKey realm, const WebsiteDataSnapshot& snapshot);
     std::optional<WebsiteDataSnapshot> GetWebsiteData(RealmKey realm) const;
+
+    /// Returns true only if `realm` is currently validated and dialable (or classic direct S6 mode applies).
+    bool CanDialConnectEndpoint(RealmKey realm) const;
+
+    /// Returns true if `serverId` is valid for the active realm's current validated website snapshot.
+    bool CanDialGameServer(int serverId) const;
+
+    /// Records the server choice + generation when requesting a game server address from ConnectServer.
+    bool BeginServerConnectRequest(int serverId);
+
+    /// Validates and clears the pending server choice on `ReceiveServerConnect` (false if stale/invalid).
+    bool ConsumeValidPendingServerChoice();
+
+    /// Revokes dial permission for `targetRealm` at the start of a refresh and returns a refresh order token.
+    uint64_t BeginRefresh(RealmKey targetRealm);
+
+    /// Atomically publishes `discovery` and `snapshot` if the refresh token still matches current state.
+    bool CommitRefreshIfCurrent(uint64_t refreshOrder, uint64_t expectedGeneration, RealmKey targetRealm,
+                                const SeasonsDiscoveryResult& discovery, const WebsiteDataSnapshot& snapshot);
+
+    /// Marks `targetRealm` non-dialable after a failed refresh if the token is still current.
+    void FailRefreshIfCurrent(uint64_t refreshOrder, uint64_t expectedGeneration, RealmKey targetRealm,
+                              const SeasonsDiscoveryResult* optionalDiscovery = nullptr);
 
     /// Switches the active realm/port, increments generation, clears cached metadata, and resets SeasonNineClientState.
     void SwitchRealm(RealmKey realm, uint16_t connectPort);
@@ -150,11 +191,17 @@ public:
 private:
     RealmSessionCache() = default;
 
+    mutable std::mutex m_mutex;
     RealmKey m_activeRealm = RealmKey::SeasonSix;
     uint16_t m_activeConnectPort = 44406;
     uint64_t m_generation = 1;
+    uint64_t m_refreshOrder = 0;
+    bool m_classicDirectMode = true;
     SeasonsDiscoveryResult m_discovery;
     std::map<RealmKey, WebsiteDataSnapshot> m_websiteCache;
+    std::map<RealmKey, bool> m_dialable;
+    int m_pendingServerId = -1;
+    uint64_t m_pendingGeneration = 0;
 };
 
 } // namespace GameLogic::SeasonNine

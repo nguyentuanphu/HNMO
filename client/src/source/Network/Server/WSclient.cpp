@@ -618,6 +618,11 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer)
     CMultiLanguage::ConvertFromUtf8(IP, Data->IP);
 
     g_ErrorReport.Write(L"[ReceiveServerConnect]");
+    if (!GameLogic::SeasonNine::RealmSessionCache::Instance().ConsumeValidPendingServerChoice())
+    {
+        g_ErrorReport.Write(L"[ReceiveServerConnect] blocked stale/unvalidated server choice");
+        return;
+    }
     DeleteSocket();
 
     if (!CreateSocket(IP, Data->Port, ConnectionKind::GameServer))

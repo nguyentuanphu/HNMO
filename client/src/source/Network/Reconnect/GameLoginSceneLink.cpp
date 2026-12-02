@@ -2,6 +2,7 @@
 #include "Network/Reconnect/GameLoginSceneLink.h"
 
 #include "I18N/All.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h" // the game server connected to last
 #include "Network/Server/WSclient.h"            // SocketClient, CreateSocket, protocol states
@@ -58,6 +59,12 @@ bool GameLoginSceneLink::Connect(LoginServer server)
 {
     const Address address = AddressOf(server);
     if (address.host == nullptr || address.host[0] == L'\0' || address.port == 0)
+    {
+        return false;
+    }
+
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (server == LoginServer::Connect && !cache.CanDialConnectEndpoint(cache.ActiveRealm()))
     {
         return false;
     }
