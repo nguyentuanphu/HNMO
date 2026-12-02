@@ -206,6 +206,10 @@ private:
     unsigned int m_fitWindowWidth = 0;
     unsigned int m_fitWindowHeight = 0;
 
+    // Deferred theme switch applied in Update() outside RmlUi event dispatch.
+    std::string m_pendingThemeName;
+    uint64_t m_pendingThemeGeneration = 0;
+
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers
     // #panel's real max footprint (both columns plus the pvp notice/description text) with slack.

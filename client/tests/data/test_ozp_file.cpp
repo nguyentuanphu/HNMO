@@ -4,6 +4,7 @@
 
 #include "Render/Textures/OzpFile.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -11,32 +12,87 @@ using namespace Render::Textures::Ozp;
 
 namespace
 {
-// Minimal valid 1x1 red RGBA PNG (67 bytes), prefixed with 4-byte OZP header (89 50 4E 47).
-std::vector<std::uint8_t> MakeValid1x1RedOzp()
+std::uint32_t PngCrc32(const std::uint8_t* data, std::size_t len)
 {
-    return {
-        // 4-byte OZP prefix
-        0x89, 0x50, 0x4E, 0x47,
-        // PNG signature
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-        // IHDR (1x1, 8-bit RGBA)
-        0x00, 0x00, 0x00, 0x0D, 'I', 'H', 'D', 'R',
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
-        // IDAT (zlib-compressed 1x1 red pixel: filter=0, R=255, G=0, B=0, A=255)
-        0x00, 0x00, 0x00, 0x0D, 'I', 'D', 'A', 'T',
-        0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF,
-        0x89, 0x99, 0x3D, 0x1D,
-        // IEND
-        0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D',
-        0xAE, 0x42, 0x60, 0x82,
-    };
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (std::size_t i = 0; i < len; ++i)
+    {
+        crc ^= data[i];
+        for (int b = 0; b < 8; ++b)
+        {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+void AppendBe32(std::vector<std::uint8_t>& out, std::uint32_t v)
+{
+    out.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFFu));
+    out.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFFu));
+    out.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFu));
+    out.push_back(static_cast<std::uint8_t>(v & 0xFFu));
+}
+
+void AppendChunk(std::vector<std::uint8_t>& out, const char type[4], const std::vector<std::uint8_t>& payload)
+{
+    AppendBe32(out, static_cast<std::uint32_t>(payload.size()));
+    const std::size_t typeStart = out.size();
+    out.insert(out.end(), type, type + 4);
+    out.insert(out.end(), payload.begin(), payload.end());
+    const std::uint32_t crc = PngCrc32(out.data() + typeStart, 4 + payload.size());
+    AppendBe32(out, crc);
+}
+
+std::uint32_t Adler32(const std::vector<std::uint8_t>& data)
+{
+    std::uint32_t s1 = 1, s2 = 0;
+    for (std::uint8_t b : data)
+    {
+        s1 = (s1 + b) % 65521u;
+        s2 = (s2 + s1) % 65521u;
+    }
+    return (s2 << 16) | s1;
+}
+
+// Builds a valid OZP (4-byte prefix + uncompressed-deflate RGBA PNG) for any small W x H.
+std::vector<std::uint8_t> MakeRgbaOzp(int width, int height, const std::vector<std::uint8_t>& rgba)
+{
+    std::vector<std::uint8_t> out = {0x89, 0x50, 0x4E, 0x47, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+    std::vector<std::uint8_t> ihdr;
+    AppendBe32(ihdr, static_cast<std::uint32_t>(width));
+    AppendBe32(ihdr, static_cast<std::uint32_t>(height));
+    ihdr.insert(ihdr.end(), {8, 6, 0, 0, 0}); // 8-bit RGBA
+    AppendChunk(out, "IHDR", ihdr);
+
+    std::vector<std::uint8_t> raw;
+    const std::size_t rowBytes = static_cast<std::size_t>(width) * 4u;
+    for (int y = 0; y < height; ++y)
+    {
+        raw.push_back(0); // filter type 0
+        raw.insert(raw.end(), rgba.begin() + static_cast<std::ptrdiff_t>(y * rowBytes),
+                   rgba.begin() + static_cast<std::ptrdiff_t>((y + 1) * rowBytes));
+    }
+
+    // Stored zlib block (valid for raw.size() <= 65535)
+    std::vector<std::uint8_t> z = {0x78, 0x01, 0x01};
+    const std::uint16_t len = static_cast<std::uint16_t>(raw.size());
+    const std::uint16_t nlen = static_cast<std::uint16_t>(~len);
+    z.push_back(static_cast<std::uint8_t>(len & 0xFFu));
+    z.push_back(static_cast<std::uint8_t>((len >> 8) & 0xFFu));
+    z.push_back(static_cast<std::uint8_t>(nlen & 0xFFu));
+    z.push_back(static_cast<std::uint8_t>((nlen >> 8) & 0xFFu));
+    z.insert(z.end(), raw.begin(), raw.end());
+    AppendBe32(z, Adler32(raw));
+    AppendChunk(out, "IDAT", z);
+    AppendChunk(out, "IEND", {});
+    return out;
 }
 } // namespace
 
 TEST_CASE("Ozp::ReadHeader and ExtractPngPayload validate 4-byte prefix + PNG IHDR [data][season]")
 {
-    const auto ozp = MakeValid1x1RedOzp();
+    const auto ozp = MakeRgbaOzp(1, 1, {255, 0, 0, 255});
     const Header h = ReadHeader(ozp, 2048, 2048);
     CHECK(h.status == Status::Valid);
     CHECK(h.width == 1);
@@ -59,17 +115,33 @@ TEST_CASE("Ozp::ReadHeader and ExtractPngPayload validate 4-byte prefix + PNG IH
     CHECK(ReadHeader(ozp, 0, 2048).status == Status::InvalidFormat);
 }
 
-TEST_CASE("Ozp::DecodeRgba decodes valid 1x1 red OZP pixel [data][season]")
+TEST_CASE("Ozp::DecodeRgba decodes NPOT image and preserves alpha 0/128/255 with non-zero transparent RGB [data][season]")
 {
-    const auto ozp = MakeValid1x1RedOzp();
+    // 3x2 NPOT image with alpha 0 (non-zero RGB), 128, and 255
+    const std::vector<std::uint8_t> pixels = {
+        120, 45, 200, 0,    10, 200, 30, 128,   255, 255, 0, 255,
+        0,   0,  0,   0,    64, 128, 192, 128,  15,  30,  45, 255,
+    };
+    const auto ozp = MakeRgbaOzp(3, 2, pixels);
+
     std::vector<std::uint8_t> rgba;
     int w = 0, h = 0;
     REQUIRE(DecodeRgba(ozp, 2048, 2048, rgba, w, h));
-    CHECK(w == 1);
-    CHECK(h == 1);
-    REQUIRE(rgba.size() == 4);
-    CHECK(rgba[0] == 255);
-    CHECK(rgba[1] == 0);
-    CHECK(rgba[2] == 0);
-    CHECK(rgba[3] == 255);
+    CHECK(w == 3);
+    CHECK(h == 2);
+    REQUIRE(rgba == pixels);
+}
+
+TEST_CASE("Ozp::DecodeRgba rejects out-of-limit dimensions and corrupt PNG payloads [data][season]")
+{
+    const std::vector<std::uint8_t> pixels(3 * 2 * 4, 255);
+    const auto ozp = MakeRgbaOzp(3, 2, pixels);
+
+    std::vector<std::uint8_t> rgba;
+    int w = 0, h = 0;
+    CHECK_FALSE(DecodeRgba(ozp, 2, 2, rgba, w, h));
+
+    auto truncated = ozp;
+    truncated.resize(ozp.size() - 10);
+    CHECK_FALSE(DecodeRgba(truncated, 2048, 2048, rgba, w, h));
 }

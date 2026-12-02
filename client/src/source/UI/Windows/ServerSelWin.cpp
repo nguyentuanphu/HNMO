@@ -589,20 +589,6 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         return false;
     }
 
-    if (targetRealm == RealmKey::SeasonNine)
-    {
-        if (UI::RmlBridge::GetActiveThemeName() != "s9")
-        {
-            UI::RmlBridge::SetActiveThemeName("s9");
-            UI::RmlBridge::ReloadAllThemedDocuments();
-        }
-    }
-    else if (UI::RmlBridge::GetActiveThemeName() == "s9")
-    {
-        UI::RmlBridge::SetActiveThemeName(StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str()));
-        UI::RmlBridge::ReloadAllThemedDocuments();
-    }
-
     g_ServerPort = connectPort;
     if (SocketClient != nullptr)
     {
@@ -613,7 +599,34 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     m_pSelectServerGroup = nullptr;
     UpdateDisplay();
 
-    return ConnectForLogin(szServerIpAddress, connectPort, nullptr, ConnectionKind::ConnectServer) != FALSE;
+    if (ConnectForLogin(szServerIpAddress, connectPort, nullptr, ConnectionKind::ConnectServer) == FALSE)
+    {
+        m_RmlView.GetModel().realmStatusText = "Failed to connect to the selected realm.";
+        UpdateDisplay();
+        return false;
+    }
+
+    // Defer theme reload to Update() outside RmlUi click dispatch, bound to this generation.
+    if (targetRealm == RealmKey::SeasonNine)
+    {
+        if (UI::RmlBridge::GetActiveThemeName() != "s9")
+        {
+            m_pendingThemeName = "s9";
+            m_pendingThemeGeneration = cache.Generation();
+        }
+    }
+    else if (UI::RmlBridge::GetActiveThemeName() == "s9")
+    {
+        std::string restored = StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str());
+        if (restored.empty() || restored == "s9")
+        {
+            restored = "legacy";
+        }
+        m_pendingThemeName = std::move(restored);
+        m_pendingThemeGeneration = cache.Generation();
+    }
+
+    return true;
 }
 
 void CServerSelWin::ResumeServerPick(int connectIndex)
@@ -700,6 +713,21 @@ bool CServerSelWin::UpdateMouseEvent()
 
 bool CServerSelWin::Update()
 {
+    if (!m_pendingThemeName.empty())
+    {
+        const std::string targetTheme = std::move(m_pendingThemeName);
+        const uint64_t targetGen = m_pendingThemeGeneration;
+        m_pendingThemeName.clear();
+        m_pendingThemeGeneration = 0;
+
+        if (GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(targetGen) &&
+            UI::RmlBridge::GetActiveThemeName() != targetTheme)
+        {
+            UI::RmlBridge::SetActiveThemeName(targetTheme);
+            UI::RmlBridge::ReloadAllThemedDocuments();
+        }
+    }
+
     if (m_fitPending || WindowWidth != m_fitWindowWidth || WindowHeight != m_fitWindowHeight)
         FitLoadTexts();
     return true;

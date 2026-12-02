@@ -49,6 +49,8 @@ std::filesystem::path TextureFile(std::filesystem::path path)
         path.replace_extension(".OZT");
     else if (extension == ".jpg")
         path.replace_extension(".OZJ");
+    else if (extension == ".png" || extension == ".ozp")
+        path.replace_extension(".OZP");
     return path;
 }
 } // namespace
