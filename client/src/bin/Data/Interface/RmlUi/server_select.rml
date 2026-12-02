@@ -7,6 +7,11 @@
 </head>
 <body class="scene-window-scale" data-model="server_select">
 	<div id="panel" class="center-both">
+		<div id="realm_tabs" data-if="realms.size > 0">
+			<div class="realm-tab-btn" data-for="r : realms" data-class-checked="r.active" data-class-disabled="r.disabled"
+			     data-event-click="serversel_select_realm(r.key)">{{r.label}}</div>
+		</div>
+		<div id="realm_status" data-if="realm_status_text != ''">{{realm_status_text}}</div>
 		<div id="columns">
 			<!-- Left column: all server groups in one merged, order-preserving list (no more
 			     split columns or a floating test-server button) -- see ServerSelWin.h. -->

@@ -8,6 +8,10 @@
 
 #include "Network/Server/ServerListManager.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
+#include "Network/Server/WSclient.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
 
 #include "Render/RmlUi/RmlUiRuntime.h"
@@ -100,6 +104,13 @@ void CServerSelWin::Create()
 
 void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel& model)
 {
+    auto realmTab = c.RegisterStruct<RealmTabEntry>();
+    realmTab.RegisterMember("key", &RealmTabEntry::key);
+    realmTab.RegisterMember("label", &RealmTabEntry::label);
+    realmTab.RegisterMember("active", &RealmTabEntry::active);
+    realmTab.RegisterMember("disabled", &RealmTabEntry::disabled);
+    c.RegisterArray<std::vector<RealmTabEntry>>();
+
     auto group = c.RegisterStruct<GroupEntry>();
     group.RegisterMember("label", &GroupEntry::label);
     group.RegisterMember("btn_pos", &GroupEntry::btnPos);
@@ -139,6 +150,8 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
     c.RegisterArray<std::vector<LoadSizerEntry>>();
     c.RegisterArray<std::vector<Rml::String>>();
 
+    c.Bind("realms", &model.realms);
+    c.Bind("realm_status_text", &model.realmStatusText);
     c.Bind("groups", &model.groups);
     c.Bind("servers", &model.servers);
     c.Bind("sizer_names", &model.sizerNames);
@@ -164,6 +177,12 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
             if (arguments.size() == 1)
                 RmlClickSelectServer(arguments[0].Get<int>(-1));
         });
+    c.BindEventCallback("serversel_select_realm",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+        {
+            if (arguments.size() == 1)
+                RmlClickSelectRealm(arguments[0].Get<Rml::String>());
+        });
     model.pvpNoticeLine0 = StringUtils::WideToNarrow(I18N::Game::SinceHelheimServer);
     model.pvpNoticeLine1 = StringUtils::WideToNarrow(I18N::Game::TendsToBeCrowded);
     model.pvpNoticeLine2 = StringUtils::WideToNarrow(I18N::Game::WeRecommendThatYouUseOtherServers);
@@ -178,6 +197,19 @@ void CServerSelWin::Show(bool bShow)
 {
     mu::ui::window::CObject::Show(bShow);
 
+    if (bShow)
+    {
+        auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
+        {
+            GameLogic::SeasonNine::RefreshRealmMetadata(
+                StringUtils::WideToNarrow(szServerIpAddress),
+                GameConfig::GetInstance().GetWebPort(),
+                cache.ActiveRealm());
+            UpdateDisplay();
+        }
+    }
+
     if (m_RmlView.Document())
     {
         if (bShow) { SyncRmlModel(); m_RmlView.Document()->Show(); }
@@ -191,6 +223,28 @@ void CServerSelWin::Show(bool bShow)
 void CServerSelWin::UpdateDisplay()
 {
     auto& model = m_RmlView.GetModel();
+
+    model.realms.clear();
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (cache.Discovery().ok)
+    {
+        struct RealmMeta { GameLogic::SeasonNine::RealmKey realm; const char* key; const char* label; };
+        constexpr std::array<RealmMeta, 3> kRealms{{
+            {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
+            {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
+            {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
+        }};
+        for (const auto& meta : kRealms)
+        {
+            const auto& obs = cache.Discovery().For(meta.realm);
+            RealmTabEntry tab;
+            tab.key = meta.key;
+            tab.label = meta.label;
+            tab.active = (meta.realm == cache.ActiveRealm());
+            tab.disabled = (obs.state != GameLogic::SeasonNine::RealmState::Active);
+            model.realms.push_back(std::move(tab));
+        }
+    }
 
     model.groups.clear();
     std::vector<const CServerGroup*> shownGroups;
@@ -439,6 +493,25 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     if (pServerInfo == nullptr || m_pSelectServerGroup == nullptr || RefuseOfflinePreview(*pServerInfo))
         return false;
 
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (const auto snapshot = cache.GetWebsiteData(cache.ActiveRealm()); snapshot.has_value() && snapshot->ok)
+    {
+        if (const auto worldSeason =
+                GameLogic::SeasonNine::FindWorldSeasonForServerId(*snapshot, pServerInfo->m_iConnectIndex);
+            worldSeason.has_value())
+        {
+            const std::string expectedSeason = (cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
+                                                   ? "s9"
+                                                   : (cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::Arena ? "arena" : "s6");
+            if (*worldSeason != expectedSeason)
+            {
+                g_pSystemLogBox->AddText(L"Selected server does not match the active realm.",
+                                         mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                return false;
+            }
+        }
+    }
+
     Show(false);
 
     // The connect server drops a list left open too long; pick the same server
@@ -457,6 +530,68 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
                                              pServerInfo->m_iIndex, pServerInfo->m_channel);
 
     return true;
+}
+
+void CServerSelWin::RmlClickSelectRealm(const Rml::String& realmKey)
+{
+    SwitchRealmByKey(realmKey);
+}
+
+bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
+{
+    using GameLogic::SeasonNine::RealmKey;
+    RealmKey targetRealm = RealmKey::SeasonSix;
+    uint16_t fallbackPort = 44406;
+    if (realmKey == "s6")
+    {
+        targetRealm = RealmKey::SeasonSix;
+        fallbackPort = 44406;
+    }
+    else if (realmKey == "s9")
+    {
+        targetRealm = RealmKey::SeasonNine;
+        fallbackPort = 44506;
+    }
+    else if (realmKey == "arena")
+    {
+        targetRealm = RealmKey::Arena;
+        fallbackPort = 44606;
+    }
+    else
+    {
+        return false;
+    }
+
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    const std::string hostUtf8 = StringUtils::WideToNarrow(szServerIpAddress);
+    const int webPort = GameConfig::GetInstance().GetWebPort();
+
+    if (!GameLogic::SeasonNine::RefreshRealmMetadata(hostUtf8, webPort, targetRealm) ||
+        !GameLogic::SeasonNine::CanDialRealm(cache.Discovery(), targetRealm))
+    {
+        m_RmlView.GetModel().realmStatusText = "Realm is unavailable or disabled.";
+        UpdateDisplay();
+        return false;
+    }
+
+    const auto& obs = cache.Discovery().For(targetRealm);
+    const uint16_t connectPort = (obs.port != 0) ? obs.port : fallbackPort;
+
+    m_RmlView.GetModel().realmStatusText.clear();
+    cache.SwitchRealm(targetRealm, connectPort);
+    GameLogic::SeasonNine::RefreshRealmMetadata(hostUtf8, webPort, targetRealm);
+
+    g_ServerPort = connectPort;
+    if (SocketClient != nullptr)
+    {
+        DeleteSocket();
+    }
+    g_ServerListManager->Release();
+    m_iSelectServerBtnIndex = -1;
+    m_pSelectServerGroup = nullptr;
+    UpdateDisplay();
+
+    return ConnectForLogin(szServerIpAddress, connectPort, nullptr, ConnectionKind::ConnectServer) != FALSE;
 }
 
 void CServerSelWin::ResumeServerPick(int connectIndex)

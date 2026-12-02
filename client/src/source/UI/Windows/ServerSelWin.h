@@ -89,6 +89,19 @@ private:
     // the login screen reconnected and the fresh list is up.
     void ResumeServerPick(int connectIndex);
 
+    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    void RmlClickSelectRealm(const Rml::String& realmKey);
+    /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
+    bool SwitchRealmByKey(std::string_view realmKey);
+
+    struct RealmTabEntry
+    {
+        Rml::String key;
+        Rml::String label;
+        bool active = false;
+        bool disabled = false;
+    };
+
     struct GroupEntry
     {
         Rml::String label;
@@ -145,6 +158,8 @@ private:
     };
     struct ServerSelRmlModel
     {
+        std::vector<RealmTabEntry> realms;
+        Rml::String realmStatusText;
         // One merged, order-preserving list.
         std::vector<GroupEntry> groups;
         std::vector<ServerEntry> servers;

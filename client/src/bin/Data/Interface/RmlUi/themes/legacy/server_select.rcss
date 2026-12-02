@@ -211,3 +211,28 @@
    Editor's Events tab gives each kind its sound (interfaceClick). */
 .server-group-btn { click-sound: select; }
 .server-option-btn { click-sound: confirm; }
+
+#realm_tabs {
+	display: flex;
+	flex-direction: row;
+	gap: 6rem;
+	margin-bottom: 6rem;
+}
+.realm-tab-btn {
+	padding: 3rem 8rem;
+	background-color: #1a1a1a;
+	color: token(text-primary);
+	click-sound: select;
+}
+.realm-tab-btn.checked {
+	background-color: #4a3a18;
+	color: #ffd875;
+}
+.realm-tab-btn.disabled {
+	opacity: 0.45;
+}
+#realm_status {
+	margin-bottom: 4rem;
+	color: #ff9933;
+	font-size: 11rem;
+}
