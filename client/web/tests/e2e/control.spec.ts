@@ -54,6 +54,7 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
         await new Promise((r) => setTimeout(r, 250));
       }
 
+      page.on('dialog', (dialog) => { void dialog.accept(); });
       await page.route('**/api/control/host-account', route => route.fulfill({
         json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
       }));
@@ -98,6 +99,9 @@ for (const [language, disk, log, backup, error] of [
   ['zh-CN', '磁盘', '所有日志', '已创建备份：fictional.zip', '启动器已禁用。'],
 ]) {
   test(`control runtime messages stay localized in ${language}`, async ({ page }) => {
+    await page.route('**/api/control/host-account', route => route.fulfill({
+      json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+    }));
     await page.route('**/api/control/status', route => route.fulfill({ json: {
       disk: { driveRoot: '/', isLowDisk: true, lowDiskWarningMb: 64 },
       backups: [],
@@ -144,5 +148,5 @@ test('launcher serves the full console only inside its primary local admin origi
 
   const ports = await request.get('/api/control/ports');
   expect(ports.status()).toBe(200);
-  expect((await ports.json() as { service: string }[]).map(row => row.service)).toEqual(['web', 'admin', 'game', 'database']);
+  expect((await ports.json() as { service: string }[]).map(row => row.service)).toEqual(['web', 'admin', 'game', 'classic', 'database']);
 });
