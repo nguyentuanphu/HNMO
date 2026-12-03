@@ -921,8 +921,12 @@ bool RealmSessionCache::BeginServerConnectRequest(int serverId)
     return true;
 }
 
-bool RealmSessionCache::ConsumeValidPendingServerChoice()
+bool RealmSessionCache::ConsumeValidPendingServerChoice(int* serverIdOut)
 {
+    if (serverIdOut != nullptr)
+    {
+        *serverIdOut = -1;
+    }
     std::lock_guard<std::mutex> lock(m_mutex);
     const int serverId = m_pendingServerId;
     const uint64_t gen = m_pendingGeneration;
@@ -935,6 +939,10 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice()
     if (m_activeRealm == RealmKey::SeasonSix && m_classicDirectMode && !m_discovery.ok
         && m_websiteCache.find(m_activeRealm) == m_websiteCache.end())
     {
+        if (serverIdOut != nullptr)
+        {
+            *serverIdOut = serverId;
+        }
         return true;
     }
     const auto dialIt = m_dialable.find(m_activeRealm);
@@ -949,7 +957,12 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice()
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
     const std::string expected = (m_activeRealm == RealmKey::SeasonNine) ? "s9" : "s6";
-    return season.has_value() && *season == expected;
+    const bool valid = season.has_value() && *season == expected;
+    if (valid && serverIdOut != nullptr)
+    {
+        *serverIdOut = serverId;
+    }
+    return valid;
 }
 
 uint64_t RealmSessionCache::BeginRefresh(RealmKey targetRealm)

@@ -169,7 +169,8 @@ public:
     bool BeginServerConnectRequest(int serverId);
 
     /// Validates and clears the pending server choice on `ReceiveServerConnect` (false if stale/invalid).
-    bool ConsumeValidPendingServerChoice();
+    /// `serverIdOut` (optional) receives the chosen server ID when the choice is valid, else -1.
+    bool ConsumeValidPendingServerChoice(int* serverIdOut = nullptr);
 
     /// Revokes dial permission for `targetRealm` at the start of a refresh and returns a refresh order token.
     uint64_t BeginRefresh(RealmKey targetRealm);

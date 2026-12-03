@@ -120,6 +120,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_rediscovery
+    SOURCES
+        test_rediscovery.cpp
+)
+
+mu_add_test(
     NAME test_connection_lifecycle
     SOURCES
         test_connection_lifecycle.cpp

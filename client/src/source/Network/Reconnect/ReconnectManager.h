@@ -2,9 +2,11 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "Core/Globals/_define.h"  // MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE
 
+#include "Network/Reconnect/Rediscovery.h"
 #include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/ConnectionKind.h"
 
@@ -37,13 +39,19 @@ public:
         Joining,       // loading into the world
         Retrying,      // post-teardown: re-connect + re-login attempt failed, retry
         Done,          // back in game; dialog dismissed next frame
+        Rediscovering, // the cached game server stopped answering: asking the connect server where it is now
     };
 
     static ReconnectManager& Instance();
 
     // Session cache, populated during normal play.
     // generation: the Realm session the greeting's connection was made in (a stale one never gets here).
-    void CacheServer(const wchar_t* ip, unsigned short port, uint64_t generation);
+    // serverId: its ID in the connect server's list, for a rediscovery; -1 (not a server pick) keeps the one known.
+    void CacheServer(const wchar_t* ip, unsigned short port, uint64_t generation, int serverId = -1);
+
+    // A packet of the reconnect's own connect server connection (rediscovery); false when the connection id is not
+    // that one. Called by the packet queue's drain on the main thread.
+    bool HandleRediscoveryPacket(int32_t connectionId, const unsigned char* data, int32_t size);
     void CacheCredentials(const wchar_t* username, const wchar_t* password);
     void CacheCharacter(const wchar_t* characterName);
     void ClearSession();
@@ -87,6 +95,8 @@ public:
     bool IsCachedSessionStale() const;
     void AbortWhenStale() { m_abortStale = true; } // ends the reconnect on the next Update
     Phase GetPhase() const { return m_phase; }
+    int GetRediscoveryCount() const { return m_budget.Rediscoveries(); } // spent in this reconnect
+    int GetFailedDialCount() const { return m_budget.FailedDials(); }    // since the last rediscovery
     int GetStepIndex() const;        // 1-based progress step for the bar
     static int GetStepCount();       // total steps the bar represents
     int GetCountdownSeconds() const; // seconds until the next attempt (Probing and Retrying)
@@ -112,6 +122,14 @@ private:
     void StartStandby();
     void PollStandby();
 
+    // A dial of the cached game server failed; returnPhase is where the dialling goes on (Probing or Retrying).
+    void OnFailedDial(Phase returnPhase);
+    void StartRediscovery(Phase returnPhase);
+    void UpdateRediscovering();
+    void FinishRediscovery();       // closes the connect server connection, goes back to m_rediscoveryReturn
+    void GiveUp();                  // every rediscovery spent: end on the login screen
+    void ResumeDialling(Phase phase); // enter Probing/Retrying with the next dial due at once
+
     bool m_active = false;
     bool m_beginPending = false;       // RequestBegin posted, Begin not yet run
     bool m_abortStale = false;         // the standby belonged to an older Realm session: give up on the next Update
@@ -133,6 +151,18 @@ private:
     wchar_t m_serverIp[256] = {};  // IPv4 literal or hostname
     unsigned short m_serverPort = 0;
     uint64_t m_realmGeneration = 0;
+    int m_serverId = -1;           // the cached game server's ID in the connect server's list (-1: unknown)
+
+    // Rediscovery (Rediscovery.h): a connect server connection of its own, never SocketClient, never a login.
+    RediscoveryBudget m_budget;
+    std::unique_ptr<Connection> m_rediscovery;
+    Phase m_rediscoveryReturn = Phase::Probing;
+    uint64_t m_rediscoveryGeneration = 0;
+    bool m_rediscoveryAsked = false;    // the ConnectionInfoRequest went out (once per rediscovery)
+    bool m_rediscoveryAnswered = false; // an answer (or a refusal) arrived; applied by UpdateRediscovering
+    bool m_rediscoveryDecoded = false;
+    std::wstring m_rediscoveredHost;
+    unsigned short m_rediscoveredPort = 0;
     wchar_t m_username[MAX_USERNAME_SIZE + 1] = {};
     wchar_t m_password[MAX_PASSWORD_SIZE + 1] = {};
     wchar_t m_characterName[MAX_USERNAME_SIZE + 1] = {};

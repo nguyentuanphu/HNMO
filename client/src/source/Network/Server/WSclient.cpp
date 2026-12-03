@@ -403,6 +403,7 @@ struct ConnectAttempt
     unsigned short port = 0;
     ConnectionKind kind = ConnectionKind::ConnectServer;
     bool serverPick = false; // a game server the connect server sent the client to
+    int serverId = -1;       // its ID in the connect server's list (a server pick only)
     // The Realm session this attempt was made in. A greeting that comes after the Realm switched belongs to the old
     // session: it must not cache its endpoint under the new generation or start a login.
     std::uint64_t generation = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
@@ -625,7 +626,8 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer, int Size)
     const unsigned short port = info.port;
 
     g_ErrorReport.Write(L"[ReceiveServerConnect]");
-    if (!GameLogic::SeasonNine::RealmSessionCache::Instance().ConsumeValidPendingServerChoice())
+    int serverId = -1;
+    if (!GameLogic::SeasonNine::RealmSessionCache::Instance().ConsumeValidPendingServerChoice(&serverId))
     {
         g_ErrorReport.Write(L"[ReceiveServerConnect] blocked stale/unvalidated server choice");
         return;
@@ -639,6 +641,7 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer, int Size)
         return;
     }
     s_connectAttempt.serverPick = true;
+    s_connectAttempt.serverId = serverId; // the reconnect asks the connect server for it again if the address moves
 
     g_bGameServerConnected = TRUE;
 
@@ -673,7 +676,7 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
         ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port,
-                                                 s_connectAttempt.generation);
+                                                 s_connectAttempt.generation, s_connectAttempt.serverId);
     }
 
     // A login may follow: the server let the client in, and the client is new enough.
@@ -14799,6 +14802,14 @@ void ProcessPacketCallback(const PacketInfo* Packet)
     if (Packet->Event != Network::ConnectionEvent::None)
     {
         Connection::ApplyQueuedEvent(Packet->ConnectionHandle, Packet->Event);
+        return;
+    }
+
+    // The reconnect's own connect server connection (rediscovery of a game server that moved) is never SocketClient;
+    // its packets go to the reconnect only.
+    if (ReconnectManager::Instance().HandleRediscoveryPacket(Packet->ConnectionHandle, Packet->ReceiveBuffer.get(),
+                                                             Packet->Size))
+    {
         return;
     }
 
