@@ -273,6 +273,9 @@ if [ "$WITH_DATA" = 1 ]; then
     echo "WARNING: ffmpeg not found: the sounds stay WAV / MP3 (about 250 MB more)."
   fi
 
+  # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
+  # pack indexes, this one names the loose file). Data_S9 is a separate folder and is not part of this scan.
+  python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT/Data"
   DATA_BEFORE_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_BEFORE_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
   ALLOWLIST_FILE="$(mktemp)"
@@ -405,6 +408,8 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
+# S9 leak guard on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
+# HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
 
 # The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
