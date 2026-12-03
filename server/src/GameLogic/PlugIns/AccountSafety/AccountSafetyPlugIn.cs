@@ -566,10 +566,52 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         return JsonSerializer.Serialize(state, JsonOptions);
     }
 
+    /// <summary>
+    /// Records a successful game login of the player (its account must be set) in the login history, and whether it
+    /// came from an address new to the account (the warning when it enters the world).
+    /// </summary>
+    private void RecordGameLogin(Player player)
+    {
+        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } login })
+        {
+            return;
+        }
+
+        Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
+        var engine = this.GetEngine();
+        var address = (player as IHasIpAddress)?.IpAddress;
+        var previous = engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
+        Save(engine);
+        var session = Sessions.GetOrCreateValue(player);
+        session.EnteredAtUtc = null;
+        session.NewAddressFrom = engine.Configuration.NotifyNewAddress && AccountSafetyEngine.IsNewAddress(previous, address) ? previous : null;
+    }
+
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (player is OfflinePlayer || player.IsTemplatePlayer || player.Account is not { IsBot: false, LoginName: { Length: > 0 } login })
+        if (player is OfflinePlayer || player.IsTemplatePlayer)
+        {
+            return;
+        }
+
+        if (currentState == PlayerState.Authenticated && previousState == PlayerState.LoginScreen && player.Account is null)
+        {
+            // The login moves the player to Authenticated before it sets the account (LoginAction: the state change
+            // ends with its context, FinishLoginAsync sets the account after): the login is recorded once the account
+            // is there, else no game login ever reached the history nor the new-address warning.
+            AsyncEventHandler<Player>? onLoggedIn = null;
+            onLoggedIn = loggedIn =>
+            {
+                loggedIn.PlayerLoggedIn -= onLoggedIn;
+                this.RecordGameLogin(loggedIn);
+                return ValueTask.CompletedTask;
+            };
+            player.PlayerLoggedIn += onLoggedIn;
+            return;
+        }
+
+        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } login })
         {
             return;
         }
@@ -577,13 +619,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
         if (currentState == PlayerState.Authenticated && previousState == PlayerState.LoginScreen)
         {
-            var engine = this.GetEngine();
-            var address = (player as IHasIpAddress)?.IpAddress;
-            var previous = engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
-            Save(engine);
-            var session = Sessions.GetOrCreateValue(player);
-            session.EnteredAtUtc = null;
-            session.NewAddressFrom = engine.Configuration.NotifyNewAddress && AccountSafetyEngine.IsNewAddress(previous, address) ? previous : null;
+            this.RecordGameLogin(player);
             return;
         }
 
