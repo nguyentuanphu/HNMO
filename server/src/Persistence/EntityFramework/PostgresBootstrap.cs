@@ -150,6 +150,19 @@ public static class PostgresBootstrap
             expires_at_utc TIMESTAMPTZ NULL,
             PRIMARY KEY (feature, scope_id)
         );
+        DO $$
+        BEGIN
+            -- Optimistic concurrency of rows which several processes change (account safety): incremented by every write.
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'hnmo' AND table_name = 'player_feature_state' AND column_name = 'version') THEN
+                ALTER TABLE hnmo.player_feature_state ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+            END IF;
+        END
+        $$;
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_safety_login
+            ON hnmo.player_feature_state (scope_id text_pattern_ops)
+            WHERE feature = 'accountSafety.login';
         CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_expires
             ON hnmo.player_feature_state (expires_at_utc)
             WHERE expires_at_utc IS NOT NULL;

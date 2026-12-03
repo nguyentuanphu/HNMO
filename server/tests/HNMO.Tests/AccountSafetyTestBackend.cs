@@ -11,21 +11,29 @@ using HNMO.Persistence;
 /// A row backend for the account safety tests which wraps another one (in memory by default) and can fail its next
 /// writes before anything is committed, or hold a write until the test lets it go.
 /// </summary>
-internal sealed class AccountSafetyTestBackend : IHnmoPlayerStateRowBackend
+internal sealed class AccountSafetyTestBackend : IHnmoVersionedRowBackend
 {
-    private readonly IHnmoPlayerStateRowBackend _inner;
+    private readonly IHnmoVersionedRowBackend _inner;
+    private int _conflicts;
     private int _failNext;
     private int _upserts;
     private int _failures;
+    private int _beforeCommitRunning;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountSafetyTestBackend"/> class.
     /// </summary>
     /// <param name="inner">The backend which keeps the rows; in memory when <c>null</c>.</param>
-    public AccountSafetyTestBackend(IHnmoPlayerStateRowBackend? inner = null)
+    public AccountSafetyTestBackend(IHnmoVersionedRowBackend? inner = null)
     {
         this._inner = inner ?? new InMemoryHnmoPlayerStateRowBackend();
     }
+
+    /// <summary>Gets or sets an action which runs once before the next versioned commit (e.g. another process writes).</summary>
+    public Action? BeforeNextCommit { get; set; }
+
+    /// <summary>Gets the number of versioned commits refused because of a version conflict.</summary>
+    public int Conflicts => Volatile.Read(ref this._conflicts);
 
     /// <summary>Gets or sets the gate a write waits for (<c>null</c>: no wait).</summary>
     public ManualResetEventSlim? Gate { get; set; }
@@ -52,6 +60,50 @@ internal sealed class AccountSafetyTestBackend : IHnmoPlayerStateRowBackend
     /// <inheritdoc />
     public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
     {
+        this.BeforeWrite();
+        this._inner.UpsertBatch(upserts, deletes);
+        Interlocked.Increment(ref this._upserts);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature) => this._inner.LoadAllVersioned(feature);
+
+    /// <inheritdoc />
+    public HnmoVersionedRow? FindVersioned(string feature, string scopeId) => this._inner.FindVersioned(feature, scopeId);
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix) => this._inner.LoadScopeRows(feature, scopePrefix);
+
+    /// <inheritdoc />
+    public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+    {
+        this.BeforeWrite();
+        if (Interlocked.Exchange(ref this._beforeCommitRunning, 1) == 0)
+        {
+            try
+            {
+                var before = this.BeforeNextCommit;
+                this.BeforeNextCommit = null;
+                before?.Invoke();
+            }
+            finally
+            {
+                Volatile.Write(ref this._beforeCommitRunning, 0);
+            }
+        }
+
+        if (!this._inner.TryCommit(write, appends, deletes))
+        {
+            Interlocked.Increment(ref this._conflicts);
+            return false;
+        }
+
+        Interlocked.Increment(ref this._upserts);
+        return true;
+    }
+
+    private void BeforeWrite()
+    {
         if (this.Gate is { } gate)
         {
             this.Entered.Set();
@@ -68,8 +120,6 @@ internal sealed class AccountSafetyTestBackend : IHnmoPlayerStateRowBackend
         }
 
         Interlocked.Exchange(ref this._failNext, 0);
-        this._inner.UpsertBatch(upserts, deletes);
-        Interlocked.Increment(ref this._upserts);
     }
 
     /// <inheritdoc />
