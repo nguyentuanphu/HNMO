@@ -267,6 +267,16 @@ if(DOTNET_EXECUTABLE)
             --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
     )
     set_tests_properties(outbound_flush_loop PROPERTIES TIMEOUT 30)
+
+    add_test(
+        NAME login_wire
+        COMMAND "${CMAKE_COMMAND}" -E env --unset=Platform
+            "${DOTNET_EXECUTABLE}" run
+            --project ${CMAKE_CURRENT_SOURCE_DIR}/login_wire_self_check/LoginWireSelfCheck.csproj
+            --configuration Release
+            --artifacts-path ${MU_DOTNET_SELF_CHECK_ARTIFACTS}
+    )
+    set_tests_properties(login_wire PROPERTIES TIMEOUT 120)
 endif()
 
 mu_add_test(
