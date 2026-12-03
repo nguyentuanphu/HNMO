@@ -60,4 +60,22 @@ public class ProxyHeaderTest
             Assert.That(server.Available, Is.EqualTo(4), "the game's bytes stay unread");
         }
     }
+
+    /// <summary>
+    /// A "PROXY" line that came too late for <see cref="ProxyHeader.TryReadAsync"/> is measured for the packet reader,
+    /// which skips it instead of ending the connection as a broken packet (a busy computer, the web bridge).
+    /// </summary>
+    [Test]
+    public void LateLineIsMeasuredForThePacketReader()
+    {
+        static int Measure(byte[] bytes) => PacketPipeReaderBase.LeadingProxyLineLength(new System.Buffers.ReadOnlySequence<byte>(bytes));
+        var line = Encoding.ASCII.GetBytes("PROXY TCP4 127.0.0.1 127.0.0.1 57875 44406\r\n");
+        Assert.That(Measure(line.Concat(new byte[] { 0xC1, 0x04, 0x00, 0x01 }).ToArray()), Is.EqualTo(line.Length));
+        Assert.That(Measure(line), Is.EqualTo(line.Length));
+        Assert.That(Measure(new byte[] { 0xC1, 0x04, 0x00, 0x01 }), Is.EqualTo(0), "a game packet is no line");
+        Assert.That(Measure(Encoding.ASCII.GetBytes("PRO")), Is.EqualTo(-1), "too few bytes to tell");
+        Assert.That(Measure(Encoding.ASCII.GetBytes("PROXY TCP4 127.0.0.1")), Is.EqualTo(-1), "the line's end is still coming");
+        Assert.That(Measure(Encoding.ASCII.GetBytes("PRX")), Is.EqualTo(0));
+        Assert.That(Measure(Encoding.ASCII.GetBytes("PROXY " + new string('x', 200))), Is.EqualTo(0), "longer than the protocol allows");
+    }
 }

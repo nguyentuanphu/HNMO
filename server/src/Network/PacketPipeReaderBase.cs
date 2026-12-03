@@ -20,6 +20,8 @@ public abstract class PacketPipeReaderBase
 {
     private readonly byte[] _headerBuffer = new byte[3];
 
+    private bool _leadingLineChecked;
+
     /// <summary>
     /// Gets or sets the <see cref="PipeReader"/> from which the packets can be read from at <see cref="ReadSourceAsync"/>.
     /// </summary>
@@ -99,6 +101,24 @@ public abstract class PacketPipeReaderBase
     {
         ReadResult result = await this.Source.ReadAsync().ConfigureAwait(false);
         ReadOnlySequence<byte> buffer = result.Buffer;
+        if (!this._leadingLineChecked)
+        {
+            // The web bridge's "PROXY" line is read before the game starts (ProxyHeader), but only when it arrives
+            // within ProxyHeader.Wait: a busy computer sends it later, and it must not be taken for a broken packet.
+            var skip = LeadingProxyLineLength(buffer);
+            if (skip < 0 && !result.IsCanceled && !result.IsCompleted)
+            {
+                this.Source.AdvanceTo(buffer.Start, buffer.End);
+                return false;
+            }
+
+            this._leadingLineChecked = true;
+            if (skip > 0)
+            {
+                buffer = buffer.Slice(skip);
+            }
+        }
+
         int? length = null;
         var readingCancelledOrCompleted = false;
         do
@@ -152,5 +172,40 @@ public abstract class PacketPipeReaderBase
         }
 
         return result.IsCompleted || readingCancelledOrCompleted;
+    }
+
+    /// <summary>
+    /// Measures a "PROXY" line (see <see cref="ProxyHeader"/>) at the start of a connection's bytes. Game packets
+    /// start with 0xC1..0xC4, never with 'P', so such a line is never a packet. Its address is not trusted here.
+    /// </summary>
+    /// <param name="buffer">The first bytes of the connection.</param>
+    /// <returns>The length of the line with its end; 0 when the bytes don't start with one; -1 when too few bytes
+    /// arrived to tell.</returns>
+    internal static int LeadingProxyLineLength(ReadOnlySequence<byte> buffer)
+    {
+        ReadOnlySpan<byte> prefix = "PROXY "u8;
+        Span<byte> head = stackalloc byte[ProxyHeader.MaximumLength];
+        var length = (int)Math.Min(buffer.Length, head.Length);
+        buffer.Slice(0, length).CopyTo(head);
+        head = head[..length];
+        var compared = Math.Min(length, prefix.Length);
+        if (!head[..compared].SequenceEqual(prefix[..compared]))
+        {
+            return 0;
+        }
+
+        if (length < prefix.Length)
+        {
+            return -1;
+        }
+
+        var end = head.IndexOf("\r\n"u8);
+        if (end >= 0)
+        {
+            return end + 2;
+        }
+
+        // A line longer than the protocol allows is no line: the packet reader reports the broken bytes.
+        return length < ProxyHeader.MaximumLength ? -1 : 0;
     }
 }
