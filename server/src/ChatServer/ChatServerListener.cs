@@ -20,6 +20,7 @@ public class ChatServerListener
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
     private Listener? _chatClientListener;
+    private Listener? _bridgeListener;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatServerListener" /> class.
@@ -53,6 +54,23 @@ public class ChatServerListener
         this._chatClientListener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.Start();
+
+        // The web bridge's listener (see ProxyHeader): its connections carry the browser's address first.
+        if (ProxyHeader.BridgePortFor(this._endpoint.NetworkPort) is { } bridgePort)
+        {
+            var bridge = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true);
+            bridge.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+            bridge.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+            try
+            {
+                bridge.Start();
+                this._bridgeListener = bridge;
+            }
+            catch (Exception ex)
+            {
+                this._loggerFactory.CreateLogger<ChatServerListener>().LogError(ex, "The web bridge listener on port {Port} could not start.", bridgePort);
+            }
+        }
     }
 
     /// <summary>
@@ -61,6 +79,8 @@ public class ChatServerListener
     public void Stop()
     {
         this._chatClientListener?.Stop();
+        this._bridgeListener?.Stop();
+        this._bridgeListener = null;
     }
 
     private IPipelinedDecryptor? CreateDecryptor(PipeReader pipeReader)

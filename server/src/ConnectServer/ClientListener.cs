@@ -22,6 +22,7 @@ internal class ClientListener
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly IPacketHandler<Client> _packetHandler;
     private Listener? _listener;
+    private Listener? _bridgeListener;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientListener" /> class.
@@ -68,6 +69,7 @@ internal class ClientListener
         this._listener.ClientAccepting += this.OnClientAcceptingAsync;
         this._listener.ClientAccepted += this.OnClientAcceptedAsync;
         this._listener.Start(this._connectServerSettings.ListenerBacklog);
+        this._bridgeListener = this.StartBridgeListener();
 
         this._logger.LogInformation("Client Listener started, Port {0}", this._connectServerSettings.ClientListenerPort);
     }
@@ -78,7 +80,36 @@ internal class ClientListener
     public void StopListener()
     {
         this._listener?.Stop();
+        this._bridgeListener?.Stop();
+        this._bridgeListener = null;
         this._logger.LogInformation("Client Listener stopped");
+    }
+
+    /// <summary>
+    /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections
+    /// carry the browser's address in a required "PROXY" line.
+    /// </summary>
+    private Listener? StartBridgeListener()
+    {
+        if (ProxyHeader.BridgePortFor(this._connectServerSettings.ClientListenerPort) is not { } bridgePort)
+        {
+            return null;
+        }
+
+        var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true);
+        listener.ClientAccepting += this.OnClientAcceptingAsync;
+        listener.ClientAccepted += this.OnClientAcceptedAsync;
+        try
+        {
+            listener.Start(this._connectServerSettings.ListenerBacklog);
+            this._logger.LogInformation("Web bridge listener started, port {0} (127.0.0.1 only)", bridgePort);
+            return listener;
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "The web bridge listener on port {0} could not start; web players can't connect to this connect server.", bridgePort);
+            return null;
+        }
     }
 
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)

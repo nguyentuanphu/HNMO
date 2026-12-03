@@ -41,6 +41,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly ILoggerFactory _loggerFactory;
     private readonly int? _listenerPort;
     private Listener? _listener;
+    private Listener? _bridgeListener;
 
     /// <summary>
     /// The number of connections which were refused since a connection was accepted the last time.
@@ -136,6 +137,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         }
 
         this._listener.Start();
+        this._bridgeListener = this.StartBridgeListener(port);
 
         // Only after the start succeeded, so that a failed start doesn't leave a subscription
         // behind, which a following start would add a second time.
@@ -163,6 +165,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
         }
 
         this._listener.Stop();
+        this._bridgeListener?.Stop();
+        this._bridgeListener = null;
 
         this._logger.LogInformation($"Stopped listener on port {port}.");
         this.EncryptionFactoryPlugIn = null;
@@ -229,6 +233,34 @@ public class DefaultTcpGameServerListener : IGameServerListener
     /// with its resources. They are limited by the maximum players as well, so that connections
     /// which never log in can't use up the memory of the server.
     /// </remarks>
+    /// <summary>
+    /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections carry
+    /// the browser's address in a required "PROXY" line, read before the decryptor and the player exist. It shares the
+    /// admission (waiting logins) and the handlers of the players' listener.
+    /// </summary>
+    private Listener? StartBridgeListener(int port)
+    {
+        if (ProxyHeader.BridgePortFor(port) is not { } bridgePort)
+        {
+            return null;
+        }
+
+        var listener = new Listener(bridgePort, this.CreateDecryptor, this.CreateEncryptor, this._loggerFactory, bridge: true);
+        listener.ClientAccepted += this.OnClientAcceptedAsync;
+        listener.ClientAccepting += this.OnClientAcceptingAsync;
+        try
+        {
+            listener.Start();
+            this._logger.LogInformation("Web bridge listener started, port {port} (127.0.0.1 only)", bridgePort);
+            return listener;
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "The web bridge listener on port {port} could not start; web players can't connect to this game server.", bridgePort);
+            return null;
+        }
+    }
+
     private ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
     {
         var maximum = this._gameContext.ServerConfiguration.MaximumPlayers;

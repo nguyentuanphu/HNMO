@@ -716,25 +716,31 @@ async Task<IPEndPoint?> ResolveAllowedAsync(string host, int port)
 
 async Task RelayAsync(WebSocket socket, IPEndPoint endPoint, bool encrypted, IPEndPoint? browser, CancellationToken cancellationToken)
 {
+    // A game server on this computer has a listener for this bridge next to each of its ports (ProxyHeader.BridgePortFor:
+    // the port plus HNMO_BRIDGE_PORT_OFFSET, bound to 127.0.0.1), which requires the browser's address first, as a
+    // "PROXY" line. Without one (the offset is 0, or the address isn't sent), the players' port is used as it is.
+    var bridgePort = ProxyHeader.BridgePortFor(endPoint.Port);
+    var sendsAddress = sendClientAddress && browser is not null && IPAddress.IsLoopback(endPoint.Address) && bridgePort is not null;
+    var target = sendsAddress ? new IPEndPoint(endPoint.Address, bridgePort!.Value) : endPoint;
     SocketConnection pipe;
     try
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(connectTimeout);
-        pipe = await SocketConnection.ConnectAsync(endPoint).WaitAsync(timeout.Token).ConfigureAwait(false);
+        pipe = await SocketConnection.ConnectAsync(target).WaitAsync(timeout.Token).ConfigureAwait(false);
     }
     catch (Exception ex)
     {
-        app.Logger.LogInformation("Couldn't connect to {EndPoint}: {Message}", endPoint, ex.Message);
+        app.Logger.LogInformation("Couldn't connect to {EndPoint}: {Message}", target, ex.Message);
         await CloseQuietlyAsync(socket, WebSocketCloseStatus.EndpointUnavailable, "connect failed").ConfigureAwait(false);
         return;
     }
 
-    if (sendClientAddress && browser is not null && IPAddress.IsLoopback(endPoint.Address))
+    if (sendsAddress)
     {
         try
         {
-            await pipe.Output.WriteAsync(ProxyHeader.Line(browser, endPoint), cancellationToken).ConfigureAwait(false);
+            await pipe.Output.WriteAsync(ProxyHeader.Line(browser!, endPoint), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
