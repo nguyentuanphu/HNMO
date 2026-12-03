@@ -519,7 +519,9 @@ public class BridgeListenerTest
             Assert.That(harness.AcceptedCount, Is.Zero);
             Assert.That(harness.ReleasedCount, Is.EqualTo(1));
             Assert.That(logs.Entries.Any(e => e.Message.Contains(nameof(ProxyHeader.Failure.Cancelled), StringComparison.Ordinal)), Is.True);
-            Assert.That(logs.Entries.Where(e => e.Level >= LogLevel.Error || e.Exception is not null), Is.Empty);
+            // The aborted accept may finish before the stop signal is seen (Linux): the listener then logs its
+            // expected "was stopped" line at Debug with the ObjectDisposedException. No error, and no exception above Debug.
+            Assert.That(logs.Entries.Where(e => e.Level >= LogLevel.Error || (e.Exception is not null && e.Level > LogLevel.Debug)), Is.Empty);
         }
         finally
         {
