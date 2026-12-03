@@ -66,12 +66,15 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   const lifetime = await dispatchObjectMessage(page, npc.id, text);
   expect(lifetime).toBeGreaterThan(6000);
 
-  const mine = await bubbleOf(page, npc.id);
-  expect(mine?.text).toBe(text);
-  expect(mine?.kind).toBe('npc');
+  // The balloon and its label read together in the page while it lives (7 s): on a slow runner the round trips of the
+  // checks below took longer than that (CI run 47107911077 shard 7).
+  const shown = await page.waitForFunction(({ id, t }) => {
+    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
+    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => l.textContent?.includes(t));
+    return bubble && labels.length > 0 ? { text: bubble.text, kind: bubble.kind, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
+  }, { id: npc.id, t: text }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
+  expect(shown).toEqual({ text, kind: 'npc', labels: 1, visible: true });
   expect(await chatText(page)).toBe(before);
-  await expect(label).toHaveCount(1, { timeout: 3_000 });
-  await expect(label).toBeVisible({ timeout: 3_000 });
   await expectNoPageErrors(errors);
 });
 
@@ -87,11 +90,14 @@ test('two lines: the second message stacks under the first; both are in the ball
   // Both in one go: two page round trips could be further apart than a balloon lives, and the second would start a new one.
   await dispatchObjectMessage(page, npc.id, [first, second]);
 
-  const mine = await bubbleOf(page, npc.id);
-  expect(mine?.lines).toEqual([first, second]);
-  const label = page.locator('.label-speech').filter({ hasText: first }).filter({ hasText: second });
-  await expect(label).toHaveCount(1, { timeout: 3_000 });
-  await expect(label).toBeVisible({ timeout: 3_000 });
+  // The balloon's lines and its label, read together in the page while the balloon lives (on a slow runner two page
+  // round trips can outlast it).
+  const shown = await page.waitForFunction(({ id, lines }) => {
+    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
+    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => lines.every((line) => l.textContent?.includes(line)));
+    return bubble && labels.length > 0 ? { lines: bubble.lines, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
+  }, { id: npc.id, lines: [first, second] }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
+  expect(shown).toEqual({ lines: [first, second], labels: 1, visible: true });
   await expectNoPageErrors(errors);
 });
 
