@@ -167,8 +167,8 @@ function observeBalloon(page: Page, id: number, lines: string[], untilMs: number
       });
       if (visible.length > 0 && bubble) shown = true;
       if (target !== null && movedAt !== null && arrivedAt === null && g.mapNumber === target) arrivedAt = t;
-      // With `moveTo`: once the balloon is on screen the hero /moves to that map, in the same page call.
-      if (target !== null && shown && movedAt === null) { movedAt = t; g.online.say(`/move ${hero.name} ${target}`); }
+      // With `moveTo`: once the balloon and its label are there, the hero /moves to that map, in the same page call.
+      if (target !== null && bubble?.text === want && mine.length > 0 && movedAt === null) { movedAt = t; g.online.say(`/move ${hero.name} ${target}`); }
     };
     let raf = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -262,26 +262,24 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   await expectNoPageErrors(errors);
 });
 
-test('two lines: the second message stacks under the first; both are in the balloon', async ({ page }) => {
+test('two lines: the second message stacks under the first; both are in the balloon', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'test0');
-  const npc = await nearestNpc(page);
+  const npc = await nearestNpcOnScreen(page);
   const first = `First line ${npc.id}`;
   const second = `Second line ${npc.id}`;
 
-  // Both in one go: two page round trips could be further apart than a balloon lives, and the second would start a new one.
-  await dispatchObjectMessage(page, npc.id, [first, second]);
-
-  // The balloon's lines and its label, read together in the page while the balloon lives (on a slow runner two page
-  // round trips can outlast it).
-  const shown = await page.waitForFunction(({ id, lines }) => {
-    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
-    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => lines.every((line) => l.textContent?.includes(line)));
-    return bubble && labels.length > 0 ? { lines: bubble.lines, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
-  }, { id: npc.id, lines: [first, second] }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
-  expect(shown).toEqual({ lines: [first, second], labels: 1, visible: true });
+  // Both in one go, and the balloon's lines and its label read in the same page call: the dispatch's own round trip
+  // took longer than the balloon lives on a loaded machine (S6.3 acceptance: the waitForFunction after it timed out).
+  const seen = await observeBalloon(page, npc.id, [first, second], expectedLifetimeMs(second) - EDGE_MS, true);
+  await attach(testInfo, 'balloon-two-lines.json', seen);
+  expect(seen.snapshot?.lines).toEqual([first, second]);
+  const shown = seen.samples.find((s) => s.state && s.visible > 0);
+  expect(shown, 'the two-line label is drawn while the balloon lives').toBeTruthy();
+  expect({ text: shown!.text, labels: shown!.labels, anywhere: shown!.anywhere, visible: shown!.visible })
+    .toEqual({ text: `${first}\n${second}`, labels: 1, anywhere: 1, visible: 1 });
   await expectNoPageErrors(errors);
 });
 
@@ -359,7 +357,7 @@ test('leaving the map while a balloon is open removes it (no balloon over the ne
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'testgm'); // the game master account can /move
-  const npc = await nearestNpcOnScreen(page);
+  const npc = await nearestNpc(page);
   // A long line (about 11 s), so the map change comes well before the balloon would end by itself.
   const text = `Leaving ${npc.id} `.padEnd(60, '.');
   const label = page.locator('.label-speech').filter({ hasText: text });
@@ -371,13 +369,13 @@ test('leaving the map while a balloon is open removes it (no balloon over the ne
   // dispatched, seen on screen, the hero /moves, and the page watches until a second after the new map.
   const seen = await observeBalloon(page, npc.id, [text], 90_000, false, other);
   const mine = (s: Sample) => s.state && s.text === text;
-  const shown = seen.samples.find((s) => mine(s) && s.visible > 0);
+  const shown = seen.samples.find((s) => mine(s) && s.labels > 0);
   const state = edges(seen.samples, mine);
   const dom = edges(seen.samples, (s) => s.anywhere > 0);
   const summary = { ttl, shown: round(shown?.t ?? null), movedAt: round(seen.movedAt ?? null), arrivedAt: round(seen.arrivedAt ?? null), state, dom };
   await attach(testInfo, 'balloon-map-change.json', { summary, seen });
   console.log(`[balloon-map-change] ${JSON.stringify(summary)}`);
-  expect(shown, 'the balloon is on screen before the move').toBeTruthy();
+  expect(shown, 'the balloon and its label are there before the move').toBeTruthy();
   expect(seen.arrivedAt, `the hero reached map ${other}`).not.toBeNull();
   // The map change, not the balloon's own end, removed it: it must have come before TTL - 250 ms.
   expect(seen.arrivedAt!, 'INCONCLUSIVE: the new map came after the balloon would have ended by itself').toBeLessThan(ttl - EDGE_MS);
