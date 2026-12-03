@@ -21,6 +21,8 @@ export interface CharacterMovementSample {
   action: number;
   animTime: number;
   pathLength: number;
+  /** Character.serverCorrections when sampled. */
+  corrections: number;
 }
 
 export interface MovementFrameLog {
@@ -56,6 +58,8 @@ export interface PositionJumpEvent {
   reversal: boolean;
   /** The kind of the character ('player', 'monster'), so a check can treat the hero and server-driven monsters apart. */
   kind: string;
+  /** The server put the character at a position (ObjectMoved) in the last two samples: a correction, not a snap the client made. */
+  serverCorrection: boolean;
   /** Seconds since the previous sample of this character, and the speed the step implies (units per second). */
   gap: number;
   speed: number;
@@ -125,6 +129,7 @@ function sampleCharacter(c: Character): CharacterMovementSample {
     action: c.action,
     animTime: Math.round(c.time * 1000) / 1000,
     pathLength: c.path.length,
+    corrections: c.serverCorrections ?? 0,
   };
 }
 
@@ -256,6 +261,7 @@ export class MovementRecorder {
             distance: Math.round(step * 100) / 100,
             reversal,
             kind: sample.kind,
+            serverCorrection: sample.corrections !== (entries[i - 2] ?? prev).sample.corrections,
             gap: Math.round(gap * 10000) / 10000,
             speed: gap > 0 ? Math.round(step / gap) : 0,
           });

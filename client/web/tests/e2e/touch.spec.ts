@@ -17,7 +17,8 @@ interface TapPoints { walkable: { x: number; y: number; cell: { x: number; y: nu
 async function tapPoints(page: import('@playwright/test').Page): Promise<TapPoints> {
   return page.evaluate(async () => {
     const THREE = await import('three');
-    type G = { camera: import('three').PerspectiveCamera; world: { flags: Uint8Array; terrain: import('three').Object3D }; online: { hero: { cell: { x: number; y: number }; group: { parent: import('three').Object3D } } } };
+    type Pickable = { dead?: boolean; pickBounds(box: import('three').Box3): void };
+    type G = { camera: import('three').PerspectiveCamera; world: { flags: Uint8Array; terrain: import('three').Object3D }; online: { characters: Map<number, Pickable>; hero: { cell: { x: number; y: number }; group: { parent: import('three').Object3D } } } };
     const g = (window as unknown as { __game: G }).__game;
     const SIZE = 256, SCALE = 100, BLOCK = 0x04 | 0x08;
     const view = document.querySelector('#view')!;
@@ -32,6 +33,23 @@ async function tapPoints(page: import('@playwright/test').Page): Promise<TapPoin
       const local = root.worldToLocal(hit.point.clone());
       return { x: Math.floor(local.x / SCALE), y: Math.floor(local.y / SCALE) };
     };
+    // The screen rectangles of every character (monsters, NPCs, players): a tap inside one talks or attacks instead of walking.
+    const rects: { left: number; right: number; top: number; bottom: number }[] = [];
+    const box = new THREE.Box3();
+    for (const character of g.online.characters.values()) {
+      if (character.dead) continue;
+      character.pickBounds(box);
+      if (box.isEmpty()) continue;
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, behind = false;
+      for (let corner = 0; corner < 8 && !behind; corner++) {
+        const v = new THREE.Vector3(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y, corner & 4 ? box.max.z : box.min.z).project(g.camera);
+        if (v.z < -1 || v.z > 1) { behind = true; break; }
+        const x = rect.left + ((v.x + 1) / 2) * rect.width, y = rect.top + ((1 - v.y) / 2) * rect.height;
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      if (!behind && Number.isFinite(left)) rects.push({ left: left - 24, right: right + 24, top: top - 24, bottom: bottom + 24 });
+    }
+    const onCharacter = (x: number, y: number): boolean => rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
     const open = (c: { x: number; y: number }): boolean => c.x > 0 && c.y > 0 && c.x < SIZE - 1 && c.y < SIZE - 1 && (g.world.flags[c.y * SIZE + c.x] & BLOCK) === 0;
     const roomy = (c: { x: number; y: number }): boolean => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!open({ x: c.x + dx, y: c.y + dy })) return false; return true; };
     const hero = g.online.hero.cell;
@@ -41,6 +59,7 @@ async function tapPoints(page: import('@playwright/test').Page): Promise<TapPoin
         const x = rect.left + rect.width / 2 + Math.cos((a * Math.PI) / 180) * radius, y = rect.top + rect.height / 2 + Math.sin((a * Math.PI) / 180) * radius;
         if (x < rect.left + 20 || x > rect.right - 20 || y < rect.top + 20 || y > rect.bottom - 120) continue; // the bottom edge holds the bar
         if (document.elementFromPoint(x, y) !== view) continue;
+        if (onCharacter(x, y)) continue;
         const cell = cellAt(x, y);
         if (!cell) continue;
         const distance = Math.max(Math.abs(cell.x - hero.x), Math.abs(cell.y - hero.y));

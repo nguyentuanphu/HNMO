@@ -419,6 +419,8 @@ export class Character {
   healthStatus = -1;
   /** Set once the server reported its death: the death animation holds its last key. */
   dead = false;
+  /** How many times this character was put at a position instead of walking there (a server correction, a warp, a respawn: placeAt): the movement recorder tells such a jump from a snap the client made on its own. */
+  serverCorrections = 0;
   /** A monster's or NPC's type number, and how it attacks (Monsters.json). */
   monsterNumber: number | null = null;
   attacks: MonsterAttacksData | null = null;
@@ -553,6 +555,7 @@ export class Character {
   }
 
   placeAt(x: number, y: number, rotation?: number): void {
+    this.serverCorrections++;
     this.cell = { x, y };
     this.position.set(cellCenter(x), cellCenter(y));
     this.path = [];

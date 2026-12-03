@@ -4,7 +4,7 @@ import { MovementRecorder } from '../public/js/game/movementRecorder.js';
 
 // A replay of what the recorder saw in CI and in local runs: the hero rubber-banding back on a redirect is a reversal that
 // is a jump; a monster turning at its walking speed is a reversal at 300 units per second; a monster snapping is faster.
-const character = (id, kind, x, y, pathLength = 3) => ({ id, name: `${kind}${id}`, kind, position: { x, y }, angle: 0, action: 15, time: 0, path: new Array(pathLength).fill(0), dead: false });
+const character = (id, kind, x, y, pathLength = 3, serverCorrections = 0) => ({ id, name: `${kind}${id}`, kind, position: { x, y }, angle: 0, action: 15, time: 0, path: new Array(pathLength).fill(0), dead: false, serverCorrections });
 
 function replay(kind, positions, dt) {
   const recorder = new MovementRecorder();
@@ -46,4 +46,20 @@ test('a monster that is put back faster than it can walk is flagged as a snap', 
   const back = [[there.at(-1)[0] - 40, 0], [there.at(-1)[0] - 45, 0]];
   const reversals = replay('monster', [...there, ...back], dt);
   assert.ok(reversals.some((r) => r.kind === 'monster' && r.speed > 450), JSON.stringify(reversals));
+});
+
+test('a hero put back by the server is a correction, one that snaps back on its own is not', () => {
+  const walking = line(1000, 5, 6);
+  const back = [walking.at(-1)[0] - 227, 0];
+  const run = (correctionsAfter) => {
+    const recorder = new MovementRecorder();
+    recorder.start();
+    const frames = [...walking, back, [back[0] - 5, 0], [back[0] - 10, 0]];
+    frames.forEach(([x, y], i) => recorder.recordFrame(0.1667, character(1, 'player', x, y, 3, i >= walking.length ? correctionsAfter : 0), []));
+    return recorder.stop().events.positionJumps.filter((j) => j.reversal && j.kind === 'player');
+  };
+  const corrected = run(1);
+  const unprompted = run(0);
+  assert.ok(corrected.length >= 1 && corrected.every((j) => j.serverCorrection), JSON.stringify(corrected));
+  assert.ok(unprompted.length >= 1 && unprompted.every((j) => !j.serverCorrection), JSON.stringify(unprompted));
 });
