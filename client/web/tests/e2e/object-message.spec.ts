@@ -54,12 +54,20 @@ async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: strin
       if (d > range || (best && d >= best.d)) continue;
       c.pickBounds(box);
       const p = box.getCenter(new THREE.Vector3()).project(g.camera);
-      if (p.z <= 1 && Math.abs(p.x) <= 0.8 && Math.abs(p.y) <= 0.8) best = { id: c.id, name: c.name, d };
+      // The label sits over the head: the top of the body must leave room for it under the top of the view.
+      let top = -Infinity;
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+        top = Math.max(top, new THREE.Vector3(x, y, z).project(g.camera).y);
+      }
+      if (p.z <= 1 && Math.abs(p.x) <= 0.8 && p.y >= -0.8 && top <= 0.4) best = { id: c.id, name: c.name, d };
     }
     if (best) return { id: best.id, name: best.name };
+    // None with room for its label: stand 3 cells off the nearest NPC, trying the four diagonals in turn.
     const target = g.online.characters.get(near);
     if (target) {
-      const dx = Math.sign(hero.cell.x - target.cell.x), dy = Math.sign(hero.cell.y - target.cell.y);
+      const w = window as unknown as { __balloonWalks?: number };
+      const turn = w.__balloonWalks = (w.__balloonWalks ?? 0) + 1;
+      const [dx, dy] = [[1, 1], [-1, -1], [1, -1], [-1, 1]][turn % 4];
       g.online.walkTo({ x: target.cell.x + 3 * dx, y: target.cell.y + 3 * dy });
     }
     return null;
@@ -251,6 +259,15 @@ const EDGE_MS = 250;
 /** Watching goes on this long after the lifetime, to see nothing comes back. */
 const AFTER_MS = 1_500;
 
+/**
+ * The chat lines added since `before` that carry the balloon's text or its speaker's name: none may (ObjectMessage writes
+ * nothing to the chat). Other lines (a server's event announcement, Season 9's Kanturu notice) may come meanwhile.
+ */
+function speechInChat(before: string, after: string, needles: string[]): string[] {
+  const old = new Set(before.split('\n'));
+  return after.split('\n').filter((line) => !old.has(line) && needles.some((n) => n && line.includes(n)));
+}
+
 async function attach(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
   await testInfo.attach(name, { body: JSON.stringify(value, null, 1), contentType: 'application/json' });
 }
@@ -280,7 +297,7 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   expect({ text: shown!.text, labels: shown!.labels, anywhere: shown!.anywhere, visible: shown!.visible })
     .toEqual({ text, labels: 1, anywhere: 1, visible: 1 });
   expect(Math.max(...seen.samples.map((s) => s.anywhere)), 'never more than one label with this text').toBeLessThanOrEqual(1);
-  expect(await chatText(page)).toBe(before);
+  expect(speechInChat(before, await chatText(page), [text, npc.name]), 'nothing of the balloon in the chat window').toEqual([]);
   await expectNoPageErrors(errors);
 });
 
@@ -305,7 +322,7 @@ test('two lines: the second message stacks under the first; both are in the ball
   await expectNoPageErrors(errors);
 });
 
-test('the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms', async ({ page }, testInfo) => {
+test('the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -325,8 +342,10 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
   const visible = edges(s, (x) => x.visible > 0);
   const raf = seen.frames.map((t, i, all) => (i ? t - all[i - 1] : 0)).slice(1);
   const lower = ttl - EDGE_MS, upper = ttl + EDGE_MS;
+  const medianFrame = [...raf].sort((a, b) => a - b)[Math.floor(raf.length / 2)] ?? 0;
+  const domUpper = upper + medianFrame;
   const summary = {
-    realm: seen.season, ttlExpected: ttl, warmupMs: round(seen.warmupMs), snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
+    realm: seen.season, ttlExpected: ttl, domUpper: round(domUpper), warmupMs: round(seen.warmupMs), snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
     firstDomVisible: round(visible.first),
     state: { lastPresent: round(state.lastPresent), firstAbsent: round(state.firstAbsent), back: round(state.back) },
     dom: { lastPresent: round(dom.lastPresent), firstAbsent: round(dom.firstAbsent), back: round(dom.back) },
@@ -357,24 +376,26 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
   expect(seen.snapshot, 'the state has the balloon right after the dispatch').toMatchObject({ id: npc.id, kind: 'npc', text, lines: [text] });
 
   // An edge is proven by a sample on each side of it; samples that straddle the bound leave it INCONCLUSIVE.
-  const bound = (what: string, e: { lastPresent: number | null; firstAbsent: number | null }) => {
+  const bound = (what: string, e: { lastPresent: number | null; firstAbsent: number | null }, upper: number) => {
     const last = e.lastPresent ?? -Infinity, gone = e.firstAbsent ?? Infinity;
     expect.soft(last >= lower || gone <= lower ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL - ${EDGE_MS}`, `${what} lower edge observed`).toBe('decided');
     expect.soft(last, `${what} still present at TTL - ${EDGE_MS} = ${lower} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeGreaterThanOrEqual(lower);
-    expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL + ${EDGE_MS}`, `${what} upper edge observed`).toBe('decided');
-    expect.soft(gone, `${what} gone by TTL + ${EDGE_MS} = ${upper} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
+    expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around ${round(upper)} ms`, `${what} upper edge observed`).toBe('decided');
+    expect.soft(gone, `${what} gone by ${round(upper)} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
   };
   // The label's first frame: a page stall (no sample at all) across the bound leaves it INCONCLUSIVE.
   const beforeShown = visible.first === null ? undefined : [...s].reverse().find((x) => x.t < visible.first!);
   const shownStraddled = visible.first !== null && visible.first > SHOW_WITHIN_MS && beforeShown !== undefined && beforeShown.t < SHOW_WITHIN_MS && visible.first - beforeShown.t > EDGE_MS;
   expect.soft(shownStraddled ? `INCONCLUSIVE: no sample between ${round(beforeShown!.t)} and ${round(visible.first)} ms (the page stalled) around ${SHOW_WITHIN_MS} ms` : 'decided', 'label appearance observed').toBe('decided');
   expect.soft(visible.first ?? Infinity, `label visible within ${SHOW_WITHIN_MS} ms of the dispatch`).toBeLessThanOrEqual(SHOW_WITHIN_MS);
-  bound('state', state);
-  bound('DOM label', dom);
+  bound('state', state, upper);
+  // The label goes in the first game frame after the state's end: TTL + 250 ms plus one frame of this fixture
+  // (its median frame gap; about 16 ms on a GPU, 160-190 ms on the CI-like software WebGL).
+  bound('DOM label', dom, domUpper);
   expect.soft(state.back, 'the state does not come back after it expired').toBeNull();
   expect.soft(dom.back, 'the label does not come back after it went').toBeNull();
   expect.soft(summary.maxLabels, 'never more than one label with this text').toBeLessThanOrEqual(1);
-  expect.soft(await chatText(page), 'the chat window is unchanged').toBe(before);
+  expect.soft(speechInChat(before, await chatText(page), [text, npc.name]), 'nothing of the balloon in the chat window').toEqual([]);
   await expectNoPageErrors(errors);
 });
 
