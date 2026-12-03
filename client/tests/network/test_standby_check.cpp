@@ -80,7 +80,7 @@ TEST_CASE("The first failing check names the verdict [network]")
     CHECK(CheckStandby(facts) == StandbyVerdict::Usable);
 }
 
-TEST_CASE("A missing standby and a refused one dial fresh; an older Realm session does not [network]")
+TEST_CASE("A missing standby and a refused one dial fresh, an older Realm session does not [network]")
 {
     CHECK(DialFreshAfterStandby(false, StandbyVerdict::NotOpen));
     CHECK(DialFreshAfterStandby(true, StandbyVerdict::Usable));
