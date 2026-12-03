@@ -9,6 +9,7 @@ import { parseAppearance } from './items.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
 import { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC } from './talkReach.js';
+import { TERRAIN_SCALE } from '../formats.js';
 import type * as THREE from 'three';
 import type { Connection } from '../net/connection.js';
 import type { PacketValues } from '../net/packets.js';
@@ -25,6 +26,8 @@ const WALK_RESUMES = 3;          // corrections in a row a walk goes on after
 const RESUME_WINDOW_MS = 2000;   // a correction this soon after the next part of a walk was sent answers it
 const RESUME_WINDOW_UPDATES = 3; // or this few updates (frames) after it, on a machine whose frames take long
 const PING_INTERVAL_MS = 20000;
+const READD_WINDOW_MS = 2000;   // a monster added again this soon after it was taken out of view...
+const READD_WALK_CELLS = 6;     // ...and this near where it was shown walks on from there (see lastShown)
 
 const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4, PING_REQUEST: 0x71 };
 const MAP_CHANGED_SUB_CODE = 0x0f;
@@ -96,6 +99,12 @@ export class OnlineWorld {
    * player who walked right after coming into view stayed there for good on the other players' screens.
    */
   private readonly pendingPlacements = new Map<number, Placement>();
+  /**
+   * Where a monster was last shown when the server took it out of view: the server can take one out and add it again
+   * moments later under the same id (its view handover as the monster and the hero cross area edges). Added again near
+   * there, it walks on from where it was shown instead of jumping to its cell. The server's cell stays where it goes.
+   */
+  private readonly lastShown = new Map<number, { x: number; y: number; type: number; at: number }>();
   onChange: OnlineWorldOptions['onChange'];
   /** A player came into view with these effects (buffs), or a character left it (effects null). */
   onEffects?: (id: number, effects: number[] | null) => void;
@@ -190,7 +199,14 @@ export class OnlineWorld {
       // Where the server's packets since it came into view put it (its walks and moves while it was loading).
       placement = this.pendingPlacements.get(id) ?? placement;
       character.placeAt(placement.x, placement.y, placement.rotation);
-      if (placement.targetX !== placement.x || placement.targetY !== placement.y) character.walkStraightTo(placement.targetX, placement.targetY);
+      const shown = this.lastShown.get(id);
+      this.lastShown.delete(id);
+      if (shown && shown.type === this.npcTypes.get(id) && performance.now() - shown.at <= READD_WINDOW_MS
+        && Math.max(Math.abs(shown.x / TERRAIN_SCALE - placement.targetX), Math.abs(shown.y / TERRAIN_SCALE - placement.targetY)) <= READD_WALK_CELLS) {
+        character.position.x = shown.x;
+        character.position.y = shown.y;
+        character.walkStraightTo(placement.targetX, placement.targetY);
+      } else if (placement.targetX !== placement.x || placement.targetY !== placement.y) character.walkStraightTo(placement.targetX, placement.targetY);
       this.characters.set(id, character);
       character.update(0, this.world); // placed and posed before its first frame
       this.root.add(character.group);
@@ -232,11 +248,15 @@ export class OnlineWorld {
       const id = Id & ID_MASK;
       this.pending.delete(id);
       this.pendingPlacements.delete(id);
+      const type = this.npcTypes.get(id);
       // Object ids are reused (a respawn, another map): the old NPC's type must not stay behind for the next object of that id.
       this.npcTypes.delete(id);
       this.onEffects?.(id, null);
       const character = this.characters.get(id);
       if (!character) continue;
+      if (character.kind === 'monster' && type !== undefined && !character.dead) {
+        this.lastShown.set(id, { x: character.position.x, y: character.position.y, type, at: performance.now() });
+      }
       this.root.remove(character.group);
       this.characters.delete(id);
       character.release();
@@ -298,6 +318,7 @@ export class OnlineWorld {
     this.npcTypes.clear();
     this.pending.clear();
     this.pendingPlacements.clear();
+    this.lastShown.clear();
     this.onCharactersCleared?.();
     this.onChange?.();
   }
