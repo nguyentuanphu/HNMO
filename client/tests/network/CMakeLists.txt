@@ -114,6 +114,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_connection_info_packet
+    SOURCES
+        test_connection_info_packet.cpp
+)
+
+mu_add_test(
     NAME test_connection_lifecycle
     SOURCES
         test_connection_lifecycle.cpp

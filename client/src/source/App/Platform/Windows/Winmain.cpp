@@ -899,7 +899,8 @@ BOOL Util_CheckOption(std::wstring lpszCommandLine, wchar_t cOption, std::wstrin
 #include <tlhelp32.h>
 #endif
 
-wchar_t g_lpszCmdURL[50];
+wchar_t g_lpszCmdURL[Core::Platform::MaxServerHostLength + 1];
+// lpszURL holds MaxServerHostLength + 1 characters (g_lpszCmdURL).
 BOOL GetConnectServerInfo(wchar_t* szCmdLine, wchar_t* lpszURL, WORD* pwPort)
 {
     std::wstring lpszTemp = {
@@ -911,7 +912,13 @@ BOOL GetConnectServerInfo(wchar_t* szCmdLine, wchar_t* lpszURL, WORD* pwPort)
         return FALSE;
     }
 
-    wcscpy(lpszURL, lpszTemp.c_str());
+    // A host that does not fit is refused, not cut (a cut name is another host): config.ini's server is used instead.
+    if (!Core::Platform::CopyServerHost(lpszTemp, lpszURL, Core::Platform::MaxServerHostLength + 1))
+    {
+        g_ErrorReport.Write(L"> /u server host refused (%zu characters, at most %zu): using config.ini.\r\n",
+                            lpszTemp.size(), Core::Platform::MaxServerHostLength);
+        return FALSE;
+    }
     if (!Util_CheckOption(szCmdLine, L'p', lpszTemp))
     {
         return FALSE;

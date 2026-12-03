@@ -129,6 +129,7 @@ using namespace mu::ui::window;
 #include "Network/Server/GuildRelationshipResult.h"
 #include "Guild/GuildRelationshipResultText.h"
 #include "Network/Server/RemoveAllianceGuildResult.h"
+#include "Network/Server/ConnectionInfoPacket.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/Skills/SkillHotkeyConfiguration.h"
@@ -608,11 +609,20 @@ void ReceiveServerList(const BYTE* ReceiveBuffer)
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0xF4 [ReceiveServerList]");
 }
-void ReceiveServerConnect(const BYTE* ReceiveBuffer)
+void ReceiveServerConnect(const BYTE* ReceiveBuffer, int Size)
 {
-    auto Data = (LPPRECEIVE_SERVER_ADDRESS)ReceiveBuffer;
-    wchar_t IP[16];
-    CMultiLanguage::ConvertFromUtf8(IP, Data->IP);
+    // Read with the length that arrived: a short packet or an address without its NUL is refused, never read past.
+    Network::ConnectServerPackets::ConnectionInfo info;
+    const auto error = Network::ConnectServerPackets::DecodeConnectionInfo(
+        ReceiveBuffer, Size > 0 ? static_cast<std::size_t>(Size) : 0, info);
+    if (error != Network::ConnectServerPackets::ConnectionInfoError::None)
+    {
+        g_ErrorReport.Write(L"[ReceiveServerConnect] malformed ConnectionInfo refused (%hs, %d bytes)\r\n",
+                            Network::ConnectServerPackets::DescribeConnectionInfoError(error), Size);
+        return;
+    }
+    const wchar_t* IP = info.host.c_str();
+    const unsigned short port = info.port;
 
     g_ErrorReport.Write(L"[ReceiveServerConnect]");
     if (!GameLogic::SeasonNine::RealmSessionCache::Instance().ConsumeValidPendingServerChoice())
@@ -622,7 +632,7 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer)
     }
     DeleteSocket();
 
-    if (!CreateSocket(IP, Data->Port, ConnectionKind::GameServer))
+    if (!CreateSocket(IP, port, ConnectionKind::GameServer))
     {
         // The connect server still lists a game server that is down.
         LoginSceneReconnect::Instance().OnServerUnreachable(LoginServer::Game);
@@ -633,7 +643,7 @@ void ReceiveServerConnect(const BYTE* ReceiveBuffer)
     g_bGameServerConnected = TRUE;
 
     wchar_t Text[100];
-    mu_swprintf(Text, I18N::Game::YouAreConnectedToTheServer, IP, Data->Port);
+    mu_swprintf(Text, I18N::Game::YouAreConnectedToTheServer, IP, port);
     UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
 }
 
@@ -13513,7 +13523,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             ReceiveServerList(ReceiveBuffer);
             break;
         case 0x03:
-            ReceiveServerConnect(ReceiveBuffer);
+            ReceiveServerConnect(ReceiveBuffer, Size);
             break;
         case 0x05:
             ReceiveServerConnectBusy(ReceiveBuffer);
