@@ -54,6 +54,11 @@ export interface PositionJumpEvent {
   name: string;
   distance: number;
   reversal: boolean;
+  /** The kind of the character ('player', 'monster'), so a check can treat the hero and server-driven monsters apart. */
+  kind: string;
+  /** Seconds since the previous sample of this character, and the speed the step implies (units per second). */
+  gap: number;
+  speed: number;
 }
 
 export interface MovementSummary {
@@ -245,10 +250,14 @@ export class MovementRecorder {
           prev.sample.pathLength > 0 && sample.pathLength > 0 &&
           dx * prevVx + dy * prevVy < -0.5 * step * prevStep;
         if (step > maxNormalStep || reversal) {
+          const gap = time - prev.time;
           positionJumps.push({
             time, id, name: sample.name,
             distance: Math.round(step * 100) / 100,
             reversal,
+            kind: sample.kind,
+            gap: Math.round(gap * 10000) / 10000,
+            speed: gap > 0 ? Math.round(step / gap) : 0,
           });
         }
         prevVx = dx; prevVy = dy; prevStep = step;

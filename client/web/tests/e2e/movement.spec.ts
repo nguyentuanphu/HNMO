@@ -39,6 +39,9 @@ interface DebugWin {
   };
 }
 
+// Monsters walk 3 cells (300 units) per second; a turn is a reversal at that speed.
+const MONSTER_TURN_MAX_SPEED = 450;
+
 test('measure movement in Lorencia and Devias', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   await enterWorld(page, 'test8');
@@ -97,8 +100,11 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   }, null, 2));
 
   expect(summary.frames).toBeGreaterThan(100);
-  // Zero backward-reversal jumps on mid-walk redirects.
-  expect(summary.events.positionJumps.filter((j) => j.reversal)).toEqual([]);
+  // Zero backward-reversal jumps of the hero on mid-walk redirects.
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player')).toEqual([]);
+  // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
+  // every monster turn seen in CI and in 10 local runs). A reversal that is faster than 1.5 times that is a snap.
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'monster' && j.speed > MONSTER_TURN_MAX_SPEED)).toEqual([]);
 
   // Return to Lorencia for clean state.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
