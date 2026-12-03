@@ -402,6 +402,9 @@ struct ConnectAttempt
     unsigned short port = 0;
     ConnectionKind kind = ConnectionKind::ConnectServer;
     bool serverPick = false; // a game server the connect server sent the client to
+    // The Realm session this attempt was made in. A greeting that comes after the Realm switched belongs to the old
+    // session: it must not cache its endpoint under the new generation or start a login.
+    std::uint64_t generation = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
 };
 ConnectAttempt s_connectAttempt;
 
@@ -645,12 +648,22 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
     auto Data2 = (LPPRECEIVE_JOIN_SERVER)ReceiveBuffer;
     mu::log::Get("network")->info("NET: Login response result=0x{:02X}", Data2->Result);
 
+    // A greeting from an attempt of an older Realm session is dropped before it changes anything.
+    if (s_connectAttempt.kind == ConnectionKind::GameServer &&
+        !GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(s_connectAttempt.generation))
+    {
+        mu::log::Get("network")->info("NET: greeting of an older Realm session ignored (generation {})",
+                                      s_connectAttempt.generation);
+        return;
+    }
+
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
     // login/character/join sequence, which the connect server can't answer. Cached on its greeting,
     // not when connecting, so a server that couldn't be reached never replaces the last good one.
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port);
+        ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port,
+                                                 s_connectAttempt.generation);
     }
 
     // A login may follow: the server let the client in, and the client is new enough.

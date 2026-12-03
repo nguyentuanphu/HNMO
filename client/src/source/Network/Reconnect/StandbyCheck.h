@@ -53,3 +53,16 @@ inline StandbyVerdict CheckStandby(const StandbyFacts& facts)
     }
     return StandbyVerdict::Usable;
 }
+
+// After TakeStandby: whether the login scene dials a fresh game server connection. No standby (it never opened) and a
+// refused one both dial, except one of an older Realm session: that reconnect ends and no socket is touched.
+inline bool DialFreshAfterStandby(bool standbyPresent, StandbyVerdict verdict)
+{
+    return !standbyPresent || verdict != StandbyVerdict::StaleGeneration;
+}
+
+// Right before the reconnect's login goes out: over an open connection that has a live handle, once per attempt.
+inline bool CanSendReconnectLogin(Network::ConnectionState state, std::int32_t handle, bool alreadySent)
+{
+    return !alreadySent && state != Network::ConnectionState::Closed && handle > 0;
+}

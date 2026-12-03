@@ -5,6 +5,7 @@
 
 #include "Core/Globals/_define.h"  // MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE
 
+#include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/ConnectionKind.h"
 
 class Connection;
@@ -41,7 +42,8 @@ public:
     static ReconnectManager& Instance();
 
     // Session cache, populated during normal play.
-    void CacheServer(const wchar_t* ip, unsigned short port);
+    // generation: the Realm session the greeting's connection was made in (a stale one never gets here).
+    void CacheServer(const wchar_t* ip, unsigned short port, uint64_t generation);
     void CacheCredentials(const wchar_t* username, const wchar_t* password);
     void CacheCharacter(const wchar_t* characterName);
     void ClearSession();
@@ -60,7 +62,16 @@ public:
     // The connection that found the server back, for the login scene to log in over
     // (null when there is none): it opened before the teardown and has received nothing
     // yet, so the server's greeting comes in the login scene.
-    std::unique_ptr<Connection> TakeStandby();
+    // present: there was a standby; verdict: why it was refused (Usable when it is handed over). A refused standby is
+    // closed; the caller dials a fresh game server connection unless the verdict is StaleGeneration (the Realm
+    // session is over: the reconnect gives up on the next update, no socket of the new Realm is touched).
+    struct StandbyTake
+    {
+        std::unique_ptr<Connection> connection;
+        bool present = false;
+        StandbyVerdict verdict = StandbyVerdict::NotOpen;
+    };
+    StandbyTake TakeStandby();
 
     // Lifecycle.
     void RequestBegin();  // detector asks to start reconnect (begins probing)
@@ -99,6 +110,8 @@ private:
 
     bool m_active = false;
     bool m_beginPending = false;       // RequestBegin posted, Begin not yet run
+    bool m_abortStale = false;         // the standby belonged to an older Realm session: give up on the next Update
+    bool m_loginSent = false;          // the login of this attempt went out (one per attempt)
     bool m_cancelRequested = false;    // Cancel clicked, Abort not yet run
     bool m_abortAfterTeardown = false; // cancel during Probing: tear down, then abort
     bool m_hasSession = false;

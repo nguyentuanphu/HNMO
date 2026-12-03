@@ -273,7 +273,14 @@ void CreateLogInScene()
     {
         if (reconnect.CanDialCachedSession())
         {
-            ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), ConnectionKind::GameServer, reconnect.TakeStandby());
+            // A refused standby is closed and a fresh game server connection dialled; one of an older Realm session
+            // ends the reconnect instead (TakeStandby asks for that), and touches no socket.
+            auto standby = reconnect.TakeStandby();
+            if (DialFreshAfterStandby(standby.present, standby.verdict))
+            {
+                ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), ConnectionKind::GameServer,
+                                std::move(standby.connection));
+            }
         }
     }
     else

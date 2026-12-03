@@ -44,12 +44,14 @@ ReconnectManager& ReconnectManager::Instance()
 ReconnectManager::ReconnectManager() = default;
 ReconnectManager::~ReconnectManager() = default;
 
-std::unique_ptr<Connection> ReconnectManager::TakeStandby()
+ReconnectManager::StandbyTake ReconnectManager::TakeStandby()
 {
+    StandbyTake take;
     if (!m_standby)
     {
-        return nullptr;
+        return take;
     }
+    take.present = true;
 
     // Log in over the standby only while it still is what it was opened for; otherwise drop it and let the login
     // scene dial a fresh game server connection (ownership moves out of the manager exactly once either way).
@@ -62,16 +64,22 @@ std::unique_ptr<Connection> ReconnectManager::TakeStandby()
         m_standbyPort == m_serverPort && wcscmp(m_standbyIp, m_serverIp) == 0;
     facts.generationCurrent = m_standbyGeneration == m_realmGeneration &&
                               (m_realmGeneration == 0 || cache.IsCurrentGeneration(m_realmGeneration));
-    if (CheckStandby(facts) != StandbyVerdict::Usable)
+    take.verdict = CheckStandby(facts);
+    if (take.verdict != StandbyVerdict::Usable)
     {
         m_standby.reset();
-        return nullptr;
+        if (take.verdict == StandbyVerdict::StaleGeneration)
+        {
+            m_abortStale = true;
+        }
+        return take;
     }
 
-    return std::move(m_standby);
+    take.connection = std::move(m_standby);
+    return take;
 }
 
-void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port)
+void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port, uint64_t generation)
 {
     if (ip == nullptr)
     {
@@ -85,7 +93,7 @@ void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port)
         wcscpy_s(m_serverIp, _countof(m_serverIp), ip);
     }
     m_serverPort = port;
-    m_realmGeneration = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
+    m_realmGeneration = generation;
 }
 
 void ReconnectManager::CacheCredentials(const wchar_t* username, const wchar_t* password)
@@ -214,6 +222,16 @@ void ReconnectManager::Update()
         return;
     }
 
+    if (m_abortStale)
+    {
+        m_abortStale = false;
+        if (m_active)
+        {
+            Abort();
+        }
+        return;
+    }
+
     if (!m_active)
     {
         return;
@@ -329,6 +347,14 @@ void ReconnectManager::UpdateConnecting()
             EnterPhase(Phase::Retrying);
             return;
         }
+
+        // One login per attempt, only over the connection that was greeted and is still open.
+        if (SocketClient == nullptr ||
+            !CanSendReconnectLogin(SocketClient->State(), SocketClient->GetHandle(), m_loginSent))
+        {
+            return;
+        }
+        m_loginSent = true;
 
         g_LoginWin.Show(false);
 
@@ -486,6 +512,10 @@ void ReconnectManager::Abort()
 
 void ReconnectManager::EnterPhase(Phase phase)
 {
+    if (phase == Phase::Connecting || phase == Phase::Retrying || phase == Phase::Probing)
+    {
+        m_loginSent = false; // a new attempt
+    }
     m_phase = phase;
     m_phaseStartTime = WorldTime;
 }

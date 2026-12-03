@@ -79,3 +79,26 @@ TEST_CASE("The first failing check names the verdict [network]")
     facts.generationCurrent = true;
     CHECK(CheckStandby(facts) == StandbyVerdict::Usable);
 }
+
+TEST_CASE("A missing standby and a refused one dial fresh; an older Realm session does not [network]")
+{
+    CHECK(DialFreshAfterStandby(false, StandbyVerdict::NotOpen));
+    CHECK(DialFreshAfterStandby(true, StandbyVerdict::Usable));
+    CHECK(DialFreshAfterStandby(true, StandbyVerdict::NotOpen));
+    CHECK(DialFreshAfterStandby(true, StandbyVerdict::NoHandle));
+    CHECK(DialFreshAfterStandby(true, StandbyVerdict::WrongKind));
+    CHECK(DialFreshAfterStandby(true, StandbyVerdict::WrongEndpoint));
+    CHECK_FALSE(DialFreshAfterStandby(true, StandbyVerdict::StaleGeneration));
+}
+
+TEST_CASE("The reconnect login goes out once, over an open connection with a live handle [network]")
+{
+    using Network::ConnectionState;
+    CHECK(CanSendReconnectLogin(ConnectionState::Open, 5, false));
+    CHECK(CanSendReconnectLogin(ConnectionState::Connecting, 5, false));
+    CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Open, 5, true));
+    CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Closed, 5, false));
+    CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Closed, 5, true));
+    CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Open, 0, false));
+    CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Open, -1, false));
+}
