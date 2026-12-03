@@ -7,7 +7,8 @@ interface Game {
   mapNumber: number | null;
   camera: import('three').PerspectiveCamera;
   online: {
-    hero: { name: string; cell: { x: number; y: number } };
+    hero: { name: string; cell: { x: number; y: number }; isWalking: boolean };
+    walkTo(cell: { x: number; y: number }): boolean;
     characters: Map<number, { id: number; name: string; kind: string; monsterNumber: number | null; cell: { x: number; y: number }; pickBounds(box: import('three').Box3): import('three').Box3 }>;
     connection: { dispatch(bytes: Uint8Array): void };
     say(text: string): void;
@@ -33,13 +34,18 @@ async function nearestNpc(page: Page): Promise<{ id: number; name: string }> {
   }, LABEL_RANGE, { timeout: 90_000 }).then((h) => h.jsonValue()) as { id: number; name: string };
 }
 
-/** The nearest NPC in the label range whose centre is in the view, so its label is on the screen (timed tests). */
+/**
+ * The nearest NPC in the label range whose centre is in the view, so its label is on the screen (timed tests), with the
+ * hero standing still. When none is on screen (a fresh character's spot, e.g. Season 9's Lorencia start), the hero
+ * walks to a few cells from the nearest NPC in range first.
+ */
 async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: string }> {
-  await nearestNpc(page); // the world and its NPCs are there
-  const pick = () => page.evaluate(async (range) => {
+  const nearest = await nearestNpc(page); // the world and its NPCs are there
+  const pick = () => page.evaluate(async ({ range, near }) => {
     const THREE = await import('three');
     const g = (window as unknown as { __game: Game }).__game;
     const hero = g.online.hero;
+    if (hero.isWalking) return null;
     const box = new THREE.Box3();
     let best: { id: number; name: string; d: number } | null = null;
     for (const c of g.online.characters.values()) {
@@ -48,12 +54,18 @@ async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: strin
       if (d > range || (best && d >= best.d)) continue;
       c.pickBounds(box);
       const p = box.getCenter(new THREE.Vector3()).project(g.camera);
-      if (p.z <= 1 && Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9) best = { id: c.id, name: c.name, d };
+      if (p.z <= 1 && Math.abs(p.x) <= 0.8 && Math.abs(p.y) <= 0.8) best = { id: c.id, name: c.name, d };
     }
-    return best ? { id: best.id, name: best.name } : null;
-  }, LABEL_RANGE);
+    if (best) return { id: best.id, name: best.name };
+    const target = g.online.characters.get(near);
+    if (target) {
+      const dx = Math.sign(hero.cell.x - target.cell.x), dy = Math.sign(hero.cell.y - target.cell.y);
+      g.online.walkTo({ x: target.cell.x + 3 * dx, y: target.cell.y + 3 * dy });
+    }
+    return null;
+  }, { range: LABEL_RANGE, near: nearest.id });
   let found: { id: number; name: string } | null = null;
-  await expect.poll(async () => (found = await pick()) !== null, { message: 'an NPC on the screen near the hero', timeout: 60_000 }).toBe(true);
+  await expect.poll(async () => (found = await pick()) !== null, { message: 'an NPC on the screen near the standing hero', timeout: 90_000, intervals: [1_000, 2_000] }).toBe(true);
   return found!;
 }
 
