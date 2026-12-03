@@ -37,6 +37,63 @@ public class Launcher : ILauncher
     public string? MainExePath { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a failed registry write is ignored.
+    /// The HNMO client takes the address from the command line (which wins over its config.ini), so with a
+    /// host profile the registry, which only older clients read, is a best effort.
+    /// </summary>
+    public bool IsRegistryOptional { get; set; }
+
+    /// <summary>
+    /// Builds the command line arguments for main.exe, one entry each: <c>connect /u&lt;ip&gt; /p&lt;port&gt;</c>.
+    /// The client reads <c>/u</c> and <c>/p</c> (up to the next space) and then ignores config.ini's
+    /// [CONNECTION SETTINGS] ServerIP/ServerPort.
+    /// </summary>
+    /// <param name="ipAddress">The resolved address.</param>
+    /// <param name="port">The port.</param>
+    /// <returns>The arguments.</returns>
+    public static IReadOnlyList<string> BuildArguments(string ipAddress, int port)
+    {
+        if (string.IsNullOrWhiteSpace(ipAddress) || ipAddress.Any(char.IsWhiteSpace))
+        {
+            throw new ArgumentException("The address must not be empty or contain spaces.", nameof(ipAddress));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        return ["connect", $"/u{ipAddress}", $"/p{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"];
+    }
+
+    /// <summary>
+    /// Creates the start info for main.exe.
+    /// </summary>
+    /// <param name="mainExePath">The path of main.exe.</param>
+    /// <param name="ipAddress">The resolved address.</param>
+    /// <param name="port">The port.</param>
+    /// <returns>The start info.</returns>
+    public static ProcessStartInfo CreateStartInfo(string mainExePath, string ipAddress, int port)
+    {
+        // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
+        var fullPath = Path.GetFullPath(mainExePath);
+        var startInfo = new ProcessStartInfo(fullPath)
+        {
+            WorkingDirectory = Path.GetDirectoryName(fullPath)!,
+            UseShellExecute = true,
+            Verb = "open",
+        };
+        foreach (var argument in BuildArguments(ipAddress, port))
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            startInfo.LoadUserProfile = true;
+        }
+
+        return startInfo;
+    }
+
+    /// <summary>
     /// Launches Mu with the set configuration.
     /// </summary>
     public void LaunchClient()
@@ -55,17 +112,20 @@ public class Launcher : ILauncher
 
         if (this.ResolveHost() is not { } ipAddress)
         {
-            MessageBox.Show($"Address '{this.HostAddress} could not be resolved to an IPv4 address.", "Error");
+            MessageBox.Show($"Address '{this.HostAddress}' could not be resolved to an IPv4 address.", "Error");
             return;
         }
 
         if (OperatingSystem.IsWindows())
         {
-            using var localMachineKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
-            using var key = localMachineKey.CreateSubKey(@"SOFTWARE\WebZen\Mu\Connection");
-            key.SetValue("Key", Environment.TickCount, RegistryValueKind.DWord);
-            key.SetValue("ParameterA", this.HostEncode(ipAddress), RegistryValueKind.String);
-            key.SetValue("ParameterB", this.PortEncode(ipAddress), RegistryValueKind.DWord);
+            try
+            {
+                this.WriteRegistry(ipAddress);
+            }
+            catch (Exception ex) when (this.IsRegistryOptional && ex is UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // Not elevated: the command line still carries the address.
+            }
         }
         else
         {
@@ -78,19 +138,16 @@ public class Launcher : ILauncher
             }
         }
 
-        var info = new DirectoryInfo(this.MainExePath!);
-        var startInfo = new ProcessStartInfo(this.MainExePath, ["connect", $"/u{ipAddress}", $"/p{this.HostPort}"])
-        {
-            WorkingDirectory = info.Parent!.FullName,
-            UseShellExecute = true,
-            Verb = "open",
-        };
-        if (OperatingSystem.IsWindows())
-        {
-            startInfo.LoadUserProfile = true;
-        }
+        Process.Start(CreateStartInfo(this.MainExePath!, ipAddress, this.HostPort));
+    }
 
-        Process.Start(startInfo);
+    private void WriteRegistry(string ipAddress)
+    {
+        using var localMachineKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+        using var key = localMachineKey.CreateSubKey(@"SOFTWARE\WebZen\Mu\Connection");
+        key.SetValue("Key", Environment.TickCount, RegistryValueKind.DWord);
+        key.SetValue("ParameterA", this.HostEncode(ipAddress), RegistryValueKind.String);
+        key.SetValue("ParameterB", this.PortEncode(ipAddress), RegistryValueKind.DWord);
     }
 
     /// <summary>
@@ -130,7 +187,16 @@ public class Launcher : ILauncher
             return this.HostAddress;
         }
 
-        var entry = Dns.GetHostEntry(this.HostAddress!);
+        IPHostEntry entry;
+        try
+        {
+            entry = Dns.GetHostEntry(this.HostAddress!);
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+
         if (entry.AddressList.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) is { } ipAddress)
         {
             var address = ipAddress.ToString();

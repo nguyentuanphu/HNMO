@@ -15,7 +15,16 @@ using System.Xml.Serialization;
 /// </summary>
 public partial class MainForm : Form
 {
-    private const string ConfigFileName = "launcher.config";
+    /// <summary>
+    /// The remembered settings, next to the launcher executable so a shortcut with another working directory
+    /// finds them too.
+    /// </summary>
+    private static readonly string ConfigFileName = Path.Combine(HostProfileLoader.LauncherDirectory, "launcher.config");
+
+    /// <summary>
+    /// The host profile (hnmo-server.json) bundled with the launcher, if any.
+    /// </summary>
+    private readonly HostProfileResult _hostProfile;
 
     /// <summary>
     /// Gets or sets the binding list for the configured hosts.
@@ -29,6 +38,8 @@ public partial class MainForm : Form
     {
         this.InitializeComponent();
         this.LoadOptions();
+        this._hostProfile = HostProfileLoader.Load();
+        this.ApplyHostProfile();
         this.UpdateButtonStates();
     }
 
@@ -44,6 +55,21 @@ public partial class MainForm : Form
 
     private BindingList<ClientResolution> Resolutions { get; set; } = new(LauncherSettings.DefaultResolutions);
 
+    /// <inheritdoc />
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (this._hostProfile.Status == HostProfileStatus.Invalid)
+        {
+            MessageBox.Show(
+                this,
+                $"The server profile can't be used, so the game can't be started:{Environment.NewLine}{Environment.NewLine}{this._hostProfile.Error}{Environment.NewLine}{Environment.NewLine}File: {this._hostProfile.FilePath}{Environment.NewLine}{Environment.NewLine}Please download the package again or contact your server's host.",
+                "Invalid server profile",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
     /// <summary>
     /// Launches the game client (main.exe) to connect to the configured address.
     /// </summary>
@@ -53,13 +79,28 @@ public partial class MainForm : Form
     {
         try
         {
-            var selectedHost = (ServerHostSettings)this._serversComboBox.SelectedItem!;
-            var launcher = new Launcher
+            Launcher launcher;
+            switch (this._hostProfile.Status)
             {
-                HostAddress = selectedHost.Address,
-                HostPort = selectedHost.Port,
-                MainExePath = this.MainExePathTextBox.Text,
-            };
+                case HostProfileStatus.Valid:
+                    var profile = this._hostProfile.Profile!;
+                    launcher = new Launcher { HostAddress = profile.Host, HostPort = profile.Port, IsRegistryOptional = true };
+                    break;
+                case HostProfileStatus.Invalid:
+                    // Never fall back to another server.
+                    return;
+                default:
+                    var selectedHost = (ServerHostSettings)this._serversComboBox.SelectedItem!;
+                    launcher = new Launcher { HostAddress = selectedHost.Address, HostPort = selectedHost.Port };
+                    break;
+            }
+
+            if (this.LocateMainExe() is not { } mainExePath)
+            {
+                return;
+            }
+
+            launcher.MainExePath = mainExePath;
             launcher.LaunchClient();
 
             this.SaveCurrentOptions();
@@ -192,6 +233,64 @@ public partial class MainForm : Form
         var isServerSelected = this._serversComboBox.SelectedItem is ServerHostSettings;
         this._editHostButton.Enabled = isServerSelected;
         this._removeHostButton.Enabled = isServerSelected;
-        this._launchButton.Enabled = isServerSelected;
+        this._launchButton.Enabled = this._hostProfile?.Status switch
+        {
+            HostProfileStatus.Valid => true,
+            HostProfileStatus.Invalid => false,
+            _ => isServerSelected,
+        };
+    }
+
+    /// <summary>
+    /// With a host profile, the bundled server replaces the server list: it's shown, not chosen.
+    /// </summary>
+    private void ApplyHostProfile()
+    {
+        if (this._hostProfile.Status == HostProfileStatus.Missing)
+        {
+            return;
+        }
+
+        this._serversComboBox.Visible = false;
+        this._addHostButton.Visible = false;
+        this._editHostButton.Visible = false;
+        this._removeHostButton.Visible = false;
+        this._profileLabel.Visible = true;
+
+        if (this._hostProfile.Profile is { } profile)
+        {
+            this._profileLabel.Text = $"{profile.DisplayName} ({profile.Endpoint})";
+            this.Text = $"{profile.DisplayName} - MU Game Client Launcher";
+            this._launchButton.Text = "Play";
+        }
+        else
+        {
+            this._profileLabel.ForeColor = System.Drawing.Color.Firebrick;
+            this._profileLabel.Text = $"Invalid server profile: {this._hostProfile.Error}";
+        }
+
+        new ToolTip().SetToolTip(this._profileLabel, $"{this._profileLabel.Text}{Environment.NewLine}{this._hostProfile.FilePath}");
+    }
+
+    /// <summary>
+    /// Finds main.exe: the remembered path (relative to the launcher's folder), or Main.exe next to the launcher;
+    /// when neither exists, the player chooses it once and it's remembered on launch.
+    /// </summary>
+    /// <returns>The full path, or <c>null</c> when the player cancelled.</returns>
+    private string? LocateMainExe()
+    {
+        if (GameExeLocator.Resolve(this.MainExePathTextBox.Text, HostProfileLoader.LauncherDirectory) is { } path)
+        {
+            return path;
+        }
+
+        MessageBox.Show(this, $"The game client '{this.MainExePathTextBox.Text}' was not found. Please choose Main.exe.", "Main.exe not found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (this.openFileDialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return null;
+        }
+
+        this.MainExePathTextBox.Text = this.openFileDialog.FileName;
+        return GameExeLocator.Resolve(this.openFileDialog.FileName, HostProfileLoader.LauncherDirectory);
     }
 }

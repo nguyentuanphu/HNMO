@@ -1,0 +1,94 @@
+// <copyright file="LaunchArgumentsTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.ClientLauncher.Tests;
+
+using System.IO;
+using System.Runtime.Versioning;
+
+/// <summary>
+/// Tests for the arguments main.exe gets and for finding main.exe.
+/// </summary>
+[TestFixture]
+[SupportedOSPlatform("windows")]
+internal class LaunchArgumentsTest
+{
+    /// <summary>
+    /// Host and port are separate arguments in the form the client reads (<c>/u</c>, <c>/p</c>).
+    /// </summary>
+    [Test]
+    public void BuildsSeparateArguments()
+    {
+        Assert.That(Launcher.BuildArguments("203.0.113.7", 44406), Is.EqualTo(new[] { "connect", "/u203.0.113.7", "/p44406" }));
+    }
+
+    /// <summary>
+    /// Bad values are refused instead of producing a command line the client would misread.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="port">The port.</param>
+    [TestCase("", 44406)]
+    [TestCase("1.2.3.4 /u5.6.7.8", 44406)]
+    [TestCase("1.2.3.4", 0)]
+    [TestCase("1.2.3.4", 65536)]
+    public void RefusesBadValues(string address, int port)
+    {
+        Assert.That(() => Launcher.BuildArguments(address, port), Throws.InstanceOf<ArgumentException>());
+    }
+
+    /// <summary>
+    /// The start info uses the argument list, a full path and the game folder as working directory.
+    /// </summary>
+    [Test]
+    public void StartInfo()
+    {
+        var exe = Path.Combine(Path.GetTempPath(), "some game", "Main.exe");
+        var info = Launcher.CreateStartInfo(exe, "10.0.0.5", 44416);
+        Assert.That(info.FileName, Is.EqualTo(Path.GetFullPath(exe)));
+        Assert.That(info.ArgumentList, Is.EqualTo(new[] { "connect", "/u10.0.0.5", "/p44416" }));
+        Assert.That(info.WorkingDirectory, Is.EqualTo(Path.GetDirectoryName(Path.GetFullPath(exe))));
+    }
+
+    /// <summary>
+    /// A path written with forward slashes becomes backslashes, so the client's "/u" search can't hit the path.
+    /// </summary>
+    [Test]
+    public void StartInfoNormalizesSlashes()
+    {
+        var info = Launcher.CreateStartInfo("C:/games/user/Main.exe", "10.0.0.5", 1);
+        Assert.That(info.FileName, Does.Not.Contain("/"));
+    }
+
+    /// <summary>
+    /// main.exe is found next to the launcher (empty or relative remembered path), at an absolute remembered path,
+    /// and not at all when missing.
+    /// </summary>
+    [Test]
+    public void LocatesMainExe()
+    {
+        var launcherDirectory = Path.Combine(Path.GetTempPath(), "hnmo-locator-" + Guid.NewGuid().ToString("N"));
+        var otherDirectory = Path.Combine(launcherDirectory, "client");
+        Directory.CreateDirectory(otherDirectory);
+        try
+        {
+            Assert.That(GameExeLocator.Resolve(null, launcherDirectory), Is.Null);
+
+            var nextToLauncher = Path.Combine(launcherDirectory, "Main.exe");
+            File.WriteAllText(nextToLauncher, string.Empty);
+            var elsewhere = Path.Combine(otherDirectory, "Main.exe");
+            File.WriteAllText(elsewhere, string.Empty);
+
+            Assert.That(GameExeLocator.Resolve(null, launcherDirectory), Is.EqualTo(nextToLauncher));
+            Assert.That(GameExeLocator.Resolve("  ", launcherDirectory), Is.EqualTo(nextToLauncher));
+            Assert.That(GameExeLocator.Resolve("main.exe", launcherDirectory), Is.EqualTo(Path.Combine(launcherDirectory, "main.exe")));
+            Assert.That(GameExeLocator.Resolve(@"client\Main.exe", launcherDirectory), Is.EqualTo(elsewhere));
+            Assert.That(GameExeLocator.Resolve(elsewhere, Path.GetTempPath()), Is.EqualTo(elsewhere));
+            Assert.That(GameExeLocator.Resolve(Path.Combine(otherDirectory, "Missing.exe"), launcherDirectory), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(launcherDirectory, recursive: true);
+        }
+    }
+}
