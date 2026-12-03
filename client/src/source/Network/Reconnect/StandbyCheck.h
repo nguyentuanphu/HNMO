@@ -66,3 +66,10 @@ inline bool CanSendReconnectLogin(Network::ConnectionState state, std::int32_t h
 {
     return !alreadySent && state != Network::ConnectionState::Closed && handle > 0;
 }
+
+// The game server the reconnect would come back to was learned in a Realm session that is over: the reconnect ends.
+// Generation 0 means it was learned outside any Realm session (single-season play) and never goes stale.
+inline bool IsStaleRealmSession(std::uint64_t learnedGeneration, bool learnedIsCurrent)
+{
+    return learnedGeneration != 0 && !learnedIsCurrent;
+}

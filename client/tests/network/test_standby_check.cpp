@@ -102,3 +102,12 @@ TEST_CASE("The reconnect login goes out once, over an open connection with a liv
     CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Open, 0, false));
     CHECK_FALSE(CanSendReconnectLogin(ConnectionState::Open, -1, false));
 }
+
+TEST_CASE("A game server learned in an earlier Realm session ends the reconnect [network]")
+{
+    CHECK(IsStaleRealmSession(3, false));
+    CHECK_FALSE(IsStaleRealmSession(3, true));
+    // Generation 0: learned outside any Realm session, never stale whatever the cache says.
+    CHECK_FALSE(IsStaleRealmSession(0, false));
+    CHECK_FALSE(IsStaleRealmSession(0, true));
+}

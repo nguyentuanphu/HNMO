@@ -269,6 +269,13 @@ void ReconnectManager::UpdateProbing()
     PollStandby();
 }
 
+bool ReconnectManager::IsCachedSessionStale() const
+{
+    return IsStaleRealmSession(
+        m_realmGeneration,
+        GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(m_realmGeneration));
+}
+
 bool ReconnectManager::CanDialCachedSession() const
 {
     const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
@@ -281,6 +288,11 @@ bool ReconnectManager::CanDialCachedSession() const
 
 void ReconnectManager::StartStandby()
 {
+    if (IsCachedSessionStale())
+    {
+        m_abortStale = true;
+        return;
+    }
     if (!CanDialCachedSession())
     {
         m_standby.reset();
@@ -342,6 +354,11 @@ void ReconnectManager::UpdateConnecting()
     {
         // The greeting arrived over a connection dialled for a Realm session: if that session is no longer the
         // current one, the credentials stay home and the connection is dialled again (or not, see UpdateRetrying).
+        if (IsCachedSessionStale())
+        {
+            m_abortStale = true;
+            return;
+        }
         if (!CanDialCachedSession())
         {
             EnterPhase(Phase::Retrying);
@@ -450,6 +467,12 @@ void ReconnectManager::UpdateRetrying()
 {
     if (ElapsedMs() < RETRY_INTERVAL_MS)
     {
+        return;
+    }
+
+    if (IsCachedSessionStale())
+    {
+        Abort();
         return;
     }
 

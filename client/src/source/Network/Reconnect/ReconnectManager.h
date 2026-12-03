@@ -82,6 +82,10 @@ public:
     // Read by ReconnectDialog.
     bool IsActive() const { return m_active || m_beginPending; }
     bool CanDialCachedSession() const;
+    // The cached game server was learned in a Realm session that is over (the Realm switched since): the reconnect
+    // has nothing to come back to and must end instead of retrying for ever.
+    bool IsCachedSessionStale() const;
+    void AbortWhenStale() { m_abortStale = true; } // ends the reconnect on the next Update
     Phase GetPhase() const { return m_phase; }
     int GetStepIndex() const;        // 1-based progress step for the bar
     static int GetStepCount();       // total steps the bar represents

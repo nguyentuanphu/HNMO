@@ -282,6 +282,10 @@ void CreateLogInScene()
                                 std::move(standby.connection));
             }
         }
+        else if (reconnect.IsCachedSessionStale())
+        {
+            reconnect.AbortWhenStale();
+        }
     }
     else
     {
