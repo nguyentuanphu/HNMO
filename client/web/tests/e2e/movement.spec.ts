@@ -179,12 +179,16 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
   // 3. Consecutive ObjectWalkedExtended packets to a character keep walk animation with 0 stop frames.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
   await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.mapNumber), { timeout: 60_000 }).toBe(0);
-  await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.online.characters.size), { timeout: 60_000 }).toBeGreaterThan(0);
-  const npcId = await page.evaluate(() => {
+  // Already in Lorencia, the map number is 0 at once while the warp's map change still comes and clears every
+  // character: let it land (as the measurement does), then take a character that is there.
+  await page.waitForTimeout(2000);
+  const characterId = () => page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
     const first = g.online.characters.values().next().value;
     return first ? first.id : null;
   });
+  await expect.poll(characterId, { timeout: 60_000 }).not.toBeNull();
+  const npcId = await characterId();
   expect(npcId).not.toBeNull();
   const stopWalkResult = await page.evaluate((id: number) => {
     const g = (window as unknown as DebugWin).__game;

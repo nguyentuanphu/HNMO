@@ -23,6 +23,16 @@ export interface CharacterMovementSample {
   pathLength: number;
   /** Character.serverCorrections when sampled. */
   corrections: number;
+  /** Which Character object it was: the server can take an object out of view and add it again under the same id (a new object, placed at the server's cell). */
+  instance: number;
+}
+
+const instances = new WeakMap<Character, number>();
+let nextInstance = 1;
+function instanceOf(c: Character): number {
+  let n = instances.get(c);
+  if (n === undefined) { n = nextInstance++; instances.set(c, n); }
+  return n;
 }
 
 export interface MovementFrameLog {
@@ -130,6 +140,7 @@ function sampleCharacter(c: Character): CharacterMovementSample {
     animTime: Math.round(c.time * 1000) / 1000,
     pathLength: c.path.length,
     corrections: c.serverCorrections ?? 0,
+    instance: instanceOf(c),
   };
 }
 
@@ -261,7 +272,8 @@ export class MovementRecorder {
             distance: Math.round(step * 100) / 100,
             reversal,
             kind: sample.kind,
-            serverCorrection: sample.corrections !== (entries[i - 2] ?? prev).sample.corrections,
+            serverCorrection: sample.corrections !== (entries[i - 2] ?? prev).sample.corrections
+              || sample.instance !== (entries[i - 2] ?? prev).sample.instance,
             gap: Math.round(gap * 10000) / 10000,
             speed: gap > 0 ? Math.round(step / gap) : 0,
           });

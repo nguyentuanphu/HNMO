@@ -10,8 +10,10 @@ function replay(kind, positions, dt) {
   const recorder = new MovementRecorder();
   recorder.start();
   const hero = character(1, 'player', 0, 0, 0);
+  // One object moved frame by frame, as in the game (a new object under the same id is a re-added one).
+  const subject = kind === 'player' ? character(1, 'player', 0, 0) : character(2, 'monster', 0, 0);
   for (const [x, y] of positions) {
-    const subject = kind === 'player' ? character(1, 'player', x, y) : character(2, 'monster', x, y);
+    subject.position = { x, y };
     recorder.recordFrame(dt, kind === 'player' ? subject : hero, kind === 'player' ? [] : [subject]);
   }
   return recorder.stop().events.positionJumps.filter((j) => j.reversal);
@@ -55,11 +57,32 @@ test('a hero put back by the server is a correction, one that snaps back on its 
     const recorder = new MovementRecorder();
     recorder.start();
     const frames = [...walking, back, [back[0] - 5, 0], [back[0] - 10, 0]];
-    frames.forEach(([x, y], i) => recorder.recordFrame(0.1667, character(1, 'player', x, y, 3, i >= walking.length ? correctionsAfter : 0), []));
+    const hero = character(1, 'player', 0, 0);
+    frames.forEach(([x, y], i) => {
+      hero.position = { x, y };
+      hero.serverCorrections = i >= walking.length ? correctionsAfter : 0;
+      recorder.recordFrame(0.1667, hero, []);
+    });
     return recorder.stop().events.positionJumps.filter((j) => j.reversal && j.kind === 'player');
   };
   const corrected = run(1);
   const unprompted = run(0);
   assert.ok(corrected.length >= 1 && corrected.every((j) => j.serverCorrection), JSON.stringify(corrected));
   assert.ok(unprompted.length >= 1 && unprompted.every((j) => !j.serverCorrection), JSON.stringify(unprompted));
+});
+
+test('a monster taken out of view and added again under the same id is a server placement', () => {
+  const recorder = new MovementRecorder();
+  recorder.start();
+  const hero = character(1, 'player', 0, 0, 0);
+  let monster = character(2, 'monster', 0, 0, 3, 1);
+  const walking = line(1000, 5, 6);
+  for (const [x, y] of walking) { monster.position = { x, y }; recorder.recordFrame(1 / 60, hero, [monster]); }
+  // Re-added: a new object placed (once, like the old one) at the server's cell, 300 units back.
+  monster = character(2, 'monster', walking.at(-1)[0] - 300, 0, 3, 1);
+  recorder.recordFrame(1 / 60, hero, [monster]);
+  monster.position = { x: walking.at(-1)[0] - 305, y: 0 };
+  recorder.recordFrame(1 / 60, hero, [monster]);
+  const jumps = recorder.stop().events.positionJumps.filter((j) => j.kind === 'monster' && j.distance > 100);
+  assert.ok(jumps.length >= 1 && jumps.every((j) => j.serverCorrection), JSON.stringify(jumps));
 });

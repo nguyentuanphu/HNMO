@@ -917,6 +917,8 @@ function cullCharacters(online: OnlineWorld): void {
 
 let last = performance.now();
 let frames = 0, fpsTime = 0, currentFps = 0;
+/** The walk time the last frame's cap left out (see frame()): the movement recorder counts it, or a long frame's walk looks like a jump. */
+let lastWalkCatchUp = 0;
 
 function frame(now: number): void {
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
@@ -925,6 +927,7 @@ function frame(now: number): void {
   last = now;
   // The time the frame cap left out: the walks still move on by it.
   const walkCatchUp = Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - dt;
+  lastWalkCatchUp = Math.max(0, walkCatchUp);
   if (walkCatchUp > 0 && state.hero && state.world) {
     state.hero.advance(walkCatchUp, state.world);
     for (const character of state.online?.characters.values() ?? []) character.advance(walkCatchUp, state.world);
@@ -945,7 +948,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.hero.update(dt, state.world!);
     if (state.online) cullCharacters(state.online);
     state.online?.update(dt);
-    if (movementRecorder.enabled) movementRecorder.recordFrame(dt, state.hero, state.online?.characters.values());
+    if (movementRecorder.enabled) movementRecorder.recordFrame(dt + lastWalkCatchUp, state.hero, state.online?.characters.values());
     rec?.lap('characters');
     state.combat?.update();
     if (state.ground && state.world) state.ground.update(state.world);
