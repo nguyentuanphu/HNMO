@@ -62,7 +62,13 @@ public class LoginAction
         }
 
         await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
-        var state = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
+        var (state, backendError) = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
+        if (backendError)
+        {
+            // Not a wrong password: no failed login in the history, nothing counted for the wrong-password limit.
+            return;
+        }
+
         if (state is null)
         {
             PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
@@ -92,7 +98,25 @@ public class LoginAction
     /// <param name="username">The username.</param>
     /// <param name="ticket">The one-time login ticket.</param>
     /// <param name="ticketStore">Optional ticket store (defaults to <see cref="WebLoginTicketStore.Shared"/>).</param>
-    public async ValueTask LoginWithTicketAsync(Player player, string username, string ticket, WebLoginTicketStore? ticketStore = null)
+    public ValueTask LoginWithTicketAsync(Player player, string username, string ticket, WebLoginTicketStore? ticketStore = null) =>
+        this.LoginWithTicketAsync(
+            player,
+            username,
+            ticket,
+            ticketStore is not null
+                ? () => new ValueTask<bool>(ticketStore.TryRedeem(username, ticket))
+                : () => WebLoginTicketStore.Shared.TryRedeemAsync(username, ticket, HNMO.Persistence.SharedLoginTicketStore.Current));
+
+    /// <summary>
+    /// Logs in the specified player using a one-time website login ticket, redeemed by <paramref name="redeem"/>.
+    /// Without a given store, the website's tickets may come from the shared store (both seasons' programs).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="username">The username.</param>
+    /// <param name="ticket">The one-time login ticket.</param>
+    /// <param name="redeem">Redeems the ticket; an exception means the ticket store couldn't be reached.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask LoginWithTicketAsync(Player player, string username, string ticket, Func<ValueTask<bool>> redeem)
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
 
@@ -109,10 +133,19 @@ public class LoginAction
             return;
         }
 
-        // Without a given store, the website's tickets may come from the shared store (both seasons' programs).
-        var redeemed = ticketStore is not null
-            ? ticketStore.TryRedeem(username, ticket)
-            : await RedeemWebTicketAsync(player, username, ticket).ConfigureAwait(false);
+        bool redeemed;
+        try
+        {
+            redeemed = await redeem().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The ticket store is out of reach: not a rejected ticket, so nothing is counted against the account.
+            player.Logger.LogError(ex, "Couldn't check the website login ticket of [{Username}]; not counted as a failed login.", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+            return;
+        }
+
         if (!redeemed)
         {
             player.Logger.LogInformation("Invalid, expired, or already used login ticket for [{Username}].", username);
@@ -131,19 +164,6 @@ public class LoginAction
         await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
         var (success, account) = await this.TryEstablishSessionAsync(player, username, validateAccountStateAfterLoad: true).ConfigureAwait(false);
         await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
-    }
-
-    private static async ValueTask<bool> RedeemWebTicketAsync(Player player, string username, string ticket)
-    {
-        try
-        {
-            return await WebLoginTicketStore.Shared.TryRedeemAsync(username, ticket, HNMO.Persistence.SharedLoginTicketStore.Current).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "Couldn't check the website login ticket of [{Username}].", username);
-            return false;
-        }
     }
 
     /// <summary>
@@ -346,25 +366,31 @@ public class LoginAction
         }
     }
 
-    private async ValueTask<AccountState?> AuthenticateAsync(Player player, string username, string password)
+    /// <summary>
+    /// Checks the password. A failure of the database is told apart from a wrong password (<c>BackendError</c>): the
+    /// player gets <see cref="LoginResult.ConnectionError"/>, and it isn't counted as a failed login.
+    /// </summary>
+    private async ValueTask<(AccountState? State, bool BackendError)> AuthenticateAsync(Player player, string username, string password)
     {
+        AccountState? state;
         try
         {
-            var state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
-            if (state is null)
-            {
-                player.Logger.LogInformation("Account not found or invalid password, username: [{Username}].", username);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
-            }
-
-            return state;
+            state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            player.Logger.LogError(ex, "Login Failed.");
+            player.Logger.LogError(ex, "Login of [{Username}] failed: the password couldn't be checked (not counted as a wrong password).", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
-            return null;
+            return (null, true);
         }
+
+        if (state is null)
+        {
+            player.Logger.LogInformation("Account not found or invalid password, username: [{Username}].", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+        }
+
+        return (state, false);
     }
 
     private async ValueTask<bool> RefuseIfModerationBlockedAsync(Player player, string username, string? address, string? deviceId)

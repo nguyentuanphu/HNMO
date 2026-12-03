@@ -361,31 +361,58 @@ public sealed class AccountSafetyLifecycleTest
     }
 
     /// <summary>
-    /// Documents: a database failure while the password is checked is shown as "ConnectionError", but it's recorded as
-    /// a failed login in the history and counts for the wrong-password limit like a wrong password (a policy question,
-    /// see the report; not changed here).
+    /// Owner policy: a database failure while the password is checked is not a wrong password. The player gets
+    /// "ConnectionError" (not "InvalidPassword"), no failed login is recorded and nothing counts for the wrong-password
+    /// limit, so the right password works as soon as the database is back.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task BackendErrorDuringThePasswordCheckCountsAsAWrongPasswordAsync()
+    public async Task BackendErrorDuringThePasswordCheckIsNotAWrongPasswordAsync()
     {
         await this.SeedSuccessAsync(AddressA).ConfigureAwait(false);
         this._authenticationThrows = true;
         var player = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
 
-        for (var i = 0; i < LoginAttemptGuard.MaximumFailuresPerAccount; i++)
+        for (var i = 0; i < LoginAttemptGuard.MaximumFailuresPerAccount + 1; i++)
         {
             await this.Action().LoginAsync(player, Login, Password).ConfigureAwait(false);
         }
 
-        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Exactly(LoginAttemptGuard.MaximumFailuresPerAccount));
-        Assert.That(this.History().Count(l => !l.Success), Is.EqualTo(LoginAttemptGuard.MaximumFailuresPerAccount), "current behaviour: recorded as failed logins");
-        Assert.That(LoginAttemptGuard.IsLocked(Login, AddressB), Is.True, "current behaviour: the account is throttled by backend errors");
+        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Exactly(LoginAttemptGuard.MaximumFailuresPerAccount + 1));
+        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword), Times.Never);
+        Assert.That(this.History().Count(l => !l.Success), Is.EqualTo(0), "no failed login recorded");
+        Assert.That(LoginAttemptGuard.IsLocked(Login, AddressB), Is.False, "not throttled by backend errors");
 
         this._authenticationThrows = false;
         var next = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
         await this.Action().LoginAsync(next, Login, Password).ConfigureAwait(false);
-        Assert.That(next.Account, Is.Null, "the right password is refused until the lock ends");
+        Assert.That(next.Account?.LoginName, Is.EqualTo(Login), "the right password works once the database is back");
+    }
+
+    /// <summary>
+    /// Owner policy, ticket path: the shared ticket store can't be reached. "ConnectionError" (not "InvalidPassword"),
+    /// no failed login, nothing counted; a rejected ticket still counts as before.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TicketStoreErrorIsNotAFailedLoginAsync()
+    {
+        await this.SeedSuccessAsync(AddressA).ConfigureAwait(false);
+        var player = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
+
+        for (var i = 0; i < LoginAttemptGuard.MaximumFailuresPerAccount + 1; i++)
+        {
+            await this.Action().LoginWithTicketAsync(player, Login, "ticket", () => ValueTask.FromException<bool>(new TimeoutException("Simulated shared ticket store failure."))).ConfigureAwait(false);
+        }
+
+        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.ConnectionError), Times.Exactly(LoginAttemptGuard.MaximumFailuresPerAccount + 1));
+        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword), Times.Never);
+        Assert.That(this.History().Count(l => !l.Success), Is.EqualTo(0));
+        Assert.That(LoginAttemptGuard.IsLocked(Login, AddressB), Is.False);
+
+        await this.Action().LoginWithTicketAsync(player, Login, "ticket", () => ValueTask.FromResult(false)).ConfigureAwait(false);
+        LoginResults(player).Verify(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword), Times.Once);
+        Assert.That(this.History().Count(l => !l.Success), Is.EqualTo(1), "a rejected ticket is still a failed login");
     }
 
     // ---- Section 2: logout, reconnect and the warning -------------------------------------------------------------
@@ -562,27 +589,55 @@ public sealed class AccountSafetyLifecycleTest
     }
 
     /// <summary>
-    /// Documents (a policy question, see the report): a login from B which never enters the world records B as the
-    /// last success, so the next login from B doesn't warn about A at all.
+    /// Owner policy: the baseline moves only when a character enters the world. Logins from B which stop at the
+    /// character selection (twice) record their success rows but don't consume the warning: the first login from B
+    /// which enters the world warns about A; the next one from B doesn't.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LoginWithoutEnteringTheWorldMovesTheBaselineAsync()
+    public async Task LoginWithoutEnteringTheWorldKeepsTheWarningAsync()
+    {
+        await this.SeedSuccessAsync(AddressA).ConfigureAwait(false);
+        for (var i = 0; i < 2; i++)
+        {
+            var player = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
+            await this.Action().LoginAsync(player, Login, Password).ConfigureAwait(false);
+            Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false), Is.True);
+            await player.DisconnectAsync().ConfigureAwait(false);
+            Assert.That(Warnings(player), Is.Empty);
+        }
+
+        Assert.That(this.History().Count(l => l.Success), Is.EqualTo(3), "the success rows are still recorded at login");
+
+        var warnings = await this.LoginAndEnterAsync(AddressB).ConfigureAwait(false);
+        Assert.That(warnings, Has.Count.EqualTo(1), "the first world entry from B warns");
+        Assert.That(warnings[0], Does.Contain("198.51.x.x"), "about A, the last world entry");
+        Assert.That(await this.LoginAndEnterAsync(AddressB).ConfigureAwait(false), Is.Empty, "B is the baseline now");
+        Assert.That(this.PersistedBaselineAddress(), Is.EqualTo(AddressB), "the baseline is saved");
+    }
+
+    /// <summary>
+    /// Owner policy: a login from B which doesn't enter the world, then one from A which does: no warning (A is still
+    /// the baseline), and B never became the baseline.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnUnusedLoginFromANewAddressDoesNotWarnTheNextWorldEntryAsync()
     {
         await this.SeedSuccessAsync(AddressA).ConfigureAwait(false);
         var player = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
         await this.Action().LoginAsync(player, Login, Password).ConfigureAwait(false);
-        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false), Is.True);
         await player.DisconnectAsync().ConfigureAwait(false);
-        Assert.That(Warnings(player), Is.Empty);
 
-        Assert.That(await this.LoginAndEnterAsync(AddressB).ConfigureAwait(false), Is.Empty, "current behaviour: the warning about A is never shown");
+        Assert.That(await this.LoginAndEnterAsync(AddressA).ConfigureAwait(false), Is.Empty);
+        Assert.That(this.PersistedBaselineAddress(), Is.EqualTo(AddressA));
     }
 
     /// <summary>
-    /// Documents (a policy question, see the report): a website success from B just before the game login from B
-    /// (the account page, <c>POST api/website/account-safety/account</c>) is the baseline, so the game doesn't warn
-    /// about the last game login from A.
+    /// Owner policy (unchanged): a website success from B just before the game login from B (the account page,
+    /// <c>POST api/website/account-safety/account</c>) moves the baseline, so the game doesn't warn about the last world
+    /// entry from A. A website success from B after the game entered the world from A, then a world entry from A: the
+    /// website login is the baseline, so it warns about B.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -594,7 +649,38 @@ public sealed class AccountSafetyLifecycleTest
         var web = await this.NewPlayerAsync(AddressB).ConfigureAwait(false);
         await this.Action().LoginWithTicketAsync(web, Login, tickets.Issue(Login).Ticket, tickets).ConfigureAwait(false);
         await EnterWorldAsync(web).ConfigureAwait(false);
-        Assert.That(Warnings(web), Is.Empty, "current behaviour");
+        Assert.That(Warnings(web), Is.Empty);
+        await web.DisconnectAsync().ConfigureAwait(false);
+
+        this._plugIn.GetEngine().RecordLogin(Login, AddressB, "website", true, DateTime.UtcNow);
+        var desktop = await this.NewPlayerAsync(AddressA).ConfigureAwait(false);
+        await this.Action().LoginAsync(desktop, Login, Password).ConfigureAwait(false);
+        await EnterWorldAsync(desktop).ConfigureAwait(false);
+        Assert.That(Warnings(desktop), Has.Count.EqualTo(1));
+        Assert.That(Warnings(desktop)[0], Does.Contain("203.0.x.x").And.Contain("the website"));
+
+        this._plugIn.GetEngine().RecordLogin(Login, AddressA, "website", false, DateTime.UtcNow);
+        Assert.That(this._plugIn.GetEngine().Baseline(Login)?.Address, Is.EqualTo(AddressA), "a failed website login isn't a baseline");
+    }
+
+    /// <summary>
+    /// Accounts saved before the baseline existed: their last successful login is the baseline until the first world
+    /// entry, so the first world entry from another address still warns.
+    /// </summary>
+    [Test]
+    public void AnOldRecordStartsFromItsLastSuccess()
+    {
+        var engine = this._plugIn.GetEngine();
+        engine.Store.Data.Accounts[Login] = new SafetyAccountRecord
+        {
+            Logins = { new SafetyLoginEntry { AtUtc = DateTime.UtcNow.AddHours(-1), Address = AddressA, Source = "game", Success = true } },
+        };
+
+        engine.RecordLogin(Login, AddressB, "game", true, DateTime.UtcNow);
+        var (previous, isNew) = engine.EnterWorld(Login, AddressB, DateTime.UtcNow);
+        Assert.That(previous?.Address, Is.EqualTo(AddressA));
+        Assert.That(isNew, Is.True);
+        Assert.That(engine.EnterWorld(Login, AddressB, DateTime.UtcNow).IsNew, Is.False);
     }
 
     private static int LoggedInHandlers(Player player) =>
@@ -622,6 +708,10 @@ public sealed class AccountSafetyLifecycleTest
     /// <summary>The history as a new store reads it from the backend (like a restarted process).</summary>
     private IReadOnlyList<SafetyLoginEntry> PersistedHistory() =>
         new AccountSafetyEngine(new AccountSafetyConfiguration(), new AccountSafetyStore(this._file)).Logins(Login, 100);
+
+    /// <summary>The baseline as a new store reads it from the backend.</summary>
+    private string? PersistedBaselineAddress() =>
+        new AccountSafetyEngine(new AccountSafetyConfiguration(), new AccountSafetyStore(this._file)).Baseline(Login)?.Address;
 
     private async Task SeedSuccessAsync(string address)
     {

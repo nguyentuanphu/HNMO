@@ -570,10 +570,10 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     }
 
     /// <summary>
-    /// Records the successful game login of the player's connection (its account must be set) in the login history,
-    /// and whether it came from an address new to the account (the warning when it enters the world). A connection is
-    /// one accepted login attempt (it never goes back to the login screen), so it's recorded at most once per
-    /// connection. A failing history write is logged and kept for the next save; it doesn't fail the login.
+    /// Records the successful game login of the player's connection (its account must be set) in the login history.
+    /// The new-address baseline isn't moved here but at the first world entry (see <see cref="PlayerStateChangedAsync"/>).
+    /// A connection is one accepted login attempt (it never goes back to the login screen), so it's recorded at most
+    /// once per connection. A failing history write is logged and kept for the next save; it doesn't fail the login.
     /// </summary>
     private void RecordGameLogin(Player player, Session session)
     {
@@ -586,9 +586,8 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
         var engine = this.GetEngine();
         var address = (player as IHasIpAddress)?.IpAddress;
-        var previous = engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
+        engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
         session.EnteredAtUtc = null;
-        session.NewAddressFrom = engine.Configuration.NotifyNewAddress && AccountSafetyEngine.IsNewAddress(previous, address) ? previous : null;
         TrySave(engine, player, login);
     }
 
@@ -651,7 +650,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             return;
         }
 
-        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } })
+        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } login })
         {
             return;
         }
@@ -668,10 +667,22 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             player.IsVaultLocked = false;
         }
 
-        if (Sessions.TryGetValue(player, out var current) && Interlocked.Exchange(ref current.NewAddressFrom, null) is { } from)
+        // The first world entry of this connection moves the baseline (the warning's "last login") to this address;
+        // a login which stops at the character selection doesn't. Later entries of the same connection (another
+        // character, back to the selection) neither move it nor warn again.
+        var current = Sessions.GetOrCreateValue(player);
+        if (Interlocked.Exchange(ref current.WorldEntered, 1) != 0)
+        {
+            return;
+        }
+
+        var engine = this.GetEngine();
+        var address = (player as IHasIpAddress)?.IpAddress;
+        var (from, isNew) = engine.EnterWorld(login, address, DateTime.UtcNow);
+        TrySave(engine, player, login);
+        if (isNew && from is not null && engine.Configuration.NotifyNewAddress)
         {
             var vietnamese = IsVietnamese(player);
-            var engine = this.GetEngine();
             var where = from.Source == "website" ? (vietnamese ? "trang web" : "the website") : (vietnamese ? "game" : "the game");
             await player.ShowBlueMessageAsync(vietnamese
                 ? $"Lần đăng nhập trước của bạn ({engine.Local(from.AtUtc, true)} giờ Sydney, {where}) đến từ địa chỉ khác: {AccountSafetyEngine.Mask(from.Address)}. Nếu không phải bạn, hãy đổi mật khẩu."
@@ -781,8 +792,8 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         /// <summary>1, when this connection's login was recorded.</summary>
         public int LoginRecorded;
 
-        /// <summary>The previous login, when this one came from a new address and its warning wasn't shown yet.</summary>
-        public SafetyLoginEntry? NewAddressFrom;
+        /// <summary>1, when a character of this connection entered the world (the baseline moved).</summary>
+        public int WorldEntered;
 #pragma warning restore SA1401
 
         public DateTime? EnteredAtUtc { get; set; }

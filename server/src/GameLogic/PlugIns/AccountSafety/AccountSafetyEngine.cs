@@ -497,7 +497,20 @@ public sealed class AccountSafetyEngine
             }
 
             var previous = record.Logins.FirstOrDefault(l => l.Success);
-            record.Logins.Insert(0, new SafetyLoginEntry { AtUtc = now, Address = address ?? string.Empty, Source = source, Success = success });
+            var entry = new SafetyLoginEntry { AtUtc = now, Address = address ?? string.Empty, Source = source, Success = success };
+            if (success && record.Baseline is null && previous is not null)
+            {
+                // A record from before the baseline: its last successful login is the baseline until a world entry.
+                record.Baseline = Copy(previous);
+            }
+
+            if (success && source == "website")
+            {
+                // A website login moves the baseline at once (a game login only when a character enters the world).
+                record.Baseline = Copy(entry);
+            }
+
+            record.Logins.Insert(0, entry);
             var oldest = now.AddDays(-Math.Max(1, this.Configuration.LoginHistoryDays));
             record.Logins.RemoveAll(l => l.AtUtc < oldest);
             if (record.Logins.Count > MaxLoginsKept)
@@ -507,6 +520,48 @@ public sealed class AccountSafetyEngine
 
             this.Store.Changed();
             return previous;
+        }
+    }
+
+    /// <summary>
+    /// A character of the account entered the world from an address: the new-address baseline moves there.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <param name="address">The address; when it's missing, the baseline stays.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>The baseline before this world entry, and whether this address is new compared to it.</returns>
+    public (SafetyLoginEntry? Previous, bool IsNew) EnterWorld(string login, string? address, DateTime now)
+    {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return (null, false);
+        }
+
+        lock (this.Store.Lock)
+        {
+            var record = this.Record(login);
+            var previous = record.Baseline is { } baseline ? Copy(baseline) : null;
+            var isNew = IsNewAddress(previous, address);
+            if (!string.IsNullOrWhiteSpace(address))
+            {
+                record.Baseline = new SafetyLoginEntry { AtUtc = now, Address = address, Source = "game", Success = true };
+                this.Store.Changed();
+            }
+
+            return (previous, isNew);
+        }
+    }
+
+    /// <summary>
+    /// Gets the new-address baseline of an account: its last world entry or successful website login.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <returns>A copy; <c>null</c> when there's none.</returns>
+    public SafetyLoginEntry? Baseline(string login)
+    {
+        lock (this.Store.Lock)
+        {
+            return this.Find(login)?.Baseline is { } baseline ? Copy(baseline) : null;
         }
     }
 
@@ -588,6 +643,9 @@ public sealed class AccountSafetyEngine
     }
 
     private static string Key(string login) => login.Trim().ToLowerInvariant();
+
+    private static SafetyLoginEntry Copy(SafetyLoginEntry entry) =>
+        new() { AtUtc = entry.AtUtc, Address = entry.Address, Source = entry.Source, Success = entry.Success };
 
     private SafetyAccountRecord? Find(string login) => this.Store.Data.Accounts.GetValueOrDefault(Key(login));
 
