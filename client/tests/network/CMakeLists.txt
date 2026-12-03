@@ -108,6 +108,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_standby_check
+    SOURCES
+        test_standby_check.cpp
+)
+
+mu_add_test(
     NAME test_connection_lifecycle
     SOURCES
         test_connection_lifecycle.cpp

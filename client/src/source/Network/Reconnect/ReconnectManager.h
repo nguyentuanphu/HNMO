@@ -5,6 +5,8 @@
 
 #include "Core/Globals/_define.h"  // MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE
 
+#include "Network/Server/ConnectionKind.h"
+
 class Connection;
 
 // Drives automatic reconnection after an in-game disconnect (issue #338).
@@ -105,6 +107,11 @@ private:
     double m_phaseStartTime = 0.0;
 
     std::unique_ptr<Connection> m_standby; // connecting while the world stays on screen
+    // What the standby was opened for: checked again when the login scene takes it over (StandbyCheck.h).
+    wchar_t m_standbyIp[256] = {};
+    unsigned short m_standbyPort = 0;
+    ConnectionKind m_standbyKind = ConnectionKind::ConnectServer;
+    uint64_t m_standbyGeneration = 0;
 
     wchar_t m_serverIp[256] = {};  // IPv4 literal or hostname
     unsigned short m_serverPort = 0;

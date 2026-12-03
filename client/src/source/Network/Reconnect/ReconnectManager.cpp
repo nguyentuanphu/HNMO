@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cwchar>
 
+#include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/WSclient.h"   // SocketClient, ConnectForLogin, DeleteSocket,
                                        // ResetClientToLoginScene, protocol states
 #include "Scenes/SceneCore.h"          // SceneFlag
@@ -45,6 +46,28 @@ ReconnectManager::~ReconnectManager() = default;
 
 std::unique_ptr<Connection> ReconnectManager::TakeStandby()
 {
+    if (!m_standby)
+    {
+        return nullptr;
+    }
+
+    // Log in over the standby only while it still is what it was opened for; otherwise drop it and let the login
+    // scene dial a fresh game server connection (ownership moves out of the manager exactly once either way).
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    StandbyFacts facts;
+    facts.state = m_standby->State();
+    facts.handle = m_standby->GetHandle();
+    facts.kind = m_standbyKind;
+    facts.endpointMatchesCache =
+        m_standbyPort == m_serverPort && wcscmp(m_standbyIp, m_serverIp) == 0;
+    facts.generationCurrent = m_standbyGeneration == m_realmGeneration &&
+                              (m_realmGeneration == 0 || cache.IsCurrentGeneration(m_realmGeneration));
+    if (CheckStandby(facts) != StandbyVerdict::Usable)
+    {
+        m_standby.reset();
+        return nullptr;
+    }
+
     return std::move(m_standby);
 }
 
@@ -247,7 +270,11 @@ void ReconnectManager::StartStandby()
         return;
     }
     // The cached address works both as an IP literal and as a host name.
-    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, ConnectionKind::GameServer);
+    m_standbyKind = ConnectionKind::GameServer;
+    m_standbyPort = m_serverPort;
+    m_standbyGeneration = m_realmGeneration;
+    wcscpy_s(m_standbyIp, _countof(m_standbyIp), m_serverIp);
+    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, m_standbyKind);
     m_phaseStartTime = WorldTime;
 }
 
@@ -295,6 +322,14 @@ void ReconnectManager::UpdateConnecting()
     // to 0 by the teardown, so it takes the login branch).
     if (CurrentProtocolState == RECEIVE_JOIN_SERVER_SUCCESS)
     {
+        // The greeting arrived over a connection dialled for a Realm session: if that session is no longer the
+        // current one, the credentials stay home and the connection is dialled again (or not, see UpdateRetrying).
+        if (!CanDialCachedSession())
+        {
+            EnterPhase(Phase::Retrying);
+            return;
+        }
+
         g_LoginWin.Show(false);
 
         LogIn = 1;

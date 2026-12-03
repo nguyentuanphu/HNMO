@@ -1,0 +1,81 @@
+// doctest unit tests for the checks the reconnect makes before it logs in over the standby connection.
+//
+// Run: ctest --test-dir <build directory> --build-config Release -R "test_standby_check"
+
+#include "doctest.h"
+
+#include "Network/Reconnect/StandbyCheck.h"
+
+namespace
+{
+StandbyFacts Good()
+{
+    StandbyFacts facts;
+    facts.state = Network::ConnectionState::Open;
+    facts.handle = 7;
+    facts.kind = ConnectionKind::GameServer;
+    facts.endpointMatchesCache = true;
+    facts.generationCurrent = true;
+    return facts;
+}
+} // namespace
+
+TEST_CASE("An open game server standby for the cached endpoint and current Realm is usable [network]")
+{
+    CHECK(CheckStandby(Good()) == StandbyVerdict::Usable);
+}
+
+TEST_CASE("A standby that is connecting or closed is not taken over [network]")
+{
+    StandbyFacts facts = Good();
+    facts.state = Network::ConnectionState::Connecting;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NotOpen);
+    facts.state = Network::ConnectionState::Closed;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NotOpen);
+}
+
+TEST_CASE("A standby without a valid handle is not taken over [network]")
+{
+    StandbyFacts facts = Good();
+    facts.handle = 0;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NoHandle);
+    facts.handle = -1;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NoHandle);
+}
+
+TEST_CASE("A connect server standby would send the login unencrypted and is refused [network]")
+{
+    StandbyFacts facts = Good();
+    facts.kind = ConnectionKind::ConnectServer;
+    CHECK(CheckStandby(facts) == StandbyVerdict::WrongKind);
+}
+
+TEST_CASE("A standby for another endpoint than the cached game server is refused [network]")
+{
+    StandbyFacts facts = Good();
+    facts.endpointMatchesCache = false;
+    CHECK(CheckStandby(facts) == StandbyVerdict::WrongEndpoint);
+}
+
+TEST_CASE("A standby from an older Realm session is refused [network]")
+{
+    StandbyFacts facts = Good();
+    facts.generationCurrent = false;
+    CHECK(CheckStandby(facts) == StandbyVerdict::StaleGeneration);
+}
+
+TEST_CASE("The first failing check names the verdict [network]")
+{
+    StandbyFacts facts;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NotOpen);
+    facts.state = Network::ConnectionState::Open;
+    CHECK(CheckStandby(facts) == StandbyVerdict::NoHandle);
+    facts.handle = 3;
+    CHECK(CheckStandby(facts) == StandbyVerdict::WrongKind);
+    facts.kind = ConnectionKind::GameServer;
+    CHECK(CheckStandby(facts) == StandbyVerdict::WrongEndpoint);
+    facts.endpointMatchesCache = true;
+    CHECK(CheckStandby(facts) == StandbyVerdict::StaleGeneration);
+    facts.generationCurrent = true;
+    CHECK(CheckStandby(facts) == StandbyVerdict::Usable);
+}
