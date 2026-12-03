@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Rml
@@ -39,6 +40,11 @@ namespace UI::RmlBridge
     // A token of the active theme's tokens.ini, or of the theme it inherits from ("#00BD8B" for
     // server-load-base); nothing when none of them has it.
     std::optional<std::string> GetActiveThemeToken(const std::string& token);
+    // Whether the s9 theme can be used now (Season 9 realm, valid bundle, theme files); `reason`
+    // says why not.
+    bool S9ThemeAvailable(std::string* reason);
+    // A [section] of the active theme's theme.ini, merged along its Base chain (keys lowercased).
+    std::vector<std::pair<std::string, std::string>> GetActiveThemeSection(const std::string& section);
     // Whether the active theme's font for the token ("font-body") has an italic face
     // (ThemeFontHasItalic).
     bool ActiveThemeFontHasItalic(const std::string& token);

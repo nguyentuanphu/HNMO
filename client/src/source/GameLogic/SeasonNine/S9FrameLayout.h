@@ -1,0 +1,125 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Reads a Season 9 frame layout (the importer's gfx/<Frame>.json) as rectangles: where a named
+// element of the frame sits and which bitmaps its first frame draws, on the frame's canvas
+// (1024 x 768 for the S9 interface). Frame 1 only, like the importer's layout dump: a sprite's
+// children are its first placement at each depth. Never runs ActionScript.
+namespace GameLogic::SeasonNine
+{
+struct S9Rect
+{
+    float x = 0.f;
+    float y = 0.f;
+    float width = 0.f;
+    float height = 0.f;
+    // False for an element that draws no shape (a text field): only its position is known.
+    bool hasSize = false;
+};
+
+// One bitmap the frame draws: `png` stretched over `rect`, keeping the image's edges at their own
+// size (a nine-slice) where `nineSlice` is set. Insets are in image pixels from each edge.
+struct S9ArtPiece
+{
+    std::string png;
+    S9Rect rect;
+    int imageWidth = 0;
+    int imageHeight = 0;
+    bool nineSlice = false;
+    float insetLeft = 0.f;
+    float insetTop = 0.f;
+    float insetRight = 0.f;
+    float insetBottom = 0.f;
+};
+
+// How canvas pixels map to the screen: the canvas scaled uniformly to fit the screen and centred
+// (Scaleform's "show all"), so a 1024 x 768 canvas on a 1024 x 768 screen is the identity.
+struct S9ScreenMap
+{
+    float scale = 1.f;
+    float offsetX = 0.f;
+    float offsetY = 0.f;
+};
+
+class S9FrameLayout
+{
+public:
+    // Parses the importer's JSON; nullopt (with a reason) for anything that isn't one.
+    static std::optional<S9FrameLayout> Parse(std::string_view json, std::string* error = nullptr);
+
+    const S9Rect& Canvas() const { return m_canvas; }
+
+    // The element at `path` ("g_mcInventory/mcInventoryFrame/btnRepair"), its first-frame shapes'
+    // bounds on the canvas. A path component "@<depth>" names an unnamed child by its depth.
+    std::optional<S9Rect> Find(std::string_view path) const;
+
+    // `root` + "/" + each '+'-separated part of `spec`, united ("isSlot0+isSlot63"); an empty spec
+    // is the root itself. Nullopt when any part is missing.
+    std::optional<S9Rect> FindAnchor(std::string_view root, std::string_view spec) const;
+
+    // Every bitmap drawn under `path`, back to front, on the canvas, leaving out the elements named
+    // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected").
+    std::vector<S9ArtPiece> Art(std::string_view path, const std::set<std::string>& hidden = {}) const;
+
+    struct Matrix
+    {
+        float sx = 1.f, sy = 1.f, r0 = 0.f, r1 = 0.f, tx = 0.f, ty = 0.f;
+    };
+    struct Placement
+    {
+        int depth = 0;
+        int charId = 0;
+        std::string name;
+        Matrix matrix;
+    };
+    struct Fill
+    {
+        int bitmapId = 0;
+        Matrix matrix;
+    };
+    struct Shape
+    {
+        float xMin = 0.f, yMin = 0.f, xMax = 0.f, yMax = 0.f;
+        std::vector<Fill> fills;
+    };
+    struct Image
+    {
+        std::string png;
+        int width = 0;
+        int height = 0;
+    };
+    struct Grid
+    {
+        float xMin = 0.f, yMin = 0.f, xMax = 0.f, yMax = 0.f;
+    };
+
+private:
+    struct Node
+    {
+        const Placement* placement = nullptr;
+        Matrix world;
+        const Grid* grid = nullptr; // the scaling grid of the sprite that holds this node
+    };
+    std::optional<Node> Resolve(std::string_view path) const;
+    void Bounds(const Node& node, int depthLeft, bool& any, float& x0, float& y0, float& x1, float& y1) const;
+    void Collect(const Node& node, int depthLeft, const std::set<std::string>& hidden,
+                 std::vector<S9ArtPiece>& out) const;
+    const std::vector<Placement>* Children(int charId) const;
+
+    S9Rect m_canvas;
+    std::vector<Placement> m_roots;
+    std::map<int, std::vector<Placement>> m_sprites; // frame 1, by depth
+    std::map<int, Shape> m_shapes;
+    std::map<int, Image> m_images;
+    std::map<int, Grid> m_grids;
+};
+
+S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight);
+S9Rect ToScreen(const S9Rect& rect, const S9ScreenMap& map);
+} // namespace GameLogic::SeasonNine

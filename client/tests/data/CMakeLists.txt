@@ -360,6 +360,7 @@ mu_add_test(
         test_realm_discovery.cpp
         test_ozp_file.cpp
         test_s9_interface_pipeline.cpp
+        test_s9_frame_layout.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient

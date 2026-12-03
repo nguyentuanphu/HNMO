@@ -51,6 +51,11 @@ Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& texture_dime
     std::string normalized = m_ResolveTextureFile ? m_ResolveTextureFile(source) : source;
     if (normalized.empty())
         return 0;
+    // The imported S9 interface art (s9tex://, ThemeInheritance.h) is plain PNG in the user's cache,
+    // which the game's OZT/OZJ/OZP loader doesn't read: RmlUi's own loader decodes and
+    // premultiplies it, and owns the texture (ReleaseTexture falls through to it).
+    if (source.rfind("s9tex://", 0) == 0)
+        return RenderInterface_SDL_GPU::LoadTexture(texture_dimensions, normalized);
     const std::wstring wpath = BitmapPath(std::move(normalized)); // Rml::String is std::string (RmlUi/Config/Config.h)
     // LoadImageExclusive, NOT LoadImage: this handle is cached indefinitely (by RmlUi's compiled
     // geometry, and by m_FileBackedBitmapIndexByHandle below) for as long as the document lives,

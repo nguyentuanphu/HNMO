@@ -9,6 +9,7 @@
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/Scaling/UITransform.h"
 
 #include <RmlUi/Core/Context.h>
@@ -431,10 +432,18 @@ static void PlaceSlots(const Rml::ElementList& slots, const UI::Scaling::Transfo
             continue;
         }
 
-        const float scale = RegionScale(slot->GetParentNode(), dock);
-        const Rml::Vector2f offset = slot->GetAbsoluteOffset(Rml::BoxArea::Border);
+        float scale = RegionScale(slot->GetParentNode(), dock);
+        Rml::Vector2f offset = slot->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f size = slot->GetBox().GetSize(Rml::BoxArea::Border);
         entry->box = {offset.x, offset.y, size.x, size.y, scale};
+        // The S9 theme puts a framed window where its S9 frame is on the screen, not in the dock.
+        if (const auto s9 = UI::RmlBridge::S9SlotBox(slot->GetAttribute<Rml::String>("data-window", ""),
+                                                     static_cast<float>(WindowWidth), static_cast<float>(WindowHeight)))
+        {
+            entry->box = *s9;
+            offset = {s9->left, s9->top};
+            scale = s9->scale;
+        }
         entry->hasBox = true;
         if (entry->participant.place)
         {

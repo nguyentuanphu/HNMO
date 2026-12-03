@@ -923,13 +923,14 @@ bool ValidateS9BundleManifest(const std::filesystem::path& bundleDir, std::strin
 }
 
 std::optional<std::filesystem::path> FindActiveS9BundleDir(const std::filesystem::path& cacheRoot,
-                                                           const std::string& realmId)
+                                                           const std::string& realmId, std::string* outError)
 {
     const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
     const std::filesystem::path pointerPath = root / "active" / (realmId + ".txt");
     std::vector<std::uint8_t> bytes;
     if (!ReadBoundedFile(pointerPath, 256u, bytes, nullptr))
     {
+        if (outError) *outError = "no_active_bundle (" + pointerPath.generic_string() + ")";
         return std::nullopt;
     }
     std::string key(bytes.begin(), bytes.end());
@@ -939,11 +940,14 @@ std::optional<std::filesystem::path> FindActiveS9BundleDir(const std::filesystem
     }
     if (key.size() != 64)
     {
+        if (outError) *outError = "bad_active_pointer";
         return std::nullopt;
     }
     const std::filesystem::path bundleDir = root / "bundles" / key;
-    if (!ValidateS9BundleManifest(bundleDir, nullptr))
+    std::string reason;
+    if (!ValidateS9BundleManifest(bundleDir, &reason))
     {
+        if (outError) *outError = (reason.empty() ? std::string("invalid_bundle") : reason) + " (" + key + ")";
         return std::nullopt;
     }
     return bundleDir;

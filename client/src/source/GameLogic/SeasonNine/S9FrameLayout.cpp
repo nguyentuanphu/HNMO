@@ -1,0 +1,419 @@
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
+
+#include "json.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+
+namespace GameLogic::SeasonNine
+{
+namespace
+{
+using json = nlohmann::json;
+using Matrix = S9FrameLayout::Matrix;
+
+// A sprite nested deeper than this is a malformed (or cyclic) layout, not a real frame.
+constexpr int MaxNesting = 32;
+// The importer keeps bitmap fill matrices in SWF units: 20 per image pixel.
+constexpr float FillUnitsPerPixel = 20.f;
+// A fill's bitmap id for a solid colour fill the importer could not name.
+constexpr int NoBitmap = 0xFFFF;
+
+float Number(const json& object, const char* key, float fallback = 0.f)
+{
+    const auto it = object.find(key);
+    return it != object.end() && it->is_number() ? it->get<float>() : fallback;
+}
+
+int Integer(const json& object, const char* key, int fallback = 0)
+{
+    const auto it = object.find(key);
+    return it != object.end() && it->is_number_integer() ? it->get<int>() : fallback;
+}
+
+std::string Text(const json& object, const char* key)
+{
+    const auto it = object.find(key);
+    return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+const json& Array(const json& object, const char* key)
+{
+    static const json empty = json::array();
+    const auto it = object.find(key);
+    return it != object.end() && it->is_array() ? *it : empty;
+}
+
+Matrix ReadMatrix(const json& object)
+{
+    Matrix m;
+    const auto it = object.find("matrix");
+    if (it == object.end() || !it->is_object())
+        return m;
+    m.sx = Number(*it, "sx", 1.f);
+    m.sy = Number(*it, "sy", 1.f);
+    m.r0 = Number(*it, "r0");
+    m.r1 = Number(*it, "r1");
+    m.tx = Number(*it, "tx");
+    m.ty = Number(*it, "ty");
+    return m;
+}
+
+S9FrameLayout::Placement ReadPlacement(const json& object)
+{
+    S9FrameLayout::Placement p;
+    p.depth = Integer(object, "depth");
+    p.charId = Integer(object, "charId");
+    p.name = Text(object, "name");
+    p.matrix = ReadMatrix(object);
+    return p;
+}
+
+// SWF order: x' = sx*x + r1*y + tx, y' = r0*x + sy*y + ty.
+Matrix Multiply(const Matrix& a, const Matrix& b)
+{
+    Matrix m;
+    m.sx = a.sx * b.sx + a.r1 * b.r0;
+    m.r1 = a.sx * b.r1 + a.r1 * b.sy;
+    m.r0 = a.r0 * b.sx + a.sy * b.r0;
+    m.sy = a.r0 * b.r1 + a.sy * b.sy;
+    m.tx = a.sx * b.tx + a.r1 * b.ty + a.tx;
+    m.ty = a.r0 * b.tx + a.sy * b.ty + a.ty;
+    return m;
+}
+
+void TransformBox(const Matrix& m, float xMin, float yMin, float xMax, float yMax, float& x0, float& y0, float& x1,
+                  float& y1)
+{
+    const float xs[] = {xMin, xMax, xMin, xMax};
+    const float ys[] = {yMin, yMin, yMax, yMax};
+    x0 = y0 = INFINITY;
+    x1 = y1 = -INFINITY;
+    for (int i = 0; i < 4; ++i)
+    {
+        const float x = m.sx * xs[i] + m.r1 * ys[i] + m.tx;
+        const float y = m.r0 * xs[i] + m.sy * ys[i] + m.ty;
+        x0 = std::min(x0, x);
+        y0 = std::min(y0, y);
+        x1 = std::max(x1, x);
+        y1 = std::max(y1, y);
+    }
+}
+
+std::vector<std::string_view> Split(std::string_view text, char separator)
+{
+    std::vector<std::string_view> parts;
+    while (true)
+    {
+        const size_t at = text.find(separator);
+        const std::string_view part = text.substr(0, at);
+        if (!part.empty())
+            parts.push_back(part);
+        if (at == std::string_view::npos)
+            return parts;
+        text.remove_prefix(at + 1);
+    }
+}
+
+bool Matches(const S9FrameLayout::Placement& placement, std::string_view component)
+{
+    if (component.size() > 1 && component.front() == '@')
+    {
+        int depth = -1;
+        const auto* begin = component.data() + 1;
+        const auto* end = component.data() + component.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, depth);
+        return ec == std::errc() && ptr == end && placement.depth == depth;
+    }
+    return placement.name == component;
+}
+
+float Clamp(float value, float low, float high)
+{
+    return std::max(low, std::min(value, high));
+}
+} // namespace
+
+std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::string* error)
+{
+    const json document = json::parse(text.begin(), text.end(), nullptr, false);
+    if (document.is_discarded() || !document.is_object())
+    {
+        if (error)
+            *error = "invalid_json";
+        return std::nullopt;
+    }
+
+    S9FrameLayout layout;
+    if (const auto canvas = document.find("canvasRect"); canvas != document.end() && canvas->is_object())
+    {
+        layout.m_canvas.x = Number(*canvas, "xMin");
+        layout.m_canvas.y = Number(*canvas, "yMin");
+        layout.m_canvas.width = Number(*canvas, "xMax") - layout.m_canvas.x;
+        layout.m_canvas.height = Number(*canvas, "yMax") - layout.m_canvas.y;
+        layout.m_canvas.hasSize = layout.m_canvas.width > 0.f && layout.m_canvas.height > 0.f;
+    }
+    if (!layout.m_canvas.hasSize)
+    {
+        if (error)
+            *error = "missing_canvas";
+        return std::nullopt;
+    }
+
+    for (const json& root : Array(document, "rootPlacements"))
+        if (root.is_object())
+            layout.m_roots.push_back(ReadPlacement(root));
+    std::stable_sort(layout.m_roots.begin(), layout.m_roots.end(),
+                     [](const Placement& a, const Placement& b) { return a.depth < b.depth; });
+
+    for (const json& sprite : Array(document, "sprites"))
+    {
+        if (!sprite.is_object())
+            continue;
+        // A sprite's placements run through all its frames; the first one at each depth is frame 1.
+        std::map<int, Placement> firstFrame;
+        for (const json& placement : Array(sprite, "placements"))
+            if (placement.is_object())
+            {
+                Placement p = ReadPlacement(placement);
+                firstFrame.try_emplace(p.depth, std::move(p));
+            }
+        auto& children = layout.m_sprites[Integer(sprite, "charId")];
+        for (auto& [depth, placement] : firstFrame)
+            children.push_back(std::move(placement));
+    }
+
+    for (const json& shape : Array(document, "shapes"))
+    {
+        if (!shape.is_object())
+            continue;
+        Shape s;
+        if (const auto bounds = shape.find("bounds"); bounds != shape.end() && bounds->is_object())
+        {
+            s.xMin = Number(*bounds, "xMin");
+            s.yMin = Number(*bounds, "yMin");
+            s.xMax = Number(*bounds, "xMax");
+            s.yMax = Number(*bounds, "yMax");
+        }
+        for (const json& fill : Array(shape, "bitmapFills"))
+            if (fill.is_object())
+                s.fills.push_back({Integer(fill, "bitmapCharId", NoBitmap), ReadMatrix(fill)});
+        layout.m_shapes[Integer(shape, "charId")] = std::move(s);
+    }
+
+    for (const json& image : Array(document, "externalImages"))
+    {
+        if (!image.is_object())
+            continue;
+        Image i{Text(image, "normalizedPng"), Integer(image, "gfxWidth"), Integer(image, "gfxHeight")};
+        if (!i.png.empty() && i.width > 0 && i.height > 0)
+            layout.m_images[Integer(image, "charId")] = std::move(i);
+    }
+
+    for (const json& grid : Array(document, "scalingGrids"))
+    {
+        if (!grid.is_object())
+            continue;
+        const auto splitter = grid.find("splitter");
+        if (splitter == grid.end() || !splitter->is_object())
+            continue;
+        layout.m_grids[Integer(grid, "charId")] = {Number(*splitter, "xMin"), Number(*splitter, "yMin"),
+                                                   Number(*splitter, "xMax"), Number(*splitter, "yMax")};
+    }
+
+    if (layout.m_roots.empty())
+    {
+        if (error)
+            *error = "no_root_placements";
+        return std::nullopt;
+    }
+    return layout;
+}
+
+const std::vector<S9FrameLayout::Placement>* S9FrameLayout::Children(int charId) const
+{
+    const auto it = m_sprites.find(charId);
+    return it != m_sprites.end() ? &it->second : nullptr;
+}
+
+std::optional<S9FrameLayout::Node> S9FrameLayout::Resolve(std::string_view path) const
+{
+    const auto components = Split(path, '/');
+    if (components.empty())
+        return std::nullopt;
+
+    Node node;
+    const std::vector<Placement>* level = &m_roots;
+    int container = -1;
+    for (const std::string_view component : components)
+    {
+        if (level == nullptr)
+            return std::nullopt;
+        const auto found = std::find_if(level->begin(), level->end(),
+                                        [component](const Placement& p) { return Matches(p, component); });
+        if (found == level->end())
+            return std::nullopt;
+        node.world = node.placement != nullptr ? Multiply(node.world, found->matrix) : found->matrix;
+        const auto grid = m_grids.find(container);
+        node.grid = grid != m_grids.end() ? &grid->second : nullptr;
+        node.placement = &*found;
+        container = found->charId;
+        level = Children(found->charId);
+    }
+    return node;
+}
+
+void S9FrameLayout::Bounds(const Node& node, int depthLeft, bool& any, float& x0, float& y0, float& x1,
+                           float& y1) const
+{
+    if (depthLeft <= 0)
+        return;
+    const int charId = node.placement->charId;
+    if (const auto shape = m_shapes.find(charId); shape != m_shapes.end())
+    {
+        float a, b, c, d;
+        TransformBox(node.world, shape->second.xMin, shape->second.yMin, shape->second.xMax, shape->second.yMax, a, b,
+                     c, d);
+        x0 = any ? std::min(x0, a) : a;
+        y0 = any ? std::min(y0, b) : b;
+        x1 = any ? std::max(x1, c) : c;
+        y1 = any ? std::max(y1, d) : d;
+        any = true;
+        return;
+    }
+    if (const auto* children = Children(charId))
+        for (const Placement& child : *children)
+            Bounds({&child, Multiply(node.world, child.matrix), nullptr}, depthLeft - 1, any, x0, y0, x1, y1);
+}
+
+std::optional<S9Rect> S9FrameLayout::Find(std::string_view path) const
+{
+    const auto node = Resolve(path);
+    if (!node)
+        return std::nullopt;
+    bool any = false;
+    float x0 = 0.f, y0 = 0.f, x1 = 0.f, y1 = 0.f;
+    Bounds(*node, MaxNesting, any, x0, y0, x1, y1);
+    if (!any)
+        return S9Rect{node->world.tx, node->world.ty, 0.f, 0.f, false};
+    return S9Rect{x0, y0, x1 - x0, y1 - y0, true};
+}
+
+std::optional<S9Rect> S9FrameLayout::FindAnchor(std::string_view root, std::string_view spec) const
+{
+    const auto parts = Split(spec, '+');
+    if (parts.empty())
+        return Find(root);
+
+    std::optional<S9Rect> united;
+    for (const std::string_view part : parts)
+    {
+        std::string path(root);
+        if (!path.empty())
+            path += '/';
+        path += part;
+        const auto rect = Find(path);
+        if (!rect)
+            return std::nullopt;
+        if (!united)
+        {
+            united = rect;
+            continue;
+        }
+        const float x0 = std::min(united->x, rect->x);
+        const float y0 = std::min(united->y, rect->y);
+        const float x1 = std::max(united->x + united->width, rect->x + rect->width);
+        const float y1 = std::max(united->y + united->height, rect->y + rect->height);
+        united = S9Rect{x0, y0, x1 - x0, y1 - y0, united->hasSize || rect->hasSize};
+    }
+    return united;
+}
+
+void S9FrameLayout::Collect(const Node& node, int depthLeft, const std::set<std::string>& hidden,
+                            std::vector<S9ArtPiece>& out) const
+{
+    if (depthLeft <= 0 || (!node.placement->name.empty() && hidden.count(node.placement->name) != 0))
+        return;
+    const int charId = node.placement->charId;
+    if (const auto found = m_shapes.find(charId); found != m_shapes.end())
+    {
+        const Shape& shape = found->second;
+        for (const Fill& fill : shape.fills)
+        {
+            const auto image = m_images.find(fill.bitmapId);
+            if (fill.bitmapId == NoBitmap || image == m_images.end())
+                continue;
+            S9ArtPiece piece;
+            piece.png = image->second.png;
+            piece.imageWidth = image->second.width;
+            piece.imageHeight = image->second.height;
+            float x0, y0, x1, y1;
+            TransformBox(node.world, shape.xMin, shape.yMin, shape.xMax, shape.yMax, x0, y0, x1, y1);
+            piece.rect = {x0, y0, x1 - x0, y1 - y0, true};
+
+            const float w = static_cast<float>(piece.imageWidth);
+            const float h = static_cast<float>(piece.imageHeight);
+            const float pixelX = std::abs(fill.matrix.sx) / FillUnitsPerPixel;
+            const float pixelY = std::abs(fill.matrix.sy) / FillUnitsPerPixel;
+            const float shapeW = shape.xMax - shape.xMin;
+            const float shapeH = shape.yMax - shape.yMin;
+            if (node.grid != nullptr)
+            {
+                // A scale-9 sprite: its corners keep their size, its middle stretches.
+                const float px = pixelX > 0.f ? pixelX : 1.f;
+                const float py = pixelY > 0.f ? pixelY : 1.f;
+                piece.insetLeft = Clamp((node.grid->xMin - shape.xMin) / px, 0.f, (w - 1.f) / 2.f);
+                piece.insetRight = Clamp((shape.xMax - node.grid->xMax) / px, 0.f, (w - 1.f) / 2.f);
+                piece.insetTop = Clamp((node.grid->yMin - shape.yMin) / py, 0.f, (h - 1.f) / 2.f);
+                piece.insetBottom = Clamp((shape.yMax - node.grid->yMax) / py, 0.f, (h - 1.f) / 2.f);
+            }
+            else
+            {
+                // A clipped bitmap smaller than its shape: past its far edge the last row or column
+                // repeats, as the player drew it.
+                if (w * pixelX < shapeW - 0.5f)
+                    piece.insetLeft = w - 1.f;
+                if (h * pixelY < shapeH - 0.5f)
+                    piece.insetTop = h - 1.f;
+            }
+            piece.nineSlice = piece.insetLeft > 0.f || piece.insetTop > 0.f || piece.insetRight > 0.f ||
+                              piece.insetBottom > 0.f;
+            out.push_back(std::move(piece));
+        }
+        return;
+    }
+    if (const auto* children = Children(charId))
+    {
+        const auto grid = m_grids.find(charId);
+        for (const Placement& child : *children)
+            Collect({&child, Multiply(node.world, child.matrix), grid != m_grids.end() ? &grid->second : nullptr},
+                    depthLeft - 1, hidden, out);
+    }
+}
+
+std::vector<S9ArtPiece> S9FrameLayout::Art(std::string_view path, const std::set<std::string>& hidden) const
+{
+    std::vector<S9ArtPiece> pieces;
+    if (const auto node = Resolve(path))
+        Collect(*node, MaxNesting, hidden, pieces);
+    return pieces;
+}
+
+S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)
+{
+    S9ScreenMap map;
+    if (canvas.width <= 0.f || canvas.height <= 0.f || screenWidth <= 0.f || screenHeight <= 0.f)
+        return map;
+    map.scale = std::min(screenWidth / canvas.width, screenHeight / canvas.height);
+    map.offsetX = (screenWidth - canvas.width * map.scale) / 2.f - canvas.x * map.scale;
+    map.offsetY = (screenHeight - canvas.height * map.scale) / 2.f - canvas.y * map.scale;
+    return map;
+}
+
+S9Rect ToScreen(const S9Rect& rect, const S9ScreenMap& map)
+{
+    return {rect.x * map.scale + map.offsetX, rect.y * map.scale + map.offsetY, rect.width * map.scale,
+            rect.height * map.scale, rect.hasSize};
+}
+} // namespace GameLogic::SeasonNine

@@ -4,6 +4,7 @@
 #include "RmlStackingOrder.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/RmlBridge/ThemeFonts.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Core/Platform/WinIni.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
@@ -115,6 +116,14 @@ namespace UI::RmlBridge
         return setting->value;
     }
 
+    std::vector<std::pair<std::string, std::string>> GetActiveThemeSection(const std::string& section)
+    {
+        std::vector<std::pair<std::string, std::string>> values;
+        for (const auto& [key, setting] : ActiveThemeInheritance().Section(section))
+            values.emplace_back(key, setting.value);
+        return values;
+    }
+
     bool ActiveThemeFontHasItalic(const std::string& token)
     {
         return ThemeFontHasItalic(ActiveThemeInheritance(), token);
@@ -146,9 +155,13 @@ namespace UI::RmlBridge
     void SetActiveThemeName(const std::string& themeName)
     {
         std::string resolvedName = ToLower(themeName);
-        if (resolvedName == "s9" && !ThemeExists("s9") && ThemeExists("legacy"))
+        // The S9 bundle is validated again for each activation, then reused (S9ThemeLayout.h).
+        ResetS9BundleCache();
+        std::string s9Reason;
+        if (resolvedName == "s9" && !S9ThemeAvailable(&s9Reason) && ThemeExists("legacy"))
         {
-            g_ErrorReport.Write(L"> [RmlTheme] Theme 's9' is unavailable for the active realm or has no valid bundle; falling back to 'legacy'.\r\n");
+            g_ErrorReport.Write(L"> [RmlTheme] Theme 's9' is unavailable (%hs); falling back to 'legacy'.\r\n",
+                                s9Reason.c_str());
             resolvedName = "legacy";
         }
         ActiveThemeNameStorage() = resolvedName;
@@ -177,25 +190,52 @@ namespace UI::RmlBridge
         }
     }
 
+    namespace
+    {
+        bool ThemeFilesExist(const std::string& lower)
+        {
+            const ThemeInheritance theme(std::filesystem::path("Data/Interface/RmlUi/themes") / lower);
+            const auto base = theme.ResolveFile("base.rcss");
+            if (!base)
+                return false;
+            std::ifstream file(*base, std::ios::binary);
+            return file.good();
+        }
+    }
+
+    bool S9ThemeAvailable(std::string* reason)
+    {
+        const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+        if (cache.ActiveRealm() != GameLogic::SeasonNine::RealmKey::SeasonNine)
+        {
+            if (reason)
+                *reason = "the active realm is not Season 9";
+            return false;
+        }
+        std::string bundleError;
+        if (!GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9", &bundleError).has_value())
+        {
+            if (reason)
+                *reason = "no valid S9 bundle: " + bundleError;
+            return false;
+        }
+        if (!ThemeFilesExist("s9"))
+        {
+            if (reason)
+                *reason = "themes/s9 has no base.rcss along its Base chain";
+            return false;
+        }
+        return true;
+    }
+
     bool ThemeExists(const std::string& themeName)
     {
         const std::string lower = ToLower(themeName);
         if (!ThemeInheritance::IsValidName(lower))
             return false;
         if (lower == "s9")
-        {
-            const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-            if (cache.ActiveRealm() != GameLogic::SeasonNine::RealmKey::SeasonNine)
-                return false;
-            if (!GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9").has_value())
-                return false;
-        }
-        const ThemeInheritance theme(std::filesystem::path("Data/Interface/RmlUi/themes") / lower);
-        const auto base = theme.ResolveFile("base.rcss");
-        if (!base)
-            return false;
-        std::ifstream file(*base, std::ios::binary);
-        return file.good();
+            return S9ThemeAvailable(nullptr);
+        return ThemeFilesExist(lower);
     }
 
     std::string ThemedDocumentSourceUrl(const char* documentName, const std::string& themeName)
@@ -313,8 +353,17 @@ namespace UI::RmlBridge
             return nullptr;
         std::string rmlText = *markup;
         ApplyModelName(rmlText, modelPlaceholder, modelName);
+        // A document drawn from an S9 frame also takes the theme's frame styles (themes/s9/s9_frames.rcss).
+        const bool s9Layout = HasS9Layout(documentName);
+        if (s9Layout)
+        {
+            if (const size_t head = rmlText.find("</head>"); head != std::string::npos)
+                rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>");
+        }
 
         Rml::ElementDocument* doc = context->LoadDocumentFromMemory(rmlText, sourceUrl);
+        if (s9Layout)
+            ApplyS9Layout(doc, documentName);
         ApplyNativeTextSize(doc);
         ApplyStackingDepth(doc, documentName);
         ApplyDocumentScene(doc, documentName);

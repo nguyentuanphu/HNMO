@@ -75,8 +75,10 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options);
 bool ValidateS9BundleManifest(const std::filesystem::path& bundleDir, std::string* outError = nullptr);
 
 // Finds the latest valid bundle directory for realmId under cacheRoot (and updates/reads active pointer).
+// On failure `outError` says why: no_active_bundle, bad_active_pointer, or the manifest check's reason.
 std::optional<std::filesystem::path> FindActiveS9BundleDir(const std::filesystem::path& cacheRoot,
-                                                           const std::string& realmId = "s9");
+                                                           const std::string& realmId = "s9",
+                                                           std::string* outError = nullptr);
 
 // Resolves a normalized PNG relative path (e.g. "MainFrame_I1.png" or "tex/MainFrame_I1.png") inside an active bundle.
 std::optional<std::filesystem::path> ResolveS9BundleTexture(const std::filesystem::path& bundleDir,

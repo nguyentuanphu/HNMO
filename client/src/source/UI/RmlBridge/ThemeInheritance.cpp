@@ -3,6 +3,7 @@
 #include "Core/Platform/PathResolve.h"
 #include "Core/Text/Utf8Path.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 
 #include <algorithm>
 #include <cctype>
@@ -226,7 +227,8 @@ std::string ResolveThemeResource(const std::string& path, bool texture)
     constexpr std::string_view kS9TexScheme = "s9tex://";
     if (path.rfind(kS9TexScheme, 0) == 0)
     {
-        if (const auto bundleDir = GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9"))
+        // Validated once per theme activation, not once per texture (S9ThemeLayout.h).
+        if (const auto bundleDir = ActiveS9BundleDir())
         {
             if (const auto resolved =
                     GameLogic::SeasonNine::ResolveS9BundleTexture(*bundleDir, path.substr(kS9TexScheme.size())))

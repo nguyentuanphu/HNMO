@@ -1,0 +1,6 @@
+/* Season 9 theme for the buttons of Delgado's lucky coin windows, over event_item_entry.rcss
+   (linked first): the modern buttons as they are. The inherited modern file has no rules, and
+   RmlUi refuses a style sheet without one ("Failed to load style sheet"), so this one keeps a
+   rule that changes nothing: a locked button's label stays grey, as in the other themes. */
+
+.entry-btn.locked .entry-label { color: #808080; }

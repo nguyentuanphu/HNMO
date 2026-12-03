@@ -1,0 +1,193 @@
+#include <doctest.h>
+
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
+
+#include <string>
+
+namespace
+{
+using namespace GameLogic::SeasonNine;
+
+// A small synthetic frame in the importer's gfx/<Frame>.json shape: a root sprite at (100, 50)
+// holding a background shape, a button, a text field, a scale-9 sprite drawn twice as wide, and a
+// later-frame placement that frame 1 must ignore.
+constexpr const char* FrameJson = R"({
+  "version": 9,
+  "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+  "externalImages": [
+    {"charId": 100, "normalizedPng": "bg.png", "gfxWidth": 200, "gfxHeight": 73},
+    {"charId": 101, "normalizedPng": "btn.png", "gfxWidth": 21, "gfxHeight": 21},
+    {"charId": 102, "normalizedPng": "box.png", "gfxWidth": 70, "gfxHeight": 30},
+    {"charId": 103, "normalizedPng": "btn_over.png", "gfxWidth": 21, "gfxHeight": 21}
+  ],
+  "shapes": [
+    {"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 200, "yMax": 300},
+     "bitmapFills": [{"bitmapCharId": 100, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 2, "bounds": {"xMin": 0, "yMin": 0, "xMax": 21, "yMax": 21},
+     "bitmapFills": [{"bitmapCharId": 101, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 3, "bounds": {"xMin": 0, "yMin": 0, "xMax": 70, "yMax": 30},
+     "bitmapFills": [{"bitmapCharId": 65535, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+                     {"bitmapCharId": 102, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 4, "bounds": {"xMin": 0, "yMin": 0, "xMax": 21, "yMax": 21},
+     "bitmapFills": [{"bitmapCharId": 103, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]}
+  ],
+  "sprites": [
+    {"charId": 10, "frameCount": 1, "placements": [
+      {"depth": 1, "charId": 1, "name": "", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 2, "charId": 11, "name": "btnA", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 20, "ty": 30}},
+      {"depth": 3, "charId": 12, "name": "tfText", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 5, "ty": 7}},
+      {"depth": 4, "charId": 13, "name": "panel9", "matrix": {"sx": 2, "sy": 1, "r0": 0, "r1": 0, "tx": 40, "ty": 100}}
+    ]},
+    {"charId": 11, "frameCount": 2, "placements": [
+      {"depth": 1, "charId": 2, "name": "", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 1, "charId": 4, "name": "", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+    ]},
+    {"charId": 12, "frameCount": 1, "placements": []},
+    {"charId": 13, "frameCount": 1, "placements": [
+      {"depth": 1, "charId": 3, "name": "", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+    ]}
+  ],
+  "scalingGrids": [{"charId": 13, "splitter": {"xMin": 8, "yMin": 6, "xMax": 62, "yMax": 23}}],
+  "rootPlacements": [
+    {"depth": 1, "charId": 10, "name": "g_root", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 100, "ty": 50}}
+  ]
+})";
+
+S9FrameLayout Layout()
+{
+    std::string error;
+    auto layout = S9FrameLayout::Parse(FrameJson, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+    return *layout;
+}
+
+void CheckRect(const S9Rect& rect, float x, float y, float width, float height)
+{
+    CHECK(rect.x == doctest::Approx(x));
+    CHECK(rect.y == doctest::Approx(y));
+    CHECK(rect.width == doctest::Approx(width));
+    CHECK(rect.height == doctest::Approx(height));
+}
+} // namespace
+
+TEST_CASE("S9 frame layout places named elements from their first-frame shapes [data][season]")
+{
+    const S9FrameLayout layout = Layout();
+    CheckRect(layout.Canvas(), 0.f, 0.f, 1024.f, 768.f);
+
+    const auto button = layout.Find("g_root/btnA");
+    REQUIRE(button);
+    CHECK(button->hasSize);
+    CheckRect(*button, 120.f, 80.f, 21.f, 21.f);
+
+    // A text field draws no shape: only where it is.
+    const auto text = layout.Find("g_root/tfText");
+    REQUIRE(text);
+    CHECK_FALSE(text->hasSize);
+    CHECK(text->x == doctest::Approx(105.f));
+    CHECK(text->y == doctest::Approx(57.f));
+
+    // The root is the union of everything it draws; the scale-9 sprite counts at its scaled size.
+    const auto root = layout.Find("g_root");
+    REQUIRE(root);
+    CheckRect(*root, 100.f, 50.f, 200.f, 300.f);
+    const auto panel = layout.Find("g_root/panel9");
+    REQUIRE(panel);
+    CheckRect(*panel, 140.f, 150.f, 140.f, 30.f);
+
+    // An unnamed child by its depth.
+    const auto byDepth = layout.Find("g_root/@2");
+    REQUIRE(byDepth);
+    CheckRect(*byDepth, 120.f, 80.f, 21.f, 21.f);
+
+    CHECK_FALSE(layout.Find("g_root/missing"));
+    CHECK_FALSE(layout.Find("other/btnA"));
+    CHECK_FALSE(layout.Find(""));
+}
+
+TEST_CASE("S9 frame anchors unite their parts and fail when one is missing [data][season]")
+{
+    const S9FrameLayout layout = Layout();
+    const auto united = layout.FindAnchor("g_root", "btnA+panel9");
+    REQUIRE(united);
+    CheckRect(*united, 120.f, 80.f, 160.f, 100.f);
+
+    const auto rootOnly = layout.FindAnchor("g_root", "");
+    REQUIRE(rootOnly);
+    CheckRect(*rootOnly, 100.f, 50.f, 200.f, 300.f);
+
+    CHECK_FALSE(layout.FindAnchor("g_root", "btnA+missing"));
+}
+
+TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scale-9 sprites [data][season]")
+{
+    const S9FrameLayout layout = Layout();
+    const auto art = layout.Art("g_root");
+    // The background, the button's frame-1 bitmap (not its later btn_over), and the box; the solid
+    // fill with no bitmap draws nothing.
+    REQUIRE(art.size() == 3);
+
+    CHECK(art[0].png == "bg.png");
+    CheckRect(art[0].rect, 100.f, 50.f, 200.f, 300.f);
+    // 73 px of image in a 300 px shape: its last row repeats to the bottom.
+    CHECK(art[0].nineSlice);
+    CHECK(art[0].insetTop == doctest::Approx(72.f));
+    CHECK(art[0].insetBottom == doctest::Approx(0.f));
+    CHECK(art[0].insetLeft == doctest::Approx(0.f));
+
+    CHECK(art[1].png == "btn.png");
+    CheckRect(art[1].rect, 120.f, 80.f, 21.f, 21.f);
+    CHECK_FALSE(art[1].nineSlice);
+
+    CHECK(art[2].png == "box.png");
+    CheckRect(art[2].rect, 140.f, 150.f, 140.f, 30.f);
+    CHECK(art[2].nineSlice);
+    CHECK(art[2].insetLeft == doctest::Approx(8.f));
+    CHECK(art[2].insetRight == doctest::Approx(8.f));
+    CHECK(art[2].insetTop == doctest::Approx(6.f));
+    CHECK(art[2].insetBottom == doctest::Approx(7.f));
+
+    CHECK(layout.Art("g_root/missing").empty());
+
+    // A hidden element (a state the frame's script shows) draws nothing, nor does anything under it.
+    const auto withoutButton = layout.Art("g_root", {"btnA"});
+    REQUIRE(withoutButton.size() == 2);
+    CHECK(withoutButton[0].png == "bg.png");
+    CHECK(withoutButton[1].png == "box.png");
+}
+
+TEST_CASE("S9 canvas maps to the screen uniformly and centred [data][season]")
+{
+    const S9Rect canvas{0.f, 0.f, 1024.f, 768.f, true};
+    const S9Rect button{780.f, 278.f, 21.f, 21.f, true};
+
+    const S9ScreenMap same = MapCanvasToScreen(canvas, 1024.f, 768.f);
+    CHECK(same.scale == doctest::Approx(1.f));
+    CheckRect(ToScreen(button, same), 780.f, 278.f, 21.f, 21.f);
+
+    // 16:9: height-limited, centred horizontally.
+    const S9ScreenMap wide = MapCanvasToScreen(canvas, 1920.f, 1080.f);
+    CHECK(wide.scale == doctest::Approx(1080.f / 768.f));
+    CHECK(wide.offsetX == doctest::Approx(240.f));
+    CHECK(wide.offsetY == doctest::Approx(0.f));
+    CheckRect(ToScreen(button, wide), 240.f + 780.f * 1.40625f, 278.f * 1.40625f, 21.f * 1.40625f, 21.f * 1.40625f);
+
+    // 4:3 at half size.
+    const S9ScreenMap small = MapCanvasToScreen(canvas, 512.f, 384.f);
+    CheckRect(ToScreen(button, small), 390.f, 139.f, 10.5f, 10.5f);
+
+    // A degenerate screen or canvas is the identity, never a division by zero.
+    const S9ScreenMap none = MapCanvasToScreen(canvas, 0.f, 0.f);
+    CHECK(none.scale == doctest::Approx(1.f));
+}
+
+TEST_CASE("S9 frame layout refuses what is not an imported frame [data][season]")
+{
+    std::string error;
+    CHECK_FALSE(S9FrameLayout::Parse("not json", &error));
+    CHECK(error == "invalid_json");
+    CHECK_FALSE(S9FrameLayout::Parse(R"({"rootPlacements": []})", &error));
+    CHECK(error == "missing_canvas");
+    CHECK_FALSE(S9FrameLayout::Parse(R"({"canvasRect": {"xMin": 0, "yMin": 0, "xMax": 10, "yMax": 10}})", &error));
+    CHECK(error == "no_root_placements");
+}

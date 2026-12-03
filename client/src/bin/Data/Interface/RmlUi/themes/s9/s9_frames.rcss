@@ -1,0 +1,55 @@
+/* Season 9 frames (UI/RmlBridge/S9ThemeLayout.h): linked into each document theme.ini's
+   [S9Documents] lays out from an imported S9 frame, after the modern sheets it inherits. The frame
+   element (.s9-frame) draws the frame's own bitmaps as its first children (.s9-art); the modern
+   chrome under it is switched off so the S9 art shows, and the anchored elements (.s9-anchored)
+   become plain hit boxes over the art, keeping their text and state. */
+
+.s9-art { position: absolute; pointer-events: none; }
+
+/* The windows: no modern panel fill, frame, header rail or button chrome. */
+#panel.s9-frame {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+	border-radius: 0px;
+}
+.s9-frame .modern-shell-edge, .s9-frame .modern-groove, .s9-frame .bg-panel, .s9-frame .summary-fill,
+.s9-frame .attr-textbox, .s9-frame .modern-joint-px, .s9-frame .docked-rail-accent, .s9-frame .rail-accent,
+.s9-frame .modern-wallet-px, .s9-frame .item-grid-frame, .s9-frame #frame_corner_close,
+.s9-frame .modern-icon-btn-glyph-px {
+	display: none;
+}
+.s9-frame .modern-header-rail-px, .s9-frame .docked-header-rail-fill, .s9-frame .inv-header-rail {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+}
+.s9-frame .modern-icon-btn-px, .s9-frame .stat-btn, .s9-frame .equip-slot, .s9-frame .option-label {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+}
+/* The "+" of the stat buttons is in the art (btn_skillup). */
+.s9-frame .stat-btn { color: transparent; }
+.s9-frame .item-grid-cells { background-color: transparent; }
+.s9-frame .item-cell-art { border-width: 0px; }
+
+/* The S9 bag's squares are 26 px (isSlot0..isSlot63); CInventoryCtrl reads the pitch back. */
+body { --item-cell: 26px; }
+
+/* The main HUD: the S9 bar is the art, so the modern strip goes and the bottom buttons come back
+   (modern keeps them in main_frame_top.rml) as hit boxes over the S9 buttons. */
+.s9-frame #hud_strip, .s9-frame .btn-icon-label, .s9-frame .exp-frame, .s9-frame .frame-art { display: none; }
+.s9-frame #buttons { display: block; pointer-events: auto; }
+.s9-frame .frame-btn { position: absolute; pointer-events: auto; }
+/* The orbs and bars are the S9 art; the modern fills would cover them. Their readouts stay. */
+.s9-frame .gauge-fill { display: none; }
+.s9-frame #exp_track { background-color: transparent; border-width: 0px; }
+.s9-frame #exp_fill { opacity: 0.6; }
+.s9-frame .slot-frame, .s9-frame .slot-fill {
+	background-color: transparent;
+	border-width: 0px;
+}
