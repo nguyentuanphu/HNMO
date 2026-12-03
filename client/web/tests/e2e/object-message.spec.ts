@@ -117,6 +117,8 @@ interface Sample {
 
 interface Observation {
   ttlExpected: number;
+  /** ms the page waited for steady frames before t0 */
+  warmupMs: number;
   /** ms the synchronous dispatch took (the game's deadline is t0 + TTL + up to this). */
   dispatchMs: number;
   /** the state read right after the dispatch, in the same task */
@@ -185,8 +187,16 @@ function observeBalloon(page: Page, id: number, lines: string[], untilMs: number
     let raf = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
     const observer = new MutationObserver(() => look('mo'));
-    // A few frames first: the imports above and the page's own catch-up are behind us when the clock starts.
-    for (let i = 0; i < 10; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    // Frames first, until they run steadily (no frame gap over 400 ms for 2 s, at most 30 s): the imports above and
+    // the page's own loading (Season 9's models after a walk) are behind us when the clock starts.
+    const warmStart = performance.now();
+    for (let last = warmStart, steadySince = warmStart; ;) {
+      const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      if (now - last > 400) steadySince = now;
+      last = now;
+      if (now - steadySince >= 2_000 || now - warmStart >= 30_000) break;
+    }
+    const warmupMs = performance.now() - warmStart;
     try {
       observer.observe(document.body, { subtree: true, childList: true, characterData: true });
       const onFrame = (): void => { frames.push(performance.now() - t0); look('raf'); raf = requestAnimationFrame(onFrame); };
@@ -203,7 +213,7 @@ function observeBalloon(page: Page, id: number, lines: string[], untilMs: number
           if (now >= until || (stopShown && shown) || (arrivedAt !== null && now >= arrivedAt + 1_000)) { clearInterval(check); resolve(); }
         }, 5);
       });
-      return { ttlExpected: ttl, dispatchMs, snapshot, season: currentSeason(), samples, frames, movedAt, arrivedAt };
+      return { ttlExpected: ttl, warmupMs, dispatchMs, snapshot, season: currentSeason(), samples, frames, movedAt, arrivedAt };
     } finally {
       observer.disconnect();
       cancelAnimationFrame(raf);
@@ -316,7 +326,7 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
   const raf = seen.frames.map((t, i, all) => (i ? t - all[i - 1] : 0)).slice(1);
   const lower = ttl - EDGE_MS, upper = ttl + EDGE_MS;
   const summary = {
-    realm: seen.season, ttlExpected: ttl, snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
+    realm: seen.season, ttlExpected: ttl, warmupMs: round(seen.warmupMs), snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
     firstDomVisible: round(visible.first),
     state: { lastPresent: round(state.lastPresent), firstAbsent: round(state.firstAbsent), back: round(state.back) },
     dom: { lastPresent: round(dom.lastPresent), firstAbsent: round(dom.firstAbsent), back: round(dom.back) },
@@ -354,6 +364,10 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
     expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL + ${EDGE_MS}`, `${what} upper edge observed`).toBe('decided');
     expect.soft(gone, `${what} gone by TTL + ${EDGE_MS} = ${upper} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
   };
+  // The label's first frame: a page stall (no sample at all) across the bound leaves it INCONCLUSIVE.
+  const beforeShown = visible.first === null ? undefined : [...s].reverse().find((x) => x.t < visible.first!);
+  const shownStraddled = visible.first !== null && visible.first > SHOW_WITHIN_MS && beforeShown !== undefined && beforeShown.t < SHOW_WITHIN_MS && visible.first - beforeShown.t > EDGE_MS;
+  expect.soft(shownStraddled ? `INCONCLUSIVE: no sample between ${round(beforeShown!.t)} and ${round(visible.first)} ms (the page stalled) around ${SHOW_WITHIN_MS} ms` : 'decided', 'label appearance observed').toBe('decided');
   expect.soft(visible.first ?? Infinity, `label visible within ${SHOW_WITHIN_MS} ms of the dispatch`).toBeLessThanOrEqual(SHOW_WITHIN_MS);
   bound('state', state);
   bound('DOM label', dom);
