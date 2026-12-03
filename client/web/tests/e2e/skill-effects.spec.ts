@@ -299,10 +299,16 @@ for (const [group, cases] of Object.entries(CASES)) {
       await page.waitForTimeout(400); // a frame or two drawn
       await page.screenshot({ path: `${SHOTS_DIR}/${group}-${c.name}.png` });
       await page.evaluate(() => { (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen = false; });
+      // Some parts come late in effect ticks (Drain Life's energy trails rise for 20 ticks, then fly back to the
+      // Summoner, and only their arrival makes the green glow), and the effect system ticks once a drawn frame: a
+      // slow test machine needs more time, so what's missing is waited for instead of a fixed time.
+      const missing = async () => {
+        const seen = await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]);
+        return c.expect.filter((key) => !seen.includes(key));
+      };
       await page.waitForTimeout(3_000);
+      await expect.poll(missing, { message: `${c.name} makes all of ${c.expect.join(', ')}`, timeout: 20_000, intervals: [500] }).toEqual([]);
       if (c.buffs) await page.evaluate(() => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, []); });
-      const seen = new Set(await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]));
-      for (const key of c.expect) expect(seen, `${c.name} makes ${key}`).toContain(key);
       // Everything it made ends (Soul Barrier's lights last while the buff does).
       if (c.lasting) {
         // The summoning circle stays its ten seconds: end it before the next case.
