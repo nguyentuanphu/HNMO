@@ -188,11 +188,14 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
     return first ? first.id : null;
   });
   await expect.poll(characterId, { timeout: 60_000 }).not.toBeNull();
-  const npcId = await characterId();
-  expect(npcId).not.toBeNull();
-  const stopWalkResult = await page.evaluate((id: number) => {
+  // The character is taken in the same (synchronous) page call as the check: a late map change between two calls
+  // cleared the characters once (null id).
+  const stopWalkResult = await page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
-    const npc = g.online.characters.get(id)! as unknown as {
+    const first = g.online.characters.values().next().value;
+    if (!first) return null;
+    const id = first.id;
+    const npc = first as unknown as {
       cell: { x: number; y: number };
       action: number;
       actions: { stop: number; walk: number };
@@ -224,6 +227,7 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
       stopAction: npc.actions.stop,
       sawStopBetweenPackets: actions.slice(1).includes(npc.actions.stop),
     };
-  }, npcId!);
-  expect(stopWalkResult.sawStopBetweenPackets).toBe(false);
+  });
+  expect(stopWalkResult, 'a character in view for the walk check').not.toBeNull();
+  expect(stopWalkResult!.sawStopBetweenPackets).toBe(false);
 });

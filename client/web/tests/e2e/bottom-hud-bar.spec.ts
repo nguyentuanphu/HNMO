@@ -23,7 +23,8 @@ async function clickHudButton(page: Page, selector: string): Promise<void> {
 }
 
 test('bottom HUD buttons open their windows, highlight while open, and WindowMenu/SysMenu work', async ({ page }) => {
-  test.setTimeout(3 * 60_000);
+  // It needs about 150 s on an idle page (147 s on a first-try CI pass): 3 minutes left no room for a slower runner.
+  test.setTimeout(5 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
 

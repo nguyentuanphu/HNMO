@@ -67,12 +67,15 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   const lifetime = await dispatchObjectMessage(page, npc.id, text);
   expect(lifetime).toBeGreaterThan(6000);
 
-  const mine = await bubbleOf(page, npc.id);
-  expect(mine?.text).toBe(text);
-  expect(mine?.kind).toBe('npc');
+  // The balloon and its label read together in the page while it lives (7 s): on a slow runner the round trips of the
+  // checks below took longer than that (CI run 47107911077 shard 7).
+  const shown = await page.waitForFunction(({ id, t }) => {
+    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
+    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => l.textContent?.includes(t));
+    return bubble && labels.length > 0 ? { text: bubble.text, kind: bubble.kind, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
+  }, { id: npc.id, t: text }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
+  expect(shown).toEqual({ text, kind: 'npc', labels: 1, visible: true });
   expect(await chatText(page)).toBe(before);
-  await expect(label).toHaveCount(1, { timeout: 3_000 });
-  await expect(label).toBeVisible({ timeout: 3_000 });
   await expectNoPageErrors(errors);
 });
 

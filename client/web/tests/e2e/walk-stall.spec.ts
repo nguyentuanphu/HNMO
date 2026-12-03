@@ -33,7 +33,9 @@ test('a walk catches up with the clock after the page stood still', async ({ pag
 
   // Start, hold and measure inside one page call: on a slow machine (frames of 150 ms) the round trips of a poll let the
   // hero walk most of the field before the hold began, leaving fewer cells than the hold is worth.
-  const { before, after } = await page.evaluate(async ({ end, startX }) => {
+  // A walk part holds at most 15 steps (176 + 15 = 191): when the first frame after the walk came late and the hero was
+  // already past START + 6, the hold had too few cells left in that part (CI: from 189 to 191). Measure again from START.
+  const measure = () => page.evaluate(async ({ end, startX }) => {
     const g = (window as unknown as Win).__game;
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     g.online.walkTo(end);
@@ -46,6 +48,13 @@ test('a walk catches up with the clock after the page stood still', async ({ pag
     await frame(); await frame();
     return { before: beforeX, after: g.hero.cell.x };
   }, { end: END, startX: START.x });
+  let measured = await measure();
+  for (let i = 0; i < 2 && measured.before > START.x + 6; i++) {
+    await walkAndWait(page, START);
+    measured = await measure();
+  }
+  const { before, after } = measured;
+  expect(before, 'the hold started near START').toBeLessThanOrEqual(START.x + 6);
   expect(after - before, `from ${before} to ${after}`).toBeGreaterThanOrEqual(6);
 
   await walkAndWait(page, END);
