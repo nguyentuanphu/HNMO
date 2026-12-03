@@ -38,6 +38,38 @@ internal class LaunchArgumentsTest
     }
 
     /// <summary>
+    /// A host name goes to the client as written (the client resolves it again on each connect), as does an IP literal.
+    /// </summary>
+    /// <param name="profileHost">The profile's host.</param>
+    /// <param name="expected">What /u carries.</param>
+    [TestCase("play.example.com", "play.example.com")]
+    [TestCase("  play.example.com ", "play.example.com")]
+    [TestCase("localhost", "localhost")]
+    [TestCase("203.0.113.7", "203.0.113.7")]
+    [TestCase("127.0.0.1", "127.0.0.1")]
+    public void PassesTheProfileHostNotAResolvedAddress(string profileHost, string expected)
+    {
+        Assert.That(Launcher.ClientHost(profileHost), Is.EqualTo(expected));
+        Assert.That(
+            Launcher.CreateStartInfo(@"C:\games\Main.exe", Launcher.ClientHost(profileHost)!, 44406).ArgumentList,
+            Is.EqualTo(new[] { "connect", $"/u{expected}", "/p44406" }));
+    }
+
+    /// <summary>
+    /// A host the client could not take (empty, spaces, longer than its 255-character buffer) is not passed.
+    /// </summary>
+    [Test]
+    public void RefusesHostsTheClientCannotTake()
+    {
+        Assert.That(Launcher.ClientHost(null), Is.Null);
+        Assert.That(Launcher.ClientHost("   "), Is.Null);
+        Assert.That(Launcher.ClientHost("a b"), Is.Null);
+        Assert.That(Launcher.ClientHost(new string('a', Launcher.MaxClientHostLength)), Is.Not.Null);
+        Assert.That(Launcher.ClientHost(new string('a', Launcher.MaxClientHostLength + 1)), Is.Null);
+        Assert.That(() => Launcher.BuildArguments(new string('a', Launcher.MaxClientHostLength + 1), 44406), Throws.InstanceOf<ArgumentException>());
+    }
+
+    /// <summary>
     /// The start info uses the argument list, a full path and the game folder as working directory.
     /// </summary>
     [Test]

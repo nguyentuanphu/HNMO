@@ -22,6 +22,11 @@ using Microsoft.Win32;
 public class Launcher : ILauncher
 {
     /// <summary>
+    /// The longest host the client takes with <c>/u</c> (its buffer holds 255 characters; a DNS name has at most 253).
+    /// </summary>
+    public const int MaxClientHostLength = 255;
+
+    /// <summary>
     /// Gets or sets the host ip.
     /// </summary>
     public string? HostAddress { get; set; }
@@ -44,33 +49,56 @@ public class Launcher : ILauncher
     public bool IsRegistryOptional { get; set; }
 
     /// <summary>
-    /// Builds the command line arguments for main.exe, one entry each: <c>connect /u&lt;ip&gt; /p&lt;port&gt;</c>.
+    /// Builds the command line arguments for main.exe, one entry each: <c>connect /u&lt;host&gt; /p&lt;port&gt;</c>.
     /// The client reads <c>/u</c> and <c>/p</c> (up to the next space) and then ignores config.ini's
-    /// [CONNECTION SETTINGS] ServerIP/ServerPort.
+    /// [CONNECTION SETTINGS] ServerIP/ServerPort. The host may be an IP literal or a host name: the client resolves a
+    /// name through the OS on every connect, so a server that moved to a new IP is found without restarting.
     /// </summary>
-    /// <param name="ipAddress">The resolved address.</param>
+    /// <param name="host">The IP literal or host name.</param>
     /// <param name="port">The port.</param>
     /// <returns>The arguments.</returns>
-    public static IReadOnlyList<string> BuildArguments(string ipAddress, int port)
+    public static IReadOnlyList<string> BuildArguments(string host, int port)
     {
-        if (string.IsNullOrWhiteSpace(ipAddress) || ipAddress.Any(char.IsWhiteSpace))
+        if (string.IsNullOrWhiteSpace(host) || host.Any(char.IsWhiteSpace) || host.Contains('\0'))
         {
-            throw new ArgumentException("The address must not be empty or contain spaces.", nameof(ipAddress));
+            throw new ArgumentException("The address must not be empty or contain spaces.", nameof(host));
+        }
+
+        if (host.Length > MaxClientHostLength)
+        {
+            throw new ArgumentException($"The address must not be longer than {MaxClientHostLength} characters.", nameof(host));
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
-        return ["connect", $"/u{ipAddress}", $"/p{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"];
+        return ["connect", $"/u{host}", $"/p{port.ToString(System.Globalization.CultureInfo.InvariantCulture)}"];
+    }
+
+    /// <summary>
+    /// The host main.exe gets with <c>/u</c>: the profile's host as written (an IP literal or a host name), not an
+    /// address resolved once by the launcher, so the client follows the name to a new IP on its next connect.
+    /// </summary>
+    /// <param name="profileHost">The host of the profile or settings.</param>
+    /// <returns>The host to pass, or null when it can't be passed (empty, spaces, too long).</returns>
+    public static string? ClientHost(string? profileHost)
+    {
+        var host = profileHost?.Trim();
+        if (string.IsNullOrEmpty(host) || host.Any(char.IsWhiteSpace) || host.Contains('\0') || host.Length > MaxClientHostLength)
+        {
+            return null;
+        }
+
+        return host;
     }
 
     /// <summary>
     /// Creates the start info for main.exe.
     /// </summary>
     /// <param name="mainExePath">The path of main.exe.</param>
-    /// <param name="ipAddress">The resolved address.</param>
+    /// <param name="host">The IP literal or host name.</param>
     /// <param name="port">The port.</param>
     /// <returns>The start info.</returns>
-    public static ProcessStartInfo CreateStartInfo(string mainExePath, string ipAddress, int port)
+    public static ProcessStartInfo CreateStartInfo(string mainExePath, string host, int port)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -80,7 +108,7 @@ public class Launcher : ILauncher
             UseShellExecute = true,
             Verb = "open",
         };
-        foreach (var argument in BuildArguments(ipAddress, port))
+        foreach (var argument in BuildArguments(host, port))
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -110,6 +138,14 @@ public class Launcher : ILauncher
             return;
         }
 
+        if (ClientHost(this.HostAddress) is not { } clientHost)
+        {
+            MessageBox.Show($"Address '{this.HostAddress}' can't be passed to the game client.", "Error");
+            return;
+        }
+
+        // Resolved here only to refuse a host that doesn't resolve at all, and for the registry, which older clients
+        // read. The client itself gets the host as written (see ClientHost).
         if (this.ResolveHost() is not { } ipAddress)
         {
             MessageBox.Show($"Address '{this.HostAddress}' could not be resolved to an IPv4 address.", "Error");
@@ -138,7 +174,7 @@ public class Launcher : ILauncher
             }
         }
 
-        Process.Start(CreateStartInfo(this.MainExePath!, ipAddress, this.HostPort));
+        Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort));
     }
 
     private void WriteRegistry(string ipAddress)
