@@ -1,5 +1,5 @@
 // NPC speech (ObjectMessage, C1 01): a balloon over the speaker, nothing in the chat window.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, chatText } from './helpers.js';
 
 interface Bubble { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }
@@ -33,7 +33,30 @@ async function nearestNpc(page: Page): Promise<{ id: number; name: string }> {
   }, LABEL_RANGE, { timeout: 90_000 }).then((h) => h.jsonValue()) as { id: number; name: string };
 }
 
-/** Feeds the page a server C1 01 for an object, as the connection would deliver it. */
+/** The nearest NPC in the label range whose centre is in the view, so its label is on the screen (timed tests). */
+async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: string }> {
+  await nearestNpc(page); // the world and its NPCs are there
+  const pick = () => page.evaluate(async (range) => {
+    const THREE = await import('three');
+    const g = (window as unknown as { __game: Game }).__game;
+    const hero = g.online.hero;
+    const box = new THREE.Box3();
+    let best: { id: number; name: string; d: number } | null = null;
+    for (const c of g.online.characters.values()) {
+      if (c.kind !== 'npc') continue;
+      const d = Math.hypot(c.cell.x - hero.cell.x, c.cell.y - hero.cell.y);
+      if (d > range || (best && d >= best.d)) continue;
+      c.pickBounds(box);
+      const p = box.getCenter(new THREE.Vector3()).project(g.camera);
+      if (p.z <= 1 && Math.abs(p.x) <= 0.9 && Math.abs(p.y) <= 0.9) best = { id: c.id, name: c.name, d };
+    }
+    return best ? { id: best.id, name: best.name } : null;
+  }, LABEL_RANGE);
+  let found: { id: number; name: string } | null = null;
+  await expect.poll(async () => (found = await pick()) !== null, { message: 'an NPC on the screen near the hero', timeout: 60_000 }).toBe(true);
+  return found!;
+}
+
 /**
  * Feeds the game ObjectMessage packets as if the server sent them, all in one go, and returns the balloon's remaining
  * lifetime read right after: on a slow test machine a page round trip can take longer than a balloon lives (7 s).
@@ -50,12 +73,163 @@ function dispatchObjectMessage(page: Page, id: number, text: string | string[]):
 const bubbleOf = (page: Page, id: number) =>
   page.evaluate((objectId) => (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === objectId) ?? null, id);
 
-test('ObjectMessage shows a balloon over the NPC and does not touch the chat window', async ({ page }) => {
+// ---------- the balloon timed in the page ----------
+
+/**
+ * How long a balloon line stays, worked out here from the trimmed text (the desktop's AddChat: 160 + 2 x length ticks
+ * of 40 ms) — not the game's own helper or its remainingMs, so a wrong lifetime in the game can't move the expectation.
+ */
+const expectedLifetimeMs = (line: string): number => (160 + 2 * line.trim().length) * 40;
+
+/** One look at the balloon, in the page: its state (debug.speechBubbles) and its `.label-speech` element. */
+interface Sample {
+  /** ms after t0 (performance.now() right before the dispatch). */
+  t: number;
+  /** what took the sample: an animation frame, a 10 ms timer, or a DOM mutation. */
+  by: 'raf' | 'timer' | 'mo';
+  /** the speaker has a balloon in the state, and its text */
+  state: boolean;
+  text: string | null;
+  /** `.label-speech` elements with exactly the balloon's text, under the speaker's name box; how many of them have a box */
+  labels: number;
+  visible: number;
+  /** `.label-speech` elements with that text anywhere */
+  anywhere: number;
+  map: number | null;
+  /** the speaker is in the world, within the label range, and its centre projects onto the view */
+  speaker: boolean;
+  near: boolean;
+  onScreen: boolean;
+  vis: DocumentVisibilityState;
+}
+
+interface Observation {
+  ttlExpected: number;
+  /** ms the synchronous dispatch took (the game's deadline is t0 + TTL + up to this). */
+  dispatchMs: number;
+  /** the state read right after the dispatch, in the same task */
+  snapshot: Bubble | null;
+  season: string;
+  samples: Sample[];
+  /** ms after t0 of each animation frame seen */
+  frames: number[];
+}
+
+/**
+ * In one page call: builds the packets, starts watching (animation frames, a 10 ms timer and a MutationObserver), takes
+ * t0, dispatches the lines synchronously, reads the state at once, then samples until `untilMs` after t0 — or, with
+ * `stopWhenShown`, until the label is first seen with a box. Everything is stopped in `finally`, also when it throws.
+ */
+function observeBalloon(page: Page, id: number, lines: string[], untilMs: number, stopWhenShown: boolean): Promise<Observation> {
+  return page.evaluate(async ({ id: objectId, lines: texts, untilMs: until, stopWhenShown: stopShown, range, ttl }) => {
+    const { write } = await import('/js/net/packets.js' as string) as { write(g: string, n: string, v: Record<string, unknown>): Uint8Array };
+    const { currentSeason } = await import('/js/dataRoot.js' as string) as { currentSeason(): string };
+    const THREE = await import('three');
+    const g = (window as unknown as { __game: Game }).__game;
+    const packets = texts.map((message) => write('ServerToClient', 'ObjectMessage', { ObjectId: 0x8000 | objectId, Message: message }));
+    const want = texts.map((t) => t.trim()).join('\n');
+    const name = g.online.characters.get(objectId)?.name ?? '';
+    const box = new THREE.Box3();
+    const centre = new THREE.Vector3();
+    const samples: Sample[] = [];
+    const frames: number[] = [];
+    let t0 = 0;
+    let shown = false;
+    const look = (by: Sample['by']): void => {
+      const t = performance.now() - t0;
+      const bubble = g.debug.speechBubbles().find((b) => b.id === objectId);
+      const all = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => l.textContent === want);
+      const mine = all.filter((l) => l.parentElement?.textContent?.includes(name));
+      const visible = mine.filter((l) => {
+        const r = l.getBoundingClientRect();
+        const style = getComputedStyle(l);
+        return l.getClientRects().length > 0 && style.visibility !== 'hidden' && style.display !== 'none'
+          && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+      });
+      const character = g.online.characters.get(objectId);
+      const hero = g.online.hero;
+      let onScreen = false;
+      if (character) {
+        character.pickBounds(box);
+        const c = box.getCenter(centre).project(g.camera);
+        onScreen = c.z <= 1 && Math.abs(c.x) <= 1 && Math.abs(c.y) <= 1;
+      }
+      samples.push({
+        t, by, state: !!bubble, text: bubble?.text ?? null, labels: mine.length, visible: visible.length, anywhere: all.length,
+        map: g.mapNumber, speaker: !!character,
+        near: !!character && Math.hypot(character.cell.x - hero.cell.x, character.cell.y - hero.cell.y) <= range,
+        onScreen, vis: document.visibilityState,
+      });
+      if (visible.length > 0 && bubble) shown = true;
+    };
+    let raf = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const observer = new MutationObserver(() => look('mo'));
+    // A few frames first: the imports above and the page's own catch-up are behind us when the clock starts.
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    try {
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      const onFrame = (): void => { frames.push(performance.now() - t0); look('raf'); raf = requestAnimationFrame(onFrame); };
+      t0 = performance.now();
+      for (const packet of packets) g.online.connection.dispatch(packet);
+      const dispatchMs = performance.now() - t0;
+      const snapshot = g.debug.speechBubbles().find((b) => b.id === objectId) ?? null;
+      look('timer');
+      raf = requestAnimationFrame(onFrame);
+      timer = setInterval(() => look('timer'), 10);
+      await new Promise<void>((resolve) => {
+        const check = setInterval(() => {
+          if (performance.now() - t0 >= until || (stopShown && shown)) { clearInterval(check); resolve(); }
+        }, 5);
+      });
+      return { ttlExpected: ttl, dispatchMs, snapshot, season: currentSeason(), samples, frames };
+    } finally {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+      if (timer) clearInterval(timer);
+    }
+  }, { id, lines, untilMs, stopWhenShown, range: LABEL_RANGE, ttl: expectedLifetimeMs(lines[lines.length - 1]) });
+}
+
+/** The first and last sample where `present` holds, and around its end: the last sample with it and the first without. */
+function edges(samples: Sample[], present: (s: Sample) => boolean) {
+  const first = samples.find(present);
+  let lastPresent: Sample | undefined;
+  let firstAbsent: Sample | undefined;
+  for (const s of samples) {
+    if (present(s)) { if (!firstAbsent) lastPresent = s; } else if (lastPresent && !firstAbsent) firstAbsent = s;
+  }
+  const back = firstAbsent ? samples.find((s) => s.t > firstAbsent!.t && present(s)) : undefined;
+  return { first: first?.t ?? null, lastPresent: lastPresent?.t ?? null, firstAbsent: firstAbsent?.t ?? null, back: back?.t ?? null };
+}
+
+/** The longest stretch with no sample between `from` and `to` (ms after t0). */
+function maxGap(samples: Sample[], from: number, to: number): number {
+  const ts = samples.map((s) => s.t).filter((t) => t >= from && t <= to).sort((a, b) => a - b);
+  let gap = 0;
+  for (let i = 1; i < ts.length; i++) gap = Math.max(gap, ts[i] - ts[i - 1]);
+  return ts.length ? gap : Infinity;
+}
+
+const round = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
+
+/** Shown in time: the label appears this soon after the dispatch (QA foreground; frames are ~16-33 ms there). */
+const SHOW_WITHIN_MS = 750;
+/** The state and the label still there this close before the lifetime, and gone this soon after it. */
+const EDGE_MS = 250;
+/** Watching goes on this long after the lifetime, to see nothing comes back. */
+const AFTER_MS = 1_500;
+
+async function attach(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
+  await testInfo.attach(name, { body: JSON.stringify(value, null, 1), contentType: 'application/json' });
+}
+
+test('ObjectMessage shows a balloon over the NPC and does not touch the chat window', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'test0');
-  const npc = await nearestNpc(page); // inside the label range, so its balloon is drawn
+  const npc = await nearestNpcOnScreen(page); // inside the label range and the view, so its balloon is drawn on screen
   const before = await chatText(page);
 
   const text = `Good luck on your adventure! #${npc.id}`;
@@ -63,17 +237,18 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   await expect(label, 'no balloon with this text before the message').toHaveCount(0);
   expect(await bubbleOf(page, npc.id)).toBeNull();
 
-  const lifetime = await dispatchObjectMessage(page, npc.id, text);
-  expect(lifetime).toBeGreaterThan(6000);
-
-  // The balloon and its label read together in the page while it lives (7 s): on a slow runner the round trips of the
-  // checks below took longer than that (CI run 47107911077 shard 7).
-  const shown = await page.waitForFunction(({ id, t }) => {
-    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
-    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => l.textContent?.includes(t));
-    return bubble && labels.length > 0 ? { text: bubble.text, kind: bubble.kind, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
-  }, { id: npc.id, t: text }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
-  expect(shown).toEqual({ text, kind: 'npc', labels: 1, visible: true });
+  // The dispatch, the state and the label are all watched in the page (CI run 47107911077: separate reads of the
+  // balloon and its label came after its 7 s on a slow runner).
+  const ttl = expectedLifetimeMs(text);
+  const seen = await observeBalloon(page, npc.id, [text], ttl - EDGE_MS, true);
+  await attach(testInfo, 'balloon-shown.json', seen);
+  expect(seen.snapshot, 'the balloon is in the state right after the dispatch').toMatchObject({ id: npc.id, kind: 'npc', text, lines: [text] });
+  expect(seen.snapshot!.remainingMs).toBeGreaterThan(6000);
+  const shown = seen.samples.find((s) => s.state && s.visible > 0);
+  expect(shown, `the label is drawn while the balloon lives (${ttl} ms)`).toBeTruthy();
+  expect({ text: shown!.text, labels: shown!.labels, anywhere: shown!.anywhere, visible: shown!.visible })
+    .toEqual({ text, labels: 1, anywhere: 1, visible: 1 });
+  expect(Math.max(...seen.samples.map((s) => s.anywhere)), 'never more than one label with this text').toBeLessThanOrEqual(1);
   expect(await chatText(page)).toBe(before);
   await expectNoPageErrors(errors);
 });
@@ -101,22 +276,72 @@ test('two lines: the second message stacks under the first; both are in the ball
   await expectNoPageErrors(errors);
 });
 
-test('the balloon expires: gone from the list and from the page after its lifetime', async ({ page }) => {
+test('the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms', async ({ page }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await enterWorld(page, 'test0');
-  const npc = await nearestNpc(page);
-  const text = `Short ${npc.id}`;
-  const label = page.locator('.label-speech').filter({ hasText: text });
+  const npc = await nearestNpcOnScreen(page);
+  const before = await chatText(page);
+  // One ASCII line nobody else says, over a standing NPC near the hero.
+  const text = `Expiry check ${npc.id} ${Date.now().toString(36)}`;
+  const ttl = expectedLifetimeMs(text);
+  expect(await bubbleOf(page, npc.id), 'no other balloon over this NPC').toBeNull();
 
-  const lifetime = await dispatchObjectMessage(page, npc.id, text);
-  expect(lifetime).toBeGreaterThan(6000);
-  await expect(label).toHaveCount(1, { timeout: 3_000 });
+  // Playwright only waits for the page's answer; the page's own clock decides both deadlines.
+  const seen = await observeBalloon(page, npc.id, [text], ttl + AFTER_MS, false);
+  const s = seen.samples;
+  const state = edges(s, (x) => x.state);
+  const dom = edges(s, (x) => x.labels > 0);
+  const visible = edges(s, (x) => x.visible > 0);
+  const raf = seen.frames.map((t, i, all) => (i ? t - all[i - 1] : 0)).slice(1);
+  const lower = ttl - EDGE_MS, upper = ttl + EDGE_MS;
+  const summary = {
+    realm: seen.season, ttlExpected: ttl, snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
+    firstDomVisible: round(visible.first),
+    state: { lastPresent: round(state.lastPresent), firstAbsent: round(state.firstAbsent), back: round(state.back) },
+    dom: { lastPresent: round(dom.lastPresent), firstAbsent: round(dom.firstAbsent), back: round(dom.back) },
+    maxSampleGap: round(maxGap(s, 0, ttl + AFTER_MS)),
+    edgeGap: {
+      state: round(state.firstAbsent !== null && state.lastPresent !== null ? state.firstAbsent - state.lastPresent : null),
+      dom: round(dom.firstAbsent !== null && dom.lastPresent !== null ? dom.firstAbsent - dom.lastPresent : null),
+    },
+    frames: {
+      count: seen.frames.length, maxGap: round(Math.max(...raf)), medianGap: round([...raf].sort((a, b) => a - b)[Math.floor(raf.length / 2)] ?? null),
+      // frame gaps over 200 ms: [ms after t0 the gap ended, gap]
+      long: seen.frames.flatMap((t, i, all) => (i && t - all[i - 1] > 200 ? [[round(t), round(t - all[i - 1])]] : [])),
+    },
+    samples: s.length,
+    maxLabels: Math.max(...s.map((x) => x.anywhere)),
+    maps: [...new Set(s.map((x) => x.map))], visibility: [...new Set(s.map((x) => x.vis))],
+    speakerAlways: s.every((x) => x.speaker && x.near), speakerOnScreenAlways: s.every((x) => x.onScreen),
+    otherText: [...new Set(s.map((x) => x.text).filter((t) => t !== null && t !== text))],
+  };
+  await attach(testInfo, 'balloon-expiry-summary.json', summary);
+  await attach(testInfo, 'balloon-expiry-samples.json', seen);
+  console.log(`[balloon-expiry] ${JSON.stringify(summary)}`);
 
-  // Each poll is a page round trip, which can take seconds on a slow machine: room for a few after the lifetime.
-  await expect.poll(() => bubbleOf(page, npc.id), { timeout: lifetime + 30_000, intervals: [250] }).toBeNull();
-  await expect(label).toHaveCount(0, { timeout: 3_000 });
+  // The fixture held still: one map, the speaker near and on screen, the page in front, no other speech over it.
+  // Otherwise the timing says nothing about the expiry (INCONCLUSIVE), whatever it shows.
+  expect({ maps: summary.maps.length, visibility: summary.visibility, speaker: summary.speakerAlways, onScreen: summary.speakerOnScreenAlways, otherText: summary.otherText },
+    'INCONCLUSIVE: the fixture moved (map, speaker, page visibility or other speech)').toEqual({ maps: 1, visibility: ['visible'], speaker: true, onScreen: true, otherText: [] });
+  expect(seen.snapshot, 'the state has the balloon right after the dispatch').toMatchObject({ id: npc.id, kind: 'npc', text, lines: [text] });
+
+  // An edge is proven by a sample on each side of it; samples that straddle the bound leave it INCONCLUSIVE.
+  const bound = (what: string, e: { lastPresent: number | null; firstAbsent: number | null }) => {
+    const last = e.lastPresent ?? -Infinity, gone = e.firstAbsent ?? Infinity;
+    expect.soft(last >= lower || gone <= lower ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL - ${EDGE_MS}`, `${what} lower edge observed`).toBe('decided');
+    expect.soft(last, `${what} still present at TTL - ${EDGE_MS} = ${lower} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeGreaterThanOrEqual(lower);
+    expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL + ${EDGE_MS}`, `${what} upper edge observed`).toBe('decided');
+    expect.soft(gone, `${what} gone by TTL + ${EDGE_MS} = ${upper} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
+  };
+  expect.soft(visible.first ?? Infinity, `label visible within ${SHOW_WITHIN_MS} ms of the dispatch`).toBeLessThanOrEqual(SHOW_WITHIN_MS);
+  bound('state', state);
+  bound('DOM label', dom);
+  expect.soft(state.back, 'the state does not come back after it expired').toBeNull();
+  expect.soft(dom.back, 'the label does not come back after it went').toBeNull();
+  expect.soft(summary.maxLabels, 'never more than one label with this text').toBeLessThanOrEqual(1);
+  expect.soft(await chatText(page), 'the chat window is unchanged').toBe(before);
   await expectNoPageErrors(errors);
 });
 
