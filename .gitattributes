@@ -3,3 +3,5 @@
 *.cmd text eol=crlf
 # Shell scripts must keep LF endings so Linux/macOS/CI can run them directly.
 *.sh text eol=lf
+# Season 9 game data is stored byte for byte (its .txt files too): the pack made from it must match the original.
+client/src/bin/Data_S9/** -text
