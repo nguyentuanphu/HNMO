@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.Views;
 using HNMO.Pathfinding;
@@ -115,7 +116,9 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
 
         var engine = plugIn.GetEngine();
         engine.RecordLogin(login, (player as IHasIpAddress)?.IpAddress, "game", false, DateTime.UtcNow);
-        Save(engine);
+
+        // A failing history write must not skip the caller's wrong-password count (LoginAttemptGuard).
+        TrySave(engine, player, login);
     }
 
     /// <summary>
@@ -567,12 +570,15 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     }
 
     /// <summary>
-    /// Records a successful game login of the player (its account must be set) in the login history, and whether it
-    /// came from an address new to the account (the warning when it enters the world).
+    /// Records the successful game login of the player's connection (its account must be set) in the login history.
+    /// The new-address baseline isn't moved here but at the first world entry (see <see cref="PlayerStateChangedAsync"/>).
+    /// A connection is one accepted login attempt (it never goes back to the login screen), so it's recorded at most
+    /// once per connection. A failing history write is logged and kept for the next save; it doesn't fail the login.
     /// </summary>
-    private void RecordGameLogin(Player player)
+    private void RecordGameLogin(Player player, Session session)
     {
-        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } login })
+        if (player.Account is not { IsBot: false, LoginName: { Length: > 0 } login }
+            || Interlocked.Exchange(ref session.LoginRecorded, 1) != 0)
         {
             return;
         }
@@ -580,11 +586,39 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
         var engine = this.GetEngine();
         var address = (player as IHasIpAddress)?.IpAddress;
-        var previous = engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
-        Save(engine);
-        var session = Sessions.GetOrCreateValue(player);
+        engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
         session.EnteredAtUtc = null;
-        session.NewAddressFrom = engine.Configuration.NotifyNewAddress && AccountSafetyEngine.IsNewAddress(previous, address) ? previous : null;
+        TrySave(engine, player, login);
+    }
+
+    /// <summary>
+    /// Waits for the account of a connection which just logged in (<see cref="PlayerState.Authenticated"/> comes
+    /// before the account: LoginAction's state change ends with its context, FinishLoginAsync sets the account after).
+    /// The wait is bound to this connection and ends with it (<see cref="EndAccountWait"/>).
+    /// </summary>
+    private void WaitForAccount(Player player, Session session)
+    {
+        AsyncEventHandler<Player>? onLoggedIn = null;
+        onLoggedIn = loggedIn =>
+        {
+            // Only the one which ends the wait records: a disconnect which ended it first means the connection was
+            // gone before the server assigned the account, so there's no accepted session to record.
+            if (Interlocked.CompareExchange(ref session.AccountWait, null, onLoggedIn) == onLoggedIn)
+            {
+                loggedIn.PlayerLoggedIn -= onLoggedIn;
+                if (!loggedIn.PlayerState.CurrentState.IsDisconnectedOrFinished())
+                {
+                    this.RecordGameLogin(loggedIn, session);
+                }
+            }
+
+            return ValueTask.CompletedTask;
+        };
+
+        if (Interlocked.CompareExchange(ref session.AccountWait, onLoggedIn, null) is null)
+        {
+            player.PlayerLoggedIn += onLoggedIn;
+        }
     }
 
     /// <inheritdoc />
@@ -595,19 +629,24 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             return;
         }
 
-        if (currentState == PlayerState.Authenticated && previousState == PlayerState.LoginScreen && player.Account is null)
+        if (currentState.IsDisconnectedOrFinished())
         {
-            // The login moves the player to Authenticated before it sets the account (LoginAction: the state change
-            // ends with its context, FinishLoginAsync sets the account after): the login is recorded once the account
-            // is there, else no game login ever reached the history nor the new-address warning.
-            AsyncEventHandler<Player>? onLoggedIn = null;
-            onLoggedIn = loggedIn =>
+            EndAccountWait(player);
+            return;
+        }
+
+        if (currentState == PlayerState.Authenticated && previousState == PlayerState.LoginScreen)
+        {
+            var session = Sessions.GetOrCreateValue(player);
+            if (player.Account is null)
             {
-                loggedIn.PlayerLoggedIn -= onLoggedIn;
-                this.RecordGameLogin(loggedIn);
-                return ValueTask.CompletedTask;
-            };
-            player.PlayerLoggedIn += onLoggedIn;
+                this.WaitForAccount(player, session);
+            }
+            else
+            {
+                this.RecordGameLogin(player, session);
+            }
+
             return;
         }
 
@@ -617,11 +656,6 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         }
 
         Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
-        if (currentState == PlayerState.Authenticated && previousState == PlayerState.LoginScreen)
-        {
-            this.RecordGameLogin(player);
-            return;
-        }
 
         if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection)
         {
@@ -633,11 +667,22 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             player.IsVaultLocked = false;
         }
 
-        if (Sessions.TryGetValue(player, out var current) && current.NewAddressFrom is { } from)
+        // The first world entry of this connection moves the baseline (the warning's "last login") to this address;
+        // a login which stops at the character selection doesn't. Later entries of the same connection (another
+        // character, back to the selection) neither move it nor warn again.
+        var current = Sessions.GetOrCreateValue(player);
+        if (Interlocked.Exchange(ref current.WorldEntered, 1) != 0)
         {
-            current.NewAddressFrom = null;
+            return;
+        }
+
+        var engine = this.GetEngine();
+        var address = (player as IHasIpAddress)?.IpAddress;
+        var (from, isNew) = engine.EnterWorld(login, address, DateTime.UtcNow);
+        TrySave(engine, player, login);
+        if (isNew && from is not null && engine.Configuration.NotifyNewAddress)
+        {
             var vietnamese = IsVietnamese(player);
-            var engine = this.GetEngine();
             var where = from.Source == "website" ? (vietnamese ? "trang web" : "the website") : (vietnamese ? "game" : "the game");
             await player.ShowBlueMessageAsync(vietnamese
                 ? $"Lần đăng nhập trước của bạn ({engine.Local(from.AtUtc, true)} giờ Sydney, {where}) đến từ địa chỉ khác: {AccountSafetyEngine.Mask(from.Address)}. Nếu không phải bạn, hãy đổi mật khẩu."
@@ -702,6 +747,33 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         }
     }
 
+    /// <summary>
+    /// Saves a login entry; a failing backend is logged, and the entry stays pending for the next save of the store.
+    /// </summary>
+    private static void TrySave(AccountSafetyEngine engine, Player player, string login)
+    {
+        try
+        {
+            Save(engine);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Couldn't save the login history of [{Username}]; it stays pending and is saved with the next change.", login);
+        }
+    }
+
+    /// <summary>
+    /// Ends the wait for the account of a connection which ended (disconnected before the account was set).
+    /// </summary>
+    private static void EndAccountWait(Player player)
+    {
+        if (Sessions.TryGetValue(player, out var session)
+            && Interlocked.Exchange(ref session.AccountWait, null) is { } wait)
+        {
+            player.PlayerLoggedIn -= wait;
+        }
+    }
+
     private void MarkEntered(Player player)
     {
         Sessions.GetOrCreateValue(player).EnteredAtUtc = DateTime.UtcNow;
@@ -713,8 +785,17 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     /// </summary>
     private sealed class Session
     {
-        public DateTime? EnteredAtUtc { get; set; }
+#pragma warning disable SA1401 // Fields should be private: changed with Interlocked.
+        /// <summary>The wait for the account of this connection's login, while it runs.</summary>
+        public AsyncEventHandler<Player>? AccountWait;
 
-        public SafetyLoginEntry? NewAddressFrom { get; set; }
+        /// <summary>1, when this connection's login was recorded.</summary>
+        public int LoginRecorded;
+
+        /// <summary>1, when a character of this connection entered the world (the baseline moved).</summary>
+        public int WorldEntered;
+#pragma warning restore SA1401
+
+        public DateTime? EnteredAtUtc { get; set; }
     }
 }
