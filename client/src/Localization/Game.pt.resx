@@ -23,13 +23,13 @@
     <value>[error1] O teste de hacking ou vírus de computador não foi completamente concluído. É necessário V3 ou Birobot da Hawoori Corp. para terminar o teste.</value>
   </data>
   <data name="Error2TheHackingToolCheckingProgram" xml:space="preserve">
-    <value>[error2] O programa de verificação da ferramenta de hacking não foi baixado com sucesso. Tente se conectar novamente em alguns instantes. \n\n Se você continuar tendo o mesmo problema, sinta-se à vontade para entrar em contato com nosso centro de atendimento ao cliente através de nosso site em http://muonline.webzen.com</value>
+    <value>[error2] O programa de verificação da ferramenta de hacking não foi baixado com sucesso. Tente se conectar novamente em alguns instantes. \n\n Se você continuar tendo o mesmo problema, relate-o com o Lady Bug (o botão de relatar bugs)</value>
   </data>
   <data name="Error3NPXDLLRegistrationErrorRequired" xml:space="preserve">
-    <value>[error3] Erro de registro NPX.DLL, faltam arquivos necessários para executar o nProtect. Baixe np_setup.exe de Muonline.\n\n Se você continuar tendo o mesmo problema, entre em contato com nosso centro de atendimento ao cliente através de nosso site em http://muonline.webzen.com.</value>
+    <value>[error3] Erro de registro NPX.DLL, faltam arquivos necessários para executar o nProtect. Baixe np_setup.exe de Muonline.\n\n Se você continuar tendo o mesmo problema, relate-o com o Lady Bug (o botão de relatar bugs)</value>
   </data>
   <data name="Error4AnErrorHasOccurredIn" xml:space="preserve">
-    <value>[error4] Ocorreu um erro no programa. \n\n Se você continuar tendo o mesmo problema, entre em contato com nosso centro de atendimento ao cliente através do nosso site em http://muonline.webzen.com</value>
+    <value>[error4] Ocorreu um erro no programa. \n\n Se você continuar tendo o mesmo problema, relate-o com o Lady Bug (o botão de relatar bugs)</value>
   </data>
   <data name="[error5] User has selected the exit button." xml:space="preserve">
     <value>[error5] O usuário selecionou o botão de saída.</value>
@@ -53,7 +53,7 @@
     <value>[error8] Falha ao conectar ao servidor de atualização Findhack. Se o problema persistir, instale findhack.exe da página de download do utilitário Muonline.com.</value>
   </data>
   <data name="Error9AHackingToolHasBeen" xml:space="preserve">
-    <value>[error9] Uma ferramenta de hacking foi encontrada. Se você não estiver usando uma ferramenta de hacking, entre em contato com nossa central de atendimento ao cliente através do nosso site em support.http://muonline.webzen.com</value>
+    <value>[error9] Uma ferramenta de hacking foi encontrada. Se você não estiver usando uma ferramenta de hacking, relate-o com o Lady Bug (o botão de relatar bugs)</value>
   </data>
   <data name="Error10CannotBeWrittenOnThe" xml:space="preserve">
     <value>[error10] Não pode ser gravado no registro. Pode causar um mau funcionamento esperado.</value>
@@ -1148,7 +1148,7 @@
     <value>Se você quiser sair da sua guilda,</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Por favor, digite sua senha WEBZEN.COM.</value>
+    <value>Por favor, digite sua senha HNMO.</value>
   </data>
   <data name="You have received an offer to join a guild." xml:space="preserve">
     <value>Você recebeu uma oferta para ingressar em uma guilda.</value>
@@ -1175,7 +1175,7 @@
     <value>Esta conta está bloqueada por item.</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>Por favor, verifique no site http://muonline.webzen.com</value>
+    <value>Por favor, verifique o site do HNMO</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>Você não pode remover seu personagem porque a guilda não pode ser removida</value>
@@ -1232,7 +1232,7 @@
     <value>Operação</value>
   </data>
   <data name="WEBZEN" xml:space="preserve">
-    <value>WEBZEN</value>
+    <value>HNMO</value>
   </data>
   <data name="%s: Screenshot Saved" xml:space="preserve">
     <value>%s: Captura de tela salva</value>
@@ -1865,7 +1865,7 @@
     <value>Verificação de senha</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Digite sua senha WEBZEN.COM.</value>
+    <value>Digite sua senha HNMO.</value>
   </data>
   <data name="Unlock Vault" xml:space="preserve">
     <value>Desbloquear cofre</value>
@@ -1883,7 +1883,7 @@
     <value>Digite a senha novamente</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>Digite sua senha WEBZEN.COM</value>
+    <value>Digite sua senha HNMO</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
     <value>Requisito de Carisma: %d</value>
@@ -2123,7 +2123,7 @@
     <value>[error1002]: Não é possível conectar-se ao nProtect. Por favor, reinicie o jogo.</value>
   </data>
   <data name="Error1003DIfTheSameError" xml:space="preserve">
-    <value>[error1003-%d]: Se o mesmo erro continuar ocorrendo, entre em contato com nosso suporte ao cliente em nosso site em http://muonline.webzen.com com o número do erro e os arquivos erl na pasta GameGuard anexados.</value>
+    <value>[error1003-%d]: Se o mesmo erro continuar ocorrendo, relate-o com o Lady Bug, informando o número do erro.</value>
   </data>
   <data name="[error1004] : A speed hack has been detected. The game will shut down." xml:space="preserve">
     <value>[error1004]: Um hack de velocidade foi detectado. O jogo será encerrado.</value>

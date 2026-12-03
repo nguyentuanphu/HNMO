@@ -23,13 +23,13 @@
     <value>[error1] Tes peretasan atau virus komputer belum sepenuhnya selesai. V3 atau Birobot oleh Hawoori Corp. diperlukan untuk menyelesaikan tes.</value>
   </data>
   <data name="Error2TheHackingToolCheckingProgram" xml:space="preserve">
-    <value>[kesalahan2] Program pengecekan alat peretasan belum berhasil diunduh. Silakan coba sambungkan lagi sebentar lagi. \n\n Jika Anda terus mengalami masalah yang sama, jangan ragu untuk menghubungi pusat layanan pelanggan kami melalui website kami di http://muonline.webzen.com</value>
+    <value>[kesalahan2] Program pengecekan alat peretasan belum berhasil diunduh. Silakan coba sambungkan lagi sebentar lagi. \n\n Jika Anda terus mengalami masalah yang sama, silakan laporkan dengan Lady Bug (tombol laporan bug)</value>
   </data>
   <data name="Error3NPXDLLRegistrationErrorRequired" xml:space="preserve">
-    <value>[error3] Kesalahan registrasi NPX.DLL, file yang diperlukan hilang untuk menjalankan nProtect. Silakan unduh np_setup.exe dari Muonline.\n\n Jika Anda terus mengalami masalah yang sama, silakan hubungi pusat layanan pelanggan kami melalui situs web kami di http://muonline.webzen.com.</value>
+    <value>[error3] Kesalahan registrasi NPX.DLL, file yang diperlukan hilang untuk menjalankan nProtect. Silakan unduh np_setup.exe dari Muonline.\n\n Jika Anda terus mengalami masalah yang sama, silakan laporkan dengan Lady Bug (tombol laporan bug)</value>
   </data>
   <data name="Error4AnErrorHasOccurredIn" xml:space="preserve">
-    <value>[error4] Telah terjadi kesalahan dalam program. \n\n Jika Anda terus mengalami masalah yang sama, silakan menghubungi pusat layanan pelanggan kami melalui website kami di http://muonline.webzen.com</value>
+    <value>[error4] Telah terjadi kesalahan dalam program. \n\n Jika Anda terus mengalami masalah yang sama, silakan laporkan dengan Lady Bug (tombol laporan bug)</value>
   </data>
   <data name="[error5] User has selected the exit button." xml:space="preserve">
     <value>[error5] Pengguna telah memilih tombol keluar.</value>
@@ -53,7 +53,7 @@
     <value>[error8] Gagal menyambung ke server pembaruan Findhack. Jika masalah ini terus terjadi, instal findhack.exe dari halaman download utilitas Muonline.com.</value>
   </data>
   <data name="Error9AHackingToolHasBeen" xml:space="preserve">
-    <value>[error9] Alat peretasan telah ditemukan. Jika Anda tidak menggunakan alat peretasan, hubungi pusat layanan pelanggan kami melalui situs web kami di support.http://muonline.webzen.com</value>
+    <value>[error9] Alat peretasan telah ditemukan. Jika Anda tidak menggunakan alat peretasan, silakan laporkan dengan Lady Bug (tombol laporan bug)</value>
   </data>
   <data name="Error10CannotBeWrittenOnThe" xml:space="preserve">
     <value>[error10] Tidak dapat ditulis di registri. Dapat menyebabkan kegagalan fungsi yang diharapkan.</value>
@@ -1148,7 +1148,7 @@
     <value>Jika kamu ingin meninggalkan guildmu,</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Silakan masukkan kata sandi WEBZEN.COM Anda.</value>
+    <value>Silakan masukkan kata sandi HNMO Anda.</value>
   </data>
   <data name="You have received an offer to join a guild." xml:space="preserve">
     <value>Anda telah menerima tawaran untuk bergabung dengan guild.</value>
@@ -1175,7 +1175,7 @@
     <value>Akun ini itemnya diblokir.</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>Silakan periksa di situs http://muonline.webzen.com</value>
+    <value>Silakan periksa situs web HNMO</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>Anda tidak dapat menghapus karakter Anda karena guild tidak dapat dihapus</value>
@@ -1232,7 +1232,7 @@
     <value>Operasi</value>
   </data>
   <data name="WEBZEN" xml:space="preserve">
-    <value>WEBZEN</value>
+    <value>HNMO</value>
   </data>
   <data name="%s: Screenshot Saved" xml:space="preserve">
     <value>%s: Tangkapan Layar Disimpan</value>
@@ -1865,7 +1865,7 @@
     <value>Verifikasi Kata Sandi</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>Masukkan kata sandi WEBZEN.COM Anda.</value>
+    <value>Masukkan kata sandi HNMO Anda.</value>
   </data>
   <data name="Unlock Vault" xml:space="preserve">
     <value>Buka kunci Gudang</value>
@@ -1883,7 +1883,7 @@
     <value>Masukkan kata sandi lagi</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>Masukkan kata sandi WEBZEN.COM Anda</value>
+    <value>Masukkan kata sandi HNMO Anda</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
     <value>Persyaratan Karisma: %d</value>
@@ -2123,7 +2123,7 @@
     <value>[error1002] : Tidak dapat terhubung ke nProtect. Silakan mulai ulang permainannya.</value>
   </data>
   <data name="Error1003DIfTheSameError" xml:space="preserve">
-    <value>[error1003-%d] : Jika kesalahan yang sama terus terjadi, hubungi dukungan pelanggan kami dari situs web kami di http://muonline.webzen.com dengan nomor kesalahan dan file erl di folder GameGuard terlampir.</value>
+    <value>[error1003-%d] : Jika kesalahan yang sama terus terjadi, laporkan dengan Lady Bug beserta nomor kesalahannya.</value>
   </data>
   <data name="[error1004] : A speed hack has been detected. The game will shut down." xml:space="preserve">
     <value>[error1004] : Peretasan kecepatan telah terdeteksi. Permainan akan dimatikan.</value>

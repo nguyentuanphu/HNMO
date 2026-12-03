@@ -497,7 +497,7 @@
     <value>该账号已被封停</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码。</value>
+    <value>请输入你的 HNMO 密码。</value>
   </data>
   <data name="This is a blocked character" xml:space="preserve">
     <value>该角色已被封停。</value>
@@ -506,7 +506,7 @@
     <value>该账号的物品已被锁定。</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>请访问 http://muonline.webzen.com 查看详情。</value>
+    <value>请访问 HNMO 网站查看详情。</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>战盟无法解散，因此无法删除该角色。</value>
@@ -895,10 +895,10 @@
     <value>不能使用 4 个相同的数字作为密码。</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码。</value>
+    <value>请输入你的 HNMO 密码。</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码</value>
+    <value>请输入你的 HNMO 密码</value>
   </data>
   <data name="Incorrect password" xml:space="preserve">
     <value>密码错误。</value>

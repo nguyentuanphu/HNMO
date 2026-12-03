@@ -23,13 +23,13 @@
     <value>[error1] 駭客或電腦病毒測試尚未完全完成。完成測試需要 Hawoori Corp. 的 V3 或 Birobot。</value>
   </data>
   <data name="Error2TheHackingToolCheckingProgram" xml:space="preserve">
-    <value>[error2] 駭客工具檢查程式未成功下載。請稍後再嘗試連線。 \n\n 如果您仍然遇到相同的問題，請隨時透過我們的網站 http://muonline.webzen.com 聯絡我們的客戶服務中心</value>
+    <value>[error2] 駭客工具檢查程式未成功下載。請稍後再嘗試連線。 \n\n 如果您仍然遇到相同的問題，請透過 Lady Bug（錯誤回報按鈕）回報</value>
   </data>
   <data name="Error3NPXDLLRegistrationErrorRequired" xml:space="preserve">
-    <value>[錯誤3] NPX.DLL 註冊錯誤，缺少執行 nProtect 所需的檔案。請從 Muonline.\n\n 下載 np_setup.exe 如果您仍然遇到相同的問題，請透過我們的網站 http://muonline.webzen.com 聯絡我們的客戶服務中心。</value>
+    <value>[錯誤3] NPX.DLL 註冊錯誤，缺少執行 nProtect 所需的檔案。請從 Muonline.\n\n 下載 np_setup.exe 如果您仍然遇到相同的問題，請透過 Lady Bug（錯誤回報按鈕）回報。</value>
   </data>
   <data name="Error4AnErrorHasOccurredIn" xml:space="preserve">
-    <value>[error4] 程式中發生錯誤。 \n\n 如果您仍然遇到相同的問題，請透過我們的網站 http://muonline.webzen.com 聯絡我們的客戶服務中心</value>
+    <value>[error4] 程式中發生錯誤。 \n\n 如果您仍然遇到相同的問題，請透過 Lady Bug（錯誤回報按鈕）回報</value>
   </data>
   <data name="[error5] User has selected the exit button." xml:space="preserve">
     <value>[error5] 使用者選擇了退出按鈕。</value>
@@ -53,7 +53,7 @@
     <value>[error8] 無法連線到 Findhack 更新伺服器。如果此問題繼續出現，請從 Muonline.com 實用程式下載頁面安裝 findhack.exe。</value>
   </data>
   <data name="Error9AHackingToolHasBeen" xml:space="preserve">
-    <value>[error9] 已發現駭客工具。如果您沒有使用駭客工具，請透過我們的網站 support.http://muonline.webzen.com 聯絡我們的客戶服務中心。</value>
+    <value>[error9] 已發現駭客工具。如果您沒有使用駭客工具，請透過 Lady Bug（錯誤回報按鈕）回報。</value>
   </data>
   <data name="Error10CannotBeWrittenOnThe" xml:space="preserve">
     <value>[error10] 無法寫入登錄。可能會導致預期的故障。</value>
@@ -1148,7 +1148,7 @@
     <value>如果你想離開公會，</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>請輸入您的 WEBZEN.COM 密碼。</value>
+    <value>請輸入您的 HNMO 密碼。</value>
   </data>
   <data name="You have received an offer to join a guild." xml:space="preserve">
     <value>您已收到加入公會的邀請。</value>
@@ -1175,7 +1175,7 @@
     <value>該帳戶已被封鎖。</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>請查看 http://muonline.webzen.com 網站</value>
+    <value>請查看 HNMO 網站</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>您無法刪除您的角色，因為公會無法刪除</value>
@@ -1865,7 +1865,7 @@
     <value>密碼驗證</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>輸入您的 WEBZEN.COM 密碼。</value>
+    <value>輸入您的 HNMO 密碼。</value>
   </data>
   <data name="Unlock Vault" xml:space="preserve">
     <value>解鎖金庫</value>
@@ -1883,7 +1883,7 @@
     <value>再次輸入密碼</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>輸入您的 WEBZEN.COM 密碼</value>
+    <value>輸入您的 HNMO 密碼</value>
   </data>
   <data name="Charisma Requirement: %d" xml:space="preserve">
     <value>魅力要求：%d</value>
@@ -2123,7 +2123,7 @@
     <value>[錯誤1002]：無法連線到 nProtect。請重新啟動遊戲。</value>
   </data>
   <data name="Error1003DIfTheSameError" xml:space="preserve">
-    <value>[error1003-%d]：如果仍然出現相同的錯誤，請透過我們的網站 http://muonline.webzen.com 聯絡我們的客戶支持，並附上 GameGuard 資料夾中的錯誤號碼和 erl 檔案。</value>
+    <value>[error1003-%d]：如果仍然出現相同的錯誤，請透過 Lady Bug 回報，並附上錯誤號碼。</value>
   </data>
   <data name="[error1004] : A speed hack has been detected. The game will shut down." xml:space="preserve">
     <value>[error1004]：偵測到速度駭客。遊戲將關閉。</value>

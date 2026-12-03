@@ -1528,7 +1528,7 @@
   <data name="If you want to leave your guild," xml:space="preserve">
     <value>If you want to leave your guild,</value>
   </data>
-  <data name="Please enter your HNMO password." xml:space="preserve">
+  <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
     <value>Please enter your HNMO password.</value>
   </data>
   <data name="You have received an offer to join a guild." xml:space="preserve">
@@ -2265,7 +2265,7 @@
   <data name="Password Verification" xml:space="preserve">
     <value>Password Verification</value>
   </data>
-  <data name="Enter your HNMO password." xml:space="preserve">
+  <data name="Enter your WEBZEN.COM password." xml:space="preserve">
     <value>Enter your HNMO password.</value>
   </data>
   <data name="Unlock Vault" xml:space="preserve">
