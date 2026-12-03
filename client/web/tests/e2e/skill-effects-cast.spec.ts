@@ -79,14 +79,18 @@ for (const hero of HEROES) {
     }
     // Count what is made, by kind; and the cast's effect hook.
     await page.evaluate(() => {
-      const w = window as unknown as { __game: G; __made: Record<string, number>; __skills: number[] };
+      const w = window as unknown as { __game: G; __made: Record<string, number>; __skills: number[]; __inTask: boolean };
       const g = w.__game;
-      w.__made = {}; w.__skills = [];
+      w.__made = {}; w.__skills = []; w.__inTask = false;
+      // What the effect system's standing tasks make every tick is the field's, not a cast's: the +15 weapons' sparkles
+      // (nextGrade.ts: a lightningMega per weapon a tick) would be taken off Lightning Shock's own lightningMega, by
+      // wall time and with a margin, while the effect ticks a second vary with the frames: left out of the count.
+      g.effects.tasks = g.effects.tasks.map((task: (tick: number) => boolean) => (tick: number) => { w.__inTask = true; try { return task(tick); } finally { w.__inTask = false; } });
       const onSkill = g.combat.events.onSkill;
       g.combat.events.onSkill = (c: G, s: number, t: G, cell: G) => { if (c === g.online.hero) w.__skills.push(s); onSkill?.(c, s, t, cell); };
       for (const m of ['createEffect', 'createParticle', 'createSprite', 'createJoint']) {
         const f = g.effects[m].bind(g.effects);
-        g.effects[m] = (kind: string, ...rest: unknown[]) => { const k = `${m.slice(6).toLowerCase()}:${kind}`; w.__made[k] = (w.__made[k] ?? 0) + 1; return f(kind, ...rest); };
+        g.effects[m] = (kind: string, ...rest: unknown[]) => { if (w.__inTask) return f(kind, ...rest); const k = `${m.slice(6).toLowerCase()}:${kind}`; w.__made[k] = (w.__made[k] ?? 0) + 1; return f(kind, ...rest); };
       }
       // Arrows fly in their own layer (Triple Shot's fan, the bows' shots): counted as projectile:<kind>.
       if (g.projectiles) {
