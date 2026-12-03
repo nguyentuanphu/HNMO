@@ -38,7 +38,7 @@ public sealed class WorldsTests
         registry.RegisterWorldContextProvider("s2-fresh", freshDb);
         registry.RegisterWorldContextProvider("s3-copy", copiedDb);
 
-        // 2026-12-01 19:00 Sydney (AEDT UTC+11) == 2026-12-01 08:00 UTC
+        // 2099-12-01 19:00 Sydney (AEDT UTC+11) == 2099-12-01 08:00 UTC
         var freshWorld = await registry.CreateWorldFromTemplateAsync(new WorldTemplateCreateRequest
         {
             SourceWorldId = "main",
@@ -48,14 +48,14 @@ public sealed class WorldsTests
             DatabaseName = "hnmo_world_2",
             ServerIds = [2],
             Mode = WorldTemplateMode.Fresh,
-            OpeningSydneyText = "2026-12-01 19:00",
+            OpeningSydneyText = "2099-12-01 19:00",
             ExperienceMultiplier = 2.5,
             TransferEnabled = true,
         }).ConfigureAwait(false);
 
-        Assert.That(freshWorld.OpeningDateUtc, Is.EqualTo(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero)));
-        Assert.That(freshWorld.IsOpenAt(new DateTimeOffset(2026, 12, 1, 7, 59, 0, TimeSpan.Zero)), Is.False);
-        Assert.That(freshWorld.IsOpenAt(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero)), Is.True);
+        Assert.That(freshWorld.OpeningDateUtc, Is.EqualTo(new DateTimeOffset(2099, 12, 1, 8, 0, 0, TimeSpan.Zero)));
+        Assert.That(freshWorld.IsOpenAt(new DateTimeOffset(2099, 12, 1, 7, 59, 0, TimeSpan.Zero)), Is.False);
+        Assert.That(freshWorld.IsOpenAt(new DateTimeOffset(2099, 12, 1, 8, 0, 0, TimeSpan.Zero)), Is.True);
         Assert.That(freshWorld.IsRunning, Is.False);
 
         using (var freshCtx = freshDb.CreateNewContext())
@@ -88,11 +88,11 @@ public sealed class WorldsTests
         // Start/stop & grouped snapshot
         var serverMock0 = CreateServerMock(0, 14, 100, ServerState.Started);
         var serverMock2 = CreateServerMock(2, 0, 100, ServerState.Stopped);
-        var grouped = registry.BuildGroupedSnapshot([serverMock0.Object, serverMock2.Object], new DateTimeOffset(2026, 12, 1, 7, 0, 0, TimeSpan.Zero));
+        var grouped = registry.BuildGroupedSnapshot([serverMock0.Object, serverMock2.Object], new DateTimeOffset(2099, 12, 1, 7, 0, 0, TimeSpan.Zero));
         Assert.That(grouped.Count, Is.EqualTo(3));
         Assert.That(grouped[0].TotalPlayers, Is.EqualTo(14));
         Assert.That(grouped[1].IsOpen, Is.False);
-        Assert.That(grouped[1].OpeningDateSydney, Does.Contain("2026-12-01 19:00"));
+        Assert.That(grouped[1].OpeningDateSydney, Does.Contain("2099-12-01 19:00"));
     }
 
     /// <summary>
