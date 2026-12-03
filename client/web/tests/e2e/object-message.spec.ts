@@ -88,11 +88,14 @@ test('two lines: the second message stacks under the first; both are in the ball
   // Both in one go: two page round trips could be further apart than a balloon lives, and the second would start a new one.
   await dispatchObjectMessage(page, npc.id, [first, second]);
 
-  const mine = await bubbleOf(page, npc.id);
-  expect(mine?.lines).toEqual([first, second]);
-  const label = page.locator('.label-speech').filter({ hasText: first }).filter({ hasText: second });
-  await expect(label).toHaveCount(1, { timeout: 3_000 });
-  await expect(label).toBeVisible({ timeout: 3_000 });
+  // The balloon's lines and its label, read together in the page while the balloon lives (on a slow runner two page
+  // round trips can outlast it).
+  const shown = await page.waitForFunction(({ id, lines }) => {
+    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
+    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => lines.every((line) => l.textContent?.includes(line)));
+    return bubble && labels.length > 0 ? { lines: bubble.lines, labels: labels.length, visible: labels[0].getClientRects().length > 0 } : null;
+  }, { id: npc.id, lines: [first, second] }, { timeout: 7_000, polling: 100 }).then((h) => h.jsonValue());
+  expect(shown).toEqual({ lines: [first, second], labels: 1, visible: true });
   await expectNoPageErrors(errors);
 });
 
@@ -186,12 +189,21 @@ test('a real click on an NPC that answers with C1 01 shows its balloon (the serv
   // The game's own pick was this NPC, and the server's reply (not a dispatched one) put a balloon over it.
   await expect.poll(() => clickNpc(npcId), { timeout: 30_000, intervals: [500, 1_000, 2_000] }).toBe(npcId);
   // The first click may only walk the hero or be swallowed while the map loads: click again until the NPC speaks.
+  // The balloon and its label are read together in the page: a later second read can come after the balloon's 7 s.
+  const spoken = () => page.evaluate((id) => {
+    const bubble = (window as unknown as { __game: Game }).__game.debug.speechBubbles().find((b) => b.id === id);
+    if (!bubble) return '';
+    const labels = [...document.querySelectorAll<HTMLElement>('.label-speech')].filter((l) => l.textContent?.includes(bubble.text));
+    return labels.length === 1 ? bubble.text : '';
+  }, npcId);
+  let text = '';
   await expect.poll(async () => {
-    const said = (await bubbleOf(page, npcId))?.text ?? '';
-    if (!said) await clickNpc(npcId);
-    return said;
+    text = await spoken();
+    if (!text) {
+      await clickNpc(npcId);
+      text = await page.waitForFunction((id) => (window as unknown as { __game: Game }).__game.debug.speechBubbles().some((b) => b.id === id), npcId, { timeout: 5_000, polling: 100 }).then(() => spoken(), () => '');
+    }
+    return text;
   }, { timeout: 45_000, intervals: [1_000, 2_000, 3_000] }).not.toBe('');
-  const text = (await bubbleOf(page, npcId))!.text;
-  await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
   await expectNoPageErrors(errors);
 });
