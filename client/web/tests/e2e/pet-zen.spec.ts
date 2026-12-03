@@ -63,16 +63,27 @@ test('a Panda picks up zen next to the hero', async ({ page }) => {
       await expect.poll(() => game(page, (g) => !g.inventory.items.has(8) && g.inventory.pendingMove === null), OPEN).toBe(true);
     }
     // A fresh Panda from the game master's command, picked up with a single pickUp call and worn in slot 8.
-    const existingIds = await game(page, (g) => [...g.ground.drops.keys()]);
-    await game(page, (g) => g.online.say('/item 13 80'));
-    await expect.poll(() => page.evaluate((seen) => {
+    // All in the page, with no round trips between the command, the drop and the pickup: a drop lies 20 s on the
+    // ground, and on a slow test machine one page round trip took longer than that (the drop was gone when picked up).
+    // A drop that went anyway is asked for again, a few times.
+    const inBag = await page.evaluate(async () => {
       const g = (window as unknown as Win).__game;
-      const drop = [...g.ground.drops.values()].find((d) => !seen.includes(d.id) && d.item?.group === 13 && d.item.number === 80);
-      if (!drop) return false;
-      g.ground.pickUp(drop);
-      return true;
-    }, existingIds), OPEN).toBe(true);
-    await expect.poll(() => game(page, (g) => [...g.inventory.items].some(([slot, it]) => slot >= 12 && it.group === 13 && it.number === 80)), OPEN).toBe(true);
+      const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      const pandaInBag = () => [...g.inventory.items].some(([slot, it]) => slot >= 12 && it.group === 13 && it.number === 80);
+      for (let attempt = 0; attempt < 4 && !pandaInBag(); attempt++) {
+        const seen = new Set(g.ground.drops.keys());
+        g.online.say('/item 13 80');
+        let picked = false;
+        for (let waited = 0; waited < 15_000 && !pandaInBag(); waited += 100) {
+          const drop = [...g.ground.drops.values()].find((d) => !seen.has(d.id) && d.item?.group === 13 && d.item.number === 80);
+          if (drop && !picked) { g.ground.pickUp(drop); picked = true; }
+          if (picked && !drop) picked = false; // gone (picked up, or expired): the bag tells which
+          await sleep(100);
+        }
+      }
+      return pandaInBag();
+    });
+    expect(inBag, 'a Panda from /item 13 80 picked up into the bag').toBe(true);
     await game(page, (g) => { const slot = [...g.inventory.items].find(([s, it]) => s >= 12 && it.group === 13 && it.number === 80)![0]; g.inventory.move(0, slot, 0, 8); });
     await expect.poll(() => game(page, isPanda), OPEN).toBe(true);
   }
