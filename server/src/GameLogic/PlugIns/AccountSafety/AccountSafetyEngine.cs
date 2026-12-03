@@ -142,9 +142,34 @@ public sealed class AccountSafetyEngine
     /// <param name="previous">The previous successful login.</param>
     /// <param name="address">The address of this login.</param>
     /// <returns><c>true</c>, if the address differs.</returns>
+    /// <remarks>
+    /// The same address written another way is the same: an IPv4 address and its IPv4-mapped IPv6 form (a dual-stack
+    /// listener or the website may report either), and IPv6 addresses with or without leading zeros or "::".
+    /// </remarks>
     public static bool IsNewAddress(SafetyLoginEntry? previous, string? address) =>
-        previous is not null && !string.IsNullOrEmpty(previous.Address) && !string.IsNullOrEmpty(address)
-        && !string.Equals(previous.Address, address, StringComparison.OrdinalIgnoreCase);
+        previous is not null && !string.IsNullOrWhiteSpace(previous.Address) && !string.IsNullOrWhiteSpace(address)
+        && !string.Equals(NormalizeAddress(previous.Address), NormalizeAddress(address), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The canonical text of an address for comparisons: IPv4-mapped IPv6 addresses as IPv4, IPv6 in its short form.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <returns>The canonical text; other text trimmed as it is.</returns>
+    public static string NormalizeAddress(string address)
+    {
+        var trimmed = address.Trim();
+        if (!IPAddress.TryParse(trimmed, out var ip))
+        {
+            return trimmed;
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        return ip.ToString();
+    }
 
     /// <summary>
     /// Gets a value indicating whether an item counts as valuable: excellent, ancient, or of the configured level.
