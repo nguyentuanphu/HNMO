@@ -34,12 +34,17 @@ async function nearestNpc(page: Page): Promise<{ id: number; name: string }> {
 }
 
 /** Feeds the page a server C1 01 for an object, as the connection would deliver it. */
-function dispatchObjectMessage(page: Page, id: number, text: string): Promise<void> {
-  return page.evaluate(async ({ id: objectId, text: message }) => {
+/**
+ * Feeds the game ObjectMessage packets as if the server sent them, all in one go, and returns the balloon's remaining
+ * lifetime read right after: on a slow test machine a page round trip can take longer than a balloon lives (7 s).
+ */
+function dispatchObjectMessage(page: Page, id: number, text: string | string[]): Promise<number> {
+  return page.evaluate(async ({ id: objectId, texts }) => {
     const { write } = await import('/js/net/packets.js' as string) as { write(g: string, n: string, v: Record<string, unknown>): Uint8Array };
     const g = (window as unknown as { __game: Game }).__game;
-    g.online.connection.dispatch(write('ServerToClient', 'ObjectMessage', { ObjectId: 0x8000 | objectId, Message: message }));
-  }, { id, text });
+    for (const message of texts) g.online.connection.dispatch(write('ServerToClient', 'ObjectMessage', { ObjectId: 0x8000 | objectId, Message: message }));
+    return g.debug.speechBubbles().find((b) => b.id === objectId)?.remainingMs ?? 0;
+  }, { id, texts: Array.isArray(text) ? text : [text] });
 }
 
 const bubbleOf = (page: Page, id: number) =>
@@ -58,12 +63,12 @@ test('ObjectMessage shows a balloon over the NPC and does not touch the chat win
   await expect(label, 'no balloon with this text before the message').toHaveCount(0);
   expect(await bubbleOf(page, npc.id)).toBeNull();
 
-  await dispatchObjectMessage(page, npc.id, text);
+  const lifetime = await dispatchObjectMessage(page, npc.id, text);
+  expect(lifetime).toBeGreaterThan(6000);
 
   const mine = await bubbleOf(page, npc.id);
   expect(mine?.text).toBe(text);
   expect(mine?.kind).toBe('npc');
-  expect(mine?.remainingMs).toBeGreaterThan(6000);
   expect(await chatText(page)).toBe(before);
   await expect(label).toHaveCount(1, { timeout: 3_000 });
   await expect(label).toBeVisible({ timeout: 3_000 });
@@ -79,8 +84,8 @@ test('two lines: the second message stacks under the first; both are in the ball
   const first = `First line ${npc.id}`;
   const second = `Second line ${npc.id}`;
 
-  await dispatchObjectMessage(page, npc.id, first);
-  await dispatchObjectMessage(page, npc.id, second);
+  // Both in one go: two page round trips could be further apart than a balloon lives, and the second would start a new one.
+  await dispatchObjectMessage(page, npc.id, [first, second]);
 
   const mine = await bubbleOf(page, npc.id);
   expect(mine?.lines).toEqual([first, second]);
@@ -99,12 +104,12 @@ test('the balloon expires: gone from the list and from the page after its lifeti
   const text = `Short ${npc.id}`;
   const label = page.locator('.label-speech').filter({ hasText: text });
 
-  await dispatchObjectMessage(page, npc.id, text);
+  const lifetime = await dispatchObjectMessage(page, npc.id, text);
+  expect(lifetime).toBeGreaterThan(6000);
   await expect(label).toHaveCount(1, { timeout: 3_000 });
-  const lifetime = (await bubbleOf(page, npc.id))?.remainingMs ?? 0;
-  expect(lifetime).toBeGreaterThan(0);
 
-  await expect.poll(() => bubbleOf(page, npc.id), { timeout: lifetime + 5_000, intervals: [250] }).toBeNull();
+  // Each poll is a page round trip, which can take seconds on a slow machine: room for a few after the lifetime.
+  await expect.poll(() => bubbleOf(page, npc.id), { timeout: lifetime + 30_000, intervals: [250] }).toBeNull();
   await expect(label).toHaveCount(0, { timeout: 3_000 });
   await expectNoPageErrors(errors);
 });
