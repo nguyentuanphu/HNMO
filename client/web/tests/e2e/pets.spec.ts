@@ -147,15 +147,47 @@ test('a knight rides its Fenrir outside the town', async ({ page }) => {
   expect(hero.action).toBeLessThanOrEqual(125);
   await page.screenshot({ path: 'test-results/pets-fenrir-standing.png' });
 
-  // Walking: the Fenrir walks or runs with the rider (actions 1 and 2).
-  const back = await page.evaluate(() => { const c = (window as unknown as Win).__game.hero.cell; return { x: c.x, y: c.y }; });
-  const further = { x: back.x + (back.x > 128 ? -3 : 3), y: back.y };
-  await page.evaluate((target) => (window as unknown as Win).__game.online.walkTo(target), further);
-  await expect.poll(async () => (await mount(page))!.action, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
-  const walking = await mount(page);
-  expect([1, 2]).toContain(walking!.action);
+  // Walking: the Fenrir walks or runs with the rider (actions 1 and 2). A slow runner draws a few frames a second and
+  // each evaluate takes seconds, so the page itself records the mount on every frame of a walk of several cells.
+  type Frame = { walking: boolean; visible: boolean; action: number };
+  type Recorder = { frames: Frame[]; stop: boolean };
+  const further = await page.evaluate(async ([safe]) => {
+    const { findPath } = await import('/js/game/pathfinding.js' as string) as { findPath(flags: ArrayLike<number>, start: { x: number; y: number }, goal: { x: number; y: number }): unknown[] };
+    const w = window as unknown as Win & { __mountFrames: Recorder };
+    const game = w.__game, from = { x: game.hero.cell.x, y: game.hero.cell.y };
+    const recorder: Recorder = { frames: [], stop: false };
+    w.__mountFrames = recorder;
+    const record = () => {
+      const companion = game.hero.companions[0];
+      if (companion) recorder.frames.push({ walking: game.hero.isWalking, visible: companion.visible, action: companion.action });
+      if (!recorder.stop) requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+    // A walkable field cell 6 to 8 cells away (outside the safe zone, so the Fenrir stays drawn) that has a path.
+    for (const distance of [8, 7, 6]) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const cell = { x: from.x + dx * distance, y: from.y + dy * distance };
+        if (cell.x < 0 || cell.y < 0 || cell.x > 255 || cell.y > 255) continue;
+        if (game.world.flags[cell.y * 256 + cell.x] & safe) continue;
+        if (findPath(game.world.flags, from, cell).length === 0) continue;
+        if (game.online.walkTo(cell)) return cell;
+      }
+    }
+    recorder.stop = true;
+    throw new Error(`no walkable field cell 6 to 8 cells from (${from.x}, ${from.y})`);
+  }, [SAFEZONE] as const);
   await page.screenshot({ path: 'test-results/pets-fenrir-walking.png' });
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.hero.isWalking), { timeout: 60_000 }).toBe(false);
+  await expect.poll(() => page.evaluate(() => {
+    const hero = (window as unknown as Win).__game.hero;
+    return !hero.isWalking ? `${hero.cell.x},${hero.cell.y}` : 'walking';
+  }), { timeout: 60_000 }).toBe(`${further.x},${further.y}`);
+  const frames = await page.evaluate(() => {
+    const recorder = (window as unknown as { __mountFrames: Recorder }).__mountFrames;
+    recorder.stop = true;
+    return recorder.frames;
+  });
+  const ridden = frames.filter((frame) => frame.walking && frame.visible).map((frame) => frame.action);
+  expect(ridden.some((action) => action === 1 || action === 2), `the Fenrir's actions while ridden on the walk: ${ridden.join(',')}`).toBe(true);
 
   // Back to town, so the account starts there next time.
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
