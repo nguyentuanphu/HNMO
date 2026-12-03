@@ -738,7 +738,7 @@ let lastMobileHudUpdate = 0;
 function pickNearestMonster(maxCells = 9): Character | null {
   const online = state.online;
   if (!online) return null;
-  if (lockedTarget && !lockedTarget.dead && online.characters.has(lockedTarget.id)) {
+  if (lockedTarget && !lockedTarget.dead && online.characters.get(lockedTarget.id) === lockedTarget) {
     const d = Math.max(Math.abs(lockedTarget.cell.x - online.hero.cell.x), Math.abs(lockedTarget.cell.y - online.hero.cell.y));
     if (d <= maxCells) return lockedTarget;
   }

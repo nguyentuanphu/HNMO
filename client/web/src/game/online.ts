@@ -27,7 +27,9 @@ const RESUME_WINDOW_MS = 2000;   // a correction this soon after the next part o
 const RESUME_WINDOW_UPDATES = 3; // or this few updates (frames) after it, on a machine whose frames take long
 const PING_INTERVAL_MS = 20000;
 const READD_WINDOW_MS = 2000;   // a monster added again this soon after it was taken out of view...
-const READD_WALK_CELLS = 6;     // ...and this near where it was shown walks on from there (see lastShown)
+const READD_MAX_OFFSET = 3 * TERRAIN_SCALE; // ...and drawn at most 3 cells (world units) from its server cell's centre...
+const READD_BLEND_SECONDS = 0.35; // ...eases into place this fast (see lastShown); anything else snaps
+const LAST_SHOWN_CAP = 64;      // at most this many remembered looks; the oldest go first
 
 const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4, PING_REQUEST: 0x71 };
 const MAP_CHANGED_SUB_CODE = 0x0f;
@@ -51,6 +53,16 @@ interface ObjectWalkedPacket { ObjectId: number; TargetX: number; TargetY: numbe
 interface ObjectMovedPacket { ObjectId: number; PositionX: number; PositionY: number }
 
 /** Where a character shows up and where it's walking to. */
+interface LastShown { x: number; y: number; type: number; at: number }
+
+/** One add of an id in progress (see OnlineWorld.spawn). */
+interface PendingSpawn {
+  placement: Placement;
+  shown: LastShown | null;
+  /** A move (snap or teleport) came while loading: no easing from where it was shown. */
+  snapped: boolean;
+}
+
 interface Placement { x: number; y: number; targetX: number; targetY: number; rotation: number }
 
 /** The player's own character; it may know how to turn to a cell. */
@@ -98,13 +110,16 @@ export class OnlineWorld {
    * whose model was loading was lost, and it stood where it came into view until its next walk: on a slow machine a
    * player who walked right after coming into view stayed there for good on the other players' screens.
    */
-  private readonly pendingPlacements = new Map<number, Placement>();
+  /** The add in progress of each id: only the add which still owns its id may show its model (see spawn). */
+  private readonly pendingSpawns = new Map<number, PendingSpawn>();
   /**
    * Where a monster was last shown when the server took it out of view: the server can take one out and add it again
    * moments later under the same id (its view handover as the monster and the hero cross area edges). Added again near
-   * there, it walks on from where it was shown instead of jumping to its cell. The server's cell stays where it goes.
+   * there, only its model is drawn from where it was shown and eases to the server's cell; its position, cell and path
+   * are the server's from the first frame (combat, chase and packets never see the drawn place). Taken by the next add
+   * of the id only; expired entries are dropped as new ones come, and at most LAST_SHOWN_CAP are kept.
    */
-  private readonly lastShown = new Map<number, { x: number; y: number; type: number; at: number }>();
+  private readonly lastShown = new Map<number, LastShown>();
   onChange: OnlineWorldOptions['onChange'];
   /** A player came into view with these effects (buffs), or a character left it (effects null). */
   onEffects?: (id: number, effects: number[] | null) => void;
@@ -188,35 +203,60 @@ export class OnlineWorld {
   }
 
   async spawn(id: number, create: () => Promise<Character>, placement: Placement): Promise<void> {
-    if (id === this.playerId || this.characters.has(id) || this.pending.has(id)) return;
+    if (id === this.playerId || this.characters.has(id) || this.pendingSpawns.has(id)) return;
+    // This add owns the id until it shows its model or loses it (out of view, cleared, disposed): a later add of the same
+    // id gets a token of its own, and an older add that finishes loading afterwards neither shows nor clears anything.
+    const token: PendingSpawn = { placement: { ...placement }, shown: this.takeLastShown(id), snapped: false };
+    this.pendingSpawns.set(id, token);
     this.pending.add(id);
-    this.pendingPlacements.set(id, { ...placement });
+    const owns = () => this.pendingSpawns.get(id) === token;
+    let character: Character | null = null;
     try {
-      const character = await create();
-      if (this.pending.has(id) && this.prepare) await this.prepare(character).catch(() => undefined);
-      if (!this.pending.has(id)) { character.release(); return; } // went out of view while loading
-      if (character.look?.setup.live === false) { character.release(); return; } // dropped at spawn (setup "live": false)
+      character = await create();
+      if (owns() && this.prepare) await this.prepare(character).catch(() => undefined);
+      if (!owns()) return; // went out of view, the world was cleared, or another add took the id while loading
+      if (character.look?.setup.live === false) return; // dropped at spawn (setup "live": false)
       // Where the server's packets since it came into view put it (its walks and moves while it was loading).
-      placement = this.pendingPlacements.get(id) ?? placement;
-      character.placeAt(placement.x, placement.y, placement.rotation);
-      const shown = this.lastShown.get(id);
-      this.lastShown.delete(id);
-      if (shown && shown.type === this.npcTypes.get(id) && performance.now() - shown.at <= READD_WINDOW_MS
-        && Math.max(Math.abs(shown.x / TERRAIN_SCALE - placement.targetX), Math.abs(shown.y / TERRAIN_SCALE - placement.targetY)) <= READD_WALK_CELLS) {
-        character.position.x = shown.x;
-        character.position.y = shown.y;
-        character.walkStraightTo(placement.targetX, placement.targetY);
-      } else if (placement.targetX !== placement.x || placement.targetY !== placement.y) character.walkStraightTo(placement.targetX, placement.targetY);
+      const at = token.placement;
+      character.placeAt(at.x, at.y, at.rotation);
+      if (at.targetX !== at.x || at.targetY !== at.y) character.walkStraightTo(at.targetX, at.targetY);
+      const shown = token.shown;
+      if (shown && !token.snapped && character.kind === 'monster' && shown.type === this.npcTypes.get(id)) {
+        const dx = shown.x - character.position.x, dy = shown.y - character.position.y;
+        if (Math.hypot(dx, dy) <= READD_MAX_OFFSET) character.setDrawOffset(dx, dy, READD_BLEND_SECONDS);
+      }
       this.characters.set(id, character);
       character.update(0, this.world); // placed and posed before its first frame
       this.root.add(character.group);
-      this.onAdded?.(character);
+      const added = character;
+      character = null; // the world owns it now
+      this.onAdded?.(added);
       this.onChange?.();
     } catch (error) {
       console.warn(`Couldn't show object ${id}:`, (error as Error).message);
     } finally {
-      this.pending.delete(id);
-      this.pendingPlacements.delete(id);
+      character?.release(); // loaded but not shown: released once, here
+      if (owns()) {
+        this.pendingSpawns.delete(id);
+        this.pending.delete(id);
+      }
+    }
+  }
+
+  /** The look remembered for this id when it left the view, if recent enough; taken (one add only). */
+  private takeLastShown(id: number): LastShown | null {
+    const shown = this.lastShown.get(id);
+    if (!shown) return null;
+    this.lastShown.delete(id);
+    return performance.now() - shown.at <= READD_WINDOW_MS ? shown : null;
+  }
+
+  private rememberShown(id: number, shown: LastShown): void {
+    this.lastShown.delete(id); // re-inserted last: the map stays in time order
+    this.lastShown.set(id, shown);
+    for (const [oldId, old] of this.lastShown) {
+      if (this.lastShown.size <= LAST_SHOWN_CAP && shown.at - old.at <= READD_WINDOW_MS) break;
+      this.lastShown.delete(oldId);
     }
   }
 
@@ -246,8 +286,8 @@ export class OnlineWorld {
   remove(packet: OutOfScopePacket): void {
     for (const { Id } of packet.Objects) {
       const id = Id & ID_MASK;
+      this.pendingSpawns.delete(id);
       this.pending.delete(id);
-      this.pendingPlacements.delete(id);
       const type = this.npcTypes.get(id);
       // Object ids are reused (a respawn, another map): the old NPC's type must not stay behind for the next object of that id.
       this.npcTypes.delete(id);
@@ -255,7 +295,8 @@ export class OnlineWorld {
       const character = this.characters.get(id);
       if (!character) continue;
       if (character.kind === 'monster' && type !== undefined && !character.dead) {
-        this.lastShown.set(id, { x: character.position.x, y: character.position.y, type, at: performance.now() });
+        const drawn = character.currentDrawOffset;
+        this.rememberShown(id, { x: character.position.x + drawn.x, y: character.position.y + drawn.y, type, at: performance.now() });
       }
       this.root.remove(character.group);
       this.characters.delete(id);
@@ -269,7 +310,7 @@ export class OnlineWorld {
     const character = this.characters.get(id);
     if (character) { character.walkStraightTo(packet.TargetX, packet.TargetY); return; }
     // Still loading: it walks there once it shows.
-    const placement = this.pendingPlacements.get(id);
+    const placement = this.pendingSpawns.get(id)?.placement;
     if (placement) { placement.targetX = packet.TargetX; placement.targetY = packet.TargetY; }
   }
 
@@ -289,9 +330,12 @@ export class OnlineWorld {
     }
     const character = id === this.playerId ? this.hero : this.characters.get(id);
     if (character) { character.placeAt(packet.PositionX, packet.PositionY); return; }
-    // Still loading: it shows there, standing.
-    const placement = this.pendingPlacements.get(id);
-    if (placement) Object.assign(placement, { x: packet.PositionX, y: packet.PositionY, targetX: packet.PositionX, targetY: packet.PositionY });
+    // Still loading: it shows there, standing, without easing from an older place (a move is a snap).
+    const pending = this.pendingSpawns.get(id);
+    if (pending) {
+      Object.assign(pending.placement, { x: packet.PositionX, y: packet.PositionY, targetX: packet.PositionX, targetY: packet.PositionY });
+      pending.snapped = true;
+    }
   }
 
   // A warp: to another map (the client loads it), or a teleport on the same map.
@@ -317,7 +361,7 @@ export class OnlineWorld {
     this.characters.clear();
     this.npcTypes.clear();
     this.pending.clear();
-    this.pendingPlacements.clear();
+    this.pendingSpawns.clear();
     this.lastShown.clear();
     this.onCharactersCleared?.();
     this.onChange?.();
@@ -444,7 +488,7 @@ export class OnlineWorld {
       if (this.walkNextPart()) { this.continuedAt = performance.now(); this.continuedUpdate = this.updates; }
     }
     if (this.talkTarget && !this.hero.isWalking && !this.goal && !this.closeEnoughToTalk(this.talkTarget)
-      && this.talkWalksLeft > 0 && this.characters.has(this.talkTarget.id)) {
+      && this.talkWalksLeft > 0 && this.characters.get(this.talkTarget.id) === this.talkTarget) {
       // Still out of reach with nothing walking: the server put the hero back (its own position after a walk it
       // didn't take) or the path ended short. Like the desktop's clicked NPC, walk to it again from here instead of
       // dropping the talk, a few times.
@@ -477,5 +521,8 @@ export class OnlineWorld {
     for (const character of this.characters.values()) this.root.remove(character.group);
     this.characters.clear();
     this.npcTypes.clear();
+    this.pending.clear();
+    this.pendingSpawns.clear(); // adds still loading release their model and show nothing
+    this.lastShown.clear();
   }
 }
