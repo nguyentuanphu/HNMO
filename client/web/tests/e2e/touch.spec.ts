@@ -91,8 +91,18 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
   await page.tap('#touchBar button[data-key="i"]');
   await expect(page.locator('.rml-my_inventory')).toHaveCount(0, { timeout: 30_000 });
   // A tap on the ground a little away walks there.
-  const before = await game(page, (g) => ({ ...g.online.hero.cell }));
-  const points = await tapPoints(page);
+  let before = await game(page, (g) => ({ ...g.online.hero.cell }));
+  let points = await tapPoints(page);
+  if (!points.walkable) {
+    // The shared server keeps test6 where an earlier test left it, e.g. in a fenced corner by a wall with no open
+    // ground in reach: warp it to the town's open spawn area and look again.
+    console.log('TOUCH_REPOSITIONED', JSON.stringify(before));
+    await page.evaluate(() => (window as unknown as { __game: { online: { say(text: string): void } } }).__game.online.say('/move lorencia'));
+    await expect.poll(() => game(page, (g) => ({ ...g.online.hero.cell })), { timeout: 60_000 }).not.toEqual(before);
+    await page.waitForTimeout(3_000);
+    before = await game(page, (g) => ({ ...g.online.hero.cell }));
+    points = await tapPoints(page);
+  }
   expect(points.walkable, 'a walkable ground point a few cells from the hero with the canvas under it').not.toBeNull();
   console.log('TOUCH_TAP_POINTS', JSON.stringify({ hero: before, ...points }));
   // Negative control 1: a tap on a cell nobody can stand on does not walk the hero.
