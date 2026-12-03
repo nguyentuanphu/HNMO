@@ -46,6 +46,47 @@ public class ProxyHeaderTest
     }
 
     /// <summary>
+    /// The addition can't overflow: an offset near <see cref="int.MaxValue"/> gives no port instead of a wrapped one.
+    /// </summary>
+    [Test]
+    public void BridgePortForDoesNotOverflow()
+    {
+        Assert.That(ProxyHeader.BridgePortFor(44405, int.MaxValue), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(int.MaxValue, 10_000), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(65536, 1), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(1, ProxyHeader.MaximumBridgePortOffset), Is.EqualTo(65535));
+    }
+
+    /// <summary>
+    /// The offset's environment value: unset or empty is the default, "0" is off on purpose, a valid number is used,
+    /// anything else is off with a reason (never a silent fall back to the default).
+    /// </summary>
+    /// <param name="text">The value.</param>
+    /// <param name="offset">The expected offset.</param>
+    /// <param name="error">Whether an error is expected.</param>
+    [TestCase(null, 10_000, false)]
+    [TestCase("", 10_000, false)]
+    [TestCase("  ", 10_000, false)]
+    [TestCase("0", 0, false)]
+    [TestCase("10000", 10_000, false)]
+    [TestCase(" 2000 ", 2000, false)]
+    [TestCase("65534", 65534, false)]
+    [TestCase("65535", 0, true)]
+    [TestCase("-1", 0, true)]
+    [TestCase("abc", 0, true)]
+    [TestCase("10k", 0, true)]
+    [TestCase("1.5", 0, true)]
+    [TestCase("99999999999999999999", 0, true)]
+    [TestCase("2147483648", 0, true)]
+    public void ParseOffset(string? text, int offset, bool error)
+    {
+        var setting = ProxyHeader.ParseOffset(text);
+        Assert.That(setting.Offset, Is.EqualTo(offset));
+        Assert.That(setting.Error, error ? Is.Not.Null.And.Contains(ProxyHeader.BridgePortOffsetVariable) : Is.Null);
+        Assert.That(setting.Enabled, Is.EqualTo(offset > 0));
+    }
+
+    /// <summary>
     /// From this computer the required line is consumed and the game's bytes follow untouched.
     /// </summary>
     /// <returns>The task.</returns>

@@ -121,6 +121,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public bool IsLaunching { get; private set; }
 
+    /// <summary>How long a start waits for Season 6.3's web readiness before it says the web game can't connect.</summary>
+    internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>Gets or sets the web readiness of the Realms (set by Program.cs; none in tests).</summary>
+    internal RealmReadiness? WebReadiness { get; set; }
+
+    /// <summary>Gets why the web game couldn't connect at the end of the last start; <c>null</c> when it could.</summary>
+    internal string? WebIssue { get; private set; }
+
     /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
     internal StartupStage Stage => (StartupStage)this._stage;
 
@@ -151,6 +160,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             name = s.Name,
             enabled = s.Enabled(),
             running = s.Process is { HasExited: false },
+            webReady = this.WebReadiness?.Get(s.Season).WebReady,
+            webState = this.WebReadiness?.Get(s.Season).State,
+            webReason = this.WebReadiness?.Get(s.Season).Reason,
             downReason = s.Process is { HasExited: false } ? null : s.DownReason,
             connectServerPort = s.ConnectPort(),
             adminUrl = s.AdminUrl(),
@@ -586,7 +598,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
             }
 
-            progress.Complete("HNMO is ready");
+            // "Ready" means a web player gets in: Season 6.3's server list and game servers' greetings through /relay
+            // (RealmReadiness), with a deadline. When the web way still fails then, the start isn't "failed" (desktop
+            // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
+            // and /api/readiness, /api/control/status and the control page show which endpoint fails.
+            if (this.WebReadiness is { } readiness)
+            {
+                progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
+                var web = await readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken).ConfigureAwait(false);
+                this.WebIssue = web.WebReady ? null : web.Reason;
+                if (!web.WebReady)
+                {
+                    logger.LogError("The game server runs, but web players can't connect yet ({State}): {Reason}. Desktop players can play. See /api/readiness.", web.State, web.Reason);
+                }
+            }
+
+            progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
@@ -939,6 +966,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
             secondary.IntentionalStop = false;
             secondary.DownReason = null;
+
+            // A new start is not offered to web players before its own probe passes.
+            this.WebReadiness?.Reset(secondary.Season, "starting");
             var cfg = MaintenanceSettings.Load(this.SaveFullPath);
             secondary.Log?.Dispose();
             var logWriter = new RollingLogWriter(
@@ -993,6 +1023,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         secondary.IntentionalStop = true;
         secondary.DownReason = "stopped";
+
+        // The route goes first: no web player is sent to a Realm which is being stopped.
+        this.WebReadiness?.Reset(secondary.Season, "stopping");
         try
         {
             secondary.StopCts.Cancel();

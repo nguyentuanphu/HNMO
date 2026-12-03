@@ -157,17 +157,145 @@ public class BridgeGameServerListenerTest
         }
     }
 
-    private static DefaultTcpGameServerListener CreateListener(GameServerContext gameContext, int port)
+    /// <summary>
+    /// The game server's bridge port is taken (bridge readiness audit, findings 1 and 5): the endpoint snapshot names
+    /// the game server's bridge endpoint as failing, a desktop player still connects to the players' port, and after
+    /// the port is let go the bridge listener is bound again within the deadline and a relayed player connects.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task HeldBridgePortIsReportedAndRecoversAsync()
+    {
+        var savedMaximum = BridgeListenerHost.MaximumRetryDelay;
+        BridgeListenerHost.MaximumRetryDelay = TimeSpan.FromMilliseconds(500);
+        var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        this._context = LoginTestSetup.CreateGameServerContext(LoginTestSetup.CreatePersistence(playerContext.Object), new Mock<ILoginServer>().Object);
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var listener = CreateListener(this._context, port);
+        var players = new List<Player>();
+        listener.PlayerConnected += args =>
+        {
+            lock (players)
+            {
+                players.Add(args.ConntectedPlayer);
+            }
+
+            return ValueTask.CompletedTask;
+        };
+
+        var blocker = new TcpListener(IPAddress.Loopback, bridgePort);
+        blocker.Start();
+        try
+        {
+            await listener.StartAsync().ConfigureAwait(false);
+            var entry = Find(port);
+            Assert.That(entry, Is.Not.Null);
+            Assert.That(entry!.Role, Is.EqualTo("GameServer"));
+            Assert.That(entry.PrimaryState, Is.EqualTo(EndpointBindState.Bound));
+            Assert.That(entry.BridgeState, Is.EqualTo(EndpointBindState.Retrying));
+            Assert.That(entry.BridgePort, Is.EqualTo(bridgePort));
+            Assert.That(entry.AdvertisedPort, Is.EqualTo(port));
+
+            using var desktop = new TcpClient(AddressFamily.InterNetwork);
+            await desktop.ConnectAsync(IPAddress.Loopback, port).WaitAsync(Timeout).ConfigureAwait(false);
+            await WaitUntilAsync(() => Count(players) == 1).ConfigureAwait(false);
+            Assert.That(Count(players), Is.EqualTo(1), "the desktop path works while the bridge port is taken");
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+
+        try
+        {
+            await WaitUntilAsync(() => Find(port)?.BridgeState == EndpointBindState.Bound).ConfigureAwait(false);
+            Assert.That(Find(port)!.BridgeState, Is.EqualTo(EndpointBindState.Bound));
+            using var relayed = new TcpClient(AddressFamily.InterNetwork);
+            await relayed.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(Timeout).ConfigureAwait(false);
+            await relayed.GetStream().WriteAsync(Encoding.ASCII.GetBytes("PROXY TCP4 203.0.113.7 127.0.0.1 51234 " + port + "\r\n")).ConfigureAwait(false);
+            await WaitUntilAsync(() => Count(players) == 2).ConfigureAwait(false);
+            lock (players)
+            {
+                Assert.That(players, Has.Count.EqualTo(2));
+                Assert.That(((RemotePlayer)players[1]).IpAddress, Is.EqualTo("203.0.113.7"));
+            }
+        }
+        finally
+        {
+            listener.Stop();
+            BridgeListenerHost.MaximumRetryDelay = savedMaximum;
+        }
+
+        Assert.That(Find(port), Is.Null);
+    }
+
+    /// <summary>
+    /// An <c>AlternativePublishedPort</c> which differs from the bound port: the connect server is told the published
+    /// port, the bridge listener is next to the bound port, and the snapshot has both, so that the relay maps the
+    /// advertised port to the bound bridge port.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AlternativePublishedPortIsInTheSnapshotAsync()
+    {
+        var playerContext = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+        this._context = LoginTestSetup.CreateGameServerContext(LoginTestSetup.CreatePersistence(playerContext.Object), new Mock<ILoginServer>().Object);
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var published = port == 65000 ? 64999 : 65000;
+        var observer = new Mock<IGameServerStateObserver>();
+        var listener = CreateListener(this._context, port, published, observer.Object);
+        await listener.StartAsync().ConfigureAwait(false);
+        try
+        {
+            observer.Verify(o => o.RegisterGameServer(It.IsAny<ServerInfo>(), It.Is<IPEndPoint>(e => e.Port == published)), Times.Once);
+            var entry = Find(port)!;
+            Assert.That(entry.AdvertisedPort, Is.EqualTo(published));
+            Assert.That(entry.AdvertisedHost, Is.EqualTo("127.0.0.1"));
+            Assert.That(entry.PrimaryPort, Is.EqualTo(port));
+            Assert.That(entry.BridgePort, Is.EqualTo(bridgePort));
+            Assert.That(entry.BridgeState, Is.EqualTo(EndpointBindState.Bound));
+            Assert.That(entry.ClientVariant, Does.StartWith("6.3"));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private static EndpointSnapshot? Find(int port) =>
+        EndpointRegistry.Snapshot().FirstOrDefault(e => e.Role == "GameServer" && e.PrimaryPort == port);
+
+    private static int Count(List<Player> players)
+    {
+        lock (players)
+        {
+            return players.Count;
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var end = DateTime.UtcNow.Add(Timeout);
+        while (!condition() && DateTime.UtcNow < end)
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+    }
+
+    private static DefaultTcpGameServerListener CreateListener(GameServerContext gameContext, int port, int publishedPort = 0, IGameServerStateObserver? observer = null)
     {
         var resolver = new Mock<IIpAddressResolver>();
         resolver.Setup(r => r.ResolveIPv4Async()).ReturnsAsync(IPAddress.Loopback);
         var endpoint = new Persistence.BasicModel.GameServerEndpoint
         {
             NetworkPort = port,
+            AlternativePublishedPort = publishedPort,
             Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English },
         };
         var serverInfo = new ServerInfo(0, "test", 0, gameContext.ServerConfiguration.MaximumPlayers);
-        return new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, new Mock<IGameServerStateObserver>().Object, resolver.Object, new NullLoggerFactory());
+        return new DefaultTcpGameServerListener(endpoint, serverInfo, gameContext, observer ?? new Mock<IGameServerStateObserver>().Object, resolver.Object, new NullLoggerFactory());
     }
 
     /// <summary>

@@ -32,12 +32,28 @@ public static class ProxyHeader
     /// <summary>The environment variable which sets <see cref="BridgePortOffset"/> (0 turns the bridge listeners off).</summary>
     public const string BridgePortOffsetVariable = "HNMO_BRIDGE_PORT_OFFSET";
 
+    /// <summary>The largest offset: a bridge port is at most <see cref="IPEndPoint.MaxPort"/>, a game port at least 1.</summary>
+    public const int MaximumBridgePortOffset = IPEndPoint.MaxPort - 1;
+
     private const string Prefix = "PROXY ";
+
+    /// <summary>The offset of this process, read once from <see cref="BridgePortOffsetVariable"/>.</summary>
+    private static readonly OffsetSetting InitialSetting = ParseOffset(Environment.GetEnvironmentVariable(BridgePortOffsetVariable));
 
     /// <summary>
     /// Gets or sets how far a bridge listener's port is from its game port; 0 or less: no bridge listeners.
     /// </summary>
-    public static int BridgePortOffset { get; set; } = ReadOffset(Environment.GetEnvironmentVariable(BridgePortOffsetVariable));
+    /// <remarks>
+    /// An invalid <see cref="BridgePortOffsetVariable"/> (not a number, negative, too large) gives 0 here and its reason
+    /// in <see cref="BridgePortOffsetError"/>: the bridge listeners stay off and every readiness check says why, instead
+    /// of a silent fall back to the default (which a relay with another value would miss).
+    /// </remarks>
+    public static int BridgePortOffset { get; set; } = InitialSetting.Offset;
+
+    /// <summary>
+    /// Gets or sets why <see cref="BridgePortOffsetVariable"/> was refused; <c>null</c> when it is valid (or not set).
+    /// </summary>
+    public static string? BridgePortOffsetError { get; set; } = InitialSetting.Error;
 
     /// <summary>
     /// Gets or sets how long a bridge connection may take to send its whole line.
@@ -81,13 +97,47 @@ public static class ProxyHeader
     public static int? BridgePortFor(int port, int? offset = null)
     {
         var distance = offset ?? BridgePortOffset;
-        if (distance <= 0 || port <= 0)
+        if (distance <= 0 || port <= 0 || port > IPEndPoint.MaxPort)
         {
             return null;
         }
 
-        var bridgePort = port + distance;
-        return bridgePort <= IPEndPoint.MaxPort ? bridgePort : null;
+        // In 64 bits: an offset near int.MaxValue can't wrap around to a small (wrong) port.
+        var bridgePort = (long)port + distance;
+        return bridgePort <= IPEndPoint.MaxPort ? (int)bridgePort : null;
+    }
+
+    /// <summary>
+    /// Reads a value of <see cref="BridgePortOffsetVariable"/>: not set or empty gives <see cref="DefaultBridgePortOffset"/>,
+    /// "0" turns the bridge listeners off on purpose, 1 to <see cref="MaximumBridgePortOffset"/> is used as it is. Anything
+    /// else (not a whole number, negative, too large) gives offset 0 with the reason in <see cref="OffsetSetting.Error"/>.
+    /// </summary>
+    /// <param name="text">The value of the environment variable.</param>
+    /// <returns>The offset and, for an invalid value, why it was refused.</returns>
+    public static OffsetSetting ParseOffset(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new OffsetSetting(DefaultBridgePortOffset, null);
+        }
+
+        var trimmed = text.Trim();
+        if (!long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
+        {
+            return new OffsetSetting(0, $"{BridgePortOffsetVariable}='{Shorten(trimmed)}' is not a whole number; the web bridge listeners are off.");
+        }
+
+        if (value < 0)
+        {
+            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is negative; the web bridge listeners are off (0 turns them off on purpose).");
+        }
+
+        if (value > MaximumBridgePortOffset)
+        {
+            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is larger than {MaximumBridgePortOffset}; the web bridge listeners are off.");
+        }
+
+        return new OffsetSetting((int)value, null);
     }
 
     /// <summary>
@@ -205,8 +255,16 @@ public static class ProxyHeader
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= IPEndPoint.MaxPort;
     }
 
-    private static int ReadOffset(string? text)
+    private static string Shorten(string text) => text.Length <= 20 ? text : text[..20] + "...";
+
+    /// <summary>
+    /// A value of <see cref="BridgePortOffsetVariable"/> as read by <see cref="ParseOffset"/>.
+    /// </summary>
+    /// <param name="Offset">The offset; 0: no bridge listeners (on purpose, or because the value is invalid).</param>
+    /// <param name="Error">Why the value was refused; <c>null</c> for a valid value.</param>
+    public readonly record struct OffsetSetting(int Offset, string? Error)
     {
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset) ? offset : DefaultBridgePortOffset;
+        /// <summary>Gets a value indicating whether bridge listeners are used.</summary>
+        public bool Enabled => this.Offset > 0;
     }
 }

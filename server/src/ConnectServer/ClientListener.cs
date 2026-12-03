@@ -22,7 +22,8 @@ internal class ClientListener
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly IPacketHandler<Client> _packetHandler;
     private Listener? _listener;
-    private Listener? _bridgeListener;
+    private BridgeListenerHost? _bridgeListener;
+    private IDisposable? _registration;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientListener" /> class.
@@ -69,7 +70,10 @@ internal class ClientListener
         this._listener.ClientAccepting += this.OnClientAcceptingAsync;
         this._listener.ClientAccepted += this.OnClientAcceptedAsync;
         this._listener.Start(this._connectServerSettings.ListenerBacklog);
+        this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener();
+        this._registration?.Dispose();
+        this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener);
 
         this._logger.LogInformation("Client Listener started, Port {0}", this._connectServerSettings.ClientListenerPort);
     }
@@ -82,34 +86,52 @@ internal class ClientListener
         this._listener?.Stop();
         this._bridgeListener?.Stop();
         this._bridgeListener = null;
+        this._registration?.Dispose();
+        this._registration = null;
         this._logger.LogInformation("Client Listener stopped");
     }
 
     /// <summary>
     /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections
-    /// carry the browser's address in a required "PROXY" line.
+    /// carry the browser's address in a required "PROXY" line. A failed bind is tried again (<see cref="BridgeListenerHost"/>).
     /// </summary>
-    private Listener? StartBridgeListener()
+    private BridgeListenerHost StartBridgeListener()
     {
-        if (ProxyHeader.BridgePortFor(this._connectServerSettings.ClientListenerPort) is not { } bridgePort)
-        {
-            return null;
-        }
+        var host = new BridgeListenerHost(
+            this._connectServerSettings.ClientListenerPort,
+            bridgePort =>
+            {
+                var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true);
+                listener.ClientAccepting += this.OnClientAcceptingAsync;
+                listener.ClientAccepted += this.OnClientAcceptedAsync;
+                return listener;
+            },
+            this._logger,
+            this._connectServerSettings.ListenerBacklog);
+        host.Start();
+        return host;
+    }
 
-        var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true);
-        listener.ClientAccepting += this.OnClientAcceptingAsync;
-        listener.ClientAccepted += this.OnClientAcceptedAsync;
-        try
-        {
-            listener.Start(this._connectServerSettings.ListenerBacklog);
-            this._logger.LogInformation("Web bridge listener started, port {0} (127.0.0.1 only)", bridgePort);
-            return listener;
-        }
-        catch (Exception ex)
-        {
-            this._logger.LogError(ex, "The web bridge listener on port {0} could not start; web players can't connect to this connect server.", bridgePort);
-            return null;
-        }
+    private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge)
+    {
+        var settings = this._connectServerSettings;
+        var client = settings.Client;
+        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Description}".TrimEnd();
+        return EndpointRegistry.Register(() => new EndpointSnapshot(
+            "ConnectServer",
+            settings.ServerId,
+            variant,
+            "0.0.0.0",
+            settings.ClientListenerPort,
+            primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
+            null,
+            settings.ClientListenerPort,
+            "127.0.0.1",
+            bridge.BridgePort,
+            bridge.State,
+            bridge.Error,
+            bridge.Attempts,
+            bridge.BoundUtc));
     }
 
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
