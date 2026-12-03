@@ -13,8 +13,9 @@
 // Object4/itp01, no base model does). Pass that allowlist, made from the same base Data:
 //   node client/web/tools/build-allowlist.mjs client/src/bin/Data <scratch>/base-allowlist.txt
 // and such a file is counted as "the base game doesn't ship it" and taken into the pack.
-// The pack is the owner's own data: it is built on their computer and never goes into the repository.
-// Point package-hnmo.sh's HNMO_S9_DATA_DIR at the pack folder.
+// package-hnmo.sh makes the pack from the repository's Season 9 data (client/src/bin/Data_S9) with
+// build-s9-pack-from-repo.mjs; to package a pack made here from another Season 9 Data, point its
+// HNMO_S9_DATA_DIR at the pack folder.
 
 import fs from 'node:fs';
 import path from 'node:path';

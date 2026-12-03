@@ -237,16 +237,29 @@ JSON
 if [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
-  # A Season 9 data pack (HNMO_S9_DATA_DIR, never part of the repository) gets its own folder, Data_S9,
-  # served under /data/s9/ to players of Season 9 worlds only. It must never be copied into Data: files of
+  # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to
+  # players of Season 9 worlds only. It is made from the repository's Season 9 data (client/src/bin/Data_S9: the
+  # files Season 9 adds or changes over Data, and Data_S9.same-as-Data.txt) by build-s9-pack.mjs, with the
+  # allowlist of the base game, so it also holds the base files a Season 9 model needs and this folder's Data
+  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. It must never be copied into Data: files of
   # the same name would replace what Season 6 worlds show.
   S9_SOUND_DIRS=()
+  S9_REPO_DATA="$CLIENT_REPO/src/bin/Data_S9"
+  if [ -z "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$S9_REPO_DATA" ]; then
+    echo "Making the Season 9 pack from $S9_REPO_DATA"
+    S9_WORK="$(mktemp -d)"
+    node "$WEB/tools/build-allowlist.mjs" "$CLIENT_REPO/src/bin/Data" "$S9_WORK/base-allowlist.txt"
+    node "$WEB/tools/build-s9-pack-from-repo.mjs" "$CLIENT_REPO/src/bin/Data" "$S9_REPO_DATA" \
+      "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
+    HNMO_S9_DATA_DIR="$S9_WORK/pack"
+  fi
   if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
     echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
     mkdir -p "$OUT/Data_S9"
     cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
     for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
   fi
+  [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
   # Sounds and music as Opus: about 250 MB less (WAV effects shrink ~95 %). The web game asks for
   # the .opus names when Data/Audio/Opus.json is there and the browser plays Opus. Set
   # HNMO_KEEP_WAV=1 to keep the original files.
@@ -274,7 +287,7 @@ if [ "$WITH_DATA" = 1 ]; then
   fi
 
   # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
-  # pack indexes, this one names the loose file). Data_S9 is a separate folder and is not part of this scan.
+  # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
   python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT/Data"
   DATA_BEFORE_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_BEFORE_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"

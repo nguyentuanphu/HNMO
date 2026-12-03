@@ -44,8 +44,16 @@ class ArchiveError(Exception):
     """A target or archive that cannot be read; the guard treats it as a failure."""
 
 
+# The Season 9 data folder (client/src/bin/Data_S9 in the repository, Data_S9 in a package) is where Season 9 files
+# belong: the owner decided on 4 Dec 2026 that it ships with the repository and the packages. The guard keeps every
+# other place, above all the Season 6.3 Data folder and its .hpk packs, free of them.
+SEASON9_DATA_SEGMENT = "data_s9/"
+
+
 def is_forbidden_relpath(rel_path: str) -> bool:
     norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
+    if "/" + SEASON9_DATA_SEGMENT in norm:
+        return False
     _, ext = os.path.splitext(norm)
     if ext in FORBIDDEN_EXTS:
         return True
@@ -166,7 +174,8 @@ def scan_target(target: Path) -> tuple[list[str], list[str]]:
             seen.add(real)
             for name in files:
                 full = Path(root) / name
-                rel = full.relative_to(target).as_posix()
+                # The target folder's own name counts, so a Data_S9 folder given directly is the Season 9 folder.
+                rel = f"{target.resolve().name}/{full.relative_to(target).as_posix()}"
                 if not full.exists():
                     errors.append(f"{full}: broken link")
                     continue

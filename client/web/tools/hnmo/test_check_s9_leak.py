@@ -86,8 +86,14 @@ class GuardTests(unittest.TestCase):
 
     # --- rules ---------------------------------------------------------------------------------------------
     def test_rules(self):
-        self.assertTrue(guard.is_forbidden_relpath("Data_S9/Interface/x.OZD"))
+        self.assertTrue(guard.is_forbidden_relpath("Data/Interface/x.OZD"))
         self.assertTrue(guard.is_forbidden_relpath("a/b.gfx"))
+        # Season 9 files belong in the Season 9 data folder (repository and package): never a leak there.
+        self.assertFalse(guard.is_forbidden_relpath("Data_S9/Interface/x.OZD"))
+        self.assertFalse(guard.is_forbidden_relpath("client/src/bin/Data_S9/Interface/GFx/MainFrame.gfx"))
+        self.assertFalse(guard.is_forbidden_relpath("HNMO/data_s9/Interface/RmlUi/themes/s9/mainframe.png"))
+        # A folder that only starts like it is not the Season 9 data folder.
+        self.assertTrue(guard.is_forbidden_relpath("Data/Data_S9x/a.ozd"))
         self.assertTrue(guard.is_forbidden_relpath("HNMO/save/s9_cache/abc/manifest.json"))
         self.assertTrue(guard.is_forbidden_relpath("s9_cache/abc/x.png"))
         self.assertTrue(guard.is_forbidden_relpath("Data/Interface/RmlUi/themes/s9/mainframe.png"))
@@ -111,8 +117,22 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.run_guard(pkg), 1)
 
     def test_app_bundle_folder_is_walked(self):
-        self.write("HNMO.app/Contents/Resources/HNMO/Data_S9/Interface/a.dds")
+        self.write("HNMO.app/Contents/Resources/HNMO/Data/Interface/a.dds")
         self.assertEqual(self.run_guard(self.root / "HNMO.app"), 1)
+
+    def test_season9_data_folder_passes(self):
+        pkg = self.clean_package()
+        self.write(f"HNMO/Data_S9/{LEAK}")
+        self.write("HNMO/Data_S9/Interface/GFx/MainFrame.gfx")
+        self.assertEqual(self.run_guard(pkg), 0)
+        zipped = self.write("HNMO.zip", zip_bytes({f"HNMO/Data_S9/{LEAK}": b"x", f"HNMO/Data/{CLEAN[0]}": b"x"}))
+        self.assertEqual(self.run_guard(zipped), 0)
+        # The Season 9 folder given on its own (the repository's client/src/bin/Data_S9) passes too.
+        self.assertEqual(self.run_guard(pkg / "Data_S9"), 0)
+        # The same file in the Season 6.3 Data folder next to it is still a leak, given whole or on its own.
+        self.write(f"HNMO/Data/{LEAK}")
+        self.assertEqual(self.run_guard(pkg), 1)
+        self.assertEqual(self.run_guard(pkg / "Data"), 1)
 
     # --- zips ----------------------------------------------------------------------------------------------
     def test_zip_with_and_without_leak(self):
