@@ -1,0 +1,336 @@
+// Web readiness per Realm (bridge readiness audit, findings 1, 2 and 5): the probe follows a browser's way (hello and
+// server list, ConnectionInfo per server, the game server's greeting) with deadlines and no account, names the failing
+// endpoint, and recovers. The channels here are plain sockets to fake servers; in the program they go through /relay.
+using System.Net;
+using System.Net.Sockets;
+using HNMO.Network;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+[NonParallelizable]
+public class RealmReadinessTests
+{
+    private TimeSpan _savedDeadline;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedDeadline = RealmReadiness.StepDeadline;
+        RealmReadiness.StepDeadline = TimeSpan.FromSeconds(2);
+    }
+
+    [TearDown]
+    public void TearDown() => RealmReadiness.StepDeadline = this._savedDeadline;
+
+    [Test]
+    public async Task AllEndpointsAnswerSoTheRealmIsReadyAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var game1 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port, game1.Port);
+        var (readiness, source, _) = Create(connect.Port, Chat("Bound"));
+
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var state = readiness.Get("s6");
+        Assert.That(state.WebReady, Is.True, state.Reason);
+        Assert.That(state.State, Is.EqualTo(ReadinessStates.Ready));
+        Assert.That(state.Checks.Select(c => (c.Role, c.Step)), Is.EquivalentTo(new[]
+        {
+            ("ConnectServer", "server-list"), ("GameServer", "greeting"), ("GameServer", "greeting"), ("ChatServer", "bridge-bind"),
+        }));
+        Assert.That(state.Checks.Where(c => c.Role == "GameServer").Select(c => c.Port), Is.EquivalentTo(new[] { game0.Port, game1.Port }));
+        Assert.That(state.DesktopReady, Is.True);
+        Assert.That(readiness.Get("s9").State, Is.EqualTo(ReadinessStates.Off));
+        Assert.That(source.Enabled, Is.True);
+    }
+
+    [Test]
+    public async Task HeldGameServerBridgeIsNamedAndRecoversAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        var game1Port = FreePort();
+        await using var connect = FakeConnectServer.Start(game0.Port, game1Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            RelayRoutingTests.Endpoint("GameServer", game1Port, game1Port, game1Port + 1, "Retrying", "bind 127.0.0.1 failed: address in use"),
+            Chat("Bound")));
+
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var failing = readiness.Get("s6");
+        Assert.That(failing.WebReady, Is.False);
+        Assert.That(failing.State, Is.EqualTo(ReadinessStates.Unready));
+        Assert.That(failing.Reason, Does.Contain($"GameServer 1 port {game1Port}").And.Contain("greeting").And.Contain("address in use"));
+        Assert.That(failing.Checks.Single(c => c.Role == "GameServer" && c.Port == game0.Port).Ok, Is.True, "the other game server is fine");
+
+        // The port is let go (the server binds again): the next probe makes the Realm ready.
+        await using var game1 = FakeGameServer.Start(game1Port);
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, RelayRoutingTests.Endpoint("GameServer", game1Port, game1Port, game1Port + 1), Chat("Bound")));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        Assert.That(readiness.Get("s6").WebReady, Is.True, readiness.Get("s6").Reason);
+        var readySince = readiness.Get("s6").ReadySinceUtc;
+        Assert.That(readySince, Is.Not.Null);
+
+        // Lost again after it was ready: degraded, not "starting".
+        await game1.DisposeAsync();
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        Assert.That(readiness.Get("s6").State, Is.EqualTo(ReadinessStates.Degraded));
+        Assert.That(readiness.Get("s6").ReadySinceUtc, Is.Null);
+    }
+
+    [Test]
+    public async Task HeldChatBridgeIsNamedAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, _) = Create(connect.Port, Chat("Retrying", "bind 127.0.0.1:55980 failed: address in use"));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var state = readiness.Get("s6");
+        Assert.That(state.WebReady, Is.False);
+        Assert.That(state.Reason, Does.Contain("ChatServer").And.Contain("55980"));
+    }
+
+    [Test]
+    public async Task HeldConnectServerBridgeIsNamedAsync()
+    {
+        var connectPort = FreePort();
+        var (readiness, _, catalog) = Create(connectPort, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, RelayRoutingTests.Endpoint("ConnectServer", connectPort, connectPort, connectPort + 1, "Retrying", "bind failed: address in use"), Chat("Bound")));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var state = readiness.Get("s6");
+        Assert.That(state.WebReady, Is.False);
+        Assert.That(state.Reason, Does.Contain($"ConnectServer port {connectPort}").And.Contain("address in use"));
+    }
+
+    [Test]
+    public async Task ResetHidesTheRealmUntilTheNextProbeAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, _) = Create(connect.Port, Chat("Bound"));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        Assert.That(readiness.IsWebReady("s6"), Is.True);
+        readiness.Reset("s6", "stopping");
+        Assert.That(readiness.IsWebReady("s6"), Is.False);
+        Assert.That(readiness.Get("s6").State, Is.EqualTo(ReadinessStates.Starting));
+    }
+
+    [Test]
+    public async Task OffsetMismatchIsSaidAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 20_000, Chat("Bound")));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        Assert.That(readiness.Get("s6").Reason, Does.Contain("20000").And.Contain("10000"));
+    }
+
+    private static RealmEndpointInfo Chat(string state, string? error = null) =>
+        RelayRoutingTests.Endpoint("ChatServer", 55980 - 10_000, 55980 - 10_000, 55980, state, error);
+
+    private static (RealmReadiness Readiness, RealmSource Source, RealmEndpointCatalog Catalog) Create(int connectPort, RealmEndpointInfo chat)
+    {
+        var source = new RealmSource("s6", "http://127.0.0.1:1", true, connectPort);
+        var sources = new[] { source, new RealmSource("s9", "http://127.0.0.1:2", false, connectPort + 100) };
+        var catalog = new RealmEndpointCatalog(() => sources, null, () => null);
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, chat));
+        var readiness = new RealmReadiness(new SocketChannelFactory(), catalog, NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
+        return (readiness, source, catalog);
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task<byte[]?> ReadPacketAsync(NetworkStream stream, CancellationToken cancellationToken)
+    {
+        var header = new byte[3];
+        if (!await ReadExactlyAsync(stream, header, cancellationToken))
+        {
+            return null;
+        }
+
+        var length = header[0] is 0xC1 or 0xC3 ? header[1] : (header[1] << 8) | header[2];
+        var packet = new byte[length];
+        header.CopyTo(packet, 0);
+        return await ReadExactlyAsync(stream, packet.AsMemory(3), cancellationToken) ? packet : null;
+    }
+
+    private static async Task<bool> ReadExactlyAsync(NetworkStream stream, Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await stream.ReadExactlyAsync(buffer, cancellationToken);
+            return true;
+        }
+        catch (EndOfStreamException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private sealed class SocketChannelFactory : IRelayChannelFactory
+    {
+        public async Task<IRelayChannel> OpenAsync(string host, int port, bool encrypted, CancellationToken cancellationToken)
+        {
+            var client = new TcpClient(AddressFamily.InterNetwork);
+            try
+            {
+                await client.ConnectAsync(IPAddress.Parse(host), port, cancellationToken);
+                return new Channel(client);
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
+        }
+
+        private sealed class Channel(TcpClient client) : IRelayChannel
+        {
+            public Task SendAsync(byte[] packet, CancellationToken cancellationToken) => client.GetStream().WriteAsync(packet, cancellationToken).AsTask();
+
+            public Task<byte[]?> ReceiveAsync(CancellationToken cancellationToken) => ReadPacketAsync(client.GetStream(), cancellationToken);
+
+            public ValueTask DisposeAsync()
+            {
+                client.Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    private abstract class FakeServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loop;
+
+        protected FakeServer(int port)
+        {
+            this._listener = new TcpListener(IPAddress.Loopback, port);
+            this._listener.Start();
+            this.Port = ((IPEndPoint)this._listener.LocalEndpoint).Port;
+            this._loop = Task.Run(this.AcceptLoopAsync);
+        }
+
+        public int Port { get; }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (this._stop.IsCancellationRequested)
+            {
+                return;
+            }
+
+            this._stop.Cancel();
+            this._listener.Stop();
+            try
+            {
+                await this._loop;
+            }
+            catch (Exception)
+            {
+                // stopped.
+            }
+        }
+
+        protected abstract Task ServeAsync(NetworkStream stream, CancellationToken cancellationToken);
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!this._stop.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await this._listener.AcceptTcpClientAsync(this._stop.Token);
+                }
+                catch (Exception)
+                {
+                    return;
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    using (client)
+                    {
+                        try
+                        {
+                            await this.ServeAsync(client.GetStream(), this._stop.Token);
+                        }
+                        catch (Exception)
+                        {
+                            // the probe closed it.
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private sealed class FakeGameServer(int port) : FakeServer(port)
+    {
+        public static FakeGameServer Start(int port = 0) => new(port);
+
+        protected override async Task ServeAsync(NetworkStream stream, CancellationToken cancellationToken)
+        {
+            await stream.WriteAsync(new byte[] { 0xC1, 0x0C, 0xF1, 0x00, 0x01, 0x00, 0x01, 0x31, 0x30, 0x34, 0x30, 0x34 }, cancellationToken);
+            await ReadPacketAsync(stream, cancellationToken);
+        }
+    }
+
+    private sealed class FakeConnectServer(int[] gamePorts) : FakeServer(0)
+    {
+        public static FakeConnectServer Start(params int[] gamePorts) => new(gamePorts);
+
+        protected override async Task ServeAsync(NetworkStream stream, CancellationToken cancellationToken)
+        {
+            await stream.WriteAsync(new byte[] { 0xC1, 0x04, 0x00, 0x01 }, cancellationToken);
+            while (await ReadPacketAsync(stream, cancellationToken) is { } packet)
+            {
+                if (packet[0] == 0xC1 && packet[2] == 0xF4 && packet[3] == 0x06)
+                {
+                    var list = new byte[7 + (gamePorts.Length * 4)];
+                    list[0] = 0xC2;
+                    list[1] = (byte)(list.Length >> 8);
+                    list[2] = (byte)list.Length;
+                    list[3] = 0xF4;
+                    list[4] = 0x06;
+                    list[6] = (byte)gamePorts.Length;
+                    for (var i = 0; i < gamePorts.Length; i++)
+                    {
+                        list[7 + (i * 4)] = (byte)i;
+                    }
+
+                    await stream.WriteAsync(list, cancellationToken);
+                }
+                else if (packet[0] == 0xC1 && packet[2] == 0xF4 && packet[3] == 0x03)
+                {
+                    var id = packet[4] | (packet[5] << 8);
+                    var info = new byte[22];
+                    info[0] = 0xC1;
+                    info[1] = 22;
+                    info[2] = 0xF4;
+                    info[3] = 0x03;
+                    System.Text.Encoding.ASCII.GetBytes("127.0.0.1").CopyTo(info, 4);
+                    info[20] = (byte)gamePorts[id];
+                    info[21] = (byte)(gamePorts[id] >> 8);
+                    await stream.WriteAsync(info, cancellationToken);
+                }
+            }
+        }
+    }
+}

@@ -32,7 +32,8 @@ internal static class ControlEndpoints
         string webRoot,
         HttpClient http,
         ILogger logger,
-        PortalOptions? portalOptions = null)
+        PortalOptions? portalOptions = null,
+        RealmReadiness? readiness = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
@@ -116,9 +117,16 @@ internal static class ControlEndpoints
             var incidents = CrashWatchStore.ListIncidents(saveDir);
             var websiteAdminPath = AdminGateway.Current is { } gateway ? await gateway.PathAsync(ctx.RequestAborted).ConfigureAwait(false) : string.Empty;
 
+            // webGame: Season 6.3's web readiness (its server list and game servers' greetings through /relay), not
+            // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
+            var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
             return Results.Ok(new
             {
-                webGame = true,
+                webGame = s6Readiness?.WebReady ?? true,
+                webGameState = s6Readiness?.State,
+                webGameReason = s6Readiness?.Reason,
+                desktopReady = s6Readiness?.DesktopReady,
+                realms = readiness?.All() ?? [],
                 database = dbUp,
                 gameServer = gameUp,
                 gameServerDownReason = gameUp ? null : launcher?.DownReason,
@@ -178,6 +186,25 @@ internal static class ControlEndpoints
             {
                 ports.Insert(3, ("classic", 44405));
             }
+
+            // The effective endpoints of every Realm (their snapshots): the players' port and the bridge port of each.
+            foreach (var realm in readiness?.All() ?? [])
+            {
+                foreach (var endpoint in realm.Endpoints)
+                {
+                    var name = $"{realm.Realm} {endpoint.Role}{(endpoint.ServerId is { } id ? " " + id : string.Empty)}";
+                    if (!ports.Any(p => p.Port == endpoint.PrimaryPort))
+                    {
+                        ports.Add((name, endpoint.PrimaryPort));
+                    }
+
+                    if (endpoint.BridgePort is { } bridgePort)
+                    {
+                        ports.Add((name + " bridge", bridgePort));
+                    }
+                }
+            }
+
             var listeners = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
                 .GetActiveTcpListeners().Select(listener => listener.Port).ToHashSet();
             return Results.Ok(ports.Select(port => new
@@ -218,7 +245,10 @@ internal static class ControlEndpoints
             }
 
             var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped });
+
+            // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
+            // "starting" and isn't offered to web players until its probe passes).
+            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [] });
         });
 
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>

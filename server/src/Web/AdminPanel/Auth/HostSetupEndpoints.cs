@@ -34,6 +34,9 @@ public static class HostSetupEndpoints
     /// <summary>The path of the password reset.</summary>
     public const string ResetPasswordPath = "/api/host-setup/reset-password";
 
+    /// <summary>The path of this program's endpoint snapshot (the web bridge on this computer only).</summary>
+    public const string EndpointsPath = "/api/internal/endpoints";
+
     /// <summary>
     /// Maps the endpoints.
     /// </summary>
@@ -149,6 +152,47 @@ public static class HostSetupEndpoints
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
+
+        // The endpoints of this program (this Realm) as they really are: role, ports, advertised port, bridge listener and
+        // the state of each bind (finding 3 of the bridge readiness audit). For the web bridge on this computer only:
+        // never through the website, never from a browser, with the launcher's secret when it set one.
+        endpoints.MapGet(
+                EndpointsPath,
+                (HttpContext context) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: false))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Results.Json(new
+                    {
+                        realm = HNMO.Interfaces.HnmoSeasonInstance.Current,
+                        processId = Environment.ProcessId,
+                        processStartedUtc = HNMO.Network.EndpointRegistry.ProcessStartedUtc,
+                        bridgePortOffset = HNMO.Network.ProxyHeader.BridgePortOffset,
+                        bridgePortOffsetError = HNMO.Network.ProxyHeader.BridgePortOffsetError,
+                        endpoints = HNMO.Network.EndpointRegistry.Snapshot().Select(e => new
+                        {
+                            role = e.Role,
+                            serverId = e.ServerId,
+                            clientVariant = e.ClientVariant,
+                            primaryBindAddress = e.PrimaryBindAddress,
+                            primaryPort = e.PrimaryPort,
+                            primaryState = e.PrimaryState.ToString(),
+                            advertisedHost = e.AdvertisedHost,
+                            advertisedPort = e.AdvertisedPort,
+                            bridgeBindAddress = e.BridgeBindAddress,
+                            bridgePort = e.BridgePort,
+                            bridgeState = e.BridgeState.ToString(),
+                            bridgeError = e.BridgeError,
+                            bridgeAttempts = e.BridgeAttempts,
+                            bridgeBoundUtc = e.BridgeBoundUtc,
+                        }),
+                    });
+                })
+            .AllowAnonymous();
 
         return endpoints;
     }
