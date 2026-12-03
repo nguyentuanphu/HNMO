@@ -91,7 +91,7 @@ public partial class MainForm : Form
                     return;
                 default:
                     var selectedHost = (ServerHostSettings)this._serversComboBox.SelectedItem!;
-                    launcher = new Launcher { HostAddress = selectedHost.Address, HostPort = selectedHost.Port };
+                    launcher = new Launcher { HostAddress = selectedHost.Address, HostPort = selectedHost.Port, IsRegistryOptional = true };
                     break;
             }
 

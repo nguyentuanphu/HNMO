@@ -38,8 +38,8 @@ public class Launcher : ILauncher
 
     /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
-    /// The HNMO client takes the address from the command line (which wins over its config.ini), so with a
-    /// host profile the registry, which only older clients read, is a best effort.
+    /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
+    /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
     /// </summary>
     public bool IsRegistryOptional { get; set; }
 
