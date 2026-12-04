@@ -35,6 +35,10 @@ internal partial class SkillsInitializer
         SkillNumber.Cure,
         SkillNumber.PartyHealing,
         SkillNumber.PartyHealingStr,
+        SkillNumber.Bless,
+        SkillNumber.BlessStrengthener,
+        SkillNumber.PoisonArrow,
+        SkillNumber.PoisonArrowStr,
     ];
 
     /// <summary>
@@ -47,6 +51,7 @@ internal partial class SkillsInitializer
         this.AddEarthPrison();
         this.AddIronDefense();
         this.AddCureAndPartyHealing();
+        this.AddBlessAndPoisonArrow();
         MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
@@ -132,6 +137,37 @@ internal partial class SkillsInitializer
         }
 
         this.AddActiveStrengthener(SkillNumber.PartyHealingStr, () => SkillNames.PartyHealingStrengthener, CharacterClasses.HighElf, SkillNumber.PartyHealing, 6, 13, 72, Formula502, Formula502, Stats.MasterSkillEffectValue, rank: 8);
+    }
+
+    /// <summary>
+    /// Bless (430, High Elf, rank 8): every stat of a player +1 per 100 energy of the caster for 300 seconds (the suites'
+    /// <c>Duration</c>; effect 142, the Season 9 suite's buff index); range 6, 108 mana, 18 AG, 100 energy. Bless Strengthener
+    /// (433, rank 9) adds 8.03 to 70.53 (STID 10). Poison Arrow (427, rank 8): 130 damage (STID 27) and poison for 10 seconds;
+    /// range 6, 22 mana, 27 AG, cool time 10 seconds (<c>PoisonArrowSkillPlugIn</c>). Poison Arrow Strengthener (434, rank 9)
+    /// adds 5.02 to 44.08 damage (STID 22).
+    /// </summary>
+    /// <remarks>
+    /// The poison is the one of the other poison skills (Decay's 10 seconds), resisted by the poison resistance.
+    /// </remarks>
+    private void AddBlessAndPoisonArrow()
+    {
+        this.EnsureAttribute(Stats.BlessBonus);
+        if (this.AddActiveSkill(SkillNumber.Bless, () => SkillNames.Bless, CharacterClasses.HighElf, 8, "0", distance: 6, ability: 18, mana: 108, energy: 100, skillType: SkillType.Buff, restriction: SkillTargetRestriction.Player))
+        {
+            var effect = this.CreateBuffEffect(MagicEffectNumber.Bless, () => MagicEffectNames.BlessEffect, 300);
+            foreach (var stat in new[] { Stats.TotalStrength, Stats.TotalAgility, Stats.TotalVitality, Stats.TotalEnergy, Stats.TotalLeadership })
+            {
+                this.AddBuffPowerUp(effect, stat, 0, Stats.TotalEnergy, 1f / 100);
+                this.AddBuffPowerUp(effect, stat, 0, Stats.BlessBonus, 1);
+            }
+
+            this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.Bless).MagicEffectDef = effect;
+        }
+
+        this.AddActiveStrengthener(SkillNumber.BlessStrengthener, () => SkillNames.BlessStrengthener, CharacterClasses.HighElf, SkillNumber.Bless, 6, 20, 118, Formula803, Formula803, Stats.BlessBonus);
+
+        this.AddActiveSkill(SkillNumber.PoisonArrow, () => SkillNames.PoisonArrow, CharacterClasses.HighElf, 8, "130", DamageType.Physical, 130, 6, 27, 22, element: ElementalType.Poison);
+        this.AddActiveStrengthener(SkillNumber.PoisonArrowStr, () => SkillNames.PoisonArrowStrengthener, CharacterClasses.HighElf, SkillNumber.PoisonArrow, 6, 29, 24);
     }
 
     private void EnsureAttribute(AttributeDefinition attribute)

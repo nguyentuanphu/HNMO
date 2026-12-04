@@ -429,5 +429,8 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets IronDefenseEffect from the configuration name resources.</summary>
         public static string IronDefenseEffect { get { return ResourceManager.GetString("IronDefenseEffect", resourceCulture); } }
+
+        /// <summary>Gets BlessEffect from the configuration name resources.</summary>
+        public static string BlessEffect { get { return ResourceManager.GetString("BlessEffect", resourceCulture); } }
     }
 }

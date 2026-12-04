@@ -177,4 +177,7 @@
   <data name="IronDefenseEffect" xml:space="preserve">
     <value>钢铁防御</value>
   </data>
+  <data name="BlessEffect" xml:space="preserve">
+    <value>祝福</value>
+  </data>
 </root>

@@ -36,6 +36,7 @@ internal static class MasterSkillPassivePowerUps
         SkillNumber.SleepStrengthener,
         SkillNumber.DrainLifeStrengthener,
         SkillNumber.IronDefenseStr,
+        SkillNumber.BlessStrengthener,
     ];
 
     /// <summary>
