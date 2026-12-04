@@ -171,6 +171,28 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(Value(strengthener, 20), Is.EqualTo(44.08f).Within(0.01f));
     }
 
+    /// <summary>Bless: every stat +1 per 100 energy for 300 seconds, plus the strengthener's bonus; Poison Arrow: 130 damage and poison.</summary>
+    [Test]
+    public void BlessAndPoisonArrow()
+    {
+        var bless = this.Skill(SkillNumber.Bless);
+        Assert.That(bless.SkillType, Is.EqualTo(SkillType.Buff));
+        Assert.That(bless.MagicEffectDef!.Number, Is.EqualTo(142));
+        Assert.That(bless.MagicEffectDef.Duration!.ConstantValue.Value, Is.EqualTo(300));
+        Assert.That(bless.MagicEffectDef.PowerUpDefinitions, Has.Count.EqualTo(10));
+        Assert.That(bless.MagicEffectDef.PowerUpDefinitions.Where(p => p.TargetAttribute == Stats.TotalStrength).SelectMany(p => p.Boost!.RelatedValues).Select(r => r.InputAttribute), Is.EquivalentTo(new[] { Stats.TotalEnergy, Stats.BlessBonus }));
+        var blessStrengthener = this.Skill(SkillNumber.BlessStrengthener);
+        Assert.That(blessStrengthener.MasterDefinition!.TargetAttribute, Is.EqualTo(Stats.BlessBonus));
+        Assert.That(blessStrengthener.MasterDefinition.PassivePowerUps, Has.Count.EqualTo(1));
+        Assert.That(Value(blessStrengthener, 20), Is.EqualTo(70.53f).Within(0.01f));
+
+        var arrow = this.Skill(SkillNumber.PoisonArrow);
+        Assert.That(arrow.AttackDamage, Is.EqualTo(130));
+        Assert.That(arrow.ElementalModifierTarget, Is.EqualTo(Stats.PoisonResistance));
+        Assert.That(arrow.MagicEffectDef!.Number, Is.EqualTo(0x37));
+        Assert.That(this.Skill(SkillNumber.PoisonArrowStr).MasterDefinition!.ReplacedSkill, Is.SameAs(arrow));
+    }
+
     private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
 
     private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);

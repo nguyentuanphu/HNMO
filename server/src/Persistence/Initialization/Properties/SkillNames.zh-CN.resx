@@ -1149,4 +1149,16 @@
   <data name="PartyHealingStrengthener" xml:space="preserve">
     <value>群体治疗强化</value>
   </data>
+  <data name="Bless" xml:space="preserve">
+    <value>祝福</value>
+  </data>
+  <data name="BlessStrengthener" xml:space="preserve">
+    <value>祝福强化</value>
+  </data>
+  <data name="PoisonArrow" xml:space="preserve">
+    <value>毒箭</value>
+  </data>
+  <data name="PoisonArrowStrengthener" xml:space="preserve">
+    <value>毒箭强化</value>
+  </data>
 </root>

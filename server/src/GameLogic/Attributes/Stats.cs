@@ -1761,6 +1761,11 @@ public class Stats
     public static AttributeDefinition IronDefenseBonus { get; } = new(new Guid("CC7846BA-C2B9-4B7B-B8CC-FAD206F5E2A2"), "Iron Defense Bonus (MST)", string.Empty);
 
     /// <summary>
+    /// Gets the stats which the Bless effect adds on top of one per 100 energy (Bless Strengthener).
+    /// </summary>
+    public static AttributeDefinition BlessBonus { get; } = new(new Guid("7FDA4201-92BA-498C-AF3C-727639F2C9D7"), "Bless Bonus (MST)", string.Empty);
+
+    /// <summary>
     /// Gets the increase of the damage of a combo hit, as fraction (Combo Strengthener).
     /// </summary>
     public static AttributeDefinition ComboDamageIncrease { get; } = new(new Guid("9E3B7C21-4A5D-4F86-B0C2-6D8E1F3A5B47"), "Combo Damage Increase (MST)", string.Empty);

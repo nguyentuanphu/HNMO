@@ -381,4 +381,8 @@
   <data name="Cure" xml:space="preserve"><value>Giải Trừ</value></data>
   <data name="PartyHealing" xml:space="preserve"><value>Hồi Máu Nhóm</value></data>
   <data name="PartyHealingStrengthener" xml:space="preserve"><value>Tăng cường Hồi Máu Nhóm</value></data>
+  <data name="Bless" xml:space="preserve"><value>Chúc Phúc</value></data>
+  <data name="BlessStrengthener" xml:space="preserve"><value>Tăng cường Chúc Phúc</value></data>
+  <data name="PoisonArrow" xml:space="preserve"><value>Tên Độc</value></data>
+  <data name="PoisonArrowStrengthener" xml:space="preserve"><value>Tăng cường Tên Độc</value></data>
 </root>

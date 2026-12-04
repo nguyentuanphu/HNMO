@@ -2373,5 +2373,17 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets PartyHealingStrengthener from the configuration name resources.</summary>
         public static string PartyHealingStrengthener { get { return ResourceManager.GetString("PartyHealingStrengthener", resourceCulture); } }
+
+        /// <summary>Gets Bless from the configuration name resources.</summary>
+        public static string Bless { get { return ResourceManager.GetString("Bless", resourceCulture); } }
+
+        /// <summary>Gets BlessStrengthener from the configuration name resources.</summary>
+        public static string BlessStrengthener { get { return ResourceManager.GetString("BlessStrengthener", resourceCulture); } }
+
+        /// <summary>Gets PoisonArrow from the configuration name resources.</summary>
+        public static string PoisonArrow { get { return ResourceManager.GetString("PoisonArrow", resourceCulture); } }
+
+        /// <summary>Gets PoisonArrowStrengthener from the configuration name resources.</summary>
+        public static string PoisonArrowStrengthener { get { return ResourceManager.GetString("PoisonArrowStrengthener", resourceCulture); } }
     }
 }

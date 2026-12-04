@@ -1149,4 +1149,16 @@
   <data name="PartyHealingStrengthener" xml:space="preserve">
     <value>Party Healing Strengthener</value>
   </data>
+  <data name="Bless" xml:space="preserve">
+    <value>Bless</value>
+  </data>
+  <data name="BlessStrengthener" xml:space="preserve">
+    <value>Bless Strengthener</value>
+  </data>
+  <data name="PoisonArrow" xml:space="preserve">
+    <value>Poison Arrow</value>
+  </data>
+  <data name="PoisonArrowStrengthener" xml:space="preserve">
+    <value>Poison Arrow Strengthener</value>
+  </data>
 </root>
