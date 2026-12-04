@@ -14,8 +14,8 @@ using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
 
 /// <summary>
-/// The active skills of ranks 6-9 of the Season 6 and Season 9 server suites' master trees (<c>IGC_MasterSkillTree.xml</c>,
-/// <c>IGC_SkillList.xml</c>: maximum level 10, all 10 points needed) and their strengtheners. What each does follows the
+/// The active skills of ranks 6-9 of the Season 6 and Season 9 server suites' master trees (<c>MasterSkillTree.xml</c>,
+/// <c>SkillList.xml</c>: maximum level 10, all 10 points needed) and their strengtheners. What each does follows the
 /// Season 9 client's master skill tooltips (<c>docs/audit/data/client-s9/master_tooltips.csv</c>); where they leave a value
 /// open, the closest existing skill's behaviour is used (see the remarks of each).
 /// </summary>
@@ -68,7 +68,8 @@ internal partial class SkillsInitializer
     /// </summary>
     /// <remarks>
     /// "Damages targets within 3 tiles": an area of 3 tiles around the target point, as Cometfall's. The suites' 10 s cool
-    /// time isn't kept (area skills have no cool time in HNMO).
+    /// time ("Cool Time-10 sec", <c>Delay="10000"</c>) is the server's skill delay (<c>SkillDelays</c>, 344 and 346), checked
+    /// when the cast spends its mana and AG; both clients start the same 10 s from their skill data.
     /// </remarks>
     private void AddBloodStorm()
     {
@@ -86,10 +87,11 @@ internal partial class SkillsInitializer
     /// Strengthener (497, rank 9) adds 5.02 to 44.08 damage (STID 22).
     /// </summary>
     /// <remarks>
-    /// The Grand Master's node of the suites' tree is labelled "Nova Cast Strengthener" in <c>IGC_MasterSkillTree.xml</c>, but its
-    /// skill is 495, Earth Prison (<c>IGC_SkillList.xml</c>: Dark Wizard and Magic Gladiator; both clients' trees give 495/497 to
+    /// The Grand Master's node of the suites' tree is labelled "Nova Cast Strengthener" in <c>MasterSkillTree.xml</c>, but its
+    /// skill is 495, Earth Prison (<c>SkillList.xml</c>: Dark Wizard and Magic Gladiator; both clients' trees give 495/497 to
     /// both classes). "Damages and immobilizes targets for 5 sec": the area is 3 tiles around the target point, as Blood Storm's,
-    /// and the earth resistance can resist the immobilization as other elements resist theirs. The 10 s cool time isn't kept.
+    /// and the earth resistance can resist the immobilization as other elements resist theirs. The 10 s cool time is the
+    /// server's skill delay (<c>SkillDelays</c>, 495 and 497), as Blood Storm's.
     /// </remarks>
     private void AddEarthPrison()
     {
