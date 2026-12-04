@@ -242,6 +242,10 @@ TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scal
     REQUIRE(withoutBackground.size() == 2);
     CHECK(withoutBackground[0].png == "bg.png");
     CHECK(withoutBackground[1].png == "btn.png");
+
+    // The root's children in drawing order, unnamed ones by depth.
+    CHECK(layout.ChildPaths("g_root") == std::vector<std::string>{"@1", "btnA", "tfText", "panel9"});
+    CHECK(layout.ChildPaths("g_root/missing").empty());
 }
 
 TEST_CASE("S9 several-line text fields cut into one-line fields [data][season]")
