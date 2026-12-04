@@ -67,8 +67,9 @@ body { --item-cell: 26px; }
 /* Gauges drawn from their S9 progress bar (theme.ini [S9Gauges]): the fill element keeps the hero's
    fraction as its height (an orb, emptying towards the bottom) or width (a bar) and clips the full
    gauge art inside it; the empty look sits behind it. */
-.s9-frame .gauge-fill.s9-gauge {
+.s9-frame .gauge-fill.s9-gauge, .s9-frame #exp_fill.s9-gauge {
 	display: block;
+	opacity: 1;
 	position: absolute;
 	overflow: hidden;
 	clip: always; /* the art inside is absolutely placed, which alone would not count as content to clip */
@@ -80,7 +81,7 @@ body { --item-cell: 26px; }
 	margin: 0px;
 }
 .s9-frame .gauge-fill.s9-gauge-vertical { left: 0px; right: auto; top: auto; bottom: 0px; width: 100%; }
-.s9-frame .gauge-fill.s9-gauge-horizontal { left: 0px; right: auto; top: 0px; bottom: auto; height: 100%; }
+.s9-frame .gauge-fill.s9-gauge-horizontal, .s9-frame #exp_fill.s9-gauge-horizontal { left: 0px; right: auto; top: 0px; bottom: auto; height: 100%; }
 /* The orbs' liquid is round: the S9 player masks it with a circle, so their boxes clip to one. */
 .s9-frame #bar_hp, .s9-frame #bar_mp { border-radius: 44.5dp; overflow: hidden; clip: always; }
 

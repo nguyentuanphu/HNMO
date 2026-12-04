@@ -384,6 +384,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         S9Rect rect;
         GameLogic::SeasonNine::S9FrameLayout::GaugeArt art;
         bool vertical = true;
+        // Fills shown instead while the fill element has a class ("poisoned=pbHPToxic").
+        std::vector<std::pair<std::string, std::vector<S9ArtPiece>>> alternates;
     };
     std::vector<Gauge> gauges;
     for (const auto& [key, value] : GetActiveThemeSection("S9Gauges " + documentName))
@@ -391,6 +393,19 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         std::istringstream words(value);
         std::string spec, direction;
         words >> spec >> direction;
+        std::vector<std::pair<std::string, std::vector<S9ArtPiece>>> alternates;
+        for (std::string word; words >> word;)
+        {
+            const size_t equals = word.find('=');
+            const auto other = equals == std::string::npos ? std::nullopt
+                                                            : layout->Gauge(config->root + "/" + word.substr(equals + 1));
+            if (!other || equals == 0)
+            {
+                ReportOnce("'" + documentName + "': gauge '" + key + "' has no alternate '" + word + "'.");
+                continue;
+            }
+            alternates.emplace_back(word.substr(0, equals), other->fill);
+        }
         Rml::Element* fill = FindTarget(frame, key);
         const std::string path = config->root + "/" + spec;
         const auto rect = layout->Find(path);
@@ -403,7 +418,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
                        (fill == nullptr ? "element" : "progress bar in the frame") + "; it keeps the frame's art.");
             continue;
         }
-        gauges.push_back({fill, *rect, std::move(*art), direction != "right"});
+        gauges.push_back({fill, *rect, std::move(*art), direction != "right", std::move(alternates)});
         hidden.insert(leaf); // drawn by the gauge, not by the frame's art layer
     }
 
@@ -435,8 +450,18 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         buttonRules += selector + ":active { decorator: " + ArtDecorator(pieces[first["down"]], first["down"]) + "; }\n";
     }
     for (const Gauge& gauge : gauges)
+    {
         for (const auto* part : {&gauge.art.back, &gauge.art.fill, &gauge.art.front})
             pieces.insert(pieces.end(), part->begin(), part->end());
+        for (const auto& [state, fill] : gauge.alternates)
+        {
+            pieces.insert(pieces.end(), fill.begin(), fill.end());
+            // Shown, instead of the gauge's own fill, while the fill element has the class.
+            buttonRules += ".s9-frame .s9-gauge .s9-gauge-alt-" + state + " { display: none; }\n";
+            buttonRules += ".s9-frame .s9-gauge." + state + " .s9-gauge-main { display: none; }\n";
+            buttonRules += ".s9-frame .s9-gauge." + state + " .s9-gauge-alt-" + state + " { display: block; }\n";
+        }
+    }
     if (!pieces.empty())
     {
         // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
@@ -509,9 +534,10 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
     {
         Rml::Element* box = gauge.fill->GetParentNode();
         Rml::Element* first = box->GetFirstChild();
-        auto add = [&](Rml::Element* parent, Rml::Element* before, const S9ArtPiece& look, bool held) {
+        auto add = [&](Rml::Element* parent, Rml::Element* before, const S9ArtPiece& look, bool held,
+                       const std::string& extra = {}) {
             Rml::ElementPtr piece = document->CreateElement("div");
-            piece->SetClassNames("s9-art s9art-" + std::to_string(pieceIndex++));
+            piece->SetClassNames("s9-art s9art-" + std::to_string(pieceIndex++) + extra);
             if (held)
                 SetGaugeBox(piece.get(), look.rect, gauge.rect, gauge.vertical, unit);
             else
@@ -524,10 +550,13 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         gauge.fill->SetClass(gauge.vertical ? "s9-gauge-vertical" : "s9-gauge-horizontal", true);
         Rml::Element* fillFirst = gauge.fill->GetFirstChild();
         for (const S9ArtPiece& look : gauge.art.fill)
-            add(gauge.fill, fillFirst, look, true);
+            add(gauge.fill, fillFirst, look, true, " s9-gauge-main");
         Rml::Element* afterFill = gauge.fill->GetNextSibling();
         for (const S9ArtPiece& look : gauge.art.front)
             add(box, afterFill, look, false);
+        for (const auto& [state, fill] : gauge.alternates)
+            for (const S9ArtPiece& look : fill)
+                add(gauge.fill, fillFirst, look, true, " s9-gauge-alt-" + state);
     }
 }
 
