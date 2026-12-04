@@ -138,6 +138,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         if (this._addressResolver is ConfigurableIpResolver configurableIpResolver)
         {
             configurableIpResolver.ConfigurationChanged += this.OnResolverConfigurationChanged;
+            configurableIpResolver.AddressChanged += this.OnResolverAddressChanged;
         }
 
         this._listener.Start();
@@ -159,6 +160,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         if (this._addressResolver is ConfigurableIpResolver configurableIpResolver)
         {
             configurableIpResolver.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+            configurableIpResolver.AddressChanged -= this.OnResolverAddressChanged;
         }
 
         var port = this.ListenerPort;
@@ -195,16 +197,37 @@ public class DefaultTcpGameServerListener : IGameServerListener
             }
 
             var newAddress = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
-            this._advertisedHost = newAddress.ToString();
-
-            this._stateObserver.UnregisterGameServer(this._gameServerInfo.Id);
-            this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(newAddress, this.PublishedPort));
-            this.ReportLoggedInPlayerCount();
+            this.RegisterAgain(newAddress);
         }
         catch (Exception ex)
         {
             this._logger.LogError(ex, "Failed to re-register at game server state observer after the ip resolver has been changed.");
         }
+    }
+
+    private void OnResolverAddressChanged(object? sender, AdvertisedAddressChangedEventArgs e)
+    {
+        try
+        {
+            if (this._listener?.IsBound is not true)
+            {
+                return;
+            }
+
+            this.RegisterAgain(e.NewAddress);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Failed to re-register at game server state observer after the advertised address changed.");
+        }
+    }
+
+    private void RegisterAgain(IPAddress newAddress)
+    {
+        this._advertisedHost = newAddress.ToString();
+        this._stateObserver.UnregisterGameServer(this._gameServerInfo.Id);
+        this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(newAddress, this.PublishedPort));
+        this.ReportLoggedInPlayerCount();
     }
 
     private IPipelinedEncryptor? CreateEncryptor(PipeWriter arg)

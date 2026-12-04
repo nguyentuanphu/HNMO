@@ -42,6 +42,12 @@ internal sealed class LauncherOptions
 
     public int WebPort { get; set; } = 8080;
 
+    /// <summary>Gets or sets the address advertised for public hosting behind a router or NAT (HostSettings.GameAddress); empty: local default.</summary>
+    public string GameAddress { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how often a looked up GameAddress is looked up again (HostSettings.GameAddressRefreshSeconds).</summary>
+    public int GameAddressRefreshSeconds { get; set; } = 300;
+
     /// <summary>Gets or sets a value indicating whether the Season 9 data pack is present in this package.</summary>
     public bool SeasonNineDataAvailable { get; set; } = true;
 
@@ -835,7 +841,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         var serverDirectory = this.Full(options.ServerPath);
         var program = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
-        string[] arguments = ["-autostart", "-resolveIP:loopback", "-deamon"];
+        var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
+        string[] arguments = ServerStartArguments.For(gameAddress);
         if (!File.Exists(program) && File.Exists(Path.Combine(serverDirectory, options.ServerProgram + ".dll")))
         {
             // The folder for every system: the server is a portable .NET program, started with the same
@@ -856,6 +863,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
+        ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
+        if (ServerStartArguments.IsGatewayMode(gameAddress))
+        {
+            logger.LogInformation("Gateway mode: the game servers advertise {Address} to players from the internet.", gameAddress!.Trim());
+        }
         if (options.HostSetupToken.Length > 0)
         {
             start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
@@ -938,7 +950,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
-            var (program, arguments) = this.ServerCommand();
+            var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
+            var (program, arguments) = this.ServerCommand(gameAddress);
             var start = new ProcessStartInfo(program, arguments)
             {
                 WorkingDirectory = this.Full(options.ServerPath),
@@ -951,6 +964,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
             start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
             start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
+            ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
             if (options.HostSetupToken.Length > 0)
             {
                 start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
@@ -1079,11 +1093,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         secondary.Log = null;
     }
 
-    private (string Program, string[] Arguments) ServerCommand()
+    // The GameAddress of the settings file as it is now (a change applies at the next start of a game server), or the
+    // one this program started with.
+    private (string? Address, int RefreshSeconds) CurrentGameAddress()
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(options.SettingsFilePath) && HostSettingsStore.TryLoad(options.SettingsFilePath) is { } live)
+            {
+                return (live.GameAddress, live.GameAddressRefreshSeconds);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The settings file couldn't be read; the game servers start with the address settings HNMO started with.");
+        }
+
+        return (options.GameAddress, options.GameAddressRefreshSeconds);
+    }
+
+    private (string Program, string[] Arguments) ServerCommand(string? gameAddress)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var program = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
-        string[] arguments = ["-autostart", "-resolveIP:loopback", "-deamon"];
+        string[] arguments = ServerStartArguments.For(gameAddress);
         if (!File.Exists(program) && File.Exists(Path.Combine(serverDirectory, options.ServerProgram + ".dll")))
         {
             // The folder for every system: the server is a portable .NET program, started with the same

@@ -119,6 +119,8 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.ConnectServerPort = hostSettings.ConnectServerPort;
     launcherOptions.SeasonNineEnabled = hostSettings.SeasonNineEnabled;
     launcherOptions.ArenaEnabled = hostSettings.ArenaEnabled;
+    launcherOptions.GameAddress = hostSettings.GameAddress;
+    launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
     portalOptions.ApiBaseUrl = launcherOptions.AdminUrl;
 

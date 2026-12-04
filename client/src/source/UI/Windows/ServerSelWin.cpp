@@ -255,8 +255,12 @@ void CServerSelWin::UpdateDisplay()
             {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
         }};
+        // Only the realms this client can enter: no Arena tab in this release, also when the server runs one.
+        const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());
         for (const auto& meta : kRealms)
         {
+            if (std::find(shownRealms.begin(), shownRealms.end(), meta.realm) == shownRealms.end())
+                continue;
             const auto& obs = cache.Discovery().For(meta.realm);
             RealmTabEntry tab;
             tab.key = meta.key;
@@ -571,6 +575,14 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     }
     else
     {
+        return false;
+    }
+
+    if (!GameLogic::SeasonNine::IsRealmSupportedOnDesktop(targetRealm))
+    {
+        // No request and no reconnect: the realm stays as it is.
+        m_RmlView.GetModel().realmStatusText = "This realm is not available in this client.";
+        UpdateDisplay();
         return false;
     }
 
