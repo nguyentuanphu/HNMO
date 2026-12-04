@@ -15,14 +15,14 @@
 // folders below is read from Data_S9 when it is there and from Data otherwise, as the web game's /data/s9/
 // does (web/bridge/SeasonData.cs). A Season 6.3 Realm reads Data only, with no look at Data_S9.
 //
-// The season folders are the maps (World<n>, Object<n>) and the monster and NPC models (Monster, NPC): the
-// client loads all of them again for every map it enters (CMapManager::LoadWorld releases the world
-// objects, the monsters and the NPCs first), so a map is always loaded whole from one season and nothing
-// of the other season stays in use after a Realm switch. Unlike the web game, the desktop leaves out Item,
-// Player, Skill, Effect, Sound and Music: it loads those once at startup (OpenBasicData), before any Realm
-// is chosen, and keeps them for the whole process, so they stay Season 6.3's. Local (the texts and tables,
-// such as Local/Item.bmd, read into structs of Season 6.3's layout), Interface and the files at the top of
-// Data never come from Data_S9.
+// The season folders are the maps (World<n>, Object<n>) and the monster and NPC models (Monster, NPC), which
+// the client loads again for every map it enters (CMapManager::LoadWorld releases the world objects, the
+// monsters and the NPCs first), and, as in the web game, the shared folders Item, Player, Skill, Effect,
+// Sound and Music. The client loads the shared ones once at startup (OpenBasicData), in Season 6.3, and
+// opens again in place what it loaded of them that the other season has its own copy of when the season
+// changes (World/MapInfra/SeasonSharedAssets.h), so nothing of the other season stays in use after a Realm
+// switch. Local (the texts and tables, such as Local/Item.bmd, read into structs of Season 6.3's layout),
+// Interface and the files at the top of Data never come from Data_S9.
 namespace Data::SeasonData
 {
 enum class Season
@@ -34,6 +34,12 @@ enum class Season
 // True for a folder below Data whose files a Season 9 Realm reads from Data_S9: World<n>, Object<n>,
 // Monster and NPC, in any case.
 [[nodiscard]] bool IsSeasonFolder(std::wstring_view folder);
+
+// True for a folder the client loads once at startup and keeps (Item, Player, Skill, Effect, Sound, Music):
+// a season change opens again what it has of them that the other season has its own copy of.
+[[nodiscard]] bool IsSharedFolder(std::wstring_view folder);
+// True for a file of a shared folder, below Data or Data_S9 ("Data\Item\Sword01.bmd").
+[[nodiscard]] bool IsSharedPath(std::wstring_view dataPath);
 
 // A season's data folder, such as Data_S9, listed once on the first lookup: a file it lacks costs a
 // lookup and no file system access.
@@ -82,6 +88,9 @@ void SetActiveSeason(Season season);
 // True when the season's folder has its own copy of a file in Data, whatever season plays: a Season 9
 // file that Data lacks (a Season 9 monster's model) is still in the client.
 [[nodiscard]] bool HasSeasonCopy(std::wstring_view dataPath);
+
+// `path` named as in Data: "Data_S9\Item\x.jpg" is "Data\Item\x.jpg"; any other path unchanged.
+[[nodiscard]] std::wstring ToDataPath(std::wstring_view path);
 
 // True when `path` names a file in the season's folder (a path Resolve or ResolveNamed returned for it).
 [[nodiscard]] bool IsSeasonPath(std::wstring_view path);

@@ -8,7 +8,9 @@
 #include "Core/Platform/PathResolve.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Platform/WinCompat.h"
+#include "Core/Text/Utf8.h"
 #include "Core/Text/Utf8Path.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,9 +63,11 @@ void NormalizeSeparators(std::string& path)
 // Converts a sound effect path to UTF-8 and resolves it for the current platform.
 // SFX paths use Windows backslashes (e.g. L"Data\\Sound\\nBlackSmith.wav"); forward
 // slashes work on Windows too, and other platforms also resolve the file name case.
+// A Season 9 Realm plays the season's copy of a sound (Data/SeasonData/SeasonDataRoot.h).
 std::string ResolveSoundEffectPath(const wchar_t* filename)
 {
-    std::string utf8Path = AudioPathToUtf8(filename);
+    const std::wstring seasonPath = Data::SeasonData::Resolve(filename != nullptr ? filename : L"");
+    std::string utf8Path = AudioPathToUtf8(seasonPath.c_str());
     NormalizeSeparators(utf8Path);
 #ifndef _WIN32
     utf8Path = MuResolvePath(utf8Path.c_str());
@@ -590,10 +594,17 @@ bool MiniAudioBackend::HasFailedMusicTrack(const char* name) const
 
 bool MiniAudioBackend::StartMusicStream(const std::string& identity)
 {
+    // A Season 9 Realm plays the season's copy of a track (Data/SeasonData/SeasonDataRoot.h).
+    const std::string seasonPath =
+        Core::Text::ToUtf8(Data::SeasonData::Resolve(Core::Text::FromUtf8(identity)).c_str());
+    if (seasonPath != identity)
+    {
+        mu::log::Get("audio")->info("AUDIO: music {} from {}", identity, seasonPath);
+    }
 #ifdef _WIN32
-    const std::string& filePath = identity;
+    const std::string& filePath = seasonPath;
 #else
-    const std::string filePath = MuResolvePath(identity.c_str());
+    const std::string filePath = MuResolvePath(seasonPath.c_str());
 #endif
     std::error_code error;
     if (!std::filesystem::is_regular_file(Core::Text::PathFromUtf8(filePath), error))

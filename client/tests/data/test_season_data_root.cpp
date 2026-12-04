@@ -75,7 +75,7 @@ std::vector<std::uint8_t> ReadAll(const std::filesystem::path& path)
 }
 } // namespace
 
-TEST_CASE("the season folders are the maps and the monster and NPC models [data][season_data]")
+TEST_CASE("the season folders are the maps, the monster and NPC models and the shared folders [data][season_data]")
 {
     CHECK(SeasonData::IsSeasonFolder(L"World96"));
     CHECK(SeasonData::IsSeasonFolder(L"world1"));
@@ -87,12 +87,27 @@ TEST_CASE("the season folders are the maps and the monster and NPC models [data]
     CHECK_FALSE(SeasonData::IsSeasonFolder(L"Object1a"));
     CHECK_FALSE(SeasonData::IsSeasonFolder(L"Local"));
     CHECK_FALSE(SeasonData::IsSeasonFolder(L"Interface"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Item"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Player"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Skill"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Effect"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Sound"));
-    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Music"));
+    CHECK_FALSE(SeasonData::IsSeasonFolder(L"Logo"));
+    for (const wchar_t* shared : {L"Item", L"player", L"SKILL", L"Effect", L"Sound", L"Music"})
+    {
+        CHECK(SeasonData::IsSeasonFolder(shared));
+        CHECK(SeasonData::IsSharedFolder(shared));
+    }
+    CHECK_FALSE(SeasonData::IsSharedFolder(L"Monster"));
+    CHECK_FALSE(SeasonData::IsSharedFolder(L"World96"));
+}
+
+TEST_CASE(
+    "a shared file is one of Item, Player, Skill, Effect, Sound or Music below Data or Data_S9 [data][season_data]")
+{
+    CHECK(SeasonData::IsSharedPath(L"Data\\Item\\Sword01.bmd"));
+    CHECK(SeasonData::IsSharedPath(L"data/player/player.bmd"));
+    CHECK(SeasonData::IsSharedPath(L"Data_S9\\Sound\\aDungeon.wav"));
+    CHECK_FALSE(SeasonData::IsSharedPath(L"Data\\Monster\\Monster01.bmd"));
+    CHECK_FALSE(SeasonData::IsSharedPath(L"Data\\Item"));
+    CHECK_FALSE(SeasonData::IsSharedPath(L"Data\\Local\\Item.bmd"));
+    CHECK(SeasonData::ToDataPath(L"Data_S9\\Item\\x.jpg") == L"Data\\Item\\x.jpg");
+    CHECK(SeasonData::ToDataPath(L"Data\\Item\\x.jpg") == L"Data\\Item\\x.jpg");
 }
 
 TEST_CASE("a Season 6.3 Realm reads Data only, also for files Data_S9 has [data][season_data]")
@@ -139,18 +154,15 @@ TEST_CASE("a Season 9 Realm reads Data for a file Data_S9 lacks [data][season_da
     CHECK_FALSE(SeasonData::IsSeasonPath(L"Data\\Monster\\Monster02.bmd"));
 }
 
-TEST_CASE("a Season 9 Realm never reads the tables, the interface or the startup data from Data_S9 [data][season_data]")
+TEST_CASE("a Season 9 Realm never reads the tables, the interface or the files at the top of Data from Data_S9 "
+          "[data][season_data]")
 {
     SeasonFolder season;
     SeasonData::SetActiveSeason(Season::SeasonNine);
 
-    // Local holds the texts and tables in Season 6.3's layout; the client loads Player, Item, Sound and the
-    // files at the top of Data once at startup, before any Realm is chosen.
+    // Local holds the texts and tables in Season 6.3's layout.
     CHECK(SeasonData::Resolve(L"Data\\Local\\Item.bmd") == L"Data\\Local\\Item.bmd");
     CHECK(SeasonData::Resolve(L"Data\\Interface\\newui_button.OZT") == L"Data\\Interface\\newui_button.OZT");
-    CHECK(SeasonData::Resolve(L"Data\\Player\\Armor01.bmd") == L"Data\\Player\\Armor01.bmd");
-    CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
-    CHECK(SeasonData::Resolve(L"Data\\Sound\\aRain.wav") == L"Data\\Sound\\aRain.wav");
     CHECK(SeasonData::Resolve(L"Data\\Gate.bmd") == L"Data\\Gate.bmd");
     CHECK(SeasonData::Resolve(L"Data2\\World96\\EncTerrain96.map") == L"Data2\\World96\\EncTerrain96.map");
     CHECK(SeasonData::Resolve(L"Data\\World96") == L"Data\\World96");
@@ -189,8 +201,9 @@ TEST_CASE("Data_S9 is listed once, so a lookup reads no file system [data][seaso
     SeasonFolder season;
     SeasonData::SetActiveSeason(Season::SeasonNine);
 
-    // Season folders only: World96 (2), Object96, World1, Monster, NPC.
-    CHECK(SeasonData::SeasonRootFileCount() == 6u);
+    // Season folders only: World96 (2), Object96, World1, Monster, NPC and the shared Player, Item and Sound;
+    // not Local, Interface or Gate.bmd.
+    CHECK(SeasonData::SeasonRootFileCount() == 9u);
     // A file added after the listing is not seen: lookups use the list, not the disk.
     WriteFile(season.folder.path / "World96" / "EncTerrain96.att");
     CHECK(SeasonData::Resolve(L"Data\\World96\\EncTerrain96.att") == L"Data\\World96\\EncTerrain96.att");
@@ -310,6 +323,19 @@ TEST_CASE("a file Data_S9 has is in the client whatever season plays [data][seas
     CHECK(SeasonData::HasSeasonCopy(L"Data/Monster/Monster01.bmd"));
     CHECK(SeasonData::HasSeasonCopy(L"Data\\NPC\\smith.OZJ"));
     CHECK_FALSE(SeasonData::HasSeasonCopy(L"Data/Monster/Monster02.bmd"));
+    CHECK(SeasonData::HasSeasonCopy(L"Data/Item/Sword01.bmd"));
     // Outside the season folders Data_S9 is never read.
-    CHECK_FALSE(SeasonData::HasSeasonCopy(L"Data/Item/Sword01.bmd"));
+    CHECK_FALSE(SeasonData::HasSeasonCopy(L"Data/Local/Item.bmd"));
+}
+
+TEST_CASE("a Season 9 Realm reads the shared files Data_S9 has from there, Season 6.3 from Data [data][season_data]")
+{
+    SeasonFolder season;
+    SeasonData::SetActiveSeason(Season::SeasonNine);
+    CHECK(SeasonData::Resolve(L"Data\\Player\\Armor01.bmd") == L"Data_S9\\Player\\Armor01.bmd");
+    CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data_S9\\Item\\Sword01.bmd");
+    CHECK(SeasonData::Resolve(L"Data\\Sound\\aRain.wav") == L"Data_S9\\Sound\\aRain.wav");
+    CHECK(SeasonData::Resolve(L"Data\\Item\\Sword02.bmd") == L"Data\\Item\\Sword02.bmd");
+    SeasonData::SetActiveSeason(Season::SeasonSix);
+    CHECK(SeasonData::Resolve(L"Data\\Item\\Sword01.bmd") == L"Data\\Item\\Sword01.bmd");
 }

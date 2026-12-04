@@ -84,16 +84,13 @@ private:
 // The name a texture is loaded under: in a Season 9 Realm, the season's copy when Data_S9 has the file
 // the loader reads for it (the .OZJ of a .jpg, the .OZT of a .tga, the .OZP of a .png). The name is the
 // key every lookup by file name uses, so a texture of one season is never handed out for the other's.
-std::wstring SeasonTextureName(const std::wstring& filename)
+// The file the loader reads for a texture name: the .OZJ of a .jpg, the .OZT of a .tga, the .OZP of a .png.
+std::wstring TextureLoaderFile(const std::wstring& filename)
 {
-    if (Data::SeasonData::ActiveSeason() != Data::SeasonData::Season::SeasonNine)
-    {
-        return filename;
-    }
     const auto dot = filename.find_last_of(L'.');
     if (dot == std::wstring::npos)
     {
-        return Data::SeasonData::Resolve(filename);
+        return filename;
     }
     const std::wstring ext = filename.substr(dot + 1);
     const wchar_t* packed = nullptr;
@@ -103,11 +100,21 @@ std::wstring SeasonTextureName(const std::wstring& filename)
         packed = L"OZT";
     else if (0 == _wcsicmp(ext.c_str(), L"png") || 0 == _wcsicmp(ext.c_str(), L"ozp"))
         packed = L"OZP";
-    if (packed == nullptr)
+    return packed == nullptr ? filename : filename.substr(0, dot + 1) + packed;
+}
+
+std::wstring SeasonTextureName(const std::wstring& filename)
+{
+    if (Data::SeasonData::ActiveSeason() != Data::SeasonData::Season::SeasonNine)
+    {
+        return filename;
+    }
+    const std::wstring file = TextureLoaderFile(filename);
+    if (file == filename)
     {
         return Data::SeasonData::Resolve(filename);
     }
-    return Data::SeasonData::ResolveNamed(filename, filename.substr(0, dot + 1) + packed);
+    return Data::SeasonData::ResolveNamed(filename, file);
 }
 
 int NextPowerOfTwo(int value, int maxValue)
@@ -476,6 +483,65 @@ bool CGlobalBitmap::LoadImage(GLuint uiBitmapIndex, const std::wstring& requeste
 #endif
     return loaded;
 }
+int CGlobalBitmap::ReloadSeasonTextures()
+{
+    FlushAllPending();
+    struct Reload
+    {
+        GLuint index;
+        std::wstring dataName;
+        GLuint filter;
+        GLuint wrap;
+        bool pad;
+        bool premultiply;
+        std::uint8_t ref;
+    };
+    std::vector<Reload> reloads;
+    for (const auto& [index, bitmap] : m_mapBitmap)
+    {
+        // A canvas keeps pixels the game drew on; no shared folder has one.
+        if (!bitmap->BufferStorage.empty() || !Data::SeasonData::IsSharedPath(bitmap->FileName))
+        {
+            continue;
+        }
+        std::wstring dataName = Data::SeasonData::ToDataPath(bitmap->FileName);
+        const std::wstring target = SeasonTextureName(dataName);
+        // Only a file both seasons have: Data_S9's own textures (the Season 9 items) stay as they are.
+        std::error_code missing;
+        if (0 == _wcsicmp(target.c_str(), bitmap->FileName) ||
+            !std::filesystem::is_regular_file(TextureLoaderFile(target), missing))
+        {
+            continue;
+        }
+        reloads.push_back({index, std::move(dataName), bitmap->loadFilter, bitmap->loadWrap,
+                           bitmap->loadPadToPowerOfTwo, bitmap->loadPremultiplyAlpha, bitmap->Ref});
+    }
+    int reloaded = 0;
+    for (const Reload& reload : reloads)
+    {
+        const bool unnamed =
+            reload.index >= BITMAP_NONAMED_TEXTURES_BEGIN && reload.index <= BITMAP_NONAMED_TEXTURES_END;
+        // LoadImage unloads the other season's file at this number and loads the active season's.
+        if (!LoadImage(reload.index, reload.dataName, reload.filter, reload.wrap, reload.pad, reload.premultiply))
+        {
+            continue;
+        }
+        if (unnamed &&
+            std::find(m_listNonamedIndex.begin(), m_listNonamedIndex.end(), reload.index) == m_listNonamedIndex.end())
+        {
+            m_listNonamedIndex.push_back(reload.index);
+        }
+        FlushPending(reload.index);
+        if (BITMAP_t* bitmap = FindTexture(reload.index))
+        {
+            // Every user that loaded it still holds a reference.
+            bitmap->Ref = std::max<std::uint8_t>(reload.ref, 1);
+        }
+        ++reloaded;
+    }
+    return reloaded;
+}
+
 void CGlobalBitmap::UnloadImage(GLuint uiBitmapIndex, bool bForce)
 {
     FlushPending(uiBitmapIndex);
@@ -1073,6 +1139,10 @@ bool CGlobalBitmap::CommitTexture(const TextureDecodeRequest& request, TextureDe
         return false;
     }
     DecodedTexture& decoded = *result.texture;
+    decoded.bitmap->loadFilter = request.filter;
+    decoded.bitmap->loadWrap = request.wrapMode;
+    decoded.bitmap->loadPadToPowerOfTwo = request.padToPowerOfTwo;
+    decoded.bitmap->loadPremultiplyAlpha = request.premultiplyAlpha;
     // Before the bitmap moves: the pixels can be its own buffer.
     const std::span<const std::uint8_t> pixels = decoded.UploadPixels();
     return CommitBitmap(std::move(decoded.bitmap), pixels, decoded.uploadWidth, decoded.uploadHeight, decoded.mips,

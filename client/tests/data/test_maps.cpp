@@ -9,6 +9,7 @@
 #include "GameLogic/Commands/ChatCommandValueLookup.h"
 #include "Network/Server/WSclient.h"
 #include "World/MapInfra/MapManager.h"
+#include "World/MapInfra/SeasonSharedAssets.h"
 
 #include <array>
 #include <cstring>
@@ -247,4 +248,19 @@ TEST_CASE("Map names: the maps only Season 9 has are named, not unknown [maps]")
     I18N::SetLocale("de");
     CHECK(NameOf(102) == std::wstring(L"Platz der Qualen"));
     I18N::SetLocale("en");
+}
+
+TEST_CASE("Season assets: a season change opens again only the shared model slots, not maps, monsters or NPCs [maps]")
+{
+    using World::SeasonSharedAssets::IsSharedModelSlot;
+    CHECK(IsSharedModelSlot(MODEL_PLAYER));
+    CHECK(IsSharedModelSlot(MODEL_SWORD));
+    CHECK(IsSharedModelSlot(MODEL_WING));
+    CHECK(IsSharedModelSlot(MODEL_SKILL_BEGIN));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_WORLD_OBJECT));
+    CHECK_FALSE(IsSharedModelSlot(MAX_WORLD_OBJECTS - 1));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_MONSTER01));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_MONSTER_END - 1));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_SMITH));
+    CHECK_FALSE(IsSharedModelSlot(MAX_MODELS));
 }

@@ -25,6 +25,7 @@
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "World/MapInfra/SeasonNineMaps.h"
+#include "World/MapInfra/SeasonSharedAssets.h"
 #ifdef _EDITOR
 #include "Core/Utilities/WorldClearing.h"
 #endif
@@ -930,7 +931,8 @@ namespace
 {
 // The season whose files the map is loaded from: Data_S9 first while the active Realm is Season 9
 // (Data/SeasonData/SeasonDataRoot.h). Set before anything of the map loads, so a map is loaded whole
-// from one season; the map's objects, monsters and NPCs of the last map are released below. A map only
+// from one season (also the shared files, World/MapInfra/SeasonSharedAssets.h); the map's objects,
+// monsters and NPCs of the last map are released below. A map only
 // Season 9 has is loaded from Data_S9 in any case: the server that sent it is a Season 9 server even when
 // the client did not learn its realm (no realm discovery), and Data has no files for it.
 void ApplyRealmDataSeason(int serverMap)
@@ -954,6 +956,9 @@ void ApplyRealmDataSeason(int serverMap)
     {
         mu::log::Get("data")->info("Season 6.3 Realm: map files from Data only");
     }
+    // The item, player and skill models, the effect textures and the sounds loaded at startup: the active
+    // season's copies, in place, before the map loads.
+    World::SeasonSharedAssets::Reload();
 }
 } // namespace
 

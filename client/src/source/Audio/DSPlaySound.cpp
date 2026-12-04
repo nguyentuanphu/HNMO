@@ -20,6 +20,7 @@
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/GameData/Common/DataPaths.h"
 #include "Data/GameData/SoundData/SoundFileDatabase.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #ifdef _EDITOR
 #include "Audio/EditorSoundMute.h"
 #include "Audio/SoundLoads.h"
@@ -101,6 +102,26 @@ bool IsSoundLoaded(ESound bufferId, const wchar_t* filename, int maxChannel, boo
 void ForgetLoadedSounds()
 {
     LoadedSounds().clear();
+}
+
+int ReloadSeasonSounds()
+{
+    if (g_platformAudio == nullptr)
+    {
+        return 0;
+    }
+    int reloaded = 0;
+    for (const auto& [bufferId, sound] : LoadedSounds())
+    {
+        if (!Data::SeasonData::IsSharedPath(sound.file) || !Data::SeasonData::HasSeasonCopy(sound.file))
+        {
+            continue;
+        }
+        // The backend unloads the slot first and opens the file through the season data root.
+        g_platformAudio->LoadSound(static_cast<ESound>(bufferId), sound.file.c_str(), sound.channels, sound.enable3D);
+        ++reloaded;
+    }
+    return reloaded;
 }
 
 HRESULT ReleaseBuffer(int bufferId)

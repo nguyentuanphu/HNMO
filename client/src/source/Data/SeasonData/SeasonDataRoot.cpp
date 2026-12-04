@@ -100,7 +100,27 @@ bool IsSeasonFolder(std::wstring_view folder)
     {
         return IsDigits(folder.substr(6));
     }
-    return EqualsIgnoreCase(folder, L"Monster") || EqualsIgnoreCase(folder, L"NPC");
+    return EqualsIgnoreCase(folder, L"Monster") || EqualsIgnoreCase(folder, L"NPC") || IsSharedFolder(folder);
+}
+
+bool IsSharedFolder(std::wstring_view folder)
+{
+    return EqualsIgnoreCase(folder, L"Item") || EqualsIgnoreCase(folder, L"Player") ||
+           EqualsIgnoreCase(folder, L"Skill") || EqualsIgnoreCase(folder, L"Effect") ||
+           EqualsIgnoreCase(folder, L"Sound") || EqualsIgnoreCase(folder, L"Music");
+}
+
+bool IsSharedPath(std::wstring_view dataPath)
+{
+    for (const std::wstring_view root : {DataFolder, SeasonNineFolder})
+    {
+        if (const std::optional<std::wstring_view> below = Below(dataPath, root))
+        {
+            std::wstring_view rest = *below;
+            return IsSharedFolder(TakeComponent(rest)) && !rest.empty();
+        }
+    }
+    return false;
 }
 
 SeasonRoot::SeasonRoot(std::filesystem::path folder, std::wstring prefix)
@@ -200,6 +220,15 @@ std::wstring ResolveNamed(std::wstring_view name, std::wstring_view file)
 bool HasSeasonCopy(std::wstring_view dataPath)
 {
     return CurrentRoot()->Find(dataPath).has_value();
+}
+
+std::wstring ToDataPath(std::wstring_view path)
+{
+    if (const std::optional<std::wstring_view> below = Below(path, SeasonNineFolder))
+    {
+        return std::wstring(DataFolder) + L'\\' + std::wstring(*below);
+    }
+    return std::wstring(path);
 }
 
 bool IsSeasonPath(std::wstring_view path)

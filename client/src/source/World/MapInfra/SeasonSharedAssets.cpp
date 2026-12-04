@@ -1,0 +1,315 @@
+#include "stdafx.h"
+
+#include "World/MapInfra/SeasonSharedAssets.h"
+
+#include "App/Platform/Windows/Winmain.h"
+#include "Audio/DSPlaySound.h"
+#include "Core/Globals/_TextureIndex.h"
+#include "Core/Globals/_enum.h"
+#include "Core/Math/ZzzMathLib.h"
+#include "Core/Text/Utf8.h"
+#include "Core/Utilities/Log/MuLogger.h"
+#include "Data/DataHandler/LoadData.h"
+#include "Data/GameData/MonsterData/MonsterModelSlots.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "Render/Models/ZzzBMD.h"
+#include "Render/Sprites/GlobalBitmap.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#ifdef _WIN32
+#include <psapi.h>
+#endif
+
+namespace World::SeasonSharedAssets
+{
+namespace
+{
+std::uint64_t WorkingSet()
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+    {
+        return counters.WorkingSetSize;
+    }
+#endif
+    return 0;
+}
+
+// What the game set on a model after it opened it (animation speeds, the head bone, the material, ...); a
+// file of the other season does not have it.
+struct ModelState
+{
+    bool lightEnable = false;
+    float specularStrength = 0.0f;
+    bool contrastEnable = false;
+    vec3_t bodyLight{};
+    int boneHead = 0;
+    std::array<int, 4> boneFoot{};
+    float bodyScale = 0.0f;
+    vec3_t bodyOrigin{};
+    vec3_t bodyAngle{};
+    float bodyHeight = 0.0f;
+    char streamMesh = 0;
+    char skin = 0;
+    bool hideSkin = false;
+    float velocity = 0.0f;
+    bool lightMap = false;
+    bool offLight = false;
+    char billType = 0;
+    unsigned int sequenceId = 0;
+    struct Action
+    {
+        bool loop = false;
+        float playSpeed = 0.0f;
+        bool lockPositions = false;
+    };
+    std::vector<Action> actions;
+    std::vector<bool> noneBlendMeshes;
+    // The texture of each mesh by its name: the number the game uses for it.
+    std::vector<std::pair<std::string, GLuint>> textures;
+};
+
+ModelState Capture(const BMD& model)
+{
+    ModelState state;
+    state.lightEnable = model.LightEnable;
+    state.specularStrength = model.SpecularStrength;
+    state.contrastEnable = model.ContrastEnable;
+    VectorCopy(model.BodyLight, state.bodyLight);
+    state.boneHead = model.BoneHead;
+    std::copy(std::begin(model.BoneFoot), std::end(model.BoneFoot), state.boneFoot.begin());
+    state.bodyScale = model.BodyScale;
+    VectorCopy(model.BodyOrigin, state.bodyOrigin);
+    VectorCopy(model.BodyAngle, state.bodyAngle);
+    state.bodyHeight = model.BodyHeight;
+    state.streamMesh = model.StreamMesh;
+    state.skin = model.Skin;
+    state.hideSkin = model.HideSkin;
+    state.velocity = model.Velocity;
+    state.lightMap = model.bLightMap;
+    state.offLight = model.bOffLight;
+    state.billType = model.iBillType;
+    state.sequenceId = model.m_iBMDSeqID;
+    for (int i = 0; model.Actions != nullptr && i < model.NumActions; ++i)
+    {
+        state.actions.push_back({model.Actions[i].Loop, model.Actions[i].PlaySpeed, model.Actions[i].LockPositions});
+    }
+    for (int i = 0; model.Meshs != nullptr && i < model.NumMeshs; ++i)
+    {
+        state.noneBlendMeshes.push_back(model.Meshs[i].NoneBlendMesh);
+        if (model.Textures != nullptr && model.IndexTexture != nullptr)
+        {
+            state.textures.emplace_back(model.Textures[i].FileName, model.IndexTexture[i]);
+        }
+    }
+    return state;
+}
+
+// The folders below Data the model's textures were loaded from ("Item\\"), in the order of its meshes.
+std::vector<std::wstring> TextureFolders(const ModelState& state)
+{
+    std::vector<std::wstring> folders;
+    for (const auto& [name, index] : state.textures)
+    {
+        const BITMAP_t* bitmap = Bitmaps.FindTexture(index);
+        if (bitmap == nullptr)
+        {
+            continue;
+        }
+        std::wstring path = Data::SeasonData::ToDataPath(bitmap->FileName);
+        const auto slash = path.find_last_of(L"\\/");
+        constexpr std::wstring_view DataPrefix = L"Data\\";
+        if (slash == std::wstring::npos || path.size() <= DataPrefix.size() ||
+            _wcsnicmp(path.c_str(), DataPrefix.data(), DataPrefix.size()) != 0)
+        {
+            continue;
+        }
+        std::wstring folder = path.substr(DataPrefix.size(), slash + 1 - DataPrefix.size());
+        if (std::find(folders.begin(), folders.end(), folder) == folders.end())
+        {
+            folders.push_back(std::move(folder));
+        }
+    }
+    return folders;
+}
+
+void Restore(BMD& model, const ModelState& state)
+{
+    model.LightEnable = state.lightEnable;
+    model.SpecularStrength = state.specularStrength;
+    model.ContrastEnable = state.contrastEnable;
+    VectorCopy(state.bodyLight, model.BodyLight);
+    model.BoneHead = state.boneHead;
+    std::copy(state.boneFoot.begin(), state.boneFoot.end(), std::begin(model.BoneFoot));
+    model.BodyScale = state.bodyScale;
+    VectorCopy(state.bodyOrigin, model.BodyOrigin);
+    VectorCopy(state.bodyAngle, model.BodyAngle);
+    model.BodyHeight = state.bodyHeight;
+    model.StreamMesh = state.streamMesh;
+    model.Skin = state.skin;
+    model.HideSkin = state.hideSkin;
+    model.Velocity = state.velocity;
+    model.bLightMap = state.lightMap;
+    model.bOffLight = state.offLight;
+    model.iBillType = state.billType;
+    model.m_iBMDSeqID = state.sequenceId;
+    // The animations the game knows are the first ones, by number; the file's speeds apply to the others.
+    const int actions = std::min<int>(model.NumActions, static_cast<int>(state.actions.size()));
+    for (int i = 0; i < actions; ++i)
+    {
+        model.Actions[i].Loop = state.actions[static_cast<std::size_t>(i)].loop;
+        model.Actions[i].PlaySpeed = state.actions[static_cast<std::size_t>(i)].playSpeed;
+        model.Actions[i].LockPositions = state.actions[static_cast<std::size_t>(i)].lockPositions;
+    }
+    if (static_cast<std::size_t>(model.NumMeshs) == state.noneBlendMeshes.size())
+    {
+        for (int i = 0; i < model.NumMeshs; ++i)
+        {
+            model.Meshs[i].NoneBlendMesh = state.noneBlendMeshes[static_cast<std::size_t>(i)];
+        }
+    }
+
+    // A texture the model had keeps its number (its bitmap is loaded again for the season by
+    // ReloadSeasonTextures, also when the game gave the mesh a fixed one); a new name is looked for in the
+    // folders the model's textures came from.
+    const std::vector<std::wstring> folders = TextureFolders(state);
+    for (int i = 0; i < model.NumMeshs; ++i)
+    {
+        const char* name = model.Textures[i].FileName;
+        const auto known = std::find_if(state.textures.begin(), state.textures.end(), [&](const auto& texture)
+                                        { return _stricmp(texture.first.c_str(), name) == 0; });
+        if (known != state.textures.end())
+        {
+            model.IndexTexture[i] = known->second;
+            continue;
+        }
+        GLuint index = BITMAP_UNKNOWN;
+        const std::wstring file = Core::Text::FromUtf8(name);
+        for (const std::wstring& folder : folders)
+        {
+            index = Bitmaps.LoadImage(L"Data\\" + folder + file, GL_NEAREST, GL_REPEAT);
+            if (index != BITMAP_UNKNOWN)
+            {
+                break;
+            }
+        }
+        if (index == BITMAP_UNKNOWN && i < static_cast<int>(state.textures.size()))
+        {
+            index = state.textures[static_cast<std::size_t>(i)].second;
+        }
+        model.IndexTexture[i] = index;
+    }
+}
+
+// The number of animations each slot had as the startup loaded it (Season 6.3): the code plays them by number.
+std::unordered_map<int, int>& StartupActions()
+{
+    static std::unordered_map<int, int> actions;
+    return actions;
+}
+
+enum class ReopenResult
+{
+    NotLoaded,
+    Reopened,
+    Kept,
+};
+
+// Opens the model file of the slot again through the season data root.
+ReopenResult Reopen(int slot, const std::wstring& file)
+{
+    BMD& model = Models[slot];
+    if (!model.m_bCompletedAlloc)
+    {
+        return ReopenResult::NotLoaded;
+    }
+    const std::size_t nameStart = file.find_last_of(L"\\/") + 1;
+    const std::wstring folder = file.substr(0, nameStart);
+    const std::wstring name = file.substr(nameStart);
+    // The first season change meets the model as the startup loaded it.
+    const int startupActions = StartupActions().try_emplace(slot, model.NumActions).first->second;
+    {
+        // The code plays a model's animations by number: a file with fewer of them than the startup's would
+        // stop some.
+        const auto probe = std::make_unique<BMD>();
+        if (!probe->Open2(folder.c_str(), name.c_str()) || probe->NumActions < startupActions)
+        {
+            MU_LOG_WARN(mu::log::Get("data"), "Season assets: model {} keeps {}: the other season's file {}", slot,
+                        Core::Text::ToUtf8(file.c_str()),
+                        probe->m_bCompletedAlloc ? "has fewer animations" : "does not open");
+            return ReopenResult::Kept;
+        }
+    }
+    const ModelState state = Capture(model);
+    if (!model.Open2(folder.c_str(), name.c_str(), true))
+    {
+        return ReopenResult::Kept;
+    }
+    Restore(model, state);
+    return ReopenResult::Reopened;
+}
+} // namespace
+
+bool IsSharedModelSlot(int slot)
+{
+    return slot >= MAX_WORLD_OBJECTS && slot < MAX_MODELS && !Data::Monsters::IsMonsterRangeSlot(slot) &&
+           !Data::Monsters::IsNpcRangeSlot(slot);
+}
+
+ReloadReport Reload()
+{
+    ReloadReport report;
+    const auto start = std::chrono::steady_clock::now();
+    report.workingSetBefore = WorkingSet();
+    report.textureBytesBefore = Bitmaps.GetUsedTextureMemory();
+
+    for (int slot = MAX_WORLD_OBJECTS; Models != nullptr && slot < MAX_MODELS; ++slot)
+    {
+        if (!IsSharedModelSlot(slot))
+        {
+            continue;
+        }
+        const std::wstring file = gLoadData.GetModelFile(slot);
+        if (file.empty() || !Data::SeasonData::IsSharedPath(file) || !Data::SeasonData::HasSeasonCopy(file))
+        {
+            continue;
+        }
+        switch (Reopen(slot, file))
+        {
+        case ReopenResult::Reopened:
+            ++report.models;
+            break;
+        case ReopenResult::Kept:
+            ++report.modelsKept;
+            break;
+        case ReopenResult::NotLoaded:
+            break;
+        }
+    }
+    report.textures = Bitmaps.ReloadSeasonTextures();
+    report.sounds = ReloadSeasonSounds();
+    // The track plays again from the active season's file when the map starts it.
+    StopMp3(nullptr, TRUE);
+
+    report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    report.workingSetAfter = WorkingSet();
+    report.textureBytesAfter = Bitmaps.GetUsedTextureMemory();
+    mu::log::Get("data")->info(
+        "Season assets: {} models, {} textures and {} sounds loaded again for the {} season in {:.0f} ms ({} models "
+        "kept); working set {} -> {} MB, textures {} -> {} MB",
+        report.models, report.textures, report.sounds,
+        Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine ? "Season 9" : "Season 6.3",
+        report.seconds * 1000.0, report.modelsKept, report.workingSetBefore >> 20, report.workingSetAfter >> 20,
+        report.textureBytesBefore >> 20, report.textureBytesAfter >> 20);
+    return report;
+}
+} // namespace World::SeasonSharedAssets
