@@ -327,11 +327,6 @@ public sealed class WebsiteJewelBankController(
     private async Task<(IReadOnlyDictionary<string, int> Balances, IReadOnlyList<(string Id, string Key, int Quantity)> Pending)> ReadBankAsync(Account account)
     {
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
-        if (await this.EngineAsync(default).ConfigureAwait(false) is { } engine)
-        {
-            await JewelBankDatabaseImport.RunAsync(persistence, configuration, engine.Store, dryRun: false, account.LoginName, account.GetId()).ConfigureAwait(false);
-        }
-
         using var context = persistence.CreateNewPlayerContext(configuration);
         var accountId = account.GetId();
         var balances = await context.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false);

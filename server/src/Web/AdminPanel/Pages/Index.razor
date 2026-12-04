@@ -15,7 +15,22 @@
 
 <p class="text-body-secondary">@Resources.WelcomeMessage</p>
 
-<SeasonChooser />
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <SeasonChooser />
+    <div class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 small text-body-secondary" for="dashboard-timezone">
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Múi giờ:" : "Timezone:")
+        </label>
+        <select id="dashboard-timezone" class="form-select form-select-sm" style="width:auto;max-width:20rem;"
+                value="@this._selectedTimeZoneId" @onchange="this.OnTimeZoneChanged">
+            <option value="">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? $"Mặc định máy chủ ({TimeZoneInfo.Local.DisplayName})" : $"Computer default ({TimeZoneInfo.Local.DisplayName})")</option>
+            @foreach (var tz in this._timeZones)
+            {
+                <option value="@tz.Id">@tz.DisplayName</option>
+            }
+        </select>
+    </div>
+</div>
 
 <div class="dashboard">
     <div class="dashboard-grid dashboard-statistics">
@@ -125,36 +140,48 @@
 
         @{
             var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-            var serverRunning = this._servers.Any(s => s.ServerState == ServerState.Started);
-            var hasAccounts = (this._accountStatistics?.AccountCount ?? 0) > 0;
-            var hasGuildsOrServers = this._servers.Count > 0;
-            var readySteps = (serverRunning ? 1 : 0) + (hasGuildsOrServers ? 1 : 0) + (hasAccounts ? 1 : 0) + 2;
+            var readySteps = this._checklist.CompletedCount;
         }
-        <section class="card h-100" id="setup-checklist">
+        <section class="card h-100" id="finish-setup-checklist">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0">@(isVi ? "Danh sách kiểm tra thiết lập" : "Server setup checklist")</h2>
+                <h2 class="h6 mb-0">@(isVi ? "Hoàn tất thiết lập" : "Finish setup")</h2>
                 <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
             </div>
             <ul class="list-group list-group-flush small">
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>@(serverRunning ? "✅" : "⏳") @(isVi ? "Máy chủ trò chơi đang hoạt động" : "At least one game server running")</span>
-                    <a href="servers">@(isVi ? "Mở" : "Open")</a>
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
+                        <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
+                    </label>
+                    <a href="game-name">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>✅ @(isVi ? "Tên game, tỉ lệ & thế giới đã sẵn sàng" : "Game name, server rates & worlds configured")</span>
-                    <a href="worlds">@(isVi ? "Mở" : "Open")</a>
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-web-address" checked="@this._checklist.WebAddress" @onchange='e => this.ToggleChecklistItem("webAddress", e.Value is true)' />
+                        <span>@(isVi ? "Đặt địa chỉ web công khai" : "Set public web address")</span>
+                    </label>
+                    <a href="host-settings">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>✅ @(isVi ? "Sao lưu & lưu trữ dữ liệu tự động" : "State retention & GFS backups checked")</span>
-                    <a href="state-retention">@(isVi ? "Mở" : "Open")</a>
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-seasons" checked="@this._checklist.Seasons" @onchange='e => this.ToggleChecklistItem("seasons", e.Value is true)' />
+                        <span>@(isVi ? "Chọn các mùa giải đang chạy" : "Choose active seasons")</span>
+                    </label>
+                    <a href="seasons">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>✅ @(isVi ? "An toàn tài khoản & chống gian lận" : "Account safety & anti-cheat rules reviewed")</span>
-                    <a href="anti-cheat">@(isVi ? "Mở" : "Open")</a>
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-payments" checked="@this._checklist.Payments" @onchange='e => this.ToggleChecklistItem("payments", e.Value is true)' />
+                        <span>@(isVi ? "Thiết lập thanh toán & nạp coin" : "Configure payments & top-ups")</span>
+                    </label>
+                    <a href="bank-topups">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <span>@(hasAccounts ? "✅" : "ℹ️") @(isVi ? "Sự kiện, lịch trình & cẩm nang quản trị" : "Events, timetable & admin recipes")</span>
-                    <a href="admin-guide">@(isVi ? "Xem" : "Guide")</a>
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-email" checked="@this._checklist.Email" @onchange='e => this.ToggleChecklistItem("email", e.Value is true)' />
+                        <span>@(isVi ? "Thiết lập email gửi thông báo" : "Configure outbound email")</span>
+                    </label>
+                    <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
                 </li>
             </ul>
         </section>

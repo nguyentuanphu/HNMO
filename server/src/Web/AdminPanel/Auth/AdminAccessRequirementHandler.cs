@@ -4,33 +4,40 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
 
 /// <summary>
 /// Handles the <see cref="AdminAccessRequirement"/>.
 /// </summary>
 /// <remarks>
-/// As long as no user exists at all, the panel has to stay reachable: it's the tool which creates
-/// the database and therefore the first user. That initial setup mode ends as soon as the first
-/// user exists, or immediately when a bootstrap user is configured.
+/// On a real installation the admin panel stays locked until the host account is created (on the
+/// control page). Only the in-memory demo server allows anonymous access before a user exists.
 /// </remarks>
 public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessRequirement>
 {
     private readonly AdminUserAvailabilityService _userAvailability;
+    private readonly AdminAuditSettings? _auditSettings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminAccessRequirementHandler"/> class.
     /// </summary>
     /// <param name="userAvailability">The service which knows whether any user exists.</param>
-    public AdminAccessRequirementHandler(AdminUserAvailabilityService userAvailability)
+    /// <param name="auditSettings">Optional audit settings identifying the in-memory demo mode.</param>
+    public AdminAccessRequirementHandler(
+        AdminUserAvailabilityService userAvailability,
+        AdminAuditSettings? auditSettings = null)
     {
         this._userAvailability = userAvailability;
+        this._auditSettings = auditSettings;
     }
 
     /// <inheritdoc />
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, AdminAccessRequirement requirement)
     {
-        if (!await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false))
+        if (this._auditSettings?.IsDemo is true
+            && !await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false))
         {
             context.Succeed(requirement);
             return;
@@ -42,6 +49,32 @@ public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessReq
         }
 
         if (requirement.RequiredRole is null || context.User.IsInRole(requirement.RequiredRole))
+        {
+            context.Succeed(requirement);
+            return;
+        }
+
+        var perms = AdminPermissionRegistry.GetPermissions(context.User);
+        var allowed = false;
+        if (string.Equals(requirement.RequiredRole, AdminRoles.Viewer, StringComparison.Ordinal))
+        {
+            allowed = perms.Values.Any(l => l >= AdminPermissionLevel.View);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.Operator, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+                || AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Players, AdminPermissionLevel.Change);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.CashShop, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change);
+        }
+        else if (string.Equals(requirement.RequiredRole, AdminRoles.Administrator, StringComparison.Ordinal))
+        {
+            allowed = AdminPermissionRegistry.HasPermission(perms, AdminPermissionRegistry.Team, AdminPermissionLevel.Change)
+                && context.User.IsInRole(AdminRoles.Administrator);
+        }
+        if (allowed)
         {
             context.Succeed(requirement);
         }

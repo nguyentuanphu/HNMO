@@ -33,6 +33,10 @@ else if (this._configuration is { } c)
 {
     <section class="card mb-3" id="sr-settings">
         <div class="card-body">
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" id="sr-active" type="checkbox" @bind="this._isActive" />
+                <label class="form-check-label" for="sr-active">@L("Enabled", "Bật lưu trữ & dọn dữ liệu")</label>
+            </div>
             <div class="row g-2 mb-3">
                 <div class="col-sm-4">
                     <label class="form-label" for="sr-days" title="@L("Days after race end or code expiry before archival", "Số ngày sau khi kết thúc mùa/mã trước khi chuyển lưu trữ")">@L("Archive finished data after (days)", "Lưu trữ dữ liệu cũ sau (ngày)")</label>

@@ -75,6 +75,8 @@ public sealed class EconomyDashboardOperations(
         }
 
         long? bankPieces = jewelBank is null ? null : await EconomyJewelActivity.SumBankPiecesAsync(context, accounts).ConfigureAwait(false);
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var timeZone = HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
         return EconomyStore.Open(config.FileName).CaptureSnapshot(
             accounts,
             external,
@@ -82,7 +84,8 @@ public sealed class EconomyDashboardOperations(
             timeProvider.GetUtcNow().UtcDateTime,
             owner,
             jewelBank,
-            bankPieces);
+            bankPieces,
+            timeZone);
     }
 
     private static async ValueTask<List<Account>> LoadAllAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)

@@ -170,6 +170,16 @@ public static class WebApplicationExtensions
             RequestPath = "/logs",
         });
 
+        if (ResolveClientDataDirectory() is { } dataDirectory)
+        {
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(dataDirectory),
+                RequestPath = "/data",
+                ServeUnknownFileTypes = true,
+            });
+        }
+
         app.UseAntiforgery();
 
         app.MapStaticAssets();
@@ -186,6 +196,29 @@ public static class WebApplicationExtensions
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
         return app;
+    }
+
+    private static string? ResolveClientDataDirectory()
+    {
+        var baseDir = Directory.GetCurrentDirectory();
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        if (!string.IsNullOrWhiteSpace(hostSettings?.DataPath))
+        {
+            var configured = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, hostSettings.DataPath));
+            if (Directory.Exists(configured))
+            {
+                return configured;
+            }
+        }
+
+        string[] candidates =
+        [
+            Path.GetFullPath(Path.Combine(baseDir, "..", "Data")),
+            Path.GetFullPath(Path.Combine(baseDir, "Data")),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "client", "web", "public", "data")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Data")),
+        ];
+        return candidates.FirstOrDefault(Directory.Exists);
     }
 
     /// <summary>

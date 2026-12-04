@@ -1,11 +1,16 @@
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/accounts"
+@using System.Globalization
 @using HNMO.DataModel
-@using HNMO.DataModel.Entities;
-@using HNMO.Persistence;
+@using HNMO.DataModel.Entities
+@using HNMO.Persistence
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.Shared.Components.Toast
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
 @inject AccountService _accountService;
+@inject AccountWriteOperations _accountWriteOps;
+@inject IToastService _toastService;
 
 @{
   var title = typeof(Account).GetPluralizedTypeCaption();
@@ -14,21 +19,51 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@title" />
 <h1>@title</h1>
 <PageHelp Text="@HelpResources.PageHelpTextAccounts" />
+<AuthorizeView Policy="@AdminPolicies.Operator">
+    <NavLink title="@HelpResources.PageHelpHintNavigate" href="email-settings" class="btn btn-outline-secondary mb-3">@Resources.WebsiteMailTitle</NavLink>
+    <NavLink title="@HelpResources.PageHelpHintNavigate" href="vip" class="btn btn-outline-secondary mb-3">@Resources.VipManagerTitle</NavLink>
+</AuthorizeView>
+
 <AuthorizeView Policy="@AdminPolicies.Administrator">
-    <NavLink href="email-settings" class="btn btn-outline-secondary mb-3" title="@Resources.WebsiteMailOpenHint">@Resources.WebsiteMailTitle</NavLink>
-    <NavLink href="vip" class="btn btn-outline-secondary mb-3" title="@Resources.VipManagerOpenHint">@Resources.VipManagerTitle</NavLink>
+    @if (this._selectedLogins.Count > 0)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3" id="acc-bulk-bar">
+            <strong>@this._selectedLogins.Count @L("selected", "đã chọn")</strong>
+            <input class="form-control form-control-sm" style="max-width: 24rem;" id="acc-delete-reason"
+                   placeholder="@L("Required reason for deletion...", "Lý do xóa (bắt buộc)...")"
+                   @bind="this._deleteReason" />
+            @if (!this._confirmSoftDelete)
+            {
+                <button type="button" class="btn btn-sm btn-danger" id="acc-delete-btn"
+                        disabled="@(this._busy || string.IsNullOrWhiteSpace(this._deleteReason))"
+                        @onclick="() => this._confirmSoftDelete = true">
+                    @L("Delete selected", "Xóa tài khoản đã chọn")
+                </button>
+            }
+            else
+            {
+                <span class="text-danger fw-semibold">@L("Soft-delete selected account(s)?", "Chuyển các tài khoản đã chọn vào thùng rác?")</span>
+                <button type="button" class="btn btn-sm btn-danger" id="acc-delete-confirm" disabled="@this._busy" @onclick="this.SoftDeleteSelectedAsync">@L("Confirm", "Xác nhận")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="acc-delete-cancel" disabled="@this._busy" @onclick="() => this._confirmSoftDelete = false">@Resources.Cancel</button>
+            }
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" @onclick="() => { this._selectedLogins.Clear(); this._confirmSoftDelete = false; }">@L("Clear selection", "Bỏ chọn")</button>
+        </div>
+    }
 </AuthorizeView>
 
 <div class="table-responsive">
     <DataTable TItem=@Account>
         <TableHeader>
+            <AuthorizeView Policy="@AdminPolicies.Administrator">
+                <th style="width: 2rem;"></th>
+            </AuthorizeView>
             <th class="col-1">@typeof(Account).GetPropertyCaption(nameof(Account.LoginName))</th>
             <th class="col-1">@typeof(Account).GetPropertyCaption(nameof(Account.State))</th>
             <th class="col-2">@typeof(Account).GetPropertyCaption(nameof(Account.EMail))</th>
             <th class="col-2">@Resources.Action</th>
         </TableHeader>
         <FilterHeader>
-            <th colspan="4">
+            <th colspan="5">
                 <div class="input-group">
                     <span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span>
                     <input class="form-control small" type="search" autofocus @bind="@this._accountService.SearchFilter" @bind:event="oninput" placeholder="@Resources.Search ..."/>
@@ -36,6 +71,13 @@
             </th>
         </FilterHeader>
         <ItemTemplate Context="item">
+            <AuthorizeView Policy="@AdminPolicies.Administrator">
+                <td>
+                    <input type="checkbox" class="form-check-input acc-select-cb" data-login="@item.LoginName"
+                           checked="@this._selectedLogins.Contains(item.LoginName)"
+                           @onchange="e => this.ToggleSelected(item.LoginName, e.Value is true)" />
+                </td>
+            </AuthorizeView>
             <td>@item.LoginName</td>
             <td>@item.State.GetEnumCaption()</td>
             <td>@item.EMail</td>
@@ -51,6 +93,7 @@
             </td>
         </ItemTemplate>
         <TableFooter>
+            <AuthorizeView Policy="@AdminPolicies.Administrator"><td></td></AuthorizeView>
             <td><button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@this._accountService.CreateNewInModalDialogAsync">@Resources.Create</button></td>
             <td></td>
             <td></td>
@@ -58,3 +101,225 @@
         </TableFooter>
     </DataTable>
 </div>
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <section class="card mt-4" id="acc-trash-section">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="h5 mb-0">@L("Deleted accounts (restorable)", "Tài khoản đã xóa (có thể khôi phục)") (@this._deleted.Count)</h2>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="form-label mb-0 small" for="acc-retention-days">@L("Keep before permanent delete (days):", "Giữ trước khi xóa vĩnh viễn (ngày):")</label>
+                    <input id="acc-retention-days" type="number" min="1" max="3650" class="form-control form-control-sm" style="width: 5.5rem;" @bind="this._retentionDays" />
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="acc-retention-save" title="@HelpResources.PageHelpHintSave" disabled="@this._busy" @onclick="this.SaveRetentionAsync">@Resources.Save</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="acc-purge-expired" title="@HelpResources.PageHelpHintDelete" disabled="@(this._busy || this._deleted.Count == 0)" @onclick="this.PurgeExpiredAsync">@L("Purge expired", "Xóa hết hạn")</button>
+                </div>
+            </div>
+            @if (this._deleted.Count == 0)
+            {
+                <p class="text-muted mb-0">@L("No soft-deleted accounts.", "Không có tài khoản nào trong thùng rác.")</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0" id="acc-trash-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Account", "Tài khoản")</th>
+                                <th>@L("Reason", "Lý do")</th>
+                                <th>@L("By", "Bởi")</th>
+                                <th>@L("Deleted (UTC)", "Ngày xóa (UTC)")</th>
+                                <th>@L("Permanent delete after", "Xóa vĩnh viễn sau")</th>
+                                <th>@Resources.Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rec in this._deleted)
+                            {
+                                <tr>
+                                    <td>@rec.LoginName</td>
+                                    <td>@rec.Reason</td>
+                                    <td>@rec.DeletedBy</td>
+                                    <td>@rec.DeletedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    <td>@rec.PurgeAfterUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                        @if (DateTime.UtcNow < rec.PurgeAfterUtc)
+                                        {
+                                            <span class="badge bg-secondary">@L($"Eligible in {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))}d", $"Chờ {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))} ngày")</span>
+                                        }
+                                        else if (this._confirmPermanentLogin == rec.LoginName)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-danger me-1" disabled="@this._busy" @onclick="() => this.PermanentDeleteAsync(rec.LoginName)">@L("Confirm delete", "Xác nhận xóa")</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = null">@Resources.Cancel</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-danger" disabled="@this._busy" @onclick="() => this._confirmPermanentLogin = rec.LoginName">@L("Delete permanently", "Xóa vĩnh viễn")</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </section>
+</AuthorizeView>
+
+@code {
+    private readonly HashSet<string> _selectedLogins = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<AccountDeletionStore.DeletedAccountRecord> _deleted = [];
+    private int _retentionDays = 30;
+    private string _deleteReason = string.Empty;
+    private bool _confirmSoftDelete;
+    private string? _confirmPermanentLogin;
+    private bool _busy;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void ToggleSelected(string loginName, bool selected)
+    {
+        if (selected)
+        {
+            this._selectedLogins.Add(loginName);
+        }
+        else
+        {
+            this._selectedLogins.Remove(loginName);
+        }
+    }
+
+    private async Task ReloadDeletedAsync()
+    {
+        try
+        {
+            var (days, deleted) = await this._accountWriteOps.GetDeletedAccountsAsync(default).ConfigureAwait(true);
+            this._retentionDays = days;
+            this._deleted = deleted;
+        }
+        catch (AdminOperationException)
+        {
+            // Non-administrators or prerender circuits do not load deleted accounts.
+        }
+    }
+
+    private async Task SoftDeleteSelectedAsync()
+    {
+        if (this._selectedLogins.Count == 0 || string.IsNullOrWhiteSpace(this._deleteReason))
+        {
+            return;
+        }
+
+        this._busy = true;
+        try
+        {
+            var actor = this.AuthState is { } s ? (await s.ConfigureAwait(true)).User.Identity?.Name ?? "admin" : "admin";
+            await this._accountWriteOps.SoftDeleteAccountsAsync(this._selectedLogins.ToList(), this._deleteReason, actor, default).ConfigureAwait(true);
+            this._selectedLogins.Clear();
+            this._deleteReason = string.Empty;
+            this._confirmSoftDelete = false;
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this._toastService.ShowSuccess(L("Selected account(s) soft-deleted.", "Đã chuyển tài khoản vào thùng rác."));
+        }
+        catch (Exception ex)
+        {
+            this._toastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task RestoreAsync(string loginName)
+    {
+        this._busy = true;
+        try
+        {
+            await this._accountWriteOps.RestoreDeletedAccountAsync(loginName, default).ConfigureAwait(true);
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this._toastService.ShowSuccess(L($"Restored {loginName}.", $"Đã khôi phục {loginName}."));
+        }
+        catch (Exception ex)
+        {
+            this._toastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task PermanentDeleteAsync(string loginName)
+    {
+        this._busy = true;
+        try
+        {
+            await this._accountWriteOps.PermanentlyDeleteAccountAsync(loginName, default).ConfigureAwait(true);
+            this._confirmPermanentLogin = null;
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this._toastService.ShowSuccess(L($"Permanently deleted {loginName}.", $"Đã xóa vĩnh viễn {loginName}."));
+        }
+        catch (Exception ex)
+        {
+            this._toastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task SaveRetentionAsync()
+    {
+        this._busy = true;
+        try
+        {
+            await this._accountWriteOps.SetDeletionRetentionDaysAsync(this._retentionDays, default).ConfigureAwait(true);
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this._toastService.ShowSuccess(L("Saved deletion retention days.", "Đã lưu số ngày giữ tài khoản đã xóa."));
+        }
+        catch (Exception ex)
+        {
+            this._toastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task PurgeExpiredAsync()
+    {
+        this._busy = true;
+        try
+        {
+            await this._accountWriteOps.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(true);
+            await this.ReloadDeletedAsync().ConfigureAwait(true);
+            this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
+        }
+        catch (Exception ex)
+        {
+            this._toastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+}

@@ -7,7 +7,7 @@ import { BAG, BAG_GRID_ORIGIN, clickAt, enterWorld, expectNoPageErrors, gridSlot
 
 interface MixItem { group: number; number: number; level: number; width: number; height: number }
 interface ChaosGame {
-  online: { characters: Map<number, { id: number; monsterNumber: number | null }>; walkTo(cell: { x: number; y: number }): boolean; talkTo(npc: unknown): void; say(text: string): void };
+  online: { characters: Map<number, { id: number; monsterNumber: number | null }>; walkTo(cell: { x: number; y: number }): boolean; cellNextTo(cell: { x: number; y: number }): { x: number; y: number } | null; talkTo(npc: unknown): void; say(text: string): void };
   inventory: { items: Map<number, MixItem>; mix: Map<number, MixItem>; money: number; openWindow: number | null };
   mapNumber: number;
 }
@@ -32,7 +32,14 @@ test('mixes a jewel into a potion at the Chaos Goblin', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), { timeout: 90_000 }).toBe(3);
   await page.waitForTimeout(5_000);
   const goblin = () => page.evaluate((number) => [...(window as unknown as Win).__game.online.characters.values()].find((c) => c.monsterNumber === number)?.id ?? null, CHAOS_GOBLIN);
-  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 181, y: 105 }));
+  // To a walkable cell beside the goblin (180, 103): (181, 105) is a blocked cell (NOMOVE), so walkTo did nothing and
+  // the test only passed when /move noria happened to land within sight of the goblin (CI: at 172,116 it didn't).
+  const walked = await page.evaluate(() => {
+    const online = (window as unknown as Win).__game.online;
+    const next = online.cellNextTo({ x: 180, y: 103 });
+    return next !== null && online.walkTo(next);
+  });
+  expect(walked, 'a walk to a walkable cell beside the Chaos Goblin').toBe(true);
   await expect.poll(goblin, { timeout: 90_000 }).not.toBeNull();
   await page.evaluate((id) => { const g = (window as unknown as Win).__game; g.online.talkTo(g.online.characters.get(id)); }, (await goblin())!);
 

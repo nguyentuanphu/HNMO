@@ -412,8 +412,12 @@ public sealed class EscrowContractsPlugIn :
             })
             .ToList();
 
-        var jewelBalances = JewelBankStore.Open(cfg.JewelBankFileName).Read(d =>
-            d.Accounts.TryGetValue(login, out var m) ? m : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        var jewelBalances = accountId == Guid.Empty
+            ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, int>(
+                await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false),
+                StringComparer.OrdinalIgnoreCase);
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
         var tcAcct = this.GetTradeCreditEngine().GetAccount(login);
         var nowUtc = DateTime.UtcNow;
@@ -564,24 +568,79 @@ public sealed class EscrowContractsPlugIn :
         _ => CashShopCoinType.WCoinC,
     };
 
-    private static void RefundJewelsToBank(JewelBankStore store, string login, IReadOnlyList<EscrowJewelLine> jewels)
+    private static async ValueTask EnsureJewelBankImportedAsync(Player player, string jewelBankFileName)
     {
-        store.Mutate(d =>
+        if (player.Account is not { } account)
         {
-            if (!d.Accounts.TryGetValue(login, out var bal))
-            {
-                bal = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                d.Accounts[login] = bal;
-            }
+            return;
+        }
 
-            foreach (var j in jewels)
-            {
-                bal.TryGetValue(j.JewelKey, out var have);
-                bal[j.JewelKey] = have + j.Quantity;
-            }
+        await JewelBankDatabaseImport.RunAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            JewelBankStore.Open(jewelBankFileName),
+            dryRun: false,
+            account.LoginName,
+            account.GetId()).ConfigureAwait(false);
+    }
 
-            return (true, true);
-        });
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> AcceptGates = new(StringComparer.OrdinalIgnoreCase);
+
+    private static Guid DeterministicOperationId(string scope)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(scope));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    private static async ValueTask<AssetCommitStatus?> TryAdjustJewelBankAsync(
+        Player player,
+        Guid operationId,
+        string kind,
+        string payload,
+        IReadOnlyList<JewelBankDelta> deltas)
+    {
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        if (accountId == Guid.Empty || deltas.Count == 0)
+        {
+            return AssetCommitStatus.Refused;
+        }
+
+        var request = new AssetOperationRequest(
+            operationId,
+            accountId,
+            kind,
+            AssetOperationCommitter.PayloadHash(payload),
+            "escrow",
+            payload,
+            deltas);
+        return await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<AssetCommitStatus?> RefundJewelsToBankAsync(Player player, string scopeKey, IReadOnlyList<EscrowJewelLine> jewels)
+    {
+        if (jewels.Count == 0)
+        {
+            return AssetCommitStatus.Committed;
+        }
+
+        var deltas = jewels
+            .GroupBy(j => j.JewelKey, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new JewelBankDelta(g.Key, g.Sum(x => x.Quantity), int.MaxValue))
+            .Where(d => d.Delta > 0)
+            .ToList();
+        if (deltas.Count == 0)
+        {
+            return AssetCommitStatus.Committed;
+        }
+
+        var payload = "refund|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{d.Delta}"));
+        var status = await TryAdjustJewelBankAsync(player, DeterministicOperationId($"escrow:refund:{scopeKey}"), "escrow-refund", payload, deltas).ConfigureAwait(false);
+        if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+        {
+            player.Logger.LogError("Escrow: Jewel Bank refund failed for {Scope} with status {Status}.", scopeKey, status);
+        }
+
+        return status;
     }
 
     private static (string En, string Vi) TranslateError(string err, EscrowConfiguration cfg) => err switch
@@ -759,41 +818,10 @@ public sealed class EscrowContractsPlugIn :
             }
         }
 
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
-        if (jewelsList.Count > 0)
-        {
-            var okJewels = jewelStore.Mutate(d =>
-            {
-                if (!d.Accounts.TryGetValue(login, out var bal))
-                {
-                    return (false, false);
-                }
+        var opScope = ReadString(json, "clientRequestId") is { Length: > 0 } reqId
+            ? $"{login}:{reqId}"
+            : Guid.NewGuid().ToString("N");
 
-                foreach (var j in jewelsList)
-                {
-                    if (!bal.TryGetValue(j.JewelKey, out var have) || have < j.Quantity)
-                    {
-                        return (false, false);
-                    }
-                }
-
-                foreach (var j in jewelsList)
-                {
-                    bal[j.JewelKey] -= j.Quantity;
-                }
-
-                return (true, true);
-            });
-            if (!okJewels)
-            {
-                RefundAccountCoins(player, coinType, sellerCoinDebit);
-                await this.SendStateAsync(player, true, "Not enough jewels in your Jewel Bank.", "Không đủ ngọc trong Ngân Hàng Ngọc.", true).ConfigureAwait(false);
-                return;
-            }
-        }
-
-        // The real items leave the bag into storages of their own; the contract keeps their ids, so whoever gets them
-        // gets these very items with all their details. They go back to the bag if the contract isn't made.
         var heldItems = new List<HeldItems.Held>();
         foreach (var (entity, snapshot) in pickedItems)
         {
@@ -805,17 +833,67 @@ public sealed class EscrowContractsPlugIn :
                 }
 
                 RefundAccountCoins(player, coinType, sellerCoinDebit);
-                if (jewelsList.Count > 0)
-                {
-                    RefundJewelsToBank(jewelStore, login, jewelsList);
-                }
-
                 await this.SendStateAsync(player, true, "The items couldn't be placed in escrow; they stay in your bag.", "Không thể ký gửi vật phẩm; chúng vẫn ở trong túi đồ.", true).ConfigureAwait(false);
                 return;
             }
 
             snapshot.StorageId = heldId;
             heldItems.Add(held);
+        }
+
+        var zenRemoved = false;
+        if (escrowedZen > 0)
+        {
+            if (!player.TryRemoveMoney((int)Math.Min(int.MaxValue, escrowedZen)))
+            {
+                foreach (var back in heldItems)
+                {
+                    await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
+                }
+
+                RefundAccountCoins(player, coinType, sellerCoinDebit);
+                await this.SendStateAsync(player, true, "Insufficient Zen in inventory.", "Không đủ Zen trong túi đồ.", true).ConfigureAwait(false);
+                return;
+            }
+
+            zenRemoved = true;
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        if (jewelsList.Count > 0)
+        {
+            var deltas = jewelsList
+                .GroupBy(j => j.JewelKey, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new JewelBankDelta(g.Key, -g.Sum(x => x.Quantity), int.MaxValue))
+                .ToList();
+            var payload = "create|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{-d.Delta}"));
+            var jewelStatus = await TryAdjustJewelBankAsync(player, DeterministicOperationId($"escrow:create:{opScope}"), "escrow-create", payload, deltas).ConfigureAwait(false);
+            if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+            {
+                foreach (var back in heldItems)
+                {
+                    await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
+                }
+
+                if (zenRemoved)
+                {
+                    player.TryAddMoney((int)Math.Min(int.MaxValue, escrowedZen));
+                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                }
+
+                RefundAccountCoins(player, coinType, sellerCoinDebit);
+                if (jewelStatus == AssetCommitStatus.Refused)
+                {
+                    await this.SendStateAsync(player, true, "Not enough jewels in your Jewel Bank.", "Không đủ ngọc trong Ngân Hàng Ngọc.", true).ConfigureAwait(false);
+                }
+                else
+                {
+                    player.Logger.LogError("Escrow create Jewel Bank debit returned {Status} for {Login} ({Scope}).", jewelStatus, login, opScope);
+                    await this.SendStateAsync(player, true, "Unable to verify Jewel Bank transaction; please retry or contact an administrator.", "Không thể xác minh giao dịch Ngân Hàng Ngọc; vui lòng thử lại hoặc liên hệ quản trị viên.", true).ConfigureAwait(false);
+                }
+
+                return;
+            }
         }
 
         var snapshots = pickedItems.Select(p => p.Snapshot).ToList();
@@ -873,21 +951,18 @@ public sealed class EscrowContractsPlugIn :
                 await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
             }
 
-            RefundAccountCoins(player, coinType, sellerCoinDebit);
-            if (jewelsList.Count > 0)
+            if (zenRemoved)
             {
-                RefundJewelsToBank(jewelStore, login, jewelsList);
+                player.TryAddMoney((int)Math.Min(int.MaxValue, escrowedZen));
+                await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
             }
+
+            RefundAccountCoins(player, coinType, sellerCoinDebit);
+            await RefundJewelsToBankAsync(player, $"create-rollback:{opScope}", jewelsList).ConfigureAwait(false);
 
             var (en, vi) = TranslateError(err, cfg);
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
-        }
-
-        if (escrowedZen > 0)
-        {
-            player.TryRemoveMoney((int)Math.Min(int.MaxValue, escrowedZen));
-            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
         // The contract holds the items and Zen now: save the player at once, so a restart can't bring them back
@@ -1206,84 +1281,110 @@ public sealed class EscrowContractsPlugIn :
         EscrowContract? completed = null;
         string err = "InvalidRequest";
 
-        // Peek contract currency first so payment check can verify/debit atomically before finalizing.
-        var targetContract = engine.Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase)));
-        if (targetContract is null)
+        var gate = AcceptGates.GetOrAdd(contractId, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            await this.SendStateAsync(player, true, "Contract not found.", "Không tìm thấy hợp đồng.", true).ConfigureAwait(false);
-            return;
-        }
+            var targetContract = engine.Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase)));
+            if (targetContract is null)
+            {
+                await this.SendStateAsync(player, true, "Contract not found.", "Không tìm thấy hợp đồng.", true).ConfigureAwait(false);
+                return;
+            }
 
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
-        if (targetContract.PriceCurrency == EscrowCurrency.Zen)
-        {
-            (err, completed) = engine.AcceptContractAtomic(
-                login,
-                charName,
-                contractId,
-                confirmHighValue,
-                now,
-                c =>
+            if (targetContract.PriceCurrency == EscrowCurrency.Zen)
+            {
+                (err, completed) = engine.AcceptContractAtomic(
+                    login,
+                    charName,
+                    contractId,
+                    confirmHighValue,
+                    now,
+                    c => player.Money >= c.BuyerTotalDebit && player.TryRemoveMoney((int)Math.Min(int.MaxValue, c.BuyerTotalDebit)));
+                if (err == "Ok")
                 {
-                    if (player.Money < c.BuyerTotalDebit)
+                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                }
+            }
+            else if (targetContract.PriceCurrency is >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife)
+            {
+                var jk = targetContract.PriceCurrency.ToString();
+                var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
+                var acceptStatus = await TryAdjustJewelBankAsync(
+                    player,
+                    DeterministicOperationId($"escrow:accept:{contractId}:{login}"),
+                    "escrow-accept",
+                    $"accept:{contractId}:{jk}:{debitAmount}",
+                    [new JewelBankDelta(jk, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                if (acceptStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                {
+                    if (acceptStatus != AssetCommitStatus.Refused)
                     {
-                        return false;
+                        player.Logger.LogError("Escrow accept Jewel Bank debit returned {Status} for {ContractId} ({Login}).", acceptStatus, contractId, login);
                     }
 
-                    return player.TryRemoveMoney((int)Math.Min(int.MaxValue, c.BuyerTotalDebit));
-                });
-            if (err == "Ok")
+                    err = acceptStatus == AssetCommitStatus.Refused ? "PaymentFailed" : "TransactionUnknown";
+                    completed = null;
+                }
+                else
+                {
+                    (err, completed) = engine.AcceptContractAtomic(
+                        login,
+                        charName,
+                        contractId,
+                        confirmHighValue,
+                        now,
+                        _ => true);
+                    if (err != "Ok" || completed is null)
+                    {
+                        var rollbackStatus = await TryAdjustJewelBankAsync(
+                            player,
+                            DeterministicOperationId($"escrow:accept-rollback:{contractId}:{login}"),
+                            "escrow-accept-rollback",
+                            $"rollback:{contractId}:{jk}:{debitAmount}",
+                            [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                        if (rollbackStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                        {
+                            player.Logger.LogError("Escrow accept rollback failed ({Status}) for {ContractId} ({Login}).", rollbackStatus, contractId, login);
+                        }
+                    }
+                }
+            }
+            else if (targetContract.PriceCurrency == EscrowCurrency.TradeCredit)
             {
-                await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                (err, completed) = this.GetTradeCreditEngine().AcceptTradeCreditEscrow(
+                    login,
+                    charName,
+                    contractId,
+                    confirmHighValue,
+                    now);
+            }
+            else
+            {
+                // Coin payment (WCoinC / WCoinP / GoblinPoints)
+                var coinType = MapCoinType(targetContract.PriceCurrency);
+                (err, completed) = engine.AcceptContractAtomic(
+                    login,
+                    charName,
+                    contractId,
+                    confirmHighValue,
+                    now,
+                    c => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, c.BuyerTotalDebit)));
             }
         }
-        else if (targetContract.PriceCurrency is >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife)
+        finally
         {
-            var jk = targetContract.PriceCurrency.ToString();
-            (err, completed) = engine.AcceptContractAtomic(
-                login,
-                charName,
-                contractId,
-                confirmHighValue,
-                now,
-                c => jewelStore.Mutate(d =>
-                {
-                    if (!d.Accounts.TryGetValue(login, out var bal) || !bal.TryGetValue(jk, out var have) || have < c.BuyerTotalDebit)
-                    {
-                        return (false, false);
-                    }
-
-                    bal[jk] -= (int)c.BuyerTotalDebit;
-                    return (true, true);
-                }));
-        }
-        else if (targetContract.PriceCurrency == EscrowCurrency.TradeCredit)
-        {
-            (err, completed) = this.GetTradeCreditEngine().AcceptTradeCreditEscrow(
-                login,
-                charName,
-                contractId,
-                confirmHighValue,
-                now);
-        }
-        else
-        {
-            // Coin payment (WCoinC / WCoinP / GoblinPoints)
-            var coinType = MapCoinType(targetContract.PriceCurrency);
-            (err, completed) = engine.AcceptContractAtomic(
-                login,
-                charName,
-                contractId,
-                confirmHighValue,
-                now,
-                c => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, c.BuyerTotalDebit)));
+            gate.Release();
         }
 
         if (err != "Ok" || completed is null)
         {
-            var (en, vi) = err == "PaymentFailed"
-                ? ($"Insufficient balance ({targetContract.BuyerTotalDebit:N0} {targetContract.PriceCurrency} needed).", $"Không đủ số dư (cần {targetContract.BuyerTotalDebit:N0} {targetContract.PriceCurrency}).")
-                : TranslateError(err, cfg);
+            var (en, vi) = err switch
+            {
+                "PaymentFailed" => ("Insufficient balance to accept this contract.", "Không đủ số dư để nhận hợp đồng này."),
+                "TransactionUnknown" => ("Unable to verify Jewel Bank transaction; please retry or contact an administrator.", "Không thể xác minh giao dịch Ngân Hàng Ngọc; vui lòng thử lại hoặc liên hệ quản trị viên."),
+                _ => TranslateError(err, cfg),
+            };
             await this.SendStateAsync(player, true, en, vi, true).ConfigureAwait(false);
             return;
         }
@@ -1367,19 +1468,11 @@ public sealed class EscrowContractsPlugIn :
         }
 
         var cfg = engine.Configuration;
-        var jewelStore = JewelBankStore.Open(cfg.JewelBankFileName);
         var deliveredCount = 0;
 
-        foreach (var peeked in deliveries)
+        foreach (var delivery in deliveries)
         {
-            // The delivery leaves the store first, so each one is handed over once, whatever is asked again
-            // meanwhile; it goes back whole when the goods don't fit.
-            if (engine.TakeOwedDelivery(peeked.DeliveryId) is not { } delivery)
-            {
-                continue;
-            }
-
-            // Held items (the real ones) first, each saved into the bag at once; what doesn't fit stays owed.
+            // Credit goods FIRST; only remove the owed delivery after all credits succeed.
             var heldLeft = new List<EscrowItemSnapshot>();
             foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
             {
@@ -1401,7 +1494,6 @@ public sealed class EscrowContractsPlugIn :
                 continue;
             }
 
-            // Zen + items of older contracts (made again from their records) -> bag, all or nothing.
             var giftReward = new GiftCodes.GiftCodeOwedReward
             {
                 Reference = delivery.DeliveryId,
@@ -1425,7 +1517,6 @@ public sealed class EscrowContractsPlugIn :
             if ((giftReward.Items.Count > 0 || giftReward.Zen > 0)
                 && !await GiftCodes.GiftCodeRewards.GiveGoodsAsync(player, giftReward).ConfigureAwait(false))
             {
-                // The held items are in the bag now; what's left is owed.
                 delivery.Items = delivery.Items.Where(i => i.StorageId == Guid.Empty).ToList();
                 engine.RestoreOwedDelivery(delivery);
                 continue;
@@ -1433,7 +1524,14 @@ public sealed class EscrowContractsPlugIn :
 
             if (delivery.Jewels.Count > 0)
             {
-                RefundJewelsToBank(jewelStore, login, delivery.Jewels);
+                var jewelStatus = await RefundJewelsToBankAsync(player, $"claim:{delivery.DeliveryId}", delivery.Jewels).ConfigureAwait(false);
+                if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                {
+                    delivery.Items = [];
+                    delivery.Zen = 0;
+                    engine.RestoreOwedDelivery(delivery);
+                    continue;
+                }
             }
 
             if (delivery.Coins > 0)
@@ -1444,6 +1542,7 @@ public sealed class EscrowContractsPlugIn :
                     GrantedBy).ConfigureAwait(false);
             }
 
+            engine.TakeOwedDelivery(delivery.DeliveryId);
             deliveredCount++;
         }
 

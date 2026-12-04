@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -30,8 +31,15 @@ internal class HnmoLeftoversCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || CombiningLeftoversPlugIn.Get(player.GameContext) is not { } plugIn)
+        if (player.SelectedCharacter is null)
         {
+            return;
+        }
+
+        if (CombiningLeftoversPlugIn.Get(player.GameContext) is not { } plugIn)
+        {
+            await player.InvokeViewPlugInAsync<IHnmoLeftoversViewPlugIn>(p =>
+                p.ShowLeftoversAsync("{\"v\":1,\"enabled\":false,\"exchangeNpcNumber\":0,\"effectiveMaxBoxLevel\":0,\"recipes\":[],\"offers\":[]}", requested: true)).ConfigureAwait(false);
             return;
         }
 

@@ -223,6 +223,14 @@ export function mapName(mapNumber: number): string {
   return EVENT_MAP_NAMES.find((entry) => entry.maps.includes(mapNumber))?.name ?? MAP_NAMES[mapNumber] ?? `Map ${mapNumber}`;
 }
 
+export const ALL_MAP_NUMBERS = [
+  ...new Set([
+    ...KNOWN_MAPS,
+    ...SHARED_FOLDERS.flatMap((entry) => entry.maps),
+    ...EVENT_MAP_NAMES.flatMap((entry) => entry.maps),
+  ]),
+].sort((a, b) => a - b);
+
 export async function loadWorldData(mapNumber: number): Promise<WorldData> {
   const worldNumber = filesFolder(mapNumber);
   const dir = `World${worldNumber}`;

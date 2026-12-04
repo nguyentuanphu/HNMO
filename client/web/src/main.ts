@@ -149,7 +149,7 @@ import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
 import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
-import { clearResumePlan, loadResumePlan, Reconnector, type ResumePlan } from './net/reconnect.js';
+import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
 import { LoadMeter, trackLoad } from './loadProgress.js';
@@ -294,6 +294,7 @@ export interface GameState {
   windowMenu?: WindowMenu;
   sysMenu?: SysMenu;
   mobileHud?: MobileHud;
+  pingMs?: number | null;
   connection?: Connection;
   cooldowns?: typeof skillCooldowns;
   /** The camera's turn and distance (the mouse and the touch controls change them). */
@@ -568,6 +569,7 @@ function warmCharacterModels(): void {
   const bodySets = [1, 2, 3, 4, 5, 6, 7];
   const next = () => {
     void waitForUrgentUi().then(() => {
+      if (!state.connection || state.connection.closed) { charactersWarmed = false; return; }
       const bodySet = bodySets.shift();
       if (bodySet === undefined) return;
       void createPlayerCharacter({ id: -bodySet, name: '', bodySet }).catch(() => undefined).finally(() => {
@@ -740,7 +742,7 @@ let lastMobileHudUpdate = 0;
 function pickNearestMonster(maxCells = 9): Character | null {
   const online = state.online;
   if (!online) return null;
-  if (lockedTarget && !lockedTarget.dead && online.characters.has(lockedTarget.id)) {
+  if (lockedTarget && !lockedTarget.dead && online.characters.get(lockedTarget.id) === lockedTarget) {
     const d = Math.max(Math.abs(lockedTarget.cell.x - online.hero.cell.x), Math.abs(lockedTarget.cell.y - online.hero.cell.y));
     if (d <= maxCells) return lockedTarget;
   }
@@ -844,9 +846,11 @@ function updateLabels(): void {
   const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
     const rect = canvasRect();
+    const hideOtherPlayers = performanceFlags().hideOtherPlayers;
     const candidates: Character[] = [...state.online.characters.values()];
     if (speechBalloons.has(hero)) candidates.push(hero);
     for (const character of candidates) {
+      if (hideOtherPlayers && character.kind === 'player' && character !== hero) continue;
       const balloon = speechBalloons.get(character);
       // A pointed player's name box (with its Gens mark and guild line) is the Gens marks' (ui/gensWindow.ts).
       const showByAlt = alwaysShowNames && !inChaosCastle;
@@ -917,6 +921,8 @@ function cullCharacters(online: OnlineWorld): void {
 
 let last = performance.now();
 let frames = 0, fpsTime = 0, currentFps = 0;
+/** The walk time the last frame's cap left out (see frame()): the movement recorder counts it, or a long frame's walk looks like a jump. */
+let lastWalkCatchUp = 0;
 
 function frame(now: number): void {
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
@@ -925,6 +931,7 @@ function frame(now: number): void {
   last = now;
   // The time the frame cap left out: the walks still move on by it.
   const walkCatchUp = Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - dt;
+  lastWalkCatchUp = Math.max(0, walkCatchUp);
   if (walkCatchUp > 0 && state.hero && state.world) {
     state.hero.advance(walkCatchUp, state.world);
     for (const character of state.online?.characters.values() ?? []) character.advance(walkCatchUp, state.world);
@@ -945,7 +952,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.hero.update(dt, state.world!);
     if (state.online) cullCharacters(state.online);
     state.online?.update(dt);
-    if (movementRecorder.enabled) movementRecorder.recordFrame(dt, state.hero, state.online?.characters.values());
+    if (movementRecorder.enabled) movementRecorder.recordFrame(dt + lastWalkCatchUp, state.hero, state.online?.characters.values());
     rec?.lap('characters');
     state.combat?.update();
     if (state.ground && state.world) state.ground.update(state.world);
@@ -1038,6 +1045,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
         targetName: lockedTarget && !lockedTarget.dead ? lockedTarget.name : null,
         targetHealth: lockedTarget && !lockedTarget.dead ? lockedTarget.healthStatus : null,
         zen: state.inventory?.money,
+        pingMs: state.pingMs,
         skillHotkeys,
         potionCounts,
       });
@@ -1072,6 +1080,7 @@ function showError(error: unknown): void {
   worldMeter?.dispose();
   worldMeter = null;
   hideLoadingScreen();
+  setStatus('');
   ui.loginError.textContent = error instanceof Error ? error.message : String(error);
   ui.loginError.hidden = false;
 }
@@ -1326,15 +1335,21 @@ function startStage(): CharacterStage {
       meter.dispose();
       bar.close();
       console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage();
+      if (characterStage === stage) releaseStage({ keepChoice: true });
       return false;
     });
   return stage;
 }
 
-/** Puts the stage away: its world, models, listeners, windows and labels (before the game world loads, or on an error). */
-function releaseStage(): void {
-  serverSelectClose?.();
+/**
+ * Puts the stage away: its world, models, listeners, windows and labels (before the game world loads, or on an error).
+ * `keepChoice`: the stage goes but the server choice under it stays live (the stage couldn't load, or the plain screens
+ * were switched on while the choice is open). Without it the plain list's buttons stayed on screen with their clicks
+ * switched off, so a tap on a server did nothing (1.0.2 review).
+ */
+function releaseStage(options: { keepChoice?: boolean } = {}): void {
+  if (!options.keepChoice) serverSelectClose?.();
+  else serverSelectStageGone?.();
   characterStage?.dispose();
   stageClose?.();
   stageClose = null;
@@ -1419,7 +1434,7 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
     })
     .catch((error: unknown) => {
       console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage();
+      if (characterStage === stage) releaseStage({ keepChoice: true });
     });
   return stage;
 }
@@ -1659,6 +1674,13 @@ class DestinationGoneError extends Error {
   }
 }
 
+class StartupAbortedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StartupAbortedError';
+  }
+}
+
 const destinationGone = (): string => (currentLanguage() === 'vi'
   ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
   : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
@@ -1844,23 +1866,42 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
     selectWindow = opened;
     state.serverSelect = opened;
   }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
-  const stopUpdates = source.subscribe(() => { selectWindow?.update(serverSelectGroups(source, vi)); });
+  const stopUpdates = source.subscribe(() => {
+    selectWindow?.update(serverSelectGroups(source, vi));
+    const list = source.servers();
+    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+      source.pick(list[0]);
+    }
+  });
+  // If only one server is already open and other realms aren't loading, skip the choice immediately.
+  const initialServers = source.servers();
+  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+    queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
+  }
+  // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
+  const stageGone = () => {
+    selectWindow?.close();
+    selectWindow = null;
+    state.serverSelect = null;
+  };
   const close = () => {
     done = true;
     stopUpdates();
     unmountList();
     unmountBar();
-    selectWindow?.close();
-    selectWindow = null;
-    state.serverSelect = null;
+    stageGone();
     if (serverSelectClose === close) serverSelectClose = null;
+    if (serverSelectStageGone === stageGone) serverSelectStageGone = null;
   };
   serverSelectClose = close;
+  serverSelectStageGone = stageGone;
   return source.choice.finally(close);
 }
 
 /** Closes the server choice's window (also when quick play answered the choice instead). */
 let serverSelectClose: (() => void) | null = null;
+/** Closes only the server choice's window over the stage; the plain list keeps taking clicks. */
+let serverSelectStageGone: (() => void) | null = null;
 
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
@@ -1920,6 +1961,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const connection = ticket
     ? await loginWithTicket(settings.relay, address, settings.username, ticket)
     : await login(settings.relay, address, settings.username, settings.password);
+  document.body.classList.remove('hnmo-offline');
+  if (!ticket && settings.username) {
+    const { password: _pw, ...remembered } = settings;
+    saveSettings(remembered);
+    rememberSavedAccount(remembered);
+    renderSavedAccounts();
+  }
   state.connection = connection; // tests feed recorded packets through it (dispatch)
   resumeStep('characters');
   // A logout the server answers, or a ban notice, closes the connection on purpose: no reconnect after it.
@@ -1941,6 +1989,62 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // What a reconnect comes back to (net/reconnect.ts): this server and this character.
   const comeBack: Omit<ResumePlan, 'attempt' | 'lostAt'> = {
     account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: character.name,
+  };
+  let startupActive = true;
+  let abortStartup: ((reason: unknown) => void) | null = null;
+  let cleanupStartupUi: (() => void) | null = null;
+  let onCloseExtras: (() => void) | null = null;
+  let pingTimerId = 0;
+  const cleanupAttempt = () => {
+    startupActive = false;
+    if (pingTimerId) { clearInterval(pingTimerId); pingTimerId = 0; }
+    deferBackgroundPrepare(false);
+    worldMeter?.dispose();
+    worldMeter = null;
+    hideLoadingScreen();
+    cleanupStartupUi?.();
+  };
+  connection.onClose = () => {
+    const stale = state.connection !== connection;
+    if (startupActive) {
+      cleanupAttempt();
+      abortStartup?.(new StartupAbortedError('Connection closed during startup'));
+    }
+    if (stale) return;
+    window.dispatchEvent(new Event('hnmo-connection-closed'));
+    document.body.classList.add('hnmo-offline');
+    onCloseExtras?.();
+    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
+    // being left): the reconnect box, and tries to come back to this server and this character.
+    if (!connection.closedByGame && !closedByServer && !leavingPage) {
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+      return;
+    }
+    setStatus('Disconnected from the server.', 1);
+    document.getElementById('hnmoDisconnectBar')?.remove();
+    const bar = document.createElement('div');
+    bar.id = 'hnmoDisconnectBar';
+    Object.assign(bar.style, {
+      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '95',
+      display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px',
+      borderRadius: '10px', border: '1px solid #d9b155', background: 'rgba(12,16,26,0.92)',
+      color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
+    });
+    const label = document.createElement('span');
+    label.textContent = currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
+    Object.assign(btn.style, {
+      padding: '6px 12px', borderRadius: '6px', border: '1px solid #d9b155',
+      background: '#d9b155', color: '#1b1408', fontWeight: '700', cursor: 'pointer',
+    });
+    btn.onclick = () => {
+      bar.remove();
+      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
+    };
+    bar.append(label, btn);
+    document.body.append(bar);
   };
   showLoadingScreen(); // until the world is ready (CLoadingScene)
   deferBackgroundPrepare(true);
@@ -2491,6 +2595,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     worn: () => {
       const result: { slot: number; percent: number; cost: number }[] = [];
       for (let slot = 0; slot < 12; slot++) {
+        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {
@@ -2504,6 +2609,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     itemName: (item) => itemName(item.group, item.number),
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
+    lootFilter: () => loadAutoLootFilter(),
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
@@ -2870,9 +2976,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
+  let vipEnabled = true;
+  void fetch('/api/website/settings/public').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean } | null) => {
+    if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
+  }).catch(() => {});
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'u' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); vip.toggle(); }
+    if (event.key.toLowerCase() === 'u' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (!vipEnabled) return;
+      event.preventDefault();
+      vip.toggle();
+    }
   });
   window.addEventListener('hnmo-vip-open', () => { vip.open(); });
   // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.
@@ -3280,7 +3394,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     if (event.key.toLowerCase() === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) { event.preventDefault(); void state.commandWindow?.toggle(); }
-    else if (event.key.toLowerCase() === 'j' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
+    else if (event.key.toLowerCase() === 'j' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
       if (chatCommandWindow.commandCount > 0 || chatCommandWindow.isOpen) { event.preventDefault(); void chatCommandWindow.toggle(); }
     }
   });
@@ -3493,31 +3607,204 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       return next;
     },
     sellJunk: () => {
-      let sold = 0;
-      if (itemWindows.shop.isOpen) {
-        for (const [slot, item] of inventory.items) {
-          if (slot >= 12 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
-            inventory.sell(slot);
-            sold++;
-            if (sold >= 8) break;
-          }
+      if (!itemWindows.shop.isOpen) {
+        chat.add('Talk to an NPC merchant first, then tap Sell Junk.', 'system');
+        return;
+      }
+      // Regular inventory slots only (12..75), excluding personal store slots (>= 76).
+      const junkSlots: number[] = [];
+      for (const [slot, item] of inventory.items) {
+        if (slot >= 12 && slot < 76 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
+          junkSlots.push(slot);
         }
       }
-      chat.add(sold > 0 ? `Queued selling ${sold} junk item(s).` : 'Talk to an NPC merchant first, then tap Sell Junk.', 'system');
+      if (junkSlots.length === 0) {
+        chat.add('No junk items to sell.', 'system');
+        return;
+      }
+      chat.add(`Selling ${junkSlots.length} junk item(s)...`, 'system');
+      let index = 0;
+      const sellNext = () => {
+        if (!itemWindows.shop.isOpen || index >= junkSlots.length) return;
+        const slot = junkSlots[index];
+        if (!inventory.items.has(slot)) { index++; sellNext(); return; }
+        if (inventory.sell(slot)) {
+          index++;
+          window.setTimeout(sellNext, 180);
+        } else {
+          window.setTimeout(sellNext, 180);
+        }
+      };
+      sellNext();
     },
     repairAll: () => {
-      let sent = 0;
-      for (let slot = 0; slot < 12; slot++) {
-        if (inventory.items.has(slot)) { inventory.repair(slot, true); sent++; }
+      if (itemWindows.shop.isOpen) {
+        inventory.repair(0xff, false);
+        chat.add('Repair All sent to merchant.', 'system');
+        return;
       }
-      chat.add(sent > 0 ? `Repair requested for ${sent} equipped item(s).` : 'No equipped items need repair.', 'system');
+      const slots: number[] = [];
+      for (let slot = 0; slot < 12; slot++) {
+        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        const item = inventory.items.get(slot);
+        if (!item) continue;
+        try {
+          if (item.durability < maxDurability(item)) slots.push(slot);
+        } catch {
+          slots.push(slot);
+        }
+      }
+      if (slots.length === 0) {
+        chat.add('No equipped items need repair.', 'system');
+        return;
+      }
+      let cost = 0;
+      try { cost = repairAllCost(slots.map((s) => [s, inventory.items.get(s)!]), true); } catch { /* ignore */ }
+      const note = cost > 0
+        ? `Self-repair away from a merchant costs 2.5× Zen (${cost.toLocaleString()} Zen). Continue?`
+        : 'Self-repair away from a merchant costs 2.5× Zen. Continue?';
+      void confirmInGame(note).then((yes) => {
+        if (!yes) return;
+        for (const slot of slots) inventory.repair(slot, true);
+        chat.add(`Self-repair requested for ${slots.length} equipped item(s) (2.5× cost).`, 'system');
+      });
+    },
+    switchCharacter: () => {
+      const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };
+      saveResumePlan(switchPlan);
+      leavingPage = true;
+      try { connection.send('ClientToServer', 'LogOut', { Type: 1 }); } catch { /* closing */ }
+      const controller = new AbortController();
+      void reconnectTicket(switchPlan, controller.signal)
+        .then((entry) => {
+          if (entry !== 'signed-out') {
+            location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
+          }
+          location.reload();
+        })
+        .catch(() => {
+          location.reload();
+        });
     },
   });
-  state.mobileHud.setMode(gameOptionsWindow?.current.hudMode ?? 'auto');
+  const initialHudMode = gameOptionsWindow?.current.hudMode ?? 'auto';
+  state.mobileHud.setMode(initialHudMode);
+  window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: initialHudMode } }));
   state.mobileHud.setInWorld(true);
+
+  const openTouchAssignPicker = (title: string, choices: { label: string; onPick: () => void }[]) => {
+    document.getElementById('hnmoTouchAssign')?.remove();
+    const box = document.createElement('div');
+    box.id = 'hnmoTouchAssign';
+    Object.assign(box.style, {
+      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
+      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
+      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
+      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
+      font: '600 12px system-ui, sans-serif',
+    });
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.justifyContent = 'space-between';
+    header.style.alignItems = 'center';
+    header.textContent = title;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.onclick = () => box.remove();
+    header.append(closeBtn);
+    box.append(header);
+    if (choices.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.color = '#9aa0b2';
+      empty.textContent = 'None available';
+      box.append(empty);
+    }
+    for (const c of choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = c.label;
+      Object.assign(btn.style, {
+        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
+        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
+      });
+      btn.onclick = () => { c.onPick(); box.remove(); };
+      box.append(btn);
+    }
+    document.body.append(box);
+  };
+
+  window.addEventListener('hnmo-assign-skill', (event) => {
+    const detail = (event as CustomEvent<{ slot: number; key: string }>).detail;
+    if (!detail) return;
+    const hotkey = Number(detail.key);
+    if (Number.isNaN(hotkey)) return;
+    if (hud.hoveredSkill >= 0) {
+      skills.setHotkey(hotkey, hud.hoveredSkill);
+      return;
+    }
+    const choices: { label: string; onPick: () => void }[] = [];
+    for (const [idx, skillNum] of skills.skills) {
+      if (skillNum <= 0) continue;
+      const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
+      choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
+    }
+    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+  });
+
+  window.addEventListener('hnmo-assign-potion', (event) => {
+    const detail = (event as CustomEvent<{ slot: number; key: string }>).detail;
+    if (!detail) return;
+    const hovered = (itemWindows.bag.isOpen ? itemWindows.bag.hoverSlot : null)
+      ?? (itemWindows.extension.isOpen ? itemWindows.extension.hoverSlot : null);
+    const hoveredItem = hovered !== null && hovered >= 12 ? inventory.items.get(hovered) : undefined;
+    if (hoveredItem && hotkeys.bind(detail.slot, hoveredItem)) return;
+    const seen = new Set<string>();
+    const choices: { label: string; onPick: () => void }[] = [];
+    for (const [slotIdx, item] of inventory.items) {
+      if (slotIdx < 12) continue;
+      const id = `${item.group}:${item.number}:${item.level}`;
+      if (seen.has(id)) continue;
+      const label = itemName(item.group, item.number) || `${item.group}:${item.number}`;
+      // Show potions / consumables (group 14).
+      if (item.group !== 14) continue;
+      seen.add(id);
+      choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
+    }
+    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+  });
   earlyPackets.forEach((bytes) => online.handle(bytes));
+  cleanupStartupUi = () => {
+    buffStrip.close();
+    autoPlayBar.close();
+    hud.close();
+    chat.closeDocs();
+    settingsWindow.close();
+  };
+  onCloseExtras = () => {
+    vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
+  };
   // Wait for essential HUD/bar/chat RML documents to mount before hiding the loading screen and marking __viewerReady.
-  await Promise.all([buffStripReady, autoPlayBarReady, hudReady, chat.ready]);
+  try {
+    if (!startupActive || state.connection !== connection || connection.closed) {
+      throw new StartupAbortedError('Connection closed before essential UI mount');
+    }
+    const aborted = new Promise<never>((_, reject) => { abortStartup = reject; });
+    await Promise.race([Promise.all([buffStripReady, autoPlayBarReady, hudReady, chat.ready]), aborted]);
+    if (!startupActive || state.connection !== connection || connection.closed) {
+      throw new StartupAbortedError('Connection closed during essential UI mount');
+    }
+  } catch (error) {
+    cleanupAttempt();
+    if (!(error instanceof StartupAbortedError)) {
+      await Promise.allSettled([buffStripReady, autoPlayBarReady, hudReady, chat.ready]);
+      cleanupStartupUi();
+    }
+    throw error;
+  }
+  startupActive = false;
+  abortStartup = null;
   deferBackgroundPrepare(false);
   meter.finish();
   worldMeter = null;
@@ -3527,26 +3814,24 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     chat.add('Reconnected: the connection to the server was lost.', 'system');
     endResume();
   }
-  connection.onClose = () => {
-    window.dispatchEvent(new Event('hnmo-connection-closed'));
-    vip.reset(); vip.close(); giftBox.reset(); giftBox.close();
-    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
-    // being left): the reconnect box, and tries to come back to this server and this character.
-    if (!connection.closedByGame && !closedByServer && !leavingPage) {
-      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
-      return;
-    }
-    setStatus('Disconnected from the server. Reload the page to log in again.');
+  const measurePing = () => {
+    const start = performance.now();
+    void fetch('/api/website/settings', { method: 'HEAD', cache: 'no-store' })
+      .then(() => { state.pingMs = Math.max(1, Math.round(performance.now() - start)); })
+      .catch(() => { /* offline */ });
   };
+  measurePing();
+  pingTimerId = window.setInterval(() => { if (state.connection === connection) measurePing(); }, 10000);
+  const stillSession = () => state.connection === connection && !connection.closed;
   if (initialMap !== null) {
-    setTimeout(() => { void prewarmMapMonsters(warmer, initialMap, () => state.mapNumber === initialMap); }, 1_500);
+    setTimeout(() => { void prewarmMapMonsters(warmer, initialMap, () => stillSession() && state.mapNumber === initialMap); }, 1_500);
   }
   // The effect models, textures and programs are made ready in the background, so the first cast of a skill doesn't stall.
-  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object)); }, 3_000);
+  setTimeout(() => { void effects.prewarm((object) => warmObject(warmer, object), stillSession); }, 3_000);
   // The items' glow passes (levels, shines, excellent, ancient, the cloak's chrome) likewise, on a sword.
   setTimeout(() => {
     void prewarmItemGlow((level, excellent, ancient, place) => createItemModel({ group: 0, number: 0, glowLevel: level, excellent, ancient }, place),
-      (object) => warmObject(warmer, object));
+      (object) => warmObject(warmer, object), stillSession);
   }, 6_000);
   warmCharacterModels();
   // The touch HUD shows this line as a short toast with touch wording (mobileHud.ts styles #loading).
@@ -3726,11 +4011,19 @@ function startGame(play: () => Promise<void>): void {
   ui.loginError.hidden = true;
   ui.loginForm.querySelector('fieldset')!.disabled = true;
   play().then(() => {
+    if (!state.connection || state.connection.closed) return;
     document.body.classList.add('ready');
     ui.hud.hidden = false;
     window.__viewerReady = true;
   }).catch((error) => {
     deferBackgroundPrepare(false);
+    worldMeter?.dispose();
+    worldMeter = null;
+    hideLoadingScreen();
+    if (error instanceof StartupAbortedError) {
+      state.connection = undefined;
+      return;
+    }
     state.connection?.close();
     state.connection = undefined;
     console.error(error);
@@ -3887,8 +4180,8 @@ function initLogin() {
     }
   });
 
-  const resolveConnectPort = async (form: LoginSettings): Promise<LoginSettings> => {
-    if (!saved.port && form.port === '44406') {
+  const resolveConnectPort = async (form: LoginSettings, forceWebsitePort = false): Promise<LoginSettings> => {
+    if (forceWebsitePort || (!saved.port && form.port === '44406')) {
       const d = await websiteSettingsPromise;
       if (d?.connectServerPort && d.connectServerPort > 0) {
         return { ...form, port: String(d.connectServerPort) };
@@ -3915,13 +4208,13 @@ function initLogin() {
     if (plan) {
       resuming = plan;
       showReconnectBox('page').set('connecting');
-      startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
+      startGame(async () => playOnline({ ...(await resolveConnectPort(form, true)), relay: plan.relay }, pendingTicket.ticket, undefined, plan));
     } else if (pendingTicket.resume) {
       // A come-back ticket without its plan (another account's, expired or lost): never the server choice with a ticket
       // meant for a place; the login screen says so.
       startGame(async () => { throw new DestinationGoneError(destinationGone()); });
     } else {
-      startGame(async () => playOnline(await resolveConnectPort(form), pendingTicket.ticket, pendingTicket.go));
+      startGame(async () => playOnline(await resolveConnectPort(form, true), pendingTicket.ticket, pendingTicket.go));
     }
   }
 
@@ -3936,10 +4229,8 @@ function initLogin() {
       const resolved = await resolveConnectPort(form);
       const portInput = ui.loginForm.elements.namedItem('port') as HTMLInputElement | null;
       if (portInput && portInput.value === '44406' && resolved.port !== '44406') portInput.value = resolved.port;
-      const { password, ...remembered } = resolved;
-      saveSettings(remembered);
-      rememberSavedAccount(remembered);
-      renderSavedAccounts();
+      const { password, username: _u, ...withoutUser } = resolved;
+      saveSettings(withoutUser);
       return playOnline(resolved);
     });
   });
@@ -3953,9 +4244,12 @@ gameOptionsWindow = settingsWindow = setUpSettings(
   {
     performanceReport: () => { void perfWindow.open().then(() => perfWindow.record()); },
     textureQualityChanged: () => { clearTextureCache(); },
-    hudModeChanged: (mode: HudMode) => { state.mobileHud?.setMode(mode); },
+    hudModeChanged: (mode: HudMode) => {
+      state.mobileHud?.setMode(mode);
+      window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode } }));
+    },
     // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
-    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage(); },
+    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
   },

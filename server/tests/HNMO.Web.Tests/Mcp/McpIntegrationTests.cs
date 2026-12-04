@@ -488,6 +488,90 @@ public sealed class McpIntegrationTests : System.IDisposable
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
+    /// <summary>A custom DB-backed RBAC role assigned to an API key enforces permissions across real MCP and REST endpoints.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CustomRbacKeyEnforcesPermissionsAcrossMcpAndRestAsync()
+    {
+        var customKey = "omu_custom-rbac-mcp-rest-test";
+        var keyId = Guid.NewGuid();
+        var rbac = new Mock<IAdminRbacService>();
+        rbac.Setup(r => r.GetKeyEffectiveStateAsync(keyId, "CustomCashier", It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(new EffectiveRbacState(
+                ["CustomCashier"],
+                new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal)
+                {
+                    [AdminPermissionRegistry.CashShop] = AdminPermissionLevel.Change,
+                }));
+
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminPanel:Mcp:Enabled"] = "true",
+            ["AdminPanel:Mcp:ReadOnly"] = "false",
+            ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(Path.GetTempPath(), "hnmo-mcp-custom-rbac-keys"),
+        });
+        var keys = new InMemoryApiKeyRepository();
+        await keys.AddAsync(new ApiKey
+        {
+            Id = keyId,
+            Name = "custom-cashier",
+            KeyHash = ApiKeyGenerator.Hash(customKey),
+            KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(customKey),
+            Roles = "CustomCashier",
+            AllowedToolGroups = string.Empty,
+        }).ConfigureAwait(false);
+        builder.Services.AddSingleton<IApiKeyRepository>(keys);
+        builder.Services.AddSingleton(rbac.Object);
+        builder.Services.AddSingleton(Mock.Of<IModalService>());
+        builder.Services.AddSingleton(Mock.Of<IToastService>());
+        builder.Services.AddSingleton<IAdminUserRepository>(new InMemoryAdminUserRepository());
+        builder.Services.AddAdminPanelAuth(builder.Configuration);
+        builder.Services.AddAdminReadOperations();
+        builder.Services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>()).AddApplicationPart(typeof(AccountController).Assembly);
+        builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+        builder.Services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+        builder.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+        builder.Services.AddSingleton(Mock.Of<ILoginServer>());
+        builder.Services.AddSingleton(Mock.Of<IGuildServer>());
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        builder.Services.AddSingleton(servers.Object);
+        builder.Services.AddSingleton<IAdminReadModel, TestReadModel>();
+        builder.Services.AddSingleton(services => new PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, new ByDataSourceReferenceHandler(services.GetRequiredService<IDataSource<GameConfiguration>>())));
+        builder.Services.AddAdminMcp(builder.Configuration);
+        await using var app = builder.Build();
+        app.UseAdminPanelAuth();
+        app.MapControllers();
+        app.MapAdminMcp();
+        await app.StartAsync().ConfigureAwait(false);
+
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        await using var mcp = await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+            AdditionalHeaders = new Dictionary<string, string> { ["X-Api-Key"] = customKey },
+        }, http)).ConfigureAwait(false);
+
+        var tools = await mcp.ListToolsAsync().ConfigureAwait(false);
+        Assert.That(tools.Select(t => t.Name), Does.Contain("cashshop_get_balance"));
+        Assert.That(tools.Select(t => t.Name), Does.Not.Contain("accounts_get"));
+        Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await mcp.CallToolAsync("accounts_get", new Dictionary<string, object?> { ["loginName"] = "tester" }).ConfigureAwait(false));
+
+        using var restReq = new HttpRequestMessage(HttpMethod.Get, "/api/characters/Hero");
+        restReq.Headers.Add("X-Api-Key", customKey);
+        using var restResp = await http.SendAsync(restReq).ConfigureAwait(false);
+        Assert.That(restResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        using var cashReq = new HttpRequestMessage(HttpMethod.Get, "/api/accounts/tester/cash-shop");
+        cashReq.Headers.Add("X-Api-Key", customKey);
+        using var cashResp = await http.SendAsync(cashReq).ConfigureAwait(false);
+        Assert.That(cashResp.StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden).And.Not.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
     private static IEnumerable<ItemDefinition> ModifiedItems(ItemDefinition item)
     {
         yield return item;

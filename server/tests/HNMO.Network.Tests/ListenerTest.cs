@@ -604,17 +604,20 @@ public class ListenerTest
 
     /// <summary>
     /// The address of a relayed connection: the entry policy sees the raw address, the connection the relayed one.
+    /// Only the bridge listener reads the line; a players' listener keeps the raw address whatever comes first.
     /// </summary>
     /// <param name="header">What the client sends first.</param>
+    /// <param name="bridge">Whether it is the web bridge's listener.</param>
     /// <param name="expectedRelayed">The expected address of the connection; <c>null</c> for the raw one.</param>
     /// <returns>The task.</returns>
-    [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 51234 55901\r\n", "203.0.113.7:51234")]
-    [TestCase("PROXY UNKNOWN\r\n", null)]
-    [TestCase("PROXY TCP4 nope 127.0.0.1 1 2\r\n", null)]
-    [TestCase("", null)]
-    public async Task ProxyHeaderThroughListenerAsync(string header, string? expectedRelayed)
+    [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 51234 55901\r\n", true, "203.0.113.7:51234")]
+    [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 51234 55901\r\n", false, null)]
+    [TestCase("PROXY UNKNOWN\r\n", false, null)]
+    [TestCase("PROXY TCP4 nope 127.0.0.1 1 2\r\n", false, null)]
+    [TestCase("", false, null)]
+    public async Task ProxyHeaderThroughListenerAsync(string header, bool bridge, string? expectedRelayed)
     {
-        var listener = new Listener(0, null, null, NullLoggerFactory.Instance);
+        var listener = new Listener(0, null, null, NullLoggerFactory.Instance, bridge);
         EndPoint? rawSeen = null;
         var connected = new TaskCompletionSource<IConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
         listener.ClientAccepting += args =>

@@ -78,6 +78,8 @@ export class LeftoversWindow {
   private readonly panel: HnmoPanel;
   private state: LeftoversStatePayload | null = null;
   private activeTab: 'combine' | 'exchange' = 'combine';
+  private loadTimedOut = false;
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
     this.panel = createHnmoPanel('hnmo-leftovers-panel', tx('Combining Leftovers & Exchange (F10)', 'Đổi Đồ Dư & Nâng Hộp (F10)'));
@@ -108,6 +110,15 @@ export class LeftoversWindow {
   }
 
   public requestState(): void {
+    this.loadTimedOut = false;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (!this.state) {
+        this.loadTimedOut = true;
+        if (this.panel.isOpen()) this.render();
+      }
+    }, 5000);
     this.send('HnmoLeftoversCommand', { Action: 0, Id: '' });
   }
 
@@ -121,6 +132,8 @@ export class LeftoversWindow {
     if (!json) return true;
     try {
       this.state = JSON.parse(json) as LeftoversStatePayload;
+      this.loadTimedOut = false;
+      if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
       if (!this.panel.isOpen()) {
         this.panel.open();
       }
@@ -138,7 +151,9 @@ export class LeftoversWindow {
     if (!this.state) {
       const p = document.createElement('div');
       p.className = 'hnmo-muted';
-      p.textContent = tx('Loading recipes & exchange offers...', 'Đang tải công thức ghép & gói đổi...');
+      p.textContent = this.loadTimedOut
+        ? tx('Combining Leftovers is currently unavailable or turned off.', 'Tính năng Đổi đồ dư hiện không khả dụng hoặc đang tắt.')
+        : tx('Loading recipes & exchange offers...', 'Đang tải công thức ghép & gói đổi...');
       body.appendChild(p);
       return;
     }

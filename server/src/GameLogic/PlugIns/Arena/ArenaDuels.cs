@@ -23,7 +23,7 @@ public sealed class ArenaDuels
     private readonly object _gate = new();
     private readonly List<(Player Player, DateTime JoinedUtc)> _queue = [];
     private readonly ArenaStore _store;
-    private readonly ArenaConfiguration _configuration;
+    private volatile ArenaConfiguration _configuration;
     private int _matching;
 
     /// <summary>Initializes a new instance of the <see cref="ArenaDuels"/> class.</summary>
@@ -34,6 +34,11 @@ public sealed class ArenaDuels
         this._store = ArenaStore.Open(fileName);
         this._configuration = configuration ?? new ArenaConfiguration();
     }
+
+    /// <summary>Updates the configuration used for subsequent matches and point awards without clearing active queues.</summary>
+    /// <param name="configuration">The updated configuration, or <c>null</c> for defaults.</param>
+    public void UpdateConfiguration(ArenaConfiguration? configuration) =>
+        this._configuration = configuration ?? new ArenaConfiguration();
 
     /// <summary>Gets the store of the ranked records.</summary>
     public ArenaStore Store => this._store;

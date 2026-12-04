@@ -106,6 +106,7 @@ export class Chat {
   private systemLog: RmlDocument | null = null;
   private enabled = false;
   private building = false;
+  private docsClosed = false;
   private buildPromise: Promise<void> | null = null;
   private open = false;
   private measure: HTMLElement | null = null;
@@ -163,7 +164,23 @@ export class Chat {
     this.all = [...history.chat.map(old), ...this.all];
     this.whispers = this.all.filter((m) => m.kind === 'whisper');
     this.systemHistory = [...history.system.map(old), ...this.systemHistory];
-    if (buildDocs) this.buildPromise ??= this.build();
+    if (buildDocs) {
+      this.docsClosed = false;
+      this.buildPromise ??= this.build();
+    }
+  }
+
+  /** Closes the chat RML documents (e.g. when a startup attempt aborts or fails) and allows rebuilding. */
+  closeDocs(): void {
+    this.docsClosed = true;
+    this.building = false;
+    this.buildPromise = null;
+    this.systemLog?.close();
+    this.log?.close();
+    this.input?.close();
+    this.systemLog = null;
+    this.log = null;
+    this.input = null;
   }
 
   /** Adds a line: a said line has the speaker's name, the game's own messages go to the system log. */
@@ -311,11 +328,29 @@ export class Chat {
     if (this.building) return;
     this.building = true;
     const parent = this.options.parent ?? document.body;
-    [this.systemLog, this.log, this.input] = await Promise.all([
+    const pending = [
       openDocument('system_log', this.systemModel, { parent }),
       openDocument('chat_log', this.logModel, { parent }),
       openDocument('chat_input', this.inputModel, { parent }),
-    ]);
+    ] as const;
+    try {
+      const [systemLog, log, input] = await Promise.all(pending);
+      if (this.docsClosed) {
+        systemLog.close(); log.close(); input.close();
+        return;
+      }
+      this.systemLog = systemLog;
+      this.log = log;
+      this.input = input;
+    } catch (error) {
+      this.building = false;
+      this.buildPromise = null;
+      void Promise.allSettled(pending).then((results) => {
+        for (const r of results) if (r.status === 'fulfilled') r.value.close();
+      });
+      this.closeDocs();
+      throw error;
+    }
     for (const doc of [this.systemLog, this.log, this.input]) {
       doc.host.style.zIndex = '24';
       doc.host.setAttribute('data-no-i18n', '');

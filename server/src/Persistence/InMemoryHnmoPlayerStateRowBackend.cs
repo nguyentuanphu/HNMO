@@ -10,10 +10,11 @@ using System.Text.Json;
 /// <summary>
 /// Thread-safe indexed in-memory implementation of <see cref="IHnmoPlayerStateRowBackend"/> for tests and memory-only runs.
 /// </summary>
-public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoPlayerStateRowBackend
+public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoVersionedRowBackend
 {
     private readonly object _gate = new();
     private readonly Dictionary<(string Feature, string ScopeId), HnmoFeatureRow> _rows = new();
+    private readonly Dictionary<(string Feature, string ScopeId), long> _versions = new();
     private readonly List<HnmoFeatureRow> _archived = [];
 
     /// <inheritdoc />
@@ -37,13 +38,83 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoPlayerStateRowBacke
         {
             foreach (var row in upserts)
             {
-                this._rows[(row.Feature, row.ScopeId)] = row;
+                this.Put(row);
             }
 
             foreach (var key in deletes)
             {
-                this._rows.Remove(key);
+                this.Remove(key);
             }
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature)
+    {
+        lock (this._gate)
+        {
+            return this._rows
+                .Where(kv => string.Equals(kv.Key.Feature, feature, StringComparison.Ordinal))
+                .Select(kv => new HnmoVersionedRow(kv.Value, this._versions.GetValueOrDefault(kv.Key)))
+                .ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public HnmoVersionedRow? FindVersioned(string feature, string scopeId)
+    {
+        lock (this._gate)
+        {
+            return this._rows.TryGetValue((feature, scopeId), out var row) ? new HnmoVersionedRow(row, this._versions.GetValueOrDefault((feature, scopeId))) : null;
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
+    {
+        lock (this._gate)
+        {
+            return this._rows
+                .Where(kv => string.Equals(kv.Key.Feature, feature, StringComparison.Ordinal) && kv.Key.ScopeId.StartsWith(scopePrefix, StringComparison.Ordinal))
+                .Select(kv => kv.Value)
+                .ToList();
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+    {
+        lock (this._gate)
+        {
+            if (write is not null)
+            {
+                var key = (write.Row.Feature, write.Row.ScopeId);
+                var exists = this._rows.ContainsKey(key);
+                var matches = write.ExpectedVersion is { } expected
+                    ? exists && this._versions.GetValueOrDefault(key) == expected
+                    : !exists;
+                if (!matches)
+                {
+                    return false;
+                }
+
+                this.Put(write.Row);
+            }
+
+            foreach (var row in appends)
+            {
+                if (!this._rows.ContainsKey((row.Feature, row.ScopeId)))
+                {
+                    this.Put(row);
+                }
+            }
+
+            foreach (var key in deletes)
+            {
+                this.Remove(key);
+            }
+
+            return true;
         }
     }
 
@@ -58,7 +129,7 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoPlayerStateRowBacke
                 .ToList();
             foreach (var kv in expired)
             {
-                this._rows.Remove(kv.Key);
+                this.Remove(kv.Key);
                 this._archived.Add(kv.Value);
             }
 
@@ -86,5 +157,18 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoPlayerStateRowBacke
                 ? this._archived.Count
                 : this._archived.Count(r => string.Equals(r.Feature, feature, StringComparison.Ordinal));
         }
+    }
+
+    private void Put(HnmoFeatureRow row)
+    {
+        var key = (row.Feature, row.ScopeId);
+        this._rows[key] = row;
+        this._versions[key] = this._versions.GetValueOrDefault(key) + 1;
+    }
+
+    private void Remove((string Feature, string ScopeId) key)
+    {
+        this._rows.Remove(key);
+        this._versions.Remove(key);
     }
 }

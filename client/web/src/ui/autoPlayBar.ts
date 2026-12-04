@@ -24,13 +24,24 @@ export class AutoPlayBar {
     onLanguageChange(() => this.syncHints());
   }
 
+  private closed = false;
+
   async open(parent: HTMLElement = document.body): Promise<void> {
-    this.doc = await openDocument('mu_helper_bar', this.model, { parent });
+    this.closed = false;
+    const doc = await openDocument('mu_helper_bar', this.model, { parent });
+    if (this.closed) { doc.close(); return; }
+    this.doc = doc;
     this.doc.host.style.zIndex = '25';
     const panel = this.doc.$('#panel');
     if (panel) panel.style.pointerEvents = 'auto';
     this.place();
     this.syncHints();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.doc?.close();
+    this.doc = null;
   }
 
   private syncHints(): void {

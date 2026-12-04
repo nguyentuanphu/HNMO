@@ -42,6 +42,11 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     throw new AdminOperationException($"Use a printable ASCII login of 3-10 characters, a printable ASCII {nameof(password)} of 3-20 characters and a valid optional email address.", AdminOperationErrorKind.InvalidInput);
                 }
 
+                if (AccountDeletionStore.IsPurgedTombstone(loginName))
+                {
+                    return AdminReadResult.From(new { status = "already_exists", loginName });
+                }
+
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 using var context = persistence.CreateNewPlayerContext(config);
                 if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
@@ -97,6 +102,11 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                {
+                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                 if (IsPrivileged(account.State) || IsPrivileged(state))
                 {
@@ -132,6 +142,11 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                {
+                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                }
+
                 await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                 if (IsPrivileged(account.State))
                 {
@@ -143,6 +158,237 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 return AdminReadResult.From(new { loginName = account.LoginName, status = "password_reset" });
             },
             cancellationToken);
+
+    /// <summary>Loads soft-deleted account records and the retention window (days).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The retention days and soft-deleted records.</returns>
+    [AdminOperation(AdminRole.Operator, ReadOnly = true)]
+    public async ValueTask<(int RetentionDays, IReadOnlyList<AccountDeletionStore.DeletedAccountRecord> Deleted)> GetDeletedAccountsAsync(CancellationToken cancellationToken)
+    {
+        await executor.RequireAsync(AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        return (AccountDeletionStore.GetRetentionDays(), AccountDeletionStore.LoadAll());
+    }
+
+    /// <summary>Updates the soft-delete retention window (default 30 days) with an audit entry.</summary>
+    /// <param name="retentionDays">Days before permanent removal (1..3650).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Result JSON.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public ValueTask<JsonObject> SetDeletionRetentionDaysAsync(int retentionDays, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_delete_retention",
+            new { retentionDays },
+            _ =>
+            {
+                AccountDeletionStore.SetRetentionDays(retentionDays);
+                return ValueTask.FromResult(AdminReadResult.From(new { retentionDays = AccountDeletionStore.GetRetentionDays() }));
+            },
+            cancellationToken);
+
+    /// <summary>Soft-deletes selected player accounts with a required reason and records them in the audit log.</summary>
+    /// <param name="loginNames">The account login names to soft-delete.</param>
+    /// <param name="reason">The required deletion reason.</param>
+    /// <param name="actor">The admin actor name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Summary of soft-deleted accounts.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public ValueTask<JsonObject> SoftDeleteAccountsAsync(
+        IReadOnlyCollection<string> loginNames,
+        string reason,
+        string? actor,
+        CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_soft_delete",
+            new { loginNames, reason },
+            async _ =>
+            {
+                ValidateReason(reason);
+                if (loginNames is null || loginNames.Count == 0)
+                {
+                    throw new AdminOperationException("Select at least one account to delete.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var context = persistence.CreateNewPlayerContext(config);
+                var now = DateTime.UtcNow;
+                var retention = AccountDeletionStore.GetRetentionDays();
+                var deleted = new List<string>();
+                var pendingRecords = new List<AccountDeletionStore.DeletedAccountRecord>();
+                foreach (var name in loginNames.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    await this.RequireOfflineAsync(name).ConfigureAwait(false);
+                    var account = await context.GetAccountByLoginNameAsync(name, cancellationToken).ConfigureAwait(false);
+                    if (account is null)
+                    {
+                        continue;
+                    }
+
+                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved.
+                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    {
+                        continue;
+                    }
+
+                    var previousState = account.State;
+                    account.State = AccountState.Banned;
+                    pendingRecords.Add(new AccountDeletionStore.DeletedAccountRecord
+                    {
+                        LoginName = account.LoginName,
+                        DeletedAtUtc = now,
+                        PurgeAfterUtc = now.AddDays(retention),
+                        DeletedBy = string.IsNullOrWhiteSpace(actor) ? "admin" : actor.Trim(),
+                        Reason = reason.Trim(),
+                        PreviousState = previousState,
+                    });
+                    deleted.Add(account.LoginName);
+                }
+
+                if (deleted.Count > 0)
+                {
+                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    foreach (var rec in pendingRecords)
+                    {
+                        AccountDeletionStore.Upsert(rec);
+                    }
+                }
+
+                return AdminReadResult.From(new { deleted, retentionDays = retention });
+            },
+            cancellationToken);
+
+    /// <summary>Restores a soft-deleted account and writes an audit entry.</summary>
+    /// <param name="loginName">The login name to restore.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Result JSON.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public ValueTask<JsonObject> RestoreDeletedAccountAsync(string loginName, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_restore",
+            new { loginName },
+            async _ =>
+            {
+                var record = AccountDeletionStore.LoadAll().FirstOrDefault(r => string.Equals(r.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new AdminOperationException($"Deleted account '{loginName}' was not found.", AdminOperationErrorKind.InvalidInput);
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var context = persistence.CreateNewPlayerContext(config);
+                var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false)
+                    ?? throw new AdminOperationException($"Account '{record.LoginName}' no longer exists in the database.", AdminOperationErrorKind.InvalidInput);
+                account.State = record.PreviousState;
+                await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+
+                AccountDeletionStore.Remove(record.LoginName);
+                return AdminReadResult.From(new { loginName = record.LoginName, status = "restored" });
+            },
+            cancellationToken);
+
+    /// <summary>Permanently deletes a soft-deleted account and writes an audit entry.</summary>
+    /// <param name="loginName">The login name to permanently remove.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Result JSON.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public ValueTask<JsonObject> PermanentlyDeleteAccountAsync(string loginName, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_permanent_delete",
+            new { loginName },
+            async _ =>
+            {
+                EnsurePurgeAllowedInCurrentTopology();
+                var now = DateTime.UtcNow;
+                var record = AccountDeletionStore.FindByLogin(loginName)
+                    ?? throw new AdminOperationException($"Account '{loginName}' must be soft-deleted before permanent purge.", AdminOperationErrorKind.InvalidInput);
+                if (now < record.PurgeAfterUtc)
+                {
+                    throw new AdminOperationException($"Account '{record.LoginName}' cannot be purged before {record.PurgeAfterUtc:yyyy-MM-dd HH:mm} UTC.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var context = persistence.CreateNewPlayerContext(config);
+                var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+                if (account is not null)
+                {
+                    if (account.State != AccountState.Banned)
+                    {
+                        throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
+                    }
+
+                    await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                    await context.DeleteAsync(account).ConfigureAwait(false);
+                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+
+                AccountDeletionStore.Remove(record.LoginName);
+                AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                return AdminReadResult.From(new { loginName = record.LoginName, status = "permanently_deleted" });
+            },
+            cancellationToken);
+
+    /// <summary>Permanently purges all soft-deleted accounts whose retention window has expired.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Purged login names.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public ValueTask<JsonObject> PurgeExpiredDeletedAccountsAsync(CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_purge_expired",
+            new { },
+            async _ =>
+            {
+                EnsurePurgeAllowedInCurrentTopology();
+                var now = DateTime.UtcNow;
+                var expired = AccountDeletionStore.LoadAll().Where(r => r.PurgeAfterUtc <= now).ToList();
+                if (expired.Count == 0)
+                {
+                    return AdminReadResult.From(new { purged = Array.Empty<string>() });
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var context = persistence.CreateNewPlayerContext(config);
+                var purged = new List<string>();
+                foreach (var record in expired)
+                {
+                    var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+                    if (account is not null)
+                    {
+                        if (account.State != AccountState.Banned)
+                        {
+                            continue;
+                        }
+
+                        await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                        await context.DeleteAsync(account).ConfigureAwait(false);
+                    }
+
+                    purged.Add(record.LoginName);
+                }
+
+                if (purged.Count > 0)
+                {
+                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    foreach (var name in purged)
+                    {
+                        AccountDeletionStore.Remove(name);
+                        AccountDeletionStore.RecordPurgedTombstone(name, now);
+                    }
+                }
+
+                return AdminReadResult.From(new { purged });
+            },
+            cancellationToken);
+
+    private static void EnsurePurgeAllowedInCurrentTopology()
+    {
+        var path = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var host = HNMO.Interfaces.HostSettingsStore.TryLoad(path);
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled)))
+        {
+            throw new AdminOperationException("Permanent account purge is disabled while Season 9 or Arena is enabled.", AdminOperationErrorKind.InvalidInput);
+        }
+    }
 
     /// <summary>Validates that an operational audit reason is bounded and nonempty.</summary>
     /// <param name="reason">The reason.</param>

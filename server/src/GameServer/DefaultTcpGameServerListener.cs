@@ -41,6 +41,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly ILoggerFactory _loggerFactory;
     private readonly int? _listenerPort;
     private Listener? _listener;
+    private BridgeListenerHost? _bridgeListener;
+    private IDisposable? _registration;
+    private volatile string? _advertisedHost;
 
     /// <summary>
     /// The number of connections which were refused since a connection was accepted the last time.
@@ -128,7 +131,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
             this._logger.LogWarning("GameServer endpoint of port {0} has registered an alternative public port of {1}.", port, this.PublishedPort);
         }
 
-        this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false), this.PublishedPort));
+        var advertised = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        this._advertisedHost = advertised.ToString();
+        this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(advertised, this.PublishedPort));
 
         if (this._addressResolver is ConfigurableIpResolver configurableIpResolver)
         {
@@ -136,6 +141,10 @@ public class DefaultTcpGameServerListener : IGameServerListener
         }
 
         this._listener.Start();
+        this._bridgeListener?.Stop();
+        this._bridgeListener = this.StartBridgeListener(port);
+        this._registration?.Dispose();
+        this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener, port);
 
         // Only after the start succeeded, so that a failed start doesn't leave a subscription
         // behind, which a following start would add a second time.
@@ -156,6 +165,12 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._gameContext.LoggedInPlayerCountChanged -= this.OnLoggedInPlayerCountChanged;
         this._stateObserver.UnregisterGameServer(this._gameServerInfo.Id);
         this._logger.LogInformation($"Stopping listener on port {port}.");
+
+        // The bridge listener and its retries end in any case (also when the players' listener closed by itself).
+        this._bridgeListener?.Stop();
+        this._bridgeListener = null;
+        this._registration?.Dispose();
+        this._registration = null;
         if (this._listener is null || !this._listener.IsBound)
         {
             this._logger.LogDebug("listener not running, nothing to shut down.");
@@ -180,6 +195,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
             }
 
             var newAddress = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+            this._advertisedHost = newAddress.ToString();
 
             this._stateObserver.UnregisterGameServer(this._gameServerInfo.Id);
             this._stateObserver.RegisterGameServer(this._gameServerInfo, new IPEndPoint(newAddress, this.PublishedPort));
@@ -229,6 +245,55 @@ public class DefaultTcpGameServerListener : IGameServerListener
     /// with its resources. They are limited by the maximum players as well, so that connections
     /// which never log in can't use up the memory of the server.
     /// </remarks>
+    /// <summary>
+    /// Starts the listener of HNMO's web bridge (see <see cref="ProxyHeader"/>), if there is one: its connections carry
+    /// the browser's address in a required "PROXY" line, read before the decryptor and the player exist. It shares the
+    /// admission (waiting logins) and the handlers of the players' listener.
+    /// </summary>
+    /// <remarks>
+    /// The bridge listener is next to the port this listener is bound to (<see cref="ListenerPort"/>), also when an
+    /// <see cref="GameServerEndpoint.AlternativePublishedPort"/> is told to the clients: the endpoint snapshot
+    /// (<see cref="EndpointRegistry"/>) has both, and the web bridge's relay maps the published port to this one.
+    /// A failed bind is tried again (<see cref="BridgeListenerHost"/>).
+    /// </remarks>
+    private BridgeListenerHost StartBridgeListener(int port)
+    {
+        var host = new BridgeListenerHost(
+            port,
+            bridgePort =>
+            {
+                var listener = new Listener(bridgePort, this.CreateDecryptor, this.CreateEncryptor, this._loggerFactory, bridge: true);
+                listener.ClientAccepted += this.OnClientAcceptedAsync;
+                listener.ClientAccepting += this.OnClientAcceptingAsync;
+                return listener;
+            },
+            this._logger);
+        host.Start();
+        return host;
+    }
+
+    private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge, int port)
+    {
+        var client = this._endPoint.Client;
+        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Language}";
+        var serverId = (int)this._gameServerInfo.Id;
+        return EndpointRegistry.Register(() => new EndpointSnapshot(
+            "GameServer",
+            serverId,
+            variant,
+            "0.0.0.0",
+            port,
+            primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
+            this._advertisedHost,
+            this.PublishedPort,
+            "127.0.0.1",
+            bridge.BridgePort,
+            bridge.State,
+            bridge.Error,
+            bridge.Attempts,
+            bridge.BoundUtc));
+    }
+
     private ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
     {
         var maximum = this._gameContext.ServerConfiguration.MaximumPlayers;

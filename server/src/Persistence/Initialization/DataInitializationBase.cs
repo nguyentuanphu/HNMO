@@ -295,7 +295,12 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
             connectServer.ServerId = serverId;
             connectServer.Client = client;
             connectServer.ClientListenerPort = port;
-            connectServer.Description = $"Connect Server ({client.Description})";
+            connectServer.Description = port switch
+            {
+                44405 => "Classic Windows client (port 44405)",
+                44406 => "Web game (port 44406)",
+                _ => $"Connect Server ({client.Description})",
+            };
             port++;
             serverId++;
         }

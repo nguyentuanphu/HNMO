@@ -130,12 +130,12 @@ public sealed class GameServerRateStore
 
     private static float NormalizeRate(float value)
     {
-        if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
+        if (!float.IsFinite(value) || value <= 0f)
         {
             return 1.0f;
         }
 
-        return Math.Clamp(value, 0.1f, 50.0f);
+        return Math.Max(0.1f, value);
     }
 
     private Dictionary<string, ServerRatesEntry> Load()

@@ -237,6 +237,40 @@ public class HnmoSaveFolderTests
         });
     }
 
+    /// <summary>When an old copy already exists in save/old/, a unique filename is used instead of overwriting.</summary>
+    [Test]
+    public void OldCopyUsesUniqueNameWhenDestinationExists()
+    {
+        var existingOld = Path.Combine(this._save, "old", "server", "hnmo-state.json");
+        WriteState(existingOld, new() { ["jewelBank"] = "prior-old" });
+        WriteState(Path.Combine(this._server, "hnmo-state.json"), new() { ["jewelBank"] = "new-old" });
+
+        this._folder.MoveOldStateFiles("s6", Now);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadState(existingOld)["jewelBank"], Is.EqualTo("prior-old"));
+            Assert.That(ReadState(Path.Combine(this._save, "old", "server", "hnmo-state.1.json"))["jewelBank"], Is.EqualTo("new-old"));
+        });
+    }
+
+    /// <summary>A parse error during legacy merge aborts without writing the moved marker.</summary>
+    [Test]
+    public void ParseErrorAbortsWithoutWritingMarker()
+    {
+        WriteState(Path.Combine(this._save, "hnmo-state.json"), new() { ["onboarding"] = "save" });
+        Directory.CreateDirectory(this._server);
+        File.WriteAllText(Path.Combine(this._server, "hnmo-state.json"), "{ invalid json");
+
+        var log = this._folder.MoveOldStateFiles("s6", Now);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.Exists(Path.Combine(this._save, "old", "server-moved.json")), Is.False);
+            Assert.That(log, Has.Some.Contains("Could not parse state file"));
+        });
+    }
+
     private static void WriteState(string path, Dictionary<string, string> sections)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

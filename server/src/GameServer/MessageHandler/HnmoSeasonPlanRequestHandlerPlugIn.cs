@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -30,8 +31,15 @@ internal class HnmoSeasonPlanRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || SeasonPlanPlugIn.Get(player.GameContext) is not { } plugIn)
+        if (player.SelectedCharacter is null)
         {
+            return;
+        }
+
+        if (SeasonPlanPlugIn.Get(player.GameContext) is not { } plugIn)
+        {
+            await player.InvokeViewPlugInAsync<IHnmoSeasonPlanViewPlugIn>(p =>
+                p.ShowSeasonPlanAsync("{\"v\":1,\"enabled\":false,\"now\":0,\"maxBoxLevel\":0,\"gates\":{},\"stages\":[]}", requested: true)).ConfigureAwait(false);
             return;
         }
 

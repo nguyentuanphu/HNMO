@@ -29,6 +29,8 @@ public class Listener
     private readonly Func<PipeReader, IPipelinedDecryptor?>? _decryptorCreator;
     private readonly Func<PipeWriter, IPipelinedEncryptor?>? _encryptorCreator;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly IPAddress _bindAddress;
+    private readonly bool _bridge;
     private readonly object _lifecycleLock = new();
     private AcceptRun? _run;
     private AcceptRun? _lastRun;
@@ -43,8 +45,27 @@ public class Listener
     /// <param name="encryptorCreator">The encryptor creator function.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory)
+        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge: false)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Listener" /> class.
+    /// </summary>
+    /// <param name="port">The port on which the tcp listener should listen to.</param>
+    /// <param name="decryptorCreator">The decryptor creator function.</param>
+    /// <param name="encryptorCreator">The encryptor creator function.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="bridge">
+    /// <c>true</c> for the listener of HNMO's web bridge: bound to this computer only, and every connection must start
+    /// with a valid "PROXY" line (<see cref="ProxyHeader.ReadRequiredAsync"/>), which gives the connection the player's
+    /// address; a connection without one is closed. <c>false</c>: a players' listener, which never reads such a line.
+    /// </param>
+    public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, bool bridge)
     {
         this._port = port;
+        this._bridge = bridge;
+        this._bindAddress = bridge ? IPAddress.Loopback : IPAddress.Any;
         this._decryptorCreator = decryptorCreator;
         this._encryptorCreator = encryptorCreator;
         this._loggerFactory = loggerFactory;
@@ -90,7 +111,7 @@ public class Listener
                 return;
             }
 
-            var tcpListener = new TcpListener(IPAddress.Any, this._port);
+            var tcpListener = new TcpListener(this._bindAddress, this._port);
             try
             {
                 tcpListener.Start(backlog);
@@ -423,8 +444,26 @@ public class Listener
 
             socket.NoDelay = true; // todo: option?
 
-            // HNMO's web bridge tells the browser's address first (only trusted from this computer).
-            var relayed = await ProxyHeader.TryReadAsync(socket).ConfigureAwait(false);
+            // The web bridge's listener: the browser's address comes first, as a "PROXY" line; nothing else is
+            // created before it was read, and a connection without a valid one is closed.
+            EndPoint? relayed = null;
+            if (this._bridge)
+            {
+                var (source, failure) = await ProxyHeader.ReadRequiredAsync(socket, ProxyHeader.RequiredDeadline, run.StopToken).ConfigureAwait(false);
+                if (source is null)
+                {
+                    this._logger.LogWarning("Closed a web bridge connection on port {Port}: no valid PROXY line ({Reason}).", this._port, failure);
+                    return;
+                }
+
+                relayed = source;
+            }
+
+            if (!run.IsActive)
+            {
+                return;
+            }
+
             connection = this.CreateConnection(socket, relayed);
             if (admission is not null)
             {
@@ -506,6 +545,7 @@ public class Listener
 
     private sealed class AcceptRun
     {
+        private readonly CancellationTokenSource _stop = new();
         private int _active = 1;
 
         public AcceptRun(TcpListener listener)
@@ -521,6 +561,8 @@ public class Listener
         public Task? Worker { get; set; }
 
         public TaskCompletionSource StopRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CancellationToken StopToken => this._stop.Token;
 
         public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -549,6 +591,7 @@ public class Listener
             }
 
             this.StopRequested.TrySetResult();
+            this._stop.Cancel();
             StopQuietly(this.Listener);
         }
     }

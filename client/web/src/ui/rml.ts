@@ -7,6 +7,7 @@
 import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
+import { createDocumentScheduler } from './rmlScheduler.js';
 import { remToDocumentRem } from './rcssUnits.js';
 
 const ROOT = '/data/Interface/RmlUi';
@@ -42,11 +43,34 @@ let theme = 'legacy';
 const textCache = new Map<string, Promise<string | null>>();
 const imageCache = new Map<string, Promise<HTMLCanvasElement | null>>();
 const spriteCache = new Map<string, Promise<string | null>>();
-let tokens: Record<string, string> | null = null;
+let tokensPromise: Promise<Record<string, string>> | null = null;
+const RML_FETCH_TIMEOUT_MS = 30_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function fetchText(url: string): Promise<string | null> {
   if (!textCache.has(url)) {
-    textCache.set(url, fetch(url).then((response) => (response.ok ? response.text() : null)));
+    let pending!: Promise<string | null>;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        return await response.text();
+      } catch (error) {
+        if (textCache.get(url) === pending) textCache.delete(url);
+        throw error;
+      }
+    })();
+    textCache.set(url, pending);
   }
   return textCache.get(url)!;
 }
@@ -74,7 +98,11 @@ async function findDocument(name: string): Promise<FoundFile> {
 async function findStylesheet(href: string, documentUrl: string): Promise<FoundFile | null> {
   const relative = new URL(href, `http://x${documentUrl}`).pathname;
   const fileName = href.split('/').pop();
-  const candidates = [relative, ...themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`), `${ROOT}/${fileName}`];
+  const themed = themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`);
+  // When a shared root .rml references a stylesheet by name, check the active theme chain first so it doesn't 404 on ROOT.
+  const candidates = relative === `${ROOT}/${fileName}`
+    ? [...themed, relative]
+    : [...new Set([relative, ...themed, `${ROOT}/${fileName}`])];
   for (const url of candidates) {
     const text = await fetchText(url);
     if (text) return { url, text };
@@ -83,17 +111,27 @@ async function findStylesheet(href: string, documentUrl: string): Promise<FoundF
 }
 
 async function loadTokens(): Promise<Record<string, string>> {
-  if (tokens) return tokens;
-  const values: Record<string, string> = {};
-  tokens = values;
-  for (const t of themeChain().reverse()) {
-    const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
-    for (const line of (text ?? '').split(/\r?\n/)) {
-      const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
-      if (match && !line.trim().startsWith(';')) values[match[1]] = match[2];
-    }
+  if (!tokensPromise) {
+    let pending!: Promise<Record<string, string>>;
+    pending = (async () => {
+      try {
+        const values: Record<string, string> = {};
+        for (const t of themeChain().reverse()) {
+          const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
+          for (const line of (text ?? '').split(/\r?\n/)) {
+            const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
+            if (match && !line.trim().startsWith(';')) values[match[1]] = match[2];
+          }
+        }
+        return values;
+      } catch (error) {
+        if (tokensPromise === pending) tokensPromise = null;
+        throw error;
+      }
+    })();
+    tokensPromise = pending;
   }
-  return values;
+  return tokensPromise;
 }
 
 /** A token of the theme in use (tokens.ini, e.g. "server-load-base"), for values a window computes itself. */
@@ -106,24 +144,33 @@ export async function themeToken(name: string): Promise<string | undefined> {
 // An image of the game's data as a canvas: .jpg/.tga (served from the .OZJ/.OZT files).
 export async function loadImage(url: string): Promise<HTMLCanvasElement | null> {
   if (!imageCache.has(url)) {
-    imageCache.set(url, (async () => {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const canvas = document.createElement('canvas');
-      if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-      } else {
-        const { width, height, pixels } = decodeTGA(bytes);
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+    let pending!: Promise<HTMLCanvasElement | null>;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const canvas = document.createElement('canvas');
+        if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+        } else {
+          const { width, height, pixels } = decodeTGA(bytes);
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+        }
+        return canvas;
+      } catch (error) {
+        if (imageCache.get(url) === pending) imageCache.delete(url);
+        console.warn('Interface image', url, error);
+        return null;
       }
-      return canvas;
-    })().catch((error) => { console.warn('Interface image', url, error); return null; }));
+    })();
+    imageCache.set(url, pending);
   }
   return imageCache.get(url)!;
 }
@@ -132,12 +179,21 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
 const sheetCache = new Map<string, Promise<Sheet | null>>();
 async function sheetOf(url: string): Promise<Sheet | null> {
   if (!sheetCache.has(url)) {
-    sheetCache.set(url, (async () => {
+    let pending!: Promise<Sheet | null>;
+    pending = (async () => {
       const image = await loadImage(url);
-      if (!image) return null;
+      if (!image) {
+        if (!imageCache.has(url) && sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
       const blob = await new Promise<Blob | null>((resolve) => image.toBlob(resolve, 'image/png'));
-      return { url: URL.createObjectURL(blob!), width: image.width, height: image.height };
-    })());
+      if (!blob) {
+        if (sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
+      return { url: URL.createObjectURL(blob), width: image.width, height: image.height };
+    })();
+    sheetCache.set(url, pending);
   }
   return sheetCache.get(url)!;
 }
@@ -527,7 +583,6 @@ const BASE_CSS = `
 
 // Opens an interface document over the game: returns { host, root, update(), close() }.
 // model: the window's data (names the RML binds to) and its event handlers.
-const compiled = new Map<string, Promise<PreparedDocument>>();
 
 // <body template="name">: the template's body (e.g. window_shell.rml's frame) takes the document's
 // place and the document's own content goes into the template's content element, as RmlUi does.
@@ -551,44 +606,19 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
   xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
 }
 
-let backgroundDeferral = false;
-const backgroundQueue = new Map<string, () => Promise<void>>();
-let activeUrgentCount = 0;
-const urgentWaiters: Array<() => void> = [];
-
-function finishUrgent(): void {
-  activeUrgentCount--;
-  if (activeUrgentCount === 0) {
-    for (const resolve of urgentWaiters.splice(0)) resolve();
-    drainBackgroundQueue();
-  }
-}
+const scheduler = createDocumentScheduler(compileDocument);
 
 /** Resolves immediately unless an urgent `openDocument` / `prepareDocument` is currently running. */
 export function waitForUrgentUi(): Promise<void> {
-  if (activeUrgentCount === 0) return Promise.resolve();
-  return new Promise((resolve) => urgentWaiters.push(resolve));
-}
-
-// Starts every queued document together. One at a time (each after the last, with a pause between) the ~55 window
-// documents took about five minutes after entering the world on a software-rendered Chromium: a document's preparation
-// is mostly waiting (its fetches, image decodes and sprite sheet PNG encodes, each behind a long frame), so in a row
-// those waits add up, and for all that time a window the player opened was either still queued (compiled on demand)
-// or contended with the queue. Started together the waits overlap, as they did before the startup deferral.
-function drainBackgroundQueue(): void {
-  if (backgroundDeferral || activeUrgentCount > 0 || backgroundQueue.size === 0) return;
-  const starts = [...backgroundQueue.values()];
-  backgroundQueue.clear();
-  for (const start of starts) void start().catch(() => undefined);
+  return scheduler.waitForUrgent();
 }
 
 /**
- * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting (an urgent open goes first),
- * then starts them all once it is mounted and no urgent open is running.
+ * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting, then drains them
+ * one at a time in the background so they never contend with essential UI or interactive opens (e.g. `Alt+Z`).
  */
 export function deferBackgroundPrepare(defer: boolean): void {
-  backgroundDeferral = defer;
-  if (!defer) drainBackgroundQueue();
+  scheduler.setDeferred(defer);
 }
 
 async function compileDocument(name: string): Promise<PreparedDocument> {
@@ -614,31 +644,7 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
 export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
-  if ((urgent || !backgroundDeferral) && backgroundQueue.has(name)) {
-    const start = backgroundQueue.get(name)!;
-    backgroundQueue.delete(name);
-    if (urgent) {
-      activeUrgentCount++;
-      void start().finally(finishUrgent);
-    } else {
-      void start();
-    }
-  }
-  if (!compiled.has(name)) {
-    if (!urgent && backgroundDeferral) {
-      let resolve!: (value: PreparedDocument) => void;
-      let reject!: (reason?: unknown) => void;
-      const promise = new Promise<PreparedDocument>((res, rej) => { resolve = res; reject = rej; });
-      compiled.set(name, promise);
-      backgroundQueue.set(name, () => compileDocument(name).then(resolve, reject));
-    } else if (urgent) {
-      activeUrgentCount++;
-      compiled.set(name, compileDocument(name).finally(finishUrgent));
-    } else {
-      compiled.set(name, compileDocument(name));
-    }
-  }
-  return compiled.get(name)!;
+  return scheduler.prepare(name, urgent);
 }
 
 /** How much larger than the 640x480 layout's a scene window's rem may grow on a narrow screen. */
@@ -743,5 +749,6 @@ export async function openDocument(name: string, model: RmlModel, { parent = doc
 
 export function setTheme(name: string): void {
   theme = THEMES[name] !== undefined ? name : 'legacy';
-  tokens = null;
+  tokensPromise = null;
+  scheduler.clearCache();
 }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -32,12 +32,15 @@ internal static class ControlEndpoints
         string webRoot,
         HttpClient http,
         ILogger logger,
-        PortalOptions? portalOptions = null)
+        PortalOptions? portalOptions = null,
+        RealmReadiness? readiness = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
+
+        bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -49,6 +52,7 @@ internal static class ControlEndpoints
                 return Results.NotFound();
             }
 
+            HostOnly.IssueHostTokenCookie(ctx, options.HostSetupToken);
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.ContentType = "text/html; charset=utf-8";
             await ctx.Response.SendFileAsync(path, ctx.RequestAborted).ConfigureAwait(false);
@@ -113,11 +117,20 @@ internal static class ControlEndpoints
             var incidents = CrashWatchStore.ListIncidents(saveDir);
             var websiteAdminPath = AdminGateway.Current is { } gateway ? await gateway.PathAsync(ctx.RequestAborted).ConfigureAwait(false) : string.Empty;
 
+            // webGame: Season 6.3's web readiness (its server list and game servers' greetings through /relay), not
+            // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
+            var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
             return Results.Ok(new
             {
-                webGame = true,
+                webGame = s6Readiness?.WebReady ?? true,
+                webGameState = s6Readiness?.State,
+                webGameReason = s6Readiness?.Reason,
+                desktopReady = s6Readiness?.DesktopReady,
+                realms = readiness?.All() ?? [],
                 database = dbUp,
                 gameServer = gameUp,
+                gameServerDownReason = gameUp ? null : launcher?.DownReason,
+                secondaryServers = launcher?.SecondaryStatusSnapshots() ?? [],
                 adminPanel = adminUp,
                 launcherEnabled = options.Enabled,
                 isLaunching = launcher?.IsLaunching ?? false,
@@ -162,13 +175,36 @@ internal static class ControlEndpoints
             }
 
             var admin = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var address) ? address.Port : 8095;
-            var ports = new[]
+            var ports = new List<(string Service, int Port)>
             {
-                (Service: "web", Port: options.WebPort),
-                (Service: "admin", Port: admin),
-                (Service: "game", Port: options.ConnectServerPort),
-                (Service: "database", Port: options.DatabasePort),
+                ("web", options.WebPort),
+                ("admin", admin),
+                ("game", options.ConnectServerPort),
+                ("database", options.DatabasePort),
             };
+            if (options.ConnectServerPort != 44405)
+            {
+                ports.Insert(3, ("classic", 44405));
+            }
+
+            // The effective endpoints of every Realm (their snapshots): the players' port and the bridge port of each.
+            foreach (var realm in readiness?.All() ?? [])
+            {
+                foreach (var endpoint in realm.Endpoints)
+                {
+                    var name = $"{realm.Realm} {endpoint.Role}{(endpoint.ServerId is { } id ? " " + id : string.Empty)}";
+                    if (!ports.Any(p => p.Port == endpoint.PrimaryPort))
+                    {
+                        ports.Add((name, endpoint.PrimaryPort));
+                    }
+
+                    if (endpoint.BridgePort is { } bridgePort)
+                    {
+                        ports.Add((name + " bridge", bridgePort));
+                    }
+                }
+            }
+
             var listeners = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
                 .GetActiveTcpListeners().Select(listener => listener.Port).ToHashSet();
             return Results.Ok(ports.Select(port => new
@@ -182,7 +218,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/start", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -196,9 +232,28 @@ internal static class ControlEndpoints
             return Results.Ok(new { ok = true });
         });
 
+        app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+
+            // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
+            // "starting" and isn't offered to web players until its probe passes).
+            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [] });
+        });
+
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -247,7 +302,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/update", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -269,7 +324,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/restart", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -341,7 +396,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/maintenance-settings", (HttpContext ctx, MaintenanceSettings req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -377,7 +432,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/crash-watch/ack", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -388,7 +443,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/vacuum", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -404,7 +459,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/autostart", (HttpContext ctx, ControlAutoStartRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -423,7 +478,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/service", (HttpContext ctx, ControlServiceRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -442,7 +497,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/backup", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -485,7 +540,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -566,7 +621,7 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/setup", async (HttpContext ctx, ControlSetupRequest req) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -845,18 +900,32 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static void ConfigureService(bool install, string contentRoot)
+    private static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot)
     {
         var exe = Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
+        var fileName = Path.GetFileNameWithoutExtension(exe);
+        if (string.Equals(fileName, "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            var dll = Path.Combine(contentRoot, "HNMO.dll");
+            return (exe, $"\"{dll}\" ");
+        }
+
+        return (exe, string.Empty);
+    }
+
+    private static void ConfigureService(bool install, string contentRoot)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot);
         if (OperatingSystem.IsWindows())
         {
             if (install)
             {
-                RunSystemTool("sc.exe", $"create HNMO binPath= \"\\\"{exe}\\\"\" start= auto");
+                var binPath = $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+                RunElevatedSystemTool("sc.exe", $"create HNMO binPath= \"{binPath}\" start= auto");
             }
             else
             {
-                RunSystemTool("sc.exe", "delete HNMO");
+                RunElevatedSystemTool("sc.exe", "delete HNMO");
             }
         }
         else if (OperatingSystem.IsLinux())
@@ -866,7 +935,7 @@ internal static class ControlEndpoints
             if (install)
             {
                 Directory.CreateDirectory(dir);
-                File.WriteAllText(unit, $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\nExecStart=\"{exe}\"\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n");
+                File.WriteAllText(unit, $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\nExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n");
                 RunSystemTool("systemctl", "--user daemon-reload");
                 RunSystemTool("systemctl", "--user enable hnmo.service");
             }
@@ -883,6 +952,28 @@ internal static class ControlEndpoints
         else
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
+        }
+    }
+
+    private static void RunElevatedSystemTool(string fileName, string arguments)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo(fileName, arguments)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            }) ?? throw new InvalidOperationException($"{fileName} could not start.");
+            proc.WaitForExit(15_000);
+            if (proc.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"{fileName} exited with code {proc.ExitCode}.");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
     }
 

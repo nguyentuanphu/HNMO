@@ -419,6 +419,8 @@ export class Character {
   healthStatus = -1;
   /** Set once the server reported its death: the death animation holds its last key. */
   dead = false;
+  /** How many times this character was put at a position instead of walking there (a server correction, a warp, a respawn: placeAt): the movement recorder tells such a jump from a snap the client made on its own. */
+  serverCorrections = 0;
   /** A monster's or NPC's type number, and how it attacks (Monsters.json). */
   monsterNumber: number | null = null;
   attacks: MonsterAttacksData | null = null;
@@ -450,6 +452,30 @@ export class Character {
   pickBoxMax = new THREE.Vector3().fromArray(DEFAULT_PICK_BOX_MAX);
 
   /** Its pick box in world space, placed, turned and scaled like its body (for clicks, hovers and marks over it). */
+  /**
+   * A draw-only offset (world units) that eases to nothing: where it was shown before the server took it out of view and
+   * added it again (see OnlineWorld.spawn). Only the model and what hangs on it are drawn there; position and cell
+   * (combat range, chase, aim, every packet) stay the server's.
+   */
+  private readonly drawOffset = { x: 0, y: 0, left: 0, total: 0 };
+
+  /** Draws it `dx`, `dy` away from its position, easing back over `seconds`. */
+  setDrawOffset(dx: number, dy: number, seconds: number): void {
+    Object.assign(this.drawOffset, { x: dx, y: dy, left: seconds, total: seconds });
+  }
+
+  /** Drops the draw offset (a snap, a teleport, a death). */
+  clearDrawOffset(): void {
+    Object.assign(this.drawOffset, { x: 0, y: 0, left: 0, total: 0 });
+  }
+
+  /** The draw offset now, in world units (zero when none). */
+  get currentDrawOffset(): { x: number; y: number } {
+    const o = this.drawOffset;
+    const f = o.total > 0 ? o.left / o.total : 0;
+    return { x: o.x * f, y: o.y * f };
+  }
+
   pickBounds(out: THREE.Box3): THREE.Box3 {
     this.group.updateMatrixWorld();
     return out.set(this.pickBoxMin, this.pickBoxMax).applyMatrix4(this.group.matrixWorld);
@@ -553,6 +579,8 @@ export class Character {
   }
 
   placeAt(x: number, y: number, rotation?: number): void {
+    this.serverCorrections++;
+    this.clearDrawOffset();
     this.cell = { x, y };
     this.position.set(cellCenter(x), cellCenter(y));
     this.path = [];
@@ -661,7 +689,10 @@ export class Character {
       if (action !== this.action) { this.action = action; this.time = 0; }
       this.time += dt * (this.keysPerSecond(action) ?? 6);
     }
-    const x = this.position.x + this.bodyOffset.x, y = this.position.y + this.bodyOffset.y;
+    if (this.dead) this.clearDrawOffset();
+    else if (this.drawOffset.left > 0) this.drawOffset.left = Math.max(0, this.drawOffset.left - dt);
+    const offset = this.currentDrawOffset;
+    const x = this.position.x + this.bodyOffset.x + offset.x, y = this.position.y + this.bodyOffset.y + offset.y;
     this.group.position.set(x, y, this.fixedHeight ?? sampleHeight(world.heights, x, y) + this.heightOffset);
     this.group.rotation.set(0, 0, this.angle);
     if (this.culled) {

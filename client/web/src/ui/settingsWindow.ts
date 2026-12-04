@@ -35,7 +35,8 @@ const VIEW_DISTANCE_LABELS = ['Near', 'Medium', 'Far'];
 const VIEW_DISTANCE_DROPDOWN = 100;
 const TEXTURE_QUALITY_DROPDOWN = 102;
 const HUD_MODE_DROPDOWN = 103;
-const HUD_MODE_LABELS = ['Auto', 'Modern Touch', 'Classic'];
+const HUD_MODE_LABELS = ['Auto', 'Touch', 'Mouse & keyboard'];
+const HUD_MODE_LABELS_VI = ['Tự động', 'Cảm ứng', 'Chuột & bàn phím'];
 export type TextureQuality = 'compressed' | 'original';
 const TEXTURE_QUALITY_VALUES: readonly TextureQuality[] = ['compressed', 'original'];
 const TEXTURE_QUALITY_LABELS = ['Compressed (faster)', 'Original'];
@@ -383,8 +384,19 @@ export class SettingsWindow {
     this.update();
   }
 
+  private preBatterySaverQuality: QualitySettings | null = null;
+
   setBatterySaver(enabled: boolean): void {
-    this.setQuality(enabled ? { ...BATTERY_SAVER } : { ...DEFAULT_QUALITY });
+    if (enabled) {
+      if (!isBatterySaver(this.settings.quality)) {
+        this.preBatterySaverQuality = { ...this.settings.quality };
+      }
+      this.setQuality({ ...BATTERY_SAVER });
+    } else {
+      const restore = this.preBatterySaverQuality ?? { ...DEFAULT_QUALITY };
+      this.preBatterySaverQuality = null;
+      this.setQuality(restore);
+    }
     this.update();
   }
 
@@ -556,7 +568,12 @@ export class SettingsWindow {
       const { row, value, list, options } = this.dropdownRow('Text size', TEXT_SIZE_DROPDOWN, TEXT_SIZE_LABELS);
       row.id = 'hnmo_text_size';
       uiRow.after(row);
-      const hud = this.dropdownRow('Touch HUD layout', HUD_MODE_DROPDOWN, HUD_MODE_LABELS);
+      const vi = currentLanguage() === 'vi';
+      const hud = this.dropdownRow(
+        vi ? 'Điều khiển' : 'Controls',
+        HUD_MODE_DROPDOWN,
+        vi ? HUD_MODE_LABELS_VI : HUD_MODE_LABELS,
+      );
       hud.row.id = 'hnmo_hud_mode';
       row.after(hud.row);
       const wake = checkboxRow('Keep screen awake', () => {
@@ -566,7 +583,6 @@ export class SettingsWindow {
       hud.row.after(wake.row);
       // The server and character choice without the 3D scene (weak devices); applies to the next choice, and at once
       // to a scene on screen.
-      const vi = currentLanguage() === 'vi';
       const plain = checkboxRow(vi ? 'Màn hình chọn đơn giản (không 3D)' : 'Plain server and character screens', () => {
         this.setPlainScreens(!this.settings.plainScreens);
       });

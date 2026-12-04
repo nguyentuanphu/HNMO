@@ -6,6 +6,8 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
@@ -28,6 +30,12 @@ public partial class Index : IDisposable
     private bool _isLoadingStatistics = true;
 
     private bool _isGlobalMessageAvailable;
+
+    private SetupChecklistState _checklist = new();
+
+    private string _selectedTimeZoneId = string.Empty;
+
+    private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
     [Inject]
     private IServerProvider ServerProvider { get; set; } = null!;
@@ -158,6 +166,95 @@ public partial class Index : IDisposable
         }
 
         this._isLoadingStatistics = false;
+        this.LoadChecklist();
+        this.LoadTimeZone();
+    }
+
+    private void LoadTimeZone()
+    {
+        try
+        {
+            this._timeZones = TimeZoneInfo.GetSystemTimeZones();
+            var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the host timezone.");
+        }
+    }
+
+    private void OnTimeZoneChanged(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString() ?? string.Empty;
+        this._selectedTimeZoneId = value;
+        try
+        {
+            var path = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
+            settings.TimeZoneId = value;
+            HostSettingsStore.Save(path, settings);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't save the host timezone.");
+        }
+    }
+
+    private void LoadChecklist()
+    {
+        try
+        {
+            var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
+            backend.EnsureSchema();
+            var row = backend.LoadAll("host.setupChecklist").FirstOrDefault(r => string.Equals(r.ScopeId, "default", StringComparison.Ordinal));
+            if (row is not null)
+            {
+                this._checklist = JsonSerializer.Deserialize<SetupChecklistState>(row.PayloadJson) ?? new SetupChecklistState();
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the finish-setup checklist.");
+        }
+    }
+
+    private void ToggleChecklistItem(string key, bool value)
+    {
+        switch (key)
+        {
+            case "gameName": this._checklist.GameName = value; break;
+            case "webAddress": this._checklist.WebAddress = value; break;
+            case "seasons": this._checklist.Seasons = value; break;
+            case "payments": this._checklist.Payments = value; break;
+            case "email": this._checklist.Email = value; break;
+        }
+
+        try
+        {
+            var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
+            backend.EnsureSchema();
+            var row = new HnmoFeatureRow("host.setupChecklist", "default", JsonSerializer.Serialize(this._checklist), DateTime.UtcNow, null);
+            backend.UpsertBatch([row], []);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't save the finish-setup checklist.");
+        }
+    }
+
+    private sealed class SetupChecklistState
+    {
+        public bool GameName { get; set; }
+        public bool WebAddress { get; set; }
+        public bool Seasons { get; set; }
+        public bool Payments { get; set; }
+        public bool Email { get; set; }
+
+        public int CompletedCount =>
+            (this.GameName ? 1 : 0) + (this.WebAddress ? 1 : 0) + (this.Seasons ? 1 : 0) + (this.Payments ? 1 : 0) + (this.Email ? 1 : 0);
     }
 
     private void OnServerProviderPropertyChanged(object? sender, PropertyChangedEventArgs e)

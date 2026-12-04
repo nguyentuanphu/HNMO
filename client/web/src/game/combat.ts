@@ -216,7 +216,7 @@ export class Combat {
 
   /** Whether the hero is fighting: a skill about to be cast, or a living target being attacked. */
   get busy(): boolean {
-    return this.pendingSkill !== null || (this.target !== null && !this.target.dead && this.online.characters.has(this.target.id));
+    return this.pendingSkill !== null || (this.target !== null && !this.target.dead && this.online.characters.get(this.target.id) === this.target);
   }
 
   // The player did something else (walked somewhere): the attack stops.
@@ -237,11 +237,12 @@ export class Combat {
     if (this.pendingSkill) { this.updateSkill(this.pendingSkill); return; }
     const target = this.target;
     if (!target) return;
-    if (this.repeatSkill && !target.dead && this.online.characters.has(target.id)) {
+    if (this.repeatSkill && !target.dead && this.online.characters.get(target.id) === target) {
       this.pendingSkill = { ...this.repeatSkill, target, cell: { ...target.cell } };
       return;
     }
-    if (target.dead || !this.online.characters.has(target.id) || this.hero.dead) { this.cancel(); return; }
+    // The same object, not only the same id: the server can take a monster out of view and add another under that id.
+    if (target.dead || this.online.characters.get(target.id) !== target || this.hero.dead) { this.cancel(); return; }
     if (this.inSafeZone()) return; // no attacks in a safe zone, as on the desktop
     const look = this.lookInput();
     const range = attackRange(look);
@@ -267,7 +268,7 @@ export class Combat {
   private updateSkill(pending: PendingSkill): void {
     const { skill, plan } = pending;
     const target = pending.target;
-    if (this.hero.dead || (target && (target.dead || (target !== this.hero && !this.online.characters.has(target.id))))) { this.pendingSkill = null; return; }
+    if (this.hero.dead || (target && (target.dead || (target !== this.hero && this.online.characters.get(target.id) !== target)))) { this.pendingSkill = null; return; }
     if (this.inSafeZone()) { this.pendingSkill = null; return; } // CanExecuteSkill: no skills in a safe zone
     if (this.skills?.requirementsMet && !this.skills.requirementsMet(skill)) { this.pendingSkill = null; return; } // CanExecuteSkill
     const rage = this.classIndex === CharacterClass.RAGE_FIGHTER;
@@ -380,7 +381,7 @@ export class Combat {
     if (hits.state === 0 && frame >= first) { hits.state = 1; sends++; }
     if (hits.state === 1 && frame >= second && second < 9999) { hits.state = 2; sends++; }
     const target = hits.target;
-    if (!sends || !this.online.characters.has(target.id)) return; // SendAttackPacket: at a target the hero still sees
+    if (!sends || this.online.characters.get(target.id) !== target) return; // SendAttackPacket: at a target the hero still sees
     for (let i = 0; i < sends; i++) {
       if (!(hits.state === 2 && hits.action === PlayerActions.SKILL_GIANTSWING)) hero.faceTo(target.cell);
       if (this.sendInstantMove(target)) this.connection.send('ClientToServer', 'TargetedSkill', { SkillId: hits.skill, TargetId: target.id });

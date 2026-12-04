@@ -444,7 +444,7 @@ export class OnboardingWindow {
       const style = document.createElement('style');
       style.dataset.touch = '';
       style.textContent = '.hnmo-onboarding-touch .ob-btn { min-height: var(--ob-touch-36); display: flex; align-items: center; justify-content: center; }'
-        + ' .hnmo-onboarding-touch .ob-scroll { max-height: none; }';
+        + ' .hnmo-onboarding-touch .ob-scroll { max-height: 100%; overflow-y: auto; }';
       doc.root.append(style);
     }
     if (!touch) {
@@ -463,7 +463,12 @@ export class OnboardingWindow {
     this.model.root_y = top / scale;
     Object.assign(panel.style, {
       right: 'auto', width: px(Math.min(260, window.innerWidth * 0.42)),
-      maxHeight: px(height), overflowY: 'auto', pointerEvents: 'auto',
+      maxHeight: px(height), pointerEvents: 'auto',
     });
+    const scrollEl = doc.root.querySelector<HTMLElement>('.ob-scroll');
+    if (scrollEl) {
+      scrollEl.style.maxHeight = px(Math.max(120, height - 96));
+      scrollEl.style.overflowY = 'auto';
+    }
   }
 }

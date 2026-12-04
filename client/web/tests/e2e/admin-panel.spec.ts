@@ -91,10 +91,13 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
   test.setTimeout(15 * 60_000);
   const errors = watchErrors(page);
   await open(page, '/');
-  // Open all collapsed groups and collect their links.
+  // Open all collapsed groups and collect their links. A click opens its group only when the circuit's
+  // render comes back: count again before that and the next click hits the same group (and closes it),
+  // or, when the last render lands between the count and the click, waits for a group that is gone.
   const toggles = page.locator('.sidebar li.dropdown:not(.expanded) > a.dropdown-toggle');
-  while (await toggles.count() > 0) {
+  for (let closed = await toggles.count(); closed > 0; closed = await toggles.count()) {
     await toggles.first().click();
+    await expect(toggles).toHaveCount(closed - 1);
   }
   const links = await page.locator('.sidebar li.dropdown .dropdown-item').evaluateAll(
     (items) => items.map((item) => [item.textContent?.trim() ?? '', item.getAttribute('href') ?? '']));

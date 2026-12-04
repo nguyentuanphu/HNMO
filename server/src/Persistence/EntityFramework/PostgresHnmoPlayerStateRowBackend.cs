@@ -11,7 +11,7 @@ using NpgsqlTypes;
 /// PostgreSQL row store for per-account/per-character/per-guild plug-in state (<c>hnmo.player_feature_state</c>)
 /// and finished/expired archival (<c>hnmo.archived_feature_state</c>).
 /// </summary>
-public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQueryBackend
+public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQueryBackend, IHnmoVersionedRowBackend
 {
     private readonly string _connectionString;
     private readonly object _schemaLock = new();
@@ -42,49 +42,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                 return;
             }
 
-            using var conn = new NpgsqlConnection(this._connectionString);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                CREATE SCHEMA IF NOT EXISTS hnmo;
-                CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (
-                    feature TEXT NOT NULL,
-                    scope_id TEXT NOT NULL,
-                    payload_json JSONB NOT NULL,
-                    updated_at_utc TIMESTAMPTZ NOT NULL,
-                    expires_at_utc TIMESTAMPTZ NULL,
-                    PRIMARY KEY (feature, scope_id)
-                );
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_expires
-                    ON hnmo.player_feature_state (expires_at_utc)
-                    WHERE expires_at_utc IS NOT NULL;
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_feature_recent
-                    ON hnmo.player_feature_state (feature, updated_at_utc DESC, scope_id);
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_item_serials
-                    ON hnmo.player_feature_state USING GIN (string_to_array(payload_json ->> 'itemSerials', ','))
-                    WHERE feature = 'activityLog.entry';
-                CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_combat
-                    ON hnmo.player_feature_state ((payload_json ->> 'kind'), (payload_json ->> 'pvpMode'), updated_at_utc DESC, scope_id DESC)
-                    WHERE feature = 'activityLog.entry';
-                CREATE TABLE IF NOT EXISTS hnmo.archived_feature_state (
-                    feature TEXT NOT NULL,
-                    scope_id TEXT NOT NULL,
-                    payload_json JSONB NOT NULL,
-                    updated_at_utc TIMESTAMPTZ NOT NULL,
-                    archived_at_utc TIMESTAMPTZ NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS ix_hnmo_afs_feature_archived
-                    ON hnmo.archived_feature_state (feature, archived_at_utc);
-                DO $$
-                BEGIN
-                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'account') THEN
-                        GRANT USAGE ON SCHEMA hnmo TO account;
-                        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE hnmo.player_feature_state TO account;
-                    END IF;
-                END
-                $$;
-                """;
-            cmd.ExecuteNonQuery();
+            PostgresBootstrap.EnsureSharedSchema(this._connectionString);
             this._schemaEnsured = true;
         }
     }
@@ -196,7 +154,8 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
                 ON CONFLICT (feature, scope_id) DO UPDATE
                 SET payload_json = EXCLUDED.payload_json,
                     updated_at_utc = EXCLUDED.updated_at_utc,
-                    expires_at_utc = EXCLUDED.expires_at_utc
+                    expires_at_utc = EXCLUDED.expires_at_utc,
+                    version = hnmo.player_feature_state.version + 1
                 """);
             c.Parameters.Add(new NpgsqlParameter { Value = row.Feature });
             c.Parameters.Add(new NpgsqlParameter { Value = row.ScopeId });
@@ -216,6 +175,143 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
 
         batch.ExecuteNonQuery();
         tx.Commit();
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoVersionedRow> LoadAllVersioned(string feature)
+    {
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc, version
+            FROM hnmo.player_feature_state
+            WHERE feature = @f
+            """;
+        cmd.Parameters.AddWithValue("f", feature);
+        var rows = new List<HnmoVersionedRow>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            rows.Add(new HnmoVersionedRow(ReadRow(reader, feature), reader.GetInt64(4)));
+        }
+
+        return rows;
+    }
+
+    /// <inheritdoc />
+    public HnmoVersionedRow? FindVersioned(string feature, string scopeId)
+    {
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc, version
+            FROM hnmo.player_feature_state
+            WHERE feature = @f AND scope_id = @s
+            """;
+        cmd.Parameters.AddWithValue("f", feature);
+        cmd.Parameters.AddWithValue("s", scopeId);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? new HnmoVersionedRow(ReadRow(reader, feature), reader.GetInt64(4)) : null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadScopeRows(string feature, string scopePrefix)
+    {
+        ArgumentNullException.ThrowIfNull(scopePrefix);
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc
+            FROM hnmo.player_feature_state
+            WHERE feature = @f AND scope_id LIKE @p ESCAPE E'\\'
+            """;
+        cmd.Parameters.AddWithValue("f", feature);
+        cmd.Parameters.AddWithValue("p", EscapeLike(scopePrefix) + "%");
+        var rows = new List<HnmoFeatureRow>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            rows.Add(ReadRow(reader, feature));
+        }
+
+        return rows;
+    }
+
+    /// <inheritdoc />
+    public bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+    {
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        if (write is not null)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+
+            // READ COMMITTED: a concurrent writer of the same row is waited for, then the condition is checked again on
+            // its committed row, so exactly one of two writers built on the same version succeeds.
+            cmd.CommandText = write.ExpectedVersion is null
+                ? """
+                  INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
+                  VALUES (@f, @s, @p::jsonb, @u, @e, 1)
+                  ON CONFLICT (feature, scope_id) DO NOTHING
+                  """
+                : """
+                  UPDATE hnmo.player_feature_state
+                  SET payload_json = @p::jsonb, updated_at_utc = @u, expires_at_utc = @e, version = version + 1
+                  WHERE feature = @f AND scope_id = @s AND version = @v
+                  """;
+            AddRowParameters(cmd, write.Row);
+            if (write.ExpectedVersion is { } expected)
+            {
+                cmd.Parameters.AddWithValue("v", expected);
+            }
+
+            if (cmd.ExecuteNonQuery() != 1)
+            {
+                tx.Rollback();
+                return false;
+            }
+        }
+
+        if (appends.Count > 0 || deletes.Count > 0)
+        {
+            using var batch = new NpgsqlBatch(conn, tx);
+            foreach (var row in appends)
+            {
+                var c = new NpgsqlBatchCommand("""
+                    INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
+                    VALUES ($1, $2, $3::jsonb, $4, $5, 1)
+                    ON CONFLICT (feature, scope_id) DO NOTHING
+                    """);
+                c.Parameters.Add(new NpgsqlParameter { Value = row.Feature });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.ScopeId });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.PayloadJson });
+                c.Parameters.Add(new NpgsqlParameter { Value = DateTime.SpecifyKind(row.UpdatedAtUtc, DateTimeKind.Utc), NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                c.Parameters.Add(new NpgsqlParameter { Value = row.ExpiresAtUtc is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : DBNull.Value, NpgsqlDbType = NpgsqlDbType.TimestampTz });
+                batch.BatchCommands.Add(c);
+            }
+
+            foreach (var (f, s) in deletes)
+            {
+                var c = new NpgsqlBatchCommand("DELETE FROM hnmo.player_feature_state WHERE feature = $1 AND scope_id = $2");
+                c.Parameters.Add(new NpgsqlParameter { Value = f });
+                c.Parameters.Add(new NpgsqlParameter { Value = s });
+                batch.BatchCommands.Add(c);
+            }
+
+            batch.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return true;
     }
 
     /// <inheritdoc />
@@ -356,6 +452,18 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         }
 
         return rows;
+    }
+
+    private static string EscapeLike(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
+    private static void AddRowParameters(NpgsqlCommand cmd, HnmoFeatureRow row)
+    {
+        cmd.Parameters.AddWithValue("f", row.Feature);
+        cmd.Parameters.AddWithValue("s", row.ScopeId);
+        cmd.Parameters.AddWithValue("p", row.PayloadJson);
+        cmd.Parameters.Add(new NpgsqlParameter("u", NpgsqlDbType.TimestampTz) { Value = DateTime.SpecifyKind(row.UpdatedAtUtc, DateTimeKind.Utc) });
+        cmd.Parameters.Add(new NpgsqlParameter("e", NpgsqlDbType.TimestampTz) { Value = row.ExpiresAtUtc is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : DBNull.Value });
     }
 
     private static HnmoFeatureRow ReadRow(NpgsqlDataReader reader, string feature) => new(

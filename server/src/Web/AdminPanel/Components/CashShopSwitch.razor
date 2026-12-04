@@ -21,6 +21,18 @@
             </div>
             <span class="badge @(this._enabled ? "bg-success" : "bg-secondary")" id="cash-shop-state">@(this._enabled ? L4("On", "Bật", "An", "开") : L4("Off: classic", "Tắt: classic", "Aus: klassisch", "关：经典"))</span>
         </div>
+        @if (this._confirmingTurnOff)
+        {
+            <div class="alert alert-warning mt-3 mb-0" id="cash-shop-confirm-off" role="alert">
+                <p class="fw-semibold mb-1">@L("Turn off the cash shop for this season?", "Tắt cash shop cho season này?")</p>
+                <ul class="small mb-2">
+                    <li>@L("Stops: in-game X/Cash Shop button, W Coin / Goblin Point item purchases, and free coin rewards (missions, bosses, events, daily VIP coins).", "Ngừng: nút Cash Shop / phím X trong game, mua đồ bằng W Coin / Goblin Point, và mọi nguồn coin miễn phí (nhiệm vụ, boss, sự kiện, coin VIP hằng ngày).")</li>
+                    <li>@L("Keeps working: already bought items, gift codes, top-ups, player-to-player coin trades, and buying VIP with W Coin.", "Vẫn hoạt động: đồ đã mua, gift code, nạp tiền, giao dịch coin giữa người chơi, và mua VIP bằng W Coin.")</li>
+                </ul>
+                <button type="button" class="btn btn-sm btn-danger me-2" id="cash-shop-confirm-btn" title="@L("Confirm turning off the cash shop", "Xác nhận tắt cash shop")" disabled="@this._saving" @onclick="this.ConfirmTurnOffAsync">@L("Confirm turn off", "Xác nhận tắt")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="cash-shop-cancel-btn" title="@L("Keep the cash shop on", "Giữ cash shop bật")" disabled="@this._saving" @onclick="() => this._confirmingTurnOff = false">@L("Cancel", "Hủy")</button>
+            </div>
+        }
         <p class="small text-muted mt-2 mb-0" id="cash-shop-note">
             @L4(
                 "Off = a classic season without pay to win: the cash shop doesn't open in the game (its button and the X key do nothing, its entry in the phone menu is hidden); players can't buy items with W Coin or Goblin Points; the game gives no free coins any more (missions, world bosses, the new-player guide, community, guild levels, lucky number, top races, events, the mailbox, Goblin Points for play time, VIP's daily coins) and its windows don't show coin rewards. Gift codes, top-ups and coins traded between players stay. Items already bought stay. W Coin can still buy VIP (the VIP window and the website's account page); for fully classic play turn VIP off too (VIP page). This switch is for this season only: Season 6.3 and Season 9 each have their own. Players in the game see it after they enter the game again.",
@@ -35,6 +47,7 @@
     private bool _enabled;
     private bool _loading = true;
     private bool _saving;
+    private bool _confirmingTurnOff;
 
     private string SeasonName => HnmoSeasonInstance.Current switch
     {
@@ -61,6 +74,9 @@
         }
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     private static string L4(string en, string vi, string de, string zh) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
         {
@@ -73,6 +89,24 @@
     private async Task OnChangedAsync(ChangeEventArgs args)
     {
         var enable = args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (!enable && this._enabled)
+        {
+            this._confirmingTurnOff = true;
+            return;
+        }
+
+        this._confirmingTurnOff = false;
+        await this.ApplySwitchAsync(enable).ConfigureAwait(true);
+    }
+
+    private async Task ConfirmTurnOffAsync()
+    {
+        this._confirmingTurnOff = false;
+        await this.ApplySwitchAsync(false).ConfigureAwait(true);
+    }
+
+    private async Task ApplySwitchAsync(bool enable)
+    {
         this._saving = true;
         try
         {
@@ -85,8 +119,8 @@
 
             this._enabled = enable;
             this.ToastService.ShowSuccess(enable
-                ? L4("The cash shop is on.", "Đã bật cash shop.", "Der Cash Shop ist an.", "商城已开启。")
-                : L4("The cash shop is off: classic play.", "Đã tắt cash shop: chơi kiểu classic.", "Der Cash Shop ist aus: klassisches Spiel.", "商城已关闭：经典玩法。"));
+                ? L("The cash shop is on.", "Đã bật cash shop.")
+                : L("The cash shop is off: classic play.", "Đã tắt cash shop: chơi kiểu classic."));
         }
         catch (Exception ex)
         {

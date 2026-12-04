@@ -44,10 +44,10 @@ public partial class Worlds
     public WorldsOperations Operations { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this.LoadData();
+        await this.LoadDataAsync().ConfigureAwait(true);
     }
 
     private static string FormatSydney(DateTimeOffset utc)
@@ -91,9 +91,9 @@ public partial class Worlds
 
     private void SetLanguage(bool vi) => this._isVi = vi;
 
-    private void LoadData()
+    private async Task LoadDataAsync()
     {
-        this._worlds = this.Operations.GetWorlds();
+        this._worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
         this._transfers = this.Operations.GetTransfers();
         if (this._worlds.Count > 0 && string.IsNullOrWhiteSpace(this._templateRequest.SourceWorldId))
         {
@@ -153,7 +153,7 @@ public partial class Worlds
             this._editingWorld = null;
             this._statusIsError = false;
             this._statusMessage = this.T("Saved world settings.", "Đã lưu cấu hình thế giới.");
-            this.LoadData();
+            await this.LoadDataAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -171,7 +171,7 @@ public partial class Worlds
             this._statusMessage = start
                 ? this.T($"Started world '{worldId}'.", $"Đã khởi động thế giới '{worldId}'.")
                 : this.T($"Stopped world '{worldId}'.", $"Đã dừng thế giới '{worldId}'.");
-            this.LoadData();
+            await this.LoadDataAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -196,7 +196,7 @@ public partial class Worlds
             this._templateRequest.NameVi = string.Empty;
             this._templateRequest.DatabaseName = string.Empty;
             this._templateServerIds = string.Empty;
-            this.LoadData();
+            await this.LoadDataAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -219,7 +219,7 @@ public partial class Worlds
                 $"Transferred character '{this._transferCharacter}' once from '{this._transferSourceWorldId}' to '{this._transferTargetWorldId}'.",
                 $"Đã chuyển nhân vật '{this._transferCharacter}' (1 lần) từ '{this._transferSourceWorldId}' sang '{this._transferTargetWorldId}'.");
             this._transferCharacter = string.Empty;
-            this.LoadData();
+            await this.LoadDataAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {

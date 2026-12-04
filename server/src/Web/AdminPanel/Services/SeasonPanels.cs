@@ -69,6 +69,29 @@ public static class SeasonPanels
         ];
     }
 
+    /// <summary>
+    /// Picks website-prefixed URLs when behind a domain/reverse proxy, or direct admin ports on the host computer.
+    /// </summary>
+    /// <param name="current">The season of this panel.</param>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="baseUri">The panel base URI.</param>
+    /// <param name="requestUri">The current request URI.</param>
+    /// <returns>The season panels.</returns>
+    public static IReadOnlyList<SeasonPanel> ForRequest(string current, HostSettings settings, string baseUri, string requestUri)
+    {
+        var baseParsed = new Uri(baseUri);
+        var reqParsed = new Uri(requestUri);
+        var isDirectAdminPort = reqParsed.Port == settings.AdminPort
+            || reqParsed.Port == settings.AdminPort + 1
+            || reqParsed.Port == settings.AdminPort + 2;
+        if (baseParsed.AbsolutePath.Length > 1 || (!reqParsed.IsLoopback && !isDirectAdminPort))
+        {
+            return ForWebsite(current, settings, baseUri);
+        }
+
+        return For(current, settings, reqParsed.Scheme, reqParsed.Host);
+    }
+
     /// <summary>The address of the shared settings: Season 6.3's panel, on its accounts page.</summary>
     /// <param name="panels">The panels from <see cref="For"/>.</param>
     /// <returns>The address.</returns>

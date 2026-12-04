@@ -28,7 +28,8 @@ public class OnboardingEngineTest
     public void NewCharactersAreTheCreatedOnesOrLowLevels()
     {
         var engine = CreateEngine(new OnboardingConfiguration { NewCharacterMaxLevel = 10 });
-        Assert.That(engine.See("a", "acc", "A", Activated.AddHours(1), 50, Now), Is.EqualTo(OnboardingStatus.Active), "Created after: new at any level.");
+        Assert.That(engine.See("a", "acc", "A", Activated.AddHours(1), 50, Now), Is.EqualTo(OnboardingStatus.NotEligible), "High-level character does not get the guide.");
+        Assert.That(engine.See("a2", "acc", "A2", Activated.AddHours(1), 1, Now), Is.EqualTo(OnboardingStatus.Active), "Created after at low level: active.");
         Assert.That(engine.See("b", "acc", "B", Activated.AddDays(-30), 8, Now), Is.EqualTo(OnboardingStatus.Active), "Old, but at level 8.");
         Assert.That(engine.See("c", "acc", "C", Activated.AddDays(-30), 80, Now), Is.EqualTo(OnboardingStatus.NotEligible));
         Assert.That(engine.See("c", "acc", "C", Activated.AddDays(-30), 1, Now), Is.EqualTo(OnboardingStatus.NotEligible), "Decided the first time.");

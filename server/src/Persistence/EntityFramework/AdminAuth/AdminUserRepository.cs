@@ -94,7 +94,24 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
             {
                 using var migrationCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 migrationCts.CancelAfter(MigrationTimeout);
-                await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                var connString = PersistenceContextProvider.ResolveConnectionString();
+                if (!string.IsNullOrWhiteSpace(connString))
+                {
+                    await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                        connString,
+                        async _ =>
+                        {
+                            await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                            await AdminRbacMigration.EnsureReadyAndMigratedAsync(context, migrationCts.Token).ConfigureAwait(false);
+                        },
+                        migrationCts.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);
+                    await AdminRbacMigration.EnsureReadyAndMigratedAsync(context, migrationCts.Token).ConfigureAwait(false);
+                }
+
                 this._isStorageReady = true;
             }
         }
@@ -218,6 +235,83 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
         await using var context = new AdminPanelContext();
         context.AdminUsers.Remove(user);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<AdminUserMutationResult> TrySetRoleAsync(Guid userId, string roles, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureAvailableStorageAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var context = new AdminPanelContext();
+        await using var tx = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        if (context.Database.IsNpgsql())
+        {
+            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
+        }
+
+        var user = await context.AdminUsers.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserMutationResult.NotFound;
+        }
+
+        var wasActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(user.Roles);
+        var willBeActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(roles);
+        if (wasActiveAdmin && !willBeActiveAdmin)
+        {
+            var all = await context.AdminUsers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+            var activeAdmins = all.Count(u => !u.IsDisabled && u.Id != AdminRoles.BootstrapUserId && AdminRoles.HasAdministrator(u.Roles));
+            if (activeAdmins <= 1)
+            {
+                return AdminUserMutationResult.LastAdministrator;
+            }
+        }
+
+        user.Roles = roles;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return AdminUserMutationResult.Succeeded;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<AdminUserMutationResult> TryDeleteAsync(Guid userId, Guid? actingUserId, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureAvailableStorageAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var context = new AdminPanelContext();
+        await using var tx = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
+        if (context.Database.IsNpgsql())
+        {
+            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
+        }
+
+        var user = await context.AdminUsers.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
+        if (user is null)
+        {
+            return AdminUserMutationResult.NotFound;
+        }
+
+        var isActiveAdmin = !user.IsDisabled && AdminRoles.HasAdministrator(user.Roles);
+        if (isActiveAdmin)
+        {
+            var all = await context.AdminUsers.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+            var activeAdmins = all.Count(u => !u.IsDisabled && u.Id != AdminRoles.BootstrapUserId && AdminRoles.HasAdministrator(u.Roles));
+            if (activeAdmins <= 1)
+            {
+                return AdminUserMutationResult.LastAdministrator;
+            }
+
+            if (actingUserId == userId)
+            {
+                return AdminUserMutationResult.CannotDeleteSelf;
+            }
+        }
+
+        context.AdminUsers.Remove(user);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return AdminUserMutationResult.Succeeded;
     }
 
     private async ValueTask EnsureAvailableStorageAsync(CancellationToken cancellationToken)

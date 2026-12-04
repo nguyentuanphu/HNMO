@@ -222,6 +222,13 @@ test('in the game, the guide is asked for, Y opens it, and the (i) guide and the
   await page.locator('#hudToolsToggle').click();
   await page.locator('#guideButton').click();
   await expect(page.locator('#guide')).toBeVisible();
+  // The first open loads guide.html into the overlay's iframe; it is same-origin, so its scripts run on the game's
+  // main thread. The click's "stable" check waits for animation frames, so it waits for the guide page to load first
+  // rather than racing it (on a slow runner the frames stop while it loads).
+  await page.waitForFunction(() => {
+    const doc = document.querySelector<HTMLIFrameElement>('#guide iframe')?.contentDocument;
+    return !!doc && doc.location.pathname.endsWith('/guide.html') && doc.readyState === 'complete';
+  }, null, { timeout: 90_000 });
   await page.locator('#guideOnboarding').click();
   await expect(page.locator('#guide')).toBeHidden();
   await expect(panel).toHaveCount(1, { timeout: 90_000 });

@@ -94,7 +94,7 @@ public class CashShopCoinService
         }
 
         var accountId = account.GetId();
-        if (reference is not null && await this.GetExistingGrantAsync(reference, accountId, cancellationToken).ConfigureAwait(false) is { } existing)
+        if (reference is not null && await this.GetExistingGrantAsync(reference, accountId, coinType, amount, cancellationToken).ConfigureAwait(false) is { } existing)
         {
             return existing;
         }
@@ -119,7 +119,7 @@ public class CashShopCoinService
         {
             // Another request may have granted the same reference between the check above and this
             // save, in which case the unique reference rejects this one.
-            if (await this.GetExistingGrantAsync(reference, accountId, cancellationToken).ConfigureAwait(false) is { } concurrent)
+            if (await this.GetExistingGrantAsync(reference, accountId, coinType, amount, cancellationToken).ConfigureAwait(false) is { } concurrent)
             {
                 return concurrent;
             }
@@ -191,7 +191,7 @@ public class CashShopCoinService
         _ => account.GoblinPoints,
     };
 
-    private async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)?> GetExistingGrantAsync(string reference, Guid accountId, CancellationToken cancellationToken)
+    private async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)?> GetExistingGrantAsync(string reference, Guid accountId, CashShopCoinType coinType, int amount, CancellationToken cancellationToken)
     {
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
         if (await context.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is not { } grant)
@@ -199,9 +199,17 @@ public class CashShopCoinService
             return null;
         }
 
-        return grant.AccountId == accountId
-            ? (CashShopCoinGrantStatus.AlreadyGranted, CashShopCoinGrantInfo.From(grant))
-            : (CashShopCoinGrantStatus.ReferenceUsedByOtherAccount, null);
+        if (grant.AccountId != accountId)
+        {
+            return (CashShopCoinGrantStatus.ReferenceUsedByOtherAccount, null);
+        }
+
+        if (grant.CoinType != coinType || grant.Amount != amount)
+        {
+            return (CashShopCoinGrantStatus.ReferenceConflict, CashShopCoinGrantInfo.From(grant));
+        }
+
+        return (CashShopCoinGrantStatus.AlreadyGranted, CashShopCoinGrantInfo.From(grant));
     }
 
     private async ValueTask<IPlayerContext> CreateContextAsync(CancellationToken cancellationToken)

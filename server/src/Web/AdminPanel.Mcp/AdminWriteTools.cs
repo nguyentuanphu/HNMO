@@ -316,4 +316,60 @@ public sealed class AdminWriteTools
         CancellationToken cancellationToken,
         [Description("Verbose, Debug, Information, Warning, Error or Fatal.")] string level)
         => AdminToolExecution.ExecuteAsync(() => operations.SetLevelAsync(level, cancellationToken));
+
+    /// <summary>Set the soft-delete retention window in days before permanent purge.</summary>
+    [McpServerTool(Name = "accounts_delete_retention", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Set the soft-delete retention window in days (1-3650) before permanent purge.")]
+    [Authorize(Roles = "Administrator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SetDeletionRetentionDaysAsync))]
+    public static ValueTask<JsonObject> AccountsDeleteRetentionAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Retention days (1-3650).")] int retentionDays)
+        => AdminToolExecution.ExecuteAsync(() => operations.SetDeletionRetentionDaysAsync(retentionDays, cancellationToken));
+
+    /// <summary>Soft-delete player accounts with a required reason.</summary>
+    [McpServerTool(Name = "accounts_soft_delete", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Soft-delete player accounts with a required reason so they can be restored during the retention window.")]
+    [Authorize(Roles = "Administrator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.SoftDeleteAccountsAsync))]
+    public static ValueTask<JsonObject> AccountsSoftDeleteAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Account login names to soft-delete.")] IReadOnlyCollection<string> loginNames,
+        [Description("Mandatory deletion reason.")] string reason,
+        [Description("Optional actor name.")] string? actor = null)
+        => AdminToolExecution.ExecuteAsync(() => operations.SoftDeleteAccountsAsync(loginNames, reason, actor, cancellationToken));
+
+    /// <summary>Restore a soft-deleted account.</summary>
+    [McpServerTool(Name = "accounts_restore", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Restore a soft-deleted account before its retention deadline expires.")]
+    [Authorize(Roles = "Administrator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.RestoreDeletedAccountAsync))]
+    public static ValueTask<JsonObject> AccountsRestoreAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Account login name to restore.")] string loginName)
+        => AdminToolExecution.ExecuteAsync(() => operations.RestoreDeletedAccountAsync(loginName, cancellationToken));
+
+    /// <summary>Permanently delete a soft-deleted account past its retention deadline.</summary>
+    [McpServerTool(Name = "accounts_permanent_delete", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Permanently delete a soft-deleted banned account after its retention deadline expires.")]
+    [Authorize(Roles = "Administrator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.PermanentlyDeleteAccountAsync))]
+    public static ValueTask<JsonObject> AccountsPermanentDeleteAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Account login name to permanently purge.")] string loginName)
+        => AdminToolExecution.ExecuteAsync(() => operations.PermanentlyDeleteAccountAsync(loginName, cancellationToken));
+
+    /// <summary>Permanently purge all soft-deleted accounts whose retention window has expired.</summary>
+    [McpServerTool(Name = "accounts_purge_expired", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Permanently purge all soft-deleted banned accounts whose retention window has expired.")]
+    [Authorize(Roles = "Administrator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.PurgeExpiredDeletedAccountsAsync))]
+    public static ValueTask<JsonObject> AccountsPurgeExpiredAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken)
+        => AdminToolExecution.ExecuteAsync(() => operations.PurgeExpiredDeletedAccountsAsync(cancellationToken));
 }

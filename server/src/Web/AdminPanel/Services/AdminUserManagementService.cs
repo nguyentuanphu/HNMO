@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Claims;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
@@ -13,6 +14,7 @@ using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Form.Modal;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 
 /// <summary>
@@ -27,6 +29,7 @@ public class AdminUserManagementService
     private readonly IModalService _modalService;
     private readonly IToastService _toastService;
     private readonly AdminPanelSetupMode _setupMode;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminUserManagementService"/> class.
@@ -38,6 +41,7 @@ public class AdminUserManagementService
     /// <param name="modalService">The modal service.</param>
     /// <param name="toastService">The toast service.</param>
     /// <param name="setupMode">The setup mode, whose API keys the first user disables.</param>
+    /// <param name="httpContextAccessor">Optional HTTP context accessor to identify the acting user.</param>
     public AdminUserManagementService(
         UserManager<AdminUser> userManager,
         IAdminUserRepository repository,
@@ -45,7 +49,8 @@ public class AdminUserManagementService
         AdminUserAvailabilityService userAvailability,
         IModalService modalService,
         IToastService toastService,
-        AdminPanelSetupMode setupMode)
+        AdminPanelSetupMode setupMode,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         this._userManager = userManager;
         this._repository = repository;
@@ -54,6 +59,7 @@ public class AdminUserManagementService
         this._modalService = modalService;
         this._toastService = toastService;
         this._setupMode = setupMode;
+        this._httpContextAccessor = httpContextAccessor;
     }
 
     /// <summary>
@@ -148,17 +154,35 @@ public class AdminUserManagementService
     /// </summary>
     /// <param name="user">The user.</param>
     /// <param name="role">The role.</param>
-    public async Task SetRoleAsync(AdminUser user, string role)
+    /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP when changing Administrator access.</param>
+    public async Task SetRoleAsync(AdminUser user, string role, string? actorReauthSecret = null)
     {
         if (!this.EnsureIsEditable(user))
         {
             return;
         }
 
-        user.Roles = role;
+        var wasAdmin = AdminRoles.HasAdministrator(user.Roles);
+        var willBeAdmin = AdminRoles.HasAdministrator(role);
+        if (wasAdmin != willBeAdmin && !await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
+        {
+            this._toastService.ShowError("Re-authentication with your password or 2FA code is required to change Administrator access.");
+            return;
+        }
 
-        // The claims of running sessions carry the old role, so they have to be invalidated.
-        await this._userManager.UpdateSecurityStampAsync(user).ConfigureAwait(false);
+        var outcome = await this._repository.TrySetRoleAsync(user.Id, role).ConfigureAwait(false);
+        switch (outcome)
+        {
+            case AdminUserMutationResult.Succeeded:
+                user.Roles = role;
+                break;
+            case AdminUserMutationResult.LastAdministrator:
+                this._toastService.ShowError("Cannot remove the last active Administrator.");
+                break;
+            case AdminUserMutationResult.NotFound:
+                this._toastService.ShowError("User no longer exists.");
+                break;
+        }
     }
 
     /// <summary>
@@ -188,22 +212,59 @@ public class AdminUserManagementService
             return false;
         }
 
-        if (await this._repository.GetCountAsync().ConfigureAwait(false) <= 1)
+        Guid? actingUserId = Guid.TryParse(this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedId)
+            ? parsedId
+            : null;
+        var outcome = await this._repository.TryDeleteAsync(user.Id, actingUserId).ConfigureAwait(false);
+        switch (outcome)
         {
-            this._toastService.ShowError(Resources.CannotDeleteLastUser);
-            return false;
-        }
-
-        var identityResult = await this._userManager.DeleteAsync(user).ConfigureAwait(false);
-        if (!identityResult.Succeeded)
-        {
-            this._toastService.ShowError(string.Join(' ', identityResult.Errors.Select(e => e.Description)));
-            return false;
+            case AdminUserMutationResult.LastAdministrator:
+                this._toastService.ShowError(Resources.CannotDeleteLastUser);
+                return false;
+            case AdminUserMutationResult.CannotDeleteSelf:
+                this._toastService.ShowError("An Administrator cannot delete their own account.");
+                return false;
+            case AdminUserMutationResult.NotFound:
+                this._toastService.ShowError("User no longer exists.");
+                return false;
         }
 
         this._userAvailability.Invalidate();
         this._toastService.ShowSuccess(Resources.UserDeleted);
         return true;
+    }
+
+    /// <summary>Verifies the acting user's own password or valid 2FA code for high-privilege changes.</summary>
+    /// <param name="secret">Password or 6-digit TOTP code.</param>
+    /// <returns><c>true</c> if verified.</returns>
+    public ValueTask<bool> VerifyActorReauthAsync(string? secret) => this.VerifyActingAdminSecretAsync(secret);
+
+    private async ValueTask<bool> VerifyActingAdminSecretAsync(string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            return false;
+        }
+
+        var actorId = this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(actorId, out var id))
+        {
+            return false;
+        }
+
+        var actor = await this._userManager.FindByIdAsync(id.ToString()).ConfigureAwait(false);
+        if (actor is null || actor.IsDisabled)
+        {
+            return false;
+        }
+
+        if (await this._userManager.CheckPasswordAsync(actor, secret).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return actor.IsTwoFactorEnabled
+            && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, secret.Trim()).ConfigureAwait(false);
     }
 
     private bool EnsureIsEditable(AdminUser user)

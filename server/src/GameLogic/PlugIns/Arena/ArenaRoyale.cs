@@ -23,7 +23,7 @@ public sealed class ArenaRoyale
 
     private readonly object _gate = new();
     private readonly List<Player> _signups = [];
-    private readonly ArenaConfiguration _configuration;
+    private volatile ArenaConfiguration _configuration;
     private DateTime? _startUtc;
     private bool _noticeSent;
     private bool _signupNoticeSent;
@@ -36,6 +36,11 @@ public sealed class ArenaRoyale
     {
         this._configuration = configuration ?? new ArenaConfiguration();
     }
+
+    /// <summary>Updates the configuration used for subsequent matches and schedules without clearing active state.</summary>
+    /// <param name="configuration">The updated configuration, or <c>null</c> for defaults.</param>
+    public void UpdateConfiguration(ArenaConfiguration? configuration) =>
+        this._configuration = configuration ?? new ArenaConfiguration();
 
     /// <summary>Gets or sets how long the players stay on the battle map after the end, to see the result.</summary>
     public TimeSpan AfterMatch { get; set; } = TimeSpan.FromSeconds(10);

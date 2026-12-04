@@ -13,7 +13,25 @@
 
 <p class="text-muted">@Resources.ContentActivationDescription</p>
 
-@if (this._entries is null)
+@if (this._isLoading && this._entries is null)
+{
+    <p><em>@Resources.Loading</em></p>
+    return;
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning" role="alert">Access denied.</div>
+    return;
+}
+else if (this._loadError && this._entries is null)
+{
+    <div class="alert alert-danger" role="alert">
+        <span>@this._errorMessage</span>
+        <button id="ca-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="() => this.LoadDataAsync(this._disposeCts?.Token ?? default)">Retry</button>
+    </div>
+    return;
+}
+else if (this._entries is null)
 {
     return;
 }

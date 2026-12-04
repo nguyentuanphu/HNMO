@@ -43,10 +43,13 @@ public partial class SeasonsPage
 
     private bool IsHostComputer { get; set; }
 
+    private bool SeasonNineDataAvailable { get; set; } = true;
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._settings = this.SettingsService.Load();
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
@@ -65,10 +68,7 @@ public partial class SeasonsPage
             return;
         }
 
-        var uri = new Uri(this.Navigation.Uri);
-        this._panels = new Uri(this.Navigation.BaseUri).AbsolutePath.Length > 1
-            ? SeasonPanels.ForWebsite(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri)
-            : SeasonPanels.For(HnmoSeasonInstance.Current, this._settings, uri.Scheme, uri.Host);
+        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     private async Task SaveAsync()
@@ -80,6 +80,13 @@ public partial class SeasonsPage
 
         this._errors.Clear();
         this._statusMessage = null;
+        if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
+        {
+            this._errors.Add(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                ? "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."
+                : "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.");
+            return;
+        }
 
         var bound = new HashSet<int>
         {
@@ -96,8 +103,38 @@ public partial class SeasonsPage
         }
 
         await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
-        this._needsRestart = this._settings.SeasonNineEnabled != this._initialSeasonNine
+        var seasonsChanged = this._settings.SeasonNineEnabled != this._initialSeasonNine
             || this._settings.ArenaEnabled != this._initialArena;
+        var syncedWithLauncher = false;
+        if (seasonsChanged
+            && int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            && launcherPort is >= 1 and <= 65535)
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/seasons/sync");
+                if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+                {
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+                }
+
+                using var resp = await http.SendAsync(req).ConfigureAwait(false);
+                syncedWithLauncher = resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                // Fall back to restart notice if launcher isn't reachable.
+            }
+        }
+
+        if (syncedWithLauncher)
+        {
+            this._initialSeasonNine = this._settings.SeasonNineEnabled;
+            this._initialArena = this._settings.ArenaEnabled;
+        }
+
+        this._needsRestart = seasonsChanged && !syncedWithLauncher;
         this._statusMessage = Resources.SeasonsSaved;
         this.RefreshPanels();
     }

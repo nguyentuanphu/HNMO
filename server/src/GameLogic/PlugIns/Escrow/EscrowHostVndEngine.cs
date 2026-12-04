@@ -407,6 +407,21 @@ public sealed partial class EscrowHostVndEngine
                 && string.Equals(x.HostVnd.PaymentReference, reference, StringComparison.OrdinalIgnoreCase));
             if (c?.HostVnd is null)
             {
+                var superseded = data.Contracts.FirstOrDefault(x =>
+                    x.HostVnd is not null
+                    && x.HostVnd.SupersededPaymentReferences.Any(r => string.Equals(r, reference, StringComparison.OrdinalIgnoreCase)));
+                if (superseded?.HostVnd is not null)
+                {
+                    superseded.HostVnd.PayoutStatus = "RefundOwed";
+                    superseded.HostVnd.PaidAtUtc ??= utcNow;
+                    if (!string.IsNullOrWhiteSpace(externalTxId))
+                    {
+                        superseded.HostVnd.PaymentTxId = externalTxId.Trim();
+                    }
+
+                    return (true, ("LatePaymentRefundOwed", (EscrowContract?)superseded));
+                }
+
                 return (false, ("NoMatch", (EscrowContract?)null));
             }
 
@@ -425,8 +440,9 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("Underpaid", (EscrowContract?)c));
             }
 
-            if (!string.IsNullOrWhiteSpace(externalTxId)
-                && data.Contracts.Any(other => string.Equals(other.HostVnd?.PaymentTxId, externalTxId.Trim(), StringComparison.OrdinalIgnoreCase)))
+            var normalizedTxId = NormalizeExternalTxId(externalTxId);
+            if (!string.IsNullOrEmpty(normalizedTxId)
+                && data.Contracts.Any(other => string.Equals(other.HostVnd?.PaymentTxId, normalizedTxId, StringComparison.OrdinalIgnoreCase)))
             {
                 return (false, ("AlreadyProcessed", (EscrowContract?)c));
             }
@@ -435,7 +451,7 @@ public sealed partial class EscrowHostVndEngine
             c.Status = EscrowContractStatus.Completed;
             c.ClosedAtUtc = utcNow;
             hv.PaidAtUtc = utcNow;
-            hv.PaymentTxId = string.IsNullOrWhiteSpace(externalTxId) ? $"HOST-{Guid.NewGuid():N}"[..16] : externalTxId.Trim();
+            hv.PaymentTxId = string.IsNullOrEmpty(normalizedTxId) ? $"HOST-{Guid.NewGuid():N}"[..16] : normalizedTxId;
             hv.DisputeWindowEndsUtc = utcNow.AddHours(Math.Max(1, this._cfg.HostVndDisputeWindowHours));
             var payoutDue = utcNow.AddDays(Math.Max(0, this._cfg.HostVndPayoutDays));
             hv.PayoutDueAtUtc = payoutDue;
@@ -527,9 +543,56 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("NotQueuedForPayout", (EscrowContract?)null));
             }
 
+            if (c.HostVnd.PaidAtUtc is null)
+            {
+                return (false, ("NotPaid", (EscrowContract?)null));
+            }
+
+            if (c.HostVnd.DisputeWindowEndsUtc is { } windowEnds && utcNow < windowEnds)
+            {
+                return (false, ("DisputeWindowOpen", (EscrowContract?)null));
+            }
+
+            if (string.IsNullOrWhiteSpace(payoutRef))
+            {
+                return (false, ("BankReferenceRequired", (EscrowContract?)null));
+            }
+
             c.HostVnd.PayoutStatus = "Paid";
             c.HostVnd.PayoutPaidAtUtc = utcNow;
-            c.HostVnd.PayoutReference = string.IsNullOrWhiteSpace(payoutRef) ? $"PAID-{utcNow:yyyyMMdd}" : payoutRef.Trim();
+            c.HostVnd.PayoutReference = payoutRef.Trim();
+            return (true, ("Ok", (EscrowContract?)c));
+        });
+    }
+
+    /// <summary>Admin marks a buyer refund owed after a dispute or late payment as transferred.</summary>
+    /// <param name="contractId">Contract identifier.</param>
+    /// <param name="refundRef">Bank refund reference code.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>Error code and updated contract.</returns>
+    public (string Error, EscrowContract? Contract) MarkRefunded(string contractId, string refundRef, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(refundRef))
+        {
+            return ("BankReferenceRequired", null);
+        }
+
+        return this._store.Mutate(data =>
+        {
+            var c = data.Contracts.FirstOrDefault(x => string.Equals(x.ContractId, contractId, StringComparison.OrdinalIgnoreCase));
+            if (c?.HostVnd is null)
+            {
+                return (false, ("NotFound", (EscrowContract?)null));
+            }
+
+            if (c.HostVnd.PayoutStatus != "RefundOwed")
+            {
+                return (false, ("RefundNotOwed", (EscrowContract?)null));
+            }
+
+            c.HostVnd.PayoutStatus = "Refunded";
+            c.HostVnd.RefundReference = refundRef.Trim();
+            c.HostVnd.RefundedAtUtc = utcNow;
             return (true, ("Ok", (EscrowContract?)c));
         });
     }
@@ -563,17 +626,31 @@ public sealed partial class EscrowHostVndEngine
             string loser;
             if (releasePayoutToSeller)
             {
-                c.Status = EscrowContractStatus.Completed;
-                hv.PayoutStatus = "Queued";
-                loser = c.AcceptedByLogin;
+                if (hv.PaidAtUtc is null)
+                {
+                    c.Status = EscrowContractStatus.Cancelled;
+                    hv.PayoutStatus = "None";
+                    QueueSellerReturnLocked(data, c, utcNow, "Host VND dispute closed before payment", "Hoàn hàng tranh chấp VND hệ thống");
+                    loser = c.AcceptedByLogin;
+                }
+                else
+                {
+                    c.Status = EscrowContractStatus.Completed;
+                    hv.PayoutStatus = "Queued";
+                    loser = c.AcceptedByLogin;
+                }
             }
             else
             {
                 c.Status = EscrowContractStatus.Cancelled;
-                hv.PayoutStatus = "Refunded";
                 if (hv.PaidAtUtc is null)
                 {
+                    hv.PayoutStatus = "None";
                     QueueSellerReturnLocked(data, c, utcNow, "Host VND dispute closed before payment", "Hoàn hàng tranh chấp VND hệ thống");
+                }
+                else
+                {
+                    hv.PayoutStatus = "RefundOwed";
                 }
 
                 loser = c.SellerLogin;
@@ -614,6 +691,12 @@ public sealed partial class EscrowHostVndEngine
                         c.HostVnd.ReservedAtUtc = null;
                         c.HostVnd.PaymentDeadlineUtc = null;
                         c.HostVnd.PaymentDeadlineSydney = string.Empty;
+                        if (!string.IsNullOrWhiteSpace(c.HostVnd.PaymentReference)
+                            && !c.HostVnd.SupersededPaymentReferences.Contains(c.HostVnd.PaymentReference, StringComparer.OrdinalIgnoreCase))
+                        {
+                            c.HostVnd.SupersededPaymentReferences.Add(c.HostVnd.PaymentReference);
+                        }
+
                         c.HostVnd.PaymentReference = EscrowDirectVndEngine.GeneratePaymentReference();
                     }
 
@@ -638,6 +721,23 @@ public sealed partial class EscrowHostVndEngine
             Jewels = contract.EscrowedJewels.ToList(),
             CreatedAtUtc = utcNow,
         });
+    }
+
+    private static string NormalizeExternalTxId(string? externalTxId)
+    {
+        var trimmed = externalTxId?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return string.Empty;
+        }
+
+        var colon = trimmed.IndexOf(':');
+        if (colon >= 0 && string.IsNullOrWhiteSpace(trimmed[(colon + 1)..]))
+        {
+            return string.Empty;
+        }
+
+        return trimmed;
     }
 
     [GeneratedRegex(@"HNMO-?(?<code>[A-Z0-9]{4,16})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

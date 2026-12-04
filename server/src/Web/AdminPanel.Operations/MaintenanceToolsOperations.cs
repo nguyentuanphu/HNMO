@@ -78,17 +78,39 @@ public sealed class MaintenanceToolsOperations(
                 using var context = persistence.CreateNewPlayerContext(config);
                 var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var targets = this.FilterInactiveAccounts(accounts, minInactiveDays, emptyOnly).ToList();
+                var now = timeProvider.GetUtcNow().UtcDateTime;
+                var retention = AccountDeletionStore.GetRetentionDays();
+                var pending = new List<AccountDeletionStore.DeletedAccountRecord>();
                 foreach (var account in targets)
                 {
-                    await context.DeleteAsync(account).ConfigureAwait(false);
+                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    {
+                        continue;
+                    }
+
+                    var previousState = account.State;
+                    account.State = AccountState.Banned;
+                    pending.Add(new AccountDeletionStore.DeletedAccountRecord
+                    {
+                        LoginName = account.LoginName,
+                        DeletedAtUtc = now,
+                        PurgeAfterUtc = now.AddDays(retention),
+                        DeletedBy = "maintenance",
+                        Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
+                        PreviousState = previousState,
+                    });
                 }
 
-                if (targets.Count > 0)
+                if (pending.Count > 0)
                 {
                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    foreach (var rec in pending)
+                    {
+                        AccountDeletionStore.Upsert(rec);
+                    }
                 }
 
-                return targets.Count;
+                return pending.Count;
             },
             cancellationToken);
 
@@ -325,12 +347,21 @@ public sealed class MaintenanceToolsOperations(
     {
         var days = Math.Clamp(minInactiveDays, 1, 36500);
         var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-days);
+        var lastLogins = AccountDeletionStore.LoadLastLogins();
         return accounts.Where(a =>
-            !a.IsBot &&
-            !a.IsTemplate &&
-            a.State != AccountState.GameMaster &&
-            a.State != AccountState.GameMasterInvisible &&
-            a.RegistrationDate <= cutoff &&
-            (!emptyOnly || (a.Characters.Count == 0 && (a.Vault?.Items.Count ?? 0) == 0)));
+        {
+            if (a.IsBot || a.IsTemplate || a.State == AccountState.GameMaster || a.State == AccountState.GameMasterInvisible)
+            {
+                return false;
+            }
+
+            if (AccountDeletionStore.FindByLogin(a.LoginName) is not null)
+            {
+                return false;
+            }
+
+            var activityAt = lastLogins.TryGetValue(a.LoginName, out var lastLogin) ? lastLogin : a.RegistrationDate;
+            return activityAt <= cutoff && (!emptyOnly || (a.Characters.Count == 0 && (a.Vault?.Items.Count ?? 0) == 0));
+        });
     }
 }

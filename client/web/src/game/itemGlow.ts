@@ -397,11 +397,13 @@ export async function setCloaked(model: AnimatedModel, on: boolean): Promise<voi
  * The window icons draw with a renderer of their own, so they aren't warmed here.
  */
 export async function prewarmItemGlow(build: (level: number, excellent: boolean, ancient: boolean, place: GlowPlace) => Promise<AnimatedModel | null>,
-  warm: (object: THREE.Object3D) => Promise<void>): Promise<void> {
+  warm: (object: THREE.Object3D) => Promise<void>, stillWanted: () => boolean = () => true): Promise<void> {
   const { waitForUrgentUi } = await import('../ui/rml.js');
   for (const place of ['worn', 'ground'] as GlowPlace[]) {
     for (const [level, excellent, ancient] of [[7, false, false], [9, false, false], [11, false, true], [13, true, false], [15, false, false]] as [number, boolean, boolean][]) {
+      if (!stillWanted()) return;
       await waitForUrgentUi();
+      if (!stillWanted()) return;
       const model = await build(level, excellent, ancient, place).catch(() => null);
       if (!model) continue;
       if (place === 'worn') await setCloaked(model, true);

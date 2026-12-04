@@ -1,9 +1,15 @@
 @inherits LayoutComponentBase
+@using HNMO.GameLogic.PlugIns
+@using HNMO.Persistence
+@using HNMO.Web.AdminPanel.API
 @using HNMO.Web.AdminPanel.Properties
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
 
 <div class="login-layout d-flex flex-column align-items-center justify-content-center min-vh-100 px-3">
     <div class="login-panel w-100">
-        <h1 class="h3 text-center mb-4">HNMO</h1>
+        <h1 class="h3 text-center mb-1">@this._gameName</h1>
+        <p class="text-center text-body-secondary mb-4" style="font-size:0.75rem;">Powered by HNMO</p>
         @Body
     </div>
 </div>
@@ -15,3 +21,22 @@
     <a href="." class="reload">@Resources.Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private string _gameName = GameNameConfiguration.DefaultName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var persistence = this.Services.GetService<IPersistenceContextProvider>();
+        if (persistence is null)
+        {
+            return;
+        }
+
+        var settings = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(persistence, typeof(GameNamePlugIn), default);
+        if (!string.IsNullOrWhiteSpace(settings?.Name))
+        {
+            this._gameName = settings.Name.Trim();
+        }
+    }
+}

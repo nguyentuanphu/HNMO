@@ -8,7 +8,6 @@ interface DebugWin {
     connection: { dispatch(bytes: Uint8Array): void };
     online: {
       hero: {
-        id: number;
         cell: { x: number; y: number };
         position: { x: number; y: number };
         angle: number;
@@ -39,6 +38,9 @@ interface DebugWin {
     };
   };
 }
+
+// Monsters walk 3 cells (300 units) per second; a turn is a reversal at that speed.
+const MONSTER_TURN_MAX_SPEED = 450;
 
 test('measure movement in Lorencia and Devias', async ({ page }) => {
   test.setTimeout(5 * 60_000);
@@ -98,12 +100,15 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   }, null, 2));
 
   expect(summary.frames).toBeGreaterThan(100);
-  // Zero backward-reversal jumps on the hero's mid-walk redirects (the walks above). The recorder also samples the
-  // monsters in view, which the server walks: one turning round is a reversal too, and over a long frame's walk
-  // catch-up it looks like a jump (#509 CI run 47215796956: a Budge Dragon and a Worm, then a Bull Fighter on the
-  // retry; the hero had none). They stay in MOVEMENT_SUMMARY_AFTER above.
-  const heroId = await page.evaluate(() => (window as unknown as DebugWin).__game.online.hero.id);
-  expect(summary.events.positionJumps.filter((j) => j.reversal && j.id === heroId)).toEqual([]);
+  // Zero backward-reversal jumps of the hero on mid-walk redirects that the client made on its own. When the server refused
+  // a walk and put the hero back (ObjectMoved: the server is the anti-speed authority, and the demo server answers slowly
+  // when the machine is busy), or the hero was warped to another map, that is a placement by the server, counted below and
+  // not a client snap.
+  console.log('HERO_SERVER_CORRECTIONS', JSON.stringify(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && j.serverCorrection)));
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection)).toEqual([]);
+  // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
+  // every monster turn seen in CI and in 10 local runs). A reversal that is faster than 1.5 times that is a snap.
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'monster' && j.speed > MONSTER_TURN_MAX_SPEED)).toEqual([]);
 
   // Return to Lorencia for clean state.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
@@ -174,16 +179,23 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
   // 3. Consecutive ObjectWalkedExtended packets to a character keep walk animation with 0 stop frames.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
   await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.mapNumber), { timeout: 60_000 }).toBe(0);
-  await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.online.characters.size), { timeout: 60_000 }).toBeGreaterThan(0);
-  const npcId = await page.evaluate(() => {
+  // Already in Lorencia, the map number is 0 at once while the warp's map change still comes and clears every
+  // character: let it land (as the measurement does), then take a character that is there.
+  await page.waitForTimeout(2000);
+  const characterId = () => page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
     const first = g.online.characters.values().next().value;
     return first ? first.id : null;
   });
-  expect(npcId).not.toBeNull();
-  const stopWalkResult = await page.evaluate((id: number) => {
+  await expect.poll(characterId, { timeout: 60_000 }).not.toBeNull();
+  // The character is taken in the same (synchronous) page call as the check: a late map change between two calls
+  // cleared the characters once (null id).
+  const stopWalkResult = await page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
-    const npc = g.online.characters.get(id)! as unknown as {
+    const first = g.online.characters.values().next().value;
+    if (!first) return null;
+    const id = first.id;
+    const npc = first as unknown as {
       cell: { x: number; y: number };
       action: number;
       actions: { stop: number; walk: number };
@@ -215,6 +227,7 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
       stopAction: npc.actions.stop,
       sawStopBetweenPackets: actions.slice(1).includes(npc.actions.stop),
     };
-  }, npcId!);
-  expect(stopWalkResult.sawStopBetweenPackets).toBe(false);
+  });
+  expect(stopWalkResult, 'a character in view for the walk check').not.toBeNull();
+  expect(stopWalkResult!.sawStopBetweenPackets).toBe(false);
 });

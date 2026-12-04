@@ -40,6 +40,17 @@ public static class AdminRoles
     /// </summary>
     public static IReadOnlyList<string> All { get; } = Enum.GetNames<AdminRole>();
 
+    /// <summary>Gets the identifier reserved for the in-memory bootstrap user.</summary>
+    public static readonly Guid BootstrapUserId = new("00000000-0000-0000-0000-00000000B007");
+
+    /// <summary>Gets whether the comma-separated role string includes <see cref="Administrator"/>.</summary>
+    /// <param name="roles">The stored roles string.</param>
+    /// <returns><c>true</c> if the Administrator role is present.</returns>
+    public static bool HasAdministrator(string? roles) =>
+        !string.IsNullOrWhiteSpace(roles)
+        && roles.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(r => string.Equals(r, Administrator, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Gets the roles which are implied by the specified role, including the role itself.
     /// </summary>

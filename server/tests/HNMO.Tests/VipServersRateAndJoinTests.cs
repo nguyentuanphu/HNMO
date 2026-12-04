@@ -40,7 +40,7 @@ public class VipServersRateAndJoinTests
 
             var reloaded = new GameServerRateStore(path);
             Assert.That(reloaded.GetRates(2), Is.EqualTo((2.5f, 3.25f)));
-            Assert.That(reloaded.GetRates(4), Is.EqualTo((50.0f, 0.1f)));
+            Assert.That(reloaded.GetRates(4), Is.EqualTo((200.0f, 0.1f)));
         }
         finally
         {

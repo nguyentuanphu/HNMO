@@ -43,8 +43,6 @@
       <div class="lang-btns row">
         <button type="button" id="langEn">EN</button>
         <button type="button" id="langVi">VI</button>
-        <button type="button" id="langDe">DE</button>
-        <button type="button" id="langZh">简体中文</button>
       </div>
     </header>
 
@@ -81,24 +79,7 @@
       </form>
     </section>
 
-    <section id="wizardCard" class="card" style="display:none">
-      <h2 data-i18n="wizardTitle">First-start setup wizard</h2>
-      <p class="muted" style="margin:0 0 10px" data-i18n="wizardHint">After starting HNMO, create the host account on this page (it appears when the database is ready). The website connection (player registration and login) is made together with the account. Only if this page says it was not made: open the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.</p>
-      <div class="grid2">
-        <div><label data-i18n="gameNameLabel">Game name</label><input id="wizName" type="text" value="HNMO" /></div>
-        <div><label data-i18n="pubAddrLabel">Public address</label><input id="wizAddr" type="text" value="localhost" /></div>
-        <div><label data-i18n="langLabel">Language</label><select id="wizLang"><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
-        <div><label data-copy="webPort">Web port</label><input id="wizWeb" type="number" value="8080" /></div>
-        <div><label data-copy="adminPort">Admin port</label><input id="wizAdmin" type="number" value="8095" /></div>
-        <div><label data-copy="connectPort">Connect server port</label><input id="wizConn" type="number" value="44406" /></div>
-        <div><label data-copy="databasePort">Database port</label><input id="wizDb" type="number" value="55432" /></div>
-      </div>
-      <div class="row" style="margin-top:12px">
-        <button type="button" id="wizSubmit" class="primary" data-i18n="wizSaveStart">Save and start HNMO</button>
-      </div>
-    </section>
-
-    <section class="card">
+    <section class="card control-main-card">
       <h2 data-i18n="statusTitle">Services &amp; Actions</h2>
       <div class="lights" style="margin-bottom:14px">
         <div class="light"><span id="dotDb" class="dot"></span><span data-i18n="svcDb">Database</span></div>
@@ -106,6 +87,7 @@
         <div class="light"><span id="dotWeb" class="dot"></span><span data-i18n="svcWeb">Web game</span></div>
         <div class="light"><span id="dotAdmin" class="dot"></span><span data-i18n="svcAdmin">Admin panel</span></div>
       </div>
+      <div id="gameDownReason" class="muted" style="margin-bottom:10px;display:none"></div>
       <div class="row">
         <button type="button" id="btnStart" class="primary" data-i18n="btnStart">Start</button>
         <button type="button" id="btnStop" class="danger" data-i18n="btnStop">Stop</button>
@@ -116,7 +98,7 @@
       <p id="adminPathLine" style="margin:12px 0 0"><span data-i18n="adminPathLabel">Admin panel through the website (keep it secret):</span> <code id="adminPath"></code></p>
     </section>
 
-    <section class="card">
+    <section class="card control-main-card">
       <h2 data-i18n="systemTitle">Startup &amp; Service (VPS)</h2>
       <div class="row">
         <button type="button" id="btnAutoStart">Start HNMO when this computer starts: OFF</button>
@@ -124,7 +106,7 @@
       </div>
     </section>
 
-    <section class="card" id="diskCard">
+    <section class="card control-main-card" id="diskCard">
       <h2 data-i18n="diskTitle">Disk Usage &amp; Database Maintenance</h2>
       <div id="diskWarning" class="msg err" style="display:none"></div>
       <div id="diskSummary" style="color:var(--muted);font-size:0.9rem;margin-bottom:10px"></div>
@@ -134,7 +116,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card control-main-card">
       <h2 data-i18n="backupTitle">Backup &amp; Restore (Sydney time)</h2>
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnBackup" class="primary" data-i18n="btnBackup">Backup now</button>
@@ -146,7 +128,7 @@
       </table>
     </section>
 
-    <section class="card" id="retentionCard">
+    <section class="card control-main-card" id="retentionCard">
       <h2 data-i18n="retentionTitle">Log &amp; Backup Retention Settings</h2>
       <div class="grid2">
         <div><label data-i18n="lblMaxLogDays" data-copy-title="keepLogDays" title="Days to keep rotated .log.gz files">Log retention (days)</label><input id="cfgMaxLogDays" type="number" min="1" max="3650" value="14" /></div>
@@ -174,7 +156,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card control-main-card">
       <h2 data-i18n="updatesTitle">Updates</h2>
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnUpdates" data-i18n="btnCheckUpdates">Check for updates</button>
@@ -186,7 +168,7 @@
       <div id="updateInfo" style="color:var(--muted);font-size:0.9rem"></div>
     </section>
 
-    <section class="card">
+    <section class="card control-main-card">
       <h2 data-i18n="logsTitle">Logs (View / Search / Download)</h2>
       <div class="row" style="margin-bottom:10px">
         <select id="logFileSelect" style="max-width:260px"><option value="all">All logs</option></select>
@@ -205,7 +187,7 @@
         helpTitle: 'How to use this page',
         helpBody: 'This local control page manages the database, game server, web game, backups, auto-start, and updates. It is only reachable from this computer.',
         wizardTitle: 'First-start setup wizard',
-        wizardHint: 'After starting HNMO, create the host account on this page (it appears when the database is ready). The website connection (player registration and login) is made together with the account. Only if this page says it was not made: open the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.',
+        wizardHint: 'After starting HNMO, create the host account on this page (it appears when the database is ready). The website connection (player registration and login) is made together with the account. Only if this page says it was not made: open the admin panel, API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on this computer.',
         gameNameLabel: 'Game name',
         pubAddrLabel: 'Public address',
         langLabel: 'Language',
@@ -213,6 +195,7 @@
         statusTitle: 'Services & Actions',
         svcDb: 'Database',
         svcServer: 'Game server',
+        svcClassic: 'Classic Windows client (open firewall port)',
         svcWeb: 'Web game',
         svcAdmin: 'Admin panel',
         adminPathLabel: 'Admin panel through the website (keep it secret):',
@@ -274,6 +257,7 @@
         statusTitle: 'Dịch vụ & Thao tác',
         svcDb: 'Cơ sở dữ liệu',
         svcServer: 'Máy chủ game',
+        svcClassic: 'Client Windows cổ điển (mở cổng tường lửa)',
         svcWeb: 'Trò chơi web',
         svcAdmin: 'Trang quản trị',
         adminPathLabel: 'Trang quản trị qua website (giữ bí mật):',
@@ -321,6 +305,7 @@
       "statusTitle": "Dienste und Aktionen",
       "svcDb": "Datenbank",
       "svcServer": "Spielserver",
+      "svcClassic": "Klassischer Windows-Client (Firewall-Port öffnen)",
       "svcWeb": "Webspiel",
       "svcAdmin": "Admin-Panel",
       "adminPathLabel": "Privater Website-Pfad zum Admin-Panel:",
@@ -374,6 +359,7 @@
       "statusTitle": "服务与操作",
       "svcDb": "数据库",
       "svcServer": "游戏服务器",
+      "svcClassic": "经典 Windows 客户端（需开放防火墙端口）",
       "svcWeb": "网页游戏",
       "svcAdmin": "管理面板",
       "adminPathLabel": "管理面板的私有网站路径：",
@@ -468,7 +454,7 @@
       crashesAcknowledged: ["Crash notices acknowledged.", "Đã xác nhận cảnh báo sự cố.", "Absturzwarnungen bestätigt.", "已确认崩溃通知。"],
       haWebsiteCreated: ["The account was created, and the website connection too: players can register and sign in at once. Opening the admin panel...", "Đã tạo tài khoản và cả kết nối cho trang web: người chơi đăng ký, đăng nhập được ngay. Đang mở trang quản trị...", "Das Konto wurde angelegt, ebenso die Website-Verbindung: Spieler können sich sofort registrieren und anmelden. Admin-Panel wird geöffnet…", "账户已创建，网站连接也已创建：玩家可立即注册和登录。正在打开管理面板…"],
       haWebsiteKept: ["The account was created. The website already had a key (save/api-key.txt); it was kept. Opening the admin panel...", "Đã tạo tài khoản. Trang web đã có khóa (save/api-key.txt) nên được giữ nguyên. Đang mở trang quản trị...", "Das Konto wurde angelegt. Die Website hatte bereits einen Schlüssel (save/api-key.txt); er wurde beibehalten. Admin-Panel wird geöffnet…", "账户已创建。网站已有密钥（save/api-key.txt），已保留。正在打开管理面板…"],
-      haWebsiteManual: ["The account was created, but the website connection could not be made. In the admin panel open API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer.", "Đã tạo tài khoản nhưng chưa tạo được kết nối cho trang web. Trong trang quản trị, mở API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.", "Das Konto wurde angelegt, die Website-Verbindung konnte aber nicht erstellt werden. Im Admin-Panel unter API keys einen Administrator-Schlüssel erstellen und auf diesem Computer unter localhost:8080/account.html einfügen.", "账户已创建，但无法创建网站连接。请在管理面板的 API keys 中创建 Administrator 密钥，并在本机的 localhost:8080/account.html 粘贴。"],
+      haWebsiteManual: ["The account was created, but the website connection could not be made. In the admin panel open API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on this computer.", "Đã tạo tài khoản nhưng chưa tạo được kết nối cho trang web. Trong trang quản trị, mở API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.", "Das Konto wurde angelegt, die Website-Verbindung konnte aber nicht erstellt werden. Im Admin-Panel unter API keys einen Administrator-Schlüssel erstellen und auf diesem Computer unter localhost:8080/account.html einfügen.", "账户已创建，但无法创建网站连接。请在管理面板的 API keys 中创建 Administrator 密钥，并在本机的 localhost:8080/account.html 粘贴。"],
       running: ["Running.", "Đang chạy.", "Läuft.", "正在运行。"],
       starting: ["Starting...", "Đang khởi động...", "Wird gestartet…", "正在启动…"],
       stopped: ["Stopped.", "Đã dừng.", "Gestoppt.", "已停止。"],
@@ -512,7 +498,7 @@
 
     let lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('hnmo_lang') || 'en';
     if (lang === 'zh-CN') lang = 'zh';
-    if (!Object.hasOwn(consoleCopy, lang)) lang = 'en';
+    if (!locales.includes(lang)) lang = 'en';
     function applyLang() {
       ['btnApplyUpdate', 'btnShutdown', 'btnCheckPorts'].forEach((id, index) => {
         document.getElementById(id).textContent = consoleCopy[lang][index];
@@ -535,7 +521,7 @@
         if (dict[key]) el.textContent = dict[key];
       });
     }
-    for (const [id, locale] of [['langEn', 'en'], ['langVi', 'vi'], ['langDe', 'de'], ['langZh', 'zh']]) {
+    for (const [id, locale] of [['langEn', 'en'], ['langVi', 'vi']]) {
       document.getElementById(id).onclick = () => {
         lang = locale;
         localStorage.setItem('hnmo_lang', lang);
@@ -589,8 +575,9 @@
       if (!res.ok) {
         const key = /^\w+$/.test(data.messageKey ?? '') && Object.hasOwn(dynamicCopy, data.messageKey)
           ? data.messageKey : 'requestFailed';
-        const message = copy(key, { status: res.status });
-        throw new Error(message);
+        const fallback = copy(key, { status: res.status });
+        const detail = typeof data.message === 'string' && data.message.trim() ? data.message.trim() : '';
+        throw new Error(detail ? `${fallback}: ${detail}` : fallback);
       }
       return data;
     }
@@ -610,6 +597,16 @@
         currentStatus = s;
         document.getElementById('dotDb').classList.toggle('on', !!s.database);
         document.getElementById('dotGame').classList.toggle('on', !!s.gameServer);
+        const downEl = document.getElementById('gameDownReason');
+        if (!s.gameServer && s.gameServerDownReason) {
+          const reasonLabels = lang === 'vi'
+            ? { stopped: 'Đã dừng bởi bạn', crashed: 'Gặp sự cố', limit: 'Đã đạt giới hạn tự khởi động lại theo giờ' }
+            : { stopped: 'Stopped by you', crashed: 'Crashed', limit: 'Hourly restart limit reached' };
+          downEl.textContent = reasonLabels[s.gameServerDownReason] || s.gameServerDownReason;
+          downEl.style.display = 'block';
+        } else {
+          downEl.style.display = 'none';
+        }
         document.getElementById('dotWeb').classList.toggle('on', !!s.webGame);
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
         document.getElementById('openGame').href = s.gameUrl;
@@ -617,7 +614,6 @@
         document.getElementById('adminPath').textContent = s.websiteAdminPath
           ? `${location.protocol}//${location.host}${s.websiteAdminPath}/`
           : copy('adminOff');
-        document.getElementById('wizardCard').style.display = s.setupNeeded ? 'block' : 'none';
         document.getElementById('btnAutoStart').textContent = copy('autoStart', { setting: copy(s.autoStartEnabled ? 'on' : 'off') });
         document.getElementById('btnService').textContent = copy(s.serviceInstalled ? 'removeService' : 'installService');
 
@@ -706,8 +702,13 @@
         }
         tbody.querySelectorAll('button[data-restore]').forEach((btn) => {
           btn.onclick = async () => {
+            const file = btn.getAttribute('data-restore');
+            const promptText = lang === 'vi'
+              ? `Khôi phục bản sao lưu "${file}"? Dữ liệu hiện tại sẽ bị ghi đè.`
+              : `Restore backup "${file}"? Current save/database data will be overwritten.`;
+            if (!window.confirm(promptText)) return;
             try {
-              const r = await api('/api/control/restore', 'POST', { fileName: btn.getAttribute('data-restore') });
+              const r = await api('/api/control/restore', 'POST', { fileName: file });
               showMsg(copy(r.dbRestored ? 'restoredDatabase' : 'restoredFiles'));
               refresh();
             } catch (e) { showMsg(e.message, true); }
@@ -772,7 +773,7 @@
     document.getElementById('btnCheckPorts').onclick = async () => {
       try {
         const ports = await api('/api/control/ports');
-        const portLabels = { web: 'svcWeb', admin: 'svcAdmin', game: 'svcServer', database: 'svcDb' };
+        const portLabels = { web: 'svcWeb', admin: 'svcAdmin', game: 'svcServer', classic: 'svcClassic', database: 'svcDb' };
         document.getElementById('portInfo').textContent = ports.map(p =>
           `${i18n[lang][portLabels[p.service]] ?? p.service} · ${p.port} · ${consoleCopy[lang][p.listening ? 4 : 5]}${p.owner ? ' · ' + p.owner : ''}`).join('\n');
       } catch (error) {
@@ -800,23 +801,6 @@
         info.innerHTML = `<strong>${esc(u.latestTag)}</strong> (${esc(u.publishedAtSydney)}) — ${copy(u.isUpdateAvailable ? 'updateAvailable' : 'upToDate')} — <a href="${link}" target="_blank" rel="noopener">${copy('download')}</a><pre style="margin-top:8px">${esc(u.releaseNotes || '')}</pre>`;
       } catch (e) { showMsg(e.message, true); }
     };
-    document.getElementById('wizSubmit').onclick = async () => {
-      try {
-        await api('/api/control/setup', 'POST', {
-          gameName: document.getElementById('wizName').value,
-          publicAddress: document.getElementById('wizAddr').value,
-          webPort: Number(document.getElementById('wizWeb').value),
-          adminPort: Number(document.getElementById('wizAdmin').value),
-          connectServerPort: Number(document.getElementById('wizConn').value),
-          databasePort: Number(document.getElementById('wizDb').value),
-          language: document.getElementById('wizLang').value,
-        });
-        showMsg(copy('setupSaved'));
-        watchStart();
-        refresh();
-      } catch (e) { showMsg(e.message, true); }
-    };
-
     // The host account: shown while no admin user exists (the control page is only for this computer).
     let hostAccountBusy = false;
     async function refreshHostAccount() {
@@ -826,10 +810,14 @@
         const d = await res.json();
         const show = res.ok && d.adminReachable && (d.needsFirstAccount || !d.databaseReady);
         card.style.display = show ? 'block' : 'none';
+        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = show ? 'none' : ''; });
         document.getElementById('haWait').style.display = d.databaseReady ? 'none' : 'block';
         document.getElementById('haForm').style.display = d.databaseReady ? 'block' : 'none';
         card.dataset.adminUrl = d.adminUrl || '';
-      } catch { card.style.display = 'none'; }
+      } catch {
+        card.style.display = 'none';
+        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = ''; });
+      }
     }
     document.getElementById('haForm').onsubmit = async (event) => {
       event.preventDefault();
@@ -850,12 +838,13 @@
         document.getElementById('haPassword').value = '';
         document.getElementById('haConfirm').value = '';
         if (res && res.ok) {
-          // The admin panel's sign-in page, with the name filled in (the panel signs in with its own cookie).
           const adminUrl = (document.getElementById('hostAccountCard').dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
           const site = { created: 'haWebsiteCreated', kept: 'haWebsiteKept' }[data.websiteConnection] || 'haWebsiteManual';
           showMsg(copy(site), site === 'haWebsiteManual');
-          // The host reads the website note first; when a manual key is still needed it stays longer.
-          setTimeout(() => { location.href = `${adminUrl}/login?user=${encodeURIComponent(name)}`; }, site === 'haWebsiteManual' ? 15000 : 3500);
+          const targetUrl = data.signInToken
+            ? `${adminUrl}/api/host-setup/auto-signin?token=${encodeURIComponent(data.signInToken)}`
+            : `${adminUrl}/login?user=${encodeURIComponent(name)}`;
+          setTimeout(() => { location.href = targetUrl; }, site === 'haWebsiteManual' ? 15000 : 1200);
           return;
         }
         const keys = { InvalidName: 'haInvalidName', InvalidEmail: 'haInvalidEmail', WeakPassword: 'haShort', PasswordsDiffer: 'haDifferent',

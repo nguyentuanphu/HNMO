@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using HNMO.Persistence.AdminAuth;
+
 /// <summary>Identifies a caller independently of a UI framework.</summary>
 /// <param name="Id">The stable user or API key identifier.</param>
 /// <param name="Name">The display name.</param>
@@ -13,6 +15,9 @@ public sealed record AdminActor(string Id, string Name, string Frontend, IReadOn
 {
     /// <summary>Gets the optional tool allowlist of an API key.</summary>
     public string AllowedToolGroups { get; init; } = string.Empty;
+
+    /// <summary>Gets the effective RBAC permissions resolved from PostgreSQL.</summary>
+    public IReadOnlyDictionary<string, AdminPermissionLevel>? Permissions { get; init; }
 
     /// <summary>Gets a value indicating whether the trusted panel admitted anonymous initial setup.</summary>
     public bool IsInitialSetup { get; init; }

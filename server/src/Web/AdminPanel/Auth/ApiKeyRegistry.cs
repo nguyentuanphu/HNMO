@@ -19,14 +19,17 @@ using HNMO.Persistence.AdminAuth;
 public class ApiKeyRegistry
 {
     private readonly IApiKeyRepository _repository;
+    private readonly IAdminRbacService? _rbacService;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ApiKeyRegistry"/> class.
     /// </summary>
     /// <param name="repository">The repository of the keys which are managed in the admin panel.</param>
-    public ApiKeyRegistry(IApiKeyRepository repository)
+    /// <param name="rbacService">Optional RBAC service resolving DB-backed key permissions.</param>
+    public ApiKeyRegistry(IApiKeyRepository repository, IAdminRbacService? rbacService = null)
     {
         this._repository = repository;
+        this._rbacService = rbacService;
     }
 
     /// <summary>
@@ -50,20 +53,31 @@ public class ApiKeyRegistry
         var storedKey = await this._repository
             .GetEnabledByHashAsync(ApiKeyGenerator.Hash(presentedKey), cancellationToken)
             .ConfigureAwait(false);
+        if (storedKey is null)
+        {
+            return null;
+        }
 
-        return storedKey is null
-            ? null
-            : new ApiKeyClient(storedKey.Id, storedKey.Name, GetEffectiveRoles(storedKey.Roles)) { AllowedToolGroups = storedKey.AllowedToolGroups };
+        if (this._rbacService is not null)
+        {
+            var state = await this._rbacService.GetKeyEffectiveStateAsync(storedKey.Id, storedKey.Roles, cancellationToken).ConfigureAwait(false);
+            return new ApiKeyClient(storedKey.Id, storedKey.Name, state.Roles)
+            {
+                AllowedToolGroups = storedKey.AllowedToolGroups,
+                Permissions = state.Permissions,
+            };
+        }
+
+        return new ApiKeyClient(storedKey.Id, storedKey.Name, GetEffectiveRoles(storedKey.Roles))
+        {
+            AllowedToolGroups = storedKey.AllowedToolGroups,
+        };
     }
 
     private static IReadOnlyList<string> GetEffectiveRoles(string? assignedRoles)
     {
         var roles = (assignedRoles ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (roles.Length == 0)
-        {
-            roles = [AdminRoles.Viewer];
-        }
 
         return roles
             .SelectMany(AdminRoles.GetEffectiveRoles)

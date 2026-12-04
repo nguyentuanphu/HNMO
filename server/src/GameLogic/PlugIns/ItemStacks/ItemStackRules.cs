@@ -48,6 +48,7 @@ public static class ItemStackRules
         if (configuration is null)
         {
             _snapshot = null;
+            HNMO.DataModel.ItemExtensions.StackLimit = null;
             return;
         }
 
@@ -115,6 +116,7 @@ public static class ItemStackRules
     public static int? Resolve(Item item)
     {
         if (_snapshot is not { Configuration.Enabled: true } snapshot
+            || (CurrentPlayer is { } player && ItemStackPlugIn.Get(player.GameContext) is null)
             || item.Definition is not { } definition
             || !snapshot.Kinds.TryGetValue((definition.Group, definition.Number), out var kind))
         {

@@ -20,6 +20,8 @@ public class ChatServerListener
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
     private Listener? _chatClientListener;
+    private BridgeListenerHost? _bridgeListener;
+    private IDisposable? _registration;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatServerListener" /> class.
@@ -53,6 +55,42 @@ public class ChatServerListener
         this._chatClientListener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.Start();
+
+        // The web bridge's listener (see ProxyHeader): its connections carry the browser's address first. A failed bind
+        // is tried again (BridgeListenerHost) and shows in the endpoint snapshot.
+        this._bridgeListener?.Stop();
+        var bridge = new BridgeListenerHost(
+            this._endpoint.NetworkPort,
+            bridgePort =>
+            {
+                var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true);
+                listener.ClientAccepted += async args => await this.ClientAccepted.SafeInvokeAsync(args).ConfigureAwait(false);
+                listener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
+                return listener;
+            },
+            this._loggerFactory.CreateLogger<ChatServerListener>());
+        bridge.Start();
+        this._bridgeListener = bridge;
+
+        var primary = this._chatClientListener;
+        var port = this._endpoint.NetworkPort;
+        var variant = $"{this._endpoint.ClientVersion.Season}.{this._endpoint.ClientVersion.Episode} {this._endpoint.ClientVersion.Language}";
+        this._registration?.Dispose();
+        this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+            "ChatServer",
+            null,
+            variant,
+            "0.0.0.0",
+            port,
+            primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
+            null,
+            port,
+            "127.0.0.1",
+            bridge.BridgePort,
+            bridge.State,
+            bridge.Error,
+            bridge.Attempts,
+            bridge.BoundUtc));
     }
 
     /// <summary>
@@ -61,6 +99,10 @@ public class ChatServerListener
     public void Stop()
     {
         this._chatClientListener?.Stop();
+        this._bridgeListener?.Stop();
+        this._bridgeListener = null;
+        this._registration?.Dispose();
+        this._registration = null;
     }
 
     private IPipelinedDecryptor? CreateDecryptor(PipeReader pipeReader)

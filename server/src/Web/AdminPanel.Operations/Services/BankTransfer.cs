@@ -19,4 +19,13 @@ using Microsoft.Extensions.Logging;
 /// <param name="BankReference">The bank's reference of the transaction (the same for every service), if known.</param>
 /// <param name="AmountVnd">The amount in VND.</param>
 /// <param name="Message">The transfer message.</param>
-public sealed record BankTransfer(string Provider, string ProviderId, string? BankReference, long AmountVnd, string Message);
+/// <param name="RecipientAccount">Optional receiving bank account / sub-account reported by the provider.</param>
+/// <param name="Currency">Optional currency code (e.g. VND).</param>
+public sealed record BankTransfer(
+    string Provider,
+    string ProviderId,
+    string? BankReference,
+    long AmountVnd,
+    string Message,
+    string? RecipientAccount = null,
+    string? Currency = null);

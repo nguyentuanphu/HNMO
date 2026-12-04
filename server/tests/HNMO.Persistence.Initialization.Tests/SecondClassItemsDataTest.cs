@@ -48,6 +48,21 @@ internal class SecondClassItemsDataTest
         AssertItems(gameConfiguration);
     }
 
+    /// <summary>
+    /// The Horn of Fenrir (13, 37) is rank 2 for the wizard, knight, elf and summoner lines and rank 1 for
+    /// the magic gladiator, dark lord and rage fighter lines (class ranks of the Season 6/9 client item lists).
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task HornOfFenrirClassesAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        using var _ = context;
+
+        var classes = gameConfiguration.Items.Single(i => i.Group == 13 && i.Number == 37).QualifiedCharacters.Select(c => c.Number).Order().ToList();
+        Assert.That(classes, Is.EqualTo(new byte[] { 2, 3, 6, 7, 10, 11, 12, 13, 16, 17, 22, 23, 24, 25 }));
+    }
+
     private static void AssertItems(GameConfiguration gameConfiguration)
     {
         Assert.Multiple(() =>

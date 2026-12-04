@@ -146,8 +146,13 @@ export class Hud {
     this.doc?.update();
   }
 
+  private closed = false;
+
   async open(parent: HTMLElement = document.body): Promise<void> {
-    this.doc = await openDocument('main_frame', this.model, { parent });
+    this.closed = false;
+    const doc = await openDocument('main_frame', this.model, { parent });
+    if (this.closed) { doc.close(); return; }
+    this.doc = doc;
     this.doc.host.style.zIndex = '20';
     this.setCashShopShown(this.cashShopShown);
     this.doc.root.addEventListener('mouseover', (event) => {
@@ -169,6 +174,13 @@ export class Hud {
     this.place();
     this.refresh();
     this.questBlinkShown = false;
+    this.runQuestBlink();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.doc?.close();
+    this.doc = null;
     this.runQuestBlink();
   }
 
@@ -202,7 +214,7 @@ export class Hud {
   // The Character button's quest blink (legacy RenderCharInfoButton): while a quest waits to be taken
   // (!g_QuestMng.IsQuestIndexByEtcListEmpty()) the button flips every 500 ms (g_Time.GetTimeCheck(5, 500)),
   // held off while the character or quest progress window is open. A `blink` class on #btn_chainfo, apart
-  // from the stat point dot (chainfo_alert); the timer only runs while a quest waits (this HUD has no close).
+  // from the stat point dot (chainfo_alert); the timer only runs while a quest waits and the HUD isn't closed.
   private questAvailable = false;
   private questBlinkTimer: ReturnType<typeof setInterval> | null = null;
   private questBlinkPhase = false;
@@ -220,7 +232,7 @@ export class Hud {
   get questBlinking(): boolean { return this.questBlinkShown; }
 
   private runQuestBlink(): void {
-    const run = this.questAvailable;
+    const run = this.questAvailable && !this.closed;
     if (run && !this.questBlinkTimer) {
       this.questBlinkPhase = true;
       this.questBlinkTimer = setInterval(() => {

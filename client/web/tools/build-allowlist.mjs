@@ -20,7 +20,7 @@ const webDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.repla
 const jsDir = path.join(webDir, 'public', 'js');
 
 const { parseBMD, parseWorldObjects } = await import(pathToFileURL(path.join(jsDir, 'formats.js')).href);
-const { KNOWN_MAPS, filesFolder, worldModelFiles } = await import(pathToFileURL(path.join(jsDir, 'world.js')).href);
+const { ALL_MAP_NUMBERS, filesFolder, worldModelFiles } = await import(pathToFileURL(path.join(jsDir, 'world.js')).href);
 const { tileFileNames } = await import(pathToFileURL(path.join(jsDir, 'terrain.js')).href);
 
 // Index all files in dataDir (lowerRel -> actualRel)
@@ -251,8 +251,8 @@ addFolder('Interface', (rel, lower) => {
   return !withoutRoot.includes('/') && /\.(tga|jpg|jpeg|png|ozj|ozt|json|rml|rcss)$/.test(lower);
 });
 
-// 7. Worlds & Objects for KNOWN_MAPS
-const worldNumbers = new Set(KNOWN_MAPS.map((m) => filesFolder(m)));
+// 7. Worlds & Objects derived from ALL_MAP_NUMBERS + login/character 3D stage worlds (74, 75)
+const worldNumbers = new Set([...ALL_MAP_NUMBERS.map((m) => filesFolder(m)), 74, 75]);
 for (const wn of worldNumbers) {
   const worldDir = `World${wn}`;
   const objDir = `Object${wn}`;

@@ -48,6 +48,8 @@ function tx(en: string, vi: string): string {
 export class MountChainWindow {
   private readonly panel: HnmoPanel;
   private state: MountChainStatePayload | null = null;
+  private loadTimedOut = false;
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
     this.panel = createHnmoPanel('hnmo-mount-chain-panel', tx('Mount Chain Collection (Shift+U)', 'Bộ Sưu Tập Thú Cưỡi (Shift+U)'));
@@ -78,6 +80,15 @@ export class MountChainWindow {
   }
 
   public requestState(): void {
+    this.loadTimedOut = false;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (!this.state) {
+        this.loadTimedOut = true;
+        if (this.panel.isOpen()) this.render();
+      }
+    }, 5000);
     this.send('HnmoMountChainCommand', { Action: 0, Id: '' });
   }
 
@@ -91,6 +102,8 @@ export class MountChainWindow {
     if (!json) return true;
     try {
       this.state = JSON.parse(json) as MountChainStatePayload;
+      this.loadTimedOut = false;
+      if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
       if (this.panel.isOpen()) this.render();
     } catch {
       // Ignore malformed payload.
@@ -105,7 +118,9 @@ export class MountChainWindow {
     if (!this.state) {
       const p = document.createElement('div');
       p.className = 'hnmo-muted';
-      p.textContent = tx('Loading mount collection...', 'Đang tải bộ sưu tập thú cưỡi...');
+      p.textContent = this.loadTimedOut
+        ? tx('Mount Chain is currently unavailable or turned off.', 'Chuỗi thú cưỡi hiện không khả dụng hoặc đang tắt.')
+        : tx('Loading mount collection...', 'Đang tải bộ sưu tập thú cưỡi...');
       body.appendChild(p);
       return;
     }

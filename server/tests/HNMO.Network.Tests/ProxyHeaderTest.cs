@@ -14,6 +14,8 @@ using System.Text;
 [TestFixture]
 public class ProxyHeaderTest
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// The line is written and read back; wrong lines give nothing.
     /// </summary>
@@ -29,35 +31,103 @@ public class ProxyHeaderTest
     }
 
     /// <summary>
-    /// From this computer the line is consumed and the game's bytes follow untouched; without it nothing is read.
+    /// The bridge port is the game port plus the offset; none for an offset of 0 or less, or beyond the last port.
+    /// </summary>
+    [Test]
+    public void BridgePortFor()
+    {
+        Assert.That(ProxyHeader.BridgePortFor(44405, 10_000), Is.EqualTo(54405));
+        Assert.That(ProxyHeader.BridgePortFor(55535, 10_000), Is.EqualTo(65535));
+        Assert.That(ProxyHeader.BridgePortFor(55536, 10_000), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(44405, 0), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(44405, -1), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(0, 10_000), Is.Null);
+        Assert.That(ProxyHeader.DefaultBridgePortOffset, Is.EqualTo(10_000));
+    }
+
+    /// <summary>
+    /// The addition can't overflow: an offset near <see cref="int.MaxValue"/> gives no port instead of a wrapped one.
+    /// </summary>
+    [Test]
+    public void BridgePortForDoesNotOverflow()
+    {
+        Assert.That(ProxyHeader.BridgePortFor(44405, int.MaxValue), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(int.MaxValue, 10_000), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(65536, 1), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(1, ProxyHeader.MaximumBridgePortOffset), Is.EqualTo(65535));
+    }
+
+    /// <summary>
+    /// The offset's environment value: unset or empty is the default, "0" is off on purpose, a valid number is used,
+    /// anything else is off with a reason (never a silent fall back to the default).
+    /// </summary>
+    /// <param name="text">The value.</param>
+    /// <param name="offset">The expected offset.</param>
+    /// <param name="error">Whether an error is expected.</param>
+    [TestCase(null, 10_000, false)]
+    [TestCase("", 10_000, false)]
+    [TestCase("  ", 10_000, false)]
+    [TestCase("0", 0, false)]
+    [TestCase("10000", 10_000, false)]
+    [TestCase(" 2000 ", 2000, false)]
+    [TestCase("65534", 65534, false)]
+    [TestCase("65535", 0, true)]
+    [TestCase("-1", 0, true)]
+    [TestCase("abc", 0, true)]
+    [TestCase("10k", 0, true)]
+    [TestCase("1.5", 0, true)]
+    [TestCase("99999999999999999999", 0, true)]
+    [TestCase("2147483648", 0, true)]
+    public void ParseOffset(string? text, int offset, bool error)
+    {
+        var setting = ProxyHeader.ParseOffset(text);
+        Assert.That(setting.Offset, Is.EqualTo(offset));
+        Assert.That(setting.Error, error ? Is.Not.Null.And.Contains(ProxyHeader.BridgePortOffsetVariable) : Is.Null);
+        Assert.That(setting.Enabled, Is.EqualTo(offset > 0));
+    }
+
+    /// <summary>
+    /// From this computer the required line is consumed and the game's bytes follow untouched.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LoopbackLineIsConsumedAsync()
+    public async Task RequiredLineIsConsumedAsync()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
-        using (var client = new TcpClient())
-        {
-            await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
-            await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes("PROXY TCP4 198.51.100.9 127.0.0.1 4242 1\r\n").Concat(new byte[] { 0xC1, 0x04, 0x00, 0x01 }).ToArray()).ConfigureAwait(false);
-            using var server = await listener.AcceptSocketAsync().ConfigureAwait(false);
-            Assert.That(await ProxyHeader.TryReadAsync(server).ConfigureAwait(false), Is.EqualTo(new IPEndPoint(IPAddress.Parse("198.51.100.9"), 4242)));
-            var rest = new byte[4];
-            Assert.That(server.Receive(rest), Is.EqualTo(4));
-            Assert.That(rest, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x00, 0x01 }));
-        }
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+        await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes("PROXY TCP4 198.51.100.9 127.0.0.1 4242 1\r\n").Concat(new byte[] { 0xC1, 0x04, 0x00, 0x01 }).ToArray()).ConfigureAwait(false);
+        using var server = await listener.AcceptSocketAsync().ConfigureAwait(false);
+        var (source, failure) = await ProxyHeader.ReadRequiredAsync(server, Timeout).ConfigureAwait(false);
+        Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.None));
+        Assert.That(source, Is.EqualTo(new IPEndPoint(IPAddress.Parse("198.51.100.9"), 4242)));
+        var rest = new byte[4];
+        Assert.That(server.Receive(rest), Is.EqualTo(4));
+        Assert.That(rest, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x00, 0x01 }));
+    }
 
-        using (var client = new TcpClient())
-        {
-            await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
-            await client.GetStream().WriteAsync(new byte[] { 0xC1, 0x04, 0x00, 0x01 }).ConfigureAwait(false);
-            using var server = await listener.AcceptSocketAsync().ConfigureAwait(false);
-            await Task.Delay(50).ConfigureAwait(false);
-            Assert.That(await ProxyHeader.TryReadAsync(server).ConfigureAwait(false), Is.Null);
-            Assert.That(server.Available, Is.EqualTo(4), "the game's bytes stay unread");
-        }
+    /// <summary>
+    /// A connection which doesn't start with the line is refused at its first byte; that byte is the only one taken.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GamePacketInsteadOfTheLineIsRefusedAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+        await client.GetStream().WriteAsync(new byte[] { 0xC1, 0x04, 0x00, 0x01 }).ConfigureAwait(false);
+        using var server = await listener.AcceptSocketAsync().ConfigureAwait(false);
+        var (source, failure) = await ProxyHeader.ReadRequiredAsync(server, Timeout).ConfigureAwait(false);
+        Assert.That(source, Is.Null);
+        Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.Malformed));
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(server.Available, Is.EqualTo(3), "only the first byte was taken");
     }
 }

@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Initialization.Updates;
 
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.PlugIns;
@@ -43,10 +44,24 @@ public class VaultPagesDefaultsUpdatePlugIn : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        if (gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(MultiVaultPlugIn).GUID) is not { } plugInConfiguration
-            || plugInConfiguration.GetConfiguration<MultiVaultConfiguration>(null) is not { } configuration)
+        if (gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(MultiVaultPlugIn).GUID) is not { } plugInConfiguration)
         {
             // No saved settings: the plug-in's defaults (on, two pages) apply.
+            return ValueTask.CompletedTask;
+        }
+
+        MultiVaultConfiguration? configuration;
+        try
+        {
+            configuration = plugInConfiguration.GetConfiguration<MultiVaultConfiguration>(null);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (configuration is null)
+        {
             return ValueTask.CompletedTask;
         }
 

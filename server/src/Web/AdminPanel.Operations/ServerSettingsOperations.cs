@@ -95,9 +95,9 @@ public sealed class ServerSettingsOperations(
             async _ =>
             {
                 var desc = string.IsNullOrWhiteSpace(model.Description) ? $"Server {model.ServerId + 1}" : model.Description.Trim();
-                var exp = float.IsFinite(model.ExperienceRate) ? Math.Clamp(model.ExperienceRate, 0.1f, 1000.0f) : 1.0f;
-                var drop = float.IsFinite(model.DropRate) ? Math.Clamp(model.DropRate, 0.1f, 50.0f) : 1.0f;
-                var zen = float.IsFinite(model.ZenRate) ? Math.Clamp(model.ZenRate, 0.1f, 50.0f) : 1.0f;
+                var exp = float.IsFinite(model.ExperienceRate) ? Math.Max(0.1f, model.ExperienceRate) : 1.0f;
+                var drop = float.IsFinite(model.DropRate) ? Math.Max(0.1f, model.DropRate) : 1.0f;
+                var zen = float.IsFinite(model.ZenRate) ? Math.Max(0.1f, model.ZenRate) : 1.0f;
                 var maxPlayers = Math.Clamp(model.MaximumPlayers, (short)1, (short)5000);
 
                 using var context = persistence.CreateNewContext();

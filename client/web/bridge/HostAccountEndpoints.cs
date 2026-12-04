@@ -22,13 +22,7 @@ internal static class HostSetupSecret
         {
             Directory.CreateDirectory(saveDir);
             var path = Path.Combine(saveDir, FileName);
-            if (!OperatingSystem.IsWindows())
-            {
-                File.WriteAllText(path, string.Empty);
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-
-            File.WriteAllText(path, token);
+            WebsiteKeyFile.TryWriteAtomic(path, token);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -58,30 +52,125 @@ internal static class WebsiteKeyFile
         Failed,
     }
 
-    /// <summary>Writes the key only when the file is missing or empty (same permissions as the other secrets of the save folder).</summary>
-    public static Outcome SaveIfMissing(string path, string? key)
+    /// <summary>Returns whether a string is a syntactically valid header-safe API key.</summary>
+    public static bool IsHeaderSafe(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        foreach (var ch in key)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch) || ch > 0x7E)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Returns whether the file path is a symlink or reparse point.</summary>
+    public static bool IsLinkOrReparsePoint(string path)
     {
         try
         {
-            if (File.Exists(path) && File.ReadAllText(path).Trim().Length > 0)
+            if (File.ResolveLinkTarget(path, false) is not null)
             {
-                return Outcome.Kept;
+                return true;
             }
 
-            if (string.IsNullOrWhiteSpace(key))
+            if (File.Exists(path))
+            {
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Atomically writes <paramref name="content"/> to <paramref name="path"/> with owner-only permissions.</summary>
+    public static bool TryWriteAtomic(string path, string content)
+    {
+        try
+        {
+            if (IsLinkOrReparsePoint(path))
+            {
+                return false;
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir))
+            {
+                return false;
+            }
+
+            Directory.CreateDirectory(dir);
+            var tempPath = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        File.SetUnixFileMode(tempPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    }
+
+                    var bytes = Encoding.UTF8.GetBytes(content);
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(flushToDisk: true);
+                }
+
+                File.Move(tempPath, path, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                try { File.Delete(tempPath); } catch { }
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Writes the key only when the file is missing, empty, or unusable (never follows symlinks).</summary>
+    public static Outcome SaveIfMissing(string path, string? key, Func<string, bool>? isKeyAccepted = null)
+    {
+        try
+        {
+            if (IsLinkOrReparsePoint(path))
             {
                 return Outcome.Failed;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (!OperatingSystem.IsWindows())
+            if (File.Exists(path))
             {
-                File.WriteAllText(path, string.Empty);
-                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                var existing = File.ReadAllText(path).Trim();
+                if (IsHeaderSafe(existing) && (isKeyAccepted is null || isKeyAccepted(existing)))
+                {
+                    return Outcome.Kept;
+                }
             }
 
-            File.WriteAllText(path, key.Trim());
-            return Outcome.Created;
+            var trimmed = key?.Trim();
+            if (!IsHeaderSafe(trimmed))
+            {
+                return Outcome.Failed;
+            }
+
+            return TryWriteAtomic(path, trimmed!) ? Outcome.Created : Outcome.Failed;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -90,27 +179,48 @@ internal static class WebsiteKeyFile
     }
 
     /// <summary>Takes the key out of the admin panel's answer (it never goes on to the browser) and saves it.</summary>
-    public static (string Body, Outcome? Outcome) Handle(string path, string responseText, int statusCode)
+    public static (string Body, Outcome? Outcome) Handle(string path, string responseText, int statusCode, Func<string, bool>? isKeyAccepted = null)
     {
-        if (statusCode != StatusCodes.Status200OK)
-        {
-            return (responseText, null);
-        }
-
         try
         {
             using var document = JsonDocument.Parse(responseText);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status) || status.GetString() != "Done")
+            if (root.ValueKind != JsonValueKind.Object)
             {
                 return (responseText, null);
             }
 
-            var key = root.TryGetProperty("websiteKey", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-            var outcome = SaveIfMissing(path, key);
-            return (JsonSerializer.Serialize(new { status = "Done", websiteConnection = outcome.ToString().ToLowerInvariant() }), outcome);
+            var hasKey = root.TryGetProperty("websiteKey", out var value);
+            var isDone = statusCode == StatusCodes.Status200OK
+                && root.TryGetProperty("status", out var status)
+                && status.ValueKind == JsonValueKind.String
+                && status.GetString() == "Done";
+
+            if (isDone)
+            {
+                var key = hasKey && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                var outcome = SaveIfMissing(path, key, isKeyAccepted);
+                return (JsonSerializer.Serialize(new { status = "Done", websiteConnection = outcome.ToString().ToLowerInvariant() }), outcome);
+            }
+
+            if (hasKey)
+            {
+                // Never forward websiteKey to the browser on any non-Done or non-200 response.
+                var sanitized = new Dictionary<string, JsonElement>();
+                foreach (var prop in root.EnumerateObject())
+                {
+                    if (!string.Equals(prop.Name, "websiteKey", StringComparison.Ordinal))
+                    {
+                        sanitized[prop.Name] = prop.Value;
+                    }
+                }
+
+                return (JsonSerializer.Serialize(sanitized), null);
+            }
+
+            return (responseText, null);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return (responseText, null);
         }
@@ -156,7 +266,7 @@ internal static class HostAccountEndpoints
 
         app.MapPost("/api/control/host-account", async (HttpContext ctx) =>
         {
-            if (!HostOnly.IsHostRequest(ctx))
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
             {
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
@@ -199,7 +309,11 @@ internal static class HostAccountEndpoints
             if (kind != "reset")
             {
                 // The key of the website comes back once, only here; it goes to the file and not on to the browser.
-                text = WebsiteKeyFile.Handle(websiteKeyPath, text, (int)response.StatusCode).Body;
+                text = WebsiteKeyFile.Handle(
+                    websiteKeyPath,
+                    text,
+                    (int)response.StatusCode,
+                    existing => IsKeyAccepted(http, options, existing)).Body;
             }
 
             return Results.Content(text, "application/json", Encoding.UTF8, (int)response.StatusCode);
@@ -220,5 +334,20 @@ internal static class HostAccountEndpoints
         }
 
         return await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsKeyAccepted(HttpClient http, LauncherOptions options, string candidateKey)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(options.AdminUrl.TrimEnd('/') + "/"), "api/status"));
+            req.Headers.TryAddWithoutValidation("X-Api-Key", candidateKey);
+            using var resp = http.Send(req);
+            return resp.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

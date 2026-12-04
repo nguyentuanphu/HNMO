@@ -143,6 +143,7 @@ public class TopUpController : Controller
 
         // An array of transactions (one element per new transaction); an object is taken as one.
         var transactions = data.ValueKind == JsonValueKind.Array ? data.EnumerateArray().ToList() : [data];
+        var anyFailed = false;
         foreach (var transaction in transactions)
         {
             var amount = Number(transaction, "amount");
@@ -151,16 +152,23 @@ public class TopUpController : Controller
                 continue; // money going out
             }
 
-            var transfer = new BankTransfer("casso", Text(transaction, "id"), Text(transaction, "tid") is { Length: > 0 } tid ? tid : Text(transaction, "reference"), amount, Text(transaction, "description"));
+            var recipient = Text(transaction, "bankSubAccId") is { Length: > 0 } subAcc ? subAcc : Text(transaction, "accountNumber");
+            var transfer = new BankTransfer("casso", Text(transaction, "id"), Text(transaction, "tid") is { Length: > 0 } tid ? tid : Text(transaction, "reference"), amount, Text(transaction, "description"), recipient, "VND");
             if (await this.TryHandleHostEscrowAsync(transfer, this.HttpContext.RequestAborted).ConfigureAwait(false))
             {
                 continue;
             }
 
-            await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
+            var res = await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
+            if (res is not (BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited or BankTopUpResult.BelowMinimum))
+            {
+                anyFailed = true;
+            }
         }
 
-        return this.Ok(new { success = true });
+        return anyFailed
+            ? this.StatusCode(StatusCodes.Status422UnprocessableEntity, new { success = false })
+            : this.Ok(new { success = true });
     }
 
     /// <summary>
@@ -188,10 +196,15 @@ public class TopUpController : Controller
 
         if (string.Equals(Text(body, "transferType"), "in", StringComparison.OrdinalIgnoreCase))
         {
-            var transfer = new BankTransfer("sepay", Text(body, "id"), Text(body, "referenceCode"), Number(body, "transferAmount"), Text(body, "content"));
+            var recipient = Text(body, "accountNumber");
+            var transfer = new BankTransfer("sepay", Text(body, "id"), Text(body, "referenceCode"), Number(body, "transferAmount"), Text(body, "content"), recipient, "VND");
             if (!await this.TryHandleHostEscrowAsync(transfer, this.HttpContext.RequestAborted).ConfigureAwait(false))
             {
-                await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
+                var res = await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
+                if (res is not (BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited or BankTopUpResult.BelowMinimum))
+                {
+                    return this.StatusCode(StatusCodes.Status422UnprocessableEntity, new { success = false });
+                }
             }
         }
 
@@ -270,19 +283,18 @@ public class TopUpController : Controller
             return false;
         }
 
-        var (_, _, savedCfg) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
+        var cfg = await PlugInSettings.ReadActiveAsync<EscrowConfiguration>(
             this._contextProvider,
             typeof(EscrowContractsPlugIn),
             cancellationToken).ConfigureAwait(false);
-        var cfg = savedCfg ?? new EscrowConfiguration();
-        if (!EscrowHostVndEngine.IsCompliantAndEnabled(cfg))
+        if (cfg is null || !EscrowHostVndEngine.IsCompliantAndEnabled(cfg))
         {
             return false;
         }
 
         var engine = new EscrowHostVndEngine(cfg, EscrowStore.Open(cfg.FileName));
         var (err, matched) = engine.ConfirmHostPaymentReceived(memo, transfer.AmountVnd, $"{transfer.Provider}:{transfer.ProviderId}", DateTime.UtcNow);
-        if (err is "Ok" or "AlreadyProcessed")
+        if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed")
         {
             if (err == "Ok" && matched is not null)
             {

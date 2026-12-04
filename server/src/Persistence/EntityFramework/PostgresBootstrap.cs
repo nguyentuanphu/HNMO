@@ -1,0 +1,207 @@
+// <copyright file="PostgresBootstrap.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework;
+
+using System;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Npgsql;
+
+/// <summary>
+/// Coordinates all PostgreSQL schema, role, and migration bootstrap steps using a database-scoped
+/// <c>pg_advisory_lock</c> so concurrent processes and feature stores never race on catalog DDL.
+/// </summary>
+public static class PostgresBootstrap
+{
+    private static readonly ConcurrentDictionary<string, byte> EnsuredSharedSchema = new(StringComparer.Ordinal);
+    private static readonly SemaphoreSlim ProcessGate = new(1, 1);
+
+    /// <summary>Computes a stable 64-bit advisory lock key for the target PostgreSQL database.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <returns>A deterministic 64-bit key scoped to host, port, and database name.</returns>
+    public static long ComputeAdvisoryLockKey(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var identity = $"{(builder.Host ?? "localhost").Trim().ToLowerInvariant()}:{builder.Port}/{(builder.Database ?? string.Empty).Trim().ToLowerInvariant()}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("hnmo:bootstrap:" + identity));
+        return BitConverter.ToInt64(hash, 0);
+    }
+
+    /// <summary>Executes <paramref name="action"/> while holding the database-level bootstrap advisory lock.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="action">The bootstrap action to run under the lock.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public static async Task WithDatabaseBootstrapLockAsync(
+        string connectionString,
+        Func<NpgsqlConnection, Task> action,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ArgumentNullException.ThrowIfNull(action);
+
+        var key = ComputeAdvisoryLockKey(connectionString);
+        await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var lockCmd = conn.CreateCommand())
+            {
+                lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
+                lockCmd.Parameters.AddWithValue("key", key);
+                await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                await action(conn).ConfigureAwait(false);
+            }
+            finally
+            {
+                try
+                {
+                    await using var unlockCmd = conn.CreateCommand();
+                    unlockCmd.CommandText = "SELECT pg_advisory_unlock(@key);";
+                    unlockCmd.Parameters.AddWithValue("key", key);
+                    await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (NpgsqlException)
+                {
+                    // Closing the connection releases the session advisory lock automatically.
+                }
+            }
+        }
+        finally
+        {
+            ProcessGate.Release();
+        }
+    }
+
+    /// <summary>Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    public static void EnsureSharedSchema(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var cacheKey = NormalizeCacheKey(connectionString);
+        if (EnsuredSharedSchema.ContainsKey(cacheKey))
+        {
+            return;
+        }
+
+        EnsureSharedSchemaAsync(connectionString, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Asynchronously ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public static async Task EnsureSharedSchemaAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var cacheKey = NormalizeCacheKey(connectionString);
+        if (EnsuredSharedSchema.ContainsKey(cacheKey))
+        {
+            return;
+        }
+
+        await WithDatabaseBootstrapLockAsync(
+            connectionString,
+            async conn =>
+            {
+                if (EnsuredSharedSchema.ContainsKey(cacheKey))
+                {
+                    return;
+                }
+
+                await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = SharedSchemaSql;
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                EnsuredSharedSchema.TryAdd(cacheKey, 0);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Clears the in-process schema cache (used by tests after recreating a database).</summary>
+    internal static void ResetCacheForTests() => EnsuredSharedSchema.Clear();
+
+    private static string NormalizeCacheKey(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        return $"{(builder.Host ?? "localhost").Trim().ToLowerInvariant()}:{builder.Port}/{(builder.Database ?? string.Empty).Trim().ToLowerInvariant()}";
+    }
+
+    private const string SharedSchemaSql = """
+        CREATE SCHEMA IF NOT EXISTS hnmo;
+        CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (
+            feature TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            payload_json JSONB NOT NULL,
+            updated_at_utc TIMESTAMPTZ NOT NULL,
+            expires_at_utc TIMESTAMPTZ NULL,
+            PRIMARY KEY (feature, scope_id)
+        );
+        DO $$
+        BEGIN
+            -- Optimistic concurrency of rows which several processes change (account safety): incremented by every write.
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'hnmo' AND table_name = 'player_feature_state' AND column_name = 'version') THEN
+                ALTER TABLE hnmo.player_feature_state ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+            END IF;
+        END
+        $$;
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_safety_login
+            ON hnmo.player_feature_state (scope_id text_pattern_ops)
+            WHERE feature = 'accountSafety.login';
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_expires
+            ON hnmo.player_feature_state (expires_at_utc)
+            WHERE expires_at_utc IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_feature_recent
+            ON hnmo.player_feature_state (feature, updated_at_utc DESC, scope_id);
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_item_serials
+            ON hnmo.player_feature_state USING GIN (string_to_array(payload_json ->> 'itemSerials', ','))
+            WHERE feature = 'activityLog.entry';
+        CREATE INDEX IF NOT EXISTS ix_hnmo_pfs_activity_combat
+            ON hnmo.player_feature_state ((payload_json ->> 'kind'), (payload_json ->> 'pvpMode'), updated_at_utc DESC, scope_id DESC)
+            WHERE feature = 'activityLog.entry';
+        CREATE TABLE IF NOT EXISTS hnmo.archived_feature_state (
+            feature TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            payload_json JSONB NOT NULL,
+            updated_at_utc TIMESTAMPTZ NOT NULL,
+            archived_at_utc TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_hnmo_afs_feature_archived
+            ON hnmo.archived_feature_state (feature, archived_at_utc);
+        CREATE TABLE IF NOT EXISTS hnmo.chat_log (
+            id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            time_utc TIMESTAMPTZ NOT NULL,
+            server_id INT NOT NULL,
+            map_name TEXT NOT NULL,
+            sender TEXT NOT NULL,
+            account_id UUID NOT NULL,
+            kind INT NOT NULL,
+            receiver TEXT NULL,
+            text TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_hnmo_chat_log_time_utc ON hnmo.chat_log (time_utc);
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'account') THEN
+                GRANT USAGE ON SCHEMA hnmo TO account;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE hnmo.player_feature_state TO account;
+            END IF;
+        END
+        $$;
+        """;
+}

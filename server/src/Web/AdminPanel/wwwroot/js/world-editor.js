@@ -1,4 +1,4 @@
-// ../../../HNMO-ag/client/web/node_modules/three/build/three.module.js
+// node_modules/three/build/three.module.js
 var REVISION = "160";
 var MOUSE = { LEFT: 0, MIDDLE: 1, RIGHT: 2, ROTATE: 0, DOLLY: 1, PAN: 2 };
 var TOUCH = { ROTATE: 0, PAN: 1, DOLLY_PAN: 2, DOLLY_ROTATE: 3 };
@@ -163,23 +163,23 @@ var WebGPUCoordinateSystem = 2001;
 var EventDispatcher = class {
   addEventListener(type, listener) {
     if (this._listeners === void 0) this._listeners = {};
-    const listeners2 = this._listeners;
-    if (listeners2[type] === void 0) {
-      listeners2[type] = [];
+    const listeners3 = this._listeners;
+    if (listeners3[type] === void 0) {
+      listeners3[type] = [];
     }
-    if (listeners2[type].indexOf(listener) === -1) {
-      listeners2[type].push(listener);
+    if (listeners3[type].indexOf(listener) === -1) {
+      listeners3[type].push(listener);
     }
   }
   hasEventListener(type, listener) {
     if (this._listeners === void 0) return false;
-    const listeners2 = this._listeners;
-    return listeners2[type] !== void 0 && listeners2[type].indexOf(listener) !== -1;
+    const listeners3 = this._listeners;
+    return listeners3[type] !== void 0 && listeners3[type].indexOf(listener) !== -1;
   }
   removeEventListener(type, listener) {
     if (this._listeners === void 0) return;
-    const listeners2 = this._listeners;
-    const listenerArray = listeners2[type];
+    const listeners3 = this._listeners;
+    const listenerArray = listeners3[type];
     if (listenerArray !== void 0) {
       const index = listenerArray.indexOf(listener);
       if (index !== -1) {
@@ -189,8 +189,8 @@ var EventDispatcher = class {
   }
   dispatchEvent(event) {
     if (this._listeners === void 0) return;
-    const listeners2 = this._listeners;
-    const listenerArray = listeners2[event.type];
+    const listeners3 = this._listeners;
+    const listenerArray = listeners3[event.type];
     if (listenerArray !== void 0) {
       event.target = this;
       const array = listenerArray.slice(0);
@@ -19547,7 +19547,7 @@ if (typeof window !== "undefined") {
   }
 }
 
-// ../../../HNMO-ag/client/web/node_modules/three/examples/jsm/controls/OrbitControls.js
+// node_modules/three/examples/jsm/controls/OrbitControls.js
 var _changeEvent = { type: "change" };
 var _startEvent = { type: "start" };
 var _endEvent = { type: "end" };
@@ -23646,7 +23646,7 @@ function flipRows(pixels, width, height) {
 }
 
 // src/i18n.ts
-var ATTRIBUTES = ["title", "placeholder", "aria-label"];
+var ATTRIBUTES = ["title", "placeholder", "aria-label", "data-hint"];
 var OBSERVE = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRIBUTES] };
 
 // src/ui/nativeText.ts
@@ -23769,7 +23769,9 @@ var DEFAULT_SETTINGS = {
   showFps: true,
   textureQuality: "compressed",
   wakeLock: false,
-  hudMode: "auto"
+  hudMode: "auto",
+  plainScreens: false,
+  groundNames: false
 };
 function pick(list, value, fallback) {
   return list.includes(value) ? value : fallback;
@@ -23797,12 +23799,29 @@ function loadSettings() {
     if (typeof saved.wakeLock === "boolean") settings.wakeLock = saved.wakeLock;
     else settings.wakeLock = typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches ?? false);
     settings.hudMode = pick(HUD_MODES, saved.hudMode, "auto");
+    settings.plainScreens = saved.plainScreens === true;
+    if (typeof saved.groundNames === "boolean") settings.groundNames = saved.groundNames;
   } catch {
   }
   return settings;
 }
 function getTextureQuality() {
   return loadSettings().textureQuality;
+}
+
+// src/loadProgress.ts
+var started = 0;
+var finished = 0;
+var listeners2 = /* @__PURE__ */ new Set();
+function trackLoad(load) {
+  const id = ++started;
+  for (const listener of listeners2) listener("start", id);
+  const done = () => {
+    finished++;
+    for (const listener of listeners2) listener("done", id);
+  };
+  load.then(done, done);
+  return load;
 }
 
 // src/bmd.ts
@@ -23830,10 +23849,10 @@ onSeasonChange(() => {
 async function fetchBytes(url) {
   const resolved = resolveDataUrl(url);
   if (!fileCache.has(resolved)) {
-    fileCache.set(resolved, fetch(resolved).then(async (response) => {
+    fileCache.set(resolved, trackLoad(fetch(resolved).then(async (response) => {
       if (!response.ok) throw new Error(`${response.status} ${resolved}`);
       return new Uint8Array(await response.arrayBuffer());
-    }));
+    })));
   }
   return fileCache.get(resolved);
 }
@@ -23878,7 +23897,7 @@ async function tryLoadKtx2(url) {
   const ktx2Url = url.replace(/\.(ozj|ozt|jpe?g|tga)$/i, ".ktx2");
   if (ktx2Url === url) return null;
   try {
-    const response = await fetch(resolveDataUrl(ktx2Url));
+    const response = await trackLoad(fetch(resolveDataUrl(ktx2Url)));
     if (!response.ok) return null;
     const blobUrl = URL.createObjectURL(await response.blob());
     try {
@@ -24491,6 +24510,27 @@ var MAP_NAMES = {
   102: "Tormented Square"
 };
 var KNOWN_MAPS = Object.keys(MAP_NAMES).map(Number);
+var EVENT_MAP_NAMES = [
+  { maps: [12, 13, 14, 15, 16, 17, 52], name: "Blood Castle" },
+  { maps: [19, 20, 21, 22, 23, 53], name: "Chaos Castle" },
+  { maps: [32], name: "Devil Square" },
+  { maps: [45, 46, 47, 48, 49, 50], name: "Illusion Temple" },
+  { maps: [65, 66, 67, 68], name: "Doppelganger" },
+  { maps: [69, 70, 71, 72], name: "Varka" },
+  { maps: [25, 26, 27, 28, 29], name: "Kalima" },
+  { maps: [92], name: "Acheron" },
+  { maps: [96], name: "Debenter" },
+  { maps: [97], name: "Chaos Castle Survival" },
+  { maps: [99], name: "Illusion Temple League" },
+  { maps: [101], name: "Uruk Mountain" }
+];
+var ALL_MAP_NUMBERS = [
+  .../* @__PURE__ */ new Set([
+    ...KNOWN_MAPS,
+    ...SHARED_FOLDERS.flatMap((entry) => entry.maps),
+    ...EVENT_MAP_NAMES.flatMap((entry) => entry.maps)
+  ])
+].sort((a, b) => a - b);
 async function loadWorldData(mapNumber) {
   const worldNumber = filesFolder(mapNumber);
   const dir = `World${worldNumber}`;

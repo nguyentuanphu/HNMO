@@ -78,6 +78,17 @@ export interface PendingMove {
   toSlot: number;
 }
 
+interface TimedOutMove extends PendingMove {
+  item: Item | undefined;
+  touchedVault: boolean;
+  touchedTrade: boolean;
+}
+
+function sameItemIdentity(a: Item | undefined, b: Item): boolean {
+  return !!a && a.group === b.group && a.number === b.number && a.level === b.level
+    && a.durability === b.durability && a.excellent === b.excellent && a.ancientSet === b.ancientSet;
+}
+
 // An item in the server's extended format (ItemSerializerExtended): 5 to 15 bytes.
 export function decodeItem(bytes: Uint8Array, at = 0): Item {
   const flags = bytes[at + 4];
@@ -154,6 +165,9 @@ export class Inventory {
   sellingSlot: number | null = null;
   lastMoveTouchedVault?: boolean;
   lastMoveTouchedTrade?: boolean;
+  private pendingMoveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingMoveItem: Item | undefined;
+  private timedOutMoves: TimedOutMove[] = [];
 
   constructor(connection: Connection, { money = 0 }: { money?: number } = {}) {
     this.connection = connection;
@@ -181,11 +195,22 @@ export class Inventory {
       : isMixStorage(kind) ? this.mix : this.items;
   }
 
+  private clearPendingMove(): void {
+    if (this.pendingMoveTimer !== null) {
+      clearTimeout(this.pendingMoveTimer);
+      this.pendingMoveTimer = null;
+    }
+    this.pendingMove = null;
+    this.pendingMoveItem = undefined;
+  }
+
   handle(bytes: Uint8Array): void {
     const { code, data } = header(bytes);
     const c1 = bytes[0] === 0xc1, c3 = bytes[0] === 0xc3, c4 = bytes[0] === 0xc4, c2 = bytes[0] === 0xc2;
     if (c4 && code === 0xf3 && bytes[data] === 0x10) {
       // CharacterInventory: the whole inventory after entering the world
+      this.clearPendingMove();
+      this.timedOutMoves.length = 0;
       this.items.clear();
       for (const { slot, item } of decodeStoredItems(bytes, data + 2, bytes[data + 1])) this.items.set(slot, item);
       this.changed('inventory');
@@ -241,18 +266,59 @@ export class Inventory {
       this.items.set(bytes[data], decodeItem(bytes, data + 1));
       this.changed('inventory');
     } else if (c3 && code === 0x24 && bytes[data] === 0xff) {
-      this.pendingMove = null; // ItemMoveRequestFailed: the item stays where it was
+      // ItemMoveRequestFailed: if an earlier timed-out move is still awaiting a server reply, consume it
+      // in FIFO order without cancelling a newer pending move.
+      if (this.timedOutMoves.length > 0) {
+        const hasItem = bytes.length > data + 5;
+        const failedItem = hasItem ? decodeItem(bytes, data + 1) : undefined;
+        const timedOutIdx = failedItem
+          ? this.timedOutMoves.findIndex((m) => sameItemIdentity(m.item, failedItem))
+          : 0;
+        if (timedOutIdx >= 0) {
+          this.timedOutMoves.splice(timedOutIdx, 1);
+          this.changed('inventory');
+          return;
+        }
+        if (!this.pendingMove || !failedItem || !sameItemIdentity(this.pendingMoveItem, failedItem)) {
+          this.timedOutMoves.shift();
+          this.changed('inventory');
+          return;
+        }
+      }
+      this.clearPendingMove();
       this.changed('inventory');
     } else if (c3 && code === 0x24) {
-      // ItemMoved: the item of our last move request is at its new place
-      const target = this.storage(bytes[data]);
+      // ItemMoved: the item of our move request is at its new place.
+      const toStorage = bytes[data];
+      const toSlot = bytes[data + 1];
+      const target = this.storage(toStorage);
       const item = decodeItem(bytes, data + 2);
-      if (this.pendingMove) this.storage(this.pendingMove.fromStorage).delete(this.pendingMove.fromSlot);
-      target.set(bytes[data + 1], item);
-      this.pendingMove = null;
-      this.changed(bytes[data] === Storage.VAULT ? 'vault' : 'inventory');
-      if (this.lastMoveTouchedVault) this.changed('vault');
-      if (this.lastMoveTouchedTrade) this.changed('trade');
+      const timedOutIdx = this.timedOutMoves.findIndex((m) => m.toStorage === toStorage && m.toSlot === toSlot);
+      if (timedOutIdx >= 0) {
+        const [timedOut] = this.timedOutMoves.splice(timedOutIdx, 1);
+        const fromMap = this.storage(timedOut.fromStorage);
+        const current = fromMap.get(timedOut.fromSlot);
+        if (current && (current === timedOut.item || sameItemIdentity(current, item))) {
+          fromMap.delete(timedOut.fromSlot);
+        }
+        target.set(toSlot, item);
+        this.changed(toStorage === Storage.VAULT ? 'vault' : 'inventory');
+        if (timedOut.touchedVault) this.changed('vault');
+        if (timedOut.touchedTrade) this.changed('trade');
+      } else if (this.pendingMove) {
+        const from = this.pendingMove;
+        const touchedVault = this.lastMoveTouchedVault;
+        const touchedTrade = this.lastMoveTouchedTrade;
+        this.clearPendingMove();
+        this.storage(from.fromStorage).delete(from.fromSlot);
+        target.set(toSlot, item);
+        this.changed(toStorage === Storage.VAULT ? 'vault' : 'inventory');
+        if (touchedVault) this.changed('vault');
+        if (touchedTrade) this.changed('trade');
+      } else {
+        target.set(toSlot, item);
+        this.changed(toStorage === Storage.VAULT ? 'vault' : 'inventory');
+      }
     } else if (c1 && code === 0x23) {
       // ItemDropResponse: the item we put on the ground left the inventory
       if (bytes[data] !== 0) { this.items.delete(bytes[data + 1]); this.changed('inventory'); }
@@ -280,11 +346,26 @@ export class Inventory {
   // Asks the server to move an item; the change shows once it answers (ItemMoved).
   move(fromStorage: number, fromSlot: number, toStorage: number, toSlot: number): void {
     if (this.pendingMove) return;
-    this.pendingMove = { fromStorage, fromSlot, toStorage, toSlot };
+    const movedItem = this.storage(fromStorage).get(fromSlot);
+    const move: PendingMove = { fromStorage, fromSlot, toStorage, toSlot };
+    this.pendingMove = move;
+    this.pendingMoveItem = movedItem;
     this.lastMoveTouchedVault = fromStorage === Storage.VAULT || toStorage === Storage.VAULT;
     this.lastMoveTouchedTrade = fromStorage === Storage.TRADE || toStorage === Storage.TRADE;
     this.connection.send('ClientToServer', 'ItemMoveRequestExtended', { FromStorage: fromStorage, FromSlot: fromSlot, ToStorage: toStorage, ToSlot: toSlot });
-    setTimeout(() => { if (this.pendingMove?.fromSlot === fromSlot) { this.pendingMove = null; this.changed('inventory'); } }, 3000);
+    this.pendingMoveTimer = setTimeout(() => {
+      if (this.pendingMove !== move) return;
+      this.pendingMoveTimer = null;
+      this.pendingMove = null;
+      this.pendingMoveItem = undefined;
+      this.timedOutMoves.push({
+        ...move,
+        item: movedItem,
+        touchedVault: Boolean(this.lastMoveTouchedVault),
+        touchedTrade: Boolean(this.lastMoveTouchedTrade),
+      });
+      this.changed('inventory');
+    }, 3000);
   }
 
   // Puts an inventory item on the ground at a cell (DropItemRequest); the server answers with ItemDropResponse.

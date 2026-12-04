@@ -92,7 +92,7 @@ public class ApiKeyManagementService
             KeyHash = ApiKeyGenerator.Hash(generatedKey),
             KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(generatedKey),
             Roles = input.Role.ToString(),
-            AllowedToolGroups = input.AllowedToolGroups.Trim(),
+            AllowedToolGroups = string.IsNullOrWhiteSpace(input.AllowedToolGroups) ? AdminToolGroups.DenyAllSentinel : input.AllowedToolGroups.Trim(),
         };
 
         try
@@ -136,7 +136,10 @@ public class ApiKeyManagementService
         }
 
         var previous = apiKey.AllowedToolGroups;
-        apiKey.AllowedToolGroups = input.AllowedToolGroups.Trim();
+        var trimmed = input.AllowedToolGroups.Trim();
+        apiKey.AllowedToolGroups = trimmed.Length == 0 && !string.IsNullOrWhiteSpace(previous)
+            ? AdminToolGroups.DenyAllSentinel
+            : trimmed;
         try
         {
             await this._repository.UpdateAsync(apiKey).ConfigureAwait(false);
@@ -147,6 +150,31 @@ public class ApiKeyManagementService
             apiKey.AllowedToolGroups = previous;
             this._toastService.ShowError(exception.Message);
             return false;
+        }
+    }
+
+    /// <summary>Rotates the secret of an existing API key while preserving its roles and MCP allowlist.</summary>
+    /// <param name="apiKey">The key to rotate.</param>
+    /// <returns>The new plaintext key (shown once), or <c>null</c> on failure.</returns>
+    public async Task<string?> RotateAsync(ApiKey apiKey)
+    {
+        var generatedKey = ApiKeyGenerator.GenerateKey();
+        var oldHash = apiKey.KeyHash;
+        var oldPrefix = apiKey.KeyPrefix;
+        apiKey.KeyHash = ApiKeyGenerator.Hash(generatedKey);
+        apiKey.KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(generatedKey);
+        try
+        {
+            await this._repository.UpdateAsync(apiKey).ConfigureAwait(false);
+            this._toastService.ShowSuccess(Resources.ApiKeyCreated);
+            return generatedKey;
+        }
+        catch (Exception ex)
+        {
+            apiKey.KeyHash = oldHash;
+            apiKey.KeyPrefix = oldPrefix;
+            this._toastService.ShowError(ex.Message);
+            return null;
         }
     }
 

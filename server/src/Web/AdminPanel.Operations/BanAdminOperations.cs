@@ -222,6 +222,11 @@ public sealed class BanAdminOperations(
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } account
                                     && account.State is AccountState.Banned or AccountState.TemporarilyBanned)
                                 {
+                                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                                    {
+                                        throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                                    }
+
                                     account.State = AccountState.Normal;
                                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                                 }

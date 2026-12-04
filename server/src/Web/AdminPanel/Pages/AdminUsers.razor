@@ -10,6 +10,7 @@
 <PageTitle>HNMO: @title</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@title" />
 <h1>@title</h1>
+<div class="alert alert-info py-2">Manage members, roles &amp; API keys in <a href="/team">Team &amp; permissions</a>.</div>
 <PageHelp Text="@HelpResources.PageHelpTextAdminUsers" />
 
 
@@ -59,11 +60,27 @@ else
                         <button title="@HelpResources.PageHelpHintPassword" type="button" class="btn btn-sm btn-primary me-1" @onclick="@(() => this.OnChangePasswordAsync(user))">@Resources.ChangePassword</button>
                         @if (user.IsTwoFactorEnabled)
                         {
-                            <button title="@HelpResources.PageHelpHintReset" type="button" class="btn btn-sm btn-warning me-1" @onclick="@(() => this.OnResetTwoFactorAsync(user))">@Resources.ResetTwoFactor</button>
+                            @if (this._confirmReset2faUser == user.LoginName)
+                            {
+                                <button type="button" class="btn btn-sm btn-warning me-1" @onclick="@(async () => { this._confirmReset2faUser = null; await this.OnResetTwoFactorAsync(user); })">@Resources.ResetTwoFactor?</button>
+                                <button type="button" class="btn btn-sm btn-secondary me-1" @onclick="@(() => this._confirmReset2faUser = null)">@Resources.Cancel</button>
+                            }
+                            else
+                            {
+                                <button title="@HelpResources.PageHelpHintReset" type="button" class="btn btn-sm btn-warning me-1" @onclick="@(() => { this._confirmReset2faUser = user.LoginName; this._confirmDeleteUser = null; })">@Resources.ResetTwoFactor</button>
+                            }
                         }
                         @if (this._users.Count > 1)
                         {
-                            <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-danger" @onclick="@(() => this.OnDeleteAsync(user))">@Resources.Delete</button>
+                            @if (this._confirmDeleteUser == user.LoginName)
+                            {
+                                <button type="button" class="btn btn-sm btn-danger me-1" @onclick="@(async () => { this._confirmDeleteUser = null; await this.OnDeleteAsync(user); })">@Resources.Delete?</button>
+                                <button type="button" class="btn btn-sm btn-secondary" @onclick="@(() => this._confirmDeleteUser = null)">@Resources.Cancel</button>
+                            }
+                            else
+                            {
+                                <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-danger" @onclick="@(() => { this._confirmDeleteUser = user.LoginName; this._confirmReset2faUser = null; })">@Resources.Delete</button>
+                            }
                         }
                     </td>
                 </tr>
@@ -72,4 +89,9 @@ else
         </table>
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-sm btn-success" @onclick="@this.OnCreateNewAsync">@Resources.CreateUser</button>
     </div>
+}
+
+@code {
+    private string? _confirmDeleteUser;
+    private string? _confirmReset2faUser;
 }

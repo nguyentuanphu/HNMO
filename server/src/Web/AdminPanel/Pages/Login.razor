@@ -11,7 +11,31 @@
 
 <div class="card shadow-sm">
     <div class="card-body">
-        @if (this._step == LoginStep.Password)
+        @if (this._needsHostAccount)
+        {
+            var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            <h2 class="h5 card-title mb-2">@(isVi ? "Hãy tạo tài khoản chủ máy trước" : "Create the host account first")</h2>
+            <p class="text-secondary small mb-3">
+                @(isVi
+                    ? "Bảng quản trị sẽ khóa cho đến khi bạn tạo tài khoản chủ máy đầu tiên trên trang điều khiển."
+                    : "The admin panel stays locked until you create the first host account on the control page.")
+            </p>
+            @if (!this.IsFromAfar)
+            {
+                <a class="btn btn-primary w-100" href="@this._controlUrl">
+                    @(isVi ? "Mở trang điều khiển (/control)" : "Open control page (/control)")
+                </a>
+            }
+            else
+            {
+                <div class="alert alert-info mb-0 small">
+                    @(isVi
+                        ? "Hãy mở http://127.0.0.1:8080/control trên máy chủ để tạo tài khoản chủ máy."
+                        : "Open http://127.0.0.1:8080/control on the host computer to create the host account.")
+                </div>
+            }
+        }
+        else if (this._step == LoginStep.Password)
         {
             <h2 class="h5 card-title mb-3">@Resources.Login</h2>
             <EditForm Model="@this._passwordInput" OnValidSubmit="@this.OnPasswordSubmittedAsync" FormName="admin-login">

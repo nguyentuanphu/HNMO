@@ -200,6 +200,12 @@ builder.Services.AddSingleton(services => new GameLauncher(
 builder.Services.AddHostedService(services => services.GetRequiredService<GameLauncher>());
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
+builder.Host.UseWindowsService();
+if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
+{
+    launcherOptions.OpenBrowserUrl = null;
+}
+
 builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient();
 builder.Services.AddHttpForwarder();
@@ -227,7 +233,53 @@ else if (Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableN
     launcherOptions.HostSetupToken = sharedToken;
 }
 
+// Web readiness per Realm (RealmReadiness.cs) and the Realms' endpoint snapshots (RealmEndpointCatalog.cs). The relay's
+// bridge offset is read here once, with its error when the value is invalid (no silent default).
+var relayOffset = ProxyHeader.ParseOffset(Environment.GetEnvironmentVariable(ProxyHeader.BridgePortOffsetVariable));
+if (relayOffset.Error is { } relayOffsetError)
+{
+    Console.Error.WriteLine(relayOffsetError);
+}
+
+var relayBase = new Uri($"ws://127.0.0.1:{launcherOptions.WebPort}/");
+var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken);
+builder.Services.AddSingleton(services => new RealmReadiness(
+    new WebSocketRelayChannelFactory(() => relayBase),
+    realmCatalog,
+    services.GetRequiredService<ILoggerFactory>().CreateLogger("WebReadiness"),
+    relayOffset));
+builder.Services.AddHostedService<RealmReadinessService>();
+
+IReadOnlyList<RealmSource> RealmSources()
+{
+    var live = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+    var adminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var adminAddress) ? adminAddress.Port : 8095;
+    string AdminAt(int offset) => new UriBuilder(launcherOptions.AdminUrl) { Port = (live?.AdminPort ?? adminPort) + offset }.Uri.ToString().TrimEnd('/');
+    return
+    [
+        new RealmSource(HnmoSeasonInstance.SeasonSix, launcherOptions.AdminUrl, true, connectPort),
+        new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1), live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
+        new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2), live?.ArenaEnabled ?? launcherOptions.ArenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
+    ];
+}
+
+bool IsRefusedRelayPort(int port) =>
+    RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
+
 var app = builder.Build();
+var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    // The probes go through this web server's own /relay, at the address it really listens on.
+    var addresses = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
+        .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses;
+    var http = addresses?.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase));
+    if (http is not null && Uri.TryCreate(http.Replace("://*:", "://127.0.0.1:").Replace("://+:", "://127.0.0.1:").Replace("://0.0.0.0:", "://127.0.0.1:").Replace("://[::]:", "://127.0.0.1:"), UriKind.Absolute, out var listening))
+    {
+        relayBase = new Uri($"ws://{(listening.IsLoopback ? "127.0.0.1" : listening.Host)}:{listening.Port}/");
+    }
+});
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
 var dataPath = Path.Combine(contentRoot, (HasArg("--HNMO:DataPath") ? app.Configuration["HNMO:DataPath"] : hostSettings?.DataPath) ?? app.Configuration["HNMO:DataPath"] ?? "../../src/bin/Data");
@@ -245,6 +297,7 @@ var s9Root = Path.GetFullPath(s9DataPath);
 var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
     ? new GameFiles(s9Root, app.Logger)
     : null;
+launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
@@ -257,6 +310,25 @@ var connectTimeout = TimeSpan.FromSeconds(hostSettings?.RelayConnectTimeoutSecon
 var sendClientAddress = app.Configuration.GetValue("Relay:SendClientAddress", true);
 const int MaximumPacketSize = 0xFFFF;
 
+var forwardedHeaders = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost,
+};
+var knownProxiesRaw = Environment.GetEnvironmentVariable("HNMO_KNOWN_PROXIES") ?? app.Configuration["HNMO:KnownProxies"];
+if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
+{
+    foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
+    {
+        if (IPAddress.TryParse(entry.Trim(), out var proxyIp))
+        {
+            forwardedHeaders.KnownProxies.Add(proxyIp);
+        }
+    }
+}
+
+app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRateLimiter();
 
@@ -371,6 +443,7 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
     return Results.Redirect("/home.html");
 });
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
+startingLauncher.WebReadiness = realmReadiness;
 StartingPage.Map(app, startingLauncher, webRoot);
 app.MapGet("/", (HttpContext context) =>
 {
@@ -560,7 +633,17 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     // Never kept: the page asks again while the server choice or the Arena window is open, and a kept answer would send
     // a player to a realm that has stopped (or hide one that started).
     context.Response.Headers.CacheControl = "no-store";
+    var liveSettings = File.Exists(settingsPath)
+        ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+        : null;
+    var s9Enabled = liveSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arenaEnabled = liveSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
     // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200.
+    // A Season 9 or Arena connect port is only given once that Realm is web ready (RealmReadiness: its server list, its
+    // game servers' greetings through /relay): not while it starts, fails or stops. "s9" stays the asset pack's flag.
+    var s9 = realmReadiness.Get(HnmoSeasonInstance.SeasonNine);
+    var arena = realmReadiness.Get(HnmoSeasonInstance.Arena);
+    var s6 = realmReadiness.Get(HnmoSeasonInstance.SeasonSix);
     return Results.Json(new
     {
         s6 = true,
@@ -568,8 +651,14 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
         connect = new
         {
             s6 = launcherOptions.ConnectServerPort,
-            s9 = launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineConnectServerPort : (int?)null,
-            arena = launcherOptions.ArenaEnabled ? launcherOptions.ArenaConnectServerPort : (int?)null,
+            s9 = s9Enabled && s9.WebReady ? launcherOptions.SeasonNineConnectServerPort : (int?)null,
+            arena = arenaEnabled && arena.WebReady ? launcherOptions.ArenaConnectServerPort : (int?)null,
+        },
+        realms = new
+        {
+            s6 = new { state = s6.State, ready = s6.WebReady },
+            s9 = new { state = s9Enabled ? s9.State : ReadinessStates.Off, ready = s9Enabled && s9.WebReady },
+            arena = new { state = arenaEnabled ? arena.State : ReadinessStates.Off, ready = arenaEnabled && arena.WebReady },
         },
     });
 });
@@ -615,7 +704,7 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 });
 Website.Map(app, portalOptions, app.Services.GetRequiredService<IHttpClientFactory>(), launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null, launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null);
 Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
-ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions);
+ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)));
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
@@ -639,18 +728,27 @@ app.Map("/relay", async context =>
         return;
     }
 
-    // Game servers only: never the database or the admin panels (audit 2.8).
-    if (RelayPorts.IsRefused(port, launcherOptions.DatabasePort, new Uri(launcherOptions.AdminUrl).Port, launcherOptions.WebPort))
+    var address = await ResolveAllowedAsync(host).ConfigureAwait(false);
+    if (address is null)
     {
-        app.Logger.LogWarning("Refused relay to port {Port}: it isn't a game server.", port);
+        app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
 
-    var endPoint = await ResolveAllowedAsync(host, port).ConfigureAwait(false);
-    if (endPoint is null)
+    // Game servers only: never the database or the admin panels (audit 2.8), checked for the requested port and again
+    // for the port really dialled (after the bridge mapping); a known Realm's game endpoints only (RelayRouting).
+    var decision = RelayRouting.Decide(
+        address,
+        port,
+        context.Connection.RemoteIpAddress is not null,
+        sendClientAddress,
+        relayOffset,
+        realmCatalog,
+        IsRefusedRelayPort);
+    if (decision.Target is null)
     {
-        app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
+        app.Logger.LogWarning("Refused relay to {Host}:{Port}: {Reason}.", host, port, decision.Refusal);
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
@@ -665,45 +763,87 @@ app.Map("/relay", async context =>
 
     using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
     var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
-    await RelayAsync(socket, endPoint, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
+    await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
+});
+
+// Liveness (/health) only says this web server runs. Readiness: per Realm, whether a browser's way through /relay works
+// now (RealmReadiness). 200 when every enabled Realm is web ready, 503 otherwise; ?probe=1 checks now. This computer only.
+app.MapGet("/api/readiness", async (HttpContext ctx) =>
+{
+    if (!HostOnly.IsHostRequest(ctx))
+    {
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (ctx.Request.Query["probe"] == "1")
+    {
+        await realmReadiness.ProbeAllAsync(ctx.RequestAborted).ConfigureAwait(false);
+    }
+
+    ctx.Response.Headers.CacheControl = "no-store";
+    var realms = realmReadiness.All();
+    var ready = realms.Where(r => r.Enabled).All(r => r.WebReady);
+    return Results.Json(
+        new
+        {
+            ready,
+            relayBridgePortOffset = relayOffset.Offset,
+            relayBridgePortOffsetError = relayOffset.Error,
+            lastRoundUtc = realmReadiness.LastRoundUtc,
+            realms,
+        },
+        statusCode: ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 
 app.Run();
 
-async Task<IPEndPoint?> ResolveAllowedAsync(string host, int port)
+async Task<IPAddress?> ResolveAllowedAsync(string host)
 {
     if (string.IsNullOrWhiteSpace(host))
     {
         return null;
     }
 
-    var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
-    var allowedByName = allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
-    var address = addresses.FirstOrDefault(a => allowedByName || (allowLoopback && IPAddress.IsLoopback(a)) || allowedHosts.Contains(a.ToString()));
-    return address is null ? null : new IPEndPoint(address, port);
+    IPAddress[] addresses;
+    try
+    {
+        addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+    }
+    catch (System.Net.Sockets.SocketException)
+    {
+        return null;
+    }
+
+    return RelayRouting.PickAddress(host, addresses, allowedHosts, allowLoopback);
 }
 
-async Task RelayAsync(WebSocket socket, IPEndPoint endPoint, bool encrypted, IPEndPoint? browser, CancellationToken cancellationToken)
+async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, IPEndPoint? browser, CancellationToken cancellationToken)
 {
+    // A game server on this computer has a listener for this bridge next to each of its ports (the port its server
+    // bound plus HNMO_BRIDGE_PORT_OFFSET, on 127.0.0.1), which requires the browser's address first, as a "PROXY" line.
+    // RelayRouting decided where to dial (the Realm's bridge port, or the players' port when the offset is 0 on purpose).
+    var endPoint = decision.Advertised!;
+    var target = decision.Target!;
+    var sendsAddress = decision.SendsAddress && browser is not null;
     SocketConnection pipe;
     try
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(connectTimeout);
-        pipe = await SocketConnection.ConnectAsync(endPoint).WaitAsync(timeout.Token).ConfigureAwait(false);
+        pipe = await SocketConnection.ConnectAsync(target).WaitAsync(timeout.Token).ConfigureAwait(false);
     }
     catch (Exception ex)
     {
-        app.Logger.LogInformation("Couldn't connect to {EndPoint}: {Message}", endPoint, ex.Message);
+        app.Logger.LogInformation("Couldn't connect to {EndPoint} (asked {Advertised}, realm {Realm}, bridge {Bridge}): {Message}", target, endPoint, decision.Realm ?? "?", sendsAddress, ex.Message);
         await CloseQuietlyAsync(socket, WebSocketCloseStatus.EndpointUnavailable, "connect failed").ConfigureAwait(false);
         return;
     }
 
-    if (sendClientAddress && browser is not null && IPAddress.IsLoopback(endPoint.Address))
+    if (sendsAddress)
     {
         try
         {
-            await pipe.Output.WriteAsync(ProxyHeader.Line(browser, endPoint), cancellationToken).ConfigureAwait(false);
+            await pipe.Output.WriteAsync(ProxyHeader.Line(browser!, endPoint), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
