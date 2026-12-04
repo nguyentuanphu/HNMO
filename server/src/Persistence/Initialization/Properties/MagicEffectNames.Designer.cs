@@ -435,5 +435,8 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets BlindEffect from the configuration name resources.</summary>
         public static string BlindEffect { get { return ResourceManager.GetString("BlindEffect", resourceCulture); } }
+
+        /// <summary>Gets BloodHowlingEffect from the configuration name resources.</summary>
+        public static string BloodHowlingEffect { get { return ResourceManager.GetString("BloodHowlingEffect", resourceCulture); } }
     }
 }

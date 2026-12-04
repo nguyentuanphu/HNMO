@@ -159,4 +159,7 @@
   <data name="BlindEffect" xml:space="preserve">
     <value>Blind</value>
   </data>
+  <data name="BloodHowlingEffect" xml:space="preserve">
+    <value>Blood Howling</value>
+  </data>
 </root>

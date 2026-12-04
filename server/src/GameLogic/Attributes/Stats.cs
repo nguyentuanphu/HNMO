@@ -1766,6 +1766,16 @@ public class Stats
     public static AttributeDefinition BlessBonus { get; } = new(new Guid("7FDA4201-92BA-498C-AF3C-727639F2C9D7"), "Bless Bonus (MST)", string.Empty);
 
     /// <summary>
+    /// Gets the chance of an attack skill to make the target bleed while Blood Howling is active.
+    /// </summary>
+    public static AttributeDefinition BloodHowlingChance { get; } = new(new Guid("3E91B7C4-58A2-4D6F-9C13-A7E2F05B8D41"), "Blood Howling Bleeding Chance", string.Empty);
+
+    /// <summary>
+    /// Gets the increase of Blood Howling's chance and bleeding damage, as fraction (Blood Howling Strengthener).
+    /// </summary>
+    public static AttributeDefinition BloodHowlingBonus { get; } = new(new Guid("D6A0F2E8-91C4-4B37-8E5D-2C7B49A1F063"), "Blood Howling Bonus (MST)", string.Empty);
+
+    /// <summary>
     /// Gets the increase of the damage of a combo hit, as fraction (Combo Strengthener).
     /// </summary>
     public static AttributeDefinition ComboDamageIncrease { get; } = new(new Guid("9E3B7C21-4A5D-4F86-B0C2-6D8E1F3A5B47"), "Combo Damage Increase (MST)", string.Empty);

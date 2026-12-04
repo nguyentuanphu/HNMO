@@ -1170,4 +1170,10 @@
   <data name="BlindStrengthener" xml:space="preserve">
     <value>Blind Strengthener</value>
   </data>
+  <data name="BloodHowling" xml:space="preserve">
+    <value>Blood Howling</value>
+  </data>
+  <data name="BloodHowlingStrengthener" xml:space="preserve">
+    <value>Blood Howling Strengthener</value>
+  </data>
 </root>

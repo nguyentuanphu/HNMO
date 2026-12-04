@@ -183,4 +183,7 @@
   <data name="BlindEffect" xml:space="preserve">
     <value>致盲</value>
   </data>
+  <data name="BloodHowlingEffect" xml:space="preserve">
+    <value>血之咆哮</value>
+  </data>
 </root>

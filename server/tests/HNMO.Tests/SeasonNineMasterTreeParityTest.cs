@@ -33,7 +33,7 @@ public class SeasonNineMasterTreeParityTest
     };
 
     // Skills the web tree draws which aren't master skills of the server yet (docs/audit/s9c-evidence-2026-11-27.md).
-    private const int MissingSkillCount = 2; // 108 before the rank 6-9 passives (#411), 54 before the rank 6-9 class nodes; the rest are the new active skills
+    private const int MissingSkillCount = 0; // 108 before the rank 6-9 passives (#411), 54 before the rank 6-9 class nodes; the rest are the new active skills
 
     private GameConfiguration _configuration = null!;
 

@@ -1170,4 +1170,10 @@
   <data name="BlindStrengthener" xml:space="preserve">
     <value>致盲强化</value>
   </data>
+  <data name="BloodHowling" xml:space="preserve">
+    <value>血之咆哮</value>
+  </data>
+  <data name="BloodHowlingStrengthener" xml:space="preserve">
+    <value>血之咆哮强化</value>
+  </data>
 </root>
