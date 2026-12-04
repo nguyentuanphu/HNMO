@@ -2231,6 +2231,9 @@ static void OpenBasicDataStep9()
 
     g_pMasterLevelInterface->OpenMasterSkillTreeData(L"Data\\Local\\MasterSkillTreeData.bmd");
     g_pMasterLevelInterface->OpenMasterSkillTooltip(L"Data\\Local\\Eng\\MasterSkillTooltip_eng.bmd");
+    // The server's rank 6-9 nodes which the Season 6.3 tree file lacks (generated from the web's
+    // public/data/Season6/master-tree-extra.json; the Season 9 data's tree file has them already).
+    g_pMasterLevelInterface->OpenMasterSkillTreeExtra(L"Data\\Local\\MasterSkillTreeExtra.txt");
 }
 
 static void OpenBasicDataStep10()

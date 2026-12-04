@@ -1,0 +1,184 @@
+# The master tree nodes of the server's Season 6.3 realm which Data/Local/MasterSkillTreeData.bmd lacks (ranks 6-9).
+# Generated from client/web/public/data/Season6/master-tree-extra.json; loaded by CMasterLevel::OpenMasterSkillTreeExtra.
+# index classCode group requiredPoints maxLevel require1 require2 skill  (name)
+23 1 0 1 20 0 0 315  # Armor Set Bonus Increase
+24 1 0 1 20 315 0 316  # Vengeance
+25 1 0 1 20 0 0 317  # Energy Increase
+26 1 0 1 20 0 0 318  # Stamina Increase
+27 1 0 1 20 0 0 319  # Agility Increase
+28 1 0 1 20 0 0 320  # Strength Increase
+30 1 0 1 20 0 0 322  # Wing of Storm Defense PowUp
+34 1 0 1 20 322 0 324  # Wing of Storm Attack PowUp
+57 1 1 1 20 336 0 339  # Death Stab Proficiency
+58 1 1 1 20 337 0 340  # Strike of Destruction Proficiency
+59 1 1 1 20 338 0 341  # Maximum AG Increase
+61 1 1 1 20 339 0 342  # Death Stab Mastery
+62 1 1 1 20 340 0 343  # Strike of Destruction Mastery
+65 1 1 1 20 0 0 345  # Combo Strengthener
+66 1 1 10 10 0 0 344  # Blood Storm
+70 1 1 1 20 344 0 346  # Blood Storm Strengthener
+93 1 2 1 20 360 0 363  # Swell Life Mastery
+94 1 2 1 20 361 0 364  # Maximum Attack Power Increase
+96 1 2 1 20 0 0 366  # Increases critical damage rate
+98 1 2 1 20 0 0 367  # Restores all Mana
+99 1 2 1 20 0 0 368  # Restores all HP
+100 1 2 1 20 366 0 369  # Increases excellent damage rate
+102 1 2 1 20 0 0 370  # Increases double damage rate
+103 1 2 1 20 368 0 372  # Restores all SD
+106 1 2 1 20 370 0 371  # Increases chance of ignore Def
+23 2 0 1 20 0 0 315  # Armor Set Bonus Increase
+24 2 0 1 20 315 0 316  # Vengeance
+25 2 0 1 20 0 0 317  # Energy Increase
+26 2 0 1 20 0 0 318  # Stamina Increase
+27 2 0 1 20 0 0 319  # Agility Increase
+28 2 0 1 20 0 0 320  # Strength Increase
+30 2 0 1 20 0 0 375  # Eternal Wings Defense PowUp
+34 2 0 1 20 375 0 377  # Eternal Wings Attack PowUp
+57 2 1 1 20 0 0 390  # Meteor Strengthener
+59 2 1 1 20 338 0 341  # Maximum AG Increase
+60 2 1 1 20 389 0 391  # Ice Storm Strengthener
+62 2 1 1 20 388 0 392  # Nova Strengthener
+64 2 1 1 20 391 0 393  # Ice Storm Mastery
+65 2 1 1 20 390 0 394  # Meteor Mastery
+66 2 1 10 10 0 0 495  # Nova Cast Strengthener
+70 2 1 1 20 495 0 497  # One-handed Staff Strengthener
+93 2 2 1 20 404 0 406  # Soul Barrier Mastery
+94 2 2 1 20 405 0 407  # Maximum Wizardry Increase
+96 2 2 1 20 0 0 366  # Increases critical damage rate
+98 2 2 1 20 0 0 367  # Restores all Mana
+99 2 2 1 20 0 0 368  # Restores all HP
+100 2 2 1 20 366 0 369  # Increases excellent damage rate
+102 2 2 1 20 0 0 370  # Increases double damage rate
+103 2 2 1 20 368 0 372  # Restores all SD
+106 2 2 1 20 370 0 371  # Increases chance of ignore Def
+23 4 0 1 20 0 0 315  # Armor Set Bonus Increase
+24 4 0 1 20 315 0 316  # Vengeance
+25 4 0 1 20 0 0 317  # Energy Increase
+26 4 0 1 20 0 0 318  # Stamina Increase
+27 4 0 1 20 0 0 319  # Agility Increase
+28 4 0 1 20 0 0 320  # Strength Increase
+30 4 0 1 20 0 0 410  # Illusion Wings Defense PowUp
+34 4 0 1 20 410 0 412  # Illusion Wings Attack PowUp
+58 4 1 10 10 423 0 425  # Cure
+59 4 1 1 20 0 0 411  # Multi-Shot Strengthener
+60 4 1 1 20 338 0 341  # Maximum AG Increase
+61 4 1 10 10 0 0 426  # Party Healing
+63 4 1 1 20 411 0 431  # Multi-Shot Mastery
+64 4 1 1 20 0 0 428  # Summoned Monster Strengthener (3)
+65 4 1 1 20 426 0 429  # Party Healing Strengthener
+66 4 1 10 10 0 0 430  # Bless
+67 4 1 10 10 0 0 427  # Poison Arrow
+68 4 1 10 10 428 0 432  # Summon Satyros
+70 4 1 1 20 430 0 433  # Bless Strengthener
+71 4 1 1 20 427 0 434  # Poison Arrow Strengthener
+94 4 2 1 20 442 0 443  # Maximum Attack Power Increase
+96 4 2 1 20 0 0 366  # Increases critical damage rate
+98 4 2 1 20 0 0 367  # Restores all Mana
+99 4 2 1 20 0 0 368  # Restores all HP
+100 4 2 1 20 366 0 369  # Increases excellent damage rate
+102 4 2 1 20 0 0 370  # Increases double damage rate
+103 4 2 1 20 368 0 372  # Restores all SD
+106 4 2 1 20 370 0 371  # Increases chance of ignore Def
+23 8 0 1 20 0 0 315  # Armor Set Bonus Increase)
+24 8 0 1 20 315 0 316  # Vengeance)
+25 8 0 1 20 0 0 317  # Energy Increase)
+26 8 0 1 20 0 0 318  # Stamina Increase)
+27 8 0 1 20 0 0 319  # Agility Increase)
+28 8 0 1 20 0 0 320  # Strength Increase)
+30 8 0 1 20 0 0 446  # DimensionWings Defense PowUp)
+34 8 0 1 20 446 0 447  # DimensionWings Attack PowUp)
+58 8 1 1 20 0 0 460  # Innovation Strengthener
+60 8 1 1 20 338 0 341  # Infinity Arrow Strengthener
+61 8 1 1 20 0 0 459  # Weakness Strengthener
+63 8 1 1 20 458 0 462  # Drain Life Mastery
+66 8 1 10 10 459 460 461  # Blind
+70 8 1 1 20 461 0 463  # Blind Strengthener
+93 8 2 1 20 470 0 472  # Berserker Mastery
+94 8 2 1 20 471 0 473  # Maximum Wizardry/Curse Increase
+96 8 2 1 20 0 0 366  # Increases critical damage rate
+98 8 2 1 20 0 0 367  # Restores all Mana
+99 8 2 1 20 0 0 368  # Restores all HP
+100 8 2 1 20 366 0 369  # Increases excellent damage rate
+102 8 2 1 20 0 0 370  # Increases double damage rate
+103 8 2 1 20 368 0 372  # Restores all SD
+106 8 2 1 20 370 0 371  # Increases chance of ignore Def
+23 16 0 1 20 0 0 315  # Armor Set Bonus Increase
+24 16 0 1 20 315 0 316  # Vengeance
+25 16 0 1 20 0 0 317  # Energy Increase
+26 16 0 1 20 0 0 318  # Stamina Increase
+27 16 0 1 20 0 0 319  # Agility Increase
+28 16 0 1 20 0 0 320  # Strength Increase
+30 16 0 1 20 0 0 476  # Wing of Ruin Defense PowUp
+34 16 0 1 20 476 0 478  # Wing of Ruin Attack PowUp
+57 16 1 1 20 0 0 492  # Flame Strike Strengthener
+59 16 1 1 20 489 0 491  # Ice Mastery
+60 16 1 1 20 338 0 341  # Maximum AG Increase
+61 16 1 1 20 492 0 494  # Flame Strike Mastery
+62 16 1 1 20 490 0 493  # Fire Slash Mastery
+63 16 1 1 20 0 0 496  # Gigantic Storm Strengthener
+66 16 1 10 10 0 0 344  # Blood Storm
+67 16 1 10 10 0 0 495  # Earth Prison
+70 16 1 1 20 344 0 346  # Blood Storm Strengthener
+71 16 1 1 20 495 0 497  # Earth Prison Strengthener
+93 16 2 1 20 405 0 407  # Maximum Wizardry Increase
+94 16 2 1 20 361 0 364  # Maximum Attack Power Increase
+96 16 2 1 20 0 0 366  # Increases critical damage rate
+98 16 2 1 20 0 0 367  # Restores all Mana
+99 16 2 1 20 0 0 368  # Restores all HP
+100 16 2 1 20 366 0 369  # Increases excellent damage rate
+102 16 2 1 20 0 0 370  # Increases double damage rate
+103 16 2 1 20 368 0 372  # Restores all SD
+106 16 2 1 20 370 0 371  # Increases chance of ignore Def
+23 32 0 1 20 0 0 315  # Armor Set Bonus Increase
+24 32 0 1 20 315 0 316  # Vengeance
+25 32 0 1 20 0 0 317  # Energy Increase
+26 32 0 1 20 0 0 318  # Stamina Increase
+27 32 0 1 20 0 0 319  # Agility Increase
+28 32 0 1 20 0 0 320  # Strength Increase
+30 32 0 1 20 0 0 505  # Emperor Cape Defense PowUp
+31 32 0 1 20 0 0 506  # Adds Command Stat
+34 32 0 1 20 505 0 507  # Emperor Cape Attack PowUp
+57 32 1 1 20 0 0 519  # Electric Spark Strengthener
+59 32 1 1 20 518 0 520  # Fire Scream Mastery
+60 32 1 1 20 338 0 341  # Maximum AG Increase
+62 32 1 1 20 517 0 522  # Critical Damage Increase Mastery
+63 32 1 1 20 0 0 523  # Chaotic Diseier Strengthener
+66 32 1 10 10 0 0 521  # Iron Defense
+70 32 1 1 20 521 0 524  # Iron Defense Strengthener
+93 32 2 1 20 0 0 536  # Dark Spirit Strengthener (4)
+94 32 2 1 20 0 0 366  # Increases critical damage rate
+95 32 2 1 20 361 0 364  # Maximum Attack Power Increase
+97 32 2 1 20 0 0 538  # Dark Spirit Strengthener (5)
+98 32 2 1 20 366 0 369  # Increases excellent damage rate
+99 32 2 1 20 0 0 367  # Restores all Mana
+100 32 2 1 20 0 0 368  # Restores all HP
+101 32 2 1 20 538 0 539  # Spirit Lord
+103 32 2 1 20 0 0 370  # Increases double damage rate
+104 32 2 1 20 368 0 372  # Restores all SD
+107 32 2 1 20 370 0 371  # Increases chance of ignore Def
+22 64 0 1 20 591 0 592  # Cast Invincibility
+23 64 0 1 20 0 0 593  # Increase Set Defense
+24 64 0 1 20 593 0 594  # Vengeance
+25 64 0 1 20 0 0 595  # Increase Energy
+26 64 0 1 20 0 0 596  # Increase HP
+27 64 0 1 20 0 0 597  # Increase Agility
+28 64 0 1 20 0 0 598  # Increase Strength
+29 64 0 1 20 0 0 548  # Reigning Cloak Absorption PowUp
+30 64 0 1 20 0 0 549  # Reigning Cloak Defense PowUp
+34 64 0 1 20 549 0 550  # Reigning Cloak Attack PowUp
+59 64 1 1 20 601 0 602  # Increase Maximum AG
+60 64 1 1 20 560 0 561  # Dragon Roar Mastery
+61 64 1 1 20 558 0 562  # Chain Drive Mastery
+62 64 1 10 10 559 0 563  # Dark Side Mastery
+63 64 1 1 20 0 0 564  # Dragon Slasher Strengthener
+66 64 1 10 10 0 0 565  # Blood Howling
+67 64 1 1 20 564 0 566  # Dragon Slasher Mastery
+70 64 1 1 20 565 0 567  # Blood Howling Strengthener
+94 64 2 1 20 607 0 609  # Increase Maximum Attack Power
+96 64 2 1 20 0 0 610  # Increases Critical Damage Chance
+98 64 2 1 20 0 0 611  # Recover Mana Fully
+99 64 2 1 20 0 0 612  # Recovers HP Fully
+100 64 2 1 20 610 0 613  # Increase Excellent Damage Chance
+102 64 2 1 20 0 0 614  # Increase Double Damage Chance
+103 64 2 1 20 612 0 616  # Recovers SD Fully
+106 64 2 1 20 614 0 615  # Increase Ignore Def Chance

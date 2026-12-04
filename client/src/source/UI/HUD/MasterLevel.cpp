@@ -284,6 +284,104 @@ void mu::ui::window::CMasterLevel::OpenMasterSkillTooltip(const wchar_t* path)
     }
 }
 
+int mu::ui::window::CMasterLevel::OpenMasterSkillTreeExtra(const wchar_t* path)
+{
+    Core::Utilities::FileHandle fp(_wfopen(path, L"rt"));
+    if (!fp)
+    {
+        // The file is optional: only the Season 6.3 data has it.
+        return 0;
+    }
+
+    int added = 0;
+    char line[256];
+    while (fgets(line, sizeof(line), fp.get()) != nullptr)
+    {
+        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
+        {
+            continue;
+        }
+
+        int index = 0, classCode = 0, group = 0, requiredPoints = 0, maxLevel = 0, require1 = 0, require2 = 0, skill = 0;
+        if (sscanf_s(line, "%d %d %d %d %d %d %d %d", &index, &classCode, &group, &requiredPoints, &maxLevel, &require1, &require2, &skill) != 8
+            || index <= 0 || index > 255 || classCode <= 0 || skill <= 0)
+        {
+            continue;
+        }
+
+        int free = -1;
+        bool known = false;
+        for (int i = 0; i < MAX_MASTER_SKILL_DATA; i++)
+        {
+            const auto& node = m_stMasterSkillTreeData[i];
+            if (node.Index == 0)
+            {
+                free = i;
+                break;
+            }
+
+            // The same skill of the class, or a place of the class which is used: the tree file wins.
+            if ((static_cast<int>(node.ClassCode) & classCode) != 0
+                && (static_cast<int>(node.Skill) == skill || node.Index == index))
+            {
+                known = true;
+                break;
+            }
+        }
+
+        if (known || free < 0)
+        {
+            continue;
+        }
+
+        auto& node = m_stMasterSkillTreeData[free];
+        node.Index = static_cast<WORD>(index);
+        node.ClassCode = static_cast<MASTER_SKILL_TREE_CLASS>(classCode);
+        node.Group = static_cast<BYTE>(group);
+        node.RequiredPoints = static_cast<BYTE>(requiredPoints);
+        node.MaxLevel = static_cast<BYTE>(maxLevel);
+        node.ArrowDirection = 0;
+        node.RequireSkill[0] = static_cast<ActionSkillType>(require1);
+        node.RequireSkill[1] = static_cast<ActionSkillType>(require2);
+        node.Skill = static_cast<ActionSkillType>(skill);
+        node.DefValue = 0;
+        added++;
+
+        int freeTooltip = -1;
+        bool hasTooltip = false;
+        for (int i = 0; i < MAX_MASTER_SKILL_DATA; i++)
+        {
+            const auto& tooltip = m_stMasterSkillTooltip[i];
+            if (tooltip.SkillNumber == 0)
+            {
+                freeTooltip = i;
+                break;
+            }
+
+            if (static_cast<int>(tooltip.SkillNumber) == skill && (static_cast<int>(tooltip.ClassCode) & classCode) != 0)
+            {
+                hasTooltip = true;
+                break;
+            }
+        }
+
+        if (!hasTooltip && freeTooltip >= 0)
+        {
+            auto& tooltip = m_stMasterSkillTooltip[freeTooltip];
+            tooltip = { };
+            tooltip.SkillNumber = static_cast<ActionSkillType>(skill);
+            tooltip.ClassCode = static_cast<MASTER_SKILL_TREE_CLASS>(classCode);
+            wcscpy_s(tooltip.Info1, L"Rank %d, Skill Level: %d/%d");
+            wcscpy_s(tooltip.Info2, L"Value: %0.2f");
+            wcscpy_s(tooltip.Info3, L"Required Point: %d point");
+            wcscpy_s(tooltip.Info5, L"Requires a skill of the previous rank of Lv. 10 or higher.");
+            wcscpy_s(tooltip.Info6, L"Requires the skill before it of Lv. 10 or higher.");
+        }
+    }
+
+    return added;
+}
+
 void mu::ui::window::CMasterLevel::InitMasterSkillPoint()
 {
     for (int i = 0; i < 3; i++)
