@@ -4,9 +4,11 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.Persistence.Initialization.Skills;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.Initialization.VersionSeasonSix;
@@ -40,6 +42,14 @@ internal class MasterTreeSuiteValuesTest
         (SkillNumber.ForceWaveStreng, 8.83f, 52.62f, 71.33f),
     ];
 
+    private static readonly SkillNumber[] DurabilityReductionSkills =
+    [
+        SkillNumber.DurabilityReduction1,
+        SkillNumber.DurabilityReduction2,
+        SkillNumber.DurabilityReduction1FistMaster,
+        SkillNumber.DurabilityReduction2FistMaster,
+    ];
+
     /// <summary>A new database has the suites' strengthener values.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -71,6 +81,57 @@ internal class MasterTreeSuiteValuesTest
         Assert.That(Definition(gameConfiguration, SkillNumber.SlashStrengthener).ValueFormula, Is.EqualTo(hostFormula), "the host's own formula stays");
         Definition(gameConfiguration, SkillNumber.SlashStrengthener).ValueFormula = SkillsInitializer.Formula883;
         AssertStrengthenerValues(gameConfiguration);
+    }
+
+    /// <summary>A new database has the suites' flat Durability Reduction (1)/(2) values and no neutral base multiplier.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NewDatabaseHasFlatDurabilityReductionAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        using var _ = context;
+        AssertDurabilityReduction(gameConfiguration);
+    }
+
+    /// <summary>The update turns the old multiplier into the flat value and removes the base value 1.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdateMakesDurabilityReductionFlatAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        using var _ = context;
+        foreach (var number in DurabilityReductionSkills)
+        {
+            Definition(gameConfiguration, number).ValueFormula = DurabilityReductionFlatUpdatePlugIn.OldFormula;
+            Definition(gameConfiguration, number).DisplayValueFormula = DurabilityReductionFlatUpdatePlugIn.OldFormula;
+        }
+
+        foreach (var characterClass in gameConfiguration.CharacterClasses)
+        {
+            characterClass.BaseAttributeValues.Add(context.CreateNew<ConstValueAttribute>(1f, Stats.WeaponAndArmorDurationIncrease.GetPersistent(gameConfiguration), AggregateType.AddRaw));
+            characterClass.BaseAttributeValues.Add(context.CreateNew<ConstValueAttribute>(1f, Stats.JewelryAndWingsDurationIncrease.GetPersistent(gameConfiguration), AggregateType.AddRaw));
+        }
+
+        await new DurabilityReductionFlatUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        AssertDurabilityReduction(gameConfiguration);
+    }
+
+    private static void AssertDurabilityReduction(GameConfiguration gameConfiguration)
+    {
+        foreach (var number in DurabilityReductionSkills)
+        {
+            var skill = gameConfiguration.Skills.First(s => s.Number == (short)number);
+            Assert.That(ValueAt(skill, 1), Is.EqualTo(12.04f).Within(0.01f), $"{number} level 1");
+            Assert.That(ValueAt(skill, 10), Is.EqualTo(66.78f).Within(0.01f), $"{number} level 10");
+            Assert.That(ValueAt(skill, 20), Is.EqualTo(90.16f).Within(0.01f), $"{number} level 20");
+            Assert.That(skill.MasterDefinition!.DisplayValueFormula, Is.EqualTo(skill.MasterDefinition.ValueFormula));
+        }
+
+        var stats = new[] { Stats.WeaponAndArmorDurationIncrease.Id, Stats.JewelryAndWingsDurationIncrease.Id };
+        Assert.That(
+            gameConfiguration.CharacterClasses.SelectMany(c => c.BaseAttributeValues).Where(v => v.Definition is { } d && stats.Contains(d.Id)),
+            Is.Empty,
+            "no neutral base multiplier");
     }
 
     private static void AssertStrengthenerValues(GameConfiguration gameConfiguration)
