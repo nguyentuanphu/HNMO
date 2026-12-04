@@ -33,8 +33,11 @@ public class QuestEventResponsePlugIn : IQuestEventResponsePlugIn
     public async ValueTask ShowActiveEventQuestsAsync()
     {
         var connection = this._player.Connection;
-        if (connection is null)
+        if (connection is null
+            || !IsNewCharacter(this._player.Level, this._player.SelectedCharacter?.CharacterClass?.LevelRequirementByCreation ?? 0))
         {
+            // The two entries below make a client show a waiting quest (the Character button blinks: C1 F6 03 fills
+            // the desktop's etc quest list), so every character would show one for good. Only a new character gets them.
             return;
         }
 
@@ -56,4 +59,14 @@ public class QuestEventResponsePlugIn : IQuestEventResponsePlugIn
 
         await connection.SendAsync(Write).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Tells whether a character gets the event quest list: a new character (level 1 or below) of a class created
+    /// without a level requirement (not a Magic Gladiator or Dark Lord), as the original server sent it.
+    /// </summary>
+    /// <param name="level">The character's level.</param>
+    /// <param name="levelRequirementByCreation">Its class's <c>LevelRequirementByCreation</c>.</param>
+    /// <returns><c>true</c> if the list is sent.</returns>
+    internal static bool IsNewCharacter(int level, short levelRequirementByCreation)
+        => level <= 1 && levelRequirementByCreation <= 0;
 }
