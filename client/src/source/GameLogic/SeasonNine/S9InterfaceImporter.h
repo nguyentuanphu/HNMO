@@ -14,7 +14,8 @@ inline constexpr std::uint32_t kS9ImportRecipeVersion = 1;
 // 3: every bitmap fill of a shape (NewStyles too), each with the extent its edges draw.
 // 4: textures scaled back from their power-of-two DDS to their GFx size, not cropped to it.
 // 5: text fields (DefineEditText): their box, font size, alignment and margins.
-inline constexpr std::uint32_t kS9ImportConverterVersion = 5;
+// 6: sub-images (DefineSubImage): the bitmaps a frame keeps in one atlas, by their place in it.
+inline constexpr std::uint32_t kS9ImportConverterVersion = 6;
 inline constexpr std::size_t kMaxS9OzgFileBytes = 8u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9OzdFileBytes = 16u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9RecipeBytes = 256u * 1024u;

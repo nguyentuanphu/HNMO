@@ -10,6 +10,10 @@ namespace mu::ui::window
 struct HelpLineEntry
 {
     Rml::String text;
+    // The text split at its first colon (UI::Help::SplitKeyLine): the key and what it does, for a theme that
+    // shows them in two columns (Season 9's). Empty key when the text names none.
+    Rml::String key;
+    Rml::String description;
     bool heading = false;
     bool halfSpacer = false;
 };
@@ -24,5 +28,12 @@ struct HelpWindowRmlModel
     float boldLineHeight = 0.f;
 
     std::vector<HelpLineEntry> lines;
+
+    // The open page (UI::Help::KeyFunctionPage or ChattingPage), the page's heading and both pages' headings,
+    // for a theme that shows the pages as tabs.
+    int page = 0;
+    Rml::String title;
+    Rml::String keyPageTitle;
+    Rml::String chatPageTitle;
 };
 } // namespace mu::ui::window

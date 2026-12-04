@@ -38,12 +38,12 @@ else is modern's art under s9 (the theme inherits modern) and was checked for ov
 | Quest (T) | 1024 / 1600 | FIXED (fd431d54a) | Docked beside the character window. Modern's "Change Castle/Temple" tab label is wider than its tab (modern too). | C11, D11 |
 | Party (P), Guild (G), Window menu (U), Command (D), Chat commands (J), Move (M), Cash shop (X), MU Helper (Z), System menu (Esc), Options | 1024 / 1600 | OK (modern art) | | C12-C23, D12-D22 |
 | Master skill tree (A) | 1024 / 1600 | OK (modern art) | Full-screen panel; HUD stays over its bottom edge (modern too). | C14, D14 |
-| Gens (B) | - | NOT CHECKED | Character has no gens. | C20, D20 |
+| Gens (B) | 1024 / 1600 | FIXED (5 Dec, Help/Gens/message box section) | Drawn from GensFrame; checked without gens (empty name and rank). | `qa-i135/s9-items/` |
 | Buff strip, minimap/map name box | 1024 / 1600 | OK (modern art) | | E2, E-wide2 |
 | Login / server select | 1024 / 1600 | OK (legacy/modern art) | Not themed by s9 (it applies after the S9 server is chosen). | tmp-e0, tmp-e1, tmp-d1 |
 | Character select | - | NOT CHECKED | Not themed by s9; no screenshot. | |
 | Trade, Personal shop, Chaos machine, Pet | 1024 / 1600 | FIXED (5 Dec, see below) | Drawn from their S9 frames. | `qa-i135/s9-screens/after/` |
-| Help, Gens, death / confirm / message boxes | 1024 / 1600 | OK (modern art), NOT MAPPED | See the 5 Dec section. | `qa-i135/s9-screens/after/` |
+| Help, Gens, message boxes | 1024 / 1600 | FIXED (5 Dec, see the Help/Gens/message box section) | Drawn from their S9 frames. | `qa-i135/s9-items/` |
 
 ## Owner review round 3 (16 items, 4 Dec 2026)
 
@@ -105,9 +105,9 @@ art (`ref/ref-<Frame>.png`) and the frames' element boxes.
 | Personal shop (another's) | PurchaseInven | FIXED | Owner's name on tfShopNameValue, cells as above. The frame's own close button (btnShopClose) is left out of the art, since HNMO closes the window with the title X. Notice pane hidden as above. |
 | Chaos machine | MixInventoryFrame | FIXED | Tax line on the first line of tfMent. Recipe lines (kind, success rate, Zen, prompt) on taGuide01, the socket list on mcScrollList, "Combining" on btnMix. 8 x 4 cells on isSlot0-31. S9's list box art stays visible when there is no socket list (it is part of the frame). |
 | Pet | PetInfo | FIXED | Tab words on the S9 tab buttons' text fields. Level/Life/Exp/Dmg/Attack speed (and the raven's charisma) are split at their colon: the label on the S9 label field, the value in its S9 value box, each shrunk to fit. The life bar fills S9's pet bar. The Dark Raven's charisma row and command list (mcDarkSpirit) are drawn only with that tab's block, with the four commands in rows of its list. Fixed on the way: modern's "No Dark horse." line ignored `.hidden` (its own `display: block` outweighs it) and was only covered by a block fill; under s9 it now hides. |
-| Help (F1) | HelpWindow | NOT MAPPED | HNMO's help is a counter-scaled overlay (`.stage`), not a window. Laid on the S9 frame it came out about 1.6x too large, so it was reverted. Modern overlay kept (`after/A-help-*.jpg`). |
-| Gens | GensFrame / GensRanking | NOT MAPPED | Modern art (`after/A-gensranking-*.jpg`). |
-| Message boxes (`$dialog`), death, confirm | Caution / Alarm | NOT MAPPED | S9's Caution frame is a sheet of several boxes (number pad, item, fruit, jewel counts...), one per kind of question. Modern's dialog is checked and reads well (`after/A-dialog-*.jpg`). |
+| Help (F1) | HelpWindow | MAPPED LATER (next section) | HNMO's help is a counter-scaled overlay (`.stage`), not a window. Laid on the S9 frame it came out about 1.6x too large, so it was reverted. Modern overlay kept (`after/A-help-*.jpg`). |
+| Gens | GensFrame / GensRanking | MAPPED LATER (next section) | Modern art (`after/A-gensranking-*.jpg`). |
+| Message boxes (`$dialog`), death, confirm | Caution / Alarm | MAPPED LATER (next section) | S9's Caution frame is a sheet of several boxes (number pad, item, fruit, jewel counts...), one per kind of question. Modern's dialog is checked and reads well (`after/A-dialog-*.jpg`). |
 | Skill list popup | MainFrame mcSkillList | OK | Already S9 (b40e39e11); unchanged. |
 
 Items inside the cells of these windows could not be checked in game: on this package no trade opens, and no
@@ -117,3 +117,17 @@ Character select (5 Dec 2026): the five characters stand on the scene's own pede
 pedestal objects (types 13 to 17, each with marker objects of types 60 and 61 on it); slot 0 is the leftmost in
 the view. No two characters overlap and the Create/Delete buttons are clear (`after/A2-charselect-{1024,1600}.jpg`).
 Pet and character value split: `after/BA2-pet-1024.png`, `after/BA2-charinfo-1024.png` (left before, right after).
+
+## Help, Gens, message box (5 Dec 2026, worktree HNMO-s9-items, branch claude/s9-items)
+
+Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 142,137) at 1024x768 and 1600x900.
+Shots: `qa-i135/s9-items/{1024,1600}-{help,help-chat,gens,msgbox,msgbox-title,msgbox-item}.jpg`.
+
+| Window | Frame (root) | Status | Details |
+|---|---|---|---|
+| Help (F1) | HelpWindow (`g_mcHelpWindow`) | FIXED | The S9 theme has its own `help_window.rml`: a `#s9_stage` of S9's 1024 x 768 screen, centred and scaled like the S9 windows, with `#panel` where the frame stands. The two pages are the frame's two tabs (btnHotKey / btnChatHotKey, words on their textField, so the button art does not cover them); clicking a tab switches pages (`help_select_page`). The page heading is the title. Each line is a row of the list (mcHotKey): key in the first column, what it does in the second, split at the first ":", " - " or "->". The list scrolls, but the S9 scroll bar art is hidden. The column headers (tfFunction / tfFunctionMent) are left empty. |
+| Gens | GensFrame (`scene/mcGens`) | FIXED | GensFrame keeps its bitmaps in one atlas (GensFrame_I3) as DefineSubImage parts. The importer now reads them (tag 1008, converter 6) and the art draws each part from its place in the atlas. Each line sits on its S9 field (tfGens/tfGensVar, tfGrade/tfGradeVar, tfRank/tfRankVar+tfRankVarUnit, tfContribution/tfContributionVar, tfGuide, tfGensInfo/tfGensInfoMent), and the close is btnClose. The faction marks (mcMark_V / mcMark_D) are hidden from the art; modern's mark element shows the player's own. The long labels ("Gens Ranking", "Gain Contribution", "Gens Description") shrink to their narrow fields and are small. The window stands where the S9 canvas puts GensFrame (`[S9Slots]`). |
+| Message box (`$dialog`, `$dialog title`, `$dialog item`) | Caution (`g_mcCaution/mcCaution`) | FIXED | A dp document (it is not slot-placed) at the S9 windows' size: the new `canvasdp` unit is one canvas unit to 480 / 768 dp. Plain `dp` came out 1.6x too big. Title on tfTitle, text on taMent, buttons on mcBottom/btnCaution1-3 (one button centred, two side by side, three in a row). Modern's well, footer, joint, accent and cap are hidden. The item preview stands at the text's left and reaches above the box, as in modern. The box is see-through where the S9 art is. |
+
+Tests: S9 frame atlas parts and whole bitmaps, `[S9Documents]` entries and their units (px, dp, canvasdp),
+the shipped theme.ini's help / gens / message box entries, the DefineSubImage parser, and the help line split.

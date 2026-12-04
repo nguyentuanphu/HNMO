@@ -398,6 +398,42 @@ TEST_CASE("S9GfxParser reads a text field's box, font size, alignment and margin
     CHECK(field.leading == doctest::Approx(2.f));
 }
 
+TEST_CASE("S9GfxParser reads DefineSubImage parts of an atlas and rejects an empty one [data][season]")
+{
+    // Tag 1008: charId, the atlas image's charId, then the part's corners x1, y1, x2, y2 in the atlas.
+    const auto gfxWith = [](std::uint16_t x2)
+    {
+        std::vector<std::uint8_t> body;
+        for (const std::uint16_t value : {std::uint16_t{7}, std::uint16_t{3}, std::uint16_t{10}, std::uint16_t{20}, x2,
+                                          std::uint16_t{50}})
+            PushU16(body, value);
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        const auto sub = MakeTag(1008, body);
+        gfx.insert(gfx.end(), sub.begin(), sub.end());
+        const auto end = MakeTag(0, {});
+        gfx.insert(gfx.end(), end.begin(), end.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        return gfx;
+    };
+
+    const ParsedGfxLayout parsed = ParseGfxLayout(gfxWith(40));
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.subImages.size() == 1);
+    CHECK(parsed.subImages[0].charId == 7);
+    CHECK(parsed.subImages[0].imageCharId == 3);
+    CHECK(parsed.subImages[0].x1 == 10);
+    CHECK(parsed.subImages[0].y1 == 20);
+    CHECK(parsed.subImages[0].x2 == 40);
+    CHECK(parsed.subImages[0].y2 == 50);
+
+    // x2 not past x1: no part.
+    const ParsedGfxLayout empty = ParseGfxLayout(gfxWith(10));
+    CHECK_FALSE(empty.ok);
+    CHECK(empty.errorCode == "gfx_bad_sub_image");
+}
+
 TEST_CASE("S9GfxParser reads every bitmap fill of a shape with the extent its edges draw [data][season]")
 {
     // DefineShape2 5: a 100 x 253 px window whose header (bitmap 7) covers y 0..73 and whose body, from

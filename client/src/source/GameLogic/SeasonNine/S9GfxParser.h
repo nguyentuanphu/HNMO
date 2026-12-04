@@ -39,6 +39,18 @@ struct GfxExternalImage
     std::string fileName;
 };
 
+// A part of an external image that shapes fill with as a bitmap of its own (DefineSubImage): a frame
+// whose bitmaps are one atlas names each of them so, by its corners in the atlas's pixels.
+struct GfxSubImage
+{
+    std::uint16_t charId = 0;
+    std::uint16_t imageCharId = 0;
+    std::uint16_t x1 = 0;
+    std::uint16_t y1 = 0;
+    std::uint16_t x2 = 0;
+    std::uint16_t y2 = 0;
+};
+
 struct GfxShapeFill
 {
     std::uint16_t bitmapCharId = 0;
@@ -129,6 +141,7 @@ struct ParsedGfxLayout
     std::uint16_t frameCount = 0;
     bool usesClientTtfFallback = false;
     std::vector<GfxExternalImage> externalImages;
+    std::vector<GfxSubImage> subImages;
     std::vector<GfxShape> shapes;
     std::vector<GfxSprite> sprites;
     std::vector<GfxScalingGrid> scalingGrids;

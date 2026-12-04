@@ -46,6 +46,18 @@
     {
       "id": "PetInfo",
       "ozgFile": "PetInfo.ozg"
+    },
+    {
+      "id": "GensFrame",
+      "ozgFile": "GensFrame.ozg"
+    },
+    {
+      "id": "Caution",
+      "ozgFile": "Caution.ozg"
+    },
+    {
+      "id": "HelpWindow",
+      "ozgFile": "HelpWindow.ozg"
     }
   ]
 }

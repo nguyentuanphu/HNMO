@@ -3,6 +3,9 @@
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <string>
 
 namespace
@@ -558,4 +561,144 @@ TEST_CASE("S9 one-string lines split into their label and their value [data][sea
     CHECK(trailing.label == "Level");
     CHECK(trailing.number == "400");
     CHECK(SplitLabelAndValue("").label.empty());
+}
+
+namespace
+{
+// A frame whose bitmaps share one atlas png (DefineSubImage): the importer's subImages give each bitmap's
+// place in the atlas image they name.
+constexpr const char* AtlasFrameJson = R"({
+  "version": 9,
+  "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+  "externalImages": [{"charId": 100, "normalizedPng": "atlas.png", "gfxWidth": 256, "gfxHeight": 128}],
+  "subImages": [
+    {"charId": 200, "imageCharId": 100, "x": 10, "y": 20, "width": 40, "height": 30},
+    {"charId": 201, "imageCharId": 999, "x": 0, "y": 0, "width": 8, "height": 8},
+    {"charId": 202, "imageCharId": 100, "x": 0, "y": 0, "width": 0, "height": 8}
+  ],
+  "shapes": [
+    {"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 40, "yMax": 30},
+     "bitmapFills": [{"bitmapCharId": 200, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 2, "bounds": {"xMin": 0, "yMin": 0, "xMax": 8, "yMax": 8},
+     "bitmapFills": [{"bitmapCharId": 201, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 3, "bounds": {"xMin": 0, "yMin": 0, "xMax": 8, "yMax": 8},
+     "bitmapFills": [{"bitmapCharId": 202, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]}
+  ],
+  "sprites": [
+    {"charId": 10, "frameCount": 1, "placements": [
+      {"depth": 1, "charId": 1, "name": "part", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 5, "ty": 6}},
+      {"depth": 2, "charId": 2, "name": "lost", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 3, "charId": 3, "name": "empty", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+    ]}
+  ],
+  "rootPlacements": [
+    {"depth": 1, "charId": 10, "name": "g_atlas", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 100, "ty": 50}}
+  ]
+})";
+} // namespace
+
+TEST_CASE("S9 frame art draws an atlas part from its place in the atlas png [data][season]")
+{
+    std::string error;
+    const auto layout = S9FrameLayout::Parse(AtlasFrameJson, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+
+    // Only the part of a known atlas with a size draws: the one of an unknown atlas and the empty one do not.
+    const auto art = layout->Art("g_atlas");
+    REQUIRE(art.size() == 1);
+    CHECK(art[0].png == "atlas.png");
+    CHECK(art[0].imageX == 10);
+    CHECK(art[0].imageY == 20);
+    CHECK(art[0].imageWidth == 40);
+    CHECK(art[0].imageHeight == 30);
+    CheckRect(art[0].rect, 105.f, 56.f, 40.f, 30.f);
+    CHECK_FALSE(art[0].nineSlice);
+}
+
+TEST_CASE("S9 frame art of a whole bitmap starts at its png's corner [data][season]")
+{
+    const auto art = Layout().Art("g_root");
+    REQUIRE_FALSE(art.empty());
+    for (const auto& piece : art)
+    {
+        CHECK(piece.imageX == 0);
+        CHECK(piece.imageY == 0);
+    }
+}
+
+TEST_CASE("S9 document entries give the frame, root, element and length unit [ui][season]")
+{
+    using UI::RmlBridge::ParseS9DocumentEntry;
+    using UI::RmlBridge::S9Length;
+
+    const auto px = ParseS9DocumentEntry("InventoryFrame:g_mcInventory panel");
+    REQUIRE(px);
+    CHECK(px->frame == "InventoryFrame");
+    CHECK(px->root == "g_mcInventory");
+    CHECK(px->element == "panel");
+    CHECK_FALSE(px->dp);
+    CHECK(px->scale == doctest::Approx(1.f));
+    CHECK(S9Length(40.f, *px) == "40px");
+
+    const auto dp = ParseS9DocumentEntry("MainFrame:g_mcMain hud dp");
+    REQUIRE(dp);
+    CHECK(dp->dp);
+    CHECK(dp->scale == doctest::Approx(1.f));
+    CHECK(S9Length(12.5f, *dp) == "12.5dp");
+
+    // canvasdp: a dp document at the S9 windows' size, 768 canvas units to the dp ratio's 480.
+    const auto canvas = ParseS9DocumentEntry("Caution:g_mcCaution/mcCaution panel canvasdp");
+    REQUIRE(canvas);
+    CHECK(canvas->root == "g_mcCaution/mcCaution");
+    CHECK(canvas->dp);
+    CHECK(canvas->scale == doctest::Approx(0.625f));
+    CHECK(S9Length(40.f, *canvas) == "25dp");
+    CHECK(S9Length(-80.f, *canvas) == "-50dp");
+
+    CHECK_FALSE(ParseS9DocumentEntry(""));
+    CHECK_FALSE(ParseS9DocumentEntry("InventoryFrame panel"));
+    CHECK_FALSE(ParseS9DocumentEntry("InventoryFrame:g_mcInventory"));
+    CHECK_FALSE(ParseS9DocumentEntry(":g_root panel"));
+    CHECK_FALSE(ParseS9DocumentEntry("Frame: panel"));
+}
+
+TEST_CASE("The S9 theme lays help, gens and the message box out on their S9 frames [ui][season]")
+{
+    // [S9Documents] of the shipped themes/s9/theme.ini.
+    std::ifstream file(std::filesystem::path(MU_TEST_DATA_DIR) / "Interface/RmlUi/themes/s9/theme.ini");
+    REQUIRE(file);
+    std::map<std::string, std::string> documents;
+    bool inSection = false;
+    for (std::string line; std::getline(file, line);)
+    {
+        if (!line.empty() && line.back() == '')
+            line.pop_back();
+        if (!line.empty() && line.front() == '[')
+        {
+            inSection = line == "[S9Documents]";
+            continue;
+        }
+        const size_t equals = line.find('=');
+        if (inSection && equals != std::string::npos && line.front() != ';' && line.front() != '#')
+            documents[line.substr(0, equals)] = line.substr(equals + 1);
+    }
+
+    const auto help = UI::RmlBridge::ParseS9DocumentEntry(documents["help_window.rml"]);
+    REQUIRE(help);
+    CHECK(help->frame == "HelpWindow");
+    CHECK(help->root == "g_mcHelpWindow");
+    CHECK_FALSE(help->dp);
+
+    const auto gens = UI::RmlBridge::ParseS9DocumentEntry(documents["gens_ranking.rml"]);
+    REQUIRE(gens);
+    CHECK(gens->frame == "GensFrame");
+    CHECK(gens->root == "scene/mcGens");
+    CHECK_FALSE(gens->dp);
+
+    const auto caution = UI::RmlBridge::ParseS9DocumentEntry(documents["generic_confirm_dialog.rml"]);
+    REQUIRE(caution);
+    CHECK(caution->frame == "Caution");
+    CHECK(caution->root == "g_mcCaution/mcCaution");
+    CHECK(caution->dp);
+    CHECK(caution->scale == doctest::Approx(0.625f));
 }

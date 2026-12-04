@@ -31,6 +31,9 @@ struct S9ArtPiece
     S9Rect rect;
     int imageWidth = 0;
     int imageHeight = 0;
+    // Where the bitmap lies in the png: 0, 0 unless the png is an atlas of the frame's bitmaps.
+    int imageX = 0;
+    int imageY = 0;
     bool nineSlice = false;
     float insetLeft = 0.f;
     float insetTop = 0.f;
@@ -154,6 +157,9 @@ public:
         std::string png;
         int width = 0;
         int height = 0;
+        // A sub-image's place in its atlas (the png); 0, 0 and the png's size for a whole image.
+        int x = 0;
+        int y = 0;
     };
     struct Grid
     {

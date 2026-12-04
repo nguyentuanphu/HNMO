@@ -669,6 +669,23 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
             if (!r.Ok()) { layout.errorCode = "gfx_bad_external_image2"; return false; }
             layout.externalImages.push_back(std::move(img));
         }
+        else if (tag == 1008) // DefineSubImage
+        {
+            ByteReader r(body);
+            GfxSubImage sub;
+            sub.charId = r.ReadU16();
+            sub.imageCharId = r.ReadU16();
+            sub.x1 = r.ReadU16();
+            sub.y1 = r.ReadU16();
+            sub.x2 = r.ReadU16();
+            sub.y2 = r.ReadU16();
+            if (!r.Ok() || sub.x2 <= sub.x1 || sub.y2 <= sub.y1)
+            {
+                layout.errorCode = "gfx_bad_sub_image";
+                return false;
+            }
+            layout.subImages.push_back(sub);
+        }
         else if (tag == 2 || tag == 22 || tag == 32) // DefineShape / 2 / 3
         {
             if (body.size() < 4) { layout.errorCode = "gfx_bad_shape"; return false; }

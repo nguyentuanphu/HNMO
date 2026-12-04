@@ -367,6 +367,10 @@ mu_add_test(
         MuClient
         MuCryptopp
 )
+# The S9 theme's theme.ini, whose [S9Documents] the frame layout tests read.
+target_compile_definitions(realm_discovery_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
 
 # The Season 9 data root (Data_S9): which file a Season 9 Realm reads instead of Data's, its terrain files and maps.
 mu_add_test(

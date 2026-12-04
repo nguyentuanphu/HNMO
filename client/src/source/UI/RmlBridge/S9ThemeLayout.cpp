@@ -55,13 +55,7 @@ void ReportOnce(const std::string& message)
         g_ErrorReport.Write(L"> [S9Layout] %hs\r\n", message.c_str());
 }
 
-struct DocumentFrame
-{
-    std::string frame;   // "InventoryFrame"
-    std::string root;    // "g_mcInventory"
-    std::string element; // "panel"
-    bool dp = false;     // lengths in dp (a HUD document) instead of px (a slot-placed #panel)
-};
+using DocumentFrame = S9DocumentEntry;
 
 std::optional<std::string> ThemeValue(const std::string& section, const std::string& key)
 {
@@ -78,19 +72,9 @@ std::optional<DocumentFrame> FrameFor(const std::string& documentName)
     const auto value = ThemeValue("S9Documents", documentName);
     if (!value)
         return std::nullopt;
-    std::istringstream words(*value);
-    std::string target, flag;
-    DocumentFrame frame;
-    words >> target >> frame.element >> flag;
-    const size_t colon = target.find(':');
-    if (colon == std::string::npos || frame.element.empty())
-    {
+    auto frame = ParseS9DocumentEntry(*value);
+    if (!frame)
         ReportOnce("Bad [S9Documents] entry for '" + documentName + "': '" + *value + "'.");
-        return std::nullopt;
-    }
-    frame.frame = target.substr(0, colon);
-    frame.root = target.substr(colon + 1);
-    frame.dp = flag == "dp";
     return frame;
 }
 
@@ -137,19 +121,32 @@ std::string Number(float value)
     return text.empty() ? "0" : text;
 }
 
-void SetBox(Rml::Element* element, const S9Rect& rect, float originX, float originY, const char* unit, bool size)
+// A layout length unit: its name, and how many of it one S9 canvas unit is.
+struct Unit
+{
+    const char* name = "px";
+    float scale = 1.f;
+};
+
+// `value` S9 canvas units, in the unit.
+std::string Length(float value, const Unit& unit)
+{
+    return Number(value * unit.scale) + unit.name;
+}
+
+void SetBox(Rml::Element* element, const S9Rect& rect, float originX, float originY, const Unit& unit, bool size)
 {
     using GameLogic::SeasonNine::SnapToHalfPixel;
     element->SetProperty("position", "absolute");
-    element->SetProperty("left", Number(SnapToHalfPixel(rect.x - originX)) + unit);
-    element->SetProperty("top", Number(SnapToHalfPixel(rect.y - originY)) + unit);
+    element->SetProperty("left", Length(SnapToHalfPixel(rect.x - originX), unit));
+    element->SetProperty("top", Length(SnapToHalfPixel(rect.y - originY), unit));
     element->SetProperty("right", "auto");
     element->SetProperty("bottom", "auto");
     element->SetProperty("margin", "0px");
     if (size && rect.hasSize)
     {
-        element->SetProperty("width", Number(SnapToHalfPixel(rect.width)) + unit);
-        element->SetProperty("height", Number(SnapToHalfPixel(rect.height)) + unit);
+        element->SetProperty("width", Length(SnapToHalfPixel(rect.width), unit));
+        element->SetProperty("height", Length(SnapToHalfPixel(rect.height), unit));
     }
 }
 
@@ -175,14 +172,14 @@ std::string ArtStyleSheet(const std::vector<S9ArtPiece>& pieces, float resolutio
         const S9ArtPiece& piece = pieces[i];
         const std::string id = std::to_string(i);
         rcss << "@spritesheet s9art-sheet-" << id << " { src: \"s9tex://" << piece.png << "\"; resolution: "
-             << Number(resolution) << "x; s9art-o-" << id << ": 0px 0px " << piece.imageWidth << "px "
-             << piece.imageHeight << "px; ";
+             << Number(resolution) << "x; s9art-o-" << id << ": " << piece.imageX << "px " << piece.imageY << "px "
+             << piece.imageWidth << "px " << piece.imageHeight << "px; ";
         if (piece.nineSlice)
         {
             const float innerW = std::max(1.f, piece.imageWidth - piece.insetLeft - piece.insetRight);
             const float innerH = std::max(1.f, piece.imageHeight - piece.insetTop - piece.insetBottom);
-            rcss << "s9art-i-" << id << ": " << Number(piece.insetLeft) << "px " << Number(piece.insetTop) << "px "
-                 << Number(innerW) << "px " << Number(innerH) << "px; ";
+            rcss << "s9art-i-" << id << ": " << Number(piece.imageX + piece.insetLeft) << "px "
+                 << Number(piece.imageY + piece.insetTop) << "px " << Number(innerW) << "px " << Number(innerH) << "px; ";
         }
         rcss << "}\n.s9art-" << id << " { decorator: " << ArtDecorator(piece, i) << "; }\n";
     }
@@ -209,8 +206,9 @@ Rml::Element* FindTarget(Rml::Element* frame, const std::string& key)
 struct FitTarget
 {
     Rml::ObserverPtr<Rml::Element> element;
-    float fieldSize = 0.f; // the field's font size, in `unit`
+    float fieldSize = 0.f; // the field's font size, in S9 canvas units
     std::string unit;
+    float scale = 1.f; // `unit`s per S9 canvas unit
     std::string text; // what it was last fitted for
     float room = -1.f;
 };
@@ -261,7 +259,7 @@ constexpr float TextGutter = 2.f;
 // An element anchored on a text field (or a button with one) sets its words as the field does: the
 // field's font size, alignment and margins, from the field's own box inside the element's.
 void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::SeasonNine::S9TextStyle& text,
-                  const char* unit)
+                  const Unit& unit)
 {
     const S9Rect& box = text.box;
     const float top = std::max(0.f, box.y - rect.y) + TextGutter;
@@ -269,15 +267,15 @@ void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::Se
     const float right = std::max(0.f, rect.x + rect.width - box.x - box.width) + TextGutter + text.rightMargin;
     element->SetClass("s9-text", true);
     element->SetProperty("box-sizing", "border-box");
-    element->SetProperty("padding-top", Number(top) + unit);
-    element->SetProperty("padding-left", Number(left) + unit);
-    element->SetProperty("padding-right", Number(right) + unit);
+    element->SetProperty("padding-top", Length(top, unit));
+    element->SetProperty("padding-left", Length(left, unit));
+    element->SetProperty("padding-right", Length(right, unit));
     element->SetProperty("padding-bottom", "0px");
     if (text.fontHeight > 0.f)
     {
-        element->SetProperty("font-size", Number(text.fontHeight) + unit);
+        element->SetProperty("font-size", Length(text.fontHeight, unit));
         // Arial's line in the Flash player: about 1.15 of its size, plus the field's own leading.
-        element->SetProperty("line-height", Number(std::round(text.fontHeight * 1.15f + text.leading)) + unit);
+        element->SetProperty("line-height", Length(std::round(text.fontHeight * 1.15f + text.leading), unit));
     }
     static constexpr const char* Align[] = {"left", "right", "center", "justify"};
     element->SetProperty("text-align", Align[std::clamp(text.align, 0, 3)]);
@@ -286,32 +284,54 @@ void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::Se
         element->SetProperty("white-space", "nowrap");
         // HNMO's words can be longer than the S9 script's: FitS9Texts shrinks them to the field.
         if (text.fontHeight > 0.f)
-            FitTargets().push_back({element->GetObserverPtr(), text.fontHeight, unit, {}, -1.f});
+            FitTargets().push_back({element->GetObserverPtr(), text.fontHeight, unit.name, unit.scale, {}, -1.f});
     }
 }
 
 // A piece inside a gauge's fill element, held at the gauge's start: its bottom for a vertical fill
 // (which shrinks towards the bottom), its left for a horizontal one.
-void SetGaugeBox(Rml::Element* element, const S9Rect& rect, const S9Rect& gauge, bool vertical, const char* unit)
+void SetGaugeBox(Rml::Element* element, const S9Rect& rect, const S9Rect& gauge, bool vertical, const Unit& unit)
 {
     element->SetProperty("position", "absolute");
-    element->SetProperty("left", Number(rect.x - gauge.x) + unit);
+    element->SetProperty("left", Length(rect.x - gauge.x, unit));
     element->SetProperty("right", "auto");
     element->SetProperty("margin", "0px");
-    element->SetProperty("width", Number(rect.width) + unit);
-    element->SetProperty("height", Number(rect.height) + unit);
+    element->SetProperty("width", Length(rect.width, unit));
+    element->SetProperty("height", Length(rect.height, unit));
     if (vertical)
     {
         element->SetProperty("top", "auto");
-        element->SetProperty("bottom", Number(gauge.y + gauge.height - rect.y - rect.height) + unit);
+        element->SetProperty("bottom", Length(gauge.y + gauge.height - rect.y - rect.height, unit));
     }
     else
     {
-        element->SetProperty("top", Number(rect.y - gauge.y) + unit);
+        element->SetProperty("top", Length(rect.y - gauge.y, unit));
         element->SetProperty("bottom", "auto");
     }
 }
 } // namespace
+
+std::optional<S9DocumentEntry> ParseS9DocumentEntry(std::string_view value)
+{
+    std::istringstream words{std::string(value)};
+    std::string target, flag;
+    S9DocumentEntry entry;
+    words >> target >> entry.element >> flag;
+    const size_t colon = target.find(':');
+    if (colon == std::string::npos || colon == 0 || colon + 1 == target.size() || entry.element.empty())
+        return std::nullopt;
+    entry.frame = target.substr(0, colon);
+    entry.root = target.substr(colon + 1);
+    entry.dp = flag == "dp" || flag == "canvasdp";
+    if (flag == "canvasdp")
+        entry.scale = 480.f / 768.f;
+    return entry;
+}
+
+std::string S9Length(float canvasUnits, const S9DocumentEntry& entry)
+{
+    return Length(canvasUnits, Unit{entry.dp ? "dp" : "px", entry.scale});
+}
 
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason)
 {
@@ -355,10 +375,10 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         return;
     }
 
-    const char* unit = config->dp ? "dp" : "px";
+    const Unit unit{config->dp ? "dp" : "px", config->scale};
     frame->SetClass("s9-frame", true);
-    frame->SetProperty("width", Number(rootRect->width) + unit);
-    frame->SetProperty("height", Number(rootRect->height) + unit);
+    frame->SetProperty("width", Length(rootRect->width, unit));
+    frame->SetProperty("height", Length(rootRect->height, unit));
 
     // The anchors, and which of them are buttons: a sprite with "up" and "over"/"down" frames.
     struct Anchor
@@ -639,7 +659,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
         const float dpRatio = document->GetContext() != nullptr ? document->GetContext()->GetDensityIndependentPixelRatio()
                                                                  : 1.f;
-        const float resolution = config->dp ? 1.f : std::max(0.01f, dpRatio);
+        const float resolution = config->dp ? 1.f / config->scale : std::max(0.01f, dpRatio);
         if (const auto art = Rml::Factory::InstanceStyleSheetString(ArtStyleSheet(pieces, resolution, buttonRules)))
         {
             const Rml::StyleSheetContainer* own = document->GetStyleSheetContainer();
@@ -888,7 +908,7 @@ void FitS9Texts(Rml::Context* context)
         target.room = room;
         // In the document's own units: a px document (a window) is scaled as a whole, so its 7 px floor
         // is 7 px, while a dp document's lengths grow with the dp ratio.
-        const float unitPx = target.unit == "dp" ? dpRatio : 1.f;
+        const float unitPx = (target.unit == "dp" ? dpRatio : 1.f) * target.scale;
         const float fieldPx = target.fieldSize * unitPx;
         const float currentPx = element->GetComputedValues().font_size();
         const float width = static_cast<float>(Rml::ElementUtilities::GetStringWidth(element, text));

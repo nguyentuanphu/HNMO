@@ -272,3 +272,89 @@ body { --item-cell: 26px; }
 .s9-frame .level-text { display: none; }
 .s9-frame .level-label, .s9-frame .level-value { color: #e8b850; font-weight: bold; }
 .s9-frame .resets-text { color: #c8c0b0; }
+
+/* The gens info (gens_ranking.rml, themes/s9/gens_ranking.rml): its lines on the S9 fields at their font size,
+   the labels gold; the promotion note and the rewards text stacked in their S9 boxes, the rewards scrolling. The
+   X is the S9 close button. */
+.s9-frame .gr-s9-line { position: absolute; font-family: "token(font-body)"; white-space: nowrap; color: #e0d8c8; pointer-events: none; }
+.s9-frame .gr-s9-label { color: #e8b850; }
+.s9-frame #gr_title { color: #ffe0a0; font-weight: bold; }
+.s9-frame .gr-s9-block { position: absolute; font-family: "token(font-body)"; color: #c8c0b0; font-size: 12px; line-height: 15px; }
+.s9-frame .gr-s9-row { display: block; white-space: nowrap; }
+.s9-frame .gr-s9-scroll { overflow: hidden auto; pointer-events: auto; }
+.s9-frame #btn_exit { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; pointer-events: auto; }
+
+/* The F1 help (help_window.rml, themes/s9/help_window.rml): S9's 1024 x 768 screen at the S9 windows' scale
+   (--ui-scale is the 640 x 480 screen's, 480 / 768 of it is the S9 canvas's), the frame where S9 opens it. */
+#s9_stage {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 1024px;
+	height: 768px;
+	margin-left: -512px;
+	margin-top: -384px;
+	transform-origin: center;
+	transform: scale(calc(var(--ui-scale) * 0.625));
+	pointer-events: none;
+}
+#panel.help-s9 { position: absolute; left: 375px; top: 55px; pointer-events: auto; font-family: "token(font-body)"; }
+.s9-frame #help_title { position: absolute; font-family: "token(font-body)"; color: #ffe0a0; font-weight: bold; white-space: nowrap; }
+.s9-frame .help-s9-tab { position: absolute; font-family: "token(font-body)"; white-space: nowrap; color: #b8a8c8; }
+.s9-frame .help-s9-tab:hover { color: #ffffff; }
+.s9-frame .help-s9-tab.on { color: #ffe0a0; }
+.s9-frame #help_rows { position: absolute; font-family: "token(font-body)"; overflow: hidden auto; font-size: 12px; line-height: 16px; color: #e0d8c8; }
+.s9-frame #help_rows > div { display: block; width: 240px; }
+.s9-frame .help-s9-row { display: flex; flex-direction: row; align-items: flex-start; padding: 2px 0px; }
+/* The key in S9's first column (tfFunction, centred at 469 on the frame), what it does in the second (tfFunctionMent,
+   centred at 590), both at the list field's 12 px. */
+.s9-frame .help-s9-key { display: block; flex: 0 0 112px; width: 112px; font-family: "token(font-body)"; font-size: 12px; line-height: 15px; text-align: center; color: #e8b850; white-space: normal; }
+.s9-frame .help-s9-description { display: block; flex: 0 0 120px; width: 120px; margin-left: 4px; font-family: "token(font-body)"; font-size: 12px; line-height: 15px; white-space: normal; }
+.s9-frame #help_close { position: absolute; }
+
+/* The message box (generic_confirm_dialog.rml) on the plain box of S9's Caution sheet: the title on its title field,
+   the lines in its text area, the buttons on its three (btnCaution1 left, btnCaution2 right, btnCaution3 between
+   them, 40 canvas units, 25 dp, right of the first). The anchors set the margins, so a lone button and a third
+   one move by a transform: a lone OK to the middle, three buttons spread one button's step apart. Modern's well,
+   banner and footer go. */
+.s9-frame .gcd-well, .s9-frame .gcd-footer, .s9-frame .gcd-header-joint, .s9-frame .gcd-header-accent,
+.s9-frame .gcd-header-cap {
+	display: none;
+}
+.s9-frame .gcd-body, .s9-frame .gcd-body.has-title { position: static; display: block; padding: 0px; }
+.s9-frame .gcd-header-rail, .s9-frame .gcd-header-rail.warning, .s9-frame .gcd-header-rail.error {
+	position: static;
+	display: block;
+	height: auto;
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+}
+.s9-frame .gcd-header-rail.hidden { display: none; }
+.s9-frame .gcd-header-title { color: #ffe0a0; font-weight: bold; letter-spacing: 0dp; }
+.s9-frame .gcd-header-rail.warning .gcd-header-title, .s9-frame .gcd-header-rail.error .gcd-header-title { color: #ff9060; }
+.s9-frame .gcd-content-row { display: flex; flex-direction: row; justify-content: center; align-items: center; }
+/* The text area's 12 canvas units (canvasdp: 7.5 dp). */
+.s9-frame .gcd-line { font-size: 7.5dp; line-height: 9.5dp; color: #e0d8c8; }
+.s9-frame .gcd-line.bold { color: #ffe0a0; }
+/* Modern's item preview and portrait at the box's scale (canvasdp: 0.625 of modern's dp): the item's 40-unit slot
+   beside the text, its model reaching past it as modern's does. */
+.s9-frame .gcd-item3d { width: 25dp; height: 25dp; margin-right: 5dp; }
+.s9-frame #gcd_item3d { left: -50dp; top: -50dp; width: 125dp; height: 125dp; }
+.s9-frame .gcd-portrait2d { width: 62.5dp; height: 58dp; margin-bottom: 2.5dp; }
+.s9-frame .btn.gcd-btn-primary, .s9-frame .btn.gcd-btn-secondary, .s9-frame .btn.gcd-btn-cancel,
+.s9-frame .btn.gcd-btn-primary:hover, .s9-frame .btn.gcd-btn-secondary:hover, .s9-frame .btn.gcd-btn-cancel:hover {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+	border-radius: 0px;
+	color: #d8c8a0;
+}
+.s9-frame .btn.gcd-btn-primary:hover, .s9-frame .btn.gcd-btn-secondary:hover, .s9-frame .btn.gcd-btn-cancel:hover { color: #ffffff; }
+.s9-frame #gcd_btn_primary.solo { transform: translateX(25dp); }
+.s9-frame #gcd_btn_primary.triple { transform: translateX(-25dp); }
+.s9-frame #gcd_btn_secondary { transform: translateX(25dp); }
+.s9-frame #gcd_btn_secondary.triple { transform: none; }
+.s9-frame #gcd_btn_cancel.triple { transform: translateX(25dp); }

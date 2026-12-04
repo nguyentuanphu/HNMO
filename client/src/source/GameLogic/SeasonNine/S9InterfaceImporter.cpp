@@ -273,6 +273,17 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
                            {"normalizedPng", ReplaceExtensionLower(img.fileName, ".png")}});
     }
 
+    json subImages = json::array();
+    for (const auto& sub : layout.subImages)
+    {
+        subImages.push_back({{"charId", sub.charId},
+                             {"imageCharId", sub.imageCharId},
+                             {"x", sub.x1},
+                             {"y", sub.y1},
+                             {"width", sub.x2 - sub.x1},
+                             {"height", sub.y2 - sub.y1}});
+    }
+
     json shapes = json::array();
     for (const auto& s : layout.shapes)
     {
@@ -351,6 +362,7 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
                 {"frameCount", layout.frameCount},
                 {"usesClientTtfFallback", layout.usesClientTtfFallback},
                 {"externalImages", std::move(extImgs)},
+                {"subImages", std::move(subImages)},
                 {"shapes", std::move(shapes)},
                 {"sprites", std::move(sprites)},
                 {"scalingGrids", std::move(grids)},

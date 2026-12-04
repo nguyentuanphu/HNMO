@@ -22,4 +22,16 @@ constexpr int ChattingPage = 1;
 constexpr int PageCount = 2;
 
 std::vector<PageLine> BuildPage(int page);
+
+// The heading of a page ("Key Function", "Chatting Instructions"), localised.
+std::wstring PageTitle(int page);
+
+// A help line split into the key and what it does at its first ":", " - " or "->" ("F1 : Help On/Off" is "F1"
+// and "Help On/Off"), both trimmed; a line without one, or with nothing before it, is all description.
+struct KeyLine
+{
+    std::wstring key;
+    std::wstring description;
+};
+KeyLine SplitKeyLine(const std::wstring& text);
 } // namespace UI::Help

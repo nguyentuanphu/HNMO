@@ -104,3 +104,43 @@ std::vector<UI::Help::PageLine> UI::Help::BuildPage(int page)
     AddHalfSpacer(lines);
     return lines;
 }
+
+std::wstring UI::Help::PageTitle(int page)
+{
+    return page == KeyFunctionPage ? I18N::Game::KeyFunction : I18N::Game::ChattingInstructions;
+}
+
+namespace
+{
+std::wstring Trimmed(const std::wstring& text)
+{
+    constexpr const wchar_t* Blanks = L" 	";
+    const size_t first = text.find_first_not_of(Blanks);
+    if (first == std::wstring::npos)
+        return {};
+    return text.substr(first, text.find_last_not_of(Blanks) - first + 1);
+}
+} // namespace
+
+UI::Help::KeyLine UI::Help::SplitKeyLine(const std::wstring& text)
+{
+    // The lines name their key before ":" ("F1 : Help On/Off"), " - " ("F8 - Toggle Monster HP Bar") or "->"
+    // ("Move cursor down-> Adjust chat window"); the first of them splits.
+    size_t split = std::wstring::npos;
+    size_t length = 0;
+    for (const wchar_t* separator : {L":", L" - ", L"->"})
+    {
+        const size_t at = text.find(separator);
+        if (at < split)
+        {
+            split = at;
+            length = std::char_traits<wchar_t>::length(separator);
+        }
+    }
+    if (split == std::wstring::npos)
+        return {{}, Trimmed(text)};
+    std::wstring key = Trimmed(text.substr(0, split));
+    if (key.empty())
+        return {{}, Trimmed(text)};
+    return {std::move(key), Trimmed(text.substr(split + length))};
+}

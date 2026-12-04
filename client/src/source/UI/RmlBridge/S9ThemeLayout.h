@@ -17,7 +17,7 @@ class ElementDocument;
 // (GameLogic/SeasonNine/S9FrameLayout.h). themes/s9/theme.ini says which documents follow which
 // frame, as data:
 //
-//   [S9Documents]  <document>=<Frame>:<root path> <frame element id> [dp]
+//   [S9Documents]  <document>=<Frame>:<root path> <frame element id> [dp|canvasdp]
 //   [S9Slots]      <workspace slot>=<document>
 //   [S9Anchors <document>]  <element id or .class>=<path under the root>[+<path>...]
 //
@@ -31,6 +31,22 @@ namespace UI::RmlBridge
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason = nullptr);
 // Forgets the validated bundle and the frames read from it (a theme switch, a new import).
 void ResetS9BundleCache();
+
+// One [S9Documents] value: the frame, the root path in it, the document's frame element, and the unit
+// its lengths are set in: px, dp, or "canvasdp" (dp at the S9 windows' size, one canvas unit 480 / 768
+// dp, as the S9 canvas is 768 high where the 640 x 480 screen the dp ratio scales is 480).
+struct S9DocumentEntry
+{
+    std::string frame;   // "InventoryFrame"
+    std::string root;    // "g_mcInventory"
+    std::string element; // "panel"
+    bool dp = false;     // lengths in dp (a HUD document) instead of px (a slot-placed #panel)
+    float scale = 1.f;   // layout units per S9 canvas unit
+};
+// `value` read as an [S9Documents] entry; nothing when it has no "Frame:root" or no element.
+std::optional<S9DocumentEntry> ParseS9DocumentEntry(std::string_view value);
+// `canvasUnits` S9 canvas units as an RCSS length in the entry's unit, e.g. "25dp".
+std::string S9Length(float canvasUnits, const S9DocumentEntry& entry);
 
 // Whether the active theme lays `documentName` out from an S9 frame.
 bool HasS9Layout(const std::string& documentName);

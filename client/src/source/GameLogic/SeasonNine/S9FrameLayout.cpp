@@ -247,6 +247,19 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
         if (!i.png.empty() && i.width > 0 && i.height > 0)
             layout.m_images[Integer(image, "charId")] = std::move(i);
     }
+    // Bitmaps that are parts of an image (an atlas): the image's png, at their own place in it.
+    for (const json& sub : Array(document, "subImages"))
+    {
+        if (!sub.is_object())
+            continue;
+        const auto atlas = layout.m_images.find(Integer(sub, "imageCharId"));
+        if (atlas == layout.m_images.end())
+            continue;
+        Image i{atlas->second.png, Integer(sub, "width"), Integer(sub, "height"), atlas->second.x + Integer(sub, "x"),
+                atlas->second.y + Integer(sub, "y")};
+        if (i.width > 0 && i.height > 0)
+            layout.m_images[Integer(sub, "charId")] = std::move(i);
+    }
 
     for (const json& grid : Array(document, "scalingGrids"))
     {
@@ -507,6 +520,8 @@ void S9FrameLayout::Collect(const Node& node, int depthLeft, const std::set<std:
             piece.png = image->second.png;
             piece.imageWidth = image->second.width;
             piece.imageHeight = image->second.height;
+            piece.imageX = image->second.x;
+            piece.imageY = image->second.y;
             // The fill's own part of the shape (a window body and its header are one shape, each drawn
             // with its own bitmap), else the whole shape.
             const float left = fill.hasExtent ? fill.xMin : shape.xMin;

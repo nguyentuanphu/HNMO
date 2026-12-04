@@ -49,3 +49,43 @@ TEST_CASE("help chat page: heading and the sixteen chat rows [ui][help]")
     CHECK(lines.back().halfSpacer);
     CHECK(lines.back().text.empty());
 }
+
+TEST_CASE("help line: split at the first separator into key and description [ui][help]")
+{
+    const auto line = UI::Help::SplitKeyLine(L"F1 : Help On/Off");
+    CHECK(line.key == L"F1");
+    CHECK(line.description == L"Help On/Off");
+
+    // Only the first separator splits.
+    const auto two = UI::Help::SplitKeyLine(L"Ctrl+1~5 : Use skill : hotkey");
+    CHECK(two.key == L"Ctrl+1~5");
+    CHECK(two.description == L"Use skill : hotkey");
+
+    // " - " and "->" split too; whichever comes first.
+    const auto dash = UI::Help::SplitKeyLine(L"F10 - Lock / Unlock Camera Zoom");
+    CHECK(dash.key == L"F10");
+    CHECK(dash.description == L"Lock / Unlock Camera Zoom");
+    const auto arrow = UI::Help::SplitKeyLine(L"Move cursor down-> Adjust chat window");
+    CHECK(arrow.key == L"Move cursor down");
+    CHECK(arrow.description == L"Adjust chat window");
+    const auto first = UI::Help::SplitKeyLine(L"Alt - drop names: on/off");
+    CHECK(first.key == L"Alt");
+    CHECK(first.description == L"drop names: on/off");
+
+    // No separator, or nothing before it: all of it is the description.
+    const auto plain = UI::Help::SplitKeyLine(L"  Chat freely  ");
+    CHECK(plain.key.empty());
+    CHECK(plain.description == L"Chat freely");
+    const auto noKey = UI::Help::SplitKeyLine(L" : orphan");
+    CHECK(noKey.key.empty());
+    CHECK(noKey.description == L": orphan");
+
+    CHECK(UI::Help::SplitKeyLine(L"").key.empty());
+    CHECK(UI::Help::SplitKeyLine(L"").description.empty());
+}
+
+TEST_CASE("help page title: each page is titled by its heading [ui][help]")
+{
+    CHECK(UI::Help::PageTitle(UI::Help::KeyFunctionPage) == std::wstring(I18N::Game::KeyFunction));
+    CHECK(UI::Help::PageTitle(UI::Help::ChattingPage) == std::wstring(I18N::Game::ChattingInstructions));
+}
