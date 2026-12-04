@@ -48,6 +48,7 @@ internal class TargetedSkillHandlerPlugIn : IPacketHandlerPlugIn
     {
         var strategy = player.GameContext.
             PlugInManager.GetStrategy<short, ITargetedSkillPlugin>((short)skillId) ??
+            GetStrategyOfReplacedSkill(player, skillId) ??
             this._defaultStrategy;
 
         // Note: The target can be the own player too, for example when using buff skills.
@@ -55,5 +56,28 @@ internal class TargetedSkillHandlerPlugIn : IPacketHandlerPlugIn
         {
             await strategy.PerformSkillAsync(player, target, skillId).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Gets the strategy of a skill which the master skill replaced (e.g. Soul Barrier Mastery uses the one of Soul Barrier
+    /// Proficiency), when the master skill has none of its own.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="skillId">The skill identifier.</param>
+    /// <returns>The strategy, if any.</returns>
+    private static ITargetedSkillPlugin? GetStrategyOfReplacedSkill(Player player, ushort skillId)
+    {
+        var replaced = player.SkillList?.GetSkill(skillId)?.Skill?.MasterDefinition?.ReplacedSkill;
+        for (var i = 0; replaced is not null && i < 10; i++)
+        {
+            if (player.GameContext.PlugInManager.GetStrategy<short, ITargetedSkillPlugin>(replaced.Number) is { } strategy)
+            {
+                return strategy;
+            }
+
+            replaced = replaced.MasterDefinition?.ReplacedSkill;
+        }
+
+        return null;
     }
 }

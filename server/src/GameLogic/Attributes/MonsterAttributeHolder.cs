@@ -20,7 +20,7 @@ public class MonsterAttributeHolder : IAttributeSystem
             { Stats.DefensePvm, m => m.Attributes.GetValueOfAttribute(Stats.DefenseBase) * (1 + ((m as Monster)?.SummonedBy?.Attributes?[Stats.SummonedMonsterDefenseIncrease] ?? 0)) },
             { Stats.DefensePvp, m => m.Attributes.GetValueOfAttribute(Stats.DefenseBase) * (1 + ((m as Monster)?.SummonedBy?.Attributes?[Stats.SummonedMonsterDefenseIncrease] ?? 0)) },
             { Stats.DamageReceiveDecrement, m => 1.0f },
-            { Stats.AttackDamageIncrease, m => 1.0f },
+            { Stats.AttackDamageIncrease, m => 1.0f + ((m as Monster)?.SummonedBy?.Attributes?[Stats.SummonedMonsterAttackIncrease] ?? 0) },
             { Stats.MovementSpeedFactor, m => 1.0f },
             { Stats.ShieldBypassChance, m => 1.0f },
             { Stats.DefenseDecrement, m => 1.0f - m.Attributes.GetValueOfAttribute(Stats.InnovationDefDecrement) },

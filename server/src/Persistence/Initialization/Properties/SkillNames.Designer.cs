@@ -2238,5 +2238,113 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets ReigningCloakAttPowUp from the configuration name resources.</summary>
         public static string ReigningCloakAttPowUp { get { return ResourceManager.GetString("ReigningCloakAttPowUp", resourceCulture); } }
+
+        /// <summary>Gets DeathStabProficiency from the configuration name resources.</summary>
+        public static string DeathStabProficiency { get { return ResourceManager.GetString("DeathStabProficiency", resourceCulture); } }
+
+        /// <summary>Gets StrikeOfDestructionProficiency from the configuration name resources.</summary>
+        public static string StrikeOfDestructionProficiency { get { return ResourceManager.GetString("StrikeOfDestructionProficiency", resourceCulture); } }
+
+        /// <summary>Gets DeathStabMastery from the configuration name resources.</summary>
+        public static string DeathStabMastery { get { return ResourceManager.GetString("DeathStabMastery", resourceCulture); } }
+
+        /// <summary>Gets StrikeOfDestructionMastery from the configuration name resources.</summary>
+        public static string StrikeOfDestructionMastery { get { return ResourceManager.GetString("StrikeOfDestructionMastery", resourceCulture); } }
+
+        /// <summary>Gets ComboStrengthener from the configuration name resources.</summary>
+        public static string ComboStrengthener { get { return ResourceManager.GetString("ComboStrengthener", resourceCulture); } }
+
+        /// <summary>Gets SwellLifeMastery from the configuration name resources.</summary>
+        public static string SwellLifeMastery { get { return ResourceManager.GetString("SwellLifeMastery", resourceCulture); } }
+
+        /// <summary>Gets MeteorStrengthener from the configuration name resources.</summary>
+        public static string MeteorStrengthener { get { return ResourceManager.GetString("MeteorStrengthener", resourceCulture); } }
+
+        /// <summary>Gets IceStormStrengthener from the configuration name resources.</summary>
+        public static string IceStormStrengthener { get { return ResourceManager.GetString("IceStormStrengthener", resourceCulture); } }
+
+        /// <summary>Gets NovaStrengthener from the configuration name resources.</summary>
+        public static string NovaStrengthener { get { return ResourceManager.GetString("NovaStrengthener", resourceCulture); } }
+
+        /// <summary>Gets IceStormMastery from the configuration name resources.</summary>
+        public static string IceStormMastery { get { return ResourceManager.GetString("IceStormMastery", resourceCulture); } }
+
+        /// <summary>Gets MeteorMastery from the configuration name resources.</summary>
+        public static string MeteorMastery { get { return ResourceManager.GetString("MeteorMastery", resourceCulture); } }
+
+        /// <summary>Gets SoulBarrierMastery from the configuration name resources.</summary>
+        public static string SoulBarrierMastery { get { return ResourceManager.GetString("SoulBarrierMastery", resourceCulture); } }
+
+        /// <summary>Gets MultiShotStrengthener from the configuration name resources.</summary>
+        public static string MultiShotStrengthener { get { return ResourceManager.GetString("MultiShotStrengthener", resourceCulture); } }
+
+        /// <summary>Gets MultiShotMastery from the configuration name resources.</summary>
+        public static string MultiShotMastery { get { return ResourceManager.GetString("MultiShotMastery", resourceCulture); } }
+
+        /// <summary>Gets SummonedMonsterStr3 from the configuration name resources.</summary>
+        public static string SummonedMonsterStr3 { get { return ResourceManager.GetString("SummonedMonsterStr3", resourceCulture); } }
+
+        /// <summary>Gets InnovationStrengthener from the configuration name resources.</summary>
+        public static string InnovationStrengthener { get { return ResourceManager.GetString("InnovationStrengthener", resourceCulture); } }
+
+        /// <summary>Gets WeaknessStrengthener from the configuration name resources.</summary>
+        public static string WeaknessStrengthener { get { return ResourceManager.GetString("WeaknessStrengthener", resourceCulture); } }
+
+        /// <summary>Gets DrainLifeMastery from the configuration name resources.</summary>
+        public static string DrainLifeMastery { get { return ResourceManager.GetString("DrainLifeMastery", resourceCulture); } }
+
+        /// <summary>Gets BerserkerMastery from the configuration name resources.</summary>
+        public static string BerserkerMastery { get { return ResourceManager.GetString("BerserkerMastery", resourceCulture); } }
+
+        /// <summary>Gets FlameStrikeStrengthener from the configuration name resources.</summary>
+        public static string FlameStrikeStrengthener { get { return ResourceManager.GetString("FlameStrikeStrengthener", resourceCulture); } }
+
+        /// <summary>Gets IceMastery from the configuration name resources.</summary>
+        public static string IceMastery { get { return ResourceManager.GetString("IceMastery", resourceCulture); } }
+
+        /// <summary>Gets FlameStrikeMastery from the configuration name resources.</summary>
+        public static string FlameStrikeMastery { get { return ResourceManager.GetString("FlameStrikeMastery", resourceCulture); } }
+
+        /// <summary>Gets FireSlashMastery from the configuration name resources.</summary>
+        public static string FireSlashMastery { get { return ResourceManager.GetString("FireSlashMastery", resourceCulture); } }
+
+        /// <summary>Gets GiganticStormStrengthener from the configuration name resources.</summary>
+        public static string GiganticStormStrengthener { get { return ResourceManager.GetString("GiganticStormStrengthener", resourceCulture); } }
+
+        /// <summary>Gets ElectricSparkStrengthener from the configuration name resources.</summary>
+        public static string ElectricSparkStrengthener { get { return ResourceManager.GetString("ElectricSparkStrengthener", resourceCulture); } }
+
+        /// <summary>Gets FireScreamMastery from the configuration name resources.</summary>
+        public static string FireScreamMastery { get { return ResourceManager.GetString("FireScreamMastery", resourceCulture); } }
+
+        /// <summary>Gets CriticalDamageIncreaseMastery from the configuration name resources.</summary>
+        public static string CriticalDamageIncreaseMastery { get { return ResourceManager.GetString("CriticalDamageIncreaseMastery", resourceCulture); } }
+
+        /// <summary>Gets ChaoticDiseierStrengthener from the configuration name resources.</summary>
+        public static string ChaoticDiseierStrengthener { get { return ResourceManager.GetString("ChaoticDiseierStrengthener", resourceCulture); } }
+
+        /// <summary>Gets DarkSpiritStr4 from the configuration name resources.</summary>
+        public static string DarkSpiritStr4 { get { return ResourceManager.GetString("DarkSpiritStr4", resourceCulture); } }
+
+        /// <summary>Gets DarkSpiritStr5 from the configuration name resources.</summary>
+        public static string DarkSpiritStr5 { get { return ResourceManager.GetString("DarkSpiritStr5", resourceCulture); } }
+
+        /// <summary>Gets SpiritLord from the configuration name resources.</summary>
+        public static string SpiritLord { get { return ResourceManager.GetString("SpiritLord", resourceCulture); } }
+
+        /// <summary>Gets DragonRoarMastery from the configuration name resources.</summary>
+        public static string DragonRoarMastery { get { return ResourceManager.GetString("DragonRoarMastery", resourceCulture); } }
+
+        /// <summary>Gets ChainDriveMastery from the configuration name resources.</summary>
+        public static string ChainDriveMastery { get { return ResourceManager.GetString("ChainDriveMastery", resourceCulture); } }
+
+        /// <summary>Gets DarkSideMastery from the configuration name resources.</summary>
+        public static string DarkSideMastery { get { return ResourceManager.GetString("DarkSideMastery", resourceCulture); } }
+
+        /// <summary>Gets DragonSlasherStrengthener from the configuration name resources.</summary>
+        public static string DragonSlasherStrengthener { get { return ResourceManager.GetString("DragonSlasherStrengthener", resourceCulture); } }
+
+        /// <summary>Gets DragonSlasherMastery from the configuration name resources.</summary>
+        public static string DragonSlasherMastery { get { return ResourceManager.GetString("DragonSlasherMastery", resourceCulture); } }
     }
 }
