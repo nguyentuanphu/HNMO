@@ -97,6 +97,23 @@ struct GfxSprite
     std::vector<GfxFrameLabel> labels;
 };
 
+// A text field (DefineEditText): its box in its own pixels, and how its words are set. The text
+// itself is the frame script's, at run time, so only the layout is kept.
+struct GfxEditText
+{
+    std::uint16_t charId = 0;
+    GfxRect bounds;
+    float fontHeight = 0.0f; // pixels; 0 when the field names no font
+    std::uint8_t align = 0;  // 0 left, 1 right, 2 center, 3 justify
+    float leftMargin = 0.0f; // pixels
+    float rightMargin = 0.0f;
+    float leading = 0.0f;    // extra pixels between lines
+    bool multiline = false;
+    bool wordWrap = false;
+    bool hasColor = false;
+    std::uint32_t color = 0; // 0xRRGGBBAA
+};
+
 struct GfxScalingGrid
 {
     std::uint16_t charId = 0;
@@ -115,6 +132,7 @@ struct ParsedGfxLayout
     std::vector<GfxShape> shapes;
     std::vector<GfxSprite> sprites;
     std::vector<GfxScalingGrid> scalingGrids;
+    std::vector<GfxEditText> editTexts;
     std::vector<GfxPlacement> rootPlacements;
     std::string errorCode;
 };

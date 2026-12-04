@@ -179,6 +179,51 @@ bool ReadRectFromSpan(std::span<const std::uint8_t> data, std::size_t& consumed,
     return true;
 }
 
+// DefineEditText (SWF 4+): id, bounds, two flag bytes, then the optional parts its flags announce.
+bool ParseEditText(std::span<const std::uint8_t> body, GfxEditText& out)
+{
+    if (body.size() < 3)
+        return false;
+    out.charId = static_cast<std::uint16_t>(body[0]) | (static_cast<std::uint16_t>(body[1]) << 8);
+    std::size_t rc = 0;
+    if (!ReadRectFromSpan(body.subspan(2), rc, out.bounds))
+        return false;
+    ByteReader r(body.subspan(2 + rc));
+    const std::uint8_t flags1 = r.ReadU8();
+    const std::uint8_t flags2 = r.ReadU8();
+    const bool hasText = (flags1 & 0x80u) != 0;
+    out.wordWrap = (flags1 & 0x40u) != 0;
+    out.multiline = (flags1 & 0x20u) != 0;
+    out.hasColor = (flags1 & 0x04u) != 0;
+    const bool hasMaxLength = (flags1 & 0x02u) != 0;
+    const bool hasFont = (flags1 & 0x01u) != 0;
+    const bool hasFontClass = (flags2 & 0x80u) != 0;
+    const bool hasLayout = (flags2 & 0x20u) != 0;
+    if (hasFont)
+        (void)r.ReadU16(); // font id
+    if (hasFontClass)
+        (void)r.ReadCString();
+    if (hasFont || hasFontClass)
+        out.fontHeight = static_cast<float>(r.ReadU16()) / 20.0f;
+    if (out.hasColor)
+    {
+        const std::uint32_t red = r.ReadU8(), green = r.ReadU8(), blue = r.ReadU8(), alpha = r.ReadU8();
+        out.color = (red << 24) | (green << 16) | (blue << 8) | alpha;
+    }
+    if (hasMaxLength)
+        (void)r.ReadU16();
+    if (hasLayout)
+    {
+        out.align = r.ReadU8();
+        out.leftMargin = static_cast<float>(r.ReadU16()) / 20.0f;
+        out.rightMargin = static_cast<float>(r.ReadU16()) / 20.0f;
+        (void)r.ReadU16(); // indent
+        out.leading = static_cast<float>(static_cast<std::int16_t>(r.ReadU16())) / 20.0f;
+    }
+    (void)hasText; // the variable name and initial text follow; the script writes the words
+    return r.Ok();
+}
+
 bool ReadMatrixFromSpan(std::span<const std::uint8_t> data, std::size_t& consumed, GfxMatrix& outMat)
 {
     BitReader br(data);
@@ -674,6 +719,12 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
                     layout.scalingGrids.push_back(std::move(sg));
                 }
             }
+        }
+        else if (tag == 37) // DefineEditText
+        {
+            GfxEditText text;
+            if (ParseEditText(body, text))
+                layout.editTexts.push_back(std::move(text));
         }
         else if (tag == 71) // ImportAssets2
         {

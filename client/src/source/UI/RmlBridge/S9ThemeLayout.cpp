@@ -200,6 +200,36 @@ Rml::Element* FindTarget(Rml::Element* frame, const std::string& key)
     return frame->GetOwnerDocument()->GetElementById(key);
 }
 
+// The Flash player's gap between a text field's box and its words, on each side.
+constexpr float TextGutter = 2.f;
+
+// An element anchored on a text field (or a button with one) sets its words as the field does: the
+// field's font size, alignment and margins, from the field's own box inside the element's.
+void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::SeasonNine::S9TextStyle& text,
+                  const char* unit)
+{
+    const S9Rect& box = text.box;
+    const float top = std::max(0.f, box.y - rect.y) + TextGutter;
+    const float left = std::max(0.f, box.x - rect.x) + TextGutter + text.leftMargin;
+    const float right = std::max(0.f, rect.x + rect.width - box.x - box.width) + TextGutter + text.rightMargin;
+    element->SetClass("s9-text", true);
+    element->SetProperty("box-sizing", "border-box");
+    element->SetProperty("padding-top", Number(top) + unit);
+    element->SetProperty("padding-left", Number(left) + unit);
+    element->SetProperty("padding-right", Number(right) + unit);
+    element->SetProperty("padding-bottom", "0px");
+    if (text.fontHeight > 0.f)
+    {
+        element->SetProperty("font-size", Number(text.fontHeight) + unit);
+        // Arial's line in the Flash player: about 1.15 of its size, plus the field's own leading.
+        element->SetProperty("line-height", Number(std::round(text.fontHeight * 1.15f + text.leading)) + unit);
+    }
+    static constexpr const char* Align[] = {"left", "right", "center", "justify"};
+    element->SetProperty("text-align", Align[std::clamp(text.align, 0, 3)]);
+    if (!text.multiline)
+        element->SetProperty("white-space", "nowrap");
+}
+
 // A piece inside a gauge's fill element, held at the gauge's start: its bottom for a vertical fill
 // (which shrinks towards the bottom), its left for a horizontal one.
 void SetGaugeBox(Rml::Element* element, const S9Rect& rect, const S9Rect& gauge, bool vertical, const char* unit)
@@ -276,6 +306,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         Rml::Element* target = nullptr;
         S9Rect rect;
         std::map<std::string, std::vector<S9ArtPiece>> states;
+        std::optional<GameLogic::SeasonNine::S9TextStyle> text; // a text field's words, or a button's
     };
     std::vector<Anchor> anchors;
     std::set<std::string> hidden;
@@ -295,7 +326,15 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
                        (target == nullptr ? "element" : "frame element") + "; it keeps the inherited place.");
             continue;
         }
-        Anchor anchor{target, *rect, {}};
+        Anchor anchor{target, *rect, {}, std::nullopt};
+        // Words set as the (first) text field sets them; over several parts (a label and the box
+        // beside it), across them all.
+        if (rect->hasSize && !spec.empty())
+        {
+            anchor.text = layout->TextStyle(config->root + "/" + spec.substr(0, spec.find('+')));
+            if (anchor.text && spec.find('+') != std::string::npos)
+                anchor.text->box = *rect;
+        }
         const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
         if (spec.find('+') == std::string::npos && !leaf.empty() && leaf.front() != '@' && rect->hasSize)
         {
@@ -415,6 +454,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         }
         SetBox(anchor.target, anchor.rect, origin.x, origin.y, unit, true);
         anchor.target->SetClass("s9-anchored", true);
+        if (anchor.text)
+            SetTextStyle(anchor.target, anchor.rect, *anchor.text, unit);
         if (anchor.states.empty())
             continue;
         anchor.target->SetClass("s9-button", true);

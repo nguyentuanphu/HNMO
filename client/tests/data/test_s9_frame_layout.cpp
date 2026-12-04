@@ -119,6 +119,80 @@ TEST_CASE("S9 frame anchors unite their parts and fail when one is missing [data
     CHECK_FALSE(layout.FindAnchor("g_root", "btnA+missing"));
 }
 
+TEST_CASE("S9 frame text fields give their box and how they set their words [data][season]")
+{
+    // A label component (tfLabel: a sprite around a "textField") and a button with a text field in it.
+    constexpr const char* Json = R"({
+      "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+      "externalImages": [{"charId": 100, "normalizedPng": "btn.png", "gfxWidth": 45, "gfxHeight": 25}],
+      "shapes": [{"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 45, "yMax": 25},
+        "bitmapFills": [{"bitmapCharId": 100, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]}],
+      "editTexts": [
+        {"charId": 30, "bounds": {"xMin": -2, "yMin": -2, "xMax": 57, "yMax": 14.6}, "fontHeight": 12,
+         "align": 2, "leftMargin": 1, "rightMargin": 3, "leading": 2, "multiline": false},
+        {"charId": 31, "bounds": {"xMin": -2, "yMin": -2, "xMax": 37, "yMax": 14}, "fontHeight": 11, "align": 0}
+      ],
+      "sprites": [
+        {"charId": 10, "frameCount": 1, "placements": [
+          {"depth": 1, "charId": 11, "name": "tfLabel", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 10, "ty": 20}},
+          {"depth": 2, "charId": 12, "name": "btnWord", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 100, "ty": 20}},
+          {"depth": 3, "charId": 13, "name": "isSlot0", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 200, "ty": 20}}
+        ]},
+        {"charId": 13, "frameCount": 1, "placements": [
+          {"depth": 1, "charId": 1, "name": "", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 2, "charId": 31, "name": "qtyFld", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 20, "ty": 10}}
+        ]},
+        {"charId": 11, "frameCount": 1, "placements": [
+          {"depth": 1, "charId": 30, "name": "textField", "frame": 1, "matrix": {"sx": 2, "sy": 2, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+        ]},
+        {"charId": 12, "frameCount": 1, "placements": [
+          {"depth": 1, "charId": 1, "name": "", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 2, "charId": 31, "name": "textField", "frame": 1, "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 4, "ty": 5}}
+        ]}
+      ],
+      "rootPlacements": [
+        {"depth": 1, "charId": 10, "name": "g_root", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+      ]
+    })";
+    std::string error;
+    const auto layout = S9FrameLayout::Parse(Json, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+
+    // The label draws nothing, so its box is its text field's, at the field's scale.
+    const auto label = layout->Find("g_root/tfLabel");
+    REQUIRE(label);
+    CHECK(label->hasSize);
+    CheckRect(*label, 6.f, 16.f, 118.f, 33.2f);
+    const auto labelText = layout->TextStyle("g_root/tfLabel");
+    REQUIRE(labelText);
+    CHECK(labelText->fontHeight == doctest::Approx(24.f));
+    CHECK(labelText->align == 2);
+    CHECK(labelText->leftMargin == doctest::Approx(2.f));
+    CHECK(labelText->rightMargin == doctest::Approx(6.f));
+    CHECK(labelText->leading == doctest::Approx(4.f));
+    CHECK_FALSE(labelText->multiline);
+    CheckRect(labelText->box, 6.f, 16.f, 118.f, 33.2f);
+
+    // A button keeps its art's box; its words are set in its text field's.
+    const auto button = layout->Find("g_root/btnWord");
+    REQUIRE(button);
+    CheckRect(*button, 100.f, 20.f, 45.f, 25.f);
+    const auto buttonText = layout->TextStyle("g_root/btnWord");
+    REQUIRE(buttonText);
+    CHECK(buttonText->fontHeight == doctest::Approx(11.f));
+    CheckRect(buttonText->box, 102.f, 23.f, 39.f, 16.f);
+
+    // An item slot's count field is not the slot's caption: the slot has no text style, the field has.
+    CHECK_FALSE(layout->TextStyle("g_root/isSlot0"));
+    const auto count = layout->TextStyle("g_root/isSlot0/qtyFld");
+    REQUIRE(count);
+    CheckRect(count->box, 218.f, 28.f, 39.f, 16.f);
+
+    // Anything else has no text style.
+    CHECK_FALSE(layout->TextStyle("g_root"));
+    CHECK_FALSE(layout->TextStyle("g_root/missing"));
+}
+
 TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scale-9 sprites [data][season]")
 {
     const S9FrameLayout layout = Layout();

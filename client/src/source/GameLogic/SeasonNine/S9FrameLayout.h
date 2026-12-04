@@ -38,6 +38,18 @@ struct S9ArtPiece
     float insetBottom = 0.f;
 };
 
+// How a text field sets its words, on the canvas (its font height and margins scaled with it).
+struct S9TextStyle
+{
+    float fontHeight = 0.f; // 0 when the field names no font
+    int align = 0;          // 0 left, 1 right, 2 center, 3 justify
+    float leftMargin = 0.f;
+    float rightMargin = 0.f;
+    float leading = 0.f;
+    bool multiline = false;
+    S9Rect box; // the field's own box on the canvas (inside a button, not the button's)
+};
+
 // How canvas pixels map to the screen: the canvas scaled uniformly to fit the screen and centred
 // (Scaleform's "show all"), so a 1024 x 768 canvas on a 1024 x 768 screen is the identity.
 struct S9ScreenMap
@@ -56,8 +68,13 @@ public:
     const S9Rect& Canvas() const { return m_canvas; }
 
     // The element at `path` ("g_mcInventory/mcInventoryFrame/btnRepair"), its first-frame shapes'
-    // bounds on the canvas. A path component "@<depth>" names an unnamed child by its depth.
+    // bounds on the canvas; for an element that draws nothing, its text fields' boxes. A path
+    // component "@<depth>" names an unnamed child by its depth.
     std::optional<S9Rect> Find(std::string_view path) const;
+
+    // The text field at `path`, or the "textField" directly inside it (a label's, a text input's or a
+    // button's): how it sets its words. Nullopt for anything else.
+    std::optional<S9TextStyle> TextStyle(std::string_view path) const;
 
     // `root` + "/" + each '+'-separated part of `spec`, united ("isSlot0+isSlot63"); an empty spec
     // is the root itself. Nullopt when any part is missing.
@@ -130,6 +147,14 @@ public:
     {
         float xMin = 0.f, yMin = 0.f, xMax = 0.f, yMax = 0.f;
     };
+    struct TextField
+    {
+        float xMin = 0.f, yMin = 0.f, xMax = 0.f, yMax = 0.f;
+        float fontHeight = 0.f;
+        int align = 0;
+        float leftMargin = 0.f, rightMargin = 0.f, leading = 0.f;
+        bool multiline = false;
+    };
 
 private:
     struct Node
@@ -139,7 +164,9 @@ private:
         const Grid* grid = nullptr; // the scaling grid of the sprite that holds this node
     };
     std::optional<Node> Resolve(std::string_view path) const;
-    void Bounds(const Node& node, int depthLeft, bool& any, float& x0, float& y0, float& x1, float& y1) const;
+    // `texts`: count text fields' boxes too (only for an element that draws nothing).
+    void Bounds(const Node& node, int depthLeft, bool texts, bool& any, float& x0, float& y0, float& x1,
+                float& y1) const;
     void Collect(const Node& node, int depthLeft, const std::set<std::string>& hidden,
                  std::vector<S9ArtPiece>& out) const;
     const std::vector<Placement>* Children(int charId) const;
@@ -153,6 +180,7 @@ private:
     std::map<int, Shape> m_shapes;
     std::map<int, Image> m_images;
     std::map<int, Grid> m_grids;
+    std::map<int, TextField> m_texts;
 };
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight);

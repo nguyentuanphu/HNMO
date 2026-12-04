@@ -84,6 +84,14 @@ body { --item-cell: 26px; }
 /* The orbs' liquid is round: the S9 player masks it with a circle, so their boxes clip to one. */
 .s9-frame #bar_hp, .s9-frame #bar_mp { border-radius: 44.5dp; overflow: hidden; clip: always; }
 
+/* An element anchored on an S9 text field (.s9-text) takes the field's box, font size, alignment and
+   margins (S9ThemeLayout): modern's centring transforms and fixed offsets inside it would move the
+   words off that box. */
+.s9-frame .s9-text { transform: none; }
+/* The character window's reset-fruit lines share the EXP text area (taEX, three lines of 14 px). */
+.s9-frame .point-probability-text.s9-text { transform: translateY(14px); }
+.s9-frame .point-text.s9-text { transform: translateY(28px); }
+
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
 .s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }
 

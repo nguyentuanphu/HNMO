@@ -344,6 +344,60 @@ TEST_CASE("S9GfxParser keeps each placement's frame, a sprite's removals and its
     CHECK(parsedSprite.labels[1].frame == 2);
 }
 
+TEST_CASE("S9GfxParser reads a text field's box, font size, alignment and margins [data][season]")
+{
+    // DefineEditText 40: bounds (-2, -2)-(59.75, 14.6) px, multiline, a 12 px font, an orange colour and a
+    // centred layout with 1 / 2 px margins and 2 px leading, then its variable name and initial text.
+    BitWriter bounds;
+    bounds.Unsigned(12, 5);
+    bounds.Signed(-40, 12);
+    bounds.Signed(1195, 12);
+    bounds.Signed(-40, 12);
+    bounds.Signed(292, 12);
+    std::vector<std::uint8_t> body;
+    PushU16(body, 40);
+    body.insert(body.end(), bounds.Bytes().begin(), bounds.Bytes().end());
+    body.push_back(0x80 | 0x20 | 0x04 | 0x01); // HasText, Multiline, HasTextColor, HasFont
+    body.push_back(0x20);                      // HasLayout
+    PushU16(body, 1);                          // font id
+    PushU16(body, 240);                        // 12 px
+    body.insert(body.end(), {0xFF, 0x9E, 0x00, 0xFF});
+    body.push_back(2); // center
+    PushU16(body, 20);
+    PushU16(body, 40);
+    PushU16(body, 0);
+    PushU16(body, 40);
+    body.insert(body.end(), {'v', 0, 'h', 'i', 0});
+
+    std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+    const auto text = MakeTag(37, body);
+    gfx.insert(gfx.end(), text.begin(), text.end());
+    const auto end = MakeTag(0, {});
+    gfx.insert(gfx.end(), end.begin(), end.end());
+    const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+    gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+    gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+
+    const ParsedGfxLayout parsed = ParseGfxLayout(gfx);
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.editTexts.size() == 1);
+    const GfxEditText& field = parsed.editTexts[0];
+    CHECK(field.charId == 40);
+    CHECK(field.bounds.xMin == doctest::Approx(-2.f));
+    CHECK(field.bounds.xMax == doctest::Approx(59.75f));
+    CHECK(field.bounds.yMin == doctest::Approx(-2.f));
+    CHECK(field.bounds.yMax == doctest::Approx(14.6f));
+    CHECK(field.fontHeight == doctest::Approx(12.f));
+    CHECK(field.multiline);
+    CHECK_FALSE(field.wordWrap);
+    CHECK(field.hasColor);
+    CHECK(field.color == 0xFF9E00FFu);
+    CHECK(field.align == 2);
+    CHECK(field.leftMargin == doctest::Approx(1.f));
+    CHECK(field.rightMargin == doctest::Approx(2.f));
+    CHECK(field.leading == doctest::Approx(2.f));
+}
+
 TEST_CASE("S9GfxParser reads every bitmap fill of a shape with the extent its edges draw [data][season]")
 {
     // DefineShape2 5: a 100 x 253 px window whose header (bitmap 7) covers y 0..73 and whose body, from

@@ -258,6 +258,28 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
                                                    Number(*splitter, "xMax"), Number(*splitter, "yMax")};
     }
 
+    for (const json& text : Array(document, "editTexts"))
+    {
+        if (!text.is_object())
+            continue;
+        const auto bounds = text.find("bounds");
+        if (bounds == text.end() || !bounds->is_object())
+            continue;
+        TextField t;
+        t.xMin = Number(*bounds, "xMin");
+        t.yMin = Number(*bounds, "yMin");
+        t.xMax = Number(*bounds, "xMax");
+        t.yMax = Number(*bounds, "yMax");
+        t.fontHeight = Number(text, "fontHeight");
+        t.align = Integer(text, "align");
+        t.leftMargin = Number(text, "leftMargin");
+        t.rightMargin = Number(text, "rightMargin");
+        t.leading = Number(text, "leading");
+        t.multiline = Flag(text, "multiline", false);
+        if (t.xMax > t.xMin && t.yMax > t.yMin)
+            layout.m_texts[Integer(text, "charId")] = t;
+    }
+
     if (layout.m_roots.empty())
     {
         if (error)
@@ -340,7 +362,7 @@ std::optional<S9FrameLayout::Node> S9FrameLayout::Resolve(std::string_view path)
     return node;
 }
 
-void S9FrameLayout::Bounds(const Node& node, int depthLeft, bool& any, float& x0, float& y0, float& x1,
+void S9FrameLayout::Bounds(const Node& node, int depthLeft, bool texts, bool& any, float& x0, float& y0, float& x1,
                            float& y1) const
 {
     if (depthLeft <= 0)
@@ -358,9 +380,22 @@ void S9FrameLayout::Bounds(const Node& node, int depthLeft, bool& any, float& x0
         any = true;
         return;
     }
+    if (const auto text = m_texts.find(charId); texts && text != m_texts.end())
+    {
+        // A text field: its own box (it draws no bitmap, but its words go there).
+        float a, b, c, d;
+        TransformBox(node.world, text->second.xMin, text->second.yMin, text->second.xMax, text->second.yMax, a, b, c,
+                     d);
+        x0 = any ? std::min(x0, a) : a;
+        y0 = any ? std::min(y0, b) : b;
+        x1 = any ? std::max(x1, c) : c;
+        y1 = any ? std::max(y1, d) : d;
+        any = true;
+        return;
+    }
     if (const auto* children = Children(charId))
         for (const Placement& child : *children)
-            Bounds({&child, Multiply(node.world, child.matrix), nullptr}, depthLeft - 1, any, x0, y0, x1, y1);
+            Bounds({&child, Multiply(node.world, child.matrix), nullptr}, depthLeft - 1, texts, any, x0, y0, x1, y1);
 }
 
 std::optional<S9Rect> S9FrameLayout::Find(std::string_view path) const
@@ -370,10 +405,49 @@ std::optional<S9Rect> S9FrameLayout::Find(std::string_view path) const
         return std::nullopt;
     bool any = false;
     float x0 = 0.f, y0 = 0.f, x1 = 0.f, y1 = 0.f;
-    Bounds(*node, MaxNesting, any, x0, y0, x1, y1);
+    Bounds(*node, MaxNesting, false, any, x0, y0, x1, y1);
+    // Nothing drawn: a text field (or a component around one) is the box its words take.
+    if (!any)
+        Bounds(*node, MaxNesting, true, any, x0, y0, x1, y1);
     if (!any)
         return S9Rect{node->world.tx, node->world.ty, 0.f, 0.f, false};
     return S9Rect{x0, y0, x1 - x0, y1 - y0, true};
+}
+
+std::optional<S9TextStyle> S9FrameLayout::TextStyle(std::string_view path) const
+{
+    const auto node = Resolve(path);
+    if (!node)
+        return std::nullopt;
+    auto style = [this](const Node& at) -> std::optional<S9TextStyle> {
+        const auto text = m_texts.find(at.placement->charId);
+        if (text == m_texts.end())
+            return std::nullopt;
+        const TextField& t = text->second;
+        const float scaleY = std::sqrt(at.world.r0 * at.world.r0 + at.world.sy * at.world.sy);
+        const float scaleX = std::sqrt(at.world.sx * at.world.sx + at.world.r1 * at.world.r1);
+        S9TextStyle out;
+        out.fontHeight = t.fontHeight * scaleY;
+        out.align = t.align;
+        out.leftMargin = t.leftMargin * scaleX;
+        out.rightMargin = t.rightMargin * scaleX;
+        out.leading = t.leading * scaleY;
+        out.multiline = t.multiline;
+        float x0, y0, x1, y1;
+        TransformBox(at.world, t.xMin, t.yMin, t.xMax, t.yMax, x0, y0, x1, y1);
+        out.box = {x0, y0, x1 - x0, y1 - y0, true};
+        return out;
+    };
+    // The field itself, or the component's own one directly inside it (a label's, a text input's or a
+    // button's "textField"; not an item slot's count field, which only says how many).
+    if (auto own = style(*node))
+        return own;
+    if (const auto* children = Children(node->placement->charId))
+        for (const Placement& child : *children)
+            if (child.name == "textField")
+                if (auto inner = style({&child, Multiply(node->world, child.matrix), nullptr}))
+                    return inner;
+    return std::nullopt;
 }
 
 std::optional<S9Rect> S9FrameLayout::FindAnchor(std::string_view root, std::string_view spec) const

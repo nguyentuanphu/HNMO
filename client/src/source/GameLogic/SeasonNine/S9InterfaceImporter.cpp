@@ -322,6 +322,23 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
         grids.push_back({{"charId", g.charId}, {"splitter", rectToJson(g.splitter)}});
     }
 
+    json editTexts = json::array();
+    for (const auto& t : layout.editTexts)
+    {
+        json entry{{"charId", t.charId},
+                   {"bounds", rectToJson(t.bounds)},
+                   {"fontHeight", t.fontHeight},
+                   {"align", t.align},
+                   {"leftMargin", t.leftMargin},
+                   {"rightMargin", t.rightMargin},
+                   {"leading", t.leading},
+                   {"multiline", t.multiline},
+                   {"wordWrap", t.wordWrap}};
+        if (t.hasColor)
+            entry["color"] = t.color;
+        editTexts.push_back(std::move(entry));
+    }
+
     json rootPlacements = json::array();
     for (const auto& pl : layout.rootPlacements)
     {
@@ -337,6 +354,7 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
                 {"shapes", std::move(shapes)},
                 {"sprites", std::move(sprites)},
                 {"scalingGrids", std::move(grids)},
+                {"editTexts", std::move(editTexts)},
                 {"rootPlacements", std::move(rootPlacements)}};
 }
 
