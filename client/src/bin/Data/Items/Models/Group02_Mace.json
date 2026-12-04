@@ -286,12 +286,26 @@
     {
       "number": 19,
       "file": "Data/s9/Item/thunder_bolt.bmd",
-      "textureFolders": ["s9/Item", "Effect"]
+      "textureFolders": ["s9/Item", "Effect"],
+      "inventory": {
+        "anchor": [0.8, 0.7],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [0, 270, -45]
+      }
     },
     {
       "number": 20,
       "file": "Data/s9/Item/hornofsteel.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.8, 0.7],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [0, 270, -45]
+      }
     },
     {
       "number": 21,

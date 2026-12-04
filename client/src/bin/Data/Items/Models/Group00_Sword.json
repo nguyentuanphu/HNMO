@@ -409,12 +409,26 @@
     },
     {
       "number": 29,
-      "model": "s9BalhallaSword"
+      "model": "s9BalhallaSword",
+      "inventory": {
+        "anchor": [0.8, 0.85],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
     },
     {
       "number": 30,
       "file": "Data/s9/Item/asura.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.8, 0.85],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
     },
     {
       "number": 31,
@@ -507,12 +521,26 @@
     },
     {
       "number": 36,
-      "model": "s9BalhallaSword"
+      "model": "s9BalhallaSword",
+      "inventory": {
+        "anchor": [0.8, 0.85],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
     },
     {
       "number": 37,
       "file": "Data/s9/Item/blastbreak.bmd",
-      "textureFolders": ["s9/Item", "Effect"]
+      "textureFolders": ["s9/Item", "Effect"],
+      "inventory": {
+        "anchor": [0.8, 0.85],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
     },
     {
       "number": 39,
@@ -525,7 +553,14 @@
     {
       "number": 41,
       "file": "Data/s9/Item/cokcangki.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.8, 0.85],
+        "rotation": [180, 270, 15]
+      },
+      "ground": {
+        "rotation": [60, 0, -45]
+      }
     }
   ]
 }

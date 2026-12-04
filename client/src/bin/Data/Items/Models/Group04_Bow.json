@@ -353,12 +353,26 @@
     {
       "number": 25,
       "file": "Data/s9/Item/bow26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.7, 0.7],
+        "rotation": [90, 180, 20]
+      },
+      "ground": {
+        "rotation": [90, 0, -45]
+      }
     },
     {
       "number": 26,
       "file": "Data/s9/Item/devilcrossbow.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.7, 0.7],
+        "rotation": [90, 180, 20]
+      },
+      "ground": {
+        "rotation": [90, 0, -45]
+      }
     },
     {
       "number": 27,

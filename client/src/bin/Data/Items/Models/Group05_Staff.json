@@ -470,7 +470,15 @@
     {
       "number": 35,
       "file": "Data/s9/Item/MiracleStaff.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.6, 0.55],
+        "rotation": [180, 270, 15],
+        "scale": 0.0022
+      },
+      "ground": {
+        "rotation": [0, 270, -45]
+      }
     },
     {
       "number": 36,
@@ -488,7 +496,15 @@
     {
       "number": 37,
       "file": "Data/s9/Item/kerberos_spear_dark_road.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.6, 0.55],
+        "rotation": [180, 270, 15],
+        "scale": 0.0022
+      },
+      "ground": {
+        "rotation": [0, 270, -45]
+      }
     },
     {
       "number": 38,
