@@ -37,6 +37,8 @@ enum class RealmFailureKind
     BadPort,
     DuplicatePort,
     WrongTarget,
+    /// The desktop client has no such realm in this release (the Arena): nothing is fetched or dialled.
+    Unsupported,
 };
 
 struct RealmObservation
@@ -125,9 +127,17 @@ std::string BuildWebBaseUrl(std::string_view host, int webPort);
 /// True only when `discovery.ok` and `realm` is in `RealmState::Active` with a valid port (`1..65535`).
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 
+/// Whether the desktop client can enter `realm`. The Arena is not in this release (its worlds and metadata are the web
+/// game's only), so it is never shown, dialled or asked for, also when the server offers it.
+bool IsRealmSupportedOnDesktop(RealmKey realm);
+
+/// The realm tabs of the server choice for a valid discovery: Season 6.3 and Season 9 (shown disabled when off), never
+/// a realm the desktop client can't enter. Empty without a valid discovery.
+std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
+
 /// The realm whose connect server listens on `connectPort` in a valid discovery (an active realm only), such as
 /// Season 9 for a client started on the Season 9 connect port without the realm tab; nullopt when no active realm
-/// has that port or the discovery is not valid.
+/// has that port, the realm is not supported on the desktop (the Arena), or the discovery is not valid.
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
 
 /// Finds the world `season` (`s6`, `s9`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.

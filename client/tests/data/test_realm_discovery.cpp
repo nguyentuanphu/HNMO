@@ -435,3 +435,62 @@ TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none
     failed.ok = false;
     CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
 }
+
+TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disabled or not [data][season]")
+{
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonSix));
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonNine));
+    CHECK_FALSE(IsRealmSupportedOnDesktop(RealmKey::Arena));
+
+    // Disabled Arena (the release): only the S6.3 and S9 tabs.
+    const auto disabledArena = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(disabledArena.ok);
+    CHECK(RealmTabsToShow(disabledArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+
+    // A server which runs an Arena: still no tab, and its connect port doesn't switch the client to it.
+    const auto activeArena = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
+    })");
+    REQUIRE(activeArena.ok);
+    REQUIRE(CanDialRealm(activeArena, RealmKey::Arena));
+    CHECK(RealmTabsToShow(activeArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+    CHECK_FALSE(FindRealmOfConnectPort(activeArena, 44606).has_value());
+    CHECK(FindRealmOfConnectPort(activeArena, 44506) == RealmKey::SeasonNine);
+
+    // Without a valid discovery there are no tabs at all.
+    SeasonsDiscoveryResult failed = disabledArena;
+    failed.ok = false;
+    CHECK(RealmTabsToShow(failed).empty());
+
+    // An Arena refresh asks nothing, answers Unsupported every time, and leaves the S9 realm dialable.
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    int requests = 0;
+    auto countingFetcher = [&requests](const std::string& url, long) -> HttpFetchResult {
+        ++requests;
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidSeasons};
+        if (url.find("/website/data/s9") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidWebsiteS9};
+        return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
+    };
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    REQUIRE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, countingFetcher));
+    const int requestsBefore = requests;
+    const uint64_t generation = cache.Generation();
+    for (int i = 0; i < 3; ++i)
+    {
+        RealmFailureKind kind = RealmFailureKind::None;
+        std::string path;
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::Arena, countingFetcher, 0, &kind, &path));
+        CHECK(kind == RealmFailureKind::Unsupported);
+        CHECK(path == "targetRealm");
+    }
+    CHECK(requests == requestsBefore);
+    CHECK(cache.Generation() == generation);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+    CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
+}

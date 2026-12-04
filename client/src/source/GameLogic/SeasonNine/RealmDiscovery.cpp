@@ -599,6 +599,28 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
     return obs.state == RealmState::Active && obs.port >= 1;
 }
 
+bool IsRealmSupportedOnDesktop(RealmKey realm)
+{
+    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine;
+}
+
+std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
+{
+    std::vector<RealmKey> tabs;
+    if (!discovery.ok)
+    {
+        return tabs;
+    }
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena})
+    {
+        if (IsRealmSupportedOnDesktop(realm))
+        {
+            tabs.push_back(realm);
+        }
+    }
+    return tabs;
+}
+
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort)
 {
     if (connectPort == 0)
@@ -607,7 +629,7 @@ std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& dis
     }
     for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena})
     {
-        if (CanDialRealm(discovery, realm) && discovery.For(realm).port == connectPort)
+        if (IsRealmSupportedOnDesktop(realm) && CanDialRealm(discovery, realm) && discovery.For(realm).port == connectPort)
         {
             return realm;
         }
@@ -649,9 +671,11 @@ bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, Realm
         }
     };
 
-    if (targetRealm == RealmKey::Arena)
+    if (!IsRealmSupportedOnDesktop(targetRealm))
     {
-        setErr(RealmFailureKind::WrongTarget, "targetRealm");
+        // Answered here, without a request: the desktop client has no Arena, so asking the web server would only fail
+        // (or offer a realm it can't enter). The cache and the active realm stay as they are.
+        setErr(RealmFailureKind::Unsupported, "targetRealm");
         return false;
     }
 
