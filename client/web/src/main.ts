@@ -33,7 +33,7 @@ import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, skillCooldowns, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { loadSkillData, masterSkillToBaseSkill, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -2300,7 +2300,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onHeroAttacked: (attacker) => state.autoPlay?.attackedBy(attacker),
     onSkill: (caster, castSkill, target, cell) => {
       sounds.skill(castSkill);
-      const skill = masterSkillToBaseSkill(castSkill);
+      const skill = skillEffectOf(castSkill);
       // Triple Shot's fan of arrows goes through the arrows' own layer (CreateArrows).
       const hands = caster === online.hero
         ? { right: inventory.items.get(0), left: inventory.items.get(1) }

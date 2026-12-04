@@ -149,6 +149,22 @@ export const SKILL_REPLACEMENTS: ReadonlyMap<number, number> = new Map([
   [522, 517], [523, 238], [561, 560], [562, 558], [563, 559], [564, 265], [566, 564], [346, 344], [497, 495], [429, 426], [433, 430], [434, 427], [463, 461], [524, 521], [567, 565],
 ]);
 
+/**
+ * The rank 6-9 active skills of the master tree have no effects of their own on the web yet: each shows the effects of the
+ * closest skill whose effects are ported (Blood Storm a whirl, Earth Prison the meteorite, Iron Defense and Bless the
+ * elf's buffs, Cure and Party Healing Heal, Poison Arrow a piercing arrow, Summon Satyros a summon, Blind the summoner's
+ * Blind, Blood Howling Swell Life).
+ */
+export const MASTER_ACTIVE_LOOKS: ReadonlyMap<number, number> = new Map([
+  [344, 41], [495, 2], [521, 27], [425, 26], [426, 26], [430, 28], [427, 52], [432, 36], [461, 220], [565, 48],
+]);
+
+/** The skill whose effects a cast shows: the base skill, or the look of a rank 6-9 active skill. */
+export function skillEffectOf(skill: number): number {
+  const base = masterSkillToBaseSkill(skill);
+  return MASTER_ACTIVE_LOOKS.get(base) ?? base;
+}
+
 /** CSkillManager::MasterSkillToBaseSkillIndex: the first skill a strengthened skill grew from. */
 export function masterSkillToBaseSkill(skill: number): number {
   let base = skill;

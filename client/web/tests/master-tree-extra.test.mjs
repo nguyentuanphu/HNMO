@@ -44,3 +44,13 @@ test('merging adds the new nodes, but no node twice and never on a used place', 
   assert.deepEqual(nodes.map((n) => n.skill), [300, 344]);
   assert.equal(master.plainTooltip(344, 1, 'Blood Storm').info[1], 'Blood Storm: %0.2f');
 });
+
+test('the rank 6-9 active skills and their strengtheners show a ported effect', async () => {
+  const skills = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/skills.js')).href);
+  const effects = await import(pathToFileURL(path.resolve(__dirname, '../public/js/render/effects/skillEffects.js')).href);
+  for (const skill of [344, 346, 495, 497, 521, 524, 425, 426, 429, 430, 433, 427, 434, 432, 461, 463, 565, 567]) {
+    assert.ok(effects.isPortedSkill(skills.skillEffectOf(skill)), `${skill} shows ${skills.skillEffectOf(skill)}`);
+  }
+  assert.equal(skills.skillEffectOf(346), 41, 'Blood Storm Strengthener looks like Blood Storm');
+  assert.equal(skills.skillEffectOf(326), 22, 'a rank 2 strengthener keeps its base skill');
+});
