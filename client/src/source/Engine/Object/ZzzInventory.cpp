@@ -72,6 +72,9 @@
 #include "Network/Server/ServerListManager.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <map>
+#include <tuple>
 #include <time.h>
 #include <unordered_set>
 #include <vector>
@@ -80,6 +83,7 @@
 #include "Character/CharacterManager.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "Camera/CameraProjection.h"
+#include "UI/Inventory/ItemGridGeometry.h"
 #include "Render/Text/CUIRenderText.h"
 
 namespace TooltipText = Engine::Items::TooltipText;
@@ -3157,8 +3161,27 @@ constexpr float SelectedItemTurnSpeed = 0.45f;
 
 namespace
 {
-// The scale RenderItem3DFitted() draws the next preview at (1: as the item's display data says).
+// The scale the next preview is drawn at (1: as the item's display data says).
 float g_PreviewFit = 1.f;
+
+// Where a preview's model lands on the screen, in the previews' coordinates: its vertices' bounds and the
+// point it is scaled about (RenderObjectScreen fills it while g_PreviewMeasure points at one).
+struct PreviewMeasure
+{
+    bool any = false;
+    float minX = 0.f, minY = 0.f, maxX = 0.f, maxY = 0.f;
+    float pivotX = 0.f, pivotY = 0.f;
+};
+PreviewMeasure* g_PreviewMeasure = nullptr;
+
+// How a model is drawn to stay inside its box (RenderItem3DInBox): measured once per item and box size.
+struct PreviewFit
+{
+    float scale = 1.f;
+    float dx = 0.f;
+    float dy = 0.f;
+};
+std::map<std::tuple<int, int, int, int>, PreviewFit> g_PreviewFits;
 } // namespace
 
 void RenderObjectScreen(int Type, int ItemLevel, int excellentFlags, int ancientDiscriminator, vec3_t Target,
@@ -3228,6 +3251,35 @@ void RenderObjectScreen(int Type, int ItemLevel, int excellentFlags, int ancient
     Vector(1.f, 1.f, 1.f, Light);
 
     RenderPartObject(o, Type, NULL, Light, alpha, ItemLevel, excellentFlags, ancientDiscriminator, true, true, true);
+
+    // The drawn model's vertices on the screen, for a preview fitted to its box.
+    if (g_PreviewMeasure != nullptr && !Render::Items::Display::IsDrawnOnCharacterSkeleton(Type))
+    {
+        PreviewMeasure& measure = *g_PreviewMeasure;
+        // In the previews' own coordinates: window pixels back through the screen rate the item camera
+        // maps them with (CameraProjection::ScreenToWorldRay).
+        const auto toPreview = [](float windowX, float windowY, float& x, float& y) {
+            x = g_fScreenRate_x != 0.f ? (windowX - g_fScreenOffset_x) / g_fScreenRate_x : windowX;
+            y = g_fScreenRate_y != 0.f ? (windowY - g_fScreenOffset_y) / g_fScreenRate_y : windowY;
+        };
+        float wx = 0.f, wy = 0.f;
+        if (CameraProjection::WorldToWindowPixel(g_Camera, o->Position, &wx, &wy))
+            toPreview(wx, wy, measure.pivotX, measure.pivotY);
+        b->EnsureCpuVertices(-1);
+        for (int mesh = 0; mesh < b->NumMeshs && mesh < MAX_MESH; ++mesh)
+            for (int vertex = 0; vertex < b->Meshs[mesh].NumVertices && vertex < MAX_VERTICES; ++vertex)
+            {
+                float vx = 0.f, vy = 0.f, fx = 0.f, fy = 0.f;
+                if (!CameraProjection::WorldToWindowPixel(g_Camera, VertexTransform[mesh][vertex], &vx, &vy))
+                    continue;
+                toPreview(vx, vy, fx, fy);
+                measure.minX = measure.any ? std::min(measure.minX, fx) : fx;
+                measure.maxX = measure.any ? std::max(measure.maxX, fx) : fx;
+                measure.minY = measure.any ? std::min(measure.minY, fy) : fy;
+                measure.maxY = measure.any ? std::max(measure.maxY, fy) : fy;
+                measure.any = true;
+            }
+    }
 }
 
 bool UI::Items::ShouldAnimatePreview(bool pointerInside, bool pickedItemActive, bool renderingPickedItem)
@@ -3245,12 +3297,33 @@ void RenderItem3D(float sx, float sy, float Width, float Height, int Type, int L
     RenderItem3DAt(sx, sy, Width, Height, Type, Level, excellentFlags, ancientDiscriminator, PickUp, hovered);
 }
 
-void RenderItem3DFitted(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,
-                        int ancientDiscriminator, float fit)
+void RenderItem3DInBox(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,
+                       int ancientDiscriminator)
 {
-    g_PreviewFit = fit > 0.f ? fit : 1.f;
-    RenderItem3D(sx, sy, Width, Height, Type, Level, excellentFlags, ancientDiscriminator, false);
-    g_PreviewFit = 1.f;
+    const bool hovered = g_fWindowMouseX >= sx && g_fWindowMouseX < sx + Width && g_fWindowMouseY >= sy &&
+                         g_fWindowMouseY < sy + Height;
+    const auto key = std::make_tuple(Type, Level, static_cast<int>(std::lround(Width)), static_cast<int>(std::lround(Height)));
+    if (const auto found = g_PreviewFits.find(key); found != g_PreviewFits.end())
+    {
+        g_PreviewFit = found->second.scale;
+        RenderItem3DAt(sx + found->second.dx, sy + found->second.dy, Width, Height, Type, Level, excellentFlags,
+                       ancientDiscriminator, false, hovered);
+        g_PreviewFit = 1.f;
+        return;
+    }
+    // Not measured yet: drawn as it is, standing still (a turning model has no fixed bounds), and measured.
+    PreviewMeasure measure;
+    g_PreviewMeasure = &measure;
+    RenderItem3DAt(sx, sy, Width, Height, Type, Level, excellentFlags, ancientDiscriminator, false, false);
+    g_PreviewMeasure = nullptr;
+    if (!measure.any)
+    {
+        g_PreviewFits[key] = {};
+        return;
+    }
+    const UI::Items::BoxFit fit = UI::Items::FitBoundsInBox(measure.minX, measure.minY, measure.maxX, measure.maxY,
+                                                            measure.pivotX, measure.pivotY, sx, sy, Width, Height);
+    g_PreviewFits[key] = {fit.scale, fit.dx, fit.dy};
 }
 
 void RenderItem3DWithHover(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,

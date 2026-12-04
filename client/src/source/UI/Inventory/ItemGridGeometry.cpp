@@ -1,5 +1,6 @@
 #include "ItemGridGeometry.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace UI::Items
@@ -51,13 +52,28 @@ void AnchoredTopLeft(float pointerX, float pointerY, const PickupAnchor& anchor,
     top = static_cast<int>(std::lround(pointerY - anchor.row * pitchY));
 }
 
-float SlotFitScale(float slotWidth, float slotHeight, int cellsWide, int cellsHigh, float pitchX, float pitchY)
+BoxFit FitBoundsInBox(float minX, float minY, float maxX, float maxY, float pivotX, float pivotY, float boxX,
+                      float boxY, float boxWidth, float boxHeight)
 {
-    const float width = static_cast<float>(cellsWide) * pitchX;
-    const float height = static_cast<float>(cellsHigh) * pitchY;
-    if (width <= 0.f || height <= 0.f || slotWidth <= 0.f || slotHeight <= 0.f)
-        return 1.f;
-    const float fit = slotWidth / width < slotHeight / height ? slotWidth / width : slotHeight / height;
-    return fit < 1.f ? fit : 1.f;
+    BoxFit fit;
+    const float width = maxX - minX;
+    const float height = maxY - minY;
+    if (width <= 0.f || height <= 0.f || boxWidth <= 0.f || boxHeight <= 0.f)
+        return fit;
+    fit.scale = std::min({1.f, boxWidth / width, boxHeight / height});
+    // The bounds once scaled about the pivot, then the least move that puts them inside the box.
+    const float left = pivotX + (minX - pivotX) * fit.scale;
+    const float right = pivotX + (maxX - pivotX) * fit.scale;
+    const float top = pivotY + (minY - pivotY) * fit.scale;
+    const float bottom = pivotY + (maxY - pivotY) * fit.scale;
+    if (left < boxX)
+        fit.dx = boxX - left;
+    else if (right > boxX + boxWidth)
+        fit.dx = boxX + boxWidth - right;
+    if (top < boxY)
+        fit.dy = boxY - top;
+    else if (bottom > boxY + boxHeight)
+        fit.dy = boxY + boxHeight - bottom;
+    return fit;
 }
 } // namespace UI::Items

@@ -795,6 +795,14 @@ std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_vi
 
 namespace UI::RmlBridge
 {
+bool S9ItemsFitTheirBoxes()
+{
+    if (GetActiveThemeName() != S9Theme)
+        return false;
+    const auto value = ThemeValue("S9Items", "fittoboxes"); // keys are read lower-cased
+    return value && *value == "1";
+}
+
 std::string StripElementAttribute(std::string markup, std::string_view id, std::string_view attribute)
 {
     const std::string idText = "id=\"" + std::string(id) + "\"";

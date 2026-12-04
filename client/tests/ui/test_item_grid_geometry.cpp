@@ -97,13 +97,23 @@ TEST_CASE("a dragged item keeps its hold across grid pitches")
     }
 }
 
-TEST_CASE("an equipped item is scaled to fit its slot, never enlarged")
+TEST_CASE("an item model is fitted inside its box: smaller when bigger, then moved inside")
 {
-    // A 1 x 4 staff (26 x 104 at a 26 px pitch) in a 52 x 78 weapon slot: 78 / 104.
-    CHECK(UI::Items::SlotFitScale(52.f, 78.f, 1, 4, 26.f, 26.f) == doctest::Approx(0.75f));
-    // 4 x 3 wings (104 x 78) in an 89 x 52 slot: the height is tighter, 52 / 78.
-    CHECK(UI::Items::SlotFitScale(89.f, 52.f, 4, 3, 26.f, 26.f) == doctest::Approx(52.f / 78.f));
-    // Already fits: as drawn.
-    CHECK(UI::Items::SlotFitScale(52.f, 52.f, 2, 2, 26.f, 26.f) == doctest::Approx(1.f));
-    CHECK(UI::Items::SlotFitScale(52.f, 52.f, 0, 2, 26.f, 26.f) == doctest::Approx(1.f));
+    // 26 x 38 on the screen, pivot at its top centre, in a 26 x 26 cell at (100, 200): 26 / 38 smaller,
+    // and it already lies inside once scaled.
+    const auto tall = UI::Items::FitBoundsInBox(100.f, 200.f, 126.f, 238.f, 113.f, 200.f, 100.f, 200.f, 26.f, 26.f);
+    CHECK(tall.scale == doctest::Approx(26.f / 38.f));
+    CHECK(tall.dx == doctest::Approx(0.f));
+    CHECK(tall.dy == doctest::Approx(0.f));
+    // Fits but hangs 4 px below its cell: not scaled, moved up 4 px.
+    const auto low = UI::Items::FitBoundsInBox(102.f, 206.f, 122.f, 230.f, 112.f, 218.f, 100.f, 200.f, 26.f, 26.f);
+    CHECK(low.scale == doctest::Approx(1.f));
+    CHECK(low.dx == doctest::Approx(0.f));
+    CHECK(low.dy == doctest::Approx(-4.f));
+    // Inside already: as drawn. Nothing measured: as drawn.
+    const auto inside = UI::Items::FitBoundsInBox(104.f, 204.f, 120.f, 220.f, 112.f, 212.f, 100.f, 200.f, 26.f, 26.f);
+    CHECK(inside.scale == doctest::Approx(1.f));
+    CHECK(inside.dx == doctest::Approx(0.f));
+    CHECK(inside.dy == doctest::Approx(0.f));
+    CHECK(UI::Items::FitBoundsInBox(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 100.f, 200.f, 26.f, 26.f).scale == doctest::Approx(1.f));
 }

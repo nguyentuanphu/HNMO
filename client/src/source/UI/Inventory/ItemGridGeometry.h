@@ -49,10 +49,16 @@ private:
     int m_Rows = 0;
 };
 
-// How much an item drawn as it is in a grid of this pitch (its model filling cellsWide x cellsHigh`r
-// cells) is scaled to fit a slot of slotWidth x slotHeight pixels, as the Season 9 paperdoll fits
-// every item to its slot: 1 when it fits already (never larger), else the tighter side's share.
-float SlotFitScale(float slotWidth, float slotHeight, int cellsWide, int cellsHigh, float pitchX, float pitchY);
+// How an item's model, measured on the screen (its bounds and the point it is scaled about), is drawn to
+// stay inside its box: smaller when it is bigger (never larger), then moved just enough to lie inside.
+struct BoxFit
+{
+    float scale = 1.f;
+    float dx = 0.f;
+    float dy = 0.f;
+};
+BoxFit FitBoundsInBox(float minX, float minY, float maxX, float maxY, float pivotX, float pivotY, float boxX,
+                      float boxY, float boxWidth, float boxHeight);
 
 // Where the pointer holds a dragged item, in cells from its top-left, so a drag keeps its hold
 // across grids of different pitches.

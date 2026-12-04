@@ -1,4 +1,4 @@
-﻿
+
 #include "stdafx.h"
 #include "UI/Inventory/MyInventory.h"
 #include "UI/Core/WindowSystem.h"
@@ -1025,7 +1025,7 @@ void CMyInventory::Render3D()
     const float scale = panel != nullptr ? UI::RmlBridge::DrawnScale(*panel) : 1.f;
     // A window drawn from a Season 9 frame fits each equipped item to its slot, as the S9 paperdoll
     // does; the other themes draw them as the original did, at their grid size.
-    const bool fitToSlot = UI::RmlBridge::HasS9Layout("my_inventory.rml") && m_pNewInventoryCtrl != nullptr;
+    const bool fitToSlot = UI::RmlBridge::S9ItemsFitTheirBoxes();
     for (int i = 0; i < MAX_EQUIPMENT_INDEX; i++)
     {
         const ITEM* pEquippedItem = &CharacterMachine->Equipment[i];
@@ -1043,14 +1043,9 @@ void CMyInventory::Render3D()
 
             if (fitToSlot)
             {
-                const ITEM_ATTRIBUTE& attribute = ItemAttribute[pEquippedItem->Type];
-                const UI::Items::GridGeometry& grid = m_pNewInventoryCtrl->Geometry();
-                const float fit = UI::Items::SlotFitScale(m_EquipmentSlots[i].itemWidth, m_EquipmentSlots[i].itemHeight,
-                                                          attribute.Width, attribute.Height, grid.PitchX(),
-                                                          grid.PitchY());
-                RenderItem3DFitted(m_EquipmentSlots[i].itemX, m_EquipmentSlots[i].itemY, m_EquipmentSlots[i].itemWidth,
-                                   m_EquipmentSlots[i].itemHeight, pEquippedItem->Type, pEquippedItem->Level,
-                                   pEquippedItem->ExcellentFlags, pEquippedItem->AncientDiscriminator, fit);
+                RenderItem3DInBox(m_EquipmentSlots[i].itemX, m_EquipmentSlots[i].itemY, m_EquipmentSlots[i].itemWidth,
+                                  m_EquipmentSlots[i].itemHeight, pEquippedItem->Type, pEquippedItem->Level,
+                                  pEquippedItem->ExcellentFlags, pEquippedItem->AncientDiscriminator);
                 continue;
             }
             RenderItem3D(

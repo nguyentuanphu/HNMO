@@ -44,6 +44,10 @@ std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_vi
 // at the field's font size, as the S9 script's short words never were. Call after the context updates.
 void FitS9Texts(Rml::Context* context);
 
+// Whether the active theme keeps every item model inside its box, an equipped item in its slot and a grid
+// item in its w x h cells, as the S9 interface does ([S9Items] FitToBoxes=1; RenderItem3DInBox).
+bool S9ItemsFitTheirBoxes();
+
 // The document's markup before it loads, less what the active theme's [S9Static <document>] takes out:
 // <element id>=<attribute> drops that attribute from that element's tag (a binding that would undo the
 // S9 look, e.g. modern's crossfade of the class and server names, which S9 shows side by side).
