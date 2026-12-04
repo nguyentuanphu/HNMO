@@ -92,6 +92,10 @@ public:
     // or not ("mcCharacter/@71", "@17").
     std::vector<S9ArtPiece> Art(std::string_view path, const std::set<std::string>& hidden = {}) const;
 
+    // The children of the element at path, in the player's back-to-front order, as path components (a
+    // name, or "@<depth>" for an unnamed one). Empty for anything without children.
+    std::vector<std::string> ChildPaths(std::string_view path) const;
+
     // A button's looks: for each of `labels` ("up", "over", "down") the sprite at `path` has a frame
     // for, the bitmaps that frame draws, on the canvas. Empty for an element with no labelled frames
     // (a plain picture, or a layout from an importer that kept no frames).

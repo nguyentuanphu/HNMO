@@ -576,6 +576,18 @@ std::vector<S9ArtPiece> S9FrameLayout::Art(std::string_view path, const std::set
     return pieces;
 }
 
+std::vector<std::string> S9FrameLayout::ChildPaths(std::string_view path) const
+{
+    std::vector<std::string> paths;
+    const auto node = Resolve(path);
+    if (!node)
+        return paths;
+    if (const auto* children = Children(node->placement->charId))
+        for (const Placement& child : *children)
+            paths.push_back(child.name.empty() ? "@" + std::to_string(child.depth) : child.name);
+    return paths;
+}
+
 std::map<std::string, std::vector<S9ArtPiece>> S9FrameLayout::States(std::string_view path,
                                                                      const std::vector<std::string>& labels) const
 {

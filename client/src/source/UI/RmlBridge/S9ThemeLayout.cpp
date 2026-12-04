@@ -537,13 +537,37 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         std::string zIndex; // its stacking among the frame's parts, when the elements around it have one
     };
     std::vector<Front> fronts;
+    std::set<std::string> frontKeys; // a later child with its own front entry keeps its own place
+    for (const auto& [path, value] : GetActiveThemeSection("S9Front " + documentName))
+        frontKeys.insert(path);
     for (const auto& [path, value] : GetActiveThemeSection("S9Front " + documentName))
     {
         std::istringstream words(value);
         std::string id, zIndex;
         words >> id >> zIndex;
         Rml::Element* after = FindTarget(frame, id);
-        auto art = layout->Art(S9FrameLayout::AnchorPath(config->root, path), hidden);
+        // "<child>+": that child of the root and every one the player draws after it, which lie over it
+        // too (the slots' letters, the skill set's marks), less what the document draws itself.
+        std::vector<std::string> paths;
+        if (!path.empty() && path.back() == '+')
+        {
+            const std::string first = path.substr(0, path.size() - 1);
+            bool from = false;
+            for (const std::string& child : layout->ChildPaths(config->root))
+            {
+                from = from || child == first;
+                if (from && hidden.count(child) == 0 && (child == first || frontKeys.count(child) == 0))
+                    paths.push_back(child);
+            }
+        }
+        else
+            paths.push_back(path);
+        std::vector<S9ArtPiece> art;
+        for (const std::string& part : paths)
+        {
+            auto pieces = layout->Art(S9FrameLayout::AnchorPath(config->root, part), hidden);
+            art.insert(art.end(), pieces.begin(), pieces.end());
+        }
         if (after == nullptr || after->GetParentNode() != frame || art.empty())
         {
             ReportOnce("'" + documentName + "': front '" + path + "=" + value + "' has no " +
@@ -552,7 +576,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             continue;
         }
         fronts.push_back({after, std::move(art), zIndex});
-        hidden.insert(path); // drawn after the element, not in the art layer (Art() takes it as a path)
+        for (const std::string& part : paths)
+            hidden.insert(part); // drawn after the element, not in the art layer (Art() takes it as a path)
     }
 
     // The art: every bitmap of the frame's first frame, behind the document's own elements, then each
@@ -853,7 +878,10 @@ void FitS9Texts(Rml::Context* context)
             continue;
         target.text = text;
         target.room = room;
-        const float fieldPx = target.fieldSize * (target.unit == "dp" ? dpRatio : 1.f);
+        // In the document's own units: a px document (a window) is scaled as a whole, so its 7 px floor
+        // is 7 px, while a dp document's lengths grow with the dp ratio.
+        const float unitPx = target.unit == "dp" ? dpRatio : 1.f;
+        const float fieldPx = target.fieldSize * unitPx;
         const float currentPx = element->GetComputedValues().font_size();
         const float width = static_cast<float>(Rml::ElementUtilities::GetStringWidth(element, text));
         if (width <= 0.f)
@@ -862,7 +890,7 @@ void FitS9Texts(Rml::Context* context)
             target.text.clear();
             continue;
         }
-        const float fitted = GameLogic::SeasonNine::FitTextFontSize(fieldPx, currentPx, width, room, 7.f * dpRatio);
+        const float fitted = GameLogic::SeasonNine::FitTextFontSize(fieldPx, currentPx, width, room, 7.f * unitPx);
         if (std::abs(fitted - currentPx) > 0.25f)
             element->SetProperty("font-size", Number(fitted) + "px");
     }
