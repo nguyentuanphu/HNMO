@@ -30,6 +30,27 @@ function watch(page: Page, ms: number): Promise<{ start: boolean; changes: numbe
   }), ms);
 }
 
+/**
+ * Waits (up to `maxMs`) until the blink class has changed `count` times; the changes seen (ms since the start).
+ * The 500 ms period itself is checked with fake timers in tests/quest-blink-and-world-buttons.test.mjs: on a CI runner
+ * the software-rendered page runs at about 3 fps and its timers fire seconds late, so here only "it keeps blinking".
+ */
+function flips(page: Page, count: number, maxMs: number): Promise<number[]> {
+  return page.evaluate(({ count, maxMs }) => new Promise<number[]>((resolve) => {
+    const button = document.querySelector('.rml-main_frame')!.shadowRoot!.querySelector('#btn_chainfo')!;
+    const t0 = performance.now();
+    let last = button.classList.contains('blink');
+    const changes: number[] = [];
+    const done = () => { observer.disconnect(); clearTimeout(timer); resolve(changes); };
+    const observer = new MutationObserver(() => {
+      const on = button.classList.contains('blink');
+      if (on !== last) { last = on; changes.push(Math.round(performance.now() - t0)); if (changes.length >= count) done(); }
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ['class'] });
+    const timer = setTimeout(done, maxMs);
+  }), { count, maxMs });
+}
+
 /** A screenshot taken while the button is in the phase asked for (checked before and after: the page's timer is slow). */
 async function shotIn(page: Page, on: boolean, path: string): Promise<void> {
   for (let i = 0; i < 20; i++) {
@@ -69,13 +90,10 @@ test('the Character button blinks every 500 ms while a quest waits to be taken, 
   // A quest waits (quest 3 of group 7): the button flips every 500 ms.
   await page.evaluate(() => (window as unknown as Win).__game.quests!.handle(new Uint8Array([0xc1, 12, 0xf6, 0x03, 3, 0, 7, 0, 0, 0, 0, 0])));
   expect(await page.evaluate(() => (window as unknown as Win).__game.quests!.questAvailable)).toBe(true);
-  // It flips on a 500 ms timer, not every frame: about 500 ms apart on average (the software-rendered test page delays
-  // timers, and an interval then catches up with a shorter gap).
-  const { changes } = await watch(page, 4000);
+  // It keeps blinking: three changes of the class (on, off, on), however slow the page's timers are.
+  const changes = await flips(page, 3, 30_000);
   console.log(`blink flips at ms: ${JSON.stringify(changes)}`);
-  expect(changes.length).toBeGreaterThanOrEqual(2);
-  expect((changes[changes.length - 1] - changes[0]) / (changes.length - 1)).toBeGreaterThan(300);
-  for (let i = 1; i < changes.length; i++) expect(changes[i] - changes[i - 1]).toBeGreaterThan(100);
+  expect(changes.length).toBeGreaterThanOrEqual(3);
   await shotIn(page, true, `${shots}/character-quest-blink-on.png`);
   await shotIn(page, false, `${shots}/character-quest-blink-off.png`);
 
