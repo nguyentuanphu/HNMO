@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Initialization.VersionSeasonSix;
 
 using HNMO.AttributeSystem;
+using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
@@ -27,6 +28,10 @@ internal partial class SkillsInitializer
     [
         SkillNumber.BloodStorm,
         SkillNumber.BloodStormStrengthener,
+        SkillNumber.EarthPrison,
+        SkillNumber.EarthPrisonStr,
+        SkillNumber.IronDefenseLordEmperor,
+        SkillNumber.IronDefenseStr,
     ];
 
     /// <summary>
@@ -36,6 +41,8 @@ internal partial class SkillsInitializer
     {
         this.UseExistingMasterSkillRoots();
         this.AddBloodStorm();
+        this.AddEarthPrison();
+        this.AddIronDefense();
         MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
@@ -55,6 +62,97 @@ internal partial class SkillsInitializer
         }
 
         this.AddActiveStrengthener(SkillNumber.BloodStormStrengthener, () => SkillNames.BloodStormStrengthener, CharacterClasses.BladeMaster | CharacterClasses.DuelMaster, SkillNumber.BloodStorm, 3, 29, 87);
+    }
+
+    /// <summary>
+    /// Earth Prison (495, Grand Master and Duel Master, rank 8): 150 wizardry damage (STID 26) of the earth element to the targets
+    /// around the target point, which can't move for 5 seconds; cast range 3, 180 mana, 15 AG, 127 energy. Earth Prison
+    /// Strengthener (497, rank 9) adds 5.02 to 44.08 damage (STID 22).
+    /// </summary>
+    /// <remarks>
+    /// The Grand Master's node of the suites' tree is labelled "Nova Cast Strengthener" in <c>IGC_MasterSkillTree.xml</c>, but its
+    /// skill is 495, Earth Prison (<c>IGC_SkillList.xml</c>: Dark Wizard and Magic Gladiator; both clients' trees give 495/497 to
+    /// both classes). "Damages and immobilizes targets for 5 sec": the area is 3 tiles around the target point, as Blood Storm's,
+    /// and the earth resistance can resist the immobilization as other elements resist theirs. The 10 s cool time isn't kept.
+    /// </remarks>
+    private void AddEarthPrison()
+    {
+        if (this.AddActiveSkill(SkillNumber.EarthPrison, () => SkillNames.EarthPrison, CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, 8, "150", DamageType.Wizardry, 150, 3, 15, 180, 127, ElementalType.Earth, SkillType.AreaSkillAutomaticHits))
+        {
+            this.AddAreaSkillSettings(SkillNumber.EarthPrison, false, default, default, default, targetAreaDiameter: 3, useTargetAreaFilter: true);
+            this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.EarthPrison).MagicEffectDef = this.CreateEffect(ElementalType.Earth, MagicEffectNumber.Freeze, Stats.IsFrozen, 5);
+        }
+
+        this.AddActiveStrengthener(SkillNumber.EarthPrisonStr, () => SkillNames.EarthPrisonStrengthener, CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, SkillNumber.EarthPrison, 3, 17, 198);
+    }
+
+    /// <summary>
+    /// Iron Defense (521, Lord Emperor, rank 8): 800 more defense and health (STID 28) for 10 seconds, on the caster; 64 mana,
+    /// 29 AG, cool time 1 minute (<c>IronDefenseSkillPlugIn</c>). Iron Defense Strengthener (521 → 524, rank 9) adds 6.32 to
+    /// 53.2 (STID 3) to both.
+    /// </summary>
+    /// <remarks>
+    /// "Increases Defense and HP by 800 (max)": both get a flat 800 (the strengthener's "defense rate" is taken as the same
+    /// defense).
+    /// </remarks>
+    private void AddIronDefense()
+    {
+        this.EnsureAttribute(Stats.IronDefenseBonus);
+        if (this.AddActiveSkill(SkillNumber.IronDefenseLordEmperor, () => SkillNames.IronDefense, CharacterClasses.LordEmperor, 8, "800", ability: 29, mana: 64, skillType: SkillType.Buff, target: SkillTarget.ImplicitPlayer, restriction: SkillTargetRestriction.Self))
+        {
+            var effect = this.CreateBuffEffect(MagicEffectNumber.IronDefense, () => MagicEffectNames.IronDefenseEffect, 10);
+            this.AddBuffPowerUp(effect, Stats.DefenseFinal, 800, Stats.IronDefenseBonus, 1);
+            this.AddBuffPowerUp(effect, Stats.MaximumHealth, 800, Stats.IronDefenseBonus, 1);
+            this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.IronDefenseLordEmperor).MagicEffectDef = effect;
+        }
+
+        this.AddActiveStrengthener(SkillNumber.IronDefenseStr, () => SkillNames.IronDefenseStrengthener, CharacterClasses.LordEmperor, SkillNumber.IronDefenseLordEmperor, 0, 31, 70, Formula632, Formula632, Stats.IronDefenseBonus);
+    }
+
+    private void EnsureAttribute(AttributeDefinition attribute)
+    {
+        if (this.GameConfiguration.Attributes.All(a => a.Id != attribute.Id))
+        {
+            var persistent = this.Context.CreateNew<AttributeDefinition>(attribute.Id, attribute.Designation, attribute.Description);
+            persistent.MaximumValue = attribute.MaximumValue;
+            this.GameConfiguration.Attributes.Add(persistent);
+        }
+    }
+
+    private MagicEffectDefinition CreateBuffEffect(MagicEffectNumber number, System.Linq.Expressions.Expression<Func<string>> name, float durationInSeconds)
+    {
+        var effect = this.Context.CreateNew<MagicEffectDefinition>();
+        this.GameConfiguration.MagicEffects.Add(effect);
+        effect.Number = (short)number;
+        effect.Name = LocalizedString.FromResource(name);
+        effect.InformObservers = true;
+        effect.SendDuration = true;
+        effect.StopByDeath = true;
+        effect.Duration = this.Context.CreateNew<PowerUpDefinitionValue>();
+        effect.Duration.ConstantValue.Value = durationInSeconds;
+        return effect;
+    }
+
+    /// <summary>
+    /// Adds a power-up to a buff: the constant value plus the caster's <paramref name="input"/> times <paramref name="factor"/>.
+    /// </summary>
+    private void AddBuffPowerUp(MagicEffectDefinition effect, AttributeDefinition target, float value, AttributeDefinition? input = null, float factor = 0, AggregateType aggregateType = AggregateType.AddRaw)
+    {
+        var powerUp = this.Context.CreateNew<PowerUpDefinition>();
+        powerUp.TargetAttribute = target.GetPersistent(this.GameConfiguration);
+        powerUp.Boost = this.Context.CreateNew<PowerUpDefinitionValue>();
+        powerUp.Boost.ConstantValue.Value = value;
+        powerUp.Boost.ConstantValue.AggregateType = aggregateType;
+        if (input is not null)
+        {
+            var related = this.Context.CreateNew<AttributeRelationship>();
+            related.InputAttribute = input.GetPersistent(this.GameConfiguration);
+            related.InputOperator = InputOperator.Multiply;
+            related.InputOperand = factor;
+            powerUp.Boost.RelatedValues.Add(related);
+        }
+
+        effect.PowerUpDefinitions.Add(powerUp);
     }
 
     /// <summary>
@@ -108,7 +206,8 @@ internal partial class SkillsInitializer
         string? valueFormula = null,
         string? displayFormula = null,
         AttributeDefinition? target = null,
-        byte root = 2)
+        byte root = 2,
+        byte rank = 9)
     {
         if (this.GameConfiguration.Skills.Any(s => s.Number == (short)number)
             || this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)active)?.MasterDefinition is null)
@@ -117,6 +216,6 @@ internal partial class SkillsInitializer
         }
 
         this.CreateSkill(number, LocalizedString.FromResource(name), classes, distance: distance, abilityConsumption: ability, manaConsumption: mana);
-        this.AddMasterSkillDefinition(number, active, SkillNumber.Undefined, root, 9, active, 20, valueFormula ?? Formula502, displayFormula ?? valueFormula ?? Formula502, target, AggregateType.AddRaw);
+        this.AddMasterSkillDefinition(number, active, SkillNumber.Undefined, root, rank, active, 20, valueFormula ?? Formula502, displayFormula ?? valueFormula ?? Formula502, target, AggregateType.AddRaw);
     }
 }

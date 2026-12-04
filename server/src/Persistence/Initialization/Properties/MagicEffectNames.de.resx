@@ -150,4 +150,7 @@
   <data name="IllusionTempleRestraint" xml:space="preserve">
     <value>Illusionstempel - Fesselung</value>
   </data>
+  <data name="IronDefenseEffect" xml:space="preserve">
+    <value>Eisenverteidigung</value>
+  </data>
 </root>

@@ -1128,4 +1128,16 @@
   <data name="BloodStormStrengthener" xml:space="preserve">
     <value>Blood Storm Strengthener</value>
   </data>
+  <data name="EarthPrison" xml:space="preserve">
+    <value>Earth Prison</value>
+  </data>
+  <data name="EarthPrisonStrengthener" xml:space="preserve">
+    <value>Earth Prison Strengthener</value>
+  </data>
+  <data name="IronDefense" xml:space="preserve">
+    <value>Iron Defense</value>
+  </data>
+  <data name="IronDefenseStrengthener" xml:space="preserve">
+    <value>Iron Defense Strengthener</value>
+  </data>
 </root>

@@ -1756,6 +1756,11 @@ public class Stats
     public static AttributeDefinition MasterSkillEffectValue { get; } = new(new Guid("5C1F0A42-7E2B-4C8D-9A63-1B7E4D2F8C05"), "Master Skill Extra Effect Value (MST)", string.Empty);
 
     /// <summary>
+    /// Gets the defense and health which the Iron Defense effect adds on top of its 800 (Iron Defense Strengthener).
+    /// </summary>
+    public static AttributeDefinition IronDefenseBonus { get; } = new(new Guid("CC7846BA-C2B9-4B7B-B8CC-FAD206F5E2A2"), "Iron Defense Bonus (MST)", string.Empty);
+
+    /// <summary>
     /// Gets the increase of the damage of a combo hit, as fraction (Combo Strengthener).
     /// </summary>
     public static AttributeDefinition ComboDamageIncrease { get; } = new(new Guid("9E3B7C21-4A5D-4F86-B0C2-6D8E1F3A5B47"), "Combo Damage Increase (MST)", string.Empty);

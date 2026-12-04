@@ -2352,5 +2352,17 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets BloodStormStrengthener from the configuration name resources.</summary>
         public static string BloodStormStrengthener { get { return ResourceManager.GetString("BloodStormStrengthener", resourceCulture); } }
+
+        /// <summary>Gets EarthPrison from the configuration name resources.</summary>
+        public static string EarthPrison { get { return ResourceManager.GetString("EarthPrison", resourceCulture); } }
+
+        /// <summary>Gets EarthPrisonStrengthener from the configuration name resources.</summary>
+        public static string EarthPrisonStrengthener { get { return ResourceManager.GetString("EarthPrisonStrengthener", resourceCulture); } }
+
+        /// <summary>Gets IronDefense from the configuration name resources.</summary>
+        public static string IronDefense { get { return ResourceManager.GetString("IronDefense", resourceCulture); } }
+
+        /// <summary>Gets IronDefenseStrengthener from the configuration name resources.</summary>
+        public static string IronDefenseStrengthener { get { return ResourceManager.GetString("IronDefenseStrengthener", resourceCulture); } }
     }
 }

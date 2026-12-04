@@ -174,4 +174,7 @@
   <data name="WeakeningCurseEffect" xml:space="preserve">
     <value>衰弱诅咒</value>
   </data>
+  <data name="IronDefenseEffect" xml:space="preserve">
+    <value>钢铁防御</value>
+  </data>
 </root>
