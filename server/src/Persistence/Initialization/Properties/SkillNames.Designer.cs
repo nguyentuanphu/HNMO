@@ -2346,5 +2346,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets DragonSlasherMastery from the configuration name resources.</summary>
         public static string DragonSlasherMastery { get { return ResourceManager.GetString("DragonSlasherMastery", resourceCulture); } }
+
+        /// <summary>Gets BloodStorm from the configuration name resources.</summary>
+        public static string BloodStorm { get { return ResourceManager.GetString("BloodStorm", resourceCulture); } }
+
+        /// <summary>Gets BloodStormStrengthener from the configuration name resources.</summary>
+        public static string BloodStormStrengthener { get { return ResourceManager.GetString("BloodStormStrengthener", resourceCulture); } }
     }
 }

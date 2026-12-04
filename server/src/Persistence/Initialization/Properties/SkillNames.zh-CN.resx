@@ -1122,4 +1122,10 @@
   <data name="DragonSlasherMastery" xml:space="preserve">
     <value>龙之斩精通</value>
   </data>
+  <data name="BloodStorm" xml:space="preserve">
+    <value>血腥风暴</value>
+  </data>
+  <data name="BloodStormStrengthener" xml:space="preserve">
+    <value>血腥风暴强化</value>
+  </data>
 </root>
