@@ -1,0 +1,4 @@
+/* Season 9 theme for main_frame_top.rml: the S9 main frame keeps its corner buttons on the bottom bar
+   (main_frame.rml's #buttons over the S9 art), so modern's top-right button panel is hidden, as in
+   legacy. */
+#top_right_row { display: none; }
