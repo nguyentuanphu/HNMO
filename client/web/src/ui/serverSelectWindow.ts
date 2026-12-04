@@ -123,18 +123,13 @@ const NARROW_WIDTH = 256;
 /** One original pixel of the window, as rml.ts writes the documents' rem. */
 const rem = (px: number) => `calc(${px} * var(--rml-rem, 12px))`;
 
-/**
- * The stacked layout: the groups over the servers, each column as tall as it needs up to a height, then scrolling.
- * The sizer row takes back the gap before it (server_select.rcss: margin-top -6rem); rml.ts only turns positive rem
- * into the document's rem, so that -6rem was the page's (14px) and shrank the rows' box under the text below.
- */
+/** The stacked layout: the groups over the servers, each column as tall as it needs up to a height, then scrolling. */
 const NARROW_CSS = `
 .narrow #panel { width: ${rem(236)}; }
 .narrow #columns { flex-direction: column; align-items: center; height: auto; gap: ${rem(8)}; }
 .narrow #group_col { width: auto; height: auto; max-height: ${rem(124)}; justify-content: flex-start; }
 .narrow #server_col { height: calc(var(--narrow-rows, 3) * ${rem(42)}); max-height: ${rem(216)}; padding: 0 ${rem(6)}; }
 .narrow #desc_panel { white-space: normal; overflow-wrap: anywhere; }
-#server_rows .server-row-sizer { margin-top: ${rem(-6)}; }
 .server-group-btn { white-space: nowrap; }
 .server-group-btn .button-label { white-space: nowrap; }
 #group_col { min-width: max-content; }
