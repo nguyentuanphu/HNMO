@@ -1,0 +1,202 @@
+# HNMO local reference (owner's PC, outside every repo)
+
+What local Claude checked in the desktop client data and in the server, so it isn't read again.
+Times are Sydney. The owner approved this folder for the repo on 4 Dec 2026 (docs/reference); still never name the client packs' vendor in anything pushed.
+
+## Client data (owner's Season 9 desktop pack, its `Data` folder)
+
+**Decoding.** `.bmd` files use a 3-byte XOR `{0xFC,0xCF,0xAB}`, with the key restarting at each record. Usually a plain u32 count comes first and a u32 checksum last.
+- The decoder is `s9-client-decode/decode_s9.py`; run it with `python -I decode_s9.py <Data folder>`.
+- Its dumps are in `s9-client-decode/dumps/`.
+
+**Layouts (27 Nov):**
+
+| File | Records | Fields |
+|---|---|---|
+| `Local/MuunInfo.bmd` | 76 records of 56 bytes (14 x i32) | index, item, type/rank, option index, add-option type and value, add-option start Y/M/D and end Y/M/D, evolution item, delay |
+| `Local/Eng/MuunOption_eng.bmd` | 37 records of 560 bytes | values at @264 (evolved, Lv1..5); condition type @288; condition values @548 and @552 |
+| `Local/Eng/PentagramJewelOptionValue_eng.bmd` | 60 records of 372 bytes | rank @12, option @13, rate @16, Lv0..10 values @24, per-level rates @68 (x100), % flag @368 |
+| `Local/Eng/PentagramOption_eng.bmd` | 15 items of 48 bytes + 7 set options of 268 bytes | |
+| `Local/PentagramMixNeedSource.bmd` | 30 records of 92 bytes (23 x i32) | type, index, rate x100, 4 items (type/group/number/count), zen |
+| `Local/Mix.bmd` | 14 u32 counts (XOR'ed), then 159 recipes of 660 bytes | sources @336, source count @656 |
+| `Local/Eng/Item_eng.bmd` | 1252 records of 628 bytes | name @528, level u16 @562, durability @582, attack min @596 and max @590, probably elemental defense @576 |
+
+`Local/Mix.bmd`: 14 u32 counts (XOR'ed), then 660-byte recipes. The web client's `mixRecipes.ts` assumes 656.
+
+**Not in the client:**
+- Muun: level-up cost, evolution cost and rate, energy converter points, drop rates.
+- Monster elements.
+- Errtel extraction.
+- All drop rates.
+
+Full value tables: `reports/muun-427-client-values.md` and `reports/pentagram-428-client-values.md`, both posted on #427 and #428 on 27 Nov.
+
+**Antigravity** owns the client data audit from 27 Nov ("client S6/S9 audit"). Hand it this folder instead of redoing the work.
+
+## Server and real game (package from `integration/s9`, real PostgreSQL, 27 Nov)
+
+**Packaging a branch:**
+```
+POSTGRES_DIR=<old package>/postgres HNMO_S9_DATA_DIR=<old package>/Data_S9 bash client/web/tools/package-hnmo.sh "$PWD/server" win-x64 <out>
+```
+- In a fresh worktree, first build `server/src/Persistence/SourceGenerator`.
+- Put a `python3` shim on PATH (Windows has only `python`).
+- Copy `save/hnmo-settings.json` from the old package.
+- Script: `s9-client-decode/pkgs9.sh`.
+
+**Running the package:**
+- Seasons run as separate server processes (`HNMO_SEASON=s9`, `arena`), each with its own database: `hnmo`, `hnmo_s9`, `hnmo_arena`.
+- Ports:
+
+| What | S6 | S9 | Arena |
+|---|---|---|---|
+| Connect | 44406 | 44506 | 44606 |
+| Admin | 8095 | 8096 | 8097 |
+
+- Web is on 8080 and PostgreSQL on 55432 (user postgres, password admin, local only).
+- Test accounts: test0..9, test300, test400 and testgm are created in every fresh database; the password is the name.
+- Stop the package with `POST /api/control/shutdown`, never by killing it.
+
+**Switching season in the web client:**
+- The system menu's Select Server does a page reload, then pick `#servers .season-s9|s6 .choice`.
+- The current season is in `dataRoot.currentSeason()`, which is not on `window.__game`.
+
+**Reading the UI:**
+- RML documents render in a shadow root: read `el.shadowRoot.querySelector('#tooltip_panel')`.
+- The move window rows are `.mc-row`; `can-move` is the class of a row the player can use.
+
+**Warp costs:**
+
+| Destination | Base | Outlaw |
+|---|---|---|
+| Vulcanus (index 42, map 63, the default gens battle zone) | 15,000 | 50x before the fix; 2x after `fix/outlaw-move-gens-zone` (owner, 26 Nov) |
+| Lorencia | 2,000 | 50x |
+
+- Entering Vulcanus needs gens membership: table `data."GensMember"`, with `Gens` 1 = Duprian.
+
+**GM `/pk <name> <level> <count>`:**
+- It sets the state at the lowest points of that stage, so one tick later it falls a stage. `/pk 2` ends at PlayerKillWarning (4).
+- Use `/pk <name> 3 3` to get PlayerKiller1stStage (5).
+- `/pkclear <name>` resets.
+
+**HeroState (server):** New 0, Hero 1, LightHero 2, Normal 3, PlayerKillWarning 4, PlayerKiller1stStage 5, PlayerKiller2ndStage 6.
+
+**State files (checked 27 Nov on #423's package):** a package has three `hnmo-state.json` files.
+
+| File | Who writes it |
+|---|---|
+| `save/hnmo-state.json` | onboarding, worldBosses, giftCodes, topRaces, guilds (they use `../save/...`) |
+| `server/hnmo-state.json` | stateRetention, duplicateItems, and the **Jewel Bank** (default `FileName` `hnmo-state.json`, relative to the server's working directory) |
+| `server/save/hnmo-state.json` | gmManager |
+
+For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
+
+**Turning a plug-in on by SQL:** `update config."PlugInConfiguration" set "IsActive"=true where "TypeId"='<guid>'`, then restart. The Jewel Bank's guid is b918e2f4-40a9-4d17-9f1c-8a0e5b4c2391.
+- The Jewel Bank tables are `data."JewelBankBalance"` (AccountId, JewelKey, Count) and `data."AssetOperation"` (the receipts).
+- The F7 window is `#hnmo-jewel-bank-panel`; the buttons are `#jb-deposit-all` and `[data-jb-withdraw=<key>]`.
+
+**Launcher control:**
+- `POST /api/control/stop` stops the game server and keeps the launcher.
+- `POST /api/control/start` starts it again.
+- `POST /api/control/shutdown` stops everything.
+
+**An existing install on a new build:** the mandatory updates are applied at start without a prompt, and old characters and zen stay. Turning `SeasonNineEnabled` on later updates the existing `hnmo_s9` the same way.
+
+**Desktop `[data]` ctest on `integration/s9` (27 Nov):** 148 of 734 fail.
+- The C++ item loader is fatal on weaponKind claw, sceptre and stick, on slot pentagram, and on defense above 255.
+- 289 S9 items point to `Data/s9/Item/*.bmd`, which are only in the pack.
+
+## Desktop C++ client tests (Windows build tree `D:\WorkSpace\HNMO-win`, preset windows-x64)
+
+- `ctest -R "\[data\]"` runs about 734 data tests.
+- `MU_TOOLTIP_SNAPSHOT_UPDATE=1` re-records `item_tooltip_snapshot.txt`.
+- The `[buffs]` writer check needs `Buffs.json` in `WriteBuffsJson` order: `description` comes after `displayName`.
+- Item descriptions need every UI locale. Vietnamese texts of shared lines live in `Data/Items/Tooltips/Tooltip.json` (keys such as `reinforcementJewel`).
+
+## S9 interface extract (2 Dec 2026)
+`s9-interface-extract/`: the 981 Season 9 interface textures as PNG and the 96 Scaleform window files decrypted. The `.ozd`/`.ozg` files use the same ModulusCipher as S9 `.bmd`/`.map`/`.att` (`client/web/src/modulusCipher.ts`); `.ozd` -> DDS (DXT3), `.ozg` -> `GFX`. See its README.
+
+## Facts checked 4 Dec 2026 (read before re-checking any of these)
+
+**Item sizes:** `tables/item-sizes-hnmo.csv` (S6.3 realm, 856 items) and `tables/item-sizes-hnmo_s9.csv` (S9 realm, 1119 items).
+- Columns: group, number, width, height, storable, tradable, durability, English name.
+- Exported read-only from the QA package databases (`D:\WorkSpace\qa-i129-pkg`, PostgreSQL 55442; that package is an older server build). Re-export after big item changes.
+- Example: Devil's Invitation (14,19) is 1x1. Its model is drawn taller than a cell in every theme; the s9 theme now fits models into their cells (`5d878662e`).
+
+**Season 9 data in the repo:**
+- `client/src/bin/Data_S9` holds 8,563 delta files (455 MB). `Data_S9.same-as-Data.txt` lists the 10,384 files identical to Data.
+- The source is `D:\MuOnline\HNMO\HNMO x9 Full Client\Season 9\Data`.
+- In the shared asset folders, only these differ from S6.3: `Player/player.bmd`, `Player/skin_warrior_01`, `Item/strengscroll.bmd`, 28 sounds and 6 music files. Everything else there is identical or new S9-only.
+
+**S9 maps:**
+- 91 Acheron, 92 Acheron (Arca War), 95 Debenter, 96 Debenter (Arca War), 97 CC Survival, 98 and 99 IT League, 100 Uruk Mountain, 101 Uruk Mountain (Arca War), 102 Tormented Square.
+- Folders are World/Object N+1: 92, 96, 98–103.
+- Folders 94 and 95 are the S9 character-select and login scenes; no server map loads them.
+- Spawn/warp cells: Acheron 55,193 / 113,163 / 153,199; Debenter 20,105 / 124,22 (94,26 bounces you back); Uruk Mountain 40,94 / 108,225 / 212,31; Tormented Square 128,128; CC Survival 33,91.
+
+**GM commands:**
+- `/move <char> <map> <x> <y>` works by map number. Without coordinates it needs a warp-list name.
+- `/teleport x y` moves you inside the current map.
+- IT League (98/99) refuses a GM warp because it is an event map.
+
+**S9 effect markers:** plain 50×50×50 cubes. Per-map type lists are in `client/web/src/world.ts` `HIDDEN_OBJECTS` and `client/web/src/game/markerEffects.ts`.
+
+**QA package (`qa-i129-pkg`):**
+- Ports: S6.3 connect 44416, game 47901–47906; S9 connect 44516, game 48001–48006; web 18081, admin 18095, database 55442.
+- Accounts: testgm/testgm with S9 characters testgmDk/Dw/Elf/Dl/Mg (level 400; the DK is on a mount). test5/test5 has S6 characters.
+- Its old web client stays on "Checking…" for the S9 column. Use a newer bridge with `HNMO_SETTINGS_FILE=<copy of its hnmo-settings.json>`, `HNMO_BRIDGE_PORT_OFFSET=0`, and the args `--Launcher:Enabled false --urls http://127.0.0.1:<port> --HNMO:WebRoot ../public --HNMO:DataPath ../../src/bin/Data --HNMO:VendorPath ../node_modules`.
+
+**Server facts:**
+- The S9 maps update originally added maps to the configuration but not to `GameServerConfiguration.Maps`, so `/move` said "Map 91 not found". Fixed in `1534ee223`.
+- `QuestEventResponsePlugIn` F6 03 placeholder: group 1, number 0, twice. It is now sent to new characters only (`cc14f7791`).
+- Gens battle zone maps are set in `GensConfiguration.BattleZoneMapNumbers`, default {63} (Vulcanus).
+- PK level 2 means HeroState 5 or higher (see `docs/audit/references/pk-rules-s6-s9.md`).
+- Master tree:
+  - The suites' GrM "Nova Cast Strengthener" (495) is Earth Prison.
+  - Spirit Lord (539) is a passive.
+  - The full difference list is `D:\WorkSpace\qa-i135\master-tree-diff.md`.
+
+**Desktop build on this PC:**
+- If the vcpkg registry cache `C:\Users\nguye\AppData\Local\vcpkg\registries\git\.git\config` gets zeroed, rename the folder; it was renamed to `git.corrupt-20261204` and re-cloned.
+- The build needs `C:\Program Files (x86)\Microsoft Visual Studio\Installer` on PATH (for vswhere).
+- Script: scratchpad `build-509e2e.cmd`.
+- `deferred_tcp_pipe` and `login_wire` fail sometimes under `ctest -j`; rerun them alone.
+
+## Facts checked 5 Dec 2026 (Season 9 monsters, desktop and web)
+
+**Shared monster files:** `client/src/bin/Data/Monsters/Monsters.json` and `Models.json` are the base game (Season 6.3) for both clients. The web game reads them as its base. `client/web/tests/season9-monsters.test.mjs` fails if a Season 9 number or slot is in them.
+
+**Season 9 monsters on the web:** `client/web/public/data/Monsters/Season9.json` holds them:
+- 82 numbers and 56 models.
+- Files are named `Data/s9/Monster|NPC/...`.
+- NPC slots are `MODEL_S9_*`.
+- Names are English only.
+
+**Season 9 monsters on the desktop:** `client/src/bin/Data/Monsters/Season9/Monsters.json` and `Models.json`, in the desktop's own formats.
+- Same 82 numbers and 56 models.
+- All slots are `MONSTER_MODEL_S9_*`, monster model types 217–272, NPCs included.
+- Files are named `Data/Monster|NPC/...` and resolved to `Data_S9` in a Season 9 Realm.
+- Names in en/de/vi/zh-CN, from the server's `SeasonNineMonsterNames*.resx`.
+- The desktop loads them apart from the base lists and finds them only in a Season 9 Realm (`MonsterDatabase::SetSeasonEntriesActive`).
+
+**Paths differ by client:** the web serves Season 9 files under `/data/s9/`, the desktop resolves `Data/...` through `Data_S9`. So one file cannot serve both clients as is.
+
+**Monster numbers on the Season 9 maps (server `SeasonNineMapsCatalog.cs` spawns):**
+- 0: 584
+- 2: 584
+- 3: 580, 584
+- 51: 682
+- 79: 643, 651, 669
+- 91: 240, 581, 582, 586–596
+- 95: 608–615
+- 100: 670–673, 689
+
+240 and 689 are Season 6.3 numbers. Jin 583 is not in these spawns.
+
+**Season 9 model files:**
+- 4 of the 56 are byte-identical in Data: `NPC/Elf01.bmd`, `obj_donkey.bmd`, `c_mon.bmd`, `Refinery_Recovery.bmd`.
+- The rest are only in `Data_S9`, e.g. `Monster/Monster218.bmd` for the Devil Fairy (586).
+
+**Season 9 pack-only items:** some pack-only item models (`Data/s9/Item/*.bmd`) have their textures in `Data_S9/Item/Texture/`, which their item model data does not name. Example: `rewardbox02.OZJ`.
+
+**Desktop with no audio device:** the client logs "No playback device found", but music paths are still resolved and logged.
