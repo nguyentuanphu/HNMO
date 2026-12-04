@@ -41,25 +41,29 @@ internal class ServerInfoRequestHandler : IPacketHandler<Client>
 
         // First we look, if we can just use the IP address which the client connected to.
         // If the game server is running on the same ip as the connect server, we can use that.
-        // This way, we can be sure, that the client can connect to it, too.
+        // This way, we can be sure, that the client can connect to it, too. In gateway mode (the public address
+        // is on a router or cloud NAT), clients on this computer or a private network get it as well.
         var localIpEndPoint = client.Connection.LocalEndPoint as IPEndPoint;
+        var remoteIpEndPoint = client.Connection.EndPoint as IPEndPoint;
         var serverItem = this._connectServer.ServerList.GetItem(serverId);
-        var isGameServerOnSameMachineAsConnectServer = (serverItem?.EndPoint.Address).IsOnSameHost();
-        var isClientConnectedOnNonRegisteredAddress = !object.Equals(serverItem?.EndPoint.Address, localIpEndPoint?.Address);
         bool.TryParse(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), out var isRunningOnDocker);
+        var echoAddress = AdvertisedAddressPolicy.SelectEchoAddress(
+            serverItem?.EndPoint.Address,
+            localIpEndPoint?.Address,
+            remoteIpEndPoint?.Address,
+            AdvertisedAddressPolicy.GatewayMode,
+            isRunningOnDocker);
 
         // Only if we can't use the cached data.
-        if (isGameServerOnSameMachineAsConnectServer
-            && !isRunningOnDocker
-            && isClientConnectedOnNonRegisteredAddress)
+        if (serverItem is not null && echoAddress is not null)
         {
             int WritePacket()
             {
                 var data = client.Connection.Output.GetSpan(ConnectionInfoRef.Length)[..ConnectionInfoRef.Length];
                 _ = new ConnectionInfoRef(data)
                 {
-                    IpAddress = localIpEndPoint!.Address.ToString(),
-                    Port = (ushort)serverItem!.EndPoint.Port,
+                    IpAddress = echoAddress.ToString(),
+                    Port = (ushort)serverItem.EndPoint.Port,
                 };
                 return data.Length;
             }

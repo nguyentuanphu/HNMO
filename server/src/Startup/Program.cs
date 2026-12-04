@@ -580,6 +580,7 @@ internal sealed class Program : IDisposable
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<DeveloperHubWeeklyService>()
+            .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)

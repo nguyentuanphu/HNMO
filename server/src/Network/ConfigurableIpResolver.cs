@@ -5,19 +5,32 @@
 namespace HNMO.Network;
 
 using System.Net;
+using System.Threading;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// A resolver, which can be re-configured during runtime.
 /// </summary>
+/// <remarks>
+/// A looked up address (a public IP service, a host name) can change while the server runs, for example when the
+/// provider gives the router another public IP. <see cref="RefreshAsync"/> looks it up again (see
+/// <see cref="AdvertisedAddressRefresher"/> for the timer) and raises <see cref="AddressChanged"/> once per change.
+/// A failed lookup keeps the last address which was found.
+/// </remarks>
 public class ConfigurableIpResolver : IIpAddressResolver
 {
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger _logger;
     private readonly bool _allowRuntimeReconfiguration;
+    private readonly Func<IpResolverType, string?, IIpAddressResolver>? _resolverFactory;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     private IpResolverType _resolverType;
     private string? _parameter;
     private IIpAddressResolver? _effectiveResolver;
+    private IPAddress? _lastGoodAddress;
+    private bool _lookupFailing;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConfigurableIpResolver"/> class.
@@ -30,9 +43,26 @@ public class ConfigurableIpResolver : IIpAddressResolver
     /// </param>
     /// <exception cref="System.ArgumentException">When using a custom resolver type, a parameter with an IP or host name is required. - parameter.</exception>
     public ConfigurableIpResolver(IpResolverType resolverType, string? parameter, ILoggerFactory loggerFactory, bool allowRuntimeReconfiguration = true)
+        : this(resolverType, parameter, loggerFactory, allowRuntimeReconfiguration, null)
     {
-        this._loggerFactory = loggerFactory;
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ConfigurableIpResolver"/> class.
+    /// </summary>
+    /// <param name="resolverType">Type of the resolver.</param>
+    /// <param name="parameter">The parameter.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="allowRuntimeReconfiguration">
+    /// If set to <c>false</c>, calls to <see cref="Configure"/> are ignored after construction.
+    /// </param>
+    /// <param name="resolverFactory">Creates the effective resolver of a type and parameter; <c>null</c> for the built-in ones.</param>
+    public ConfigurableIpResolver(IpResolverType resolverType, string? parameter, ILoggerFactory loggerFactory, bool allowRuntimeReconfiguration, Func<IpResolverType, string?, IIpAddressResolver>? resolverFactory)
+    {
+        this._loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        this._logger = this._loggerFactory.CreateLogger<ConfigurableIpResolver>();
         this._allowRuntimeReconfiguration = allowRuntimeReconfiguration;
+        this._resolverFactory = resolverFactory;
         this.ApplyConfiguration(resolverType, parameter, raiseEvent: false);
     }
 
@@ -41,11 +71,90 @@ public class ConfigurableIpResolver : IIpAddressResolver
     /// </summary>
     public event EventHandler? ConfigurationChanged;
 
+    /// <summary>
+    /// Occurs when <see cref="RefreshAsync"/> found another address than before. Raised once per change.
+    /// </summary>
+    public event EventHandler<AdvertisedAddressChangedEventArgs>? AddressChanged;
+
+    /// <summary>
+    /// Gets a value indicating whether the address is looked up (a public IP service, a host name, this computer's
+    /// name), so that it can change while the server runs. A fixed IP and the loopback address never change.
+    /// </summary>
+    public bool IsRefreshable => this.GetEffectiveResolver() is not CustomIpResolver;
+
+    /// <summary>
+    /// Gets the last address which was found, if any.
+    /// </summary>
+    public IPAddress? LastGoodAddress => this._lastGoodAddress;
+
     /// <inheritdoc />
     public async ValueTask<IPAddress> ResolveIPv4Async()
     {
-        var resolver = this._effectiveResolver ??= this.CreateResolver();
-        return await resolver.ResolveIPv4Async().ConfigureAwait(false);
+        var resolver = this.GetEffectiveResolver();
+        try
+        {
+            var address = await resolver.ResolveIPv4Async().ConfigureAwait(false);
+            this.Remember(resolver, address);
+            return address;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && ReferenceEquals(resolver, this._effectiveResolver) && this._lastGoodAddress is { } last)
+        {
+            this.ReportLookupFailure(ex, last);
+            return last;
+        }
+    }
+
+    /// <summary>
+    /// Looks the address up again, if it can change (<see cref="IsRefreshable"/>). When it differs from the last
+    /// address found, it's logged once and <see cref="AddressChanged"/> is raised. A failed lookup keeps the last address.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> when the address changed.</returns>
+    public async ValueTask<bool> RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        var resolver = this.GetEffectiveResolver();
+        if (resolver is CustomIpResolver)
+        {
+            return false;
+        }
+
+        await this._refreshLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IPAddress address;
+            try
+            {
+                address = resolver is PublicIpResolver publicResolver
+                    ? await publicResolver.ResolveFreshIPv4Async().ConfigureAwait(false)
+                    : await resolver.ResolveIPv4Async().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                this.ReportLookupFailure(ex, this._lastGoodAddress);
+                return false;
+            }
+
+            if (!ReferenceEquals(resolver, this._effectiveResolver))
+            {
+                // Reconfigured meanwhile: the new configuration registers its own address.
+                return false;
+            }
+
+            var previous = this._lastGoodAddress;
+            this.Remember(resolver, address);
+            if (previous is null || previous.Equals(address))
+            {
+                return false;
+            }
+
+            this._logger.LogInformation("The advertised address changed from {OldAddress} to {NewAddress}; the servers are registered again with the new one.", previous, address);
+            this.AddressChanged?.Invoke(this, new AdvertisedAddressChangedEventArgs(previous, address));
+            return true;
+        }
+        finally
+        {
+            this._refreshLock.Release();
+        }
     }
 
     /// <summary>
@@ -63,6 +172,44 @@ public class ConfigurableIpResolver : IIpAddressResolver
         this.ApplyConfiguration(resolverType, parameter, raiseEvent: true);
     }
 
+    private IIpAddressResolver GetEffectiveResolver() => this._effectiveResolver ??= this.CreateResolver();
+
+    private void Remember(IIpAddressResolver resolver, IPAddress address)
+    {
+        if (!ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            return;
+        }
+
+        if (this._lookupFailing)
+        {
+            this._lookupFailing = false;
+            this._logger.LogInformation("The advertised address can be looked up again: {Address}.", address);
+        }
+
+        this._lastGoodAddress = address;
+    }
+
+    private void ReportLookupFailure(Exception ex, IPAddress? kept)
+    {
+        // Logged once until a lookup works again, so that a long outage doesn't fill the log.
+        if (this._lookupFailing)
+        {
+            this._logger.LogDebug(ex, "The advertised address could not be looked up (still).");
+            return;
+        }
+
+        this._lookupFailing = true;
+        if (kept is null)
+        {
+            this._logger.LogWarning(ex, "The advertised address could not be looked up.");
+        }
+        else
+        {
+            this._logger.LogWarning(ex, "The advertised address could not be looked up; {Address} stays in use until a lookup works again.", kept);
+        }
+    }
+
     private void ApplyConfiguration(IpResolverType resolverType, string? parameter, bool raiseEvent)
     {
         if (resolverType == IpResolverType.Custom && string.IsNullOrWhiteSpace(parameter))
@@ -71,6 +218,8 @@ public class ConfigurableIpResolver : IIpAddressResolver
         }
 
         this._effectiveResolver = null;
+        this._lastGoodAddress = null;
+        this._lookupFailing = false;
         this._resolverType = resolverType;
         this._parameter = parameter;
 
@@ -82,6 +231,11 @@ public class ConfigurableIpResolver : IIpAddressResolver
 
     private IIpAddressResolver CreateResolver()
     {
+        if (this._resolverFactory is { } factory)
+        {
+            return factory(this._resolverType, this._parameter);
+        }
+
         switch (this._resolverType)
         {
             case IpResolverType.Local:
