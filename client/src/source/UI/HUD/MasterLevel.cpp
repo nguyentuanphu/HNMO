@@ -20,6 +20,7 @@
 
 #include "Core/Utilities/StringUtils.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
+#include <cstdlib>
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -302,8 +303,24 @@ int mu::ui::window::CMasterLevel::OpenMasterSkillTreeExtra(const wchar_t* path)
             continue;
         }
 
-        int index = 0, classCode = 0, group = 0, requiredPoints = 0, maxLevel = 0, require1 = 0, require2 = 0, skill = 0;
-        if (sscanf_s(line, "%d %d %d %d %d %d %d %d", &index, &classCode, &group, &requiredPoints, &maxLevel, &require1, &require2, &skill) != 8
+        // Eight whitespace-separated integers. strtol skips leading blanks like "%d"; sscanf_s exists
+        // only in the MSVC CRT, so this parses the same way on every platform.
+        int fields[8] = {};
+        int parsed = 0;
+        for (const char* cursor = line; parsed < 8; ++parsed)
+        {
+            char* end = nullptr;
+            const long value = std::strtol(cursor, &end, 10);
+            if (end == cursor)
+            {
+                break;
+            }
+            fields[parsed] = static_cast<int>(value);
+            cursor = end;
+        }
+        const int index = fields[0], classCode = fields[1], group = fields[2], requiredPoints = fields[3];
+        const int maxLevel = fields[4], require1 = fields[5], require2 = fields[6], skill = fields[7];
+        if (parsed != 8
             || index <= 0 || index > 255 || classCode <= 0 || skill <= 0)
         {
             continue;
