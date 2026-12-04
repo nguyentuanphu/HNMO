@@ -149,6 +149,28 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(strengthener.MagicEffectDef, Is.SameAs(effect));
     }
 
+    /// <summary>Cure (rank 6 after Defense Increase Mastery) and Party Healing (rank 7, heals as Heal); the strengthener's value is a percentage, not damage.</summary>
+    [Test]
+    public void CureAndPartyHealing()
+    {
+        var cure = this.Skill(SkillNumber.Cure);
+        Assert.That(cure.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { HighElf }));
+        Assert.That(cure.MasterDefinition!.Rank, Is.EqualTo(6));
+        Assert.That(cure.MasterDefinition.RequiredMasterSkills.Select(s => s.Number), Is.EqualTo(new[] { (short)SkillNumber.DefenseIncreaseMastery }));
+
+        var partyHealing = this.Skill(SkillNumber.PartyHealing);
+        Assert.That(partyHealing.MasterDefinition!.Rank, Is.EqualTo(7));
+        Assert.That(partyHealing.SkillType, Is.EqualTo(SkillType.Regeneration));
+        Assert.That(partyHealing.MagicEffectDef, Is.SameAs(this.Skill(SkillNumber.Heal).MagicEffectDef));
+        Assert.That(Value(partyHealing, 10), Is.Zero);
+
+        var strengthener = this.Skill(SkillNumber.PartyHealingStr);
+        Assert.That(strengthener.MasterDefinition!.Rank, Is.EqualTo(8));
+        Assert.That(strengthener.MasterDefinition.TargetAttribute, Is.EqualTo(Stats.MasterSkillEffectValue));
+        Assert.That(strengthener.MasterDefinition.PassivePowerUps, Is.Empty);
+        Assert.That(Value(strengthener, 20), Is.EqualTo(44.08f).Within(0.01f));
+    }
+
     private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
 
     private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);

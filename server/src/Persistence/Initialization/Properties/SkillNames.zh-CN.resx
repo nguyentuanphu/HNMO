@@ -1140,4 +1140,13 @@
   <data name="IronDefenseStrengthener" xml:space="preserve">
     <value>钢铁防御强化</value>
   </data>
+  <data name="Cure" xml:space="preserve">
+    <value>净化</value>
+  </data>
+  <data name="PartyHealing" xml:space="preserve">
+    <value>群体治疗</value>
+  </data>
+  <data name="PartyHealingStrengthener" xml:space="preserve">
+    <value>群体治疗强化</value>
+  </data>
 </root>
