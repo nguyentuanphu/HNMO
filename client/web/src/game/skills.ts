@@ -150,13 +150,12 @@ export const SKILL_REPLACEMENTS: ReadonlyMap<number, number> = new Map([
 ]);
 
 /**
- * The rank 6-9 active skills of the master tree have no effects of their own on the web yet: each shows the effects of the
- * closest skill whose effects are ported (Blood Storm a whirl, Earth Prison the meteorite, Iron Defense and Bless the
- * elf's buffs, Cure and Party Healing Heal, Poison Arrow a piercing arrow, Summon Satyros a summon, Blind the summoner's
- * Blind, Blood Howling Swell Life).
+ * The rank 6-9 active skills of the master tree without Season 9 effects of their own (render/effects/
+ * masterSkillEffects.ts has the others): Summon Satyros shows the elf's summon, Blind (the Dimension Master's) the
+ * Summoner's Blind.
  */
 export const MASTER_ACTIVE_LOOKS: ReadonlyMap<number, number> = new Map([
-  [344, 41], [495, 2], [521, 27], [425, 26], [426, 26], [430, 28], [427, 52], [432, 36], [461, 220], [565, 48],
+  [432, 36], [461, 220],
 ]);
 
 /** The skill whose effects a cast shows: the base skill, or the look of a rank 6-9 active skill. */

@@ -42,12 +42,14 @@ import './wizardEffects.js'; // Cometfall, Expansion of Wizardry
 import './sharedParticles.js';
 import './berserkerEffects.js'; // the Berserker buff's auras, sparks and marks // particles the third pass's skills share
 import './darkLordEffects.js'; // the lord's Electric Spike, Earthshake, Chaotic Diseier, Critical Damage sparks
+import './masterSkillEffects.js'; // the rank 6-9 master skills' Season 9 effects
 import './ambientParticles.js'; // the maps' fog, torch, ghost and waterfall boxes (after knightEffects: it extends waterfall3)
 export { EffectSystem } from './effectSystem.js';
 export type { EffectSystemOptions, TickTask, EffectLayer } from './effectSystem.js';
 export { WeaponTrails } from './weaponTrails.js';
 export { playSkillEffect, playSkillHit, playBuffEffect, playChainLightning, isPortedSkill, tripleShotAngles, createSpark, SkillEffect, BuffEffect, ATTACK_LIMIT_TIME, SKILL_RELEASE_DELAY_SECONDS } from './skillEffects.js';
 export type { SkillEffectOptions } from './skillEffects.js';
+export { playMasterActiveEffect, MASTER_ACTIVE_EFFECTS } from './masterSkillEffects.js';
 export { debuffTint, playBuffLook, Buff } from './buffLooks.js';
 export { ownerFromCharacter, PLAYER_WEAPON_BONES } from './characterOwner.js';
 export type { CharacterOwnerOptions } from './characterOwner.js';

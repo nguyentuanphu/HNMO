@@ -2,17 +2,22 @@
 // waterfall mist. Each follows its CreateParticle case and its MoveParticles case.
 //
 // Followed C++ (client/src/source):
-//   CreateParticle / MoveParticles / DescribeParticle: BITMAP_CLOUD (SubType 11, 15, 16, 17), BITMAP_TORCH_FIRE,
+//   CreateParticle / MoveParticles / DescribeParticle: BITMAP_CLOUD (SubType 0-5, 7, 11, 15, 16, 17), BITMAP_TORCH_FIRE,
 //     BITMAP_GHOST_CLOUD1, BITMAP_WATERFALL_1 (2), BITMAP_WATERFALL_2 (2), BITMAP_WATERFALL_3 (4, 16)
 //                                                      Render/Effects/ZzzEffectParticle.cpp
 //   Their callers: Illusion Temple's boxes 70-79      GameLogic/Events/w_CursedTemple.cpp
 //                  Vulcanus's boxes 0-6                World/GameMaps/GM_PK_Field.cpp
 //                  Karutan's boxes 113-118             World/GameMaps/GMKarutan1.cpp
 //                  Aida's / Kanturu's waterfall boxes  World/GameMaps/GMAida.cpp, GM_Kanturu_1st.cpp
+//                  Chaos Castle's cloud boxes 6-12     GameLogic/Events/CSChaosCastle.cpp (UpdateChaosCastleObjectEffects)
+//   CreateEffect / MoveEffect: MODEL_FALL_STONE_EFFECT (SubType 0, 1: Illusion Temple's falling stone box 78)
+//                                                      Render/Effects/ZzzEffect.cpp, Behaviors/MoveHandlers.cpp
 
-import { randInt } from './core.js';
-import { EXTRA_PARTICLES } from './extraEffects.js';
+import { randInt, RESTING_CLOUD_TICKS } from './core.js';
+import { EXTRA_EFFECTS, EXTRA_PARTICLES } from './extraEffects.js';
 import type { Particle } from './types.js';
+
+const RESTING_CLOUD_FADE = 50;
 
 /** How far a particle has drifted from where it was made. */
 function drift(o: Particle): number {
@@ -29,6 +34,8 @@ function spread(o: Particle, range: number, rise = 0): void {
 }
 
 // BITMAP_CLOUD: fog drifting slowly off its box.
+//   0-5, 7 resting clouds (Chaos Castle's cloud boxes): spread ±250 round the box, bobbing 20 up and down, 1, 4
+//     turning one way, 2, 5 the other, 0 and 3 both ways by draw slot (here by the cloud), 7 subtracted;
 //   11 red fog (Vulcanus's red fog box): its light from the start;
 //   15 coloured fog (Illusion Temple's fog boxes): fades in near the box, out beyond 50;
 //   16 black fog (the black fog box): subtracted, at most 0.2, gone beyond 100;
@@ -37,6 +44,22 @@ EXTRA_PARTICLES.cloud = {
   texture: 'cloud',
   init: (o, scale) => {
     o.lifeTime = 500;
+    if (o.subType <= 7 && o.subType !== 6) {
+      o.lifeTime = RESTING_CLOUD_TICKS;
+      o.gravity = randInt(1000);
+      o.position.x += randInt(500) - 250;
+      o.position.y += randInt(500) - 250;
+      o.position.z += randInt(20) + 20;
+      o.startPosition.copy(o.position);
+      o.scale = (randInt(20) + 180) * 0.01;
+      // turningForce: x its turning speed, y where its turn starts, z which way it turns.
+      const way = o.subType === 1 || o.subType === 4 ? 1 : o.subType === 2 || o.subType === 5 ? -1 : randInt(2) ? 1 : -1;
+      o.turningForce.set(scale + randInt(30) / 100, randInt(100) / 100, way);
+      o.angle.copy(o.light); // its light, faded in and out by the move (the angle is unused once it stands still)
+      o.light.set(0, 0, 0);
+      o.velocity.set(0, 0, 0);
+      return true;
+    }
     if (o.subType === 11) {
       spread(o, 200);
       o.scale = (randInt(15) + 15) / 30 + scale;
@@ -73,7 +96,15 @@ EXTRA_PARTICLES.cloud = {
     }
     return false;
   },
-  move: (o) => {
+  move: (o, system) => {
+    if (o.subType <= 7 && o.subType !== 6) {
+      o.position.z = o.startPosition.z + Math.sin((system.time + o.gravity) / 5000) * 20;
+      o.rotation = system.time * 0.02 * o.turningForce.x * o.turningForce.z + o.turningForce.y;
+      const age = RESTING_CLOUD_TICKS - o.lifeTime;
+      const fade = Math.min(1, age / RESTING_CLOUD_FADE, o.lifeTime / RESTING_CLOUD_FADE);
+      o.light.copy(o.angle).multiplyScalar(Math.max(0, fade));
+      return;
+    }
     if (o.lifeTime <= 10) o.live = false;
     o.position.add(o.velocity); // on top of the common move, as the desktop does
     const far = drift(o);
@@ -104,7 +135,7 @@ EXTRA_PARTICLES.cloud = {
     }
     if (far > 500) o.live = false;
   },
-  blend: (o) => (o.subType === 16 ? 'subtract' : 'glow'),
+  blend: (o) => (o.subType === 16 || o.subType === 7 ? 'subtract' : 'glow'),
 };
 
 // BITMAP_TORCH_FIRE: a flame rising off a torch box, shrinking once it has risen a while; drawn three times, each
@@ -248,3 +279,28 @@ if (spray) {
     },
   };
 }
+
+// MODEL_FALL_STONE_EFFECT SubType 0 (small) and 1 (larger): a stone of Illusion Temple's falling stone box, tumbling
+// down from the box faster and faster. They never land: the boxes stand by the temple's holes (terrain.ts holeTile)
+// and the stones fall through into the void for their 100 ticks.
+EXTRA_EFFECTS.fallStone = {
+  model: ['Object47', 'Stoneeffec.bmd'],
+  create: (o) => {
+    if (o.subType !== 0 && o.subType !== 1) return false;
+    o.lifeTime = randInt(5) + 100;
+    o.scale = o.subType === 0 ? (randInt(20) + 5) * 0.005 + o.scale * 0.05 : (randInt(10) + 5) * 0.02 + o.scale * 0.05;
+    o.angle.set(randInt(360), randInt(360), randInt(360));
+    o.position.x += randInt(100) - 50;
+    o.position.y += randInt(100) - 50;
+    o.gravity = (randInt(10) + 10) * 0.5;
+    return true;
+  },
+  move: (o) => {
+    o.position.z -= o.gravity;
+    o.gravity += 0.1;
+    o.angle.x += 0.5;
+    o.angle.y += 0.5;
+    o.angle.z += 0.5;
+    return true;
+  },
+};

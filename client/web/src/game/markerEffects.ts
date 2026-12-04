@@ -7,19 +7,23 @@
 //   Illusion Temple League's boxes are Illusion Temple's (w_CursedTemple.cpp, types 70-79, the same models);
 //   Acheron's are Aida's and Kanturu's (GMAida.cpp 56-60, GM_Kanturu_1st.cpp 81-83, GM_Kanturu_3rd.cpp 53);
 //   Uruk Mountain's are Vulcanus's and Karutan's (GM_PK_Field.cpp 0-6, GMKarutan1.cpp 113-116);
-//   Debenter's fog boxes are Illusion Temple's again, its fire box Karutan's.
+//   Debenter's fog boxes are Illusion Temple's again, its fire box Karutan's;
+//   Chaos Castle Survival's cloud boxes are Chaos Castle's (CSChaosCastle.cpp UpdateChaosCastleObjectEffects, 6-12).
 // Only the markers near the hero give off anything (the desktop animates the objects in view), within a particle
 // budget, and nothing while the effects are switched off (render/quality.ts). Season 6 maps have no row here.
 
 import * as THREE from 'three';
 import type { WorldObject } from '../formats.js';
-import type { ParticleType, SpriteType } from '../render/effects/types.js';
+import type { EffectType, ParticleType, SpriteType } from '../render/effects/types.js';
+import { RESTING_CLOUD_TICKS } from '../render/effects/core.js';
 
 /** What a marker gives off. */
 export type MarkerEffect =
   | 'fogCyan' | 'fogPink' | 'fogCyanPink' | 'fogWhite' | 'fogBlack' | 'fogGhost' | 'fogThick' | 'fogRed' | 'fogBlue' | 'fogMist'
   | 'torchRed' | 'torchCyan' | 'fireBox' | 'fireSmoke' | 'risingSmoke' | 'waterDrops' | 'toxicGas'
-  | 'mistFall' | 'mistSpray' | 'mistDrift' | 'sparklesBlue' | 'sparklesRed' | 'heatRed' | 'heatBlue' | 'firefly';
+  | 'mistFall' | 'mistSpray' | 'mistDrift' | 'sparklesBlue' | 'sparklesRed' | 'heatRed' | 'heatBlue' | 'firefly'
+  | 'fallingStones' | 'heatHaze'
+  | 'castleCloud0' | 'castleCloud1' | 'castleCloud2' | 'castleCloud3' | 'castleCloud4' | 'castleCloud5' | 'castleCloudDark';
 
 /** The marker types of each map and what they give off, by map number (rows: maps, then type → effect). */
 export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = markerRows([
@@ -46,11 +50,17 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
     64: 'fireSmoke',   // 연기박스 smoke box (Vulcanus's fire smoke box, 1)
     65: 'fogGhost',    // 유령박스 ghost box (as the ghost fog box)
     66: 'fogBlue',     // 안개박스블루 blue fog box (none placed)
+    67: 'heatHaze',    // 아지랑이박스 heat haze box (no older box: a faint warm shimmer rising)
   }],
   // Illusion Temple League (Object99): Illusion Temple's boxes 70-79, the same models.
   [[98, 99], {
     70: 'fogCyan', 71: 'fogPink', 72: 'fogCyanPink', 73: 'fogWhite', 74: 'fogBlack', 75: 'fogGhost',
-    76: 'torchRed', 77: 'torchCyan', 79: 'fogThick',
+    76: 'torchRed', 77: 'torchCyan', 78: 'fallingStones', 79: 'fogThick',
+  }],
+  // Chaos Castle Survival (Chaos Castle's files, world.ts): Chaos Castle's cloud boxes.
+  [[97], {
+    6: 'castleCloud0', 7: 'castleCloud1', 8: 'castleCloud2', 9: 'castleCloud3', 10: 'castleCloud4', 11: 'castleCloud5',
+    12: 'castleCloudDark',
   }],
   // Uruk Mountain (Object101): Vulcanus's and Karutan's boxes.
   [[100, 101], {
@@ -69,13 +79,10 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
 ]);
 
 /**
- * The hidden marker types of those maps that give off nothing here, and why: Debenter's 아지랑이박스 (heat haze, a
- * screen distortion the web doesn't draw), Illusion Temple League's 돌떨어지는박스 (falling stones: a stone model
- * effect not ported), Chaos Castle Survival's cloud boxes (Chaos Castle's own clouds aren't drawn either).
+ * The hidden marker types of those maps that give off nothing here, and why (none left: Debenter's heat haze,
+ * Illusion Temple League's falling stones and Chaos Castle Survival's clouds have rows above).
  */
-export const MARKERS_WITHOUT_EFFECT: Record<number, number[]> = {
-  95: [67], 96: [67], 98: [78], 99: [78], 97: [6, 7, 8, 9, 10, 11, 12],
-};
+export const MARKERS_WITHOUT_EFFECT: Record<number, number[]> = {};
 
 function markerRows(rows: [number[], Record<number, MarkerEffect>][]): Record<number, Record<number, MarkerEffect>> {
   const out: Record<number, Record<number, MarkerEffect>> = {};
@@ -122,6 +129,7 @@ export interface MarkerEffectTarget {
   createParticle(type: ParticleType, position: THREE.Vector3, angle: THREE.Vector3, light: THREE.Vector3, subType?: number, scale?: number): void;
   createSprite(type: SpriteType, position: THREE.Vector3, scale: number, light: THREE.Vector3): void;
   groundLight(at: THREE.Vector3, r: number, g: number, b: number, range: number): void;
+  createEffect(type: EffectType, position: THREE.Vector3, angle: THREE.Vector3, light: THREE.Vector3, subType?: number): unknown;
   counts(): { particles: number };
 }
 
@@ -198,6 +206,18 @@ function sparkles(r: number, g: number, b: number): Recipe {
   return { chance: 1 / 3, emit: (fx, e) => fx.createParticle('waterfall3', e.position, e.angle, light.set(r, g, b), 16, e.scale) };
 }
 
+/**
+ * A Chaos Castle cloud box (6-11: BITMAP_CLOUD 0-5, light 0.05, 0.05, 0.1; 12: BITMAP_CLOUD 7, grey, subtracted). The
+ * desktop makes `count` clouds at once and keeps them; here one now and then, each living RESTING_CLOUD_TICKS, so about
+ * `count` at a time.
+ */
+function castleCloud(subType: number, count: number, r = 0.05, g = 0.05, b = 0.1): Recipe {
+  return { chance: count / RESTING_CLOUD_TICKS, emit: (fx, e) => fx.createParticle('cloud', e.position, e.angle, light.set(r, g, b), subType, e.scale) };
+}
+
+const STONE_LIGHT = new THREE.Vector3(1, 0.8, 0.8);
+const DUST_LIGHT = new THREE.Vector3(0.7, 0.7, 0.8);
+
 const FOG_CYAN = fog(54, 177, 150);
 const FOG_PINK = fog(221, 121, 201);
 
@@ -259,6 +279,27 @@ const RECIPES: Record<MarkerEffect, Recipe> = {
   sparklesRed: sparkles(0.3, 0.12, 0.08),
   heatRed: heat(1, 0.25, 0.05),
   heatBlue: heat(0.1, 0.3, 1),
+  // Illusion Temple's 78: now and then (a few ms in each 500: about one tick in 70) four small stones and a larger one
+  // fall from the box, with dust (BITMAP_WATERFALL_3 / _4 2; here the waterfall box's mist) and a dark red smoke.
+  fallingStones: {
+    chance: 1 / 70,
+    emit: (fx, e) => {
+      for (let i = 0; i < 4; i++) fx.createEffect('fallStone', e.position, e.angle, STONE_LIGHT, 0);
+      fx.createEffect('fallStone', e.position, e.angle, STONE_LIGHT, 1);
+      at.set(e.position.x + rand(80) - 40, e.position.y + rand(80) - 40, e.position.z);
+      fx.createParticle('waterfall2', at, e.angle, DUST_LIGHT, 2, e.scale);
+      fx.createParticle('smoke', e.position, e.angle, light.set(0.9, 0, 0), 0, 1.5);
+    },
+  },
+  // Debenter's heat haze: the Season 9 client bends the picture over it; here a faint warm smoke rising (BITMAP_SMOKE 46).
+  heatHaze: { chance: 1 / 6, emit: (fx, e) => fx.createParticle('smoke', e.position, e.angle, light.set(0.07, 0.05, 0.03), 46, e.scale) },
+  castleCloud0: castleCloud(0, 10),
+  castleCloud1: castleCloud(1, 10),
+  castleCloud2: castleCloud(2, 10),
+  castleCloud3: castleCloud(3, 5),
+  castleCloud4: castleCloud(4, 5),
+  castleCloud5: castleCloud(5, 5),
+  castleCloudDark: castleCloud(7, 7, 0.3, 0.3, 0.3),
   // A firefly: a small yellow-green glow wandering round its box and blinking.
   firefly: {
     chance: 0,

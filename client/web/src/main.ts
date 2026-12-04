@@ -128,7 +128,7 @@ import { maxDurability, repairCost } from './game/itemValue.js';
 import { keepNextGradeSparkles } from './render/effects/nextGrade.js';
 import { DarkSideDash } from './render/effects/darkSideDash.js';
 import { DarkSideGhosts } from './game/darkSideGhosts.js';
-import { EffectSystem, WeaponTrails, ownerFromCharacter as effectOwnerOf, playSkillEffect, playSkillHit, playBuffEffect, playChainLightning, debuffTint, Buff } from './render/effects/index.js';
+import { EffectSystem, WeaponTrails, ownerFromCharacter as effectOwnerOf, playSkillEffect, playSkillHit, playBuffEffect, playChainLightning, playMasterActiveEffect, debuffTint, Buff } from './render/effects/index.js';
 import { DarkRaven, helperVariant, setCompanionEffects, setZenCollector } from './game/pets.js';
 import { Combat } from './game/combat.js';
 import { CombatOverlay } from './ui/combatOverlay.js';
@@ -2315,6 +2315,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       }
       const perf = performanceFlags();
       if (caster !== online.hero && caster.kind === 'player' && (perf.hideOtherPlayers || perf.reducedEffects)) return;
+      // The rank 6-9 master skills with Season 9 effects of their own.
+      if (playMasterActiveEffect(effects, castSkill, ownerFromCharacter(caster), target ? ownerFromCharacter(target) : null, cell)) return;
       if (isNewSkill(skill)) { playNewSkillEffect(effects, skill, ownerFromCharacter(caster), target ? ownerFromCharacter(target) : null); return; }
       playSkillEffect(effects, skill, ownerFromCharacter(caster), target ? ownerFromCharacter(target) : null, {
         shootArrow: (angleOffsetDegrees) => { if (target) for (const kind of kinds) void projectiles.shoot(caster, target, kind, { angleOffsetDegrees }); },
