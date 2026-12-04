@@ -310,9 +310,19 @@ export function drawnObjects(data: Pick<WorldData, 'worldNumber' | 'mapNumber' |
   return byType;
 }
 
+/** Illusion Temple's maps (45-50) and Season 9's Illusion Temple League (98, 99): their floors float over the void. */
+export const ILLUSION_TEMPLE_MAPS: readonly number[] = [45, 46, 47, 48, 49, 50, 98, 99];
+
+/** The terrain tile drawn as a hole on a map (createTerrain's holeTile), or -1: Illusion Temple's tile 4. */
+export function terrainHoleTile(mapNumber: number): number {
+  return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
+}
+
 export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?: (progress: number) => void): Promise<World> {
   const group = new THREE.Group();
-  const terrain = await createTerrain({ worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog });
+  const terrain = await createTerrain({
+    worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog, holeTile: terrainHoleTile(data.mapNumber),
+  });
   group.add(terrain);
 
   const files = worldModelFiles(data.worldNumber);

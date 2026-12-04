@@ -218,3 +218,9 @@ test('the real Season 9 maps place emitters for their markers', { skip: !fs.exis
   }
   for (const [map, count] of Object.entries(counts)) assert.ok(count > 50, `map ${map}: ${count} emitters`);
 });
+
+test('Illusion Temple and Illusion Temple League draw their tile 4 as a hole (AlphaTileGround03), other maps none', async () => {
+  const { terrainHoleTile } = await import(js('world.js'));
+  for (const map of [45, 46, 47, 48, 49, 50, 98, 99]) assert.equal(terrainHoleTile(map), 4, `map ${map}`);
+  for (const map of [0, 18, 39, 51, 95, 96, 97, 100]) assert.equal(terrainHoleTile(map), -1, `map ${map}`);
+});
