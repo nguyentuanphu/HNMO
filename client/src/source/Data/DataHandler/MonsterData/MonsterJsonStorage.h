@@ -19,6 +19,11 @@ namespace Data::Monsters
 // Data/Monsters/Monsters.json, relative to the client folder.
 std::filesystem::path GetMonstersFile();
 
+// Data/Monsters/Season9/Monsters.json: the Season 9 monsters and NPCs the monster list (the base game's,
+// Season 6.3, which the web game reads too) lacks, in its format; a Season 9 Realm adds them
+// (MonsterDatabase::SetSeasonEntries).
+std::filesystem::path GetSeasonNineMonstersFile();
+
 struct MonsterDataLoadResult
 {
     // The monsters with their numbers, as the file has them.

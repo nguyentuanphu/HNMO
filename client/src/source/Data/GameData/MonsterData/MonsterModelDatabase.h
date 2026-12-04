@@ -20,10 +20,16 @@ public:
     // area are skipped (the file's reader reports them).
     void Build(std::span<const MonsterModelDefinition> models);
 
+    // The models only a season's realm uses (Data/Monsters/Season9/Models.json), kept apart from the model
+    // list (the base game's): found only while SetSeasonModelsActive is on, for a slot the list has no
+    // entry for. GetAll and the editor never see them.
+    void SetSeasonModels(std::span<const MonsterModelDefinition> models);
+    void SetSeasonModelsActive(bool active);
+
     // The model of the slot; nullptr for a slot without an entry.
     const MonsterModelDefinition* Find(int slot) const;
 
-    // The models, sorted by slot.
+    // The models of the list (not the season's), sorted by slot.
     std::vector<const MonsterModelDefinition*> GetAll() const;
 
 #ifdef _EDITOR
@@ -42,6 +48,8 @@ private:
     static std::optional<size_t> IndexOf(int slot);
 
     std::vector<std::optional<MonsterModelDefinition>> m_models;
+    std::vector<std::optional<MonsterModelDefinition>> m_seasonModels;
+    bool m_seasonActive = false;
     int m_version = 0;
 };
 } // namespace Data::Monsters

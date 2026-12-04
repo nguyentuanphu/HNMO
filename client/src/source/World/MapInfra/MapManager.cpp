@@ -24,6 +24,8 @@
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Data/GameData/MonsterData/MonsterDatabase.h"
+#include "Data/GameData/MonsterData/MonsterModelDatabase.h"
 #include "World/MapInfra/SeasonNineMaps.h"
 #include "World/MapInfra/SeasonSharedAssets.h"
 #ifdef _EDITOR
@@ -942,6 +944,9 @@ void ApplyRealmDataSeason(int serverMap)
                                 GameLogic::SeasonNine::RealmKey::SeasonNine ||
                             World::SeasonNineMaps::IsSeasonNineMap(serverMap);
     const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
+    // The Season 9 monsters and NPCs (Data/Monsters/Season9/) exist only in its Realm.
+    g_MonsterDatabase.SetSeasonEntriesActive(seasonNine);
+    g_MonsterModelDatabase.SetSeasonModelsActive(seasonNine);
     if (season == Data::SeasonData::ActiveSeason())
     {
         return;

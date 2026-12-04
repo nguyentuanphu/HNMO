@@ -5,6 +5,7 @@
 
 #include <array>
 #include <bitset>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -42,13 +43,29 @@ public:
         return m_displayLocale;
     }
 
+    // The monsters only a season's realm has (Data/Monsters/Season9/Monsters.json): kept apart from the
+    // monster list, which is the base game's (Season 6.3) for both clients, and found only while
+    // SetSeasonEntriesActive is on. A number the list has is the list's. The editor never sees or saves
+    // them.
+    void SetSeasonEntries(std::span<const MonsterDefinition> monsters);
+    // On while the active Realm is that season's (CMapManager::LoadWorld).
+    void SetSeasonEntriesActive(bool active);
+    bool AreSeasonEntriesActive() const
+    {
+        return m_seasonActive;
+    }
+
     // The monster with this number; nullptr outside 0-1023 and for a number the
-    // list has no entry for. Defined here so it can be inlined.
+    // list has no entry for (nor the active season's entries). Defined here so it can be inlined.
     const MonsterDefinition* Find(int number) const
     {
-        if (number < 0 || number >= MonsterNumberCount || !m_exists[static_cast<std::size_t>(number)])
+        if (number < 0 || number >= MonsterNumberCount)
         {
             return nullptr;
+        }
+        if (!m_exists[static_cast<std::size_t>(number)])
+        {
+            return FindSeasonEntry(number);
         }
         return &m_monsters[static_cast<std::size_t>(number)];
     }
@@ -85,7 +102,17 @@ public:
 private:
     using NameBuffer = std::array<wchar_t, MaxMonsterNameLength + 1>;
 
+    struct SeasonEntry
+    {
+        MonsterDefinition monster;
+        NameBuffer displayName{};
+        NameBuffer englishName{};
+    };
+
     void FillNames(std::size_t number);
+    void FillSeasonNames(SeasonEntry& entry) const;
+    const SeasonEntry* FindSeasonEntryOf(int number) const;
+    const MonsterDefinition* FindSeasonEntry(int number) const;
 
     std::array<MonsterDefinition, MonsterNumberCount> m_monsters{};
     std::bitset<MonsterNumberCount> m_exists;
@@ -93,6 +120,9 @@ private:
     std::array<NameBuffer, MonsterNumberCount> m_englishNames{};
     std::string m_displayLocale = std::string(LocalizedString::NeutralLocale);
     UnknownMonsterLook m_unknownLook;
+    // Node-based, so their names stay where they are.
+    std::map<int, SeasonEntry> m_seasonEntries;
+    bool m_seasonActive = false;
     int m_version = 0;
     int m_builds = 0;
 };

@@ -64,6 +64,24 @@ Data::Monsters::MonsterModelsLoadResult LoadShipped()
     return Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetMonsterModelsFile());
 }
 
+// The Season 9 models (Data/Monsters/Season9/Models.json), read as the game reads them.
+Data::Monsters::MonsterModelsLoadResult LoadSeasonNine()
+{
+    ClientDataScope scope(ClientData.parent_path());
+    std::string error;
+    REQUIRE(Data::Effects::LoadEffectTypes(error));
+    return Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetSeasonNineMonsterModelsFile());
+}
+
+// The models of both lists.
+std::vector<MonsterModelDefinition> ShippedAndSeasonNine()
+{
+    std::vector<MonsterModelDefinition> models = LoadShipped().models;
+    const std::vector<MonsterModelDefinition> season = LoadSeasonNine().models;
+    models.insert(models.end(), season.begin(), season.end());
+    return models;
+}
+
 std::string Lower(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(),
@@ -173,7 +191,7 @@ TEST_CASE("Monster models: the shipped model list loads, its only warning is Mol
     REQUIRE(result.issues.size() == 1);
     CHECK(result.issues[0].severity == ItemDataIssueSeverity::Warning);
     CHECK(result.issues[0].field == "model MONSTER_MODEL_MOLT file");
-    CHECK(result.models.size() == 351);
+    CHECK(result.models.size() == 295);
 }
 
 TEST_CASE("Monster models: the shipped model list is written as its writer writes it [data][monsters]")
@@ -189,8 +207,7 @@ TEST_CASE("Monster models: the shipped model list is written as its writer write
 
 TEST_CASE("Monster models: the files and texture folders of the shipped list are spelled as on disk [data][monsters]")
 {
-    const Data::Monsters::MonsterModelsLoadResult result = LoadShipped();
-    for (const MonsterModelDefinition& model : result.models)
+    for (const MonsterModelDefinition& model : ShippedAndSeasonNine())
     {
         INFO(model.slot);
         // Molt's file is missing, here and in the original client (P1).
@@ -234,8 +251,7 @@ TEST_CASE("Monster models: the shipped models' textures are in their folders [da
         // opened them from Monster too (Q-MN45a).
         "MONSTER_MODEL_GAYION mu_rgb_lights.jpg",
     };
-    const Data::Monsters::MonsterModelsLoadResult result = LoadShipped();
-    for (const MonsterModelDefinition& model : result.models)
+    for (const MonsterModelDefinition& model : ShippedAndSeasonNine())
     {
         if (model.slot == "MONSTER_MODEL_MOLT")
         {
@@ -271,3 +287,21 @@ TEST_CASE("Monster models: the game's load fills the model table [data][monsters
     CHECK(g_MonsterModelDatabase.Find(MODEL_PLAYER) == nullptr);
 }
 
+TEST_CASE("Monster models: the Season 9 models load without problems, apart from the base list [data][monsters]")
+{
+    const Data::Monsters::MonsterModelsLoadResult result = LoadSeasonNine();
+    INFO(Messages(result.issues));
+    CHECK(result.issues.empty());
+    CHECK(result.models.size() == 56);
+    for (const MonsterModelDefinition& model : result.models)
+    {
+        CHECK(IsSeasonNineModel(model.slot));
+    }
+    for (const MonsterModelDefinition& model : LoadShipped().models)
+    {
+        CHECK_FALSE(IsSeasonNineModel(model.slot));
+    }
+    const std::optional<std::string> text = Data::ReadTextFile(ClientData / "Monsters" / "Season9" / "Models.json");
+    REQUIRE(text);
+    CHECK(Data::Monsters::WriteMonsterModelsJson(result.models) == *text);
+}

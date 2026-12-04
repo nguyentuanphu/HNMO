@@ -266,6 +266,10 @@ public:
 
 private:
     static void OnLocaleChanged(void* context) noexcept;
+    // The Season 9 monsters and models (Data/Monsters/Season9/), apart from the base game's lists, which
+    // both clients read; a Season 9 Realm finds them (CMapManager::LoadWorld). Problems are logged only.
+    void LoadSeasonNineMonsters();
+    void LoadSeasonNineModels();
     void RegisterLocaleObserver();
 #ifdef _EDITOR
     void NotifyNamesChanged(int number) const;

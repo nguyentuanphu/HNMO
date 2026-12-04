@@ -16,6 +16,11 @@ namespace
 constexpr const char* MonsterModelsFile = "Data/Monsters/Models.json";
 } // namespace
 
+std::filesystem::path GetSeasonNineMonsterModelsFile()
+{
+    return "Data/Monsters/Season9/Models.json";
+}
+
 std::filesystem::path GetMonsterModelsFile()
 {
     return MonsterModelsFile;
