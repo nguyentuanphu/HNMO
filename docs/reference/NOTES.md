@@ -200,3 +200,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 **Season 9 pack-only items:** some pack-only item models (`Data/s9/Item/*.bmd`) have their textures in `Data_S9/Item/Texture/`, which their item model data does not name. Example: `rewardbox02.OZJ`.
 
 **Desktop with no audio device:** the client logs "No playback device found", but music paths are still resolved and logged.
+
+**`deferred_tcp_pipe` on this PC (late 4 Dec 2026):** it failed three times in a row, also run alone, with SocketException 10054 in `ServerCloseEndsInput`. It also logs "this computer loses the FIN of a half-closed loopback connection … (a network filter)". Earlier the same day it passed when run alone. No branch had changed `client/ClientLibrary` or `client/tests/network`, so treat it as this machine's network stack (VPN or filter), not as a code failure.
+
+**Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
