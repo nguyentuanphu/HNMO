@@ -432,5 +432,8 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets BlessEffect from the configuration name resources.</summary>
         public static string BlessEffect { get { return ResourceManager.GetString("BlessEffect", resourceCulture); } }
+
+        /// <summary>Gets BlindEffect from the configuration name resources.</summary>
+        public static string BlindEffect { get { return ResourceManager.GetString("BlindEffect", resourceCulture); } }
     }
 }

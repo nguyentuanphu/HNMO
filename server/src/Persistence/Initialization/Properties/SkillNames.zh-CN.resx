@@ -1161,4 +1161,13 @@
   <data name="PoisonArrowStrengthener" xml:space="preserve">
     <value>毒箭强化</value>
   </data>
+  <data name="SummonSatyros" xml:space="preserve">
+    <value>召唤萨提罗斯</value>
+  </data>
+  <data name="Blind" xml:space="preserve">
+    <value>致盲</value>
+  </data>
+  <data name="BlindStrengthener" xml:space="preserve">
+    <value>致盲强化</value>
+  </data>
 </root>

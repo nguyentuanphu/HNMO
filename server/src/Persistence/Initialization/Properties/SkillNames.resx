@@ -1161,4 +1161,13 @@
   <data name="PoisonArrowStrengthener" xml:space="preserve">
     <value>Poison Arrow Strengthener</value>
   </data>
+  <data name="SummonSatyros" xml:space="preserve">
+    <value>Summon Satyros</value>
+  </data>
+  <data name="Blind" xml:space="preserve">
+    <value>Blind</value>
+  </data>
+  <data name="BlindStrengthener" xml:space="preserve">
+    <value>Blind Strengthener</value>
+  </data>
 </root>

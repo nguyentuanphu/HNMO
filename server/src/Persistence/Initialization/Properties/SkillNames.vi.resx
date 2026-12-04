@@ -385,4 +385,7 @@
   <data name="BlessStrengthener" xml:space="preserve"><value>Tăng cường Chúc Phúc</value></data>
   <data name="PoisonArrow" xml:space="preserve"><value>Tên Độc</value></data>
   <data name="PoisonArrowStrengthener" xml:space="preserve"><value>Tăng cường Tên Độc</value></data>
+  <data name="SummonSatyros" xml:space="preserve"><value>Triệu Hồi Satyros</value></data>
+  <data name="Blind" xml:space="preserve"><value>Mù Lòa</value></data>
+  <data name="BlindStrengthener" xml:space="preserve"><value>Tăng cường Mù Lòa</value></data>
 </root>

@@ -58,4 +58,5 @@
   <data name="WeakeningCurseEffect" xml:space="preserve"><value>Lời nguyền suy yếu</value></data>
   <data name="IronDefenseEffect" xml:space="preserve"><value>Phòng Thủ Thép</value></data>
   <data name="BlessEffect" xml:space="preserve"><value>Chúc Phúc</value></data>
+  <data name="BlindEffect" xml:space="preserve"><value>Mù Lòa</value></data>
 </root>
