@@ -820,11 +820,12 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
             result.errorCode = decoded.errorCode.empty() ? "dds_decode_failed" : decoded.errorCode;
             return result;
         }
-        DecodedDdsImage cropped = CropRgbaImage(decoded, dep.gfxWidth, dep.gfxHeight);
+        // The texture is the art rescaled to a power of two: scale it back to the GFx size.
+        DecodedDdsImage cropped = ResampleRgbaImage(decoded, dep.gfxWidth, dep.gfxHeight);
         if (!cropped.ok)
         {
             cleanupStaging();
-            result.errorCode = cropped.errorCode.empty() ? "dds_crop_failed" : cropped.errorCode;
+            result.errorCode = cropped.errorCode.empty() ? "dds_resample_failed" : cropped.errorCode;
             return result;
         }
         std::vector<std::uint8_t> pngBytes;

@@ -332,6 +332,70 @@ DecodedDdsImage CropRgbaImage(const DecodedDdsImage& src, std::uint32_t gfxWidth
     return out;
 }
 
+DecodedDdsImage ResampleRgbaImage(const DecodedDdsImage& src, std::uint32_t gfxWidth, std::uint32_t gfxHeight)
+{
+    DecodedDdsImage out;
+    if (!src.ok || src.width == 0 || src.height == 0 || src.rgba.size() < static_cast<std::size_t>(src.width) * src.height * 4u)
+    {
+        out.errorCode = src.errorCode.empty() ? "invalid_source_image" : src.errorCode;
+        return out;
+    }
+    const std::uint32_t w = gfxWidth > 0 ? std::min(gfxWidth, kMaxDdsDimension) : src.width;
+    const std::uint32_t h = gfxHeight > 0 ? std::min(gfxHeight, kMaxDdsDimension) : src.height;
+    if (w == src.width && h == src.height)
+        return src;
+
+    // Each output pixel averages the source area it covers (partial pixels weighted), in premultiplied
+    // alpha so transparent texels do not darken the edges.
+    const double scaleX = static_cast<double>(src.width) / w;
+    const double scaleY = static_cast<double>(src.height) / h;
+    out.width = w;
+    out.height = h;
+    out.rgba.resize(static_cast<std::size_t>(w) * h * 4u);
+    for (std::uint32_t y = 0; y < h; ++y)
+    {
+        const double y0 = y * scaleY;
+        const double y1 = std::min<double>(src.height, (y + 1) * scaleY);
+        for (std::uint32_t x = 0; x < w; ++x)
+        {
+            const double x0 = x * scaleX;
+            const double x1 = std::min<double>(src.width, (x + 1) * scaleX);
+            double sum[4] = {0.0, 0.0, 0.0, 0.0};
+            double area = 0.0;
+            for (std::uint32_t sy = static_cast<std::uint32_t>(y0); sy < src.height && sy < y1; ++sy)
+            {
+                const double wy = std::min<double>(sy + 1, y1) - std::max<double>(sy, y0);
+                if (wy <= 0.0)
+                    continue;
+                for (std::uint32_t sx = static_cast<std::uint32_t>(x0); sx < src.width && sx < x1; ++sx)
+                {
+                    const double wx = std::min<double>(sx + 1, x1) - std::max<double>(sx, x0);
+                    if (wx <= 0.0)
+                        continue;
+                    const double weight = wx * wy;
+                    const std::uint8_t* p = src.rgba.data() + (static_cast<std::size_t>(sy) * src.width + sx) * 4u;
+                    const double alpha = p[3] / 255.0;
+                    sum[0] += p[0] * alpha * weight;
+                    sum[1] += p[1] * alpha * weight;
+                    sum[2] += p[2] * alpha * weight;
+                    sum[3] += alpha * weight;
+                    area += weight;
+                }
+            }
+            std::uint8_t* q = out.rgba.data() + (static_cast<std::size_t>(y) * w + x) * 4u;
+            const double alpha = area > 0.0 ? sum[3] / area : 0.0;
+            for (int c = 0; c < 3; ++c)
+            {
+                const double value = sum[3] > 0.0 ? sum[c] / sum[3] : 0.0;
+                q[c] = static_cast<std::uint8_t>(std::min(255.0, std::max(0.0, value) + 0.5));
+            }
+            q[3] = static_cast<std::uint8_t>(std::min(255.0, alpha * 255.0 + 0.5));
+        }
+    }
+    out.ok = true;
+    return out;
+}
+
 bool EncodeRgbaToPng(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba,
                      std::vector<std::uint8_t>& outPng)
 {

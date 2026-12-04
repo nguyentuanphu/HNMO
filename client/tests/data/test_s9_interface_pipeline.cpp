@@ -186,6 +186,48 @@ TEST_CASE("S9DdsDecoder decodes RGBA32 with explicit channel masks and rejects m
     CHECK(DecodeDdsToRgba(badFourcc).errorCode == "dds_unsupported_fourcc");
 }
 
+TEST_CASE("S9 textures scale back from their power-of-two DDS to their GFx size [data][season]")
+{
+    // 4 x 2: left half opaque red, right half blue whose right column is fully transparent green.
+    DecodedDdsImage src;
+    src.ok = true;
+    src.width = 4;
+    src.height = 2;
+    for (int y = 0; y < 2; ++y)
+    {
+        src.rgba.insert(src.rgba.end(), {255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 0});
+    }
+    const DecodedDdsImage half = ResampleRgbaImage(src, 2, 1);
+    REQUIRE(half.ok);
+    REQUIRE(half.width == 2);
+    REQUIRE(half.height == 1);
+    REQUIRE(half.rgba.size() == 8u);
+    // The whole texture is kept, squeezed: red on the left, blue on the right.
+    CHECK(half.rgba[0] == 255);
+    CHECK(half.rgba[2] == 0);
+    CHECK(half.rgba[3] == 255);
+    // The transparent texel's green does not bleed in; it only halves the coverage.
+    CHECK(half.rgba[4] == 0);
+    CHECK(half.rgba[5] == 0);
+    CHECK(half.rgba[6] == 255);
+    CHECK(half.rgba[7] == 128);
+
+    // A non-integer ratio (3 -> 2) weighs the shared texel by the part each output pixel covers.
+    DecodedDdsImage row;
+    row.ok = true;
+    row.width = 3;
+    row.height = 1;
+    row.rgba = {0, 0, 0, 255, 90, 90, 90, 255, 180, 180, 180, 255};
+    const DecodedDdsImage two = ResampleRgbaImage(row, 2, 1);
+    REQUIRE(two.ok);
+    CHECK(two.rgba[0] == 30);  // (0 * 1 + 90 * 0.5) / 1.5
+    CHECK(two.rgba[4] == 150); // (90 * 0.5 + 180 * 1) / 1.5
+
+    // Same size: unchanged; a broken source fails.
+    CHECK(ResampleRgbaImage(row, 3, 1).rgba == row.rgba);
+    CHECK_FALSE(ResampleRgbaImage(DecodedDdsImage{}, 2, 2).ok);
+}
+
 TEST_CASE("S9GfxParser extracts DefineExternalImage2, PlaceObject2, ImportAssets2 and rejects corrupt GFX [data][season]")
 {
     std::vector<std::uint8_t> tags;
@@ -418,7 +460,7 @@ TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, an
         REQUIRE(out.good());
     };
 
-    // Build synthetic 4x4 RGBA32 DDS (cropped to 3x2 by DefineExternalImage2)
+    // Build synthetic 4x4 RGBA32 DDS (scaled to 3x2 by DefineExternalImage2)
     auto makeDds = [](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {
         std::vector<std::uint8_t> dds(128 + 4 * 4 * 4, 0);
         dds[0] = 'D'; dds[1] = 'D'; dds[2] = 'S'; dds[3] = ' ';
