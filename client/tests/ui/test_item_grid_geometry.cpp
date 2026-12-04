@@ -96,3 +96,14 @@ TEST_CASE("a dragged item keeps its hold across grid pitches")
         CHECK(top == 1000 - offset);
     }
 }
+
+TEST_CASE("an equipped item is scaled to fit its slot, never enlarged")
+{
+    // A 1 x 4 staff (26 x 104 at a 26 px pitch) in a 52 x 78 weapon slot: 78 / 104.
+    CHECK(UI::Items::SlotFitScale(52.f, 78.f, 1, 4, 26.f, 26.f) == doctest::Approx(0.75f));
+    // 4 x 3 wings (104 x 78) in an 89 x 52 slot: the height is tighter, 52 / 78.
+    CHECK(UI::Items::SlotFitScale(89.f, 52.f, 4, 3, 26.f, 26.f) == doctest::Approx(52.f / 78.f));
+    // Already fits: as drawn.
+    CHECK(UI::Items::SlotFitScale(52.f, 52.f, 2, 2, 26.f, 26.f) == doctest::Approx(1.f));
+    CHECK(UI::Items::SlotFitScale(52.f, 52.f, 0, 2, 26.f, 26.f) == doctest::Approx(1.f));
+}

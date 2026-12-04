@@ -1,4 +1,4 @@
-﻿///////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
@@ -3155,6 +3155,12 @@ constexpr float GambleItemTurnSpeed = 0.2f;
 constexpr float SelectedItemTurnSpeed = 0.45f;
 } // namespace
 
+namespace
+{
+// The scale RenderItem3DFitted() draws the next preview at (1: as the item's display data says).
+float g_PreviewFit = 1.f;
+} // namespace
+
 void RenderObjectScreen(int Type, int ItemLevel, int excellentFlags, int ancientDiscriminator, vec3_t Target,
                         int Select, bool PickUp)
 {
@@ -3212,7 +3218,7 @@ void RenderObjectScreen(int Type, int ItemLevel, int excellentFlags, int ancient
     CameraProjection::WorldToScreen(g_Camera, Position, &ScreenPos_X, &ScreenPos_Y);
 #endif //PBG_ADD_ITEMRESIZE
 
-    o->Scale = Scale;
+    o->Scale = Scale * g_PreviewFit;
 
     VectorCopy(Position, o->Position);
 
@@ -3237,6 +3243,14 @@ void RenderItem3D(float sx, float sy, float Width, float Height, int Type, int L
     const bool hovered = g_fWindowMouseX >= sx && g_fWindowMouseX < sx + Width && g_fWindowMouseY >= sy &&
                          g_fWindowMouseY < sy + Height;
     RenderItem3DAt(sx, sy, Width, Height, Type, Level, excellentFlags, ancientDiscriminator, PickUp, hovered);
+}
+
+void RenderItem3DFitted(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,
+                        int ancientDiscriminator, float fit)
+{
+    g_PreviewFit = fit > 0.f ? fit : 1.f;
+    RenderItem3D(sx, sy, Width, Height, Type, Level, excellentFlags, ancientDiscriminator, false);
+    g_PreviewFit = 1.f;
 }
 
 void RenderItem3DWithHover(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,

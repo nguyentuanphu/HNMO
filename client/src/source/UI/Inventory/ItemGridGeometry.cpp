@@ -50,4 +50,14 @@ void AnchoredTopLeft(float pointerX, float pointerY, const PickupAnchor& anchor,
     left = static_cast<int>(std::lround(pointerX - anchor.column * pitchX));
     top = static_cast<int>(std::lround(pointerY - anchor.row * pitchY));
 }
+
+float SlotFitScale(float slotWidth, float slotHeight, int cellsWide, int cellsHigh, float pitchX, float pitchY)
+{
+    const float width = static_cast<float>(cellsWide) * pitchX;
+    const float height = static_cast<float>(cellsHigh) * pitchY;
+    if (width <= 0.f || height <= 0.f || slotWidth <= 0.f || slotHeight <= 0.f)
+        return 1.f;
+    const float fit = slotWidth / width < slotHeight / height ? slotWidth / width : slotHeight / height;
+    return fit < 1.f ? fit : 1.f;
+}
 } // namespace UI::Items

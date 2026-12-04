@@ -49,6 +49,11 @@ private:
     int m_Rows = 0;
 };
 
+// How much an item drawn as it is in a grid of this pitch (its model filling cellsWide x cellsHigh`r
+// cells) is scaled to fit a slot of slotWidth x slotHeight pixels, as the Season 9 paperdoll fits
+// every item to its slot: 1 when it fits already (never larger), else the tighter side's share.
+float SlotFitScale(float slotWidth, float slotHeight, int cellsWide, int cellsHigh, float pitchX, float pitchY);
+
 // Where the pointer holds a dragged item, in cells from its top-left, so a drag keeps its hold
 // across grids of different pitches.
 struct PickupAnchor
