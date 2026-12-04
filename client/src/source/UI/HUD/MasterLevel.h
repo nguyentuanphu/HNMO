@@ -99,6 +99,10 @@ public:
 
     void OpenMasterSkillTreeData(const wchar_t* path);
     void OpenMasterSkillTooltip(const wchar_t* path);
+    // Adds the nodes of a plain text file (one node a line: index classCode group requiredPoints maxLevel require1 require2
+    // skill; '#' starts a comment) which the tree file lacks, each with a plain tooltip if the tooltip file has none.
+    // Call it after OpenMasterSkillTreeData and OpenMasterSkillTooltip. Returns the number of added nodes.
+    int OpenMasterSkillTreeExtra(const wchar_t* path);
     void InitMasterSkillPoint();
     void SetMasterType(CLASS_TYPE Class);
 

@@ -96,29 +96,14 @@ export function loadMasterTreeData(): Promise<MasterTreeData> {
         defaultValue: v.getFloat32(20, true),
       });
     }
-    if (currentSeason() === 's9') {
-      const s9Tree = await fetch('/data/Season9/master-tree.json')
-        .then((r) => (r.ok ? r.json() as Promise<{ nodes?: Array<{ index: number; classCode: number; group: number; requiredPoints: number; maxLevel: number; requires: [number, number]; skill: number }> }> : null))
-        .catch(() => null);
-      if (s9Tree?.nodes?.length) {
-        const seen = new Set(nodes.map((n) => `${n.classCode}:${n.skill}`));
-        for (const extra of s9Tree.nodes) {
-          const key = `${extra.classCode}:${extra.skill}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          nodes.push({
-            index: extra.index,
-            classCode: extra.classCode,
-            group: extra.group,
-            requiredPoints: extra.requiredPoints,
-            maxLevel: extra.maxLevel,
-            arrow: 0,
-            requires: extra.requires,
-            skill: extra.skill,
-            defaultValue: 0,
-          });
-        }
-      }
+    // The server's tree has nodes the client file lacks: the Season 9 realm takes its whole tree, the Season 6.3 realm
+    // the rank 6-9 nodes of the server's Season 6.3 tree (without the Season 9-only ones).
+    const extraNames = new Map<string, string>();
+    const extraTree = await fetch(currentSeason() === 's9' ? '/data/Season9/master-tree.json' : '/data/Season6/master-tree-extra.json')
+      .then((r) => (r.ok ? r.json() as Promise<{ nodes?: ExtraTreeNode[] }> : null))
+      .catch(() => null);
+    if (extraTree?.nodes?.length) {
+      for (const node of mergeExtraNodes(nodes, extraTree.nodes)) extraNames.set(`${node.classCode}:${node.skill}`, node.name ?? '');
     }
     const tooltips: MasterTooltip[] = [];
     for (let i = 0; i < MAX_MASTER_SKILL_DATA && (i + 1) * TOOLTIP_RECORD <= tooltip.length; i++) {
@@ -130,9 +115,67 @@ export function loadMasterTreeData(): Promise<MasterTreeData> {
         info: [text(v, 6, 64), text(v, 70, 256), text(v, 326, 32), text(v, 358, 64), text(v, 422, 64), text(v, 486, 64), text(v, 550, 64)],
       });
     }
+    // A node of the extra data without a tooltip in the client file gets a plain one, so its hint shows.
+    const withTooltip = new Set(tooltips.map((t) => `${t.classCode}:${t.skill}`));
+    for (const [key, name] of extraNames) {
+      const [classCode, skill] = key.split(':').map(Number);
+      if (withTooltip.has(key) || tooltips.some((t) => t.skill === skill && (t.classCode & classCode) !== 0)) continue;
+      tooltips.push(plainTooltip(skill, classCode, name));
+    }
     return { nodes, tooltips };
   })();
   return treeData;
+}
+
+/** A node of the extra tree data (public/data/Season9/master-tree.json, public/data/Season6/master-tree-extra.json). */
+export interface ExtraTreeNode {
+  index: number;
+  classCode: number;
+  group: number;
+  requiredPoints: number;
+  maxLevel: number;
+  requires: [number, number];
+  skill: number;
+  name?: string;
+}
+
+/**
+ * Adds the extra nodes which the client file doesn't have for their class (same class and skill), and never on a place
+ * (class and index) which the file uses; returns the added ones.
+ */
+export function mergeExtraNodes(nodes: MasterTreeNode[], extra: ExtraTreeNode[]): ExtraTreeNode[] {
+  const seen = new Set(nodes.map((n) => `${n.classCode}:${n.skill}`));
+  const places = new Set(nodes.map((n) => `${n.classCode}:${n.index}`));
+  const added: ExtraTreeNode[] = [];
+  for (const node of extra) {
+    const key = `${node.classCode}:${node.skill}`;
+    const place = `${node.classCode}:${node.index}`;
+    if (seen.has(key) || places.has(place)) continue;
+    seen.add(key);
+    places.add(place);
+    nodes.push({
+      index: node.index,
+      classCode: node.classCode,
+      group: node.group,
+      requiredPoints: node.requiredPoints,
+      maxLevel: node.maxLevel,
+      arrow: 0,
+      requires: node.requires,
+      skill: node.skill,
+      defaultValue: 0,
+    });
+    added.push(node);
+  }
+  return added;
+}
+
+/** A plain tooltip for a node which the client's tooltip file doesn't have. */
+export function plainTooltip(skill: number, classCode: number, name: string): MasterTooltip {
+  return {
+    skill,
+    classCode,
+    info: ['Rank %d, Skill Level: %d/%d', `${name}: %0.2f`, 'Required Point: %d point', '', 'Requires a skill of the previous rank of Lv. 10 or higher.', 'Requires the skill before it of Lv. 10 or higher.', ''],
+  };
 }
 
 /** MASTER_SKILL_TREE_CLASS of a master class (SetMasterType), by the server's class number; 0 for none. */
