@@ -334,11 +334,16 @@ TEST_CASE("the key each rank 6-9 active skill is sent to [gamelogic][skills]")
 
 TEST_CASE("the skill distance the client walks and aims by is never below the server's range [gamelogic][skills]")
 {
-    // Earth Prison's skill data says 0: without the server's 3 the hero would walk onto the target and never cast.
+    // GetSkillDistance passes the skill data's distance through CastRange (the skill table isn't loaded in a unit test,
+    // so CastRange is what is checked). Earth Prison's data says 0: without the server's 3 the hero would walk onto the
+    // target and never cast.
     for (const Actives::Entry& row : Actives::Table)
     {
         CAPTURE(static_cast<int>(row.number));
-        CHECK(gSkillManager.GetSkillDistance(row.number, nullptr) >= static_cast<float>(row.serverRange));
+        CHECK(Actives::CastRange(row.number, 0.f) == doctest::Approx(static_cast<float>(row.serverRange)));
+        CHECK(Actives::CastRange(row.number, 8.f) == doctest::Approx(8.f));
     }
-    CHECK(gSkillManager.GetSkillDistance(AT_SKILL_EARTH_PRISON, nullptr) >= 3.f);
+    // Other skills keep the data's distance, 0 included.
+    CHECK(Actives::CastRange(AT_SKILL_TELEPORT, 0.f) == doctest::Approx(0.f));
+    CHECK(Actives::CastRange(41, 4.f) == doctest::Approx(4.f));
 }
