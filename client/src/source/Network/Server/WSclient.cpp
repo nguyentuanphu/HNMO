@@ -90,6 +90,8 @@
 #include "GameLogic/Events/w_CursedTemple.h"
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 
 #include "Character/CharacterManager.h"
 
@@ -4164,6 +4166,15 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         sc->SkillSuccess = (Success != 0);
         sc->Skill = MagicNumber;
     }
+
+    // The rank 6-9 active master skills: the caster's action and the skill's effect.
+    if (GameLogic::Skills::MasterActives::IsMasterActive(MagicNumber))
+    {
+        GameLogic::Combat::ShowMasterActiveSkill(sc, tc, MagicNumber, sc->PositionX, sc->PositionY);
+        sc->AttackTime = 1;
+        return (TRUE);
+    }
+
     switch (MagicNumber)
     {
     case AT_SKILL_MONSTER_SUMMON:
@@ -5166,7 +5177,12 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
 
     so->Angle[2] = (Data->Angle / 255.f) * 360.f;
 
-    if (so->Type == MODEL_PLAYER)
+    if (GameLogic::Skills::MasterActives::IsMasterActive(MagicNumber))
+    {
+        // The rank 6-9 active master skills: the caster's action and the effect at the aimed cell.
+        GameLogic::Combat::ShowMasterActiveSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
+    }
+    else if (so->Type == MODEL_PLAYER)
     {
         if (sc != Hero)
         {

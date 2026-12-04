@@ -27,6 +27,12 @@ bool IsPartyMemberSkill(CLASS_TYPE heroBaseClass, ActionSkillType skill)
     case AT_SKILL_SOUL_BARRIER_PROFICIENCY:
     case AT_SKILL_ALICE_THORNS:
     case AT_SKILL_RECOVER:
+    // The elf's rank 6-9 skills on a player (Cure, Party Healing, Bless).
+    case AT_SKILL_CURE:
+    case AT_SKILL_PARTY_HEALING:
+    case AT_SKILL_PARTY_HEALING_STR:
+    case AT_SKILL_BLESS:
+    case AT_SKILL_BLESS_STR:
         return true;
     default:
         return false;
