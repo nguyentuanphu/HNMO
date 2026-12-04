@@ -1045,6 +1045,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ValueTask MoveAsync(Point target) => this._movement.MoveAsync(target);
 
     /// <summary>
+    /// Moves the player to the coordinates its client asked for (instant move request), unless it is frozen, stunned or asleep;
+    /// then the client is put back to the server position.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <returns><c>true</c>, if the player was moved; <c>false</c>, if the request was rejected.</returns>
+    public ValueTask<bool> MoveByClientRequestAsync(Point target) => this._movement.MoveByClientRequestAsync(target);
+
+    /// <summary>
     /// Walks to the specified target coordinates using the specified steps.
     /// </summary>
     /// <param name="target">The target.</param>
