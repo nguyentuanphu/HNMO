@@ -372,4 +372,6 @@
   <data name="DarkSideMastery" xml:space="preserve"><value>Tinh thông Mặt Tối</value></data>
   <data name="DragonSlasherStrengthener" xml:space="preserve"><value>Tăng cường Long Trảm</value></data>
   <data name="DragonSlasherMastery" xml:space="preserve"><value>Tinh thông Long Trảm</value></data>
+  <data name="BloodStorm" xml:space="preserve"><value>Bão Máu</value></data>
+  <data name="BloodStormStrengthener" xml:space="preserve"><value>Tăng cường Bão Máu</value></data>
 </root>

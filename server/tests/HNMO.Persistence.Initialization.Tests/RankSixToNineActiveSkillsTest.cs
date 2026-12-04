@@ -1,0 +1,115 @@
+// <copyright file="RankSixToNineActiveSkillsTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.Persistence.Initialization.Skills;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.VersionSeasonSix;
+
+/// <summary>
+/// The active skills of ranks 6-9 of the suites' master trees and their strengtheners.
+/// </summary>
+[TestFixture]
+internal class RankSixToNineActiveSkillsTest
+{
+    private const byte BladeMaster = 7;
+    private const byte GrandMaster = 3;
+    private const byte HighElf = 11;
+    private const byte DuelMaster = 13;
+    private const byte LordEmperor = 17;
+    private const byte DimensionMaster = 23;
+    private const byte FistMaster = 25;
+
+    private IContext _context = null!;
+    private GameConfiguration _configuration = null!;
+
+    /// <summary>Creates the Season 6 data once.</summary>
+    /// <returns>A task.</returns>
+    [OneTimeSetUp]
+    public async Task SetUpAsync()
+    {
+        (this._context, this._configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+    }
+
+    /// <summary>Disposes the context.</summary>
+    [OneTimeTearDown]
+    public void TearDown() => this._context.Dispose();
+
+    /// <summary>Each active node takes all 10 points, its strengthener 1 to 20 and requires it.</summary>
+    [Test]
+    public void ActiveNodesAndStrengthenersFollowTheTree()
+    {
+        foreach (var number in SkillsInitializer.RankSixToNineActiveSkillNumbers)
+        {
+            var skill = this.Skill(number);
+            var definition = skill.MasterDefinition!;
+            Assert.That(definition, Is.Not.Null, number.ToString());
+            if (definition.Rank == 9 || definition.ReplacedSkill is not null)
+            {
+                Assert.That(definition.MaximumLevel, Is.EqualTo(20), number.ToString());
+                Assert.That(definition.MinimumLevel, Is.EqualTo(1), number.ToString());
+                Assert.That(definition.RequiredMasterSkills.Select(s => s.Number), Is.EqualTo(new[] { definition.ReplacedSkill!.Number }), number.ToString());
+                Assert.That(skill.SkillType, Is.EqualTo(definition.ReplacedSkill.SkillType), number.ToString());
+            }
+            else
+            {
+                Assert.That(definition.MaximumLevel, Is.EqualTo(10), number.ToString());
+                Assert.That(definition.MinimumLevel, Is.EqualTo(10), number.ToString());
+                Assert.That(definition.TargetAttribute, Is.Not.Null, $"{number}: its value isn't damage");
+            }
+        }
+    }
+
+    /// <summary>The update adds them to a database which doesn't have them.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task UpdateAddsTheActiveSkillsAsync()
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        using var _ = context;
+        foreach (var number in SkillsInitializer.RankSixToNineActiveSkillNumbers.Reverse())
+        {
+            configuration.Skills.Remove(configuration.Skills.First(s => s.Number == (short)number));
+        }
+
+        var update = new RankSixToNineActiveSkillsUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        foreach (var number in SkillsInitializer.RankSixToNineActiveSkillNumbers)
+        {
+            Assert.That(configuration.Skills.Count(s => s.Number == (short)number), Is.EqualTo(1), number.ToString());
+            Assert.That(configuration.Skills.First(s => s.Number == (short)number).MasterDefinition, Is.Not.Null, number.ToString());
+        }
+    }
+
+    /// <summary>Blood Storm: rank 8 for the Blade Master and Duel Master, 170 damage around the target point; the strengthener adds 5.02 to 44.08.</summary>
+    [Test]
+    public void BloodStorm()
+    {
+        var skill = this.Skill(SkillNumber.BloodStorm);
+        Assert.That(skill.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { BladeMaster, DuelMaster }));
+        Assert.That(skill.MasterDefinition!.Rank, Is.EqualTo(8));
+        Assert.That(skill.AttackDamage, Is.EqualTo(170));
+        Assert.That(skill.SkillType, Is.EqualTo(SkillType.AreaSkillAutomaticHits));
+        Assert.That(skill.AreaSkillSettings!.UseTargetAreaFilter, Is.True);
+        Assert.That(skill.Range, Is.EqualTo(3));
+        Assert.That(Value(skill, 10), Is.Zero, "the value isn't added to the damage");
+
+        var strengthener = this.Skill(SkillNumber.BloodStormStrengthener);
+        Assert.That(strengthener.MasterDefinition!.ReplacedSkill, Is.SameAs(skill));
+        Assert.That(strengthener.AttackDamage, Is.EqualTo(170));
+        Assert.That(strengthener.MasterDefinition.TargetAttribute, Is.Null, "its value is damage");
+        Assert.That(Value(strengthener, 20), Is.EqualTo(44.08f).Within(0.01f));
+        Assert.That(strengthener.AreaSkillSettings, Is.Not.Null);
+    }
+
+    private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
+
+    private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);
+}

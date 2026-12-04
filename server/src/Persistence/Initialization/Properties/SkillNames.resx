@@ -1122,4 +1122,10 @@
   <data name="DragonSlasherMastery" xml:space="preserve">
     <value>Dragon Slasher Mastery</value>
   </data>
+  <data name="BloodStorm" xml:space="preserve">
+    <value>Blood Storm</value>
+  </data>
+  <data name="BloodStormStrengthener" xml:space="preserve">
+    <value>Blood Storm Strengthener</value>
+  </data>
 </root>
