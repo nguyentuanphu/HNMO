@@ -70,6 +70,7 @@ export type EffectType =
   // The rank 6-9 master skills' Season 9 models (masterSkillEffects.ts):
   | 'bloodStormSword' | 'bloodStormFall' | 'bloodStormFallBig' | 'bloodStormImpact'
   | 'earthPrisonTower' | 'earthPrisonGlow' | 'earthPrisonColumn' | 'poisonArrow'
+  | 'fallStone' // MODEL_FALL_STONE_EFFECT: a stone of Illusion Temple's falling stone box (ambientParticles.ts)
   | 'ironDefenseCircle' | 'runeCircle' | 'masterEmblem' | 'bloodHowlColumn' | 'bloodHowlRing'
   | 'blessSphere' | 'cureBurst' | 'partyHealingRing'
   | 'energy' // BITMAP_ENERGY: Energy Ball's flying ball

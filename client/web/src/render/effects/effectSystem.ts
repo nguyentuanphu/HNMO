@@ -62,7 +62,9 @@ const S9_MODEL_TEXTURE_DIRS = ['s9/Skill', 's9/Effect', 's9/Item'];
 
 /** The folders a model's textures are looked for in. */
 export function modelTextureDirs(modelDir: string): string[] {
-  return modelDir.startsWith('s9/') ? S9_MODEL_TEXTURE_DIRS : MODEL_TEXTURE_DIRS;
+  if (modelDir.startsWith('s9/')) return S9_MODEL_TEXTURE_DIRS;
+  // A map's own model (Object47's falling stone) keeps its textures beside it.
+  return /^Object\d+$/.test(modelDir) ? [modelDir, ...MODEL_TEXTURE_DIRS] : MODEL_TEXTURE_DIRS;
 }
 
 /** The particle types' textures (o->TexType = o->Type). */

@@ -39,14 +39,46 @@ test('Season 6 maps get no marker effects', () => {
     const objects = [70, 74, 76, 79, 6, 12].map((type) => ({ type, position: [100, 100, 0], angle: [0, 0, 0], scale: 1 }));
     assert.deepEqual(markerEmitters(map, objects), [], `map ${map}`);
   }
-  assert.equal(MARKER_EFFECTS[97], undefined, 'Chaos Castle Survival shares Chaos Castle\'s files: nothing added');
+});
+
+test('no Season 9 marker is left without an effect', () => {
+  assert.deepEqual(MARKERS_WITHOUT_EFFECT, {});
+  for (const map of [95, 96]) assert.equal(MARKER_EFFECTS[map][67], 'heatHaze', `Debenter's heat haze box, map ${map}`);
+  for (const map of [98, 99]) assert.equal(MARKER_EFFECTS[map][78], 'fallingStones', `Illusion Temple League's falling stone box, map ${map}`);
+  // Chaos Castle Survival: Chaos Castle's cloud boxes 6-12 (UpdateChaosCastleObjectEffects).
+  assert.deepEqual({ ...MARKER_EFFECTS[97] }, {
+    6: 'castleCloud0', 7: 'castleCloud1', 8: 'castleCloud2', 9: 'castleCloud3', 10: 'castleCloud4', 11: 'castleCloud5', 12: 'castleCloudDark',
+  });
+});
+
+test('a Chaos Castle cloud box keeps about as many clouds as the desktop makes for it', () => {
+  // The desktop makes 10 (6-8), 5 (9-11) or 7 (12) once; here each lives 500 ticks, made at count / 500 a tick.
+  for (const [kind, count] of [['castleCloud0', 10], ['castleCloud3', 5], ['castleCloudDark', 7]]) {
+    assert.ok(Math.abs(markerChance(kind) * 500 - count) < 1e-9, kind);
+  }
+  const fx = fakeEffects();
+  const effects = new MarkerEffects(markerEmitters(97, [6, 7, 8, 9, 10, 11, 12].map((type) => ({ type, position: [5000, 5000, 100], angle: [0, 0, 0], scale: 1 }))));
+  for (let tick = 0; tick < 5000; tick++) effects.tick(fx, 5000, 5000, tick, FULL_BUDGET);
+  assert.ok(fx.made.every((p) => p.type === 'cloud'));
+  assert.deepEqual(sorted(new Set(fx.made.map((p) => p.subType))), [0, 1, 2, 3, 4, 5, 7]);
+});
+
+test('a falling stone box drops four small stones and a larger one, with dust and smoke', () => {
+  const fx = fakeEffects();
+  const effects = new MarkerEffects(cluster(99, 78, 1));
+  for (let tick = 0; tick < 2000; tick++) effects.tick(fx, 5000, 5000, tick, FULL_BUDGET);
+  assert.ok(fx.effects.length > 0, 'some bursts in 80 seconds');
+  assert.equal(fx.effects.length % 5, 0);
+  assert.ok(fx.effects.every((e) => e.type === 'fallStone'));
+  assert.equal(fx.effects.filter((e) => e.subType === 1).length * 5, fx.effects.length, 'one larger stone a burst');
+  assert.deepEqual([...new Set(fx.made.map((p) => p.type))].sort(), ['smoke', 'waterfall2']);
 });
 
 test('marker kinds map to the older maps\' boxes of the same name', () => {
   // Illusion Temple League = Illusion Temple's 70-79.
   assert.deepEqual({ ...MARKER_EFFECTS[98] }, {
     70: 'fogCyan', 71: 'fogPink', 72: 'fogCyanPink', 73: 'fogWhite', 74: 'fogBlack', 75: 'fogGhost',
-    76: 'torchRed', 77: 'torchCyan', 79: 'fogThick',
+    76: 'torchRed', 77: 'torchCyan', 78: 'fallingStones', 79: 'fogThick',
   });
   assert.deepEqual(MARKER_EFFECTS[99], MARKER_EFFECTS[98]);
   // Debenter: fog boxes, the fire box, the smoke box.
@@ -77,12 +109,12 @@ test('markerEmitters keeps the marker places and skips the rest', () => {
   const objects = [
     { type: 63, position: [1500, 10700, 407], angle: [0, 0, 90], scale: 1 },
     { type: 10, position: [5200, 1300, 273], angle: [0, 0, 0], scale: 0.5 },
-    { type: 67, position: [1500, 10600, 683], angle: [0, 0, 0], scale: 1 }, // heat haze: none
+    { type: 67, position: [1500, 10600, 683], angle: [0, 0, 0], scale: 1 }, // heat haze
+    { type: 68, position: [1500, 10600, 683], angle: [0, 0, 0], scale: 1 }, // not a marker
     { type: 58, position: [Number.NaN, 0, 0], angle: [0, 0, 0], scale: 1 },
   ];
   const emitters = markerEmitters(95, objects);
-  assert.equal(emitters.length, 1);
-  assert.equal(emitters[0].effect, 'fireBox');
+  assert.deepEqual(emitters.map((e) => e.effect), ['fireBox', 'heatHaze']);
   assert.deepEqual(emitters[0].position.toArray(), [1500, 10700, 407]);
   assert.equal(emitters[0].angle.z, 90);
 });
@@ -90,8 +122,9 @@ test('markerEmitters keeps the marker places and skips the rest', () => {
 /** A stand-in for the effect system that counts what it is asked to make. */
 function fakeEffects(particles = 0) {
   return {
-    root: { visible: true }, time: 0, made: [], sprites: 0, lights: 0, particles,
+    root: { visible: true }, time: 0, made: [], effects: [], sprites: 0, lights: 0, particles,
     createParticle(type, position, angle, light, subType, scale) { this.made.push({ type, subType, scale }); },
+    createEffect(type, position, angle, light, subType) { this.effects.push({ type, subType }); return null; },
     createSprite() { this.sprites++; },
     groundLight() { this.lights++; },
     counts() { return { particles: this.particles + this.made.length }; },

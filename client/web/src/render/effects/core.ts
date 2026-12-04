@@ -180,6 +180,14 @@ export type BitmapName = keyof typeof BITMAPS;
 /** A BITMAPS file with this prefix is Season 9's: it is loaded from /data/s9/ in every season. */
 export const S9_BITMAP = 's9:';
 
+/**
+ * How long a resting cloud (BITMAP_CLOUD 0-5, 7: Chaos Castle's cloud boxes) lives here, in ticks. The desktop makes a
+ * box's clouds once and keeps them while the box is in view; here the box makes one now and then
+ * (game/markerEffects.ts) and each fades in, lives this long and fades out (ambientParticles.ts), so about as many float
+ * round a box near the hero.
+ */
+export const RESTING_CLOUD_TICKS = 500;
+
 /** A loaded effect texture and its size in pixels (sprites are Width x Height times their scale). */
 export interface EffectTexture {
   texture: THREE.Texture;
