@@ -286,3 +286,14 @@ TEST_CASE("the effect markers of the Season 9 maps are hidden there only [data][
     }
     CHECK(seasonSixMarkers == 0);
 }
+
+TEST_CASE("a file Data_S9 has is in the client whatever season plays [data][season_data]")
+{
+    const SeasonFolder season;
+    SeasonData::SetActiveSeason(Season::SeasonSix);
+    CHECK(SeasonData::HasSeasonCopy(L"Data/Monster/Monster01.bmd"));
+    CHECK(SeasonData::HasSeasonCopy(L"Data\\NPC\\smith.OZJ"));
+    CHECK_FALSE(SeasonData::HasSeasonCopy(L"Data/Monster/Monster02.bmd"));
+    // Outside the season folders Data_S9 is never read.
+    CHECK_FALSE(SeasonData::HasSeasonCopy(L"Data/Item/Sword01.bmd"));
+}

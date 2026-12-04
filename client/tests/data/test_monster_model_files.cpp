@@ -29,6 +29,20 @@ using Data::Monsters::MonsterModelDefinition;
 namespace
 {
 const std::filesystem::path ClientData = MU_TEST_DATA_DIR;
+// Season 9's files next to Data (Data/SeasonData/SeasonDataRoot.h): a Season 9 Realm reads a model there first.
+const std::filesystem::path SeasonNineData = ClientData.parent_path() / "Data_S9";
+
+// The models of Season 9's monsters and NPCs, whose files a Season 9 Realm reads from Data_S9.
+bool IsSeasonNineModel(const std::string& slot)
+{
+    return slot.starts_with("MONSTER_MODEL_S9_");
+}
+
+// "Data/Monster/x.bmd" as Data_S9 has it: "Data_S9/Monster/x.bmd".
+std::string InSeasonNine(const std::string& path)
+{
+    return "Data_S9" + path.substr(std::string("Data").size());
+}
 
 std::string Messages(const std::vector<ItemDataIssue>& issues)
 {
@@ -105,9 +119,14 @@ std::vector<std::string> AllFolders(const MonsterModelDefinition& model)
 // The texture names of the model file, with the names that replace them by
 // mesh, that no folder of the list has.
 std::vector<std::string> TexturesNotInFolders(const std::string& file, const std::vector<std::string>& folders,
-                                              const std::vector<std::pair<int, std::string>>& replacedNames = {})
+                                              const std::vector<std::pair<int, std::string>>& replacedNames = {},
+                                              bool seasonNine = false)
 {
-    const std::filesystem::path path = ClientData.parent_path() / file;
+    std::filesystem::path path = ClientData.parent_path() / file;
+    if (seasonNine && std::filesystem::exists(ClientData.parent_path() / InSeasonNine(file)))
+    {
+        path = ClientData.parent_path() / InSeasonNine(file);
+    }
     BMD model;
     const std::wstring folder = path.parent_path().wstring() + L"/";
     if (!model.Open2(folder.c_str(), path.filename().wstring().c_str()))
@@ -130,8 +149,13 @@ std::vector<std::string> TexturesNotInFolders(const std::string& file, const std
         {
             continue;
         }
-        const bool found = std::any_of(folders.begin(), folders.end(), [&](const std::string& textureFolder)
-                                       { return !FindIgnoringCase(ClientData / textureFolder, *stored).empty(); });
+        const bool found =
+            std::any_of(folders.begin(), folders.end(),
+                        [&](const std::string& textureFolder)
+                        {
+                            return !FindIgnoringCase(ClientData / textureFolder, *stored).empty() ||
+                                   (seasonNine && !FindIgnoringCase(SeasonNineData / textureFolder, *stored).empty());
+                        });
         if (!found)
         {
             missing.push_back(name);
@@ -149,7 +173,7 @@ TEST_CASE("Monster models: the shipped model list loads, its only warning is Mol
     REQUIRE(result.issues.size() == 1);
     CHECK(result.issues[0].severity == ItemDataIssueSeverity::Warning);
     CHECK(result.issues[0].field == "model MONSTER_MODEL_MOLT file");
-    CHECK(result.models.size() == 295);
+    CHECK(result.models.size() == 351);
 }
 
 TEST_CASE("Monster models: the shipped model list is written as its writer writes it [data][monsters]")
@@ -170,9 +194,11 @@ TEST_CASE("Monster models: the files and texture folders of the shipped list are
     {
         INFO(model.slot);
         // Molt's file is missing, here and in the original client (P1).
+        // Season 9's models are in Data_S9 when Data lacks them.
         if (model.slot != "MONSTER_MODEL_MOLT")
         {
-            CHECK(IsSpelledAsOnDisk(model.load.file));
+            CHECK((IsSpelledAsOnDisk(model.load.file) ||
+                   (IsSeasonNineModel(model.slot) && IsSpelledAsOnDisk(InSeasonNine(model.load.file)))));
         }
         for (const std::string& folder : AllFolders(model))
         {
@@ -215,7 +241,8 @@ TEST_CASE("Monster models: the shipped models' textures are in their folders [da
         {
             continue;
         }
-        for (const std::string& texture : TexturesNotInFolders(model.load.file, AllFolders(model), model.textureNames))
+        for (const std::string& texture : TexturesNotInFolders(model.load.file, AllFolders(model), model.textureNames,
+                                                               IsSeasonNineModel(model.slot)))
         {
             INFO(model.slot << " " << texture);
             CHECK(knownMissing.contains(model.slot + " " + texture));

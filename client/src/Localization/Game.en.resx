@@ -9612,4 +9612,31 @@
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>Total: +%d</value>
   </data>
+  <data name="Acheron (Arca War)" xml:space="preserve">
+    <value>Acheron (Arca War)</value>
+  </data>
+  <data name="Debenter" xml:space="preserve">
+    <value>Debenter</value>
+  </data>
+  <data name="Debenter (Arca War)" xml:space="preserve">
+    <value>Debenter (Arca War)</value>
+  </data>
+  <data name="Chaos Castle Survival" xml:space="preserve">
+    <value>Chaos Castle Survival</value>
+  </data>
+  <data name="Illusion Temple League 1" xml:space="preserve">
+    <value>Illusion Temple League 1</value>
+  </data>
+  <data name="Illusion Temple League 2" xml:space="preserve">
+    <value>Illusion Temple League 2</value>
+  </data>
+  <data name="Uruk Mountain" xml:space="preserve">
+    <value>Uruk Mountain</value>
+  </data>
+  <data name="Uruk Mountain (Arca War)" xml:space="preserve">
+    <value>Uruk Mountain (Arca War)</value>
+  </data>
+  <data name="Tormented Square" xml:space="preserve">
+    <value>Tormented Square</value>
+  </data>
 </root>

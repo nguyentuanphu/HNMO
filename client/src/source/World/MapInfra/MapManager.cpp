@@ -1478,6 +1478,37 @@ const wchar_t* EventMapName(CMapManager& maps, int mapId)
         return I18N::Game::Varka;
     return nullptr;
 }
+
+// The maps only Season 9 has (World::SeasonNineMaps), by the server's map number: no Season 6.3 map has
+// these numbers. The names are the server's (SeasonNineMapNames.resx).
+const wchar_t* SeasonNineMapName(int mapId)
+{
+    switch (mapId)
+    {
+    case 91:
+        return I18N::Game::Acheron;
+    case 92:
+        return I18N::Game::AcheronArcaWar;
+    case 95:
+        return I18N::Game::Debenter;
+    case 96:
+        return I18N::Game::DebenterArcaWar;
+    case 97:
+        return I18N::Game::ChaosCastleSurvival;
+    case 98:
+        return I18N::Game::IllusionTempleLeague1;
+    case 99:
+        return I18N::Game::IllusionTempleLeague2;
+    case 100:
+        return I18N::Game::UrukMountain;
+    case 101:
+        return I18N::Game::UrukMountainArcaWar;
+    case 102:
+        return I18N::Game::TormentedSquare;
+    default:
+        return nullptr;
+    }
+}
 } // namespace
 
 const wchar_t* CMapManager::GetMapName(int iMap)
@@ -1493,6 +1524,8 @@ const wchar_t* CMapManager::FindMapName(int iMap)
         return nullptr;
     if (const auto* eventName = EventMapName(*this, iMap))
         return eventName;
+    if (const auto* seasonNineName = SeasonNineMapName(iMap))
+        return seasonNineName;
 
     switch (iMap)
     {

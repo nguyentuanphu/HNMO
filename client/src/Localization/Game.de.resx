@@ -9216,4 +9216,31 @@
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>Gesamt: +%d</value>
   </data>
+  <data name="Acheron (Arca War)" xml:space="preserve">
+    <value>Acheron (Arca-Krieg)</value>
+  </data>
+  <data name="Debenter" xml:space="preserve">
+    <value>Debenter</value>
+  </data>
+  <data name="Debenter (Arca War)" xml:space="preserve">
+    <value>Debenter (Arca-Krieg)</value>
+  </data>
+  <data name="Chaos Castle Survival" xml:space="preserve">
+    <value>Chaosburg (Überleben)</value>
+  </data>
+  <data name="Illusion Temple League 1" xml:space="preserve">
+    <value>Illusionstempel-Liga 1</value>
+  </data>
+  <data name="Illusion Temple League 2" xml:space="preserve">
+    <value>Illusionstempel-Liga 2</value>
+  </data>
+  <data name="Uruk Mountain" xml:space="preserve">
+    <value>Uruk-Gebirge</value>
+  </data>
+  <data name="Uruk Mountain (Arca War)" xml:space="preserve">
+    <value>Uruk-Gebirge (Arca-Krieg)</value>
+  </data>
+  <data name="Tormented Square" xml:space="preserve">
+    <value>Platz der Qualen</value>
+  </data>
 </root>

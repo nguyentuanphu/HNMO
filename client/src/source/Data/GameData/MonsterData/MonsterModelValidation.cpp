@@ -6,6 +6,7 @@
 #include "Data/GameData/EffectData/EffectTypeCatalogue.h"
 #include "Data/GameData/MonsterData/MonsterModelSlots.h"
 #include "Data/GameData/MonsterData/MonsterModelsJson.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Text/Utf8Path.h"
 
 #include <algorithm>
@@ -75,6 +76,11 @@ bool IsInClientFolder(const std::string& path, bool folder)
                   : std::filesystem::is_regular_file(resolved, ignored);
 }
 
+bool IsModelFileInClient(const std::string& path)
+{
+    return IsInClientFolder(path) || Data::SeasonData::HasSeasonCopy(Core::Text::PathFromUtf8(path).wstring());
+}
+
 void ValidateMonsterModelNames(std::span<const MonsterModelDefinition> models, const std::string& source,
                                std::vector<ItemDataIssue>& issues)
 {
@@ -110,14 +116,14 @@ void ValidateMonsterModelFiles(std::span<const MonsterModelDefinition> models, c
     for (const MonsterModelDefinition& model : models)
     {
         ModelProblems problems(source, model.slot, issues);
-        if (!IsInClientFolder(model.load.file))
+        if (!IsModelFileInClient(model.load.file))
         {
             problems.Add(ItemDataIssueSeverity::Warning, "file",
                          model.load.file + " is not in the client folder; the model has no body");
         }
         for (size_t i = 0; i < model.parts.size(); ++i)
         {
-            if (!IsInClientFolder(model.parts[i].load.file))
+            if (!IsModelFileInClient(model.parts[i].load.file))
             {
                 problems.Add(ItemDataIssueSeverity::Warning, "parts[" + std::to_string(i) + "].file",
                              model.parts[i].load.file + " is not in the client folder");

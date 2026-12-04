@@ -79,6 +79,10 @@ void SetActiveSeason(Season season);
 // otherwise `name` unchanged.
 [[nodiscard]] std::wstring ResolveNamed(std::wstring_view name, std::wstring_view file);
 
+// True when the season's folder has its own copy of a file in Data, whatever season plays: a Season 9
+// file that Data lacks (a Season 9 monster's model) is still in the client.
+[[nodiscard]] bool HasSeasonCopy(std::wstring_view dataPath);
+
 // True when `path` names a file in the season's folder (a path Resolve or ResolveNamed returned for it).
 [[nodiscard]] bool IsSeasonPath(std::wstring_view path);
 

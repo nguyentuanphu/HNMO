@@ -197,6 +197,11 @@ std::wstring ResolveNamed(std::wstring_view name, std::wstring_view file)
     return std::wstring(SeasonNineFolder) + L'\\' + std::wstring(*nameInData);
 }
 
+bool HasSeasonCopy(std::wstring_view dataPath)
+{
+    return CurrentRoot()->Find(dataPath).has_value();
+}
+
 bool IsSeasonPath(std::wstring_view path)
 {
     return Below(path, SeasonNineFolder).has_value();
