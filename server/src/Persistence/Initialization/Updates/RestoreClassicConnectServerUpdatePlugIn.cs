@@ -72,7 +72,12 @@ public class RestoreClassicConnectServerUpdatePlugIn : UpdatePlugInBase
 
         var connectServer = context.CreateNew<ConnectServerDefinition>();
         connectServer.InitializeDefaults();
-        connectServer.SetGuid(classicClient.Season, classicClient.Episode);
+
+        // The usual id comes from the client's season and episode. A database whose connect server of that client
+        // was moved to another port (e.g. after 44405 was removed) already holds that id; a second entity with
+        // the same id makes the update fail at save, so the new one gets a fresh id then.
+        var usualId = GuidHelper.CreateGuid<ConnectServerDefinition>(classicClient.Season, classicClient.Episode);
+        connectServer.SetGuid(connectServers.Any(c => c.Id == usualId) ? Guid.NewGuid() : usualId);
         connectServer.ServerId = freeId;
         connectServer.Client = classicClient;
         connectServer.ClientListenerPort = 44405;
