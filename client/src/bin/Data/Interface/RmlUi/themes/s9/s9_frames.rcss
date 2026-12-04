@@ -90,8 +90,12 @@ body { --item-cell: 26px; }
 }
 .s9-frame .gauge-fill.s9-gauge-vertical { left: 0px; right: auto; top: auto; bottom: 0px; width: 100%; }
 .s9-frame .gauge-fill.s9-gauge-horizontal, .s9-frame #exp_fill.s9-gauge-horizontal { left: 0px; right: auto; top: 0px; bottom: auto; height: 100%; }
-/* The orbs' liquid is round: the S9 player masks it with a circle, so their boxes clip to one. */
-.s9-frame #bar_hp, .s9-frame #bar_mp { border-radius: 44.5dp; overflow: hidden; clip: always; }
+/* The bar's frame (theme.ini [S9Front], z-index 1) lies over the orbs as in the S9 player, under what
+   the player draws after it: the SD/AG bars, the EXP bar, the buttons and slots and the readouts. */
+.s9-frame #bar_sd, .s9-frame #bar_ag, .s9-frame #exp, .s9-frame #buttons, .s9-frame #item_slots,
+.s9-frame #skill_slots, .s9-frame #skill_list, .s9-frame #bar_hp .gauge-num, .s9-frame #bar_mp .gauge-num {
+	z-index: 2;
+}
 
 /* An element anchored on an S9 text field (.s9-text) takes the field's box, font size, alignment and
    margins (S9ThemeLayout): modern's centring transforms and fixed offsets inside it would move the
@@ -117,7 +121,7 @@ body { --item-cell: 26px; }
 .s9-frame .item-icon { left: 3dp; top: 3dp; width: 25dp; height: 25dp; }
 
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
-.s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }
+.s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; overflow: hidden; }
 
 /* A wallet label placed on an S9 text field (the shop's repair cost, the storage's Zen): its words
    stay, without modern's plate or coin. */
@@ -177,20 +181,23 @@ body { --item-cell: 26px; }
 }
 .s9-frame #whisper_block { border-radius: 0px; }
 
-/* The storage's and shop's S9 buttons: the S9 script writes their words into a text field the art
-   leaves empty, so modern's glyph (deposit, withdraw, lock, expand, repair) marks them instead. */
-.s9-frame .s9-button.stor-btn-insert .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-take .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.stor-btn-lock .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-expand .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.shop-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.shop-btn-repair-all .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.chainfo-btn-pet .modern-icon-btn-glyph-px, .s9-frame .s9-button.chainfo-btn-masterlevel .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.inv-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.inv-btn-myshop .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.inv-btn-expand .modern-icon-btn-glyph-px {
+/* The S9 buttons whose words the S9 script wrote at run time show their tooltip's words instead
+   (theme.ini [S9Captions]), set in the button's caption field and shrunk to it; modern's glyphs stay
+   hidden. */
+.s9-frame .s9-caption { color: #d8c8a0; }
+.s9-frame .s9-caption:hover { color: #ffffff; }
+.s9-frame .s9-caption.locked { color: #707070; }
+
+/* A wallet label on an S9 text field (the storage's Zen) is that field's word, at its size. */
+.s9-frame .modern-wallet-px.s9-anchored .modern-wallet-label-px { font-size: 1em; color: #c8c0b0; letter-spacing: 0px; }
+.s9-frame .stor-fee-label-px.s9-text { color: #c8c0b0; }
+
+/* The Dark Lord's command row (theme.ini [S9Art]) shows only with the row. */
+.s9-frame .attr-textbox-cmd.s9-anchored {
 	display: block;
-	text-align: center;
-	padding-top: 6px;
-	color: #d8c8a0;
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
 }
-/* These buttons set their glyph in their S9 caption field already (its padding is the button's). */
-.s9-frame .s9-button.chainfo-btn-pet .modern-icon-btn-glyph-px, .s9-frame .s9-button.chainfo-btn-masterlevel .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.inv-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.inv-btn-myshop .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.inv-btn-expand .modern-icon-btn-glyph-px { padding-top: 0px; }
+.s9-frame .attr-textbox-cmd.s9-anchored.hidden { display: none; }
