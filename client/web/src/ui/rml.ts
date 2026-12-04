@@ -553,7 +553,6 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
 
 let backgroundDeferral = false;
 const backgroundQueue = new Map<string, () => Promise<void>>();
-let drainingBackground = false;
 let activeUrgentCount = 0;
 const urgentWaiters: Array<() => void> = [];
 
@@ -571,26 +570,21 @@ export function waitForUrgentUi(): Promise<void> {
   return new Promise((resolve) => urgentWaiters.push(resolve));
 }
 
+// Starts every queued document together. One at a time (each after the last, with a pause between) the ~55 window
+// documents took about five minutes after entering the world on a software-rendered Chromium: a document's preparation
+// is mostly waiting (its fetches, image decodes and sprite sheet PNG encodes, each behind a long frame), so in a row
+// those waits add up, and for all that time a window the player opened was either still queued (compiled on demand)
+// or contended with the queue. Started together the waits overlap, as they did before the startup deferral.
 function drainBackgroundQueue(): void {
-  if (drainingBackground || backgroundDeferral || activeUrgentCount > 0 || backgroundQueue.size === 0) return;
-  drainingBackground = true;
-  const step = async () => {
-    while (!backgroundDeferral && activeUrgentCount === 0 && backgroundQueue.size > 0) {
-      const next = backgroundQueue.entries().next();
-      if (next.done) break;
-      const [name, start] = next.value;
-      backgroundQueue.delete(name);
-      await start().catch(() => undefined);
-      await new Promise<void>((resolve) => setTimeout(resolve, 50));
-    }
-    drainingBackground = false;
-  };
-  setTimeout(() => { void step(); }, 100);
+  if (backgroundDeferral || activeUrgentCount > 0 || backgroundQueue.size === 0) return;
+  const starts = [...backgroundQueue.values()];
+  backgroundQueue.clear();
+  for (const start of starts) void start().catch(() => undefined);
 }
 
 /**
- * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting, then drains them
- * one at a time in the background so they never contend with essential UI or interactive opens (e.g. `Alt+Z`).
+ * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting (an urgent open goes first),
+ * then starts them all once it is mounted and no urgent open is running.
  */
 export function deferBackgroundPrepare(defer: boolean): void {
   backgroundDeferral = defer;
