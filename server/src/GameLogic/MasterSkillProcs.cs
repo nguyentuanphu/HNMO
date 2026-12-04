@@ -21,6 +21,11 @@ public static class MasterSkillProcs
     private const short IcedEffectNumber = 0x38;
     private const short BleedingEffectNumber = 0x4B; // Explosion (Book of Samut), the bleeding effect
 
+    /// <summary>Blood Howling's bleeding: 200 damage every half second.</summary>
+    private const float BloodHowlingDamagePerSecond = 400;
+
+    private const short BloodHowlingNumber = 565;
+
     private static readonly IReadOnlyDictionary<short, Proc> Procs = new Dictionary<short, Proc>
     {
         [339] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), StrengthFactor: 0.1f), // Death Stab Proficiency: 10 % of strength each second
@@ -94,6 +99,15 @@ public static class MasterSkillProcs
             }
 
             skill = skill.MasterDefinition?.ReplacedSkill;
+        }
+
+        // Blood Howling: while its effect is active, each hit of an attack skill can make the target bleed.
+        if (attacker.Attributes?[Stats.BloodHowlingChance] is > 0 and var howlingChance
+            && target.IsAlive
+            && Roll(howlingChance)
+            && await ApplyAsync(attacker, target, new Proc(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), BloodHowlingDamagePerSecond * (1 + (attacker.Attributes[Stats.BloodHowlingBonus])))).ConfigureAwait(false))
+        {
+            applied.Add(BloodHowlingNumber);
         }
 
         return applied;

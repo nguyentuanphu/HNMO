@@ -42,6 +42,8 @@ internal partial class SkillsInitializer
         SkillNumber.SummonSatyros,
         SkillNumber.Blind,
         SkillNumber.BlindStrengthener,
+        SkillNumber.BloodHowling,
+        SkillNumber.BloodHowlingStrengthener,
     ];
 
     /// <summary>
@@ -56,6 +58,7 @@ internal partial class SkillsInitializer
         this.AddCureAndPartyHealing();
         this.AddBlessAndPoisonArrow();
         this.AddSummonSatyrosAndBlind();
+        this.AddBloodHowling();
         MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
@@ -201,6 +204,29 @@ internal partial class SkillsInitializer
         }
 
         this.AddActiveStrengthener(SkillNumber.BlindStrengthener, () => SkillNames.BlindStrengthener, CharacterClasses.DimensionMaster, SkillNumber.Blind, 3, 27, 126, Formula120Value, Formula120, Stats.MasterSkillEffectValue);
+    }
+
+    /// <summary>
+    /// Blood Howling (565, Fist Master, rank 8): for 60 seconds (the suites' <c>Duration</c>), each hit of an attack skill has a
+    /// 10 % chance to make the target bleed, 200 damage every half second for 10 seconds; 100 mana, 200 AG, cool time 2 minutes
+    /// (<c>BloodHowlingSkillPlugIn</c>, <c>MasterSkillProcs</c>). Blood Howling Strengthener (567, rank 9) raises the chance by
+    /// 1 to 3.34 points and the bleeding by 1 % to 3.34 % (STID 38).
+    /// </summary>
+    /// <remarks>
+    /// The strengthener's "bleeding effect and chance rate by %": added to the chance as points and to the damage as percent.
+    /// </remarks>
+    private void AddBloodHowling()
+    {
+        this.EnsureAttribute(Stats.BloodHowlingChance);
+        this.EnsureAttribute(Stats.BloodHowlingBonus);
+        if (this.AddActiveSkill(SkillNumber.BloodHowling, () => SkillNames.BloodHowling, CharacterClasses.FistMaster, 8, "0", ability: 200, mana: 100, skillType: SkillType.Buff, target: SkillTarget.ImplicitPlayer, restriction: SkillTargetRestriction.Self))
+        {
+            var effect = this.CreateBuffEffect(MagicEffectNumber.BloodHowling, () => MagicEffectNames.BloodHowlingEffect, 60);
+            this.AddBuffPowerUp(effect, Stats.BloodHowlingChance, 0.1f, Stats.BloodHowlingBonus, 1);
+            this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.BloodHowling).MagicEffectDef = effect;
+        }
+
+        this.AddActiveStrengthener(SkillNumber.BloodHowlingStrengthener, () => SkillNames.BloodHowlingStrengthener, CharacterClasses.FistMaster, SkillNumber.BloodHowling, 0, 220, 110, FormulaRate6Value, FormulaRate6, Stats.BloodHowlingBonus);
     }
 
     private void EnsureAttribute(AttributeDefinition attribute)

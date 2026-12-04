@@ -2394,5 +2394,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets BlindStrengthener from the configuration name resources.</summary>
         public static string BlindStrengthener { get { return ResourceManager.GetString("BlindStrengthener", resourceCulture); } }
+
+        /// <summary>Gets BloodHowling from the configuration name resources.</summary>
+        public static string BloodHowling { get { return ResourceManager.GetString("BloodHowling", resourceCulture); } }
+
+        /// <summary>Gets BloodHowlingStrengthener from the configuration name resources.</summary>
+        public static string BloodHowlingStrengthener { get { return ResourceManager.GetString("BloodHowlingStrengthener", resourceCulture); } }
     }
 }

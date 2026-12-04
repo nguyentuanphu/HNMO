@@ -212,6 +212,24 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(strengthener.MagicEffectDef, Is.SameAs(blind.MagicEffectDef));
     }
 
+    /// <summary>Blood Howling: a self buff of 60 seconds with a 10 % bleeding chance; the strengthener raises it.</summary>
+    [Test]
+    public void BloodHowling()
+    {
+        var skill = this.Skill(SkillNumber.BloodHowling);
+        Assert.That(skill.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { FistMaster }));
+        Assert.That(skill.SkillType, Is.EqualTo(SkillType.Buff));
+        Assert.That(skill.MagicEffectDef!.Duration!.ConstantValue.Value, Is.EqualTo(60));
+        var powerUp = skill.MagicEffectDef.PowerUpDefinitions.Single();
+        Assert.That(powerUp.TargetAttribute, Is.EqualTo(Stats.BloodHowlingChance));
+        Assert.That(powerUp.Boost!.ConstantValue.Value, Is.EqualTo(0.1f));
+        var strengthener = this.Skill(SkillNumber.BloodHowlingStrengthener);
+        Assert.That(strengthener.MasterDefinition!.TargetAttribute, Is.EqualTo(Stats.BloodHowlingBonus));
+        Assert.That(strengthener.MasterDefinition.PassivePowerUps, Has.Count.EqualTo(1));
+        Assert.That(Value(strengthener, 20), Is.EqualTo(0.0334f).Within(0.0001f));
+        Assert.That(SkillsInitializer.RankSixToNineActiveSkillNumbers, Has.Count.EqualTo(18));
+    }
+
     private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
 
     private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);

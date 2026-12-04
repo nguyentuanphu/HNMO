@@ -59,4 +59,5 @@
   <data name="IronDefenseEffect" xml:space="preserve"><value>Phòng Thủ Thép</value></data>
   <data name="BlessEffect" xml:space="preserve"><value>Chúc Phúc</value></data>
   <data name="BlindEffect" xml:space="preserve"><value>Mù Lòa</value></data>
+  <data name="BloodHowlingEffect" xml:space="preserve"><value>Huyết Hống</value></data>
 </root>

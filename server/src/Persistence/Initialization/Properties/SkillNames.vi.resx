@@ -388,4 +388,6 @@
   <data name="SummonSatyros" xml:space="preserve"><value>Triệu Hồi Satyros</value></data>
   <data name="Blind" xml:space="preserve"><value>Mù Lòa</value></data>
   <data name="BlindStrengthener" xml:space="preserve"><value>Tăng cường Mù Lòa</value></data>
+  <data name="BloodHowling" xml:space="preserve"><value>Huyết Hống</value></data>
+  <data name="BloodHowlingStrengthener" xml:space="preserve"><value>Tăng cường Huyết Hống</value></data>
 </root>
