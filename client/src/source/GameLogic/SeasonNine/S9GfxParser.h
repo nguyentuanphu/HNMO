@@ -65,6 +65,23 @@ struct GfxPlacement
     std::uint16_t alphaMul = 256; // 256 = 1.0
     bool hasMatrix = false;
     bool hasDropShadow = false;
+    // The timeline frame (1-based) the placement happens on, and whether it puts a new character at
+    // its depth (false: it only moves or recolours the one already there).
+    std::uint16_t frame = 1;
+    bool hasCharacter = false;
+};
+
+// A RemoveObject on a sprite's timeline: `depth` is empty from `frame` on.
+struct GfxRemoval
+{
+    std::uint16_t depth = 0;
+    std::uint16_t frame = 1;
+};
+
+struct GfxFrameLabel
+{
+    std::uint16_t frame = 1;
+    std::string name;
 };
 
 struct GfxSprite
@@ -72,6 +89,8 @@ struct GfxSprite
     std::uint16_t charId = 0;
     std::uint16_t frameCount = 0;
     std::vector<GfxPlacement> placements;
+    std::vector<GfxRemoval> removals;
+    std::vector<GfxFrameLabel> labels;
 };
 
 struct GfxScalingGrid

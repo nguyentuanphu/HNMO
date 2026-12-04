@@ -10,7 +10,8 @@ namespace GameLogic::SeasonNine
 {
 inline constexpr std::uint32_t kS9ImportSchemaVersion = 1;
 inline constexpr std::uint32_t kS9ImportRecipeVersion = 1;
-inline constexpr std::uint32_t kS9ImportConverterVersion = 1;
+// 2: placements carry their frame; sprites their removals and frame labels (button states).
+inline constexpr std::uint32_t kS9ImportConverterVersion = 2;
 inline constexpr std::size_t kMaxS9OzgFileBytes = 8u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9OzdFileBytes = 16u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9RecipeBytes = 256u * 1024u;

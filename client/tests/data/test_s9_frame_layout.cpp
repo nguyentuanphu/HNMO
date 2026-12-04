@@ -156,6 +156,82 @@ TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scal
     CHECK(withoutButton[1].png == "box.png");
 }
 
+// A button sprite with its timeline as the importer keeps it: "up" on frame 1, "over" on frame 2 (a new
+// bitmap, keeping the up frame's place), "down" on frame 3 (moved 1 px), and a glow placed only from
+// frame 2 on, which frame 1 must not draw.
+constexpr const char* ButtonJson = R"({
+  "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+  "externalImages": [
+    {"charId": 100, "normalizedPng": "up.png", "gfxWidth": 21, "gfxHeight": 21},
+    {"charId": 101, "normalizedPng": "over.png", "gfxWidth": 21, "gfxHeight": 21},
+    {"charId": 102, "normalizedPng": "glow.png", "gfxWidth": 21, "gfxHeight": 21}
+  ],
+  "shapes": [
+    {"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 21, "yMax": 21},
+     "bitmapFills": [{"bitmapCharId": 100, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 2, "bounds": {"xMin": 0, "yMin": 0, "xMax": 21, "yMax": 21},
+     "bitmapFills": [{"bitmapCharId": 101, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+    {"charId": 3, "bounds": {"xMin": 0, "yMin": 0, "xMax": 21, "yMax": 21},
+     "bitmapFills": [{"bitmapCharId": 102, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]}
+  ],
+  "sprites": [
+    {"charId": 10, "frameCount": 1, "placements": [
+      {"depth": 1, "charId": 11, "name": "btnA", "frame": 1, "hasCharacter": true, "hasMatrix": true,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 20, "ty": 30}},
+      {"depth": 2, "charId": 1, "name": "picture", "frame": 1, "hasCharacter": true, "hasMatrix": true,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 60, "ty": 30}}
+    ]},
+    {"charId": 11, "frameCount": 3, "placements": [
+      {"depth": 1, "charId": 1, "name": "", "frame": 1, "hasCharacter": true, "hasMatrix": true,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 1, "charId": 2, "name": "", "frame": 2, "hasCharacter": true, "hasMatrix": false,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 2, "charId": 3, "name": "", "frame": 2, "hasCharacter": true, "hasMatrix": true,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+      {"depth": 1, "charId": 0, "name": "", "frame": 3, "hasCharacter": false, "hasMatrix": true,
+       "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 1, "ty": 1}}
+    ], "removals": [{"depth": 2, "frame": 3}],
+       "labels": [{"frame": 1, "name": "up"}, {"frame": 2, "name": "over"}, {"frame": 3, "name": "down"}]}
+  ],
+  "scalingGrids": [],
+  "rootPlacements": [
+    {"depth": 1, "charId": 10, "name": "g_root", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 100, "ty": 50}}
+  ]
+})";
+
+TEST_CASE("S9 frame buttons give each labelled frame's bitmaps and frame 1 stays the art [data][season]")
+{
+    std::string error;
+    const auto layout = S9FrameLayout::Parse(ButtonJson, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+
+    // Frame 1 only: the up bitmap and the picture, not the glow placed on frame 2.
+    const auto art = layout->Art("g_root");
+    REQUIRE(art.size() == 2);
+    CHECK(art[0].png == "up.png");
+    CheckRect(art[0].rect, 120.f, 80.f, 21.f, 21.f);
+    CHECK(art[1].png == "up.png");
+
+    const auto states = layout->States("g_root/btnA", {"up", "over", "down", "disabled"});
+    REQUIRE(states.size() == 3);
+    CHECK(states.count("disabled") == 0);
+    REQUIRE(states.at("up").size() == 1);
+    CHECK(states.at("up")[0].png == "up.png");
+    // Over: the new bitmap where up was, and the glow.
+    REQUIRE(states.at("over").size() == 2);
+    CHECK(states.at("over")[0].png == "over.png");
+    CheckRect(states.at("over")[0].rect, 120.f, 80.f, 21.f, 21.f);
+    CHECK(states.at("over")[1].png == "glow.png");
+    // Down: over's bitmap moved by 1 px; the glow removed.
+    REQUIRE(states.at("down").size() == 1);
+    CHECK(states.at("down")[0].png == "over.png");
+    CheckRect(states.at("down")[0].rect, 121.f, 81.f, 21.f, 21.f);
+
+    // A plain picture has no looks; neither has a missing element.
+    CHECK(layout->States("g_root/picture", {"up", "over"}).empty());
+    CHECK(layout->States("g_root/missing", {"up"}).empty());
+}
+
 TEST_CASE("S9 canvas maps to the screen uniformly and centred [data][season]")
 {
     const S9Rect canvas{0.f, 0.f, 1024.f, 768.f, true};

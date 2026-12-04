@@ -214,6 +214,56 @@ TEST_CASE("S9GfxParser extracts DefineExternalImage2, PlaceObject2, ImportAssets
     CHECK(ParseGfxLayout(std::span<const std::uint8_t>(gfx.data(), gfx.size() - 5)).errorCode == "gfx_length_mismatch");
 }
 
+TEST_CASE("S9GfxParser keeps each placement's frame, a sprite's removals and its frame labels [data][season]")
+{
+    // DefineSprite 7, two frames: "up" places char 2 at depth 1; "over" removes it and places char 3 there,
+    // then moves it (no character).
+    std::vector<std::uint8_t> spriteBody;
+    PushU16(spriteBody, 7);
+    PushU16(spriteBody, 2);
+    auto append = [&spriteBody](const std::vector<std::uint8_t>& tag) {
+        spriteBody.insert(spriteBody.end(), tag.begin(), tag.end());
+    };
+    append(MakeTag(26, std::vector<std::uint8_t>{0x02, 1, 0, 2, 0}));
+    append(MakeTag(43, std::vector<std::uint8_t>{'u', 'p', 0}));
+    append(MakeTag(1, {}));
+    append(MakeTag(28, std::vector<std::uint8_t>{1, 0}));
+    append(MakeTag(43, std::vector<std::uint8_t>{'o', 'v', 'e', 'r', 0}));
+    append(MakeTag(26, std::vector<std::uint8_t>{0x02, 1, 0, 3, 0}));
+    append(MakeTag(26, std::vector<std::uint8_t>{0x01, 1, 0}));
+    append(MakeTag(1, {}));
+    append(MakeTag(0, {}));
+
+    std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+    const auto sprite = MakeTag(39, spriteBody);
+    gfx.insert(gfx.end(), sprite.begin(), sprite.end());
+    const auto end = MakeTag(0, {});
+    gfx.insert(gfx.end(), end.begin(), end.end());
+    const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+    gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+    gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+
+    const ParsedGfxLayout parsed = ParseGfxLayout(gfx);
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.sprites.size() == 1);
+    const GfxSprite& parsedSprite = parsed.sprites[0];
+    REQUIRE(parsedSprite.placements.size() == 3);
+    CHECK(parsedSprite.placements[0].frame == 1);
+    CHECK(parsedSprite.placements[0].hasCharacter);
+    CHECK(parsedSprite.placements[1].frame == 2);
+    CHECK(parsedSprite.placements[1].charId == 3);
+    CHECK(parsedSprite.placements[2].frame == 2);
+    CHECK_FALSE(parsedSprite.placements[2].hasCharacter);
+    REQUIRE(parsedSprite.removals.size() == 1);
+    CHECK(parsedSprite.removals[0].depth == 1);
+    CHECK(parsedSprite.removals[0].frame == 2);
+    REQUIRE(parsedSprite.labels.size() == 2);
+    CHECK(parsedSprite.labels[0].name == "up");
+    CHECK(parsedSprite.labels[0].frame == 1);
+    CHECK(parsedSprite.labels[1].name == "over");
+    CHECK(parsedSprite.labels[1].frame == 2);
+}
+
 TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, and rejects escape/corrupt assets [data][season]")
 {
     namespace fs = std::filesystem;

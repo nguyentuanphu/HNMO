@@ -53,3 +53,16 @@ body { --item-cell: 26px; }
 	background-color: transparent;
 	border-width: 0px;
 }
+
+/* Buttons drawn from their S9 sprite (.s9-button): the frame's "up", "over" and "down" looks are the
+   button's own decorator (.s9btn-N, rules made with the art) when each is one bitmap over the whole
+   button, else children of the button (.s9-state-*), one shown at a time. */
+.s9-button .s9-state { display: none; }
+.s9-button .s9-state-up { display: block; }
+.s9-button:hover .s9-state-up { display: none; }
+.s9-button:hover .s9-state-over { display: block; }
+.s9-button:active .s9-state-up, .s9-button:active .s9-state-over { display: none; }
+.s9-button:active .s9-state-down { display: block; }
+
+/* The inventory's option buttons: their label sits where the S9 button's text field does. */
+.s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }

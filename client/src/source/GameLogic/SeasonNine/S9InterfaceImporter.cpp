@@ -256,6 +256,8 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
                     {"alphaMul", p.alphaMul},
                     {"hasMatrix", p.hasMatrix},
                     {"hasDropShadow", p.hasDropShadow},
+                    {"frame", p.frame},
+                    {"hasCharacter", p.hasCharacter},
                     {"matrix", matrixToJson(p.matrix)}};
     };
 
@@ -294,7 +296,21 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
         {
             placements.push_back(placementToJson(pl));
         }
-        sprites.push_back({{"charId", sp.charId}, {"frameCount", sp.frameCount}, {"placements", std::move(placements)}});
+        json removals = json::array();
+        for (const auto& removal : sp.removals)
+        {
+            removals.push_back({{"depth", removal.depth}, {"frame", removal.frame}});
+        }
+        json labels = json::array();
+        for (const auto& label : sp.labels)
+        {
+            labels.push_back({{"frame", label.frame}, {"name", label.name}});
+        }
+        sprites.push_back({{"charId", sp.charId},
+                           {"frameCount", sp.frameCount},
+                           {"placements", std::move(placements)},
+                           {"removals", std::move(removals)},
+                           {"labels", std::move(labels)}});
     }
 
     json grids = json::array();

@@ -67,6 +67,12 @@ public:
     // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected").
     std::vector<S9ArtPiece> Art(std::string_view path, const std::set<std::string>& hidden = {}) const;
 
+    // A button's looks: for each of `labels` ("up", "over", "down") the sprite at `path` has a frame
+    // for, the bitmaps that frame draws, on the canvas. Empty for an element with no labelled frames
+    // (a plain picture, or a layout from an importer that kept no frames).
+    std::map<std::string, std::vector<S9ArtPiece>> States(std::string_view path,
+                                                          const std::vector<std::string>& labels) const;
+
     struct Matrix
     {
         float sx = 1.f, sy = 1.f, r0 = 0.f, r1 = 0.f, tx = 0.f, ty = 0.f;
@@ -77,6 +83,15 @@ public:
         int charId = 0;
         std::string name;
         Matrix matrix;
+        int frame = 1;
+        bool hasCharacter = true;
+        bool hasMatrix = true;
+    };
+    struct Timeline
+    {
+        std::vector<Placement> placements; // every frame, in file order
+        std::vector<std::pair<int, int>> removals; // (frame, depth)
+        std::map<std::string, int> labels; // name -> frame
     };
     struct Fill
     {
@@ -111,10 +126,13 @@ private:
     void Collect(const Node& node, int depthLeft, const std::set<std::string>& hidden,
                  std::vector<S9ArtPiece>& out) const;
     const std::vector<Placement>* Children(int charId) const;
+    // What sprite `charId` shows at `frame`, by depth.
+    std::vector<Placement> DisplayList(const Timeline& timeline, int frame) const;
 
     S9Rect m_canvas;
     std::vector<Placement> m_roots;
     std::map<int, std::vector<Placement>> m_sprites; // frame 1, by depth
+    std::map<int, Timeline> m_timelines;
     std::map<int, Shape> m_shapes;
     std::map<int, Image> m_images;
     std::map<int, Grid> m_grids;

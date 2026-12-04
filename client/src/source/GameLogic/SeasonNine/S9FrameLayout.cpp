@@ -60,6 +60,12 @@ Matrix ReadMatrix(const json& object)
     return m;
 }
 
+bool Flag(const json& object, const char* key, bool fallback)
+{
+    const auto it = object.find(key);
+    return it != object.end() && it->is_boolean() ? it->get<bool>() : fallback;
+}
+
 S9FrameLayout::Placement ReadPlacement(const json& object)
 {
     S9FrameLayout::Placement p;
@@ -67,6 +73,10 @@ S9FrameLayout::Placement ReadPlacement(const json& object)
     p.charId = Integer(object, "charId");
     p.name = Text(object, "name");
     p.matrix = ReadMatrix(object);
+    // An importer before frames were kept: every placement is a new character on frame 1.
+    p.frame = std::max(1, Integer(object, "frame", 1));
+    p.hasCharacter = Flag(object, "hasCharacter", p.charId != 0);
+    p.hasMatrix = Flag(object, "hasMatrix", true);
     return p;
 }
 
@@ -171,17 +181,30 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
     {
         if (!sprite.is_object())
             continue;
-        // A sprite's placements run through all its frames; the first one at each depth is frame 1.
-        std::map<int, Placement> firstFrame;
+        Timeline timeline;
         for (const json& placement : Array(sprite, "placements"))
             if (placement.is_object())
-            {
-                Placement p = ReadPlacement(placement);
-                firstFrame.try_emplace(p.depth, std::move(p));
-            }
-        auto& children = layout.m_sprites[Integer(sprite, "charId")];
-        for (auto& [depth, placement] : firstFrame)
-            children.push_back(std::move(placement));
+                timeline.placements.push_back(ReadPlacement(placement));
+        for (const json& removal : Array(sprite, "removals"))
+            if (removal.is_object())
+                timeline.removals.emplace_back(std::max(1, Integer(removal, "frame", 1)), Integer(removal, "depth"));
+        for (const json& label : Array(sprite, "labels"))
+            if (label.is_object() && !Text(label, "name").empty())
+                timeline.labels.try_emplace(Text(label, "name"), std::max(1, Integer(label, "frame", 1)));
+        const int charId = Integer(sprite, "charId");
+        if (Array(sprite, "placements").empty() || Array(sprite, "placements").front().contains("frame"))
+            layout.m_sprites[charId] = layout.DisplayList(timeline, 1);
+        else
+        {
+            // No frames recorded: the first placement at each depth is frame 1.
+            std::map<int, Placement> firstFrame;
+            for (const Placement& p : timeline.placements)
+                firstFrame.try_emplace(p.depth, p);
+            auto& children = layout.m_sprites[charId];
+            for (auto& [depth, placement] : firstFrame)
+                children.push_back(std::move(placement));
+        }
+        layout.m_timelines[charId] = std::move(timeline);
     }
 
     for (const json& shape : Array(document, "shapes"))
@@ -229,6 +252,44 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
         return std::nullopt;
     }
     return layout;
+}
+
+std::vector<S9FrameLayout::Placement> S9FrameLayout::DisplayList(const Timeline& timeline, int frame) const
+{
+    std::map<int, Placement> list;
+    size_t next = 0;
+    for (int f = 1; f <= frame; ++f)
+    {
+        for (const auto& [removedAt, depth] : timeline.removals)
+            if (removedAt == f)
+                list.erase(depth);
+        for (; next < timeline.placements.size() && timeline.placements[next].frame <= f; ++next)
+        {
+            const Placement& p = timeline.placements[next];
+            const auto existing = list.find(p.depth);
+            if (p.hasCharacter)
+            {
+                Placement placed = p;
+                if (!p.hasMatrix && existing != list.end())
+                    placed.matrix = existing->second.matrix;
+                if (placed.name.empty() && existing != list.end() && existing->second.charId == p.charId)
+                    placed.name = existing->second.name;
+                list[p.depth] = std::move(placed);
+            }
+            else if (existing != list.end())
+            {
+                if (p.hasMatrix)
+                    existing->second.matrix = p.matrix;
+                if (!p.name.empty())
+                    existing->second.name = p.name;
+            }
+        }
+    }
+    std::vector<Placement> out;
+    out.reserve(list.size());
+    for (auto& [depth, placement] : list)
+        out.push_back(std::move(placement));
+    return out;
 }
 
 const std::vector<S9FrameLayout::Placement>* S9FrameLayout::Children(int charId) const
@@ -398,6 +459,31 @@ std::vector<S9ArtPiece> S9FrameLayout::Art(std::string_view path, const std::set
     if (const auto node = Resolve(path))
         Collect(*node, MaxNesting, hidden, pieces);
     return pieces;
+}
+
+std::map<std::string, std::vector<S9ArtPiece>> S9FrameLayout::States(std::string_view path,
+                                                                     const std::vector<std::string>& labels) const
+{
+    std::map<std::string, std::vector<S9ArtPiece>> states;
+    const auto node = Resolve(path);
+    if (!node)
+        return states;
+    const auto timeline = m_timelines.find(node->placement->charId);
+    if (timeline == m_timelines.end())
+        return states;
+    const auto grid = m_grids.find(node->placement->charId);
+    for (const std::string& label : labels)
+    {
+        const auto frame = timeline->second.labels.find(label);
+        if (frame == timeline->second.labels.end())
+            continue;
+        std::vector<S9ArtPiece> pieces;
+        for (const Placement& child : DisplayList(timeline->second, frame->second))
+            Collect({&child, Multiply(node->world, child.matrix), grid != m_grids.end() ? &grid->second : nullptr},
+                    MaxNesting - 1, {}, pieces);
+        states.emplace(label, std::move(pieces));
+    }
+    return states;
 }
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)

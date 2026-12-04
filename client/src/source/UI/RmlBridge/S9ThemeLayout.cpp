@@ -12,6 +12,7 @@
 #include <RmlUi/Core/StyleSheetContainer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <set>
@@ -147,8 +148,21 @@ void SetBox(Rml::Element* element, const S9Rect& rect, float originX, float orig
     }
 }
 
-// The art layer's sprites, one sheet per piece, and a class per piece that draws it.
-std::string ArtStyleSheet(const std::vector<S9ArtPiece>& pieces, float resolution)
+// The decorator that draws piece `id` (its sprite sheet comes from ArtStyleSheet).
+std::string ArtDecorator(const S9ArtPiece& piece, size_t index)
+{
+    const std::string id = std::to_string(index);
+    return piece.nineSlice ? "ninepatch(s9art-o-" + id + ", s9art-i-" + id + ")" : "image(s9art-o-" + id + ")";
+}
+
+bool SameRect(const S9Rect& a, const S9Rect& b)
+{
+    return std::abs(a.x - b.x) < 0.5f && std::abs(a.y - b.y) < 0.5f && std::abs(a.width - b.width) < 0.5f &&
+           std::abs(a.height - b.height) < 0.5f;
+}
+
+// The art layer's sprites, one sheet per piece, and a class per piece that draws it; `extra` rules after.
+std::string ArtStyleSheet(const std::vector<S9ArtPiece>& pieces, float resolution, const std::string& extra = {})
 {
     std::ostringstream rcss;
     for (size_t i = 0; i < pieces.size(); ++i)
@@ -165,13 +179,9 @@ std::string ArtStyleSheet(const std::vector<S9ArtPiece>& pieces, float resolutio
             rcss << "s9art-i-" << id << ": " << Number(piece.insetLeft) << "px " << Number(piece.insetTop) << "px "
                  << Number(innerW) << "px " << Number(innerH) << "px; ";
         }
-        rcss << "}\n.s9art-" << id << " { decorator: ";
-        if (piece.nineSlice)
-            rcss << "ninepatch(s9art-o-" << id << ", s9art-i-" << id << ")";
-        else
-            rcss << "image(s9art-o-" << id << ")";
-        rcss << "; }\n";
+        rcss << "}\n.s9art-" << id << " { decorator: " << ArtDecorator(piece, i) << "; }\n";
     }
+    rcss << extra;
     return rcss.str();
 }
 
@@ -183,6 +193,7 @@ Rml::Element* FindTarget(Rml::Element* frame, const std::string& key)
         return frame->QuerySelector(key);
     return frame->GetOwnerDocument()->GetElementById(key);
 }
+
 } // namespace
 
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason)
@@ -232,7 +243,14 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
     frame->SetProperty("width", Number(rootRect->width) + unit);
     frame->SetProperty("height", Number(rootRect->height) + unit);
 
-    // The art: every bitmap of the frame's first frame, behind the document's own elements.
+    // The anchors, and which of them are buttons: a sprite with "up" and "over"/"down" frames.
+    struct Anchor
+    {
+        Rml::Element* target = nullptr;
+        S9Rect rect;
+        std::map<std::string, std::vector<S9ArtPiece>> states;
+    };
+    std::vector<Anchor> anchors;
     std::set<std::string> hidden;
     if (const auto names = ThemeValue("S9Hidden", documentName))
     {
@@ -240,31 +258,6 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         for (std::string name; words >> name;)
             hidden.insert(name);
     }
-    const std::vector<S9ArtPiece> pieces = layout->Art(config->root, hidden);
-    if (!pieces.empty())
-    {
-        // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
-        const float dpRatio = document->GetContext() != nullptr ? document->GetContext()->GetDensityIndependentPixelRatio()
-                                                                 : 1.f;
-        const float resolution = config->dp ? 1.f : std::max(0.01f, dpRatio);
-        if (const auto art = Rml::Factory::InstanceStyleSheetString(ArtStyleSheet(pieces, resolution)))
-        {
-            const Rml::StyleSheetContainer* own = document->GetStyleSheetContainer();
-            document->SetStyleSheetContainer(own != nullptr ? own->CombineStyleSheetContainer(*art) : art);
-        }
-        Rml::Element* first = frame->GetFirstChild();
-        for (size_t i = 0; i < pieces.size(); ++i)
-        {
-            Rml::ElementPtr piece = document->CreateElement("div");
-            piece->SetClassNames("s9-art s9art-" + std::to_string(i));
-            SetBox(piece.get(), pieces[i].rect, rootRect->x, rootRect->y, unit, true);
-            frame->InsertBefore(std::move(piece), first);
-        }
-    }
-
-    // The anchors, each relative to its nearest anchored ancestor (or the frame).
-    std::unordered_map<Rml::Element*, S9Rect> anchored;
-    std::vector<std::pair<Rml::Element*, S9Rect>> order;
     for (const auto& [key, spec] : GetActiveThemeSection("S9Anchors " + documentName))
     {
         Rml::Element* target = FindTarget(frame, key);
@@ -275,13 +268,83 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
                        (target == nullptr ? "element" : "frame element") + "; it keeps the inherited place.");
             continue;
         }
-        anchored[target] = *rect;
-        order.emplace_back(target, *rect);
+        Anchor anchor{target, *rect, {}};
+        const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
+        if (spec.find('+') == std::string::npos && !leaf.empty() && leaf.front() != '@' && rect->hasSize)
+        {
+            auto states = layout->States(config->root + "/" + spec, {"up", "over", "down"});
+            if (states.count("up") != 0 && !states["up"].empty() && (states.count("over") != 0 || states.count("down") != 0))
+            {
+                // Missing looks fall back: over to up, down to over.
+                if (states.count("over") == 0)
+                    states["over"] = states["up"];
+                if (states.count("down") == 0)
+                    states["down"] = states["over"];
+                anchor.states = std::move(states);
+                hidden.insert(leaf); // drawn by the button itself, not by the frame's art layer
+            }
+        }
+        anchors.push_back(std::move(anchor));
     }
-    for (const auto& [target, rect] : order)
+
+    // The art: every bitmap of the frame's first frame, behind the document's own elements, then each
+    // button's looks. One style sheet numbers them all.
+    std::vector<S9ArtPiece> pieces = layout->Art(config->root, hidden);
+    const size_t backgroundCount = pieces.size();
+    // A button whose every look is one bitmap over its whole box takes its looks as its own decorator
+    // (.s9btn-N, under its text); any other draws them as children (.s9-state-*).
+    std::string buttonRules;
+    std::vector<bool> decorated(anchors.size(), false);
+    for (size_t a = 0; a < anchors.size(); ++a)
     {
+        const Anchor& anchor = anchors[a];
+        std::map<std::string, size_t> first;
+        bool fits = !anchor.states.empty();
+        for (const auto& [state, looks] : anchor.states)
+        {
+            first[state] = pieces.size();
+            fits = fits && looks.size() == 1 && SameRect(looks.front().rect, anchor.rect);
+            pieces.insert(pieces.end(), looks.begin(), looks.end());
+        }
+        if (!fits)
+            continue;
+        decorated[a] = true;
+        const std::string selector = ".s9-frame .s9-button.s9btn-" + std::to_string(a);
+        buttonRules += selector + " { decorator: " + ArtDecorator(pieces[first["up"]], first["up"]) + "; }\n";
+        buttonRules += selector + ":hover { decorator: " + ArtDecorator(pieces[first["over"]], first["over"]) + "; }\n";
+        buttonRules += selector + ":active { decorator: " + ArtDecorator(pieces[first["down"]], first["down"]) + "; }\n";
+    }
+    if (!pieces.empty())
+    {
+        // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
+        const float dpRatio = document->GetContext() != nullptr ? document->GetContext()->GetDensityIndependentPixelRatio()
+                                                                 : 1.f;
+        const float resolution = config->dp ? 1.f : std::max(0.01f, dpRatio);
+        if (const auto art = Rml::Factory::InstanceStyleSheetString(ArtStyleSheet(pieces, resolution, buttonRules)))
+        {
+            const Rml::StyleSheetContainer* own = document->GetStyleSheetContainer();
+            document->SetStyleSheetContainer(own != nullptr ? own->CombineStyleSheetContainer(*art) : art);
+        }
+        Rml::Element* first = frame->GetFirstChild();
+        for (size_t i = 0; i < backgroundCount; ++i)
+        {
+            Rml::ElementPtr piece = document->CreateElement("div");
+            piece->SetClassNames("s9-art s9art-" + std::to_string(i));
+            SetBox(piece.get(), pieces[i].rect, rootRect->x, rootRect->y, unit, true);
+            frame->InsertBefore(std::move(piece), first);
+        }
+    }
+
+    // The anchors, each relative to its nearest anchored ancestor (or the frame).
+    std::unordered_map<Rml::Element*, S9Rect> anchored;
+    for (const Anchor& anchor : anchors)
+        anchored[anchor.target] = anchor.rect;
+    size_t pieceIndex = backgroundCount;
+    for (size_t a = 0; a < anchors.size(); ++a)
+    {
+        const Anchor& anchor = anchors[a];
         S9Rect origin = *rootRect;
-        for (Rml::Element* parent = target->GetParentNode(); parent != nullptr && parent != frame;
+        for (Rml::Element* parent = anchor.target->GetParentNode(); parent != nullptr && parent != frame;
              parent = parent->GetParentNode())
         {
             if (const auto it = anchored.find(parent); it != anchored.end())
@@ -290,9 +353,30 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
                 break;
             }
         }
-        SetBox(target, rect, origin.x, origin.y, unit, true);
-        target->SetClass("s9-anchored", true);
+        SetBox(anchor.target, anchor.rect, origin.x, origin.y, unit, true);
+        anchor.target->SetClass("s9-anchored", true);
+        if (anchor.states.empty())
+            continue;
+        anchor.target->SetClass("s9-button", true);
+        if (decorated[a])
+        {
+            anchor.target->SetClass("s9btn-" + std::to_string(a), true);
+            for (const auto& [state, looks] : anchor.states)
+                pieceIndex += looks.size();
+            continue;
+        }
+        // The button's looks inside it, behind its own content; s9_frames.rcss shows one per state.
+        Rml::Element* first = anchor.target->GetFirstChild();
+        for (const auto& [state, looks] : anchor.states)
+            for (const S9ArtPiece& look : looks)
+            {
+                Rml::ElementPtr piece = document->CreateElement("div");
+                piece->SetClassNames("s9-art s9-state s9-state-" + state + " s9art-" + std::to_string(pieceIndex++));
+                SetBox(piece.get(), look.rect, anchor.rect.x, anchor.rect.y, unit, true);
+                anchor.target->InsertBefore(std::move(piece), first);
+            }
     }
+
 }
 
 std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_view slot, float screenWidth,

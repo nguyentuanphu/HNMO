@@ -371,6 +371,7 @@ bool ParsePlaceObject(std::uint16_t tag, std::span<const std::uint8_t> body, Gfx
     {
         if (pos + 2 > body.size()) return false;
         outPlace.charId = static_cast<std::uint16_t>(body[pos]) | (static_cast<std::uint16_t>(body[pos + 1]) << 8);
+        outPlace.hasCharacter = true;
         pos += 2;
     }
     if ((flags & 0x04u) != 0) // HasMatrix
@@ -420,8 +421,9 @@ bool ParsePlaceObject(std::uint16_t tag, std::span<const std::uint8_t> body, Gfx
 }
 
 bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layout, std::vector<GfxPlacement>& placements,
-                    std::size_t spriteDepth)
+                    std::size_t spriteDepth, GfxSprite* sprite = nullptr)
 {
+    std::uint16_t frame = 1;
     if (spriteDepth > kMaxGfxSpriteDepth)
     {
         layout.errorCode = "gfx_sprite_depth_exceeded";
@@ -463,6 +465,28 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
         {
             return true;
         }
+        if (tag == 1) // ShowFrame
+        {
+            if (frame < 0xFFFFu)
+                ++frame;
+            continue;
+        }
+        if ((tag == 5 || tag == 28) && sprite != nullptr) // RemoveObject / RemoveObject2
+        {
+            const std::size_t at = tag == 5 ? 2u : 0u;
+            if (body.size() >= at + 2)
+                sprite->removals.push_back(
+                    {static_cast<std::uint16_t>(body[at] | (static_cast<std::uint16_t>(body[at + 1]) << 8)), frame});
+            continue;
+        }
+        if (tag == 43 && sprite != nullptr) // FrameLabel
+        {
+            ByteReader r(body);
+            std::string name = r.ReadCString();
+            if (r.Ok() && !name.empty())
+                sprite->labels.push_back({frame, std::move(name)});
+            continue;
+        }
         if (tag == 1009) // DefineExternalImage2
         {
             ByteReader r(body);
@@ -498,7 +522,7 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
             GfxSprite sprite;
             sprite.charId = static_cast<std::uint16_t>(body[0]) | (static_cast<std::uint16_t>(body[1]) << 8);
             sprite.frameCount = static_cast<std::uint16_t>(body[2]) | (static_cast<std::uint16_t>(body[3]) << 8);
-            if (!ParseTagStream(body.subspan(4), layout, sprite.placements, spriteDepth + 1))
+            if (!ParseTagStream(body.subspan(4), layout, sprite.placements, spriteDepth + 1, &sprite))
             {
                 return false;
             }
@@ -509,6 +533,7 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
             GfxPlacement p;
             if (ParsePlaceObject(tag, body, p))
             {
+                p.frame = frame;
                 placements.push_back(std::move(p));
             }
         }
