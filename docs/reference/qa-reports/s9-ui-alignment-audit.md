@@ -42,7 +42,8 @@ else is modern's art under s9 (the theme inherits modern) and was checked for ov
 | Buff strip, minimap/map name box | 1024 / 1600 | OK (modern art) | | E2, E-wide2 |
 | Login / server select | 1024 / 1600 | OK (legacy/modern art) | Not themed by s9 (it applies after the S9 server is chosen). | tmp-e0, tmp-e1, tmp-d1 |
 | Character select | - | NOT CHECKED | Not themed by s9; no screenshot. | |
-| Trade, Personal shop, Chaos machine, Pet, Help, death / confirm / message boxes | - | NOT CHECKED | Need a second player, another map's NPC, a pet or dying; the only safe confirm found (Exit / Switch character) would end the session the other agent also needed. All are modern art under s9. | |
+| Trade, Personal shop, Chaos machine, Pet | 1024 / 1600 | FIXED (5 Dec, see below) | Drawn from their S9 frames. | `qa-i135/s9-screens/after/` |
+| Help, Gens, death / confirm / message boxes | 1024 / 1600 | OK (modern art), NOT MAPPED | See the 5 Dec section. | `qa-i135/s9-screens/after/` |
 
 ## Owner review round 3 (16 items, 4 Dec 2026)
 
@@ -86,3 +87,28 @@ Send-ready 2x crops: before `F2-before-{point,storage-grid}-{1024,1600}.png`, af
 | "Point: 20000" over the value box's edge | FIXED (99bd2e28c), verified | The label ("Point") sits on the S9 label field tfPoint (677..718) and the number on tfPointNum (723..791) inside the value box @79 (720..795), like the STR/AGI values. The label keeps its translation (split from the same formatted text). |
 | Tall items spilling below their cells (storage row 3) | FIXED (5d878662e), verified | The items are Devil's Invitation +7, item group 14 number 19: 1 x 1 in the item table, and the server's placement and the occupied tint agree (one cell each, eight in a row). Their model is taller than a cell at its display scale. Each item model is now measured on the screen once per box size and drawn smaller / moved to lie inside its w x h cells; the same for the paperdoll slots (wings inside their box). Applies to every grid window (bag, storage, shop, trade, chaos machine, personal shops) in the s9 theme; legacy and modern unchanged. |
 | Inventory bag | Checked, verified | Same fit; potions and jewels inside their cells. |
+
+## Trade, personal shops, chaos machine, pet (5 Dec 2026, worktree HNMO-s9screens, branch claude/s9-screens)
+
+Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 141,133) at 1024x768 and 1600x900.
+The windows were opened with the console's `$win trade|myshop|purchaseshop|mix|pet` (local toggles): on this
+package a trade request fails on the server (Postgres `55000: prepared transactions are disabled`), so no
+window had items or a partner. Before: `qa-i135/s9-screens/B-{trade,myshop,purchaseshop,mix,pet}.jpg` (base
+build, modern art). After: `after/A-<window>-{1024,1600}.jpg`. Side by side (before | after, 1024, right
+third of the screen): `after/BA-<window>-1024.png`. Positions were compared with the S9 frames' own first-frame
+art (`ref/ref-<Frame>.png`) and the frames' element boxes.
+
+| Window | Frame | Status | Details |
+|---|---|---|---|
+| Trade | Trade | FIXED | Partner cells on isSlot0-31, own cells on isSlot32-63 (8 x 4 each, 26 px). Partner name/guild/level and both Zen values sit on their S9 fields. "Zen Trade" is on btnInputZen, close is the title X. The hero's confirm is btnTrade with modern's tick (green once pressed). The partner's confirm is a green tint over the partner's cells. The blinking "Warning!" is on tfCaution. The three notice lines stand beside it, in the band between the S9 divider and the hero's name row (9 px). The modern divider is gone. |
+| Personal shop (own) | PrivateStoreFrame | FIXED | Shop name on tiShopNameValue, 8 x 4 cells on isSlot0-31, "Open"/"Closed" on btnShopOpen/btnShopClose. Modern's notice pane is hidden (the S9 frame is 289 px tall and has no notice area), and so is the "still opening" line. |
+| Personal shop (another's) | PurchaseInven | FIXED | Owner's name on tfShopNameValue, cells as above. The frame's own close button (btnShopClose) is left out of the art, since HNMO closes the window with the title X. Notice pane hidden as above. |
+| Chaos machine | MixInventoryFrame | FIXED | Tax line on the first line of tfMent. Recipe lines (kind, success rate, Zen, prompt) on taGuide01, the socket list on mcScrollList, "Combining" on btnMix. 8 x 4 cells on isSlot0-31. S9's list box art stays visible when there is no socket list (it is part of the frame). |
+| Pet | PetInfo | FIXED | Tab words on the S9 tab buttons' text fields. Level/Life/Exp/Dmg/Attack speed lines span each S9 label and its value box (HNMO's lines are one string each, as on the character window). The life bar fills S9's pet bar. The Dark Raven's charisma row and command list (mcDarkSpirit) are drawn only with that tab's block, with the four commands in rows of its list. Fixed on the way: modern's "No Dark horse." line ignored `.hidden` (its own `display: block` outweighs it) and was only covered by a block fill; under s9 it now hides. |
+| Help (F1) | HelpWindow | NOT MAPPED | HNMO's help is a counter-scaled overlay (`.stage`), not a window. Laid on the S9 frame it came out about 1.6x too large, so it was reverted. Modern overlay kept (`after/A-help-*.jpg`). |
+| Gens | GensFrame / GensRanking | NOT MAPPED | Modern art (`after/A-gensranking-*.jpg`). |
+| Message boxes (`$dialog`), death, confirm | Caution / Alarm | NOT MAPPED | S9's Caution frame is a sheet of several boxes (number pad, item, fruit, jewel counts...), one per kind of question. Modern's dialog is checked and reads well (`after/A-dialog-*.jpg`). |
+| Skill list popup | MainFrame mcSkillList | OK | Already S9 (b40e39e11); unchanged. |
+
+Items inside the cells of these windows could not be checked in game: on this package no trade opens, and no
+shop or chaos machine had items. The cells use the same S9 grid pitch and item fit as the bag and storage.

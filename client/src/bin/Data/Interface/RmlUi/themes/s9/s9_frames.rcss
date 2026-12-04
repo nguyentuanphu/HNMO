@@ -204,3 +204,62 @@ body { --item-cell: 26px; }
 /* The character's level-up point: its label and number on their own S9 fields (the one-string line is not shown). */
 .s9-frame .levelup-point-text { display: none; }
 .s9-frame .levelup-point-label, .s9-frame .levelup-point-value { color: #e8b850; font-weight: bold; }
+
+/* The trade (trade.rml): the S9 frame draws its divider and the partner's confirm look is a tint over the
+   partner's cells; the hero's confirm is the S9 Trade button with modern's tick, green once pressed. The warning that
+   the partner changed the items blinks on the S9 caution label (tfCaution, theme.ini); HNMO's three notice
+   lines take the S9 caution text's place, in the band between the S9 divider and the hero's name row (frame
+   y 363..396, the root at 55, 32). */
+.s9-frame .trade-divider { display: none; }
+.s9-frame .trade-confirm-btn, .s9-frame .trade-confirm-btn:hover, .s9-frame .trade-confirm-btn.checked {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+	border-radius: 0px;
+}
+.s9-frame #your_confirm { pointer-events: none; }
+.s9-frame #your_confirm.checked { background-color: rgba(96, 200, 96, 48); }
+.s9-frame #your_confirm .confirm-glyph { display: none; }
+.s9-frame #my_confirm { line-height: 35px; text-align: center; }
+.s9-frame #my_confirm .confirm-glyph { font-size: 16px; color: #b8a8c8; }
+.s9-frame #my_confirm:hover .confirm-glyph { color: #ffffff; }
+.s9-frame #my_confirm.checked .confirm-glyph { color: #60d060; }
+/* The personal shops: the S9 frame holds the shop's name and cells only, so modern's notice pane (it would
+   hang below the frame) and the owner's nameplate strip go; the owner's name sits on its S9 field. */
+.s9-frame #shop_notice, .s9-frame .shop-still-opening { display: none; }
+.s9-frame .pshop-title-strip { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
+.s9-frame .my-shop-title-field { padding: 2dp 3dp 0dp 3dp; }
+/* The chaos machine: its tax line and recipe lines on the S9 guide texts, the socket list on S9's list. */
+.s9-frame .socket-list-box { background-color: transparent; decorator: none; border-width: 0px; }
+.s9-frame #notice_line1, .s9-frame #notice_line2, .s9-frame #notice_line3 { left: 76px; font-size: 9px; color: #c8c0b0; }
+.s9-frame #notice_line1 { top: 332px; }
+.s9-frame #notice_line2 { top: 343px; }
+.s9-frame #notice_line3 { top: 354px; }
+
+/* The pet window (pet_info.rml): the S9 rows and tab buttons are the art. The block fills and the subtitle go
+   (the Dark Spirit's command block keeps its element: its S9 part is drawn in it); the life bar fills S9's
+   pet bar; the four commands are rows of S9's command list (frame 380, 441; the root at 339, 55). */
+.s9-frame .pet-subtitle, .s9-frame .gbox-dh-content-fill, .s9-frame .gbox-ds1-content-fill { display: none; }
+.s9-frame .gbox-ds2-content-fill { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; }
+.s9-frame .tab-row, .s9-frame .tab-btn, .s9-frame .tab-btn:hover, .s9-frame .tab-btn.active {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+	text-align: center;
+	color: #b8a8c8;
+}
+.s9-frame .tab-btn.active { color: #ffe0a0; }
+.s9-frame .hp-bar { background-color: transparent; border-radius: 0px; }
+.s9-frame .hp-bar-fill { height: 100%; opacity: 0.55; border-radius: 0px; }
+.s9-frame .skill-slot { left: 49px; background-color: transparent; }
+.s9-frame .skill-icon { left: 56px; }
+.s9-frame .skill-label { left: 88px; width: 150px; text-align: left; }
+.s9-frame .skill-slot-0 { top: 392px; } .s9-frame .skill-icon-0 { top: 398px; } .s9-frame .skill-label-0 { top: 404px; }
+.s9-frame .skill-slot-1 { top: 436px; } .s9-frame .skill-icon-1 { top: 442px; } .s9-frame .skill-label-1 { top: 448px; }
+.s9-frame .skill-slot-2 { top: 480px; } .s9-frame .skill-icon-2 { top: 486px; } .s9-frame .skill-label-2 { top: 492px; }
+.s9-frame .skill-slot-3 { top: 524px; } .s9-frame .skill-icon-3 { top: 530px; } .s9-frame .skill-label-3 { top: 536px; }
+/* The no-pet line: modern's own rule (display: block) outweighs .hidden there, where the block fill covered it. */
+.s9-frame .pet-no-pet-msg { top: 140px; left: 21px; right: 21px; }
+.s9-frame .pet-no-pet-msg.hidden { display: none; }

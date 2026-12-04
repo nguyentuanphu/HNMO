@@ -26,6 +26,26 @@
     {
       "id": "ChatWindow",
       "ozgFile": "ChatWindow.ozg"
+    },
+    {
+      "id": "Trade",
+      "ozgFile": "Trade.ozg"
+    },
+    {
+      "id": "PrivateStoreFrame",
+      "ozgFile": "PrivateStoreFrame.ozg"
+    },
+    {
+      "id": "PurchaseInven",
+      "ozgFile": "PurchaseInven.ozg"
+    },
+    {
+      "id": "MixInventoryFrame",
+      "ozgFile": "MixInventoryFrame.ozg"
+    },
+    {
+      "id": "PetInfo",
+      "ozgFile": "PetInfo.ozg"
     }
   ]
 }
