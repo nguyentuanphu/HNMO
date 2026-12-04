@@ -159,7 +159,7 @@ public class RankEightActiveSkillsGameplayTest
 
         await knight.ApplyMagicEffectAsync(elf, elf.SkillList!.GetSkill((ushort)SkillNumber.BlessStrengthener)!).ConfigureAwait(false);
 
-        var expected = (elf.Attributes[Stats.TotalEnergy] / 100) + 8.03f;
+        var expected = (elf.Attributes[Stats.BaseEnergy] / 100) + 8.03f;
         Assert.That(knight.Attributes[Stats.TotalStrength] - strengthBefore, Is.EqualTo(expected).Within(0.5f));
     }
 

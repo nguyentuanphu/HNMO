@@ -103,6 +103,29 @@ internal static class RankSixToNineNodeEffects
         }
 
         AddBerserkerMasteryToSummoners(context, gameConfiguration);
+        UseBaseEnergyForBless(gameConfiguration);
+    }
+
+    /// <summary>
+    /// Bless adds the caster's energy / 100 to every stat, energy included. Taken from the total energy, the bonus of a Bless on
+    /// the caster (or of two elves blessing each other) feeds itself without end and overflows the game server's stack; the
+    /// base energy (the points spent) can't be raised by Bless.
+    /// </summary>
+    private static void UseBaseEnergyForBless(GameConfiguration gameConfiguration)
+    {
+        if (gameConfiguration.MagicEffects.FirstOrDefault(e => e.Number == (short)MagicEffectNumber.Bless) is not { } bless)
+        {
+            return;
+        }
+
+        var baseEnergy = Stats.BaseEnergy.GetPersistent(gameConfiguration);
+        foreach (var relation in bless.PowerUpDefinitions.Concat(bless.PowerUpDefinitionsPvp).SelectMany(p => p.Boost?.RelatedValues ?? []))
+        {
+            if (relation.InputAttribute?.Id == Stats.TotalEnergy.Id)
+            {
+                relation.InputAttribute = baseEnergy;
+            }
+        }
     }
 
     private static void AddNeutralPowerUp(IContext context, ICollection<PowerUpDefinition> powerUps, AttributeDefinition target, AggregateType aggregation)

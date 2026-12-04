@@ -100,6 +100,22 @@ public class RankSixToNineNodeEffectsTest
         Assert.That(this._configuration.CharacterClasses.Sum(c => c.AttributeCombinations.Count), Is.EqualTo(relationships));
     }
 
+    /// <summary>A database whose Bless still takes the total energy gets the base energy from the update.</summary>
+    [Test]
+    public void UpdateMakesBlessTakeTheBaseEnergy()
+    {
+        var bless = this._configuration.MagicEffects.Single(e => e.Number == (short)MagicEffectNumber.Bless);
+        var relations = bless.PowerUpDefinitions.SelectMany(p => p.Boost!.RelatedValues).Where(r => r.InputAttribute?.Id == Stats.BaseEnergy.Id).ToList();
+        Assert.That(relations, Has.Count.EqualTo(5), "one per stat");
+        var totalEnergy = this._configuration.Attributes.Single(a => a.Id == Stats.TotalEnergy.Id);
+        relations.ForEach(r => r.InputAttribute = totalEnergy);
+
+        var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        new Persistence.Initialization.Updates.RankSixToNineNodeEffectsUpdatePlugIn().ApplyUpdateAsync(context, this._configuration).AsTask().GetAwaiter().GetResult();
+
+        Assert.That(relations.Select(r => r.InputAttribute?.Id), Is.All.EqualTo(Stats.BaseEnergy.Id));
+    }
+
     /// <summary>Swell Life Mastery raises the maximum AG by its value; Swell Life Proficiency doesn't.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -219,6 +235,31 @@ public class RankSixToNineNodeEffectsTest
         var baseDuration = summoner.SkillList!.GetSkill((ushort)baseSkill)!.PowerUpDurationPvp!.Value;
         var strengthenedDuration = summoner.SkillList.GetSkill((ushort)strengthener)!.PowerUpDurationPvp!.Value;
         Assert.That(strengthenedDuration - baseDuration, Is.EqualTo(10f).Within(0.01f));
+    }
+
+    /// <summary>
+    /// Bless adds the caster's base energy / 100 to the stats, energy included: an elf can bless itself again, and two elves each
+    /// other, without the energy bonus feeding itself (a casting loop which overflowed the stack and ended the game server).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BlessOnItselfAndBackDoesNotFeedItselfAsync()
+    {
+        var elf = await this.CreatePlayerAsync(11, (SkillNumber.Bless, 10), (SkillNumber.BlessStrengthener, 20)).ConfigureAwait(false);
+        var other = await this.CreatePlayerAsync(11, (SkillNumber.Bless, 10), (SkillNumber.BlessStrengthener, 20)).ConfigureAwait(false);
+        var energy = elf.Attributes![Stats.BaseEnergy];
+        var bless = elf.SkillList!.GetSkill((ushort)SkillNumber.BlessStrengthener)!;
+        var otherBless = other.SkillList!.GetSkill((ushort)SkillNumber.BlessStrengthener)!;
+
+        await elf.ApplyMagicEffectAsync(elf, bless).ConfigureAwait(false);
+        await elf.ApplyMagicEffectAsync(elf, bless).ConfigureAwait(false);
+        await other.ApplyMagicEffectAsync(elf, bless).ConfigureAwait(false);
+        await elf.ApplyMagicEffectAsync(other, otherBless).ConfigureAwait(false);
+
+        var bonus = (energy / 100) + 70.53f;
+        Assert.That(elf.Attributes[Stats.TotalEnergy], Is.EqualTo(energy + bonus).Within(0.5f));
+        Assert.That(elf.Attributes[Stats.TotalStrength] - elf.Attributes[Stats.BaseStrength], Is.EqualTo(bonus).Within(0.5f));
+        Assert.That(other.Attributes![Stats.TotalEnergy], Is.EqualTo(other.Attributes[Stats.BaseEnergy] + bonus).Within(0.5f));
     }
 
     /// <summary>Drain Life Mastery has a 30 % chance to drain its value from the target each second for 5 seconds.</summary>

@@ -23,7 +23,7 @@ public class RankSixToNineNodeEffectsUpdatePlugIn : UpdatePlugInBase
     internal const string PlugInName = "Master tree: effects of the rank 6-9 masteries";
 
     /// <summary>The plug-in description.</summary>
-    internal const string PlugInDescription = "Swell Life, Soul Barrier, Berserker, Critical Damage Increase and Fire Slash Mastery and the Weakness/Innovation Strengtheners change their skill's effect.";
+    internal const string PlugInDescription = "Swell Life, Soul Barrier, Berserker, Critical Damage Increase and Fire Slash Mastery and the Weakness/Innovation Strengtheners change their skill's effect; Bless takes the caster's base energy.";
 
     /// <inheritdoc />
     public override string Name => PlugInName;

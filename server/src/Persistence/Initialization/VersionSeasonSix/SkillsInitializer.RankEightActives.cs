@@ -149,8 +149,9 @@ internal partial class SkillsInitializer
     }
 
     /// <summary>
-    /// Bless (430, High Elf, rank 8): every stat of a player +1 per 100 energy of the caster for 300 seconds (the suites'
-    /// <c>Duration</c>; effect 142, the Season 9 suite's buff index); range 6, 108 mana, 18 AG, 100 energy. Bless Strengthener
+    /// Bless (430, High Elf, rank 8): every stat of a player +1 per 100 base energy of the caster (the total energy would feed
+    /// Bless's own energy bonus) for 300 seconds (the suites' <c>Duration</c>; effect 142, the Season 9 suite's buff index);
+    /// range 6, 108 mana, 18 AG, 100 energy. Bless Strengthener
     /// (433, rank 9) adds 8.03 to 70.53 (STID 10). Poison Arrow (427, rank 8): 130 damage (STID 27) and poison for 10 seconds;
     /// range 6, 22 mana, 27 AG, cool time 10 seconds (<c>PoisonArrowSkillPlugIn</c>). Poison Arrow Strengthener (434, rank 9)
     /// adds 5.02 to 44.08 damage (STID 22).
@@ -166,7 +167,7 @@ internal partial class SkillsInitializer
             var effect = this.CreateBuffEffect(MagicEffectNumber.Bless, () => MagicEffectNames.BlessEffect, 300);
             foreach (var stat in new[] { Stats.TotalStrength, Stats.TotalAgility, Stats.TotalVitality, Stats.TotalEnergy, Stats.TotalLeadership })
             {
-                this.AddBuffPowerUp(effect, stat, 0, Stats.TotalEnergy, 1f / 100);
+                this.AddBuffPowerUp(effect, stat, 0, Stats.BaseEnergy, 1f / 100);
                 this.AddBuffPowerUp(effect, stat, 0, Stats.BlessBonus, 1);
             }
 
