@@ -88,6 +88,10 @@ body { --item-cell: 26px; }
    margins (S9ThemeLayout): modern's centring transforms and fixed offsets inside it would move the
    words off that box. */
 .s9-frame .s9-text { transform: none; }
+/* An anchor is placed from its nearest anchored ancestor, so the wrappers between them must not be the
+   containing block: modern's header text box (around a window's title) would shift the title by its
+   own offset. */
+.s9-frame .modern-header-text-px { position: static; }
 /* The character window's reset-fruit lines share the EXP text area (taEX, three lines of 14 px). */
 .s9-frame .point-probability-text.s9-text { transform: translateY(14px); }
 .s9-frame .point-text.s9-text { transform: translateY(28px); }
