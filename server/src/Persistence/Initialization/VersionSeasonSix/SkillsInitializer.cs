@@ -1182,6 +1182,7 @@ internal partial class SkillsInitializer : SkillsInitializerBase
         this.InitializeSeasonSixRankSixToNineMasterData();
         this.AddRankSixToNineClassNodes();
         this.AddRankSixToNineActiveSkills();
+        RankSixToNineNodeEffects.Apply(this.Context, this.GameConfiguration);
     }
 
     private void CreateSeasonSixRankSixToNinePassiveSkills()

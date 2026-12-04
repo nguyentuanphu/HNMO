@@ -180,7 +180,7 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(bless.MagicEffectDef!.Number, Is.EqualTo(142));
         Assert.That(bless.MagicEffectDef.Duration!.ConstantValue.Value, Is.EqualTo(300));
         Assert.That(bless.MagicEffectDef.PowerUpDefinitions, Has.Count.EqualTo(10));
-        Assert.That(bless.MagicEffectDef.PowerUpDefinitions.Where(p => p.TargetAttribute == Stats.TotalStrength).SelectMany(p => p.Boost!.RelatedValues).Select(r => r.InputAttribute), Is.EquivalentTo(new[] { Stats.TotalEnergy, Stats.BlessBonus }));
+        Assert.That(bless.MagicEffectDef.PowerUpDefinitions.Where(p => p.TargetAttribute == Stats.TotalStrength).SelectMany(p => p.Boost!.RelatedValues).Select(r => r.InputAttribute), Is.EquivalentTo(new[] { Stats.BaseEnergy, Stats.BlessBonus }));
         var blessStrengthener = this.Skill(SkillNumber.BlessStrengthener);
         Assert.That(blessStrengthener.MasterDefinition!.TargetAttribute, Is.EqualTo(Stats.BlessBonus));
         Assert.That(blessStrengthener.MasterDefinition.PassivePowerUps, Has.Count.EqualTo(1));

@@ -41,6 +41,9 @@ public static class MasterSkillProcs
         [561] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Dragon Roar Mastery: 100 flame damage every 0.5 s
         [562] = new(ProcKind.DamageOverTime, TimeSpan.FromSeconds(10), DamagePerSecond: 200), // Chain Drive Mastery: 100 freeze damage every 0.5 s
         [566] = new(ProcKind.Stun, TimeSpan.FromSeconds(2)), // Dragon Slasher Mastery
+
+        // Drain Life Mastery: "a 30% chance of absorbing your target's HP by <value> for 5 seconds", each second.
+        [462] = new(ProcKind.Drain, TimeSpan.FromSeconds(5), FixedChance: 0.3f),
     };
 
     /// <summary>
@@ -62,6 +65,9 @@ public static class MasterSkillProcs
 
         /// <summary>The target takes damage each second.</summary>
         DamageOverTime,
+
+        /// <summary>The target takes the master skill's value as damage each second, and the attacker gets it as health.</summary>
+        Drain,
     }
 
     /// <summary>
@@ -91,9 +97,9 @@ public static class MasterSkillProcs
             if (Procs.TryGetValue(skill.Number, out var proc)
                 && target.IsAlive
                 && attacker.SkillList?.GetSkill((ushort)skill.Number) is { Skill.MasterDefinition: not null } learned
-                && learned.CalculateValue() is var chance and > 0
-                && Roll(chance)
-                && await ApplyAsync(attacker, target, proc).ConfigureAwait(false))
+                && learned.CalculateValue() is var value and > 0
+                && Roll(proc.FixedChance > 0 ? proc.FixedChance : value)
+                && await ApplyAsync(attacker, target, proc.Kind == ProcKind.Drain ? proc with { DamagePerSecond = value } : proc).ConfigureAwait(false))
             {
                 applied.Add(skill.Number);
             }
@@ -127,6 +133,7 @@ public static class MasterSkillProcs
             case ProcKind.Slow:
                 return await AddEffectAsync(attacker, target, IcedEffectNumber, Stats.IsIced, proc.Duration, false).ConfigureAwait(false);
             case ProcKind.DamageOverTime:
+            case ProcKind.Drain:
                 if (attacker.GameContext.Configuration.MagicEffects.FirstOrDefault(m => m.Number == BleedingEffectNumber) is not { } definition
                     || definition.PowerUpDefinitions.FirstOrDefault(p => p.TargetAttribute == Stats.IsBleeding) is not { } powerUpDefinition
                     || target.MagicEffectList.ContainsEffect(BleedingEffectNumber))
@@ -136,7 +143,8 @@ public static class MasterSkillProcs
 
                 var damage = proc.DamagePerSecond + (proc.StrengthFactor * (attacker.Attributes?[Stats.TotalStrength] ?? 0));
                 var powerUp = attacker.Attributes!.CreateElement(powerUpDefinition);
-                await target.MagicEffectList.AddEffectAsync(new BleedingMagicEffect(powerUp, definition, proc.Duration, attacker, target, damage)).ConfigureAwait(false);
+                var drainer = proc.Kind == ProcKind.Drain ? attacker : null;
+                await target.MagicEffectList.AddEffectAsync(new BleedingMagicEffect(powerUp, definition, proc.Duration, attacker, target, damage, drainer)).ConfigureAwait(false);
                 return true;
             default:
                 return false;
@@ -173,5 +181,6 @@ public static class MasterSkillProcs
     /// <param name="Duration">The duration.</param>
     /// <param name="DamagePerSecond">The damage per second of <see cref="ProcKind.DamageOverTime"/>.</param>
     /// <param name="StrengthFactor">The part of the attacker's strength added to <paramref name="DamagePerSecond"/>.</param>
-    private sealed record Proc(ProcKind Kind, TimeSpan Duration, float DamagePerSecond = 0, float StrengthFactor = 0);
+    /// <param name="FixedChance">The chance of the effect, if it isn't the master skill's value (whose value is then the amount).</param>
+    private sealed record Proc(ProcKind Kind, TimeSpan Duration, float DamagePerSecond = 0, float StrengthFactor = 0, float FixedChance = 0);
 }

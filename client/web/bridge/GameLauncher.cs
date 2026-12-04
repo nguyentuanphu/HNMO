@@ -892,6 +892,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var exitCode = startedProc.ExitCode;
+            // Nothing listens any more: stop offering the Realm now, not at the next probe round.
+            this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "the game server stopped");
             if (exitCode == HostSettingsStore.RestartExitCode && Volatile.Read(ref this._stopped) == 0)
             {
                 logger.LogInformation("Restarting HNMO...");
@@ -993,6 +995,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 var exitCode = process.ExitCode;
+
+                // Nothing listens any more: stop offering the Realm now, not at the next probe round.
+                this.WebReadiness?.Reset(secondary.Season, "the game server stopped");
                 if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0 || secondary.IntentionalStop)
                 {
                     secondary.DownReason = "stopped";

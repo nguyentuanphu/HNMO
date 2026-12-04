@@ -1796,6 +1796,15 @@ public class Stats
     public static AttributeDefinition RavenDefenseIgnoreChance { get; } = new(new Guid("4B8E1F37-6C2D-4A95-9E10-7F4C2B8D3A66"), "Raven Defense Ignore Chance (MST)", string.Empty);
 
     /// <summary>
+    /// Gets the flat bonus of the Berserker effect to the minimum and maximum wizardry, curse and physical damage (Berserker Mastery).
+    /// </summary>
+    /// <remarks>
+    /// The Berserker effect of a caster with Berserker Mastery adds the mastery's value to it; the summoner classes add it to the
+    /// six Berserker damage bonuses.
+    /// </remarks>
+    public static AttributeDefinition BerserkerMasteryDamageBonus { get; } = new(new Guid("BA5BAF96-23AB-4F59-8476-12147ED2BED7"), "Berserker Mastery Damage Bonus (MST)", string.Empty);
+
+    /// <summary>
     /// Gets the skill's final damage bonus attribute definition.
     /// </summary>
     public static AttributeDefinition SkillFinalDamageBonus { get; } = new(new Guid("155D8045-5CD1-4238-BEFC-FCF8C46F94E3"), "Skill Final Damage Bonus (skill attribute)", string.Empty);
