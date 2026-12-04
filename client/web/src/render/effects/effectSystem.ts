@@ -57,6 +57,13 @@ const EFFECT_MODELS: Partial<Record<EffectType, [string, string]>> = {
   laser: ['Skill', 'Laser01.bmd'],
 };
 const MODEL_TEXTURE_DIRS = ['Skill', 'Effect', 'Item'];
+/** A Season 9 model (a directory under s9/, masterSkillEffects.ts) finds its textures in the Season 9 pack's folders. */
+const S9_MODEL_TEXTURE_DIRS = ['s9/Skill', 's9/Effect', 's9/Item'];
+
+/** The folders a model's textures are looked for in. */
+export function modelTextureDirs(modelDir: string): string[] {
+  return modelDir.startsWith('s9/') ? S9_MODEL_TEXTURE_DIRS : MODEL_TEXTURE_DIRS;
+}
 
 /** The particle types' textures (o->TexType = o->Type). */
 const PARTICLE_TEXTURES: Partial<Record<ParticleType, BitmapName>> = {
@@ -147,7 +154,7 @@ async function buildEffectModel(dir: string, file: string, blendMesh: number, re
   const parts = buildGeometries(model, computeBoneMatrices(model, 0, 0));
   const materials = await Promise.all(parts.map(async (part) => {
     const blend = blendMesh <= -2 || model.meshes[part.meshIndex]?.texture === blendMesh;
-    const material = await createMaterial(MODEL_TEXTURE_DIRS, skin ?? part.textureName, { glow: blend });
+    const material = await createMaterial(modelTextureDirs(dir), skin ?? part.textureName, { glow: blend });
     if (blend && material.map) {
       // Its own texture object, so the scroll (BlendMeshTexCoordU) is this copy's. It shares the image and the
       // GPU texture with every other copy (a version, not needsUpdate, which would upload the image again).

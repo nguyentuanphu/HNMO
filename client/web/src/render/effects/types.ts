@@ -67,6 +67,11 @@ export interface EffectOwner {
 
 /** CreateEffect types ported (names as in Data/Effects/EffectTypes.json). */
 export type EffectType =
+  // The rank 6-9 master skills' Season 9 models (masterSkillEffects.ts):
+  | 'bloodStormSword' | 'bloodStormFall' | 'bloodStormFallBig' | 'bloodStormImpact'
+  | 'earthPrisonTower' | 'earthPrisonGlow' | 'earthPrisonColumn' | 'poisonArrow'
+  | 'ironDefenseCircle' | 'runeCircle' | 'masterEmblem' | 'bloodHowlColumn' | 'bloodHowlRing'
+  | 'blessSphere' | 'cureBurst' | 'partyHealingRing'
   | 'energy' // BITMAP_ENERGY: Energy Ball's flying ball
   | 'fireModel' // MODEL_FIRE: Fire Ball's ball, Meteorite's rock, Decay's falling poison (Skill/Fire01.bmd)
   | 'magic2' // MODEL_MAGIC2: Power Wave's wave, Power Slash's blades (Skill/Magic02.bmd)

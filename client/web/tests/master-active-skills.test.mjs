@@ -1,13 +1,17 @@
 // The rank 6-9 active skills of the master tree (the server's SkillsInitializer.RankEightActives): how the web casts
-// them (game/skillCast.ts).
+// them (game/skillCast.ts) and which effect each shows (render/effects/masterSkillEffects.ts, game/skills.ts).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js', file)).href);
 const cast = await load('game/skillCast.js');
+const skills = await load('game/skills.js');
+const master = await load('render/effects/masterSkillEffects.js');
+const ported = await load('render/effects/skillEffects.js');
 
 const DW = 0, DK = 1, ELF = 2, MG = 3, DL = 4, SUM = 5, RF = 6;
 const sword = { rightHandKind: 'sword' };
@@ -70,4 +74,28 @@ test('another player casting a rank 6-9 skill plays the cast action; the own her
   assert.equal(cast.skillAnimationAction(344, DK, { ...sword, own: false, via: 'area' }), action);
   assert.equal(cast.skillAnimationAction(344, DK, { ...sword, own: true, via: 'area' }), null);
   assert.equal(cast.skillAnimationAction(565, RF, { own: false }), cast.skillCastPlan(565, RF, {}).heroAction);
+});
+
+test('each rank 6-9 skill shows its own Season 9 effect, or a ported look where Season 9 has no model for it', () => {
+  const own = [344, 346, 495, 497, 521, 524, 565, 567, 427, 434, 430, 433, 425, 426, 429];
+  for (const skill of own) assert.ok(master.MASTER_ACTIVE_EFFECTS.has(skill), `${skill} has a Season 9 effect`);
+  for (const skill of [432, 461, 463]) {
+    assert.equal(master.MASTER_ACTIVE_EFFECTS.has(skill), false);
+    assert.ok(ported.isPortedSkill(skills.skillEffectOf(skill)), `${skill} shows ${skills.skillEffectOf(skill)}`);
+  }
+  assert.equal(skills.skillEffectOf(463), 220, 'Blind Strengthener looks like the Summoner\'s Blind');
+  assert.equal(skills.skillEffectOf(326), 22, 'a rank 2 strengthener keeps its base skill');
+  // A strengthener shows its base skill's effect.
+  for (const [str, base] of [[346, 344], [497, 495], [524, 521], [567, 565], [434, 427], [433, 430], [429, 426]]) {
+    assert.equal(master.MASTER_ACTIVE_EFFECTS.get(str), base);
+  }
+});
+
+test('the Season 9 models of the effects are files of the Season 9 data', () => {
+  const s9 = process.env.HNMO_S9_DATA_DIR;
+  for (const [dir, file] of Object.values(master.MASTER_ACTIVE_MODELS)) {
+    assert.match(dir, /^s9\/(Skill|Effect)$/);
+    assert.match(file, /\.bmd$/);
+    if (s9) assert.ok(fs.existsSync(path.join(s9, dir.slice(3), file)), `${dir}/${file} in ${s9}`);
+  }
 });
