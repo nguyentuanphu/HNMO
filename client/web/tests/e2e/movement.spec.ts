@@ -8,6 +8,7 @@ interface DebugWin {
     connection: { dispatch(bytes: Uint8Array): void };
     online: {
       hero: {
+        id: number;
         cell: { x: number; y: number };
         position: { x: number; y: number };
         angle: number;
@@ -97,8 +98,12 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   }, null, 2));
 
   expect(summary.frames).toBeGreaterThan(100);
-  // Zero backward-reversal jumps on mid-walk redirects.
-  expect(summary.events.positionJumps.filter((j) => j.reversal)).toEqual([]);
+  // Zero backward-reversal jumps on the hero's mid-walk redirects (the walks above). The recorder also samples the
+  // monsters in view, which the server walks: one turning round is a reversal too, and over a long frame's walk
+  // catch-up it looks like a jump (#509 CI run 47215796956: a Budge Dragon and a Worm, then a Bull Fighter on the
+  // retry; the hero had none). They stay in MOVEMENT_SUMMARY_AFTER above.
+  const heroId = await page.evaluate(() => (window as unknown as DebugWin).__game.online.hero.id);
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.id === heroId)).toEqual([]);
 
   // Return to Lorencia for clean state.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));

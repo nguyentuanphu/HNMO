@@ -442,9 +442,16 @@ test('a real click on an NPC that answers with C1 01 shows its balloon (the serv
   test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await enterWorld(page, 'testgm');
+  // A low-level account: Leo resets a character of level 350 or more for real, and the reset's warp home clears
+  // every balloon, so testgm (level 400) never saw one on a fresh demo; its retry passed only because the first attempt
+  // had reset it to level 1. Below 350 Leo only says so (C1 01), with no side effects. From after-1-0-2's 0d372a719.
+  await enterWorld(page, 'test0');
   // Leo the Helper (371) in Lorencia answers with a spoken line (ObjectMessage), not a window.
-  await page.evaluate(() => { const g = (window as unknown as { __game: Game }).__game; g.online.say(`/move ${g.online.hero.name} 0 133 126`); });
+  if (await page.evaluate(() => (window as unknown as { __game: Game }).__game.mapNumber) !== 0) {
+    await page.evaluate(() => (window as unknown as { __game: Game }).__game.online.say('/move lorencia'));
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: Game }).__game.mapNumber), { timeout: 60_000 }).toBe(0);
+  }
+  await page.evaluate(() => (window as unknown as { __game: Game }).__game.online.walkTo({ x: 133, y: 126 }));
   const npcId = await page.waitForFunction(() => {
     const g = (window as unknown as { __game: Game }).__game;
     return [...g.online.characters.values()].find((c) => c.kind === 'npc' && c.monsterNumber === 371)?.id ?? null;
