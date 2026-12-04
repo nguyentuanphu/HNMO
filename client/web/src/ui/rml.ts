@@ -7,6 +7,7 @@
 import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
+import { remToDocumentRem } from './rcssUnits.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -324,10 +325,9 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
   for (const [name, sprite] of parsed.sprites) { sprites.set(name, sprite); knownSprites.set(name, sprite); }
   text = parsed.rest
     .replace(/token\(([\w-]+)\)/g, (_, name: string) => tokenValues[name] ?? 'inherit')
-    .replace(/(\d)dp\b/g, '$1px')
-    // A rem is the document's root font size: the native text size for "native-text" documents
-    // (RmlNativeText); a shadow root has no root of its own, so it's a variable set on open.
-    .replace(/(?<![\w.-])(\d*\.?\d+)rem\b/g, 'calc($1 * var(--rml-rem, 12px))')
+    .replace(/(\d)dp\b/g, '$1px');
+  // A rem is the document's root font size (negative lengths too): a variable set on open (rcssUnits.ts).
+  text = remToDocumentRem(text)
     .replace(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g, (all: string, r: string, g: string, b: string, a: string) => (a.includes('.') ? all : `rgba(${r}, ${g}, ${b}, ${(Number(a) / 255).toFixed(3)})`))
     // RCSS colours with alpha 0-255 in four hex pairs are the same as CSS's #rrggbbaa.
     .replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w: string, c: string) => outlineShadow(w, c.trim()))
