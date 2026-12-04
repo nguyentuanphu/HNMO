@@ -90,6 +90,16 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   [[...range(69, 74)], [79, 80, 82, 83, 84, 85, 86, 129, 130, 131, 132]], // Imperial Guardian, the new scenes
   [[79], [54, 55, 56, 57, 58, 67]],          // Loren Market
   [[80, 81], [113, 114, 115, 116, 118]],     // Karutan
+  // The Season 9 maps (Data_S9; the desktop source here has no case for them): the same kind of markers, each a bare
+  // 50-unit cube on a plain texture (BosBB.jpg, runeword_r.jpg, br001.jpg) named for the effect it stands for:
+  // 안개박스 fog box, 연기박스 smoke box, 불박스 fire box, 유령박스 ghost box, 물보라 spray, 불기운 heat, 반짝솟음
+  // rising sparkles. Drawn, they were the translucent blue cubes of Debenter and the dark boxes over Uruk's portals
+  // (2026-12-04). Chaos Castle's and Illusion Temple's own boxes are the rows above.
+  [[91, 92], [38, 54, 55, 56, 57, 69, 80]], // Acheron
+  [[95, 96], range(56, 67)],                 // Debenter
+  [[97], range(6, 12)],                      // Chaos Castle Survival (Chaos Castle's files: its cloud boxes)
+  [[98, 99], range(70, 79)],                 // Illusion Temple League
+  [[100, 101], [27, ...range(87, 94), 105, 106]], // Uruk Mountain
 ]);
 
 /** The numbers from `first` to `last`. */

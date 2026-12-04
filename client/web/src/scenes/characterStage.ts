@@ -11,7 +11,8 @@ import { loadWorldData, createWorld, type World, type WorldData } from '../world
 import { createPlayerCharacter, type Character } from '../game/characters.js';
 import { loadTexture } from '../bmd.js';
 import { sampleHeight } from '../terrain.js';
-import type { EquipmentAppearance } from '../game/items.js';
+import { loadItemCatalog, type EquipmentAppearance } from '../game/items.js';
+import { loadGlowColors } from '../game/itemGlow.js';
 
 /** The world the scene loads (WD_74NEW_CHARACTER_SCENE; its files are World75 and Object75). */
 export const STAGE_MAP = 74;
@@ -117,6 +118,38 @@ export interface CharacterStageOptions {
 const box = new THREE.Box3();
 const corner = new THREE.Vector3();
 
+/** Whether a character of the list wears anything (an item of the character list's appearance). */
+export function wearsItems(list: readonly Pick<StageCharacter, 'equipment'>[]): boolean {
+  return list.some((c) => Object.values(c.equipment ?? {}).some((item) => !!item));
+}
+
+/** What the stage loads before dressing the characters (tests give their own). */
+export interface StageLookLoaders {
+  items: () => Promise<unknown>;
+  glows: () => Promise<unknown>;
+}
+
+const DEFAULT_LOOK_LOADERS: StageLookLoaders = { items: loadItemCatalog, glows: loadGlowColors };
+
+/**
+ * Loads what dresses the characters of the list: the item catalog of the picked world's season (each worn item's
+ * model: armour, weapons, wings) and the glow colours. The game loaded them only when it entered the world, so the
+ * stage, which stands the characters before that, found no item model and drew every character in its class's base
+ * clothes on its mount (2026-12-04, both seasons). The desktop dresses them from the list's equipment
+ * (ReceiveCharacterListExtended: ReadEquipmentExtended). Nothing to load when nobody wears anything; a failed load
+ * leaves the base clothes. True when the looks are in.
+ */
+export async function loadStageLooks(list: readonly Pick<StageCharacter, 'equipment'>[], loaders: StageLookLoaders = DEFAULT_LOOK_LOADERS): Promise<boolean> {
+  if (!wearsItems(list)) return false;
+  try {
+    await Promise.all([loaders.items(), loaders.glows()]);
+    return true;
+  } catch (error) {
+    console.warn('Character stage: the item catalog could not load; the characters stand in their base clothes.', error);
+    return false;
+  }
+}
+
 export class CharacterStage {
   private world: World | null = null;
   private data: WorldData | null = null;
@@ -178,6 +211,9 @@ export class CharacterStage {
 
   /** Shows the account's characters on their places (the ones already standing are kept). */
   async setCharacters(list: readonly StageCharacter[]): Promise<void> {
+    // Their armour, weapons and wings are the item catalog's models: loaded first (loadStageLooks).
+    await loadStageLooks(list);
+    if (this.disposed) return;
     const wanted = new Set(list.map((c) => `${c.slot}:${c.name}`));
     for (const entry of [...this.entries]) {
       if (!wanted.has(`${entry.slot}:${entry.name}`)) this.removeEntry(entry);
