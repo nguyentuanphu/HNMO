@@ -130,22 +130,25 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
 
 test('phone layout: the menu opens from the top bar', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: adminUrl, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  const errors = watchErrors(page);
-  await open(page, '/');
-  const menu = page.locator('.sidebar .nav-scrollable');
-  await expect(menu).toBeHidden();
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(width).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: `${shots}/admin-phone-home.png` });
-  await page.locator('.sidebar button.navbar-toggler').click();
-  await expect(menu).toBeVisible();
-  await page.screenshot({ path: `${shots}/admin-phone-menu.png` });
-  await menu.locator('a.nav-link[href="accounts"]').click();
-  await expect(page.locator('h1')).toHaveText(/Accounts/);
-  await expect(menu).toBeHidden();
-  await expectHealthy(page, errors);
-  await context.close();
+  try {
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await open(page, '/');
+    const menu = page.locator('.sidebar .nav-scrollable');
+    await expect(menu).toBeHidden();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: `${shots}/admin-phone-home.png` });
+    await page.locator('.sidebar button.navbar-toggler').click();
+    await expect(menu).toBeVisible();
+    await page.screenshot({ path: `${shots}/admin-phone-menu.png` });
+    await menu.locator('a.nav-link[href="accounts"]').click();
+    await expect(page.locator('h1')).toHaveText(/Accounts/);
+    await expect(menu).toBeHidden();
+    await expectHealthy(page, errors);
+  } finally {
+    await context.close();
+  }
 });
 
 test('dark mode switches with the theme button', async ({ page }) => {
