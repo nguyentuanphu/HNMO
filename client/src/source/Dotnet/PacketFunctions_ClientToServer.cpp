@@ -2504,7 +2504,7 @@ void PacketFunctions_ClientToServer::SendGameGuardAuthResponse(const BYTE* data,
     dotnet_SendGameGuardAuthResponse(this->GetHandle(), data, dataByteLength);
 }
 
-void PacketFunctions_ClientToServer::SendHnmoPentagramCommand(BYTE action, BYTE slot, BYTE index)
+void PacketFunctions_ClientToServer::SendHnmoPentagramCommand(BYTE action, BYTE slot, BYTE index, uint32_t terms)
 {
     static const auto dotnet_SendHnmoPentagramCommand = LoadManagedSymbol<::SendHnmoPentagramCommand>("SendHnmoPentagramCommand");
     if (!dotnet_SendHnmoPentagramCommand)
@@ -2512,7 +2512,7 @@ void PacketFunctions_ClientToServer::SendHnmoPentagramCommand(BYTE action, BYTE 
         return;
     }
 
-    dotnet_SendHnmoPentagramCommand(this->GetHandle(), action, slot, index);
+    dotnet_SendHnmoPentagramCommand(this->GetHandle(), action, slot, index, terms);
 }
 
 void PacketFunctions_ClientToServer::SendHnmoJewelBankCommand(BYTE action, BYTE slot, uint32_t amount, const char16_t* key)

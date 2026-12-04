@@ -58,7 +58,7 @@ void CPentagramWindow::OpenningProcess()
     m_PendingIndex = 0;
     if (SocketClient != nullptr)
     {
-        SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0);
+        SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
     }
 }
 
@@ -106,7 +106,7 @@ bool CPentagramWindow::Update()
         m_PendingAction = 0;
         m_PendingSlot = 0;
         m_PendingIndex = 0;
-        SocketClient->ToGameServer()->SendHnmoPentagramCommand(action, slot, index);
+        SocketClient->ToGameServer()->SendHnmoPentagramCommand(action, slot, index, 0);
     }
 
     SyncRmlModel();

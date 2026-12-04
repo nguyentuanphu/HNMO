@@ -109,7 +109,7 @@ void SeasonNineClientState::RequestAllOnce()
     m_requested = true;
     SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
     SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
-    SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0);
+    SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
 }
 
 bool SeasonNineClientState::HandlePacket(const BYTE* data, int32_t size)
