@@ -56,4 +56,5 @@
   <data name="WarCommandEffect" xml:space="preserve"><value>Bộ chỉ huy chiến tranh</value></data>
   <data name="IronBodyEffect" xml:space="preserve"><value>Thân sắt</value></data>
   <data name="WeakeningCurseEffect" xml:space="preserve"><value>Lời nguyền suy yếu</value></data>
+  <data name="IronDefenseEffect" xml:space="preserve"><value>Phòng Thủ Thép</value></data>
 </root>

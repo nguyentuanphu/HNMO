@@ -426,5 +426,8 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("WeakeningCurseEffect", resourceCulture);
             }
         }
+
+        /// <summary>Gets IronDefenseEffect from the configuration name resources.</summary>
+        public static string IronDefenseEffect { get { return ResourceManager.GetString("IronDefenseEffect", resourceCulture); } }
     }
 }

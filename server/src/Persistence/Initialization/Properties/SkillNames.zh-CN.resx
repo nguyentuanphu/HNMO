@@ -1128,4 +1128,16 @@
   <data name="BloodStormStrengthener" xml:space="preserve">
     <value>血腥风暴强化</value>
   </data>
+  <data name="EarthPrison" xml:space="preserve">
+    <value>大地牢笼</value>
+  </data>
+  <data name="EarthPrisonStrengthener" xml:space="preserve">
+    <value>大地牢笼强化</value>
+  </data>
+  <data name="IronDefense" xml:space="preserve">
+    <value>钢铁防御</value>
+  </data>
+  <data name="IronDefenseStrengthener" xml:space="preserve">
+    <value>钢铁防御强化</value>
+  </data>
 </root>

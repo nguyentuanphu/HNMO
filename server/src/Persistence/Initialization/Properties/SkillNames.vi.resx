@@ -374,4 +374,8 @@
   <data name="DragonSlasherMastery" xml:space="preserve"><value>Tinh thông Long Trảm</value></data>
   <data name="BloodStorm" xml:space="preserve"><value>Bão Máu</value></data>
   <data name="BloodStormStrengthener" xml:space="preserve"><value>Tăng cường Bão Máu</value></data>
+  <data name="EarthPrison" xml:space="preserve"><value>Ngục Đất</value></data>
+  <data name="EarthPrisonStrengthener" xml:space="preserve"><value>Tăng cường Ngục Đất</value></data>
+  <data name="IronDefense" xml:space="preserve"><value>Phòng Thủ Thép</value></data>
+  <data name="IronDefenseStrengthener" xml:space="preserve"><value>Tăng cường Phòng Thủ Thép</value></data>
 </root>

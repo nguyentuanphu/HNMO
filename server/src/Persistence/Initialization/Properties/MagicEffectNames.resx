@@ -174,4 +174,7 @@
   <data name="WeakeningCurseEffect" xml:space="preserve">
     <value>Weakening Curse</value>
   </data>
+  <data name="IronDefenseEffect" xml:space="preserve">
+    <value>Iron Defense</value>
+  </data>
 </root>

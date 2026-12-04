@@ -109,6 +109,46 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(strengthener.AreaSkillSettings, Is.Not.Null);
     }
 
+    /// <summary>Earth Prison: rank 8 for the Grand Master and Duel Master, 150 earth damage, immobilizes for 5 seconds.</summary>
+    [Test]
+    public void EarthPrison()
+    {
+        var skill = this.Skill(SkillNumber.EarthPrison);
+        Assert.That(skill.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { GrandMaster, DuelMaster }));
+        Assert.That(skill.MasterDefinition!.Rank, Is.EqualTo(8));
+        Assert.That(skill.AttackDamage, Is.EqualTo(150));
+        Assert.That(skill.DamageType, Is.EqualTo(DamageType.Wizardry));
+        Assert.That(skill.ElementalModifierTarget, Is.EqualTo(Stats.EarthResistance));
+        Assert.That(skill.MagicEffectDef!.Number, Is.EqualTo(0x39));
+        Assert.That(skill.MagicEffectDef.PowerUpDefinitions.Single().TargetAttribute, Is.EqualTo(Stats.IsFrozen));
+        Assert.That(skill.MagicEffectDef.Duration!.ConstantValue.Value, Is.EqualTo(5));
+
+        var strengthener = this.Skill(SkillNumber.EarthPrisonStr);
+        Assert.That(strengthener.MasterDefinition!.ReplacedSkill, Is.SameAs(skill));
+        Assert.That(strengthener.MagicEffectDef, Is.SameAs(skill.MagicEffectDef));
+        Assert.That(Value(strengthener, 1), Is.EqualTo(5.02f).Within(0.01f));
+    }
+
+    /// <summary>Iron Defense: rank 8 for the Lord Emperor, a self buff of 800 defense and health for 10 seconds; the strengthener adds to both.</summary>
+    [Test]
+    public void IronDefense()
+    {
+        var skill = this.Skill(SkillNumber.IronDefenseLordEmperor);
+        Assert.That(skill.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { LordEmperor }));
+        Assert.That(skill.SkillType, Is.EqualTo(SkillType.Buff));
+        Assert.That(skill.TargetRestriction, Is.EqualTo(SkillTargetRestriction.Self));
+        var effect = skill.MagicEffectDef!;
+        Assert.That(effect.Duration!.ConstantValue.Value, Is.EqualTo(10));
+        Assert.That(effect.PowerUpDefinitions.Select(p => p.TargetAttribute), Is.EquivalentTo(new[] { Stats.DefenseFinal, Stats.MaximumHealth }));
+        Assert.That(effect.PowerUpDefinitions.All(p => p.Boost!.ConstantValue.Value == 800 && p.Boost.RelatedValues.Single().InputAttribute == Stats.IronDefenseBonus), Is.True);
+
+        var strengthener = this.Skill(SkillNumber.IronDefenseStr);
+        Assert.That(strengthener.MasterDefinition!.TargetAttribute, Is.EqualTo(Stats.IronDefenseBonus));
+        Assert.That(strengthener.MasterDefinition.PassivePowerUps, Has.Count.EqualTo(1), "the bonus applies while learned");
+        Assert.That(Value(strengthener, 20), Is.EqualTo(53.2f).Within(0.01f));
+        Assert.That(strengthener.MagicEffectDef, Is.SameAs(effect));
+    }
+
     private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
 
     private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);
