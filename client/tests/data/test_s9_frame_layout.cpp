@@ -539,3 +539,23 @@ TEST_CASE("S9 one-string lines split into their label and their number [data][se
     CHECK(none.number.empty());
     CHECK(SplitLabelAndNumber("").label.empty());
 }
+TEST_CASE("S9 one-string lines split into their label and their value [data][season]")
+{
+    const auto life = SplitLabelAndValue("Life: 255/255");
+    CHECK(life.label == "Life");
+    CHECK(life.number == "255/255");
+    const auto dmg = SplitLabelAndValue("Dmg(rate): 1376~2054 (1016)");
+    CHECK(dmg.label == "Dmg(rate)");
+    CHECK(dmg.number == "1376~2054 (1016)");
+    const auto level = SplitLabelAndValue("Level : 1 ");
+    CHECK(level.label == "Level");
+    CHECK(level.number == "1");
+    // No colon: the trailing number, as SplitLabelAndNumber.
+    const auto spaced = SplitLabelAndValue("Punkte 1,250");
+    CHECK(spaced.label == "Punkte");
+    CHECK(spaced.number == "1,250");
+    const auto trailing = SplitLabelAndValue("Level 400 ");
+    CHECK(trailing.label == "Level");
+    CHECK(trailing.number == "400");
+    CHECK(SplitLabelAndValue("").label.empty());
+}

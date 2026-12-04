@@ -37,6 +37,10 @@
 
 		<div class="summary-fill"></div>
 		<span class="level-text">{{level_text}}</span>
+		<!-- Season 9: the level's label, its number (in the S9 level box) and the resets part, in fields of their own. -->
+		<span class="level-label">{{level_label}}</span>
+		<span class="level-value">{{level_value}}</span>
+		<span class="resets-text">{{resets_text}}</span>
 		<span class="levelup-point-text" data-class-hidden="!can_level_up">{{levelup_point_text}}</span>
 		<!-- Season 9: the point label and its number in fields of their own (S9 tfPoint / tfPointNum). -->
 		<span class="levelup-point-label" data-class-hidden="!can_level_up">{{levelup_point_label}}</span>

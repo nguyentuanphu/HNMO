@@ -711,6 +711,24 @@ LabelAndNumber SplitLabelAndNumber(std::string_view text)
     return {std::string(label), std::string(text.substr(start))};
 }
 
+LabelAndNumber SplitLabelAndValue(std::string_view text)
+{
+    while (!text.empty() && text.back() == ' ')
+        text.remove_suffix(1);
+    const size_t colon = text.find(':');
+    if (colon == std::string_view::npos)
+        return SplitLabelAndNumber(text);
+    std::string_view label = text.substr(0, colon);
+    std::string_view value = text.substr(colon + 1);
+    while (!label.empty() && label.back() == ' ')
+        label.remove_suffix(1);
+    while (!value.empty() && value.front() == ' ')
+        value.remove_prefix(1);
+    while (!value.empty() && value.back() == ' ')
+        value.remove_suffix(1);
+    return {std::string(label), std::string(value)};
+}
+
 float SnapToHalfPixel(float value)
 {
     return std::round(value * 2.f) / 2.f;

@@ -145,6 +145,9 @@ namespace mu::ui::window
             Rml::String levelUpPointText;
             // The same split into its label and its number, for a theme that sets them apart (Season 9).
             Rml::String levelUpPointLabel, levelUpPointValue;
+            // The level line ("Level 400 | Resets: 0") as the level's label, its number and the resets part, for
+            // a theme that sets them in fields of their own (Season 9).
+            Rml::String levelLabel, levelValue, resetsText;
             Rml::String expText;
             Rml::String pointProbabilityText;
             Rml::String pointText;

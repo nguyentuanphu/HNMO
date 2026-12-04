@@ -215,6 +215,9 @@ struct LabelAndNumber
     std::string number;
 };
 LabelAndNumber SplitLabelAndNumber(std::string_view text);
+// A line "<label>: <value>" whose value is more than a number ("Life: 255/255", "Dmg(rate): 1376~2054 (1016)"):
+// the label before the first colon and the value after it, both trimmed. No colon: SplitLabelAndNumber.
+LabelAndNumber SplitLabelAndValue(std::string_view text);
 
 // A canvas length to the nearest half pixel: the frames are laid out in whole and half pixels, and the
 // player's float matrices leave hairs (an 8-slot grid 207.9 px wide fits only seven 26 px cells).

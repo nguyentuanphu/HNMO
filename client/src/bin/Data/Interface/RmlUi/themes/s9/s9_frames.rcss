@@ -263,3 +263,12 @@ body { --item-cell: 26px; }
 /* The no-pet line: modern's own rule (display: block) outweighs .hidden there, where the block fill covered it. */
 .s9-frame .pet-no-pet-msg { top: 140px; left: 21px; right: 21px; }
 .s9-frame .pet-no-pet-msg.hidden { display: none; }
+/* The pet's stat lines: the one-string lines and the level title go (their label and value are set apart). */
+.s9-frame .pet-stat-text, .s9-frame .gbox-dh-title-text, .s9-frame .gbox-ds1-title-text { display: none; }
+.s9-frame .pet-stat-label { color: #c8c0b0; }
+.s9-frame .pet-stat-value { color: #ffffff; }
+.s9-frame .pet-dh-level-label, .s9-frame .pet-ds-level-label, .s9-frame .pet-dh-level-value, .s9-frame .pet-ds-level-value { color: #e8b850; font-weight: bold; }
+/* The character's level line: its label, its number (in the S9 level box) and the resets part apart. */
+.s9-frame .level-text { display: none; }
+.s9-frame .level-label, .s9-frame .level-value { color: #e8b850; font-weight: bold; }
+.s9-frame .resets-text { color: #c8c0b0; }
