@@ -34,6 +34,8 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyServerIP[]   = L"ServerIP";
     inline constexpr wchar_t CfgKeyServerPort[] = L"ServerPort";
     inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";
+    // The Realm the player last entered ("s6", "s9", "arena"): the login screen shows its scene until the Realm is known.
+    inline constexpr wchar_t CfgKeyLastRealm[]  = L"LastRealm";
     inline constexpr wchar_t CfgKeyServerRole[] = L"ServerRole"; // optional: connect | game (default: by port range)
 
     // UI

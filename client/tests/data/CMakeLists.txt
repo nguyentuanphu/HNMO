@@ -372,7 +372,9 @@ mu_add_test(
     NAME season_data_root_tests
     SOURCES
         test_season_data_root.cpp
+        test_season_nine_scenes.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineScenes.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Terrain/ModulusTerrainFile.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Models/BmdModulusCipher.cpp
         ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineMaps.cpp

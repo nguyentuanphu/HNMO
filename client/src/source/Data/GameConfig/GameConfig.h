@@ -65,6 +65,9 @@ public:
     int GetWebPort() const { return m_webPort; }
     // The role config.ini declares for ServerIP:ServerPort: "connect", "game" or "" (not declared).
     std::wstring GetServerRole() const { return m_serverRole; }
+    // The Realm the player last entered ("s6", "s9", "arena"; empty before the first). Written at once.
+    std::wstring GetLastRealm() const { return m_lastRealm; }
+    void SetLastRealm(const std::wstring& realm);
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
@@ -235,6 +238,7 @@ private:
     int m_serverPort;
     int m_webPort;
     std::wstring m_serverRole;
+    std::wstring m_lastRealm;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;

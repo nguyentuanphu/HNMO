@@ -69,6 +69,7 @@
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Scenes/SeasonNineSceneState.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "GameLogic/Events/Cinematic/CDirection.h"
 #include "Character/CSParts.h"
@@ -845,36 +846,10 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
         auto iClass = gCharacterManager.ChangeServerClassTypeToClientClassType(Data2->Class);
         float fPos[2], fAngle = 0.0f;
 
-        switch (Data2->Index)
-        {
-        case 0:
-            fPos[0] = 8008.0f;
-            fPos[1] = 18885.0f;
-            fAngle = 115.0f;
-            break;
-        case 1:
-            fPos[0] = 7986.0f;
-            fPos[1] = 19145.0f;
-            fAngle = 90.0f;
-            break;
-        case 2:
-            fPos[0] = 8046.0f;
-            fPos[1] = 19400.0f;
-            fAngle = 75.0f;
-            break;
-        case 3:
-            fPos[0] = 8133.0f;
-            fPos[1] = 19645.0f;
-            fAngle = 60.0f;
-            break;
-        case 4:
-            fPos[0] = 8282.0f;
-            fPos[1] = 19845.0f;
-            fAngle = 35.0f;
-            break;
-        default:
+        if (Data2->Index >= MAX_CHARACTERS_PER_ACCOUNT)
             return;
-        }
+        // The character select scene's place of the slot (Season 6.3's or Season 9's scene).
+        Scenes::SeasonNineScene::CharacterPlace(Data2->Index, fPos[0], fPos[1], fAngle);
 
         CHARACTER* c = CreateHero(Data2->Index, iClass, 0, fPos[0], fPos[1], fAngle);
 
@@ -926,34 +901,8 @@ void ReceiveCreateCharacter(const BYTE* ReceiveBuffer)
     {
         float fPos[2] = {0.0f, 0.0f}, fAngle = 0.0f;
 
-        switch (Data->Index)
-        {
-        case 0:
-            fPos[0] = 8008.0f;
-            fPos[1] = 18885.0f;
-            fAngle = 115.0f;
-            break;
-        case 1:
-            fPos[0] = 7986.0f;
-            fPos[1] = 19145.0f;
-            fAngle = 90.0f;
-            break;
-        case 2:
-            fPos[0] = 8046.0f;
-            fPos[1] = 19400.0f;
-            fAngle = 75.0f;
-            break;
-        case 3:
-            fPos[0] = 8133.0f;
-            fPos[1] = 19645.0f;
-            fAngle = 60.0f;
-            break;
-        case 4:
-            fPos[0] = 8282.0f;
-            fPos[1] = 19845.0f;
-            fAngle = 35.0f;
-            break;
-        }
+        if (Data->Index < MAX_CHARACTERS_PER_ACCOUNT)
+            Scenes::SeasonNineScene::CharacterPlace(Data->Index, fPos[0], fPos[1], fAngle);
 
         INT iCharacterKey;
         iCharacterKey = Data->Index;

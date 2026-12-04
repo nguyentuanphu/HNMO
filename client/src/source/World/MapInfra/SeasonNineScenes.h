@@ -1,0 +1,69 @@
+#pragma once
+
+#include <array>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+#include <cstdint>
+
+// The login and character select scenes of a Season 9 Realm. Season 6.3 draws them on worlds 73 and 74 (files
+// World74/Object74 and World75/Object75); Season 9 has its own two scenes in Data_S9: World95/Object95 is the
+// login scene (the harbour with the sailing ships) and World94/Object94 the character select scene (the garden).
+// No server map loads them. The client keeps its two scene worlds (WD_73NEW_LOGIN_SCENE, WD_74NEW_CHARACTER_SCENE)
+// and only reads their files from the Season 9 folders while the scene is Season 9's.
+//
+// Each Season 9 scene folder has a Camera_Angle_Position.bmd: a ModulusCipher file ("MAP\x01") whose body is a
+// short ini text: [CAMERA ANGLE] Angle X/Y/Z, [HERO POSITION] Position X/Y/Z, [CAMERA POSITION] Position X/Y/Z,
+// [CAMERA DISTANCE], [CAMERA RATIO] Ratio=1.777778 and [CAMERA FOV] FOV=35. The camera stands still in both
+// scenes (Season 9 has no camera walk script, CWScript<n>.cws, for them).
+namespace World::SeasonNineScenes
+{
+// The data folders (World<n>, Object<n>) of the Season 9 scenes.
+inline constexpr int LoginSceneFolder = 95;
+inline constexpr int CharacterSceneFolder = 94;
+
+// The camera of a scene as its Camera_Angle_Position.bmd sets it. `angle` is the game's camera angle
+// (Angle[0] pitch, Angle[2] yaw); `fov` the vertical field of view in degrees.
+struct ScenePose
+{
+    std::array<float, 3> cameraPosition{};
+    std::array<float, 3> cameraAngle{};
+    std::array<float, 3> heroPosition{};
+    float fov = 35.f;
+};
+
+// The values of the files in the repository's Data_S9 (World94 and World95), for when the file cannot be read.
+[[nodiscard]] ScenePose DefaultLoginScenePose();
+[[nodiscard]] ScenePose DefaultCharacterScenePose();
+
+// Reads the text of a decrypted Camera_Angle_Position.bmd; nothing when a camera value is missing.
+[[nodiscard]] std::optional<ScenePose> ParseCameraFile(std::string_view text);
+// Decrypts and reads a whole Camera_Angle_Position.bmd as it is on disk.
+[[nodiscard]] std::optional<ScenePose> ReadCameraFile(std::span<const std::uint8_t> file);
+
+// Where a character of the account stands in the Season 9 character select scene and which way it faces
+// (the game's Angle[2], degrees). Five places on a shallow arc across the view, centred on the scene's hero
+// position, each turned to the camera as the Season 6.3 places are (the outer two turned in).
+struct CharacterPlace
+{
+    float x = 0.f;
+    float y = 0.f;
+    float angle = 0.f;
+};
+[[nodiscard]] CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot);
+
+// Which scene the login screen shows. The Realm is known only once the server list's discovery answered (the
+// Season 9 connect port in config.ini, or a realm tab); before that the login screen shows the scene of the last
+// Realm the player entered (config.ini [CONNECTION SETTINGS] LastRealm), and it changes to the Realm's own scene
+// as soon as the Realm is known.
+enum class SceneSeason
+{
+    SeasonSix,
+    SeasonNine,
+};
+[[nodiscard]] SceneSeason ChooseScene(bool realmKnown, bool realmIsSeasonNine, std::string_view lastRealm);
+
+// The Realm names config.ini keeps ("s6", "s9", "arena").
+inline constexpr std::string_view LastRealmSeasonNine = "s9";
+} // namespace World::SeasonNineScenes

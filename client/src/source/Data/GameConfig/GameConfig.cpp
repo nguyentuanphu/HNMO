@@ -84,6 +84,7 @@ void GameConfig::Load()
     m_webPort = GameConfigValidation::ValidateServerPort(
         ReadInt(CfgSectionConnectionSettings, CfgKeyWebPort, CfgDefaultWebPort), CfgDefaultWebPort);
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
+    m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
     m_chatCommandFavourites = ReadStringList(L"ChatCommands", L"Favourite");
     m_chatCommandTemplates = ReadStringList(L"ChatCommands", L"Template");
@@ -387,6 +388,14 @@ void GameConfig::SetServerIP(const std::wstring& ip)
 void GameConfig::SetServerPort(int port)
 {
     m_serverPort = GameConfigValidation::ValidateServerPort(port, CfgDefaults::CfgDefaultServerPort);
+}
+
+void GameConfig::SetLastRealm(const std::wstring& realm)
+{
+    if (realm == m_lastRealm)
+        return;
+    m_lastRealm = realm;
+    WriteString(CfgSections::CfgSectionConnectionSettings, CfgKeys::CfgKeyLastRealm, m_lastRealm);
 }
 
 void GameConfig::SetWebPort(int port)

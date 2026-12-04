@@ -38,6 +38,7 @@
 #include "Render/Text/CUIRenderText.h"
 #include "Scenes/SceneLightingSetup.h"
 #include "Scenes/ScenePostProcessing.h"
+#include "Scenes/SeasonNineSceneState.h"
 
 // External declarations
 extern int DeleteGuildIndex;
@@ -233,8 +234,25 @@ static void InterpolateCameraMovement()
 /**
  * @brief Updates login scene camera animation along predefined waypoint path.
  */
+// Season 9's login scene: the camera stands where its Camera_Angle_Position.bmd puts it (no walk, no tour).
+static void PlaceSeasonNineLoginCamera()
+{
+    const auto& pose = Scenes::SeasonNineScene::LoginPose();
+    for (int i = 0; i < 3; ++i)
+    {
+        g_Camera.Position[i] = pose.cameraPosition[i];
+        g_Camera.Angle[i] = pose.cameraAngle[i];
+    }
+    g_Camera.FOV = pose.fov;
+}
+
 void MoveCamera()
 {
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine())
+    {
+        PlaceSeasonNineLoginCamera();
+        return;
+    }
     if (CCameraMove::GetInstancePtr()->IsTourMode())
     {
         return;
@@ -252,6 +270,34 @@ void MoveCamera()
     vec3_t Position;
     Vector(0.f, 0.f, 0.f, Position);
     MoveCharacterCamera(Position, g_loginCamera.currentPosition, g_loginCamera.currentAngle);
+}
+
+// The login scene's camera: Season 6.3's tour along its walk script, or Season 9's still camera.
+static void StartLoginSceneCamera()
+{
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine())
+    {
+        CCameraMove::GetInstancePtr()->SetTourMode(FALSE);
+        PlaceSeasonNineLoginCamera();
+        return;
+    }
+    // FIX: Enable tour mode with offset correction
+    // Tour mode waypoints work well for movement, but need position offset
+    // Offset is applied in CCameraMove::GetCurrentCameraPos()
+    CCameraMove::GetInstancePtr()->PlayCameraWalk(Hero->Object.Position, 1000);
+    CCameraMove::GetInstancePtr()->SetTourMode(TRUE, FALSE, 0);  // Start from waypoint 0
+}
+
+// The Realm became known on the login screen and wants the other season's scene (Scenes/SeasonNineSceneState.h):
+// the scene's world is loaded again, between frames, and its camera started again.
+static void ReloadLoginSceneForRealm()
+{
+    gMapManager.LoadWorld(WD_73NEW_LOGIN_SCENE);
+    g_loginCamera.Reset();
+    StartLoginSceneCamera();
+    g_fMULogoAlpha = 0;
+    g_ErrorReport.Write(L"> Login scene loaded again for the Realm (%ls).\r\n",
+                        Scenes::SeasonNineScene::IsLoginSceneSeasonNine() ? L"Season 9" : L"Season 6.3");
 }
 
 void CreateLogInScene()
@@ -315,11 +361,7 @@ void CreateLogInScene()
     InputNumber = 2;
     InputTextHide[1] = 1;
 
-    // FIX: Enable tour mode with offset correction
-    // Tour mode waypoints work well for movement, but need position offset
-    // Offset is applied in CCameraMove::GetCurrentCameraPos()
-    CCameraMove::GetInstancePtr()->PlayCameraWalk(Hero->Object.Position, 1000);
-    CCameraMove::GetInstancePtr()->SetTourMode(TRUE, FALSE, 0);  // Start from waypoint 0
+    StartLoginSceneCamera();
 
     MoveMainCamera();
 
@@ -372,6 +414,11 @@ void NewMoveLogInScene()
     // PrepareSceneBeforeFrame creates the scene, between frames.
     if (!InitLogIn)
         return;
+
+    if (Scenes::SeasonNineScene::LoginSceneNeedsReload() && CurrentProtocolState != RECEIVE_LOG_IN_SUCCESS)
+    {
+        ReloadLoginSceneForRealm();
+    }
 
     PlayLogInSceneMusic();
 
@@ -505,7 +552,9 @@ bool NewRenderLogInScene(HDC hDC)
 
     BeginBitmap();
 
-    const bool tourMode = CCameraMove::GetInstancePtr()->IsTourMode();
+    // Season 9's still login scene shows the logo too, as the tour does.
+    const bool tourMode =
+        CCameraMove::GetInstancePtr()->IsTourMode() || Scenes::SeasonNineScene::IsLoginSceneSeasonNine();
     if (tourMode)
     {
         g_fMULogoAlpha += 0.02f;

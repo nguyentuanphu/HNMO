@@ -22,12 +22,15 @@
 #include "Network/Server/WSclient.h"
 #include "I18N/All.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Core/Text/Utf8.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Data/GameData/MonsterData/MonsterDatabase.h"
 #include "Data/GameData/MonsterData/MonsterModelDatabase.h"
 #include "World/MapInfra/SeasonNineMaps.h"
 #include "World/MapInfra/SeasonSharedAssets.h"
+#include "World/MapInfra/SeasonNineScenes.h"
+#include "Scenes/SeasonNineSceneState.h"
 #ifdef _EDITOR
 #include "Core/Utilities/WorldClearing.h"
 #endif
@@ -35,8 +38,40 @@
 #include <SDL3/SDL_timer.h>
 #include <chrono>
 #include <optional>
+#include <string>
+#include <vector>
 
 CMapManager gMapManager;
+
+namespace
+{
+// Season 9's login and character select scenes (Data_S9/Object94, Object95): their objects name textures
+// that only the effect folder has (e.g. star01_R.jpg in Data_S9/Effect), so it is searched too. A texture found
+// nowhere is logged, not shown in a message box: the scene still draws.
+void OpenSeasonNineSceneTextures(const wchar_t* objectFolder)
+{
+    const std::vector<std::wstring> folders{objectFolder, L"Effect\\"};
+    for (int model = MODEL_WORLD_OBJECT; model < MAX_WORLD_OBJECTS; ++model)
+    {
+        if (Models[model].NumMeshs <= 0)
+        {
+            continue;
+        }
+        std::vector<TextureProblem> problems;
+        gLoadData.OpenTexture(model, folders, problems);
+        for (const TextureProblem& problem : problems)
+        {
+            if (problem.usedInstead.empty())
+            {
+                mu::log::Get("data")->warn("Season 9 scene object {}: texture {} of mesh {} is in none of {}, {}",
+                                           model + 1, Core::Text::ToUtf8(problem.fileName.c_str()), problem.mesh,
+                                           Core::Text::ToUtf8(folders[0].c_str()),
+                                           Core::Text::ToUtf8(folders[1].c_str()));
+            }
+        }
+    }
+}
+} // namespace
 
 CMapManager::CMapManager() // OK
 {
@@ -821,9 +856,17 @@ void CMapManager::Load() // OK
             gLoadData.AccessModel(i, DirName, L"Object", i + 1, true);
 
         mu_swprintf(DirName, L"Object%d\\", iMapWorld);
-        for (i = MODEL_WORLD_OBJECT; i < MAX_WORLD_OBJECTS; i++)
+        if (iMapWorld == World::SeasonNineScenes::LoginSceneFolder ||
+            iMapWorld == World::SeasonNineScenes::CharacterSceneFolder)
         {
-            gLoadData.OpenTexture(i, DirName);
+            OpenSeasonNineSceneTextures(DirName);
+        }
+        else
+        {
+            for (i = MODEL_WORLD_OBJECT; i < MAX_WORLD_OBJECTS; i++)
+            {
+                gLoadData.OpenTexture(i, DirName);
+            }
         }
 
         if (this->WorldActive == WD_1DUNGEON)
@@ -906,6 +949,14 @@ int CMapManager::GetLoadedWorld(int serverMap)
 int CMapManager::GetFilesFolder(int serverMap)
 {
     const int world = GetLoadedWorld(serverMap);
+    // The login and character select scenes loaded in a Season 9 Realm: Season 9's own scenes (Data_S9).
+    if (Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine)
+    {
+        if (world == WD_73NEW_LOGIN_SCENE)
+            return World::SeasonNineScenes::LoginSceneFolder;
+        if (world == WD_74NEW_CHARACTER_SCENE)
+            return World::SeasonNineScenes::CharacterSceneFolder;
+    }
     if (const int seasonNineFolder = World::SeasonNineMaps::SharedFilesFolder(world); seasonNineFolder != 0)
     {
         return seasonNineFolder;
@@ -940,9 +991,14 @@ namespace
 void ApplyRealmDataSeason(int serverMap)
 {
     using Data::SeasonData::Season;
-    const bool seasonNine = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
-                                GameLogic::SeasonNine::RealmKey::SeasonNine ||
-                            World::SeasonNineMaps::IsSeasonNineMap(serverMap);
+    // The login and character select scenes: Season 9's while its Realm plays, and on the login screen before
+    // the Realm is known the scene of the last Realm entered (Scenes/SeasonNineSceneState.h).
+    const bool sceneWorld = serverMap == WD_73NEW_LOGIN_SCENE || serverMap == WD_74NEW_CHARACTER_SCENE;
+    const bool seasonNine = sceneWorld ? Scenes::SeasonNineScene::WantsSeasonNine(serverMap)
+                                       : GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
+                                                 GameLogic::SeasonNine::RealmKey::SeasonNine ||
+                                             World::SeasonNineMaps::IsSeasonNineMap(serverMap);
+    Scenes::SeasonNineScene::SetLoaded(serverMap, sceneWorld && seasonNine);
     const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
     // The Season 9 monsters and NPCs (Data/Monsters/Season9/) exist only in its Realm.
     g_MonsterDatabase.SetSeasonEntriesActive(seasonNine);
@@ -1019,7 +1075,8 @@ void CMapManager::LoadWorld(int Map)
         return;
     }
 
-    if (this->WorldActive == WD_73NEW_LOGIN_SCENE)
+    // Season 9's login scene has no camera walk script: its camera stands still (Scenes/SeasonNineSceneState.h).
+    if (this->WorldActive == WD_73NEW_LOGIN_SCENE && iMapWorld != World::SeasonNineScenes::LoginSceneFolder)
     {
         mu_swprintf(FileName, L"Data\\%ls\\CWScript%d.cws", WorldName, iMapWorld);
         CCameraMove::GetInstancePtr()->LoadCameraWalkScript(FileName);
@@ -1281,7 +1338,8 @@ void CMapManager::LoadWorld(int Map)
         }
     }
 
-    if (iMapWorld != 74 && iMapWorld != 75)
+    if (iMapWorld != 74 && iMapWorld != 75 && iMapWorld != World::SeasonNineScenes::LoginSceneFolder &&
+        iMapWorld != World::SeasonNineScenes::CharacterSceneFolder)
     {
         g_pNewUIMiniMap->UnloadImages();
         g_pNewUIMiniMap->LoadImages(WorldName);
@@ -1443,6 +1501,11 @@ bool CMapManager::IsEmpireGuardian3()
 
 bool CMapManager::IsEmpireGuardian4()
 {
+    // Season 9's scenes have their own objects: none of them is one of Empire Guardian's.
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine() || Scenes::SeasonNineScene::IsCharacterSceneSeasonNine())
+    {
+        return false;
+    }
     if (this->WorldActive == WD_72EMPIREGUARDIAN4 || this->WorldActive == WD_73NEW_LOGIN_SCENE || this->WorldActive == WD_74NEW_CHARACTER_SCENE)
     {
         return true;
