@@ -22,6 +22,9 @@
 #include "Network/Server/WSclient.h"
 #include "I18N/All.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "World/MapInfra/SeasonNineMaps.h"
 #ifdef _EDITOR
 #include "Core/Utilities/WorldClearing.h"
 #endif
@@ -900,6 +903,10 @@ int CMapManager::GetLoadedWorld(int serverMap)
 int CMapManager::GetFilesFolder(int serverMap)
 {
     const int world = GetLoadedWorld(serverMap);
+    if (const int seasonNineFolder = World::SeasonNineMaps::SharedFilesFolder(world); seasonNineFolder != 0)
+    {
+        return seasonNineFolder;
+    }
     if (InBloodCastle(world))
     {
         return WD_11BLOODCASTLE1 + 1;
@@ -919,9 +926,38 @@ int CMapManager::GetFilesFolder(int serverMap)
     return world + 1;
 }
 
+namespace
+{
+// The season whose files the map is loaded from: Data_S9 first while the active Realm is Season 9
+// (Data/SeasonData/SeasonDataRoot.h). Set before anything of the map loads, so a map is loaded whole
+// from one season; the map's objects, monsters and NPCs of the last map are released below.
+void ApplyRealmDataSeason()
+{
+    using Data::SeasonData::Season;
+    const bool seasonNine = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
+                            GameLogic::SeasonNine::RealmKey::SeasonNine;
+    const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
+    if (season == Data::SeasonData::ActiveSeason())
+    {
+        return;
+    }
+    Data::SeasonData::SetActiveSeason(season);
+    if (seasonNine)
+    {
+        mu::log::Get("data")->info("Season 9 Realm: map files from Data_S9 first ({} files there)",
+                                   Data::SeasonData::SeasonRootFileCount());
+    }
+    else
+    {
+        mu::log::Get("data")->info("Season 6.3 Realm: map files from Data only");
+    }
+}
+} // namespace
+
 void CMapManager::LoadWorld(int Map)
 {
     const auto start = std::chrono::steady_clock::now();
+    ApplyRealmDataSeason();
     std::optional<TextureLoadBatch> textureBatch(std::in_place);
     SetServerMap(Map);
     Map = this->WorldActive;

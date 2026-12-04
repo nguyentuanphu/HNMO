@@ -4,6 +4,7 @@
 #include "stdafx.h"
 #include "Core/Utilities/Random.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include <cstdint>
 // u_char is used below. On glibc it arrives transitively through other
 // headers; musl targets (Emscripten) need its declaring header explicitly.
@@ -3557,6 +3558,8 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
 
     wchar_t ModelPath[260] = {};
     _snwprintf(ModelPath, std::size(ModelPath), L"%ls%ls", DirName, ModelFileName);
+    // A Season 9 Realm reads the season's copy of a map's, monster's or NPC's model (Data/SeasonData/SeasonDataRoot.h).
+    wcsncpy(ModelPath, Data::SeasonData::Resolve(ModelPath).c_str(), std::size(ModelPath) - 1);
 
     FILE* fp = _wfopen(ModelPath, L"rb");
     if (!fp)

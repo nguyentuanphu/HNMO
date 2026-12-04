@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Platform/ErrorDialog.h"
 #include "Core/Text/Utf8.h"
 #include "Core/Utilities/Log/MuLogger.h"
@@ -180,6 +181,7 @@ bool OpenJpegBuffer(wchar_t* filename, float* BufferFloat)
     std::wstring fileName = L"Data\\";
     fileName += newFileName;
     fileName += L".OZJ";
+    fileName = Data::SeasonData::Resolve(fileName);
 
     auto compressedFile = _wfopen(fileName.c_str(), L"rb");
     if (compressedFile == nullptr)

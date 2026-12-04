@@ -8,6 +8,7 @@
 #include "Render/Sprites/BitmapTextureLimits.h"
 #include "Render/Sprites/GpuUploadSkip.h"
 #include "Render/Sprites/TextureDecode.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GlobalBitmapPath.h"
 
 #include "Render/RmlUi/RmlPremultiply.h"
@@ -79,6 +80,35 @@ public:
 private:
     tjhandle handle;
 };
+
+// The name a texture is loaded under: in a Season 9 Realm, the season's copy when Data_S9 has the file
+// the loader reads for it (the .OZJ of a .jpg, the .OZT of a .tga, the .OZP of a .png). The name is the
+// key every lookup by file name uses, so a texture of one season is never handed out for the other's.
+std::wstring SeasonTextureName(const std::wstring& filename)
+{
+    if (Data::SeasonData::ActiveSeason() != Data::SeasonData::Season::SeasonNine)
+    {
+        return filename;
+    }
+    const auto dot = filename.find_last_of(L'.');
+    if (dot == std::wstring::npos)
+    {
+        return Data::SeasonData::Resolve(filename);
+    }
+    const std::wstring ext = filename.substr(dot + 1);
+    const wchar_t* packed = nullptr;
+    if (0 == _wcsicmp(ext.c_str(), L"jpg"))
+        packed = L"OZJ";
+    else if (0 == _wcsicmp(ext.c_str(), L"tga"))
+        packed = L"OZT";
+    else if (0 == _wcsicmp(ext.c_str(), L"png") || 0 == _wcsicmp(ext.c_str(), L"ozp"))
+        packed = L"OZP";
+    if (packed == nullptr)
+    {
+        return Data::SeasonData::Resolve(filename);
+    }
+    return Data::SeasonData::ResolveNamed(filename, filename.substr(0, dot + 1) + packed);
+}
 
 int NextPowerOfTwo(int value, int maxValue)
 {
@@ -309,8 +339,9 @@ void Render::Sprites::SetGpuUploadsSkipped(bool skipped)
     s_gpuUploadsSkipped = skipped;
 }
 
-GLuint CGlobalBitmap::LoadImage(const std::wstring& filename, GLuint uiFilter, GLuint uiWrapMode)
+GLuint CGlobalBitmap::LoadImage(const std::wstring& requestedFilename, GLuint uiFilter, GLuint uiWrapMode)
 {
+    const std::wstring filename = SeasonTextureName(requestedFilename);
     BITMAP_t* pBitmap = FindTexture(filename);
     if (pBitmap)
     {
@@ -347,10 +378,11 @@ GLuint CGlobalBitmap::LoadImageExclusive(const std::wstring& filename, GLuint ui
     }
     return BITMAP_UNKNOWN;
 }
-bool CGlobalBitmap::LoadImage(GLuint uiBitmapIndex, const std::wstring& filename, GLuint uiFilter, GLuint uiWrapMode,
-                              bool padToPowerOfTwo, bool premultiplyAlpha, bool keepPixels,
+bool CGlobalBitmap::LoadImage(GLuint uiBitmapIndex, const std::wstring& requestedFilename, GLuint uiFilter,
+                              GLuint uiWrapMode, bool padToPowerOfTwo, bool premultiplyAlpha, bool keepPixels,
                               LoadFailureReporter reportFailure)
 {
+    const std::wstring filename = SeasonTextureName(requestedFilename);
     // A queued load of this index finishes first, so the checks below see it.
     FlushPending(uiBitmapIndex);
 

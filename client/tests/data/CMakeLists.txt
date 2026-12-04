@@ -366,3 +366,19 @@ mu_add_test(
         MuClient
         MuCryptopp
 )
+
+# The Season 9 data root (Data_S9): which file a Season 9 Realm reads instead of Data's, its terrain files and maps.
+mu_add_test(
+    NAME season_data_root_tests
+    SOURCES
+        test_season_data_root.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Terrain/ModulusTerrainFile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Models/BmdModulusCipher.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineMaps.cpp
+    LINK_LIBS
+        MuCryptopp
+)
+target_compile_definitions(season_data_root_tests PRIVATE
+    MU_TEST_S9_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data_S9"
+)

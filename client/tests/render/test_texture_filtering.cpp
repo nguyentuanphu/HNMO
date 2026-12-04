@@ -59,3 +59,13 @@ TEST_CASE("anisotropy is clamped to what every backend supports [render][mipmap]
     CHECK(ClampAnisotropy(64).value == MaxSupportedAnisotropy);
     CHECK(ClampAnisotropy(64).clamped);
 }
+
+TEST_CASE("the Season 9 copies of world textures in Data_S9 are world textures [render][mipmap]")
+{
+    CHECK(Render::Textures::IsWorldTexturePath(L"Data_S9\\World96\\TileGrass01.jpg"));
+    CHECK(Render::Textures::IsWorldTexturePath(L"data_s9/object92/stone.tga"));
+    CHECK(Render::Textures::IsWorldTexturePath(L"Data_S9\\Monster\\bull.jpg"));
+    CHECK_FALSE(Render::Textures::IsWorldTexturePath(L"Data_S9\\Interface\\newui_item_box.tga"));
+    CHECK_FALSE(Render::Textures::IsWorldTexturePath(L"Data_S9\\World96"));
+    CHECK_FALSE(Render::Textures::IsWorldTexturePath(L"Data_S10\\World96\\TileGrass01.jpg"));
+}

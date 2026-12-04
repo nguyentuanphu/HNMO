@@ -2,6 +2,8 @@
 
 #include "stdafx.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "World/MapInfra/SeasonNineMaps.h"
 #include "Core/Utilities/FileHandle.h"
 #include "Core/Utilities/Random.h"
 #include "Camera/CameraMove.h"
@@ -5542,6 +5544,10 @@ OBJECT* CreateObject(int Type, vec3_t Position, vec3_t Angle, float Scale)
             break;
         }
     }
+    if (World::SeasonNineMaps::IsMarkerObject(gMapManager.WorldActive, Type))
+    {
+        o->HiddenMesh = -2;
+    }
     switch (gMapManager.WorldActive)
     {
     case WD_0LORENCIA:
@@ -5936,7 +5942,7 @@ int OpenObjects(wchar_t* FileName)
 
 int OpenObjectsEnc(wchar_t* FileName)
 {
-    Core::Utilities::FileHandle file(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
     if (!file)
     {
         wchar_t Text[256];
@@ -5959,6 +5965,11 @@ int OpenObjectsEnc(wchar_t* FileName)
     MapFileDecrypt(Decrypted.data(), EncData->data(), EncBytes);
     const unsigned char* Data = Decrypted.data();
 
+    // Version 0 (every Season 6.3 file) stores 30 bytes an object; version 1 (Season 9's Uruk Mountain,
+    // Data_S9/World101) adds 2 bytes after each, which the client does not use.
+    const int ExtraBytes = (DataBytes > 0 && Data[0] >= 1) ? 2 : 0;
+    constexpr int RecordBytes = static_cast<int>(sizeof(short) + 2 * sizeof(vec3_t) + sizeof(float));
+
     int DataPtr = 0;
     DataPtr += 1;
     int iMapNumber = static_cast<int>(Data[DataPtr]);
@@ -5969,6 +5980,10 @@ int OpenObjectsEnc(wchar_t* FileName)
     g_iTotalObj = Count;
     for (int i = 0; i < Count; i++)
     {
+        if (ExtraBytes != 0 && DataPtr + RecordBytes > DataBytes)
+        {
+            break;
+        }
         vec3_t Position;
         vec3_t Angle;
         short Type = 0;
@@ -5981,6 +5996,7 @@ int OpenObjectsEnc(wchar_t* FileName)
         float Scale = 0.f;
         memcpy(&Scale, Data + DataPtr, sizeof(Scale));
         DataPtr += sizeof(Scale);
+        DataPtr += ExtraBytes;
         CreateObject(Type, Position, Angle, Scale);
     }
 
