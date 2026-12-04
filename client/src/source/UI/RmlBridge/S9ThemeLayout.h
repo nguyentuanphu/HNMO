@@ -9,6 +9,7 @@
 
 namespace Rml
 {
+class Context;
 class ElementDocument;
 }
 
@@ -39,4 +40,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
 // the canvas-to-screen scale; nothing when the slot has no frame or the frame is unavailable.
 std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_view slot, float screenWidth,
                                                                   float screenHeight);
+// Shrinks a one-line text set in an S9 text field (ApplyS9Layout) to its field's width when it is wider
+// at the field's font size, as the S9 script's short words never were. Call after the context updates.
+void FitS9Texts(Rml::Context* context);
 } // namespace UI::RmlBridge

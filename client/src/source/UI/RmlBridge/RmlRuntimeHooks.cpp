@@ -14,6 +14,7 @@
 #include "UI/RmlBridge/RmlScaleInputs.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/RmlTooltip.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/RmlBridge/ThemeFileInterface.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/RmlBridge/ThemeFonts.h"
@@ -60,6 +61,7 @@ void InstallRuntimeHooks()
     hooks.afterUpdate = [](Rml::Context* context)
     {
         FitNativeTextToBoxes(context);
+        FitS9Texts(context);
         UpdateMarquees(context);
         if (auto* chat = g_pChatListBox)
             chat->AfterRmlLayout(context);

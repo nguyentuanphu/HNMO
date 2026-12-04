@@ -228,6 +228,24 @@ TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scal
     REQUIRE(withoutButton.size() == 2);
     CHECK(withoutButton[0].png == "bg.png");
     CHECK(withoutButton[1].png == "box.png");
+
+    // An entry with a '/' hides that one element by its path under the art's root, unnamed ones too.
+    const auto withoutBackground = layout.Art("g_root", {"panel9/@1", "./missing/@9"});
+    REQUIRE(withoutBackground.size() == 2);
+    CHECK(withoutBackground[0].png == "bg.png");
+    CHECK(withoutBackground[1].png == "btn.png");
+}
+
+TEST_CASE("S9 one-line texts shrink to their field only when wider [data][season]")
+{
+    // 40 px wide at 10 px: 48 px at the field's 12 px; room for 60 keeps 12, room for 24 halves it.
+    CHECK(FitTextFontSize(12.f, 10.f, 40.f, 60.f, 7.f) == doctest::Approx(12.f));
+    CHECK(FitTextFontSize(12.f, 10.f, 40.f, 24.f, 7.f) == doctest::Approx(7.f));
+    CHECK(FitTextFontSize(12.f, 10.f, 40.f, 40.f, 7.f) == doctest::Approx(10.f));
+    // Never under the minimum (unless the field itself is smaller); nothing to measure keeps the field.
+    CHECK(FitTextFontSize(12.f, 12.f, 400.f, 20.f, 7.f) == doctest::Approx(7.f));
+    CHECK(FitTextFontSize(6.f, 6.f, 400.f, 20.f, 7.f) == doctest::Approx(6.f));
+    CHECK(FitTextFontSize(12.f, 12.f, 0.f, 20.f, 7.f) == doctest::Approx(12.f));
 }
 
 // A button sprite with its timeline as the importer keeps it: "up" on frame 1, "over" on frame 2 (a new

@@ -5,9 +5,12 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "UI/RmlBridge/RmlTheme.h"
 
+#include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/StyleSheetContainer.h>
 
@@ -200,6 +203,22 @@ Rml::Element* FindTarget(Rml::Element* frame, const std::string& key)
     return frame->GetOwnerDocument()->GetElementById(key);
 }
 
+// A one-line text set in an S9 text field, shrunk to the field when wider (FitS9Texts).
+struct FitTarget
+{
+    Rml::ObserverPtr<Rml::Element> element;
+    float fieldSize = 0.f; // the field's font size, in `unit`
+    std::string unit;
+    std::string text; // what it was last fitted for
+    float room = -1.f;
+};
+
+std::vector<FitTarget>& FitTargets()
+{
+    static std::vector<FitTarget> targets;
+    return targets;
+}
+
 // The Flash player's gap between a text field's box and its words, on each side.
 constexpr float TextGutter = 2.f;
 
@@ -227,7 +246,12 @@ void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::Se
     static constexpr const char* Align[] = {"left", "right", "center", "justify"};
     element->SetProperty("text-align", Align[std::clamp(text.align, 0, 3)]);
     if (!text.multiline)
+    {
         element->SetProperty("white-space", "nowrap");
+        // HNMO's words can be longer than the S9 script's: FitS9Texts shrinks them to the field.
+        if (text.fontHeight > 0.f)
+            FitTargets().push_back({element->GetObserverPtr(), text.fontHeight, unit, {}, -1.f});
+    }
 }
 
 // A piece inside a gauge's fill element, held at the gauge's start: its bottom for a vertical fill
@@ -523,5 +547,46 @@ std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_vi
     const auto map = GameLogic::SeasonNine::MapCanvasToScreen(layout->Canvas(), screenWidth, screenHeight);
     const S9Rect screen = GameLogic::SeasonNine::ToScreen(*rootRect, map);
     return UI::Placement::PlacementParticipant::Box{screen.x, screen.y, screen.width, screen.height, map.scale};
+}
+} // namespace UI::RmlBridge
+
+namespace UI::RmlBridge
+{
+void FitS9Texts(Rml::Context* context)
+{
+    auto& targets = FitTargets();
+    if (targets.empty() || context == nullptr)
+        return;
+    targets.erase(std::remove_if(targets.begin(), targets.end(), [](const FitTarget& t) { return !t.element; }),
+                  targets.end());
+    const float dpRatio = context->GetDensityIndependentPixelRatio();
+    for (FitTarget& target : targets)
+    {
+        Rml::Element* element = target.element.get();
+        if (element->GetContext() != context || !element->IsVisible(true))
+            continue;
+        // Its words: its text children only (an element holding other elements is not fitted).
+        std::string text;
+        bool plain = true;
+        for (int i = 0; i < element->GetNumChildren(); ++i)
+        {
+            Rml::Element* child = element->GetChild(i);
+            if (auto* words = rmlui_dynamic_cast<Rml::ElementText*>(child))
+                text += words->GetText();
+            else if (child->IsVisible())
+                plain = false;
+        }
+        const float room = element->GetBox().GetSize(Rml::BoxArea::Content).x;
+        if (!plain || text.empty() || room <= 0.f || (text == target.text && std::abs(room - target.room) < 0.5f))
+            continue;
+        target.text = text;
+        target.room = room;
+        const float fieldPx = target.fieldSize * (target.unit == "dp" ? dpRatio : 1.f);
+        const float currentPx = element->GetComputedValues().font_size();
+        const float width = static_cast<float>(Rml::ElementUtilities::GetStringWidth(element, text));
+        const float fitted = GameLogic::SeasonNine::FitTextFontSize(fieldPx, currentPx, width, room, 7.f * dpRatio);
+        if (std::abs(fitted - currentPx) > 0.25f)
+            element->SetProperty("font-size", Number(fitted) + "px");
+    }
 }
 } // namespace UI::RmlBridge

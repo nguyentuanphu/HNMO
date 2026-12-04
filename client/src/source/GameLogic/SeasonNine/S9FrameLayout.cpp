@@ -483,7 +483,8 @@ std::optional<S9Rect> S9FrameLayout::FindAnchor(std::string_view root, std::stri
 void S9FrameLayout::Collect(const Node& node, int depthLeft, const std::set<std::string>& hidden,
                             std::vector<S9ArtPiece>& out) const
 {
-    if (depthLeft <= 0 || (!node.placement->name.empty() && hidden.count(node.placement->name) != 0))
+    if (depthLeft <= 0 || (!node.placement->name.empty() && hidden.count(node.placement->name) != 0) ||
+        (m_hiddenAt != nullptr && m_hiddenAt->count(node.placement) != 0))
         return;
     const int charId = node.placement->charId;
     if (const auto found = m_shapes.find(charId); found != m_shapes.end())
@@ -553,8 +554,18 @@ void S9FrameLayout::Collect(const Node& node, int depthLeft, const std::set<std:
 std::vector<S9ArtPiece> S9FrameLayout::Art(std::string_view path, const std::set<std::string>& hidden) const
 {
     std::vector<S9ArtPiece> pieces;
-    if (const auto node = Resolve(path))
-        Collect(*node, MaxNesting, hidden, pieces);
+    const auto node = Resolve(path);
+    if (!node)
+        return pieces;
+    // An entry with a '/' is a path under `path`: that one element, named or not ("mcCharacter/@71").
+    std::set<const Placement*> hiddenAt;
+    for (const std::string& entry : hidden)
+        if (entry.find('/') != std::string::npos)
+            if (const auto at = Resolve(std::string(path) + "/" + entry))
+                hiddenAt.insert(at->placement);
+    m_hiddenAt = &hiddenAt;
+    Collect(*node, MaxNesting, hidden, pieces);
+    m_hiddenAt = nullptr;
     return pieces;
 }
 
@@ -635,6 +646,17 @@ std::optional<S9FrameLayout::GaugeArt> S9FrameLayout::Gauge(std::string_view pat
     for (auto& [depth, piece] : fill)
         gauge.fill.push_back(std::move(piece));
     return gauge;
+}
+
+float FitTextFontSize(float fieldSize, float fontSize, float width, float room, float minimum)
+{
+    if (fieldSize <= 0.f || fontSize <= 0.f || width <= 0.f || room <= 0.f)
+        return fieldSize;
+    // A text's width grows with its font size: what it measures at the field's own size.
+    const float widthAtField = width * fieldSize / fontSize;
+    if (widthAtField <= room)
+        return fieldSize;
+    return std::max(std::min(minimum, fieldSize), fieldSize * room / widthAtField);
 }
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)

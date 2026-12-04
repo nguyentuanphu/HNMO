@@ -81,7 +81,8 @@ public:
     std::optional<S9Rect> FindAnchor(std::string_view root, std::string_view spec) const;
 
     // Every bitmap drawn under `path`, back to front, on the canvas, leaving out the elements named
-    // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected").
+    // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected"). An
+    // entry with a '/' is instead the path of one element under `path`, named or not ("mcCharacter/@71").
     std::vector<S9ArtPiece> Art(std::string_view path, const std::set<std::string>& hidden = {}) const;
 
     // A button's looks: for each of `labels` ("up", "over", "down") the sprite at `path` has a frame
@@ -181,7 +182,13 @@ private:
     std::map<int, Image> m_images;
     std::map<int, Grid> m_grids;
     std::map<int, TextField> m_texts;
+    // While Art() collects: the elements its path entries hide.
+    mutable const std::set<const Placement*>* m_hiddenAt = nullptr;
 };
+
+// The font size a one-line text measured `width` wide at `fontSize` takes to fit `room`: its field's
+// `fieldSize` when it fits there, else smaller in proportion, never under `minimum`.
+float FitTextFontSize(float fieldSize, float fontSize, float width, float room, float minimum);
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight);
 S9Rect ToScreen(const S9Rect& rect, const S9ScreenMap& map);
