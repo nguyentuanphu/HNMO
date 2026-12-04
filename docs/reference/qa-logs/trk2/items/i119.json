@@ -1,0 +1,12 @@
+{
+  "detail": "Windows service or systemd unit (ties in with i023). No tray, no browser, no console; logs to files and the admin Logs page; the admin address is shown once at install and on the control page.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 119,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Server/VPS mode: service that never opens a browser",
+  "updatedAt": "2026-12-01T15:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

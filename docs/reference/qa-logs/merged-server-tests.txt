@@ -1,0 +1,5 @@
+HNMO.Network.Tests: Passed!  - Failed:     0, Passed:   201, Skipped:     4, Total:   205, Duration: 17 s - HNMO.Network.Tests.dll (net10.0) 
+HNMO.ConnectServer.Tests: Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 816 ms - HNMO.ConnectServer.Tests.dll (net10.0) 
+HNMO.ChatServer.Tests: Passed!  - Failed:     0, Passed:    27, Skipped:     0, Total:    27, Duration: 7 s - HNMO.ChatServer.Tests.dll (net10.0) 
+HNMO.Tests: Passed!  - Failed:     0, Passed:  4270, Skipped:    10, Total:  4280, Duration: 3 m 14 s - HNMO.Tests.dll (net10.0) 
+HNMO.Web.Tests: Passed!  - Failed:     0, Passed:  1720, Skipped:     0, Total:  1720, Duration: 1 m 16 s - HNMO.Web.Tests.dll (net10.0) 

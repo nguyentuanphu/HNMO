@@ -1,0 +1,81 @@
+
+Running 16 tests using 1 worker
+
+[1/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the knight's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the knight's skills cast at a monster draw their effects
+blood-slash: 106 effect objects {"sprite:flareRed":28,"particle:damage2":6,"particle:damage1":6,"particle:blood2":30,"particle:spark":36}
+
+[2/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the wizard's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the wizard's skills cast at a monster draw their effects
+energy-ball: 51 effect objects {"particle:blood2":10,"effect:energy":1,"particle:energy":20,"particle:spark3":20}
+
+[3/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the elf's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the elf's skills cast at a monster draw their effects
+triple-shot: 14 effect objects {"particle:blood2":10,"projectile:laceArrow":4}
+
+[4/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the lord's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the lord's skills cast at a monster draw their effects
+electric-spike: 16 effect objects {"effect:flareForce":1,"joint:flareForceJoint":5,"particle:blood2":10}
+
+[5/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the gladiator's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the gladiator's skills cast at a monster draw their effects
+spiral-slash: 296 effect objects {"joint:flare":13,"particle:blood2":50,"sprite:flame":233}
+
+[6/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the summoner's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the summoner's skills cast at a monster draw their effects
+drain-life: 1152 effect objects {"particle:blood2":40,"effect:aliceDrainLife":4,"particle:light3":136,"joint:drainLifeGhost":35,"joint:jointEnergy":28,"sprite:flareRed":881,"particle:lightning2":28}
+
+chain-lightning: 462 effect objects {"effect:chainLightning":1,"joint:jointThunder":160,"particle:energy":240,"particle:smoke":22,"particle:light":39}
+
+lightning-shock: 1062 effect objects {"effect:lightningShock":4,"particle:blood2":20,"sprite:shiny2":44,"sprite:magicGround1":44,"sprite:pinLight":44,"particle:magicParticle":22,"sprite:light":242,"particle:lightningMega":539,"effect:damage01Mono":4,"effect:magic":10,"particle:smoke":65,"effect:stone2":13,"effect:stone1":11}
+
+[7/16] tests\e2e\skill-effects-cast.spec.ts:64:3 › the fighter's skills cast at a monster draw their effects
+tests\e2e\skill-effects-cast.spec.ts:64:3 › the fighter's skills cast at a monster draw their effects
+chain-drive: 63 effect objects {"effect:swordEffect":1,"joint:swordEff":18,"effect:shockWave1":1,"effect:wolfHeadEffect2":8,"effect:damage1":1,"particle:damage1":4,"particle:blood2":10,"effect:shockWave2":1,"effect:shockWaveSpin1":2,"effect:ring":1,"particle:shiny4":16}
+
+dragon-slasher: 644 effect objects {"effect:dragonKickDummy":2,"effect:multiShot3":4,"effect:multiShot1":6,"effect:multiShot2":4,"particle:blood2":20,"joint:groundWind":32,"particle:energy":128,"particle:lightningMega":128,"particle:spark3":256,"particle:spark":64}
+
+charge: 37 effect objects {"effect:multiShot3":2,"effect:multiShot1":3,"effect:multiShot2":2,"joint:jointSpark":20,"particle:blood2":10}
+
+phoenix-shot: 342 effect objects {"effect:phoenixShot":1,"particle:fireHik1":204,"sprite:flareRed":68,"sprite:light":34,"particle:fireCursedLich":23,"particle:blood2":10,"particle:explosion":2}
+
+[8/16] tests\e2e\skill-effects.spec.ts:250:3 › the wizard's skills draw their effects
+[9/16] tests\e2e\skill-effects.spec.ts:250:3 › the knight's skills draw their effects
+[10/16] tests\e2e\skill-effects.spec.ts:250:3 › the elf's skills draw their effects
+  1) tests\e2e\skill-effects.spec.ts:250:3 › the elf's skills draw their effects ───────────────────
+
+    TimeoutError: page.waitForSelector: Timeout 60000ms exceeded.
+    Call log:
+      - waiting for locator('#characters .choice') to be visible
+
+
+       at helpers.ts:35
+
+      33 |   const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
+      34 |   if (await page.isVisible(server)) await page.click(server);
+    > 35 |   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
+         |              ^
+      36 |   await page.click('#characters .choice >> nth=0');
+      37 |   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+      38 | }
+        at enterWorld (D:\WorkSpace\HNMO-c508\client\web\tests\e2e\helpers.ts:35:14)
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\skill-effects.spec.ts:255:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\skill-effects-the-elf-s-skills-draw-their-effects\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\skill-effects-the-elf-s-skills-draw-their-effects\error-context.md
+
+
+[11/16] tests\e2e\skill-effects.spec.ts:250:3 › the gladiator's skills draw their effects
+[12/16] tests\e2e\skill-effects.spec.ts:250:3 › the lord's skills draw their effects
+[13/16] tests\e2e\skill-effects.spec.ts:250:3 › the summoner's skills draw their effects
+[14/16] tests\e2e\skill-effects.spec.ts:250:3 › the fighter's skills draw their effects
+[15/16] tests\e2e\skill-effects.spec.ts:344:1 › debuffs colour a monster and weakness leaves its lights
+[16/16] tests\e2e\skill-effects.spec.ts:402:1 › effect light reaches the characters in it
+  Slow test file: tests\e2e\skill-effects-cast.spec.ts (8.5m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 failed
+    tests\e2e\skill-effects.spec.ts:250:3 › the elf's skills draw their effects ────────────────────
+  15 passed (17.4m)

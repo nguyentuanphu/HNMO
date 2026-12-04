@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Features and gaps",
+  "note": "",
+  "order": 89,
+  "source": "Backlog D",
+  "status": "todo",
+  "title": "Host security: admin 2FA, HTTPS, confirm before the admin path is reachable from outside",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

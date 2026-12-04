@@ -1,0 +1,7 @@
+{"cmd":"hover-ui","x":543,"y":378}
+sleep 800
+{"cmd":"screenshot","out":"${dir}/${p}6-hover-repair.jpg","quality":90}
+{"cmd":"hover-ui","x":199,"y":740}
+sleep 800
+{"cmd":"screenshot","out":"${dir}/${p}7-hover-inventory-btn.jpg","quality":90}
+{"cmd":"hover-ui","x":512,"y":300}

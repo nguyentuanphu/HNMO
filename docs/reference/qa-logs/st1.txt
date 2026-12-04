@@ -1,0 +1,6 @@
+# STAGE 1 S6.3 enter
+http http://127.0.0.1:18099/mode?v=clean
+http http://127.0.0.1:18099/restore?port=47902
+{"cmd":"login","account":"test5","password":"test5"}
+{"cmd":"select-char","slot":1}
+{"cmd":"state"}

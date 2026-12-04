@@ -1,0 +1,12 @@
+{
+  "detail": "macos-start (macos-15-intel) failed in run 46882384539 job 143477524108 (exit code 1) on 6418ee7ee. Root cause proven from the logs and history: the check `grep -F postgres/osx-x64/bin save/logs/launcher.log` (smoke-unix-package.sh) failed because launcher.log rolls daily at Sydney midnight (RollingLogWriter, 13:00 UTC in December) and gzips the old file. The Intel job ran 12:55:53Z to 13:01:33Z and crossed it: the dumped launcher.log has 13 lines, the first dated 2026-12-03 00:00:09 and none from 2 Dec, while the Apple Silicon job (before midnight) printed the PostgreSQL line from launcher.log. No pg_ctl, pg_dump or asset output exists in the Intel log, so grep was the first failing command. Across about 20 macos-start runs this is the only failure and the only one that spans 13:00Z. Product was healthy (HNMO is ready, Admin Panel bound, 3 game servers started): the 'HNMO has stopped' line is the EXIT trap. Not a product failure and not a CastleSiegePlugIn problem.",
+  "group": "Platforms and packaging",
+  "note": "The delivered patch HNMO-508-macos-smoke.patch applies cleanly to 6418ee7ee, bash -n passes, its 4 Python tests pass under Git Bash (they are Unix-only because they set PATH to os.defpath). It only adds tracing, so the midnight failure would repeat. Claude amended it: the postgres check now reads postmaster.pid and ps -o command= (must start with the bundled bin/postgres) and a regression test (rolled-log and missing-log fixtures, negative control fails with the old grep): 5/5 pass. Amended patch saved at scratchpad 508-macos-smoke-amended.patch (also sent to the owner). Not applied to the branch yet; the Python test is not run by any workflow (adding it needs a workflow edit).",
+  "order": 134,
+  "source": "Owner 3 Dec",
+  "status": "review",
+  "title": "macOS Intel package smoke failure: midnight log rolling, not a product bug",
+  "updatedAt": "2026-12-03T08:30:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/508",
+  "who": "Claude"
+}

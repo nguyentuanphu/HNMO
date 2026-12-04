@@ -1,0 +1,6 @@
+{"cmd":"click-ui","x":125,"y":288}
+sleep 2000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C23-options.jpg","quality":85}
+{"cmd":"hotkey","key":"Escape"}
+sleep 800
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/tmp-c.jpg","quality":60}

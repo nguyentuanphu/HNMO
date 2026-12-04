@@ -1,0 +1,12 @@
+{
+  "detail": "Same key value in GitHub Actions secrets and Netlify, so future releases set \"latest\" by themselves. Never write the key into the repo.",
+  "group": "Needs you: release 1.0.2",
+  "note": "",
+  "order": 4,
+  "source": "Backlog A",
+  "status": "todo",
+  "title": "Create RELEASE_PUBLISH_KEY and HUB_URL once",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Owner"
+}

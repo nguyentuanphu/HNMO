@@ -1,0 +1,12 @@
+{
+  "detail": "Replace the PowerShell tray (hnmo-tray.ps1) and the visible .bat with a small HNMO.exe (keep Start HNMO.bat for old shortcuts). Tray status dot (starting / ready / stopped / crashed). A small HNMO window with buttons: Open game, Open control page, Open admin panel, Show/Hide log, Restart, Stop HNMO. Browser: first run opens /control once; later starts show a Windows notification 'HNMO is ready' (click = open game) instead of a new tab; setting 'Open the game when HNMO starts' (off by default); option 'Open as an app window' (Edge/Chrome --app). Start menu + desktop shortcuts: 'HNMO' and 'HNMO (show log)'. A second launch while running opens the HNMO window instead of a second copy.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 118,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Windows: HNMO.exe tray app with a control window",
+  "updatedAt": "2026-12-01T15:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

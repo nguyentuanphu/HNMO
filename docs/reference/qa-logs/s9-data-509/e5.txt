@@ -1,0 +1,7 @@
+{"cmd":"hotkey","key":"Escape"}
+sleep 1500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/05-dk-lorencia-s9.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 95 30 225"}
+sleep 9000
+{"cmd":"nearby"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/03-dk-debenter-95.jpg","quality":85}

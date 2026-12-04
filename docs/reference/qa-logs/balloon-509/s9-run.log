@@ -1,0 +1,55 @@
+
+Running 20 tests using 1 worker
+
+[1/20] tests\e2e\object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[2/20] tests\e2e\object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+[3/20] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s9","ttlExpected":8400,"domUpper":8825.8,"warmupMs":8206.8,"snapshotRemainingMs":8399.7,"dispatchMs":0.4,"firstDomVisible":367.4,"state":{"lastPresent":8391.6,"firstAbsent":8401.8,"back":null},"dom":{"lastPresent":8411.2,"firstAbsent":8417.7,"back":null},"maxSampleGap":30.5,"edgeGap":{"state":10.2,"dom":6.5},"frames":{"count":54,"maxGap":543.1,"medianGap":175.8,"long":[[911.4,543.1],[1294.7,383.3],[1701.4,220.1],[1973.6,272.2],[3778.6,280.4],[4196.8,240.1],[6802.2,258.2]]},"samples":1127,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+[4/20] tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[balloon-map-change] {"ttl":11200,"shown":194.7,"movedAt":194.7,"arrivedAt":4496.3,"state":{"first":0.5999999046325684,"lastPresent":201.59999990463257,"firstAbsent":212.19999992847443,"back":null},"dom":{"first":194.69999992847443,"lastPresent":233.5,"firstAbsent":2759.6999999284744,"back":null}}
+
+[5/20] tests\e2e\object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[6/20] tests\e2e\object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+[7/20] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s9","ttlExpected":8400,"domUpper":8826.7,"warmupMs":5088.8,"snapshotRemainingMs":8398.9,"dispatchMs":1.3,"firstDomVisible":17.3,"state":{"lastPresent":8392.8,"firstAbsent":8402.8,"back":null},"dom":{"lastPresent":8462.9,"firstAbsent":8469.7,"back":null},"maxSampleGap":33.8,"edgeGap":{"state":10,"dom":6.8},"frames":{"count":54,"maxGap":570.3,"medianGap":176.7,"long":[[589.1,570.3],[1145.2,369.9],[1432.5,238.1],[1743.2,310.7],[2169.2,333.5],[5051.2,263.5],[5295.3,244.1],[5730.2,241],[6160.7,235.5],[7370.5,319.1],[8108.3,200.4],[9508.2,246],[9846.9,323.5]]},"samples":1127,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+[8/20] tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[balloon-map-change] {"ttl":11200,"shown":118.2,"movedAt":118.2,"arrivedAt":3291.1,"state":{"first":0.7000000476837158,"lastPresent":137.10000002384186,"firstAbsent":139.30000007152557,"back":null},"dom":{"first":118.20000004768372,"lastPresent":151.5,"firstAbsent":1619.6000000238419,"back":null}}
+
+[9/20] tests\e2e\object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[10/20] tests\e2e\object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+[11/20] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s9","ttlExpected":8400,"domUpper":8822.4,"warmupMs":4916.4,"snapshotRemainingMs":8399.8,"dispatchMs":0.3,"firstDomVisible":371.8,"state":{"lastPresent":8391.6,"firstAbsent":8404.8,"back":null},"dom":{"lastPresent":8391.6,"firstAbsent":8404.8,"back":null},"maxSampleGap":36,"edgeGap":{"state":13.2,"dom":13.2},"frames":{"count":54,"maxGap":381.9,"medianGap":172.4,"long":[[729.4,356.8],[1090.8,361.4],[1408.4,317.6],[1688.4,207.9],[3282.3,333.7],[3683.5,381.9],[4033.4,339.3],[6076.7,276],[6395.1,251.5],[7181.7,345.1],[7472.1,278.9],[7795.5,239.6]]},"samples":1129,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+[12/20] tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[balloon-map-change] {"ttl":11200,"shown":378.7,"movedAt":378.7,"arrivedAt":4422.9,"state":{"first":0.6999999284744263,"lastPresent":381.89999997615814,"firstAbsent":391.5,"back":null},"dom":{"first":378.6999999284744,"lastPresent":452,"firstAbsent":2872.100000023842,"back":null}}
+
+[13/20] tests\e2e\object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[14/20] tests\e2e\object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+[15/20] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s9","ttlExpected":8400,"domUpper":8827.8,"warmupMs":6794,"snapshotRemainingMs":8399.9,"dispatchMs":0.2,"firstDomVisible":189.7,"state":{"lastPresent":8391.3,"firstAbsent":8401.1,"back":null},"dom":{"lastPresent":8541.2,"firstAbsent":8550.9,"back":null},"maxSampleGap":29.8,"edgeGap":{"state":9.8,"dom":9.7},"frames":{"count":53,"maxGap":540.6,"medianGap":177.8,"long":[[731.8,540.6],[1291,361.8],[1651.6,360.6],[2056,210.8],[4024.9,344.3],[6397.2,300.6],[6912.3,264.1],[7117.1,204.8],[7325.8,208.7],[7683.6,347.5],[8295.9,255.4],[8551.7,255.8],[8984.2,255.7],[9226.1,241.9]]},"samples":1127,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+[16/20] tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[balloon-map-change] {"ttl":11200,"shown":151,"movedAt":151,"arrivedAt":3409.3,"state":{"first":0.6999999284744263,"lastPresent":172.69999992847443,"firstAbsent":182.29999995231628,"back":null},"dom":{"first":151,"lastPresent":203.69999992847443,"firstAbsent":1712.3999999761581,"back":null}}
+
+[17/20] tests\e2e\object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[18/20] tests\e2e\object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+[19/20] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s9","ttlExpected":8400,"domUpper":8823.5,"warmupMs":2221.2,"snapshotRemainingMs":8399.9,"dispatchMs":0.3,"firstDomVisible":188.6,"state":{"lastPresent":8391,"firstAbsent":8400.3,"back":null},"dom":{"lastPresent":8571.7,"firstAbsent":8584.6,"back":null},"maxSampleGap":17.3,"edgeGap":{"state":9.3,"dom":12.9},"frames":{"count":53,"maxGap":577.9,"medianGap":173.5,"long":[[957.7,577.9],[1498.8,353],[2265.7,266.6],[7952.2,255],[8914.2,329.3],[9263.4,248.6]]},"samples":1131,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+[20/20] tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+tests\e2e\object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[balloon-map-change] {"ttl":11200,"shown":187.1,"movedAt":187.1,"arrivedAt":4576.9,"state":{"first":0.7999999523162842,"lastPresent":200.39999997615814,"firstAbsent":202.89999997615814,"back":null},"dom":{"first":187.10000002384186,"lastPresent":221.69999992847443,"firstAbsent":2419.399999976158,"back":null}}
+
+  20 passed (21.6m)
+exit=0

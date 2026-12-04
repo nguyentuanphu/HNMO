@@ -1,0 +1,12 @@
+{
+  "detail": "Today the Windows zip carries all five .NET runtimes (about 270 MB) and four extra PostgreSQL builds (about 60 MB) for Linux and macOS: 1.2 GB unpacked. Build HNMO-windows.zip with win-x64 only, HNMO-linux (deb + tar for x64 and arm64), HNMO-macos (arm64 + x64). Expected about 0.87 GB unpacked for Windows. Update the manifest, the in-app updater (download the right OS file), the hub download page and the README.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 120,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Separate downloads per OS (Windows, Linux, macOS)",
+  "updatedAt": "2026-12-01T15:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

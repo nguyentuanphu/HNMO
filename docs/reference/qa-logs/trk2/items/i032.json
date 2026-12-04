@@ -1,0 +1,12 @@
+{
+  "detail": "Leftovers, Top-up milestones, Season plan, Mount chain, Party options.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in ec85e503e (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 32,
+  "source": "#506",
+  "status": "doing",
+  "title": "Windows stuck on \"Loading...\" when a feature is off",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

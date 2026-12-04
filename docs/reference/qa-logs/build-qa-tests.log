@@ -1,0 +1,459 @@
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.0
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+-- x64 Toolchain: Configured for 64-bit Windows build
+-- Running vcpkg install
+Detecting compiler hash for triplet x64-windows...
+Compiler found: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe
+The following packages are already installed:
+    cryptopp:x64-windows@2026-03-02 -- git+https://github.com/microsoft/vcpkg@57a80c49ab9758a0c7138e0be740722af1b251a5
+    curl[core,non-http,ssl,sspi]:x64-windows@8.20.0#1 -- git+https://github.com/microsoft/vcpkg@94fb76b63c2f0251b57301ba9842ebe9ff2b6164
+    directx-dxc:x64-windows@2026-02-20 -- git+https://github.com/microsoft/vcpkg@368c493caa55971e68254b68ac7ce769aee0890b
+    glslang[core,tools]:x64-windows@16.3.0#1 -- git+https://github.com/microsoft/vcpkg@3e9410445ffd44e935719f4d6f84e772157cc02f
+    openssl:x64-windows@3.6.2 -- git+https://github.com/microsoft/vcpkg@131700c32d3bdaa8b4862deb3113a8053793833f
+    spirv-cross:x64-windows@1.4.350.0 -- git+https://github.com/microsoft/vcpkg@a1a2a9ef8d4bc79f179c7d214bff1571e096e62a
+  * spirv-headers:x64-windows@1.4.350.0 -- git+https://github.com/microsoft/vcpkg@4df9b83eec829156aaee46da4c432a53ffd6d74c
+  * vcpkg-cmake:x64-windows@2024-04-23 -- git+https://github.com/microsoft/vcpkg@e74aa1e8f93278a8e71372f1fa08c3df420eb840
+  * vcpkg-cmake-config:x64-windows@2024-05-23 -- git+https://github.com/microsoft/vcpkg@97a63e4bc1a17422ffe4eff71da53b4b561a7841
+  * vcpkg-cmake-get-vars:x64-windows@2025-05-29 -- git+https://github.com/microsoft/vcpkg@d6510f888dd526c7828f6b973349e7f30be51254
+  * zlib:x64-windows@1.3.2 -- git+https://github.com/microsoft/vcpkg@e2a9ce8cf8f5d07e489e14c256eefdd58cd535c1
+cryptopp provides CMake targets:
+
+  # this is heuristically generated, and may not be correct
+  find_package(cryptopp CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE cryptopp::cryptopp)
+
+cryptopp provides pkg-config modules:
+
+  # Crypto++ cryptographic library (built with CMake)
+  cryptopp
+
+curl is compatible with built-in CMake targets:
+
+    find_package(CURL REQUIRED)
+    target_link_libraries(main PRIVATE CURL::libcurl)
+
+The DirectX Shader Compiler package provides CMake targets:
+
+    find_package(directx-dxc CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE Microsoft::DirectXShaderCompiler)
+
+The CMake variable DIRECTX_DXC_TOOL is also set to point to the appropriate DXC command-line tool.
+
+glslang provides CMake targets:
+
+    find_package(glslang CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE glslang::glslang glslang::glslang-default-resource-limits glslang::SPIRV)
+
+openssl is compatible with built-in CMake targets:
+
+  find_package(OpenSSL REQUIRED)
+  target_link_libraries(main PRIVATE OpenSSL::SSL)
+  target_link_libraries(main PRIVATE OpenSSL::Crypto)
+
+spirv-cross provides CMake targets:
+
+  # this is heuristically generated, and may not be correct
+  find_package(spirv_cross_c CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-c)
+
+  find_package(spirv_cross_core CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-core)
+
+  find_package(spirv_cross_cpp CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-cpp)
+
+  find_package(spirv_cross_glsl CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-glsl)
+
+  find_package(spirv_cross_hlsl CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-hlsl)
+
+  find_package(spirv_cross_msl CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-msl)
+
+  find_package(spirv_cross_reflect CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-reflect)
+
+  find_package(spirv_cross_util CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE spirv-cross-util)
+
+spirv-cross provides pkg-config modules:
+
+  # C API for SPIRV-Cross (static)
+  spirv-cross-c
+
+All requested installations completed successfully in: 364 us
+-- Running vcpkg install - done
+-- Validated 63 shader blobs in D:/WorkSpace/HNMO-desktop/client/src/shaders/compiled
+-- Build spdlog: 1.17.0
+-- Build type: RelWithDebInfo
+-- Could NOT find PkgConfig (missing: PKG_CONFIG_EXECUTABLE) 
+-- Could NOT find LibUSB (missing: LibUSB_LIBRARY LibUSB_INCLUDE_PATH) (found version "LibUSB_VERSION-NOTFOUND")
+-- 
+-- SDL3 was configured with the following options:
+-- 
+-- Platform: Windows
+-- 64-bit:   TRUE
+-- Compiler: C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe
+-- Revision: SDL-3.5.0-release-3.4.0-2092-gd59ff4ae8
+-- Vendor:   
+-- 
+-- Subsystems:
+--   Audio:        ON
+--   Video:        ON
+--   GPU:          ON
+--   Render:       ON
+--   Camera:       ON
+--   Joystick:     ON
+--   Haptic:       ON
+--   Hidapi:       ON
+--   Power:        ON
+--   Sensor:       ON
+--   Dialog:       ON
+--   Tray:         ON
+--   Notification: ON
+-- 
+-- Options:
+--   SDL_ALSA                    (Wanted: OFF): OFF
+--   SDL_ALSA_SHARED             (Wanted: OFF): OFF
+--   SDL_ALTIVEC                 (Wanted: OFF): OFF
+--   SDL_ARMNEON                 (Wanted: OFF): OFF
+--   SDL_ARMSVE2                 (Wanted: OFF): OFF
+--   SDL_ASAN                    (Wanted: OFF): OFF
+--   SDL_ASSEMBLY                (Wanted: ON): ON
+--   SDL_ASSERTIONS              (Wanted: auto): auto
+--   SDL_AVX                     (Wanted: ON): ON
+--   SDL_AVX2                    (Wanted: ON): ON
+--   SDL_AVX512F                 (Wanted: ON): ON
+--   SDL_BACKGROUNDING_SIGNAL    (Wanted: OFF): OFF
+--   SDL_CCACHE                  (Wanted: OFF): OFF
+--   SDL_CLANG_TIDY              (Wanted: OFF): OFF
+--   SDL_CLOCK_GETTIME           (Wanted: OFF): OFF
+--   SDL_COCOA                   (Wanted: OFF): OFF
+--   SDL_DBUS                    (Wanted: OFF): OFF
+--   SDL_DEPS_SHARED             (Wanted: ON): OFF
+--   SDL_DIRECTX                 (Wanted: ON): ON
+--   SDL_DISKAUDIO               (Wanted: ON): ON
+--   SDL_DLOPEN_NOTES            (Wanted: OFF): OFF
+--   SDL_DUMMYAUDIO              (Wanted: ON): ON
+--   SDL_DUMMYCAMERA             (Wanted: ON): ON
+--   SDL_DUMMYVIDEO              (Wanted: ON): ON
+--   SDL_EXAMPLES                (Wanted: OFF): OFF
+--   SDL_EXAMPLES_LINK_SHARED    (Wanted: OFF): OFF
+--   SDL_FOREGROUNDING_SIGNAL    (Wanted: OFF): OFF
+--   SDL_FRIBIDI                 (Wanted: OFF): OFF
+--   SDL_FRIBIDI_SHARED          (Wanted: OFF): OFF
+--   SDL_GCC_ATOMICS             (Wanted: OFF): OFF
+--   SDL_GPU_OPENXR              (Wanted: ON): ON
+--   SDL_HIDAPI                  (Wanted: ON): ON
+--   SDL_HIDAPI_JOYSTICK         (Wanted: ON): ON
+--   SDL_HIDAPI_LIBUSB           (Wanted: ON): OFF
+--   SDL_HIDAPI_LIBUSB_SHARED    (Wanted: ON): OFF
+--   SDL_IBUS                    (Wanted: OFF): OFF
+--   SDL_INSTALL                 (Wanted: OFF): OFF
+--   SDL_INSTALL_TESTS           (Wanted: OFF): OFF
+--   SDL_JACK                    (Wanted: OFF): OFF
+--   SDL_JACK_SHARED             (Wanted: OFF): OFF
+--   SDL_KMSDRM                  (Wanted: OFF): OFF
+--   SDL_KMSDRM_SHARED           (Wanted: OFF): OFF
+--   SDL_LASX                    (Wanted: OFF): OFF
+--   SDL_LEAN_AND_MEAN           (Wanted: OFF): OFF
+--   SDL_LIBC                    (Wanted: ON): ON
+--   SDL_LIBICONV                (Wanted: OFF): OFF
+--   SDL_LIBTHAI                 (Wanted: OFF): OFF
+--   SDL_LIBTHAI_SHARED          (Wanted: OFF): OFF
+--   SDL_LIBUDEV                 (Wanted: OFF): OFF
+--   SDL_LIBUDEV_SHARED          (Wanted: OFF): OFF
+--   SDL_LIBURING                (Wanted: OFF): OFF
+--   SDL_LSX                     (Wanted: OFF): OFF
+--   SDL_METAL                   (Wanted: OFF): OFF
+--   SDL_MMX                     (Wanted: ON): OFF
+--   SDL_OFFSCREEN               (Wanted: ON): ON
+--   SDL_OPENGL                  (Wanted: ON): ON
+--   SDL_OPENGLES                (Wanted: ON): ON
+--   SDL_OSS                     (Wanted: OFF): OFF
+--   SDL_PIPEWIRE                (Wanted: OFF): OFF
+--   SDL_PIPEWIRE_SHARED         (Wanted: OFF): OFF
+--   SDL_PTHREADS                (Wanted: OFF): OFF
+--   SDL_PTHREADS_SEM            (Wanted: OFF): OFF
+--   SDL_PULSEAUDIO              (Wanted: OFF): OFF
+--   SDL_PULSEAUDIO_SHARED       (Wanted: OFF): OFF
+--   SDL_RENDER_D3D              (Wanted: ON): ON
+--   SDL_RENDER_D3D11            (Wanted: ON): ON
+--   SDL_RENDER_D3D12            (Wanted: ON): ON
+--   SDL_RENDER_GPU              (Wanted: ON): ON
+--   SDL_RENDER_METAL            (Wanted: OFF): OFF
+--   SDL_RENDER_VULKAN           (Wanted: ON): ON
+--   SDL_ROCKCHIP                (Wanted: OFF): OFF
+--   SDL_RPATH                   (Wanted: OFF): OFF
+--   SDL_RPI                     (Wanted: OFF): OFF
+--   SDL_SNDIO                   (Wanted: OFF): OFF
+--   SDL_SNDIO_SHARED            (Wanted: OFF): OFF
+--   SDL_SSE                     (Wanted: ON): ON
+--   SDL_SSE2                    (Wanted: ON): ON
+--   SDL_SSE3                    (Wanted: ON): ON
+--   SDL_SSE4_1                  (Wanted: ON): ON
+--   SDL_SSE4_2                  (Wanted: ON): ON
+--   SDL_SYSTEM_ICONV            (Wanted: OFF): OFF
+--   SDL_TESTS                   (Wanted: OFF): OFF
+--   SDL_TESTS_LINK_SHARED       (Wanted: OFF): OFF
+--   SDL_UNINSTALL               (Wanted: OFF): OFF
+--   SDL_VIRTUAL_JOYSTICK        (Wanted: ON): ON
+--   SDL_VIVANTE                 (Wanted: OFF): OFF
+--   SDL_VULKAN                  (Wanted: ON): ON
+--   SDL_WASAPI                  (Wanted: ON): ON
+--   SDL_WAYLAND                 (Wanted: OFF): OFF
+--   SDL_WAYLAND_LIBDECOR        (Wanted: OFF): OFF
+--   SDL_WAYLAND_LIBDECOR_SHARED (Wanted: OFF): OFF
+--   SDL_WAYLAND_SHARED          (Wanted: OFF): OFF
+--   SDL_WEBGPU                  (Wanted: OFF): OFF
+--   SDL_WEBGPU_EMSCRIPTEN       (Wanted: OFF): OFF
+--   SDL_X11                     (Wanted: OFF): OFF
+--   SDL_X11_SHARED              (Wanted: OFF): OFF
+--   SDL_X11_XCURSOR             (Wanted: OFF): OFF
+--   SDL_X11_XDBE                (Wanted: OFF): OFF
+--   SDL_X11_XFIXES              (Wanted: OFF): OFF
+--   SDL_X11_XINPUT              (Wanted: OFF): OFF
+--   SDL_X11_XRANDR              (Wanted: OFF): OFF
+--   SDL_X11_XSCRNSAVER          (Wanted: OFF): OFF
+--   SDL_X11_XSHAPE              (Wanted: OFF): OFF
+--   SDL_X11_XSYNC               (Wanted: OFF): OFF
+--   SDL_X11_XTEST               (Wanted: OFF): OFF
+--   SDL_XINPUT                  (Wanted: ON): ON
+-- 
+--  Build Shared Library: OFF
+--  Build Static Library: ON
+-- 
+-- Enabled backends:
+--   Video drivers: dummy offscreen windows
+--   Render drivers: d3d d3d11 d3d12 gpu ogl ogl_es2 vulkan
+--   GPU drivers: d3d12 openxr vulkan
+--   Audio drivers: disk dsound dummy wasapi
+--   Joystick drivers: dinput gameinput hidapi virtual xinput
+--   Camera drivers: dummy mediafoundation
+-- 
+-- Configuring SDL3_ttf 3.2.2
+-- SDL3_ttf: Using vendored harfbuzz library
+Building introspection files on Windows requires BUILD_SHARED_LIBS to be enabled.
+-- SDL3_ttf: Using vendored freetype library
+-- Could NOT find PkgConfig (missing: PKG_CONFIG_EXECUTABLE) 
+-- SDL3_ttf: Using vendored plutosvg library
+-- SDL3_ttf backends:
+-- - enabled:  harfbuzz freetype plutosvg
+-- - disabled: 
+-- Configuring SDL3_image 3.2.4
+-- SDL3_image backends:
+-- - enabled:  stb bmp gif jpg lbm pcx png pnm qoi tga xcf xpm xv
+-- - disabled: imageio wic avif jxl svg tif webp
+-- Could NOT find Freetype (missing: FREETYPE_LIBRARY FREETYPE_INCLUDE_DIRS) 
+-- Found Freetype::Freetype - Freetype font engine enabled
+-- Configuring for 64-bit (x64) build
+-- === DEBUG: CMAKE_CURRENT_SOURCE_DIR = D:/WorkSpace/HNMO-desktop/client/src
+-- === DEBUG: CMAKE_CURRENT_BINARY_DIR = D:/WorkSpace/HNMO-desktop/client/out/build/windows-x64/src
+-- === DEBUG: CMAKE_BINARY_DIR = D:/WorkSpace/HNMO-desktop/client/out/build/windows-x64
+-- === DEBUG: Executable will be at: $<TARGET_FILE:Main>
+-- === DEBUG: Executable directory: $<TARGET_FILE_DIR:Main>
+-- === DEBUG: Assets directory: D:/WorkSpace/HNMO-desktop/client/src/bin
+-- === DEBUG: Runtime asset mode: with-data
+-- Found .NET SDK: C:/Program Files/dotnet/dotnet.exe
+-- .NET Client Library will build for win-x64 (CMAKE_SIZEOF_VOID_P=8)
+-- Configuring done (10.7s)
+-- Generating done (3.5s)
+-- Build files have been written to: D:/WorkSpace/HNMO-desktop/client/out/build/windows-x64
+[0/2] Re-checking globbed directories...
+[1/190] Recording the git commit of the build
+[2/190] DXP-10: checking for raw gl* calls outside Render/ (state-wrapper monopoly guard)
+DXP-10 state-wrapper monopoly guard: OK
+[3/190] ResxGen: regenerating C++ I18N accessors from .resx
+ResxGen: wrote 4 group(s) to D:/WorkSpace/HNMO-desktop/client/out/build/windows-x64/Generated/I18N
+[4/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Buffs\w_BuffTimeControl.cpp.obj
+[5/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Character\CharacterManager.cpp.obj
+[6/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Data\Translation\ItemTextExpansion.cpp.obj
+[7/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Character\CharInfoBalloon.cpp.obj
+[8/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Core\Utilities\Benchmark\BenchEnvironment.cpp.obj
+[9/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Core\Utilities\Log\ErrorReport.cpp.obj
+[10/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\ItemTooltipValues.cpp.obj
+[11/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\ItemOptionLines.cpp.obj
+[12/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Data\Translation\ItemReferenceChecks.cpp.obj
+[13/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Character\CharSelMainWin.cpp.obj
+[14/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Commands\ChatCommandValueLookup.cpp.obj
+[15/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Data\DataHandler\BuffData\BuffStorage.cpp.obj
+[16/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Character\CharMakeWin.cpp.obj
+[17/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\CSItemOptionHelperText.cpp.obj
+[18/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Events\Event.cpp.obj
+[19/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\ItemAddOptioninfo.cpp.obj
+[20/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Data\DataHandler\MonsterData\MonsterDataHandler.cpp.obj
+[21/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\PersonalShopCurrencyName.cpp.obj
+[22/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\MixMgr.cpp.obj
+[23/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\EditObjects.cpp.obj
+[24/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Data\DataHandler\ItemData\ItemDataHandler.cpp.obj
+[25/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Combat\ClassAttack.cpp.obj
+[26/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\NPCs\PlayerNpcChat.cpp.obj
+[27/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Combat\CombatTarget.cpp.obj
+[28/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Combat\SkillCast.cpp.obj
+[29/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\ZzzInterface.cpp.obj
+[30/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\CComGem.cpp.obj
+[31/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Monsters\MonsterNames.cpp.obj
+[32/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Events\NewBloodCastleSystem.cpp.obj
+[33/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Events\CSEventMatch.cpp.obj
+[34/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Events\NewChaosCastleSystem.cpp.obj
+[35/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Pets\CSPetSystem.cpp.obj
+[36/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Combat\SkillExecution.cpp.obj
+[37/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Quests\DialogStructure.cpp.obj
+[38/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\CSItemOption.cpp.obj
+[39/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Events\w_CursedTemple.cpp.obj
+[40/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Monsters\UnknownMonsters.cpp.obj
+[41/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\ZzzInventory.cpp.obj
+[42/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Items\PersonalShopTitleImp.cpp.obj
+[43/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\InGameShopSystem.cpp.obj
+[44/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Engine\Object\ZzzCharacter.cpp.obj
+[45/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSBuyConfirm.cpp.obj
+[46/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSSendGiftConfirm.cpp.obj
+[47/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Guild\GuildRelationshipResultText.cpp.obj
+[48/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Reconnect\QaReconnectHooks.cpp.obj
+[49/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSUseItemConfirm.cpp.obj
+[50/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSUseBuffConfirm.cpp.obj
+[51/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Server\ServerMessageTexts.cpp.obj
+[52/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSSendGift.cpp.obj
+[53/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Reconnect\ReconnectManager.cpp.obj
+[54/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Server\ServerListManager.cpp.obj
+[55/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\NPCs\npcBreeder.cpp.obj
+[56/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Server\SocketSystem.cpp.obj
+[57/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Quests\CSQuest.cpp.obj
+[58/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Pets\GIPetManager.cpp.obj
+[59/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameLogic\Quests\QuestMng.cpp.obj
+[60/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Character\CriticalDamageRateLine.cpp.obj
+[61/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSGiftStorageItemInfo.cpp.obj
+[62/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Scenes\SceneCommon.cpp.obj
+[63/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSBuySelectItem.cpp.obj
+[64/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Character\DamageHint.cpp.obj
+[65/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\InGameShop.cpp.obj
+[66/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Reconnect\GameLoginSceneLink.cpp.obj
+[67/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSBuyPackageItem.cpp.obj
+[68/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\GameShop\MsgBoxIGSStorageItemInfo.cpp.obj
+[69/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Input\Selection.cpp.obj
+[70/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Guild\GuildMakeWindow.cpp.obj
+[71/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Scenes\LoginScene.cpp.obj
+[72/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Guild\GuildInfoWindow.cpp.obj
+[73/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Render\Terrain\ZzzLodTerrain.cpp.obj
+[74/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Chat\ChatInput.cpp.obj
+[75/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Chat\Whisper.cpp.obj
+[76/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Scenes\SceneManager.cpp.obj
+[77/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Chat\Chat.cpp.obj
+[78/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\HelpPages.cpp.obj
+[79/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Scenes\MainScene.cpp.obj
+[80/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\GenericMenuDialog.cpp.obj
+[81/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Character\PetInfoWindow.cpp.obj
+[82/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Character\CharacterInfoWindow.cpp.obj
+[83/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Combat\SiegeUpdates.cpp.obj
+[84/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Combat\DuelWatchMainFrameWindow.cpp.obj
+[85/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\ReconnectDialog.cpp.obj
+[86/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\Network\Server\WSclient.cpp.obj
+[87/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Combat\DuelWatchWindow.cpp.obj
+[88/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\CommonMessageBox.cpp.obj
+[89/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Combat\CastleWindow.cpp.obj
+[90/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Combat\GuardWindow.cpp.obj
+[91/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\ChatCommandWindow.cpp.obj
+[92/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\GenericConfirmDialog.cpp.obj
+[93/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\CustomMessageBox.cpp.obj
+[94/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\BloodCastleEnter.cpp.obj
+[95/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\EventEntryView.cpp.obj
+[96/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\BloodCastleTime.cpp.obj
+[97/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Dialogs\WindowMenu.cpp.obj
+[98/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\ChaosCastleTime.cpp.obj
+[99/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\EmpireGuardianUpdates.cpp.obj
+[100/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\BuffStrip.cpp.obj
+[101/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\CatapultWindow.cpp.obj
+[102/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\DoppelGangerWindow.cpp.obj
+[103/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\EnterDevilSquare.cpp.obj
+[104/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\DoppelGangerFrame.cpp.obj
+[105/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\CursedTempleEnter.cpp.obj
+[106/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\CursedTempleSystem.cpp.obj
+[107/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\CryWolf.cpp.obj
+[108/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\CursedTempleResult.cpp.obj
+[109/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\ExchangeLuckyCoin.cpp.obj
+[110/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MatchStatus.cpp.obj
+[111/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\RegistrationLuckyCoin.cpp.obj
+[112/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\GoldBowmanLena.cpp.obj
+[113/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\GateSwitchWindow.cpp.obj
+[114/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\GoldBowmanWindow.cpp.obj
+[115/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Events\KanturuEvent.cpp.obj
+[116/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\Skills\SkillTooltipModel.cpp.obj
+[117/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\UIMapName.cpp.obj
+[118/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\ChatInputBox.cpp.obj
+[119/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\ItemHelpContentKey.cpp.obj
+[120/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\ItemHotKey.cpp.obj
+[121/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\HotKey.cpp.obj
+[122/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\GensRanking.cpp.obj
+[123/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\CommandWindow.cpp.obj
+[124/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\ChatLogWindow.cpp.obj
+[125/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MiniMap.cpp.obj
+[126/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MasterLevel.cpp.obj
+[127/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MoveCommandWindow.cpp.obj
+[128/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MuHelperBar.cpp.obj
+[129/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\ItemExplanationWindow.cpp.obj
+[130/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\QuickCommandWindow.cpp.obj
+[131/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\MainFrameWindow.cpp.obj
+[132/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\HUD\SkillList.cpp.obj
+[133/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\InventoryExtension.cpp.obj
+[134/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\ItemEnduranceInfo.cpp.obj
+[135/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\InventoryActionController.cpp.obj
+[136/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Options\TuningRows.cpp.obj
+[137/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\LuckyItemWnd.cpp.obj
+[138/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\StorageInventoryExt.cpp.obj
+[139/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\PurchaseShopInventory.cpp.obj
+[140/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\MyShopInventory.cpp.obj
+[141/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\StorageInventory.cpp.obj
+[142/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\MyInventory.cpp.obj
+[143/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\MixInventory.cpp.obj
+[144/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\UnitedMarketPlaceWindow.cpp.obj
+[145/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\MuHelper\MuHelperDetailWindow.cpp.obj
+[146/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Inventory\Trade.cpp.obj
+[147/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\NPCs\EmpireGuardianTimer.cpp.obj
+[148/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\NPCs\NPCDialogue.cpp.obj
+[149/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\MuHelper\MuHelperConfigWindow.cpp.obj
+[150/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\NPCs\EmpireGuardianNPC.cpp.obj
+[151/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\NPCs\GatemanWindow.cpp.obj
+[152/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\NPCs\NPCShop.cpp.obj
+[153/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Party\PartyInfoWindow.cpp.obj
+[154/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\PhotoViewerControl.cpp.obj
+[155/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Options\OptionWindow.cpp.obj
+[156/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Quests\QuestProgress.cpp.obj
+[157/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\ChatRoomWindow.cpp.obj
+[158/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Quests\QuestProgressByEtc.cpp.obj
+[159/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Quests\NPCQuest.cpp.obj
+[160/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\ChatRoomView.cpp.obj
+[161/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\FriendDialogs.cpp.obj
+[162/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Quests\MyQuestInfoWindow.cpp.obj
+[163/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\MsgWin.cpp.obj
+[164/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\RememberPasswordPrompt.cpp.obj
+[165/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\LetterReadWindow.cpp.obj
+[166/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\LetterWriteWindow.cpp.obj
+[167/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\__\Generated\I18N\All.cpp.obj
+[168/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\LetterReadView.cpp.obj
+[169/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\LetterWriteView.cpp.obj
+[170/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\__\Generated\I18N\Dialog.cpp.obj
+[171/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\__\Generated\I18N\Metadata.cpp.obj
+[172/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\SocialUpdates.cpp.obj
+[173/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\FriendShell.cpp.obj
+[174/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\PhotoViewer.cpp.obj
+[175/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\LoginWin.cpp.obj
+[176/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Social\SocialWindowManager.cpp.obj
+[177/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\__\Generated\I18N\Editor.cpp.obj
+[178/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\MuunWindow.cpp.obj
+[179/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\SysMenuWin.cpp.obj
+[180/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\World\GameMaps\GMHellas.cpp.obj
+[181/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\World\GameMaps\GMCrywolf1st.cpp.obj
+[182/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\World\MapInfra\MapManager.cpp.obj
+[183/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\PentagramWindow.cpp.obj
+[184/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\source\UI\Windows\ServerSelWin.cpp.obj
+[185/190] Building CXX object tests\CMakeFiles\mu_test_winmain.dir\Release\__\src\source\App\Platform\Windows\Winmain.cpp.obj
+[186/190] Building CXX object src\CMakeFiles\MuClient.dir\Release\__\Generated\I18N\Game.cpp.obj
+[187/190] Linking CXX static library src\Release\MuClient.lib
+[188/190] Linking CXX executable tests\network\Release\test_login_scene_reconnect.exe
+[189/190] Linking CXX executable tests\network\Release\test_game_login_scene_link.exe
+BUILD_EXIT=0

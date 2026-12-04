@@ -1,0 +1,10 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests\e2e\character-quest-blink.spec.ts:39:1 › the Character button blinks every 500 ms while a quest waits to be taken, and not while the character window is open
+tests\e2e\character-quest-blink.spec.ts:39:1 › the Character button blinks every 500 ms while a quest waits to be taken, and not while the character window is open
+etc quests at login: []
+
+blink flips at ms: [1529,3276,4232]
+
+  1 passed (1.0m)

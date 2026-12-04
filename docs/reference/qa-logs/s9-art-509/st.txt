@@ -1,0 +1,3 @@
+{"cmd":"click-ui","x":793,"y":474}
+sleep 3000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/J-wide30-storage.jpg","quality":92}

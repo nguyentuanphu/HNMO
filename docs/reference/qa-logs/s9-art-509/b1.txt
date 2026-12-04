@@ -1,0 +1,7 @@
+{"cmd":"click-ui","x":427,"y":231}
+sleep 3000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/B1-serverlist.jpg","quality":85}
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"scene"}
+{"cmd":"login","account":"testgm","password":"testgm"}

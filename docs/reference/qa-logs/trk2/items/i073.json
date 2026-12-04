@@ -1,0 +1,12 @@
+{
+  "detail": "About 0.5 to 1 day.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "",
+  "order": 73,
+  "source": "Backlog B4",
+  "status": "todo",
+  "title": "First-account order and key repair command",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

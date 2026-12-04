@@ -1,0 +1,12 @@
+{
+  "detail": "Spec reviewed 1 Dec: facts check out. Large separate project (weeks): external PostgreSQL mode, lease and fencing, manual failover runbook, backups with PITR, plus a full button/plugin inventory. Suggest after Phase 0-2 and the 1.0.3 proxy fix; the button/plugin inventory can start earlier.",
+  "group": "Features and gaps",
+  "note": "",
+  "order": 116,
+  "source": "Spec 1 Dec",
+  "status": "todo",
+  "title": "Decide: two-machine standby (active-passive) and external database",
+  "updatedAt": "2026-12-01T14:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Owner"
+}

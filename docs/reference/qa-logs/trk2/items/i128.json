@@ -1,0 +1,12 @@
+{
+  "detail": "Today only three fixed levels (Viewer, Operator, Administrator) chosen in a dropdown on Admin users; CashShop can only be given to API keys. Build: Admin profile > Team & permissions with tabs Members (invite, assign one or more roles, 2FA, last login), Roles (role = name + ticked permissions per menu category: view / change, money and cash-shop grants as separate ticks; ready-made templates Support, Moderator, Event manager, Accountant, Administrator; copy and edit), API keys (same permission list). Every page and action checks the permission, menu hides what a person can't use, every change audited. Existing users keep their level (Viewer/Operator/Administrator become built-in roles).",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "Antigravity pushed the DB-backed runtime wiring (4a1e6b9f1, 06b898b6a): re-auth on Administrator changes, zero-cache revalidation, delegation and last-admin checks, one-shot migration, legacy empty-allowlist keys, Rotate and Last sign-in on /team. PostgreSQL CI 4/4 green incl. concurrent last-administrator races and audit-failure rollback. Server tests green on 6418ee7ee. NOT ready for review yet: Claude has not reviewed the code itself; still to show real browser/circuit/REST/MCP entry-point runs, /users and /api-keys redirects and the inventory; the PR run is red on unrelated e2e shards.",
+  "order": 128,
+  "source": "Owner 2 Dec",
+  "status": "doing",
+  "title": "Team & roles: custom admin roles with add/remove permissions",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

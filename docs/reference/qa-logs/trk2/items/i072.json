@@ -1,0 +1,12 @@
+{
+  "detail": "Behind default nginx an Internet visitor counts as the host. Require the host token on control and setup routes. About 1 day.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "Review #3 (2 Dec): NOT fixed. i072 only added real-IP for rate limits; HostOnly unchanged, no host token on /portal/setup or /api/control/*. Fix sent back.",
+  "order": 72,
+  "source": "Backlog B3",
+  "status": "todo",
+  "title": "Reverse proxy hole",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

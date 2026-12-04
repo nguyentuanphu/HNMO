@@ -1,0 +1,12 @@
+{
+  "detail": "Every button, icon and scrollbar uses the game's own art; if missing, match its style. No emoji.",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in f5b5357b8 (#506, 1 Dec 22:21 (reported as i066) AEDT); waiting for CI.",
+  "order": 68,
+  "source": "#506",
+  "status": "doing",
+  "title": "Art rule in CLAUDE.md",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

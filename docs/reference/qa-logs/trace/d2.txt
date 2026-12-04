@@ -1,0 +1,10 @@
+{"cmd":"login","account":"test5","password":"test5"}
+sleep 3000
+{"cmd":"select-char","slot":1}
+sleep 8000
+{"cmd":"state"}
+mark walk-test
+{"cmd":"move","x":180,"y":112}
+sleep 5000
+{"cmd":"state"}
+{"cmd":"quit"}

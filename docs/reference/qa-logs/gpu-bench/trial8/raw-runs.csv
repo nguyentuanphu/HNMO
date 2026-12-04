@@ -1,0 +1,5 @@
+pair,slot,variant,phase,startedAt,ok,failReason,adapter,readyMs,altzDelayMs,altzPanelMs,monsterMs,monsterBuiltMs,skillMs,skillCreatedMs,glowMs,glowBuiltMs,longTasks10s,longTaskMs10s,longTaskMax10s,glowMeshes,loginRetries,errors
+0,0,B,cold,2026-12-03T16:11:39.324Z,1,,"ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)",5070.1,59.4,347.2,191.8,166.9,537.9,562.7,226.1,205.3,0,0,0,40,0,
+0,0,B,warm,2026-12-03T16:11:59.151Z,1,,"ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)",4117,25.4,251.3,176.1,147.9,537.1,545.7,176.2,148.4,1,76,76,40,0,
+0,0,A,cold,2026-12-03T16:12:24.818Z,1,,"ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)",4621.2,515.6,2136.2,1770.1,1624.7,428.9,213.5,2067.2,2043.8,4,678,311,40,0,
+0,0,A,warm,2026-12-03T16:12:44.203Z,1,,"ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)",2874.8,90.7,1976.5,980.7,909,457.6,562.4,1121.4,1092.6,1,55,55,40,0,

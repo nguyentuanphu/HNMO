@@ -1,0 +1,12 @@
+{
+  "detail": "Buy authorises on live balance + pending, then debits through a negative grant that clamps at 0 when applied. Market is off by default; fix before turning it on.",
+  "group": "Real money: keep off until every gate passes",
+  "note": "Review #3 (2 Dec): confirmed — listing can vanish without a sale, debit clamps at 0, unpaid seller still finalizes, Zen debit unsaved, access fee can be charged twice. Minimal fix sent; Market stays off.",
+  "order": 126,
+  "source": "Review 1 Dec",
+  "status": "todo",
+  "title": "Market website buy can deliver without the full debit",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

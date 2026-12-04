@@ -1,0 +1,20 @@
+  Determining projects to restore...
+  Restored D:\WorkSpace\HNMO-c508\server\tests\HNMO.Network.Tests\HNMO.Network.Tests.csproj (in 1.3 sec).
+  6 of 7 projects are up-to-date for restore.
+  HNMO.PlugIns -> D:\WorkSpace\HNMO-c508\server\bin\Debug\HNMO.PlugIns.dll
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\DeveloperHubAddress.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\FolderIdentity.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\HnmoSeasonInstance.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\HostSettings.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\HostSettingsStore.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\HostSettingsValidator.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\HubFolderLimits.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Interfaces\SharedStateFile.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-c508\server\src\Interfaces\HNMO.Interfaces.csproj]
+  HNMO.Interfaces -> D:\WorkSpace\HNMO-c508\server\bin\Debug\HNMO.Interfaces.dll
+  HNMO.PlugIns.Generators -> D:\WorkSpace\HNMO-c508\server\src\PlugIns.Generators\bin\Debug\HNMO.PlugIns.Generators.dll
+D:\WorkSpace\HNMO-c508\server\src\Network\PacketPipeReaderBase.cs(202,32): error CS1010: Newline in constant [D:\WorkSpace\HNMO-c508\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Network\PacketPipeReaderBase.cs(202,33): error CS1003: Syntax error, ',' expected [D:\WorkSpace\HNMO-c508\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Network\PacketPipeReaderBase.cs(204,1): error CS1010: Newline in constant [D:\WorkSpace\HNMO-c508\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Network\PacketPipeReaderBase.cs(204,6): error CS1026: ) expected [D:\WorkSpace\HNMO-c508\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-c508\server\src\Network\PacketPipeReaderBase.cs(204,6): error CS1002: ; expected [D:\WorkSpace\HNMO-c508\server\src\Network\HNMO.Network.csproj]
+EXIT=1

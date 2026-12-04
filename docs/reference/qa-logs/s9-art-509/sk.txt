@@ -1,0 +1,5 @@
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"click-ui","x":503,"y":730}
+sleep 1200
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/E42-skill-list.jpg","quality":90}

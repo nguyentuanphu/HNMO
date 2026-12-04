@@ -1,0 +1,23 @@
+{"cmd":"hotkey","key":"esc"}
+sleep 800
+{"cmd":"click-ui","x":512,"y":268}
+sleep 4000
+{"cmd":"scene"}
+{"cmd":"click-ui","x":427,"y":231}
+sleep 3000
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"scene"}
+{"cmd":"login","account":"test5","password":"test5"}
+# STAGE 2 S9 enter, move, drop 48002, restore
+{"cmd":"select-char","slot":2}
+{"cmd":"state"}
+{"cmd":"move","x":196,"y":134}
+sleep 2000
+{"cmd":"state"}
+http http://127.0.0.1:18099/drop?port=48002
+sleep 6000
+http http://127.0.0.1:18099/restore?port=48002
+sleep 15000
+{"cmd":"scene"}
+{"cmd":"state"}

@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Real money: keep off until every gate passes",
+  "note": "",
+  "order": 77,
+  "source": "Backlog C2",
+  "status": "todo",
+  "title": "Escrow: no release without payment, proper refunds",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

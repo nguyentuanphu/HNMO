@@ -1,0 +1,12 @@
+{
+  "detail": "#508 e2e (10): touch.spec.ts:27 fails both attempts at 6418ee7ee (job 143464563276) and passed at the parent 7b60dba72 (job 143381111147, where it ran 2nd of 37). Same test blob on both. The trace shows the hard-coded tap (760, 420) next to a planter beside the hero at cell (144,132). Plan: compare both SHAs in both orders, timeline of the tap, replace the point by a scene-computed walkable cell, two negative controls (blocked cell; pointerdown blocked). Conclude fixture bug, gameplay regression, both or undetermined. A subagent is doing this locally.",
+  "group": "Platforms and packaging",
+  "note": "Handed to Antigravity (#506 7361775155). It reports touch.spec.ts:27 passed at f651c53c7 and that the failure at 6418ee7ee came from the fixed tap landing on the Lorencia fountain or planter (PASS PER REPORT, no scene-computed point or negative controls yet). Fallback owner: local Claude from 13:00 Sydney (takeover file, section C).",
+  "order": 137,
+  "source": "Owner 3 Dec",
+  "status": "todo",
+  "title": "#508 touch tap-to-walk e2e failure (e2e 10)",
+  "updatedAt": "2026-12-03T10:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/508",
+  "who": "Antigravity"
+}

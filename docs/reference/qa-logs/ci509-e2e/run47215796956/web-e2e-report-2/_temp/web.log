@@ -1,0 +1,24 @@
+info: HNMO[0]
+      Web client: /home/runner/work/HNMO/HNMO/client/web/public. Game data: /home/runner/work/HNMO/HNMO/client/src/bin/Data (loose files).
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:8081
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: /home/runner/work/HNMO/HNMO/client/web/bridge
+warn: ControlMaintenanceService[0]
+      Skipping pg_dump during scheduled backup.
+      System.InvalidOperationException: PostgreSQL wasn't found. Install it: sudo apt install postgresql-16.
+         at GameLauncher.FindPostgres() in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 236
+         at GameLauncher.PostgresTool(String name) in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 182
+         at GameLauncher.PostgresToolPath(String name) in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 122
+         at ControlMaintenanceService.RunAsyncWork(String saveDir, MaintenanceSettings cfg, Boolean forceBackup, Boolean forceVacuum, CancellationToken cancellationToken) in /home/runner/work/HNMO/HNMO/client/web/bridge/ControlMaintenanceService.cs:line 76
+warn: ControlMaintenanceService[0]
+      PostgreSQL VACUUM ANALYZE skipped.
+      System.InvalidOperationException: PostgreSQL wasn't found. Install it: sudo apt install postgresql-16.
+         at GameLauncher.FindPostgres() in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 236
+         at GameLauncher.PostgresTool(String name) in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 182
+         at GameLauncher.RunVacuumAnalyzeAsync(CancellationToken cancellationToken) in /home/runner/work/HNMO/HNMO/client/web/bridge/GameLauncher.cs:line 158
+         at ControlMaintenanceService.RunAsyncWork(String saveDir, MaintenanceSettings cfg, Boolean forceBackup, Boolean forceVacuum, CancellationToken cancellationToken) in /home/runner/work/HNMO/HNMO/client/web/bridge/ControlMaintenanceService.cs:line 105

@@ -1,0 +1,297 @@
+{
+ "counts": {
+  "total": 32,
+  "ok": 32,
+  "failed": []
+ },
+ "phases": {
+  "cold": {
+   "readyMs": {
+    "n": 8,
+    "medA": 3460.45,
+    "medB": 4727.9,
+    "p95A": 4349.0199999999995,
+    "p95B": 5520.41,
+    "medDiff": 1314.0500000000004,
+    "medDiffCI": [
+     769.6000000000004,
+     1781.2999999999997
+    ],
+    "p95Diff": 1171.3900000000003,
+    "p95DiffCI": [
+     351.7400000000007,
+     1781.2999999999997
+    ]
+   },
+   "altzPanelMs": {
+    "n": 8,
+    "medA": 1430.3,
+    "medB": 228.35,
+    "p95A": 1601.0149999999999,
+    "p95B": 304.8999999999999,
+    "medDiff": -1194,
+    "medDiffCI": [
+     -1296.2,
+     -1131.8
+    ],
+    "p95Diff": -1296.115,
+    "p95DiffCI": [
+     -1316.1,
+     -1221.97
+    ]
+   },
+   "monsterMs": {
+    "n": 8,
+    "medA": 1292.4,
+    "medB": 113.2,
+    "p95A": 1478.2849999999999,
+    "p95B": 224.26999999999998,
+    "medDiff": -1183.45,
+    "medDiffCI": [
+     -1217.8999999999999,
+     -1105.2
+    ],
+    "p95Diff": -1254.0149999999999,
+    "p95DiffCI": [
+     -1310.4,
+     -1122.565
+    ]
+   },
+   "skillMs": {
+    "n": 8,
+    "medA": 337.6,
+    "medB": 529.05,
+    "p95A": 387.17999999999995,
+    "p95B": 552.6500000000001,
+    "medDiff": 197.1,
+    "medDiffCI": [
+     155.00000000000006,
+     209.95
+    ],
+    "p95Diff": 165.47000000000014,
+    "p95DiffCI": [
+     137.515,
+     214.60000000000002
+    ]
+   },
+   "glowMs": {
+    "n": 8,
+    "medA": 1416.15,
+    "medB": 112,
+    "p95A": 1666.1899999999998,
+    "p95B": 245.65999999999997,
+    "medDiff": -1304.15,
+    "medDiffCI": [
+     -1391.3999999999999,
+     -1235.7
+    ],
+    "p95Diff": -1420.5299999999997,
+    "p95DiffCI": [
+     -1480.1,
+     -1236.995
+    ]
+   },
+   "longTasks10s": {
+    "n": 8,
+    "medA": 3,
+    "medB": 0,
+    "p95A": 3,
+    "p95B": 0,
+    "medDiff": -3,
+    "medDiffCI": [
+     -3,
+     -3
+    ],
+    "p95Diff": -3,
+    "p95DiffCI": [
+     -3,
+     -3
+    ]
+   },
+   "longTaskMs10s": {
+    "n": 8,
+    "medA": 449,
+    "medB": 0,
+    "p95A": 509.54999999999995,
+    "p95B": 0,
+    "medDiff": -449,
+    "medDiffCI": [
+     -466,
+     -445
+    ],
+    "p95Diff": -509.54999999999995,
+    "p95DiffCI": [
+     -533,
+     -451.55
+    ]
+   }
+  },
+  "warm": {
+   "readyMs": {
+    "n": 8,
+    "medA": 2855.5,
+    "medB": 2879.75,
+    "p95A": 3463.8049999999994,
+    "p95B": 3445.715,
+    "medDiff": 248,
+    "medDiffCI": [
+     -122.69999999999982,
+     530.6999999999998
+    ],
+    "p95Diff": -18.089999999999236,
+    "p95DiffCI": [
+     -409.0999999999999,
+     579.7150000000001
+    ]
+   },
+   "altzPanelMs": {
+    "n": 8,
+    "medA": 1429.8,
+    "medB": 200.05,
+    "p95A": 1725.62,
+    "p95B": 258.2199999999999,
+    "medDiff": -1242.4499999999998,
+    "medDiffCI": [
+     -1272,
+     -1139.3999999999999
+    ],
+    "p95Diff": -1467.4,
+    "p95DiffCI": [
+     -1573.1,
+     -1235.47
+    ]
+   },
+   "monsterMs": {
+    "n": 8,
+    "medA": 721.15,
+    "medB": 94.5,
+    "p95A": 805.3349999999999,
+    "p95B": 124.005,
+    "medDiff": -611.5,
+    "medDiffCI": [
+     -661.8,
+     -587.3
+    ],
+    "p95Diff": -681.3299999999999,
+    "p95DiffCI": [
+     -741.0999999999999,
+     -606.395
+    ]
+   },
+   "skillMs": {
+    "n": 8,
+    "medA": 374.25,
+    "medB": 540.4,
+    "p95A": 410.685,
+    "p95B": 560.0600000000001,
+    "medDiff": 164.95000000000002,
+    "medDiffCI": [
+     142.19999999999993,
+     193.79999999999995
+    ],
+    "p95Diff": 149.37500000000006,
+    "p95DiffCI": [
+     129.29999999999995,
+     163.555
+    ]
+   },
+   "glowMs": {
+    "n": 8,
+    "medA": 884.65,
+    "medB": 116.5,
+    "p95A": 982.4599999999999,
+    "p95B": 139.12,
+    "medDiff": -763.45,
+    "medDiffCI": [
+     -799.7,
+     -716.1999999999999
+    ],
+    "p95Diff": -843.3399999999999,
+    "p95DiffCI": [
+     -896.74,
+     -761.225
+    ]
+   },
+   "longTasks10s": {
+    "n": 8,
+    "medA": 0,
+    "medB": 0,
+    "p95A": 0.6499999999999995,
+    "p95B": 0,
+    "medDiff": 0,
+    "medDiffCI": [
+     0,
+     0
+    ],
+    "p95Diff": -0.6499999999999995,
+    "p95DiffCI": [
+     -1,
+     0
+    ]
+   },
+   "longTaskMs10s": {
+    "n": 8,
+    "medA": 0,
+    "medB": 0,
+    "p95A": 45.499999999999964,
+    "p95B": 0,
+    "medDiff": 0,
+    "medDiffCI": [
+     0,
+     0
+    ],
+    "p95Diff": -45.499999999999964,
+    "p95DiffCI": [
+     -70,
+     0
+    ]
+   }
+  }
+ },
+ "guardrails": [
+  {
+   "check": "cold: paired median readyMs diff 1314.1 ms (limit +3000)",
+   "pass": true
+  },
+  {
+   "check": "cold: readyMs p95 diff 1171.4 ms (limit +3000)",
+   "pass": true
+  },
+  {
+   "check": "cold: first-gameplay monsterMs paired median diff -1183.4 ms (limit +1000)",
+   "pass": true
+  },
+  {
+   "check": "cold: first-gameplay skillMs paired median diff 197.1 ms (limit +1000)",
+   "pass": true
+  },
+  {
+   "check": "cold: first-gameplay glowMs paired median diff -1304.1 ms (limit +1000)",
+   "pass": true
+  },
+  {
+   "check": "warm: paired median readyMs diff 248 ms (limit +3000)",
+   "pass": true
+  },
+  {
+   "check": "warm: readyMs p95 diff -18.1 ms (limit +3000)",
+   "pass": true
+  },
+  {
+   "check": "warm: first-gameplay monsterMs paired median diff -611.5 ms (limit +1000)",
+   "pass": true
+  },
+  {
+   "check": "warm: first-gameplay skillMs paired median diff 165 ms (limit +1000)",
+   "pass": true
+  },
+  {
+   "check": "warm: first-gameplay glowMs paired median diff -763.4 ms (limit +1000)",
+   "pass": true
+  }
+ ],
+ "overall": "PASS",
+ "adapters": [
+  "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+ ]
+}

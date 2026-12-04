@@ -1,0 +1,12 @@
+{
+  "detail": "All three seasons write logs/log.txt; their panels show Server control as unavailable.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 4372d8994, 51542ab2c (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 21,
+  "source": "#506",
+  "status": "doing",
+  "title": "Season 9 / Arena get their own log files and Server control",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

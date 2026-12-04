@@ -1,0 +1,222 @@
+
+Running 2 tests using 1 worker
+
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 435,
+  "durationSeconds": 50.88,
+  "angleSnapsOver20Deg": 57,
+  "stopWalkFlips": 24,
+  "positionJumps": 4,
+  "perMinute": {
+    "angleSnapsOver20Deg": 67.2,
+    "stopWalkFlips": 28.3,
+    "positionJumps": 4.7
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 1.783,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 31.5,
+      "pathLength": 8
+    },
+    {
+      "time": 7.683,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 47.6,
+      "pathLength": 15
+    },
+    {
+      "time": 7.733,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 31,
+      "pathLength": 15
+    },
+    {
+      "time": 11.883,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 20.2,
+      "pathLength": 4
+    },
+    {
+      "time": 12.066,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 30,
+      "pathLength": 15
+    },
+    {
+      "time": 21.266,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 32.6,
+      "pathLength": 10
+    },
+    {
+      "time": 22.799,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 53.9,
+      "pathLength": 12
+    },
+    {
+      "time": 35.749,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 37,
+      "pathLength": 3
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 7.683,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 13,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 21.516,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 3,
+      "fromAction": 17,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 43.715,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 15,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 20.682,
+      "id": 672,
+      "name": "Budge Dragon",
+      "frames": 13,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 22.816,
+      "id": 672,
+      "name": "Budge Dragon",
+      "frames": 12,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 25.432,
+      "id": 672,
+      "name": "Budge Dragon",
+      "frames": 14,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 18.399,
+      "id": 547,
+      "name": "Bull Fighter",
+      "frames": 2,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 19.182,
+      "id": 547,
+      "name": "Bull Fighter",
+      "frames": 4,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 21.466,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 245.25,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.2,
+      "speed": 1226
+    },
+    {
+      "time": 32.649,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 5110.83,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 300637
+    },
+    {
+      "time": 38.982,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 452.02,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 26589
+    },
+    {
+      "time": 43.715,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 339.99,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 19999
+    }
+  ]
+}
+HERO_SERVER_CORRECTIONS []
+  ok 1 tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias (1.3m)
+  x  2 tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path (23.5s)
+
+
+  1) tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path 
+
+    Error: expect(received).not.toBeNull()
+
+    Received: null
+
+      186 |     return first ? first.id : null;
+      187 |   });
+    > 188 |   expect(npcId).not.toBeNull();
+          |                     ^
+      189 |   const stopWalkResult = await page.evaluate((id: number) => {
+      190 |     const g = (window as unknown as DebugWin).__game;
+      191 |     const npc = g.online.characters.get(id)! as unknown as {
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\movement.spec.ts:188:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\movement-fake-move-packets-073a5-eps-and-no-jump-on-new-path\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\movement-fake-move-packets-073a5-eps-and-no-jump-on-new-path\error-context.md
+
+  1 failed
+    tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path 
+  1 passed (1.7m)

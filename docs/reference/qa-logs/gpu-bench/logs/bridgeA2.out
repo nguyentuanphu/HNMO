@@ -1,0 +1,31 @@
+info: HNMO[0]
+      Web client: D:\WorkSpace\HNMO-benchA\client\web\public. Game data: D:\WorkSpace\HNMO-c508\client\src\bin\Data (loose files).
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:8181
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: D:\WorkSpace\HNMO-benchA\client\web\bridge
+warn: ControlMaintenanceService[0]
+      PostgreSQL VACUUM ANALYZE skipped.
+      System.InvalidOperationException: PostgreSQL wasn't found. Install it: the folder's postgres folder is missing.
+         at GameLauncher.FindPostgres() in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 310
+         at GameLauncher.PostgresTool(String name) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 256
+         at GameLauncher.RunVacuumAnalyzeAsync(CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 232
+         at ControlMaintenanceService.RunAsyncWork(String saveDir, MaintenanceSettings cfg, Boolean forceBackup, Boolean forceVacuum, CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\ControlMaintenanceService.cs:line 105
+warn: ControlMaintenanceService[0]
+      PostgreSQL VACUUM ANALYZE skipped.
+      System.InvalidOperationException: PostgreSQL wasn't found. Install it: the folder's postgres folder is missing.
+         at GameLauncher.FindPostgres() in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 310
+         at GameLauncher.PostgresTool(String name) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 256
+         at GameLauncher.RunVacuumAnalyzeAsync(CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 232
+         at ControlMaintenanceService.RunAsyncWork(String saveDir, MaintenanceSettings cfg, Boolean forceBackup, Boolean forceVacuum, CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\ControlMaintenanceService.cs:line 105
+warn: ControlMaintenanceService[0]
+      PostgreSQL VACUUM ANALYZE skipped.
+      System.InvalidOperationException: PostgreSQL wasn't found. Install it: the folder's postgres folder is missing.
+         at GameLauncher.FindPostgres() in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 310
+         at GameLauncher.PostgresTool(String name) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 256
+         at GameLauncher.RunVacuumAnalyzeAsync(CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\GameLauncher.cs:line 232
+         at ControlMaintenanceService.RunAsyncWork(String saveDir, MaintenanceSettings cfg, Boolean forceBackup, Boolean forceVacuum, CancellationToken cancellationToken) in D:\WorkSpace\HNMO-benchA\client\web\bridge\ControlMaintenanceService.cs:line 105

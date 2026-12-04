@@ -1,0 +1,12 @@
+{
+  "detail": "Desktop Client (C++) CI run 46977085073 at 5be00ea5b (#509): only the macOS Intel job (macos-x64, job 143807490737) failed, compiling tests/data/CMakeFiles/realm_discovery_tests.dir/Release/test_s9_interface_pipeline.cpp.o. Windows and macOS arm64 not reported failing. Same branch: Web game tests e2e (3) and e2e (7) red.",
+  "group": "Features and gaps",
+  "note": "Handed to Antigravity (#506 7361775155); fallback: local Claude from 13:00 Sydney 3 Dec.",
+  "order": 139,
+  "source": "CI 3 Dec",
+  "status": "todo",
+  "title": "#509 CI red: macOS Intel does not compile test_s9_interface_pipeline.cpp",
+  "updatedAt": "2026-12-03T10:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/509",
+  "who": "Antigravity"
+}

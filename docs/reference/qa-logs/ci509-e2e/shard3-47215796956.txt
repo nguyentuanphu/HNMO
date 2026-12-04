@@ -1,0 +1,39 @@
+e2e (3)	UNKNOWN STEP	2026-12-03T22:33:01.1882514Z [1/37] tests/e2e/auto-error-reports.spec.ts:30:1 › groups one coarse diagnostic across page loads, even when the raw error changes
+e2e (3)	UNKNOWN STEP	2026-12-03T22:34:29.4440989Z [2/37] tests/e2e/auto-error-reports.spec.ts:53:1 › reports loss of a real WebGL context to the host
+e2e (3)	UNKNOWN STEP	2026-12-03T22:35:23.5261888Z [3/37] tests/e2e/auto-error-reports.spec.ts:74:1 › queues an unexpected game WebSocket close and flushes it after reauthentication
+e2e (3)	UNKNOWN STEP	2026-12-03T22:36:51.4555394Z [4/37] tests/e2e/auto-error-reports.spec.ts:100:1 › a disconnect from the server side through the bridge is reported once, after the same account comes back
+e2e (3)	UNKNOWN STEP	2026-12-03T22:42:57.2961753Z [5/37] (retries) tests/e2e/auto-error-reports.spec.ts:100:1 › a disconnect from the server side through the bridge is reported once, after the same account comes back (retry #1)
+e2e (3)	UNKNOWN STEP	2026-12-03T22:49:24.8095657Z [6/37] tests/e2e/auto-error-reports.spec.ts:129:1 › a queued disconnect waits for its own account: another account in the same tab gets nothing
+e2e (3)	UNKNOWN STEP	2026-12-03T22:51:21.3640567Z [7/37] tests/e2e/auto-play-buffs.spec.ts:22:1 › auto play casts its buff on the hero
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:12.9601323Z [8/37] tests/e2e/auto-play-logic.spec.ts:65:1 › a missing buff is cast on the hero, and holds up the work while it is cast
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:12.9975934Z [9/37] tests/e2e/auto-play-logic.spec.ts:83:1 › an unknown buff skill is skipped without holding up the work
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0179952Z [10/37] tests/e2e/auto-play-logic.spec.ts:90:1 › the timed refresh recasts a present buff, then waits for the interval
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0370283Z [11/37] tests/e2e/auto-play-logic.spec.ts:104:1 › with "buff duration" only an expired buff is recast
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0503648Z [12/37] tests/e2e/auto-play-logic.spec.ts:112:1 › party support buffs each member in view and within ten cells in turn
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0668991Z [13/37] tests/e2e/auto-play-logic.spec.ts:124:1 › a self-aimed party buff (Swell Life) is cast at the hero for a member that lacks it
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0819028Z [14/37] tests/e2e/auto-play-logic.spec.ts:134:1 › auto heal heals the hero under the threshold, and party members by their health step
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.0976563Z [15/37] tests/e2e/auto-play-logic.spec.ts:148:1 › without party healing only the hero is healed
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.1170647Z [16/37] tests/e2e/auto-play-logic.spec.ts:159:1 › Drain Life goes at the nearest monster in the hunting range under the heal threshold
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.1327260Z [17/37] tests/e2e/auto-play-logic.spec.ts:172:1 › the Dark Raven gets its command once per start
+e2e (3)	UNKNOWN STEP	2026-12-03T22:53:13.1552280Z [18/37] tests/e2e/auto-play-sparkles.spec.ts:16:1 › sparkles: the hunting ring and the trail show while auto play hunts
+e2e (3)	UNKNOWN STEP	2026-12-03T22:55:00.0215207Z [19/37] tests/e2e/auto-play-town.spec.ts:20:1 › auto play goes to town for potions and comes back to hunt
+e2e (3)	UNKNOWN STEP	2026-12-03T22:56:54.2534519Z [20/37] tests/e2e/auto-play-ultimate-live.spec.ts:32:1 › the admin page sets Free or VIP, and a player in the game gets it at once
+e2e (3)	UNKNOWN STEP	2026-12-03T22:58:25.6411473Z [21/37] tests/e2e/auto-play-ultimate.spec.ts:133:1 › Free vs VIP vs Higher VIP policy gates Extras town trips and Ultimate automation cleanly
+e2e (3)	UNKNOWN STEP	2026-12-03T22:58:25.6884459Z [22/37] tests/e2e/auto-play-ultimate.spec.ts:199:1 › Target priority (aggroFirst / lowestHp) and rare-drop priority work
+e2e (3)	UNKNOWN STEP	2026-12-03T22:58:25.7244365Z [23/37] tests/e2e/auto-play-ultimate.spec.ts:229:1 › Anti-stuck watchdog forgets an unreachable target after 8s without progress
+e2e (3)	UNKNOWN STEP	2026-12-03T22:58:25.7621441Z [24/37] tests/e2e/auto-play.spec.ts:15:1 › auto play hunts nearby monsters with the basic skill
+e2e (3)	UNKNOWN STEP	2026-12-03T22:59:49.8551658Z [25/37] tests/e2e/auto-play.spec.ts:57:1 › Z opens the auto play settings and Escape closes them
+e2e (3)	UNKNOWN STEP	2026-12-03T23:00:49.9501088Z [26/37] tests/e2e/ban-notice.spec.ts:4:3 › Login refusal surfaces HnmoBanNotice (F5 29) reason and Sydney expiry (en)
+e2e (3)	UNKNOWN STEP	2026-12-03T23:00:50.9371453Z [27/37] tests/e2e/ban-notice.spec.ts:4:3 › Login refusal surfaces HnmoBanNotice (F5 29) reason and Sydney expiry (vi)
+e2e (3)	UNKNOWN STEP	2026-12-03T23:00:51.1963151Z [28/37] tests/e2e/bank-topup.spec.ts:100:1 › a player gets a VietQR transfer code and the host confirms it once
+e2e (3)	UNKNOWN STEP	2026-12-03T23:00:57.8561291Z [29/37] tests/e2e/banned-words.spec.ts:3:1 › guide documents Banned Words Filter and chat word filter handles EN/VI cleanly
+e2e (3)	UNKNOWN STEP	2026-12-03T23:00:59.1983299Z [30/37] tests/e2e/blood-slash-hits.spec.ts:52:1 › Blood Slash hits the monster it is cast at
+e2e (3)	UNKNOWN STEP	2026-12-03T23:02:24.5222809Z [31/37] tests/e2e/bottom-hud-bar.spec.ts:25:1 › bottom HUD buttons open their windows, highlight while open, and WindowMenu/SysMenu work
+e2e (3)	UNKNOWN STEP	2026-12-03T23:05:35.5676446Z [32/37] (retries) tests/e2e/bottom-hud-bar.spec.ts:25:1 › bottom HUD buttons open their windows, highlight while open, and WindowMenu/SysMenu work (retry #1)
+e2e (3)	UNKNOWN STEP	2026-12-03T23:08:53.3846451Z [33/37] tests/e2e/bottom-hud-bar.spec.ts:158:1 › low-level character clicking #btn_friend sees the level 6 restriction notice
+e2e (3)	UNKNOWN STEP	2026-12-03T23:09:39.4631008Z [34/37] tests/e2e/buffer-npc.spec.ts:3:1 › guide documents Buffer NPC and Elf Soldier dialog dispatches NpcBuffRequest (902)
+e2e (3)	UNKNOWN STEP	2026-12-03T23:09:43.5251647Z [35/37] tests/e2e/buffs-vi-language.spec.ts:8:1 › Vietnamese buff durations and browser dialog messages retain values and restore English
+e2e (3)	UNKNOWN STEP	2026-12-03T23:09:43.7365484Z [36/37] tests/e2e/buffs.spec.ts:10:1 › a buff shows on the buff strip with its name
+e2e (3)	UNKNOWN STEP	2026-12-03T23:10:39.2981133Z [37/37] tests/e2e/bug-report-desktop.spec.ts:8:1 › the 🐞 button and Alt/Option+B open the bug report window on a desktop browser
+e2e (3)	UNKNOWN STEP	2026-12-03T23:11:39.7001388Z [38/37] tests/e2e/build-calculator.spec.ts:4:3 › Website Stats / Build Calculator (ROADMAP 14.21) › renders calculator shell and computes mocked server build output cleanly
+e2e (3)	UNKNOWN STEP	2026-12-03T23:11:40.5802438Z [39/37] tests/e2e/cash-shop-switch.spec.ts:47:1 › a season whose cash shop is off keeps the SHOP button, but it and X open nothing

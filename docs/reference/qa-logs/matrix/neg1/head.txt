@@ -1,0 +1,10 @@
+d731cf663df2779d81e496c44ed834e80d697f44
+ client/src/source/App/Control/ControlCommands.h          |  2 ++
+ client/src/source/App/Control/ControlDispatcher.cpp      |  1 +
+ client/src/source/App/Control/ControlEvents.cpp          | 16 ++++++++++++++++
+ client/src/source/App/Control/ControlEvents.h            |  3 +++
+ client/src/source/App/Control/ControlProtocol.cpp        |  1 +
+ client/src/source/Network/Reconnect/ReconnectManager.cpp | 15 +++++++++------
+ client/src/source/Network/Reconnect/ReconnectManager.h   |  1 +
+ client/src/source/Scenes/LoginScene.cpp                  |  3 +++
+ 8 files changed, 36 insertions(+), 6 deletions(-)

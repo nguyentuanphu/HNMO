@@ -1,0 +1,12 @@
+{
+  "detail": "Windows only waits for index 200 and admin <500; i010 added an asset check to the Unix script only.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 125,
+  "source": "Review 1 Dec",
+  "status": "todo",
+  "title": "Windows package smoke test as strong as Linux",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

@@ -1,0 +1,32 @@
+
+Running 2 tests using 1 worker
+
+  x  1 tests\e2e\auto-play-town.spec.ts:20:1 › auto play goes to town for potions and comes back to hunt (1.4m)
+  -  2 tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting
+
+
+  1) tests\e2e\auto-play-town.spec.ts:20:1 › auto play goes to town for potions and comes back to hunt 
+
+    Error: expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 2
+    Received:    3
+
+      56 |   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.autoPlayExtras.onTrip), { timeout: 180_000 }).toBe(false);
+      57 |   const back = await page.evaluate(() => ({ ...(window as unknown as Win).__game.online.hero.cell }));
+    > 58 |   expect(Math.hypot(back.x - spot.x, back.y - spot.y)).toBeLessThanOrEqual(2);
+         |                                                        ^
+      59 |   await expectNoPageErrors(errors);
+      60 | });
+      61 |
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\auto-play-town.spec.ts:58:56
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\auto-play-town-auto-play-g-e198c-ions-and-comes-back-to-hunt\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\auto-play-town-auto-play-g-e198c-ions-and-comes-back-to-hunt\error-context.md
+
+  1 failed
+    tests\e2e\auto-play-town.spec.ts:20:1 › auto play goes to town for potions and comes back to hunt 
+  1 skipped

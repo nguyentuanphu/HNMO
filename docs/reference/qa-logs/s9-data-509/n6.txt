@@ -1,0 +1,12 @@
+{"cmd":"say","text":"/move testgmDk 91 113 163"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N05-acheron-113-163.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 91 153 199"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N06-acheron-153-199.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 95 124 22"}
+sleep 10000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N07-debenter-95-124-22.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 100 108 225"}
+sleep 10000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N08-uruk-100-108-225.jpg","quality":85}

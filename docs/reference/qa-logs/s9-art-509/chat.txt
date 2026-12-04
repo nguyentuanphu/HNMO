@@ -1,0 +1,10 @@
+{"cmd":"hotkey","key":"Enter"}
+sleep 1000
+{"cmd":"type","text":"hello"}
+sleep 500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/E40-chat.jpg","quality":88}
+{"cmd":"hotkey","key":"F5"}
+sleep 800
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/E41-chat-frame.jpg","quality":88}
+{"cmd":"hotkey","key":"F5"}
+sleep 300

@@ -1,0 +1,11 @@
+{"cmd":"ping"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N11-s6-directport-serverlist.jpg","quality":85}
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"login","account":"testgm","password":"testgm"}
+sleep 3000
+{"cmd":"select-char","slot":1}
+sleep 10000
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N12-s6-directport-enter.jpg","quality":85}

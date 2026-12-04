@@ -1,0 +1,12 @@
+{
+  "detail": "Nothing real until these pass.",
+  "group": "Real money: keep off until every gate passes",
+  "note": "",
+  "order": 83,
+  "source": "Backlog C",
+  "status": "todo",
+  "title": "Money gates: all tests green, drills, sandbox payments first",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Owner"
+}

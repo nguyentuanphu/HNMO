@@ -1,0 +1,176 @@
+
+Running 2 tests using 1 worker
+
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 456,
+  "durationSeconds": 50.97,
+  "angleSnapsOver20Deg": 60,
+  "stopWalkFlips": 26,
+  "positionJumps": 2,
+  "perMinute": {
+    "angleSnapsOver20Deg": 70.6,
+    "stopWalkFlips": 30.6,
+    "positionJumps": 2.4
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 12.966,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 20.3,
+      "pathLength": 4
+    },
+    {
+      "time": 13.166,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 30,
+      "pathLength": 15
+    },
+    {
+      "time": 31.399,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 32.6,
+      "pathLength": 14
+    },
+    {
+      "time": 37.265,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 26,
+      "pathLength": 1
+    },
+    {
+      "time": 37.665,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 24,
+      "pathLength": 13
+    },
+    {
+      "time": 38.565,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 24.8,
+      "pathLength": 13
+    },
+    {
+      "time": 50.198,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 32.6,
+      "pathLength": 10
+    },
+    {
+      "time": 21.432,
+      "id": 675,
+      "name": "Budge Dragon",
+      "deltaDeg": 38.9,
+      "pathLength": 1
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 8.766,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 6,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 22.732,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 31.415,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 26,
+      "briefAction": 4,
+      "toAction": 17
+    },
+    {
+      "time": 20.416,
+      "id": 675,
+      "name": "Budge Dragon",
+      "frames": 9,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 21.432,
+      "id": 675,
+      "name": "Budge Dragon",
+      "frames": 12,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 24.482,
+      "id": 675,
+      "name": "Budge Dragon",
+      "frames": 11,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 25.416,
+      "id": 675,
+      "name": "Budge Dragon",
+      "frames": 10,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 20.416,
+      "id": 672,
+      "name": "Budge Dragon",
+      "frames": 9,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 21.432,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 289.16,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 18073
+    },
+    {
+      "time": 33.282,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 5335.81,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 313871
+    }
+  ]
+}
+HERO_SERVER_CORRECTIONS []
+  ok 1 tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias (1.3m)
+  ok 2 tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path (33.5s)
+
+  2 passed (1.9m)

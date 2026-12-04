@@ -1,0 +1,6 @@
+01-POS-S6-c1.log exit=0
+02-A-S6-c1.log case_exit=0 login_exit=0  pid=41324
+03-A-S9-c1.log case_exit=0 login_exit=0  pid=41324
+04-C-S6-c1.log case_exit=0 login_exit=0  pid=41324
+05-C-S9-c1.log case_exit=0 login_exit=0  pid=41324
+DONE

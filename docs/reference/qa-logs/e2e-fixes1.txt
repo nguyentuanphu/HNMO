@@ -1,0 +1,303 @@
+
+Running 11 tests using 1 worker
+
+[1/11] tests\e2e\bottom-hud-bar.spec.ts:25:1 › bottom HUD buttons open their windows, highlight while open, and WindowMenu/SysMenu work
+[2/11] tests\e2e\bottom-hud-bar.spec.ts:159:1 › low-level character clicking #btn_friend sees the level 6 restriction notice
+  1) tests\e2e\bottom-hud-bar.spec.ts:159:1 › low-level character clicking #btn_friend sees the level 6 restriction notice 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.rml-hnmo_onboarding')
+    Expected: 0
+    Received: 1
+    Timeout:  60000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.rml-hnmo_onboarding') with timeout 60000ms
+      - waiting for locator('.rml-hnmo_onboarding')
+        35 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+       at helpers.ts:45
+
+      43 |   await guide.waitFor({ state: 'attached', timeout: 3_000 }).catch(() => undefined);
+      44 |   if (await guide.count() > 0) await guide.locator('.ob-close').click();
+    > 45 |   await expect(guide).toHaveCount(0);
+         |                       ^
+      46 | }
+      47 |
+      48 | /** Ensures the hero is standing in Lorencia's safe zone (earlier tests on shared accounts may leave them outside town). */
+        at dismissOnboarding (D:\WorkSpace\HNMO-c508\client\web\tests\e2e\helpers.ts:45:23)
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\bottom-hud-bar.spec.ts:165:3
+
+    Error Context: test-results\bottom-hud-bar-low-level-c-d6491--level-6-restriction-notice\error-context.md
+
+
+[3/11] tests\e2e\events.spec.ts:34:1 › the event entry windows, time, countdown and results
+[4/11] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 452,
+  "durationSeconds": 57.18,
+  "angleSnapsOver20Deg": 50,
+  "stopWalkFlips": 22,
+  "positionJumps": 7,
+  "perMinute": {
+    "angleSnapsOver20Deg": 52.5,
+    "stopWalkFlips": 23.1,
+    "positionJumps": 7.3
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 5.167,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 89,
+      "pathLength": 5
+    },
+    {
+      "time": 11.1,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 48.4,
+      "pathLength": 15
+    },
+    {
+      "time": 11.116,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 22.6,
+      "pathLength": 15
+    },
+    {
+      "time": 11.5,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 38.9,
+      "pathLength": 14
+    },
+    {
+      "time": 16.566,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 42.3,
+      "pathLength": 11
+    },
+    {
+      "time": 19.633,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 39.8,
+      "pathLength": 2
+    },
+    {
+      "time": 41.915,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 25.3,
+      "pathLength": 9
+    },
+    {
+      "time": 44.048,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 37,
+      "pathLength": 7
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 7.166,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 12,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 37.465,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 26,
+      "briefAction": 4,
+      "toAction": 17
+    },
+    {
+      "time": 37.898,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 3,
+      "fromAction": 4,
+      "briefAction": 17,
+      "toAction": 4
+    },
+    {
+      "time": 26.616,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 9,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 26.632,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 29.015,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 11,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 24.732,
+      "id": 666,
+      "name": "Budge Dragon",
+      "frames": 12,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 29.615,
+      "id": 666,
+      "name": "Budge Dragon",
+      "frames": 5,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 27.199,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 229.54,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.183,
+      "speed": 1254
+    },
+    {
+      "time": 37.898,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 795.21,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 49700
+    },
+    {
+      "time": 39.048,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 6083.58,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 380224
+    },
+    {
+      "time": 53.231,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 317.79,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.133,
+      "speed": 2389
+    },
+    {
+      "time": 37.449,
+      "id": 666,
+      "name": "Budge Dragon",
+      "distance": 645,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 2.15,
+      "speed": 300
+    },
+    {
+      "time": 34.632,
+      "id": 573,
+      "name": "Bull Fighter",
+      "distance": 5.01,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 0.017,
+      "speed": 295
+    },
+    {
+      "time": 50.015,
+      "id": 813,
+      "name": "Worm",
+      "distance": 5.01,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 0.017,
+      "speed": 295
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[5/11] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+[6/11] tests\e2e\object-message.spec.ts:54:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[7/11] tests\e2e\object-message.spec.ts:82:1 › two lines: the second message stacks under the first; both are in the balloon
+[8/11] tests\e2e\object-message.spec.ts:105:1 › the balloon expires: gone from the list and from the page after its lifetime
+[9/11] tests\e2e\object-message.spec.ts:124:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[10/11] tests\e2e\object-message.spec.ts:153:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply)
+[11/11] tests\e2e\walk-stall.spec.ts:25:1 › a walk catches up with the clock after the page stood still
+  2) tests\e2e\walk-stall.spec.ts:25:1 › a walk catches up with the clock after the page stood still 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "176,126"
+    Received: "136,130"
+
+    Call Log:
+    - Timeout 90000ms exceeded while waiting on the predicate
+
+      20 | async function walkAndWait(page: Page, cell: { x: number; y: number }): Promise<void> {
+      21 |   await page.evaluate((target) => (window as unknown as Win).__game.online.walkTo(target), cell);
+    > 22 |   await expect.poll(() => game(page, (g) => (!g.hero.isWalking && !g.online.goal ? `${g.hero.cell.x},${g.hero.cell.y}` : 'walking')), { timeout: 90_000 }).toBe(`${cell.x},${cell.y}`);
+         |                                                                                                                                                            ^
+      23 | }
+      24 |
+      25 | test('a walk catches up with the clock after the page stood still', async ({ page }) => {
+        at walkAndWait (D:\WorkSpace\HNMO-c508\client\web\tests\e2e\walk-stall.spec.ts:22:156)
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\walk-stall.spec.ts:32:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\walk-stall-a-walk-catches--98c37--after-the-page-stood-still\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\walk-stall-a-walk-catches--98c37--after-the-page-stood-still\error-context.md
+
+
+  2 failed
+    tests\e2e\bottom-hud-bar.spec.ts:159:1 › low-level character clicking #btn_friend sees the level 6 restriction notice 
+    tests\e2e\walk-stall.spec.ts:25:1 › a walk catches up with the clock after the page stood still 
+  9 passed (12.3m)

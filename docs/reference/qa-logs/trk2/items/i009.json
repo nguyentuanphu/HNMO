@@ -1,0 +1,12 @@
+{
+  "detail": "Reproduced on phone and desktop with the 1.0.2 zip, on two fresh installs. No error shown. Blocks everyone.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Review 1 Dec 23:10: root cause confirmed (stage fails, list buttons become dead) and 3c2e0756c fixes it. Waiting for CI.",
+  "order": 9,
+  "source": "#506",
+  "status": "doing",
+  "title": "Tapping a server on the server choice does nothing",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

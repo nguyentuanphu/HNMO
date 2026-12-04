@@ -1,0 +1,231 @@
+
+Running 30 tests using 1 worker
+
+[1/30] tests\e2e\account-entry-flow.spec.ts:35:3 › one account entry, private profile and session reuse (390, en)
+[2/30] tests\e2e\account-entry-flow.spec.ts:35:3 › one account entry, private profile and session reuse (390, vi)
+[3/30] tests\e2e\account-entry-flow.spec.ts:35:3 › one account entry, private profile and session reuse (1440, en)
+[4/30] tests\e2e\account-entry-flow.spec.ts:35:3 › one account entry, private profile and session reuse (1440, vi)
+[5/30] tests\e2e\account-entry-flow.spec.ts:70:1 › Enter game reuses a session and signed-out visitors see only the single sign-in screen
+[6/30] tests\e2e\account-entry-flow.spec.ts:77:1 › Google creation and existing Google password recovery both lead to the same profile session
+[7/30] tests\e2e\account-entry-flow.spec.ts:101:1 › signed-out Enter game asks once then consumes a server ticket without a second login
+[8/30] tests\e2e\account-entry-flow.spec.ts:113:1 › an unavailable session check asks to retry rather than forcing another login
+[9/30] tests\e2e\account-entry-flow.spec.ts:123:1 › each existing public page has a floating route to the home top
+[10/30] tests\e2e\account-entry-flow.spec.ts:134:1 › signing in and out updates other open account tabs without another password
+[11/30] tests\e2e\account-entry-flow.spec.ts:148:1 › private feature forms never flash before the account module is ready
+[12/30] tests\e2e\account-entry-flow.spec.ts:159:1 › failed logout hides private data and offers a real retry without claiming success
+[13/30] tests\e2e\account-entry-flow.spec.ts:172:1 › registration network errors remain Vietnamese and keep private panels closed
+[14/30] tests\e2e\account-entry-flow.spec.ts:182:1 › a delayed session restore never asks an already signed-in player for a password
+[15/30] tests\e2e\account-entry-flow.spec.ts:191:1 › profile restore retries a network failure using its existing session
+[16/30] tests\e2e\account-entry-flow.spec.ts:199:3 › the /account.html header enters the game with its existing session
+[17/30] tests\e2e\account-entry-flow.spec.ts:199:3 › the /topup.html header enters the game with its existing session
+[18/30] tests\e2e\chaos.spec.ts:25:1 › mixes a jewel into a potion at the Chaos Goblin
+[19/30] tests\e2e\events.spec.ts:34:1 › the event entry windows, time, countdown and results
+[20/30] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 463,
+  "durationSeconds": 52.75,
+  "angleSnapsOver20Deg": 38,
+  "stopWalkFlips": 11,
+  "positionJumps": 4,
+  "perMinute": {
+    "angleSnapsOver20Deg": 43.2,
+    "stopWalkFlips": 12.5,
+    "positionJumps": 4.5
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 4.683,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 20.5,
+      "pathLength": 11
+    },
+    {
+      "time": 8.55,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 21.1,
+      "pathLength": 15
+    },
+    {
+      "time": 12.45,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 36.8,
+      "pathLength": 6
+    },
+    {
+      "time": 18.699,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 75.9,
+      "pathLength": 10
+    },
+    {
+      "time": 31.382,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 37.9,
+      "pathLength": 1
+    },
+    {
+      "time": 36.515,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 86.1,
+      "pathLength": 6
+    },
+    {
+      "time": 38.382,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 24.4,
+      "pathLength": 14
+    },
+    {
+      "time": 39.882,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 39.7,
+      "pathLength": 12
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 25.132,
+      "id": 559,
+      "name": "Bull Fighter",
+      "frames": 9,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 48.748,
+      "id": 542,
+      "name": "Worm",
+      "frames": 3,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 49.798,
+      "id": 542,
+      "name": "Worm",
+      "frames": 11,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 50.798,
+      "id": 542,
+      "name": "Worm",
+      "frames": 11,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 53.798,
+      "id": 542,
+      "name": "Worm",
+      "frames": 11,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 52.365,
+      "id": 545,
+      "name": "Worm",
+      "frames": 13,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 48.648,
+      "id": 813,
+      "name": "Worm",
+      "frames": 2,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 49.798,
+      "id": 813,
+      "name": "Worm",
+      "frames": 12,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 12.816,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 114.95,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.166,
+      "speed": 692
+    },
+    {
+      "time": 23.366,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 187.08,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.184,
+      "speed": 1017
+    },
+    {
+      "time": 32.865,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 9183.68,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 573980
+    },
+    {
+      "time": 46.432,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 262.03,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 15413
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[21/30] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+[22/30] tests\e2e\object-message.spec.ts:54:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[23/30] tests\e2e\object-message.spec.ts:82:1 › two lines: the second message stacks under the first; both are in the balloon
+[24/30] tests\e2e\object-message.spec.ts:105:1 › the balloon expires: gone from the list and from the page after its lifetime
+[25/30] tests\e2e\object-message.spec.ts:124:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[26/30] tests\e2e\object-message.spec.ts:153:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply)
+[27/30] tests\e2e\pet-zen.spec.ts:41:1 › a Panda picks up zen next to the hero
+[28/30] tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+TOUCH_TAP_POINTS {"hero":{"x":143,"y":119},"walkable":{"x":580,"y":256.07695154586736,"cell":{"x":144,"y":122}},"blocked":{"x":524.9999999999999,"y":160.81415712957917,"cell":{"x":145,"y":124}}}
+
+[29/30] tests\e2e\touch.spec.ts:135:1 › touch: fight, more windows, home screen manifest, turn hint
+[30/30] tests\e2e\trade.spec.ts:48:1 › two players trade an item
+  30 passed (11.9m)

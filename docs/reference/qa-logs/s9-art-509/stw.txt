@@ -1,0 +1,12 @@
+{"cmd":"click-ui","x":793,"y":474}
+sleep 3000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H-wide30-storage.jpg","quality":90}
+{"cmd":"click-ui","x":1180,"y":110}
+sleep 500
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"hotkey","key":"Enter"}
+sleep 1000
+{"cmd":"type","text":"hello"}
+sleep 500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H-wide40-chat.jpg","quality":90}

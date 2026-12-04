@@ -1,0 +1,12 @@
+{
+  "detail": "All four checked with HEAD requests on 30 Nov.",
+  "group": "Needs you: release 1.0.2",
+  "note": "",
+  "order": 6,
+  "source": "#503",
+  "status": "done",
+  "title": "Release files on the update storage (zip, macOS zip, deb, manifest)",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/503",
+  "who": "Claude"
+}

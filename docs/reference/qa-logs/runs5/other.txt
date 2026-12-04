@@ -1,0 +1,39 @@
+
+Running 8 tests using 1 worker
+
+  ok 1 tests\e2e\arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window (47.1s)
+  ok 2 tests\e2e\object-message.spec.ts:49:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window (18.4s)
+  ok 3 tests\e2e\object-message.spec.ts:74:1 › two lines: the second message stacks under the first; both are in the balloon (17.9s)
+  ok 4 tests\e2e\object-message.spec.ts:94:1 › the balloon expires: gone from the list and from the page after its lifetime (28.9s)
+  ok 5 tests\e2e\object-message.spec.ts:113:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects) (28.7s)
+  ok 6 tests\e2e\object-message.spec.ts:142:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) (18.6s)
+  x  7 tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn (40.8s)
+  ok 8 tests\e2e\touch.spec.ts:125:1 › touch: fight, more windows, home screen manifest, turn hint (39.6s)
+
+
+  1) tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn ──
+
+    Error: a walkable ground point a few cells from the hero with the canvas under it
+
+    expect(received).not.toBeNull()
+
+    Received: null
+
+      94 |   const before = await game(page, (g) => ({ ...g.online.hero.cell }));
+      95 |   const points = await tapPoints(page);
+    > 96 |   expect(points.walkable, 'a walkable ground point a few cells from the hero with the canvas under it').not.toBeNull();
+         |                                                                                                             ^
+      97 |   console.log('TOUCH_TAP_POINTS', JSON.stringify({ hero: before, ...points }));
+      98 |   // Negative control 1: a tap on a cell nobody can stand on does not walk the hero.
+      99 |   if (points.blocked) {
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\touch.spec.ts:96:109
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\touch-touch-the-button-bar-34b98-s-two-fingers-zoom-and-turn\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\touch-touch-the-button-bar-34b98-s-two-fingers-zoom-and-turn\error-context.md
+
+  1 failed
+    tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn ───
+  7 passed (4.0m)

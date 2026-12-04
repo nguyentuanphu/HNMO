@@ -1,0 +1,7 @@
+{"cmd":"select-char","slot":2}
+sleep 8000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/09-s6-enter.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDw 0 130 130"}
+sleep 6000
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/10-s6-lorencia.jpg","quality":85}

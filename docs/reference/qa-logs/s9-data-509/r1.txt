@@ -1,0 +1,4 @@
+{"cmd":"ping"}
+sleep 60000
+{"cmd":"click-ui","x":371,"y":397}
+sleep 4000

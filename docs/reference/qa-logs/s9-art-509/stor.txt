@@ -1,0 +1,5 @@
+{"cmd":"ui"}
+{"cmd":"click-ui","x":435,"y":545}
+sleep 3000
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/A10-storage.jpg","quality":88}

@@ -1,0 +1,12 @@
+{
+  "detail": "Checked 1 Dec against 19cad4715. VIP and Vault/Chaos rewards log the error; GM manager, Character tools, Bans, Content activation and Servers (rates part) hit the same guard but swallow it silently. Fix: move the first read to after the first render (as Economy dashboard does), one load per page, Retry on error. Spec reviewed and confirmed.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Antigravity: STARTED in 025af957e (#506, 1 Dec 20:02 AEDT); waiting for CI.",
+  "order": 16,
+  "source": "#506",
+  "status": "doing",
+  "title": "7 admin pages read protected data before the page is live",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}
