@@ -489,6 +489,22 @@ export class EffectSystem {
           o.scale = (randInt(64) + 64) * 0.01;
           o.rotation = randInt(360);
           o.gravity = (randInt(32) + 60) * 0.1;
+        } else if (o.subType === 46) { // a water drop box's rising smoke (Kanturu's Refinery Tower, MODEL 53)
+          o.lifeTime = 60 + Math.trunc(o.scale * 10);
+          o.scale += randInt(50) * 0.01;
+          o.rotation = randInt(360);
+          o.gravity = (randInt(30) + 50) * 0.05;
+        } else if (o.subType === 60 || o.subType === 69) { // a fire smoke box's (Vulcanus) and a gas box's (Karutan) smoke
+          o.lifeTime = 60;
+          o.scale *= (randInt(64) + 64) * 0.005;
+          o.rotation = randInt(360);
+          if (o.subType === 60) {
+            o.light.set(0.4, 0.4, 0.4);
+            o.gravity = (randInt(32) + 60) * 0.1;
+          } else {
+            o.turningForce.copy(o.light); // the desktop keeps the colour in o->Angle
+            o.gravity = (randInt(16) + 30) * 0.1;
+          }
         } else if (o.subType === 11) {
           o.lifeTime = 50;
           o.position.x += randInt(64) - 32;
@@ -664,6 +680,20 @@ export class EffectSystem {
         } else if (o.subType === 59) {
           o.light.setScalar(o.lifeTime / 40 * 0.9);
           o.scale += 0.09;
+        } else if (o.subType === 46) {
+          o.light.multiplyScalar(1 / 1.02);
+          if (o.light.x <= 0.05) o.live = false;
+          o.gravity -= 0.05;
+          o.position.z += (o.scale + o.gravity) * 1.5;
+          o.scale += o.scale / 100;
+        } else if (o.subType === 60 || o.subType === 69) {
+          const luminosity = o.lifeTime / 50;
+          if (o.subType === 60) o.light.setScalar(luminosity * 0.4);
+          else o.light.copy(o.turningForce).multiplyScalar(luminosity);
+          o.gravity -= o.subType === 60 ? 0.1 : 0.04;
+          o.position.x += o.gravity * Math.sin(this.worldTime) * 0.05;
+          o.position.z += o.gravity;
+          o.scale += 0.04;
         } else if (o.subType === 3) {
           const luminosity = o.lifeTime / 8;
           o.light.set(luminosity * 0.8, luminosity * 0.8, luminosity);
