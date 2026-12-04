@@ -141,6 +141,14 @@ export async function themeToken(name: string): Promise<string | undefined> {
 
 // ---------- images ----------
 
+// The 2D context of an interface image canvas, kept in main memory (willReadFrequently): these canvases are
+// only read back (toBlob / toDataURL for CSS). A GPU-backed canvas makes every read-back wait for the GPU to
+// finish the queued 3D frames: with a software GPU (no graphics card, e.g. CI runners) that blocked the page
+// for seconds whenever a window opened with images not seen before (a CPU profile in the world: ~90% in toBlob).
+export function canvasContext2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  return canvas.getContext('2d', { willReadFrequently: true })!;
+}
+
 // An image of the game's data as a canvas: .jpg/.tga (served from the .OZJ/.OZT files).
 export async function loadImage(url: string): Promise<HTMLCanvasElement | null> {
   if (!imageCache.has(url)) {
@@ -156,12 +164,12 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
           const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
           canvas.width = bitmap.width;
           canvas.height = bitmap.height;
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+          canvasContext2d(canvas).drawImage(bitmap, 0, 0);
         } else {
           const { width, height, pixels } = decodeTGA(bytes);
           canvas.width = width;
           canvas.height = height;
-          canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+          canvasContext2d(canvas).putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
         }
         return canvas;
       } catch (error) {
@@ -219,7 +227,7 @@ async function spriteUrl(url: string | null, rect: number[] | null | undefined):
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w));
       canvas.height = Math.max(1, Math.round(h));
-      canvas.getContext('2d')!.drawImage(image, x, y, w, h, 0, 0, w, h);
+      canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       return URL.createObjectURL(blob!);
     })());
@@ -347,7 +355,7 @@ async function hueShiftedCss(shift: { base: string; hue: number }): Promise<stri
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  const context = canvas.getContext('2d')!;
+  const context = canvasContext2d(canvas);
   context.filter = `hue-rotate(${shift.hue}deg) saturate(1.3)`;
   context.drawImage(image, 0, 0);
   return `background: url("${canvas.toDataURL()}") 0 0 / 100% 100% no-repeat;`;

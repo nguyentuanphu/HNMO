@@ -3,7 +3,7 @@
 // generic_confirm_dialog OK boxes, questions and the amount entry, and message_box_view's
 // progress boxes (CProgressMsgBox). Nothing here knows an event; ui/fieldEventWindows.ts wires them.
 
-import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { canvasContext2d, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale, dockTop } from './nativeText.js';
 
 export const PANEL_WIDTH = 190;   // the docked windows' width
@@ -55,7 +55,7 @@ function croppedUrl(src: string, rect: string | null): Promise<string | null> {
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w));
       canvas.height = Math.max(1, Math.round(h));
-      canvas.getContext('2d')?.drawImage(image, x, y, w, h, 0, 0, w, h);
+      canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
       return canvas.toDataURL('image/png');
     })().catch(() => null));
   }
