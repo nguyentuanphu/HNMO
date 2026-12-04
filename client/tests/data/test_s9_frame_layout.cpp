@@ -507,7 +507,7 @@ TEST_CASE("S9 frame layout refuses what is not an imported frame [data][season]"
     CHECK(error == "no_root_placements");
 }
 
-TEST_CASE("S9 lengths snap to half pixels; S9 documents drop bindings by element [data][season]")
+TEST_CASE("S9 lengths snap to half pixels and S9 documents drop bindings by element [data][season]")
 {
     // An 8-slot grid measured 207.9 px wide holds eight 26 px cells once snapped.
     CHECK(SnapToHalfPixel(207.9f) == doctest::Approx(208.f));
