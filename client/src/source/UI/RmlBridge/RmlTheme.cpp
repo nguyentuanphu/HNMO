@@ -357,6 +357,7 @@ namespace UI::RmlBridge
         const bool s9Layout = HasS9Layout(documentName);
         if (s9Layout)
         {
+            rmlText = PrepareS9Markup(documentName, std::move(rmlText));
             if (const size_t head = rmlText.find("</head>"); head != std::string::npos)
                 rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>");
         }

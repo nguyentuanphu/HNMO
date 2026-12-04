@@ -139,16 +139,17 @@ std::string Number(float value)
 
 void SetBox(Rml::Element* element, const S9Rect& rect, float originX, float originY, const char* unit, bool size)
 {
+    using GameLogic::SeasonNine::SnapToHalfPixel;
     element->SetProperty("position", "absolute");
-    element->SetProperty("left", Number(rect.x - originX) + unit);
-    element->SetProperty("top", Number(rect.y - originY) + unit);
+    element->SetProperty("left", Number(SnapToHalfPixel(rect.x - originX)) + unit);
+    element->SetProperty("top", Number(SnapToHalfPixel(rect.y - originY)) + unit);
     element->SetProperty("right", "auto");
     element->SetProperty("bottom", "auto");
     element->SetProperty("margin", "0px");
     if (size && rect.hasSize)
     {
-        element->SetProperty("width", Number(rect.width) + unit);
-        element->SetProperty("height", Number(rect.height) + unit);
+        element->SetProperty("width", Number(SnapToHalfPixel(rect.width)) + unit);
+        element->SetProperty("height", Number(SnapToHalfPixel(rect.height)) + unit);
     }
 }
 
@@ -218,6 +219,40 @@ std::vector<FitTarget>& FitTargets()
 {
     static std::vector<FitTarget> targets;
     return targets;
+}
+
+// S9 buttons whose words the S9 script wrote at run time ([S9Captions]): they show their tooltip's.
+struct CaptionTarget
+{
+    Rml::ObserverPtr<Rml::Element> element;
+    std::string hint; // the tooltip it was last set from
+};
+
+std::vector<CaptionTarget>& CaptionTargets()
+{
+    static std::vector<CaptionTarget> targets;
+    return targets;
+}
+
+// A tooltip's words as a button's caption: its first line, without the hotkey in brackets at its end.
+std::string CaptionFromHint(std::string hint)
+{
+    if (const size_t line = hint.find('\n'); line != std::string::npos)
+        hint.erase(line);
+    while (!hint.empty() && (hint.back() == ' ' || hint.back() == '\r'))
+        hint.pop_back();
+    if (!hint.empty() && (hint.back() == ')' || hint.back() == ']'))
+    {
+        const char open = hint.back() == ')' ? '(' : '[';
+        if (const size_t at = hint.rfind(open); at != std::string::npos && at > 0 && hint.size() - at <= 8)
+            hint.erase(at);
+    }
+    while (!hint.empty() && hint.back() == ' ')
+        hint.pop_back();
+    std::string escaped;
+    for (const char c : hint)
+        escaped += c == '<' ? "&lt;" : c == '>' ? "&gt;" : c == '&' ? "&amp;" : std::string(1, c);
+    return escaped;
 }
 
 // The Flash player's gap between a text field's box and its words, on each side.
@@ -462,7 +497,24 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         Rml::Element* target = FindTarget(frame, key);
         const auto anchor = std::find_if(anchors.begin(), anchors.end(),
                                          [target](const Anchor& a) { return a.target == target; });
-        auto art = layout->Art(S9FrameLayout::AnchorPath(config->root, spec), hidden);
+        // Several '+'-separated paths: their art together, in that order.
+        std::vector<std::string> paths;
+        for (size_t start = 0; start <= spec.size();)
+        {
+            const size_t plus = spec.find('+', start);
+            const std::string path = spec.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
+            if (!path.empty())
+                paths.push_back(path);
+            if (plus == std::string::npos)
+                break;
+            start = plus + 1;
+        }
+        std::vector<S9ArtPiece> art;
+        for (const std::string& path : paths)
+        {
+            auto pieces = layout->Art(S9FrameLayout::AnchorPath(config->root, path), hidden);
+            art.insert(art.end(), pieces.begin(), pieces.end());
+        }
         if (target == nullptr || anchor == anchors.end() || art.empty())
         {
             ReportOnce("'" + documentName + "': art '" + key + "=" + spec + "' has no " +
@@ -470,12 +522,41 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             continue;
         }
         parts.push_back({target, anchor->rect, std::move(art)});
-        if (spec.front() != '/')
-            hidden.insert(spec.substr(spec.find_last_of('/') + 1)); // drawn in the element, not the art layer
+        for (const std::string& path : paths)
+            if (path.front() != '/')
+                hidden.insert(path); // drawn in the element, not the art layer (Art() takes it as a path)
+    }
+
+    // [S9Front <document>] <path>=<element>: a part of the frame the player draws in front of what the
+    // element shows (the bar's orb housings over the orbs, the EXP cover over its bar), drawn right after
+    // that element instead of in the art layer behind everything.
+    struct Front
+    {
+        Rml::Element* after = nullptr;
+        std::vector<S9ArtPiece> art;
+        std::string zIndex; // its stacking among the frame's parts, when the elements around it have one
+    };
+    std::vector<Front> fronts;
+    for (const auto& [path, value] : GetActiveThemeSection("S9Front " + documentName))
+    {
+        std::istringstream words(value);
+        std::string id, zIndex;
+        words >> id >> zIndex;
+        Rml::Element* after = FindTarget(frame, id);
+        auto art = layout->Art(S9FrameLayout::AnchorPath(config->root, path), hidden);
+        if (after == nullptr || after->GetParentNode() != frame || art.empty())
+        {
+            ReportOnce("'" + documentName + "': front '" + path + "=" + value + "' has no " +
+                       (after == nullptr || after->GetParentNode() != frame ? "element at the frame's top" : "bitmaps") +
+                       ".");
+            continue;
+        }
+        fronts.push_back({after, std::move(art), zIndex});
+        hidden.insert(path); // drawn after the element, not in the art layer (Art() takes it as a path)
     }
 
     // The art: every bitmap of the frame's first frame, behind the document's own elements, then each
-    // button's looks, each gauge's and each part's. One style sheet numbers them all.
+    // button's looks, each gauge's, each part's and each front's. One style sheet numbers them all.
     std::vector<S9ArtPiece> pieces = layout->Art(config->root, hidden);
     const size_t backgroundCount = pieces.size();
     // A button whose every look is one bitmap over its whole box takes its looks as its own decorator
@@ -526,6 +607,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
     }
     for (const Part& part : parts)
         pieces.insert(pieces.end(), part.art.begin(), part.art.end());
+    for (const Front& front : fronts)
+        pieces.insert(pieces.end(), front.art.begin(), front.art.end());
     if (!pieces.empty())
     {
         // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
@@ -545,6 +628,19 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             SetBox(piece.get(), pieces[i].rect, rootRect->x, rootRect->y, unit, true);
             frame->InsertBefore(std::move(piece), first);
         }
+    }
+
+    // [S9Captions <document>] <element>=: S9 buttons whose words the S9 script wrote at run time show
+    // their tooltip's words (FitS9Texts), instead of modern's glyph.
+    for (const auto& [key, unused] : GetActiveThemeSection("S9Captions " + documentName))
+    {
+        if (Rml::Element* button = FindTarget(frame, key))
+        {
+            button->SetClass("s9-caption", true);
+            CaptionTargets().push_back({button->GetObserverPtr(), {}});
+        }
+        else
+            ReportOnce("'" + documentName + "': caption '" + key + "' has no element.");
     }
 
     // The anchors, each relative to its nearest anchored ancestor (or the frame).
@@ -633,6 +729,24 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             SetBox(piece.get(), look.rect, part.origin.x, part.origin.y, unit, true);
             part.target->AppendChild(std::move(piece));
         }
+
+    // Each front: right after its element, at the frame's top, in the player's back-to-front order.
+    for (const Front& front : fronts)
+    {
+        // After any front already drawn after the same element: the fronts keep their order.
+        Rml::Element* before = front.after->GetNextSibling();
+        while (before != nullptr && before->IsClassSet("s9-front"))
+            before = before->GetNextSibling();
+        for (const S9ArtPiece& look : front.art)
+        {
+            Rml::ElementPtr piece = document->CreateElement("div");
+            piece->SetClassNames("s9-art s9-front s9art-" + std::to_string(pieceIndex++));
+            SetBox(piece.get(), look.rect, rootRect->x, rootRect->y, unit, true);
+            if (!front.zIndex.empty())
+                piece->SetProperty("z-index", front.zIndex);
+            front.after->GetParentNode()->InsertBefore(std::move(piece), before);
+        }
+    }
 }
 
 std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_view slot, float screenWidth,
@@ -656,8 +770,62 @@ std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_vi
 
 namespace UI::RmlBridge
 {
+std::string StripElementAttribute(std::string markup, std::string_view id, std::string_view attribute)
+{
+    const std::string idText = "id=\"" + std::string(id) + "\"";
+    const size_t at = markup.find(idText);
+    if (at == std::string::npos)
+        return markup;
+    const size_t open = markup.rfind('<', at);
+    const size_t close = markup.find('>', at);
+    if (open == std::string::npos || close == std::string::npos)
+        return markup;
+    const std::string name = " " + std::string(attribute) + "=\"";
+    const size_t start = markup.find(name, open);
+    if (start == std::string::npos || start > close)
+        return markup;
+    const size_t end = markup.find('"', start + name.size());
+    if (end == std::string::npos || end > close)
+        return markup;
+    markup.erase(start, end + 1 - start);
+    return markup;
+}
+
+std::string PrepareS9Markup(const std::string& documentName, std::string markup)
+{
+    if (GetActiveThemeName() != S9Theme)
+        return markup;
+    for (const auto& [id, attributes] : GetActiveThemeSection("S9Static " + documentName))
+    {
+        std::istringstream words(attributes);
+        for (std::string attribute; words >> attribute;)
+            markup = StripElementAttribute(std::move(markup), id, attribute);
+    }
+    return markup;
+}
+
 void FitS9Texts(Rml::Context* context)
 {
+    // Captions first, so they are fitted in the same pass.
+    auto& captions = CaptionTargets();
+    captions.erase(std::remove_if(captions.begin(), captions.end(), [](const auto& c) { return !c.element; }),
+                   captions.end());
+    for (auto& caption : captions)
+    {
+        Rml::Element* element = caption.element.get();
+        if (element->GetContext() != context)
+            continue;
+        // Only a button whose looks are its own decorator: one with art children keeps them.
+        if (element->QuerySelector(".s9-art") != nullptr)
+            continue;
+        const Rml::String hint = element->GetAttribute<Rml::String>("data-hint", "");
+        if (hint == caption.hint)
+            continue;
+        caption.hint = hint;
+        if (const std::string text = CaptionFromHint(hint); !text.empty())
+            element->SetInnerRML(text);
+    }
+
     auto& targets = FitTargets();
     if (targets.empty() || context == nullptr)
         return;
@@ -688,6 +856,12 @@ void FitS9Texts(Rml::Context* context)
         const float fieldPx = target.fieldSize * (target.unit == "dp" ? dpRatio : 1.f);
         const float currentPx = element->GetComputedValues().font_size();
         const float width = static_cast<float>(Rml::ElementUtilities::GetStringWidth(element, text));
+        if (width <= 0.f)
+        {
+            // No font face yet (its first frame): measure again next frame.
+            target.text.clear();
+            continue;
+        }
         const float fitted = GameLogic::SeasonNine::FitTextFontSize(fieldPx, currentPx, width, room, 7.f * dpRatio);
         if (std::abs(fitted - currentPx) > 0.25f)
             element->SetProperty("font-size", Number(fitted) + "px");

@@ -567,7 +567,7 @@ std::vector<S9ArtPiece> S9FrameLayout::Art(std::string_view path, const std::set
     // An entry with a '/' is a path under `path`: that one element, named or not ("mcCharacter/@71").
     std::set<const Placement*> hiddenAt;
     for (const std::string& entry : hidden)
-        if (entry.find('/') != std::string::npos)
+        if (entry.find('/') != std::string::npos || (!entry.empty() && entry.front() == '@'))
             if (const auto at = Resolve(std::string(path) + "/" + entry))
                 hiddenAt.insert(at->placement);
     m_hiddenAt = &hiddenAt;
@@ -681,6 +681,11 @@ S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter
     if (out.fontHeight > 0.f)
         out.fontHeight = std::min(out.fontHeight, std::floor(height / 1.2f));
     return out;
+}
+
+float SnapToHalfPixel(float value)
+{
+    return std::round(value * 2.f) / 2.f;
 }
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)

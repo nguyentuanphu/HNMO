@@ -88,7 +88,8 @@ public:
 
     // Every bitmap drawn under `path`, back to front, on the canvas, leaving out the elements named
     // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected"). An
-    // entry with a '/' is instead the path of one element under `path`, named or not ("mcCharacter/@71").
+    // entry with a '/', or starting with '@', is instead the path of one element under `path`, named
+    // or not ("mcCharacter/@71", "@17").
     std::vector<S9ArtPiece> Art(std::string_view path, const std::set<std::string>& hidden = {}) const;
 
     // A button's looks: for each of `labels` ("up", "over", "down") the sprite at `path` has a frame
@@ -200,6 +201,10 @@ float FitTextFontSize(float fieldSize, float fontSize, float width, float room, 
 // its box the line's share of the field's (inside the gutter the player keeps on each side, which the line
 // keeps too), its font no taller than the line leaves room for.
 S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter);
+
+// A canvas length to the nearest half pixel: the frames are laid out in whole and half pixels, and the
+// player's float matrices leave hairs (an 8-slot grid 207.9 px wide fits only seven 26 px cells).
+float SnapToHalfPixel(float value);
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight);
 S9Rect ToScreen(const S9Rect& rect, const S9ScreenMap& map);

@@ -43,4 +43,11 @@ std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_vi
 // Shrinks a one-line text set in an S9 text field (ApplyS9Layout) to its field's width when it is wider
 // at the field's font size, as the S9 script's short words never were. Call after the context updates.
 void FitS9Texts(Rml::Context* context);
+
+// The document's markup before it loads, less what the active theme's [S9Static <document>] takes out:
+// <element id>=<attribute> drops that attribute from that element's tag (a binding that would undo the
+// S9 look, e.g. modern's crossfade of the class and server names, which S9 shows side by side).
+std::string PrepareS9Markup(const std::string& documentName, std::string markup);
+// `markup` with `attribute` (and its quoted value) removed from the tag of the element whose id is `id`.
+std::string StripElementAttribute(std::string markup, std::string_view id, std::string_view attribute);
 } // namespace UI::RmlBridge

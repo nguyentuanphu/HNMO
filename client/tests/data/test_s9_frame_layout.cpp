@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 
 #include <string>
 
@@ -504,4 +505,20 @@ TEST_CASE("S9 frame layout refuses what is not an imported frame [data][season]"
     CHECK(error == "missing_canvas");
     CHECK_FALSE(S9FrameLayout::Parse(R"({"canvasRect": {"xMin": 0, "yMin": 0, "xMax": 10, "yMax": 10}})", &error));
     CHECK(error == "no_root_placements");
+}
+
+TEST_CASE("S9 lengths snap to half pixels; S9 documents drop bindings by element [data][season]")
+{
+    // An 8-slot grid measured 207.9 px wide holds eight 26 px cells once snapped.
+    CHECK(SnapToHalfPixel(207.9f) == doctest::Approx(208.f));
+    CHECK(SnapToHalfPixel(486.5f) == doctest::Approx(486.5f));
+    CHECK(SnapToHalfPixel(-0.2f) == doctest::Approx(0.f));
+
+    const std::string markup = R"(<span id="name" data-style-opacity="a">x</span>)"
+                               R"(<span id="classname" class="c" data-style-opacity="classname_opacity">{{c}}</span>)";
+    const std::string stripped = UI::RmlBridge::StripElementAttribute(markup, "classname", "data-style-opacity");
+    CHECK(stripped == R"(<span id="name" data-style-opacity="a">x</span><span id="classname" class="c">{{c}}</span>)");
+    // Another element's attribute, an unknown id or attribute: unchanged.
+    CHECK(UI::RmlBridge::StripElementAttribute(markup, "missing", "data-style-opacity") == markup);
+    CHECK(UI::RmlBridge::StripElementAttribute(markup, "classname", "data-class-on") == markup);
 }
