@@ -232,6 +232,89 @@ TEST_CASE("S9 frame buttons give each labelled frame's bitmaps and frame 1 stays
     CHECK(layout->States("g_root/missing", {"up"}).empty());
 }
 
+TEST_CASE("S9 frame gauges split the empty look from the fill their last frame shows [data][season]")
+{
+    // An orb as pbHP draws it (the empty orb, a mask that grows over the frames, the liquid under the
+    // mask) and a bar as pbSD draws it (its frame over a bar that grows from frame 2 on).
+    constexpr const char* Json = R"({
+      "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+      "externalImages": [
+        {"charId": 100, "normalizedPng": "orb_empty.png", "gfxWidth": 89, "gfxHeight": 89},
+        {"charId": 101, "normalizedPng": "orb_full.png", "gfxWidth": 89, "gfxHeight": 89},
+        {"charId": 102, "normalizedPng": "bar_frame.png", "gfxWidth": 96, "gfxHeight": 14},
+        {"charId": 103, "normalizedPng": "bar_fill.png", "gfxWidth": 96, "gfxHeight": 14}
+      ],
+      "shapes": [
+        {"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 89, "yMax": 89},
+         "bitmapFills": [{"bitmapCharId": 100, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+        {"charId": 2, "bounds": {"xMin": -44.5, "yMin": -44.5, "xMax": 44.5, "yMax": 44.5}, "bitmapFills": []},
+        {"charId": 3, "bounds": {"xMin": 0, "yMin": 0, "xMax": 89, "yMax": 89},
+         "bitmapFills": [{"bitmapCharId": 101, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+        {"charId": 4, "bounds": {"xMin": 0, "yMin": 0, "xMax": 96, "yMax": 14},
+         "bitmapFills": [{"bitmapCharId": 102, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]},
+        {"charId": 5, "bounds": {"xMin": 0, "yMin": 0, "xMax": 96, "yMax": 14},
+         "bitmapFills": [{"bitmapCharId": 103, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}]}
+      ],
+      "sprites": [
+        {"charId": 10, "frameCount": 1, "placements": [
+          {"depth": 1, "charId": 11, "name": "pbHP", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 200, "ty": 600}},
+          {"depth": 2, "charId": 12, "name": "pbSD", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 300, "ty": 630}},
+          {"depth": 3, "charId": 1, "name": "picture", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+        ]},
+        {"charId": 11, "frameCount": 3, "placements": [
+          {"depth": 1, "charId": 1, "name": "", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 2, "charId": 2, "name": "", "frame": 1, "hasCharacter": true, "clipDepth": 3,
+           "matrix": {"sx": 1, "sy": 0.01, "r0": 0, "r1": 0, "tx": 44.5, "ty": 88.5}},
+          {"depth": 3, "charId": 3, "name": "", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 2, "charId": 0, "name": "", "frame": 3, "hasCharacter": false,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 44.5, "ty": 44.5}}
+        ]},
+        {"charId": 12, "frameCount": 3, "placements": [
+          {"depth": 2, "charId": 4, "name": "", "frame": 1, "hasCharacter": true,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 1, "charId": 5, "name": "", "frame": 2, "hasCharacter": true,
+           "matrix": {"sx": 0.5, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}},
+          {"depth": 1, "charId": 0, "name": "", "frame": 3, "hasCharacter": false,
+           "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+        ]}
+      ],
+      "rootPlacements": [
+        {"depth": 1, "charId": 10, "name": "g_root", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 0, "ty": 0}}
+      ]
+    })";
+    std::string error;
+    const auto layout = S9FrameLayout::Parse(Json, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+
+    const auto orb = layout->Gauge("g_root/pbHP");
+    REQUIRE(orb);
+    REQUIRE(orb->back.size() == 1);
+    CHECK(orb->back[0].png == "orb_empty.png");
+    REQUIRE(orb->fill.size() == 1);
+    CHECK(orb->fill[0].png == "orb_full.png");
+    CheckRect(orb->fill[0].rect, 200.f, 600.f, 89.f, 89.f);
+    CHECK(orb->front.empty());
+
+    const auto bar = layout->Gauge("g_root/pbSD");
+    REQUIRE(bar);
+    CHECK(bar->back.empty());
+    REQUIRE(bar->fill.size() == 1);
+    CHECK(bar->fill[0].png == "bar_fill.png");
+    CheckRect(bar->fill[0].rect, 300.f, 630.f, 96.f, 14.f);
+    REQUIRE(bar->front.size() == 1);
+    CHECK(bar->front[0].png == "bar_frame.png");
+
+    // One frame, or no sprite: no gauge.
+    CHECK_FALSE(layout->Gauge("g_root"));
+    CHECK_FALSE(layout->Gauge("g_root/picture"));
+    CHECK_FALSE(layout->Gauge("g_root/missing"));
+}
+
 TEST_CASE("S9 canvas maps to the screen uniformly and centred [data][season]")
 {
     const S9Rect canvas{0.f, 0.f, 1024.f, 768.f, true};

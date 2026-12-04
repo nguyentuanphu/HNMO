@@ -185,15 +185,42 @@ std::string ArtStyleSheet(const std::vector<S9ArtPiece>& pieces, float resolutio
     return rcss.str();
 }
 
+// "<id>", ".<class>" (the first under the frame), or "<id> <selector>" (the first match inside #id).
 Rml::Element* FindTarget(Rml::Element* frame, const std::string& key)
 {
     if (key.empty())
         return nullptr;
     if (key.front() == '.')
         return frame->QuerySelector(key);
+    if (const size_t space = key.find(' '); space != std::string::npos)
+    {
+        Rml::Element* scope = frame->GetOwnerDocument()->GetElementById(key.substr(0, space));
+        return scope != nullptr ? scope->QuerySelector(key.substr(space + 1)) : nullptr;
+    }
     return frame->GetOwnerDocument()->GetElementById(key);
 }
 
+// A piece inside a gauge's fill element, held at the gauge's start: its bottom for a vertical fill
+// (which shrinks towards the bottom), its left for a horizontal one.
+void SetGaugeBox(Rml::Element* element, const S9Rect& rect, const S9Rect& gauge, bool vertical, const char* unit)
+{
+    element->SetProperty("position", "absolute");
+    element->SetProperty("left", Number(rect.x - gauge.x) + unit);
+    element->SetProperty("right", "auto");
+    element->SetProperty("margin", "0px");
+    element->SetProperty("width", Number(rect.width) + unit);
+    element->SetProperty("height", Number(rect.height) + unit);
+    if (vertical)
+    {
+        element->SetProperty("top", "auto");
+        element->SetProperty("bottom", Number(gauge.y + gauge.height - rect.y - rect.height) + unit);
+    }
+    else
+    {
+        element->SetProperty("top", Number(rect.y - gauge.y) + unit);
+        element->SetProperty("bottom", "auto");
+    }
+}
 } // namespace
 
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason)
@@ -287,8 +314,38 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         anchors.push_back(std::move(anchor));
     }
 
+    // The gauges: their fill element (bound to the hero's fraction) clips the full gauge art.
+    struct Gauge
+    {
+        Rml::Element* fill = nullptr;
+        S9Rect rect;
+        GameLogic::SeasonNine::S9FrameLayout::GaugeArt art;
+        bool vertical = true;
+    };
+    std::vector<Gauge> gauges;
+    for (const auto& [key, value] : GetActiveThemeSection("S9Gauges " + documentName))
+    {
+        std::istringstream words(value);
+        std::string spec, direction;
+        words >> spec >> direction;
+        Rml::Element* fill = FindTarget(frame, key);
+        const std::string path = config->root + "/" + spec;
+        const auto rect = layout->Find(path);
+        auto art = layout->Gauge(path);
+        const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
+        if (fill == nullptr || !rect || !rect->hasSize || !art || fill->GetParentNode() == nullptr || leaf.empty() ||
+            leaf.front() == '@')
+        {
+            ReportOnce("'" + documentName + "': gauge '" + key + "=" + value + "' has no " +
+                       (fill == nullptr ? "element" : "progress bar in the frame") + "; it keeps the frame's art.");
+            continue;
+        }
+        gauges.push_back({fill, *rect, std::move(*art), direction != "right"});
+        hidden.insert(leaf); // drawn by the gauge, not by the frame's art layer
+    }
+
     // The art: every bitmap of the frame's first frame, behind the document's own elements, then each
-    // button's looks. One style sheet numbers them all.
+    // button's looks and each gauge's. One style sheet numbers them all.
     std::vector<S9ArtPiece> pieces = layout->Art(config->root, hidden);
     const size_t backgroundCount = pieces.size();
     // A button whose every look is one bitmap over its whole box takes its looks as its own decorator
@@ -314,6 +371,9 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         buttonRules += selector + ":hover { decorator: " + ArtDecorator(pieces[first["over"]], first["over"]) + "; }\n";
         buttonRules += selector + ":active { decorator: " + ArtDecorator(pieces[first["down"]], first["down"]) + "; }\n";
     }
+    for (const Gauge& gauge : gauges)
+        for (const auto* part : {&gauge.art.back, &gauge.art.fill, &gauge.art.front})
+            pieces.insert(pieces.end(), part->begin(), part->end());
     if (!pieces.empty())
     {
         // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
@@ -377,6 +437,33 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             }
     }
 
+    // Each gauge: its empty look behind the fill element, the full art inside it, held at the start the
+    // fill grows from, and what lies over the fill after it. The fill element's parent is the gauge's
+    // anchored box ([S9Anchors] puts it on the same progress bar).
+    for (const Gauge& gauge : gauges)
+    {
+        Rml::Element* box = gauge.fill->GetParentNode();
+        Rml::Element* first = box->GetFirstChild();
+        auto add = [&](Rml::Element* parent, Rml::Element* before, const S9ArtPiece& look, bool held) {
+            Rml::ElementPtr piece = document->CreateElement("div");
+            piece->SetClassNames("s9-art s9art-" + std::to_string(pieceIndex++));
+            if (held)
+                SetGaugeBox(piece.get(), look.rect, gauge.rect, gauge.vertical, unit);
+            else
+                SetBox(piece.get(), look.rect, gauge.rect.x, gauge.rect.y, unit, true);
+            parent->InsertBefore(std::move(piece), before);
+        };
+        for (const S9ArtPiece& look : gauge.art.back)
+            add(box, first, look, false);
+        gauge.fill->SetClass("s9-gauge", true);
+        gauge.fill->SetClass(gauge.vertical ? "s9-gauge-vertical" : "s9-gauge-horizontal", true);
+        Rml::Element* fillFirst = gauge.fill->GetFirstChild();
+        for (const S9ArtPiece& look : gauge.art.fill)
+            add(gauge.fill, fillFirst, look, true);
+        Rml::Element* afterFill = gauge.fill->GetNextSibling();
+        for (const S9ArtPiece& look : gauge.art.front)
+            add(box, afterFill, look, false);
+    }
 }
 
 std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_view slot, float screenWidth,

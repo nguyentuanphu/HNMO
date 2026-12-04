@@ -77,6 +77,7 @@ S9FrameLayout::Placement ReadPlacement(const json& object)
     p.frame = std::max(1, Integer(object, "frame", 1));
     p.hasCharacter = Flag(object, "hasCharacter", p.charId != 0);
     p.hasMatrix = Flag(object, "hasMatrix", true);
+    p.clipDepth = Integer(object, "clipDepth");
     return p;
 }
 
@@ -182,6 +183,7 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
         if (!sprite.is_object())
             continue;
         Timeline timeline;
+        timeline.frameCount = std::max(1, Integer(sprite, "frameCount", 1));
         for (const json& placement : Array(sprite, "placements"))
             if (placement.is_object())
                 timeline.placements.push_back(ReadPlacement(placement));
@@ -280,6 +282,8 @@ std::vector<S9FrameLayout::Placement> S9FrameLayout::DisplayList(const Timeline&
             {
                 if (p.hasMatrix)
                     existing->second.matrix = p.matrix;
+                if (p.clipDepth != 0)
+                    existing->second.clipDepth = p.clipDepth;
                 if (!p.name.empty())
                     existing->second.name = p.name;
             }
@@ -484,6 +488,60 @@ std::map<std::string, std::vector<S9ArtPiece>> S9FrameLayout::States(std::string
         states.emplace(label, std::move(pieces));
     }
     return states;
+}
+
+std::optional<S9FrameLayout::GaugeArt> S9FrameLayout::Gauge(std::string_view path) const
+{
+    const auto node = Resolve(path);
+    if (!node)
+        return std::nullopt;
+    const auto timeline = m_timelines.find(node->placement->charId);
+    if (timeline == m_timelines.end() || timeline->second.frameCount < 2)
+        return std::nullopt;
+    const auto grid = m_grids.find(node->placement->charId);
+    const Grid* childGrid = grid != m_grids.end() ? &grid->second : nullptr;
+
+    // A frame's bitmaps with the depth of the child that draws them, split by whether a mask (a
+    // placement with a clip depth) covers them; the masks themselves draw nothing.
+    using Layered = std::vector<std::pair<int, S9ArtPiece>>;
+    auto collect = [&](int frame, Layered& open, Layered& masked) {
+        int maskedUpTo = 0;
+        for (const Placement& child : DisplayList(timeline->second, frame))
+        {
+            if (child.clipDepth > 0)
+            {
+                maskedUpTo = std::max(maskedUpTo, child.clipDepth);
+                continue;
+            }
+            std::vector<S9ArtPiece> pieces;
+            Collect({&child, Multiply(node->world, child.matrix), childGrid}, MaxNesting - 1, {}, pieces);
+            for (S9ArtPiece& piece : pieces)
+                (child.depth <= maskedUpTo ? masked : open).emplace_back(child.depth, std::move(piece));
+        }
+    };
+    Layered back, maskedFirst, openLast, fill;
+    collect(1, back, maskedFirst);
+    collect(timeline->second.frameCount, openLast, fill);
+    auto same = [](const S9ArtPiece& a, const S9ArtPiece& b) {
+        return a.png == b.png && std::abs(a.rect.x - b.rect.x) < 0.5f && std::abs(a.rect.y - b.rect.y) < 0.5f &&
+               std::abs(a.rect.width - b.rect.width) < 0.5f && std::abs(a.rect.height - b.rect.height) < 0.5f;
+    };
+    for (auto& [depth, piece] : openLast)
+        if (std::none_of(back.begin(), back.end(), [&](const auto& b) { return same(piece, b.second); }))
+            fill.emplace_back(depth, std::move(piece));
+    if (fill.empty())
+        return std::nullopt;
+
+    // What the first frame draws above the fill (a bar's frame over its growing bar) goes in front.
+    int fillDepth = fill.front().first;
+    for (const auto& [depth, piece] : fill)
+        fillDepth = std::min(fillDepth, depth);
+    GaugeArt gauge;
+    for (auto& [depth, piece] : back)
+        (depth > fillDepth ? gauge.front : gauge.back).push_back(std::move(piece));
+    for (auto& [depth, piece] : fill)
+        gauge.fill.push_back(std::move(piece));
+    return gauge;
 }
 
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)

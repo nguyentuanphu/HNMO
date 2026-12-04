@@ -73,6 +73,18 @@ public:
     std::map<std::string, std::vector<S9ArtPiece>> States(std::string_view path,
                                                           const std::vector<std::string>& labels) const;
 
+    // A progress bar (a sprite whose frames run empty to full, as pbHP's do): what its first frame
+    // draws outside any mask (the empty orb or bar), split into what lies under the fill (`back`) and
+    // over it (`front`, a bar's frame), and `fill`, what its last frame adds (the masked liquid, or the
+    // bar that grows). Nullopt for a sprite with one frame or no fill.
+    struct GaugeArt
+    {
+        std::vector<S9ArtPiece> back;
+        std::vector<S9ArtPiece> fill;
+        std::vector<S9ArtPiece> front;
+    };
+    std::optional<GaugeArt> Gauge(std::string_view path) const;
+
     struct Matrix
     {
         float sx = 1.f, sy = 1.f, r0 = 0.f, r1 = 0.f, tx = 0.f, ty = 0.f;
@@ -86,9 +98,11 @@ public:
         int frame = 1;
         bool hasCharacter = true;
         bool hasMatrix = true;
+        int clipDepth = 0; // a mask over the depths above it, up to this one
     };
     struct Timeline
     {
+        int frameCount = 1;
         std::vector<Placement> placements; // every frame, in file order
         std::vector<std::pair<int, int>> removals; // (frame, depth)
         std::map<std::string, int> labels; // name -> frame

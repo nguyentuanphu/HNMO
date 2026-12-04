@@ -64,5 +64,25 @@ body { --item-cell: 26px; }
 .s9-button:active .s9-state-up, .s9-button:active .s9-state-over { display: none; }
 .s9-button:active .s9-state-down { display: block; }
 
+/* Gauges drawn from their S9 progress bar (theme.ini [S9Gauges]): the fill element keeps the hero's
+   fraction as its height (an orb, emptying towards the bottom) or width (a bar) and clips the full
+   gauge art inside it; the empty look sits behind it. */
+.s9-frame .gauge-fill.s9-gauge {
+	display: block;
+	position: absolute;
+	overflow: hidden;
+	clip: always; /* the art inside is absolutely placed, which alone would not count as content to clip */
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	margin: 0px;
+}
+.s9-frame .gauge-fill.s9-gauge-vertical { left: 0px; right: auto; top: auto; bottom: 0px; width: 100%; }
+.s9-frame .gauge-fill.s9-gauge-horizontal { left: 0px; right: auto; top: 0px; bottom: auto; height: 100%; }
+/* The orbs' liquid is round: the S9 player masks it with a circle, so their boxes clip to one. */
+.s9-frame #bar_hp, .s9-frame #bar_mp { border-radius: 44.5dp; overflow: hidden; clip: always; }
+
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
 .s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }
