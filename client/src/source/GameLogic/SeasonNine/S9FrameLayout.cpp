@@ -450,6 +450,17 @@ std::optional<S9TextStyle> S9FrameLayout::TextStyle(std::string_view path) const
     return std::nullopt;
 }
 
+std::string S9FrameLayout::AnchorPath(std::string_view root, std::string_view part)
+{
+    if (!part.empty() && part.front() == '/')
+        return std::string(part.substr(1));
+    std::string path(root);
+    if (!path.empty() && !part.empty())
+        path += '/';
+    path += part;
+    return path;
+}
+
 std::optional<S9Rect> S9FrameLayout::FindAnchor(std::string_view root, std::string_view spec) const
 {
     const auto parts = Split(spec, '+');
@@ -459,11 +470,7 @@ std::optional<S9Rect> S9FrameLayout::FindAnchor(std::string_view root, std::stri
     std::optional<S9Rect> united;
     for (const std::string_view part : parts)
     {
-        std::string path(root);
-        if (!path.empty())
-            path += '/';
-        path += part;
-        const auto rect = Find(path);
+        const auto rect = Find(AnchorPath(root, part));
         if (!rect)
             return std::nullopt;
         if (!united)

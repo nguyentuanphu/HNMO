@@ -63,6 +63,14 @@ body { --item-cell: 26px; }
 .s9-button:hover .s9-state-over { display: block; }
 .s9-button:active .s9-state-up, .s9-button:active .s9-state-over { display: none; }
 .s9-button:active .s9-state-down { display: block; }
+/* A toggle (.s9-toggle: the frame has "selected_*" looks for it) its document marks .on shows those
+   instead, the chat's lit filter buttons. */
+.s9-toggle.on .s9-state-up, .s9-toggle.on:hover .s9-state-over, .s9-toggle.on:active .s9-state-down { display: none; }
+.s9-toggle.on .s9-state-selected_up { display: block; }
+.s9-toggle.on:hover .s9-state-selected_up { display: none; }
+.s9-toggle.on:hover .s9-state-selected_over { display: block; }
+.s9-toggle.on:active .s9-state-selected_up, .s9-toggle.on:active .s9-state-selected_over { display: none; }
+.s9-toggle.on:active .s9-state-selected_down { display: block; }
 
 /* Gauges drawn from their S9 progress bar (theme.ini [S9Gauges]): the fill element keeps the hero's
    fraction as its height (an orb, emptying towards the bottom) or width (a bar) and clips the full
@@ -111,6 +119,52 @@ body { --item-cell: 26px; }
 }
 .s9-frame .modern-wallet-px.s9-anchored .modern-wallet-coin-px { display: none; }
 .s9-frame .modern-wallet-px.s9-anchored.hidden { display: none; }
+
+/* The skill list (main_frame.rml #skill_list, on S9's mcSkillList): its tray is drawn inside it
+   (theme.ini [S9Art]) after the grid, so the grid stays on top and the tray goes with the grid. The
+   cells take S9's ssSlot places: rows of ten at a 31 px pitch, 43 px apart, the first two on the tray
+   and any more above it. */
+.s9-frame #skill_grid, .s9-frame #pet_skill_row { z-index: 1; }
+.s9-frame #skill_grid.hidden ~ .s9-part { display: none; }
+.s9-frame .skill-cell {
+	width: 36dp;
+	height: 45dp;
+	border-width: 0px;
+	border-radius: 0px;
+	background-color: transparent;
+}
+.s9-frame .skill-cell:hover { background-color: rgba(255, 255, 255, 30); }
+.s9-frame .skill-cell.selected { border: 1dp #e8b850; background-color: rgba(232, 184, 80, 30); }
+.s9-frame #skill_grid .skill-cell:nth-child(-n+10) { left: calc(var(--i, 0) * 31dp); top: 0dp; }
+.s9-frame #skill_grid .skill-cell:nth-child(n+11):nth-child(-n+20) { left: calc(var(--i, 0) * 31dp - 310dp); top: 43dp; }
+.s9-frame #skill_grid .skill-cell:nth-child(n+21):nth-child(-n+30) { left: calc(var(--i, 0) * 31dp - 620dp); top: -43dp; }
+.s9-frame #skill_grid .skill-cell:nth-child(n+31):nth-child(-n+40) { left: calc(var(--i, 0) * 31dp - 930dp); top: -86dp; }
+.s9-frame #skill_grid .skill-cell:nth-child(n+21) { background-color: rgba(0, 0, 0, 160); }
+.s9-frame #pet_skill_row .skill-cell { top: -45dp; }
+.s9-frame #pet_skill_row .skill-cell:nth-child(1) { left: 0dp; }
+.s9-frame #pet_skill_row .skill-cell:nth-child(2) { left: 31dp; }
+.s9-frame #pet_skill_row .skill-cell:nth-child(3) { left: 62dp; }
+.s9-frame #pet_skill_row .skill-cell:nth-child(4) { left: 93dp; }
+
+/* The chat bar (chat_input.rml): the S9 buttons and text bars are the art; modern's button fills and
+   field boxes go. The buttons' words (themes/s9/chat_input.rml) sit where the S9 text fields do. */
+.s9-frame .cib-btn, .s9-frame .cib-btn:hover, .s9-frame .cib-btn.on, .s9-frame .cib-btn:active {
+	background-color: transparent;
+	border-radius: 0px;
+	filter: none;
+}
+.s9-frame .cib-btn { color: #b8a8c8; }
+.s9-frame .cib-btn:hover { color: #ffffff; }
+.s9-frame .cib-btn.on { color: #ffe0a0; }
+.s9-frame .text-field {
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+	padding: 6dp 5dp 0dp 5dp;
+	font-size: 12dp;
+}
+.s9-frame #whisper_block { border-radius: 0px; }
 
 /* The storage's and shop's S9 buttons: the S9 script writes their words into a text field the art
    leaves empty, so modern's glyph (deposit, withdraw, lock, expand, repair) marks them instead. */

@@ -117,6 +117,13 @@ TEST_CASE("S9 frame anchors unite their parts and fail when one is missing [data
     CheckRect(*rootOnly, 100.f, 50.f, 200.f, 300.f);
 
     CHECK_FALSE(layout.FindAnchor("g_root", "btnA+missing"));
+
+    // A part starting with '/' is a path from the frame's top, not under the root.
+    CHECK(S9FrameLayout::AnchorPath("g_root/inner", "btnA") == "g_root/inner/btnA");
+    CHECK(S9FrameLayout::AnchorPath("g_root/inner", "/g_root/btnA") == "g_root/btnA");
+    const auto beside = layout.FindAnchor("g_root/panel9", "/g_root/btnA");
+    REQUIRE(beside);
+    CheckRect(*beside, 120.f, 80.f, 21.f, 21.f);
 }
 
 TEST_CASE("S9 frame text fields give their box and how they set their words [data][season]")

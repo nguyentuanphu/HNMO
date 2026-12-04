@@ -355,21 +355,34 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         // beside it), across them all.
         if (rect->hasSize && !spec.empty())
         {
-            anchor.text = layout->TextStyle(config->root + "/" + spec.substr(0, spec.find('+')));
+            anchor.text = layout->TextStyle(S9FrameLayout::AnchorPath(config->root, spec.substr(0, spec.find('+'))));
             if (anchor.text && spec.find('+') != std::string::npos)
                 anchor.text->box = *rect;
         }
         const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
         if (spec.find('+') == std::string::npos && !leaf.empty() && leaf.front() != '@' && rect->hasSize)
         {
-            auto states = layout->States(config->root + "/" + spec, {"up", "over", "down"});
+            auto states = layout->States(S9FrameLayout::AnchorPath(config->root, spec),
+                                         {"up", "over", "down", "selected_up", "selected_over", "selected_down"});
             if (states.count("up") != 0 && !states["up"].empty() && (states.count("over") != 0 || states.count("down") != 0))
             {
-                // Missing looks fall back: over to up, down to over.
-                if (states.count("over") == 0)
-                    states["over"] = states["up"];
-                if (states.count("down") == 0)
-                    states["down"] = states["over"];
+                // Missing looks fall back: over to up, down to over (and the same for the selected looks).
+                for (const char* prefix : {"", "selected_"})
+                {
+                    const std::string up = std::string(prefix) + "up", over = std::string(prefix) + "over",
+                                      down = std::string(prefix) + "down";
+                    if (states.count(up) == 0 || states[up].empty())
+                    {
+                        states.erase(over);
+                        states.erase(down);
+                        states.erase(up);
+                        continue;
+                    }
+                    if (states.count(over) == 0)
+                        states[over] = states[up];
+                    if (states.count(down) == 0)
+                        states[down] = states[over];
+                }
                 anchor.states = std::move(states);
                 hidden.insert(leaf); // drawn by the button itself, not by the frame's art layer
             }
@@ -398,7 +411,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         {
             const size_t equals = word.find('=');
             const auto other = equals == std::string::npos ? std::nullopt
-                                                            : layout->Gauge(config->root + "/" + word.substr(equals + 1));
+                                                            : layout->Gauge(S9FrameLayout::AnchorPath(config->root, word.substr(equals + 1)));
             if (!other || equals == 0)
             {
                 ReportOnce("'" + documentName + "': gauge '" + key + "' has no alternate '" + word + "'.");
@@ -407,7 +420,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             alternates.emplace_back(word.substr(0, equals), other->fill);
         }
         Rml::Element* fill = FindTarget(frame, key);
-        const std::string path = config->root + "/" + spec;
+        const std::string path = S9FrameLayout::AnchorPath(config->root, spec);
         const auto rect = layout->Find(path);
         auto art = layout->Gauge(path);
         const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
@@ -422,8 +435,35 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         hidden.insert(leaf); // drawn by the gauge, not by the frame's art layer
     }
 
+    // [S9Art <document>] <element>=<path>: that part of the frame drawn inside an anchored element, as
+    // its last children, so it shows and hides with it (the skill list over the main bar) instead of
+    // in the frame's art layer. A path starting with '/' may lie beside the root.
+    struct Part
+    {
+        Rml::Element* target = nullptr;
+        S9Rect origin;
+        std::vector<S9ArtPiece> art;
+    };
+    std::vector<Part> parts;
+    for (const auto& [key, spec] : GetActiveThemeSection("S9Art " + documentName))
+    {
+        Rml::Element* target = FindTarget(frame, key);
+        const auto anchor = std::find_if(anchors.begin(), anchors.end(),
+                                         [target](const Anchor& a) { return a.target == target; });
+        auto art = layout->Art(S9FrameLayout::AnchorPath(config->root, spec), hidden);
+        if (target == nullptr || anchor == anchors.end() || art.empty())
+        {
+            ReportOnce("'" + documentName + "': art '" + key + "=" + spec + "' has no " +
+                       (target == nullptr ? "element" : anchor == anchors.end() ? "anchor" : "bitmaps") + ".");
+            continue;
+        }
+        parts.push_back({target, anchor->rect, std::move(art)});
+        if (spec.front() != '/')
+            hidden.insert(spec.substr(spec.find_last_of('/') + 1)); // drawn in the element, not the art layer
+    }
+
     // The art: every bitmap of the frame's first frame, behind the document's own elements, then each
-    // button's looks and each gauge's. One style sheet numbers them all.
+    // button's looks, each gauge's and each part's. One style sheet numbers them all.
     std::vector<S9ArtPiece> pieces = layout->Art(config->root, hidden);
     const size_t backgroundCount = pieces.size();
     // A button whose every look is one bitmap over its whole box takes its looks as its own decorator
@@ -448,6 +488,16 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         buttonRules += selector + " { decorator: " + ArtDecorator(pieces[first["up"]], first["up"]) + "; }\n";
         buttonRules += selector + ":hover { decorator: " + ArtDecorator(pieces[first["over"]], first["over"]) + "; }\n";
         buttonRules += selector + ":active { decorator: " + ArtDecorator(pieces[first["down"]], first["down"]) + "; }\n";
+        // A toggle the document marks .on (the chat's lit filter buttons) shows its selected looks.
+        if (first.count("selected_up") != 0)
+        {
+            buttonRules += selector + ".on { decorator: " +
+                           ArtDecorator(pieces[first["selected_up"]], first["selected_up"]) + "; }\n";
+            buttonRules += selector + ".on:hover { decorator: " +
+                           ArtDecorator(pieces[first["selected_over"]], first["selected_over"]) + "; }\n";
+            buttonRules += selector + ".on:active { decorator: " +
+                           ArtDecorator(pieces[first["selected_down"]], first["selected_down"]) + "; }\n";
+        }
     }
     for (const Gauge& gauge : gauges)
     {
@@ -462,6 +512,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             buttonRules += ".s9-frame .s9-gauge." + state + " .s9-gauge-alt-" + state + " { display: block; }\n";
         }
     }
+    for (const Part& part : parts)
+        pieces.insert(pieces.end(), part.art.begin(), part.art.end());
     if (!pieces.empty())
     {
         // Nine-slice edges keep one image pixel per layout unit: a px document's units are dp/ratio.
@@ -508,6 +560,7 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         if (anchor.states.empty())
             continue;
         anchor.target->SetClass("s9-button", true);
+        anchor.target->SetClass("s9-toggle", anchor.states.count("selected_up") != 0);
         if (decorated[a])
         {
             anchor.target->SetClass("s9btn-" + std::to_string(a), true);
@@ -558,6 +611,16 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             for (const S9ArtPiece& look : fill)
                 add(gauge.fill, fillFirst, look, true, " s9-gauge-alt-" + state);
     }
+
+    // Each part: its bitmaps as the element's last children, from the element's anchor.
+    for (const Part& part : parts)
+        for (const S9ArtPiece& look : part.art)
+        {
+            Rml::ElementPtr piece = document->CreateElement("div");
+            piece->SetClassNames("s9-art s9-part s9art-" + std::to_string(pieceIndex++));
+            SetBox(piece.get(), look.rect, part.origin.x, part.origin.y, unit, true);
+            part.target->AppendChild(std::move(piece));
+        }
 }
 
 std::optional<UI::Placement::PlacementParticipant::Box> S9SlotBox(std::string_view slot, float screenWidth,

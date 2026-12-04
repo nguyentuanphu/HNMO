@@ -26,11 +26,23 @@ void RegisterWorkspaceDocument(std::string_view name, std::function<Rml::Element
     };
     participant.measure = [root, measure = options.measure]()
     {
-        if (measure)
-            return measure();
         auto* element = root();
+        // A root drawn from a Season 9 frame (S9ThemeLayout) has that frame's size, whatever its owner's
+        // own numbers say: the chat input box is wider there, and the chat log must stand clear of it.
+        const bool s9Frame = element != nullptr && element->IsClassSet("s9-frame");
+        if (measure && !s9Frame)
+            return measure();
         if (element == nullptr)
             return UI::Placement::PlacementParticipant::Size{};
+        if (s9Frame)
+        {
+            // The frame's size as S9ThemeLayout set it, in dp: a hidden document (the chat box until the
+            // player types) has no laid-out box to read, and a zero size would put it under the HUD.
+            const Rml::Property* width = element->GetLocalProperty(Rml::PropertyId::Width);
+            const Rml::Property* height = element->GetLocalProperty(Rml::PropertyId::Height);
+            if (width != nullptr && height != nullptr && width->unit == Rml::Unit::DP && height->unit == Rml::Unit::DP)
+                return UI::Placement::PlacementParticipant::Size{width->value.Get<float>(), height->value.Get<float>()};
+        }
         {
             FRAME_PROFILE(UILayout);
             element->GetOwnerDocument()->UpdateDocument();

@@ -77,8 +77,14 @@ public:
     std::optional<S9TextStyle> TextStyle(std::string_view path) const;
 
     // `root` + "/" + each '+'-separated part of `spec`, united ("isSlot0+isSlot63"); an empty spec
-    // is the root itself. Nullopt when any part is missing.
+    // is the root itself. A part starting with '/' is a path from the frame's top instead, for an
+    // element beside the root (the main frame's skill list, beside its bar). Nullopt when any part
+    // is missing.
     std::optional<S9Rect> FindAnchor(std::string_view root, std::string_view spec) const;
+
+    // The path of one anchor part: `root` + "/" + `part`, or `part` without its '/' when it starts
+    // with one (see FindAnchor).
+    static std::string AnchorPath(std::string_view root, std::string_view part);
 
     // Every bitmap drawn under `path`, back to front, on the canvas, leaving out the elements named
     // in `hidden` and everything under them (states the player's script shows, e.g. "mcSelected"). An
