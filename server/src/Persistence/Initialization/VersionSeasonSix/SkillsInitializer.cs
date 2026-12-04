@@ -61,14 +61,12 @@ internal class SkillsInitializer : SkillsInitializerBase
 
     private static readonly (SkillNumber Number, Expression<Func<string>> NameResource, CharacterClasses Classes, byte SkillId)[] SeasonSixRankSixToNinePassiveSkills =
     [
-        (SkillNumber.CastInvincibility, () => SkillNames.CastInvincibility, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.ArmorSetBonusInc, () => SkillNames.ArmorSetBonusIncrease, CharacterClasses.AllMastersExceptFistMaster, 3),
         (SkillNumber.Vengeance, () => SkillNames.Vengeance, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.EnergyIncrease, () => SkillNames.EnergyIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.StaminaIncrease, () => SkillNames.StaminaIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.AgilityIncrease, () => SkillNames.AgilityIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.StrengthIncrease, () => SkillNames.StrengthIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
-        (SkillNumber.WingofStormAbsPowUp, () => SkillNames.WingOfStormAbsPowUp, CharacterClasses.BladeMaster, 38),
         (SkillNumber.WingofStormDefPowUp, () => SkillNames.WingOfStormDefPowUp, CharacterClasses.BladeMaster, 17),
         (SkillNumber.WingofStormAttPowUp, () => SkillNames.WingOfStormAttPowUp, CharacterClasses.BladeMaster, 17),
         (SkillNumber.MaximumAgIncrease, () => SkillNames.MaximumAgIncrease, CharacterClasses.AllMastersExceptFistMaster, 8),
@@ -80,11 +78,9 @@ internal class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.Incdoubledamagerate, () => SkillNames.IncreaseDoubleDamageRate, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.IncchanceofignoreDef, () => SkillNames.IncreaseChanceOfIgnoreDef, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.RestoresallSd, () => SkillNames.RestoresAllSd, CharacterClasses.AllMastersExceptFistMaster, 38),
-        (SkillNumber.EternalWingsAbsPowUp, () => SkillNames.EternalWingsAbsPowUp, CharacterClasses.GrandMaster, 38),
         (SkillNumber.EternalWingsDefPowUp, () => SkillNames.EternalWingsDefPowUp, CharacterClasses.GrandMaster, 17),
         (SkillNumber.EternalWingsAttPowUp, () => SkillNames.EternalWingsAttPowUp, CharacterClasses.GrandMaster, 17),
         (SkillNumber.MaximumWizardryInc, () => SkillNames.MaximumWizardryIncrease, CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, 3),
-        (SkillNumber.IllusionWingsAbsPowUp, () => SkillNames.IllusionWingsAbsPowUp, CharacterClasses.HighElf, 38),
         (SkillNumber.IllusionWingsDefPowUp, () => SkillNames.IllusionWingsDefPowUp, CharacterClasses.HighElf, 17),
         (SkillNumber.IllusionWingsAttPowUp, () => SkillNames.IllusionWingsAttPowUp, CharacterClasses.HighElf, 17),
         (SkillNumber.MaximumAttPowerInc, () => SkillNames.MaximumAttackPowerIncrease, CharacterClasses.HighElf, 3),
@@ -119,20 +115,16 @@ internal class SkillsInitializer : SkillsInitializerBase
 
     private static readonly (SkillNumber Number, AttributeDefinition TargetAttribute, string ValueFormula, string DisplayFormula, byte Rank, byte Root, SkillNumber RequiredSkill)[] SeasonSixRankSixToNineMasterDefinitions =
     [
-        (SkillNumber.CastInvincibility, Stats.CastInvincibilityChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.DefenseSuccessRateInc),
         (SkillNumber.ArmorSetBonusInc, Stats.ArmorSetDefenseBonus, Formula632, Formula632, 6, 1, SkillNumber.Undefined),
         (SkillNumber.Vengeance, Stats.FullyReflectDamageAfterHitChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.ArmorSetBonusInc),
         (SkillNumber.EnergyIncrease, Stats.TotalEnergy, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.StaminaIncrease, Stats.TotalVitality, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.AgilityIncrease, Stats.TotalAgility, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.StrengthIncrease, Stats.TotalStrength, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
-        (SkillNumber.WingofStormAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.WingofStormDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.WingofStormAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.WingofStormDefPowUp),
-        (SkillNumber.EternalWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.EternalWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.EternalWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.EternalWingsDefPowUp),
-        (SkillNumber.IllusionWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.IllusionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.IllusionWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.IllusionWingsDefPowUp),
         (SkillNumber.DimensionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
@@ -173,6 +165,20 @@ internal class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.IncreaseDoubleDamageChance, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
         (SkillNumber.IncreaseIgnoreDefChance, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 9, 3, SkillNumber.IncreaseDoubleDamageChance),
         (SkillNumber.RecoversSdFully, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RecoversHpFully),
+    ];
+
+    /// <summary>
+    /// The master passives of the Season 9 server suite's tree (<c>IGC_MasterSkillTree.xml</c>) which the Season 6 suite
+    /// doesn't have: Cast Invincibility for the Blade Master, Grand Master and High Elf (neither suite gives it to the
+    /// Dimension Master, Duel Master or Lord Emperor), and the third wings' absorption nodes. They are added only to the
+    /// Season 9 realm's database (<see cref="AddSeasonNineMasterPassives"/>).
+    /// </summary>
+    private static readonly (SkillNumber Number, Expression<Func<string>> NameResource, CharacterClasses Classes, AttributeDefinition TargetAttribute, byte Rank, SkillNumber RequiredSkill)[] SeasonNineOnlyMasterPassives =
+    [
+        (SkillNumber.CastInvincibility, () => SkillNames.CastInvincibility, CharacterClasses.BladeMaster | CharacterClasses.GrandMaster | CharacterClasses.HighElf, Stats.CastInvincibilityChance, 6, SkillNumber.DefenseSuccessRateInc),
+        (SkillNumber.WingofStormAbsPowUp, () => SkillNames.WingOfStormAbsPowUp, CharacterClasses.BladeMaster, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
+        (SkillNumber.EternalWingsAbsPowUp, () => SkillNames.EternalWingsAbsPowUp, CharacterClasses.GrandMaster, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
+        (SkillNumber.IllusionWingsAbsPowUp, () => SkillNames.IllusionWingsAbsPowUp, CharacterClasses.HighElf, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
     ];
 
     private static readonly IDictionary<SkillNumber, MagicEffectNumber> EffectsOfSkills = new Dictionary<SkillNumber, MagicEffectNumber>
@@ -589,6 +595,62 @@ internal class SkillsInitializer : SkillsInitializerBase
     /// </summary>
     internal void AddMissingSeasonSixRankSixToNinePassives()
     {
+        this.UseExistingMasterSkillRoots();
+        this.CreateSeasonSixRankSixToNinePassiveSkills();
+        this.InitializeSeasonSixRankSixToNineMasterData();
+        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
+    }
+
+    /// <summary>
+    /// Gets the skill numbers of the master passives which only the Season 9 realm has.
+    /// </summary>
+    internal static IReadOnlyList<SkillNumber> SeasonNineOnlyMasterPassiveNumbers { get; } = SeasonNineOnlyMasterPassives.Select(p => p.Number).ToList();
+
+    /// <summary>
+    /// Adds the master passives which only the Season 9 tree has (<see cref="SeasonNineOnlyMasterPassives"/>), their target
+    /// attributes and passive power-ups, and gives each of them exactly the classes of the Season 9 suite. Safe to repeat.
+    /// </summary>
+    internal void AddSeasonNineMasterPassives()
+    {
+        this.UseExistingMasterSkillRoots();
+        foreach (var (number, nameResource, classes, targetAttribute, rank, requiredSkill) in SeasonNineOnlyMasterPassives)
+        {
+            if (this.GameConfiguration.Attributes.All(a => a.Id != targetAttribute.Id))
+            {
+                var persistent = this.Context.CreateNew<AttributeDefinition>(targetAttribute.Id, targetAttribute.Designation, targetAttribute.Description);
+                persistent.MaximumValue = targetAttribute.MaximumValue;
+                this.GameConfiguration.Attributes.Add(persistent);
+            }
+
+            var skill = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)number);
+            if (skill is null)
+            {
+                this.CreateSkill(number, LocalizedString.FromResource(nameResource), classes, damage: 38, skillType: SkillType.PassiveBoost);
+                skill = this.GameConfiguration.Skills.First(s => s.Number == (short)number);
+            }
+
+            var qualified = this.GameConfiguration.DetermineCharacterClasses(classes).ToList();
+            foreach (var notQualified in skill.QualifiedCharacters.Where(c => !qualified.Contains(c)).ToList())
+            {
+                skill.QualifiedCharacters.Remove(notQualified);
+            }
+
+            foreach (var characterClass in qualified.Where(c => !skill.QualifiedCharacters.Contains(c)))
+            {
+                skill.QualifiedCharacters.Add(characterClass);
+            }
+
+            if (skill.MasterDefinition is null && this._masterSkillRoots.ContainsKey(1))
+            {
+                this.AddPassiveMasterSkillDefinition(number, targetAttribute, AggregateType.AddRaw, FormulaRate6Value, FormulaRate6, rank, 1, requiredSkill);
+            }
+        }
+
+        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
+    }
+
+    private void UseExistingMasterSkillRoots()
+    {
         if (this._masterSkillRoots.Count == 0 && this.GameConfiguration.MasterSkillRoots.Count >= 3)
         {
             var roots = this.GameConfiguration.MasterSkillRoots.ToList();
@@ -597,10 +659,6 @@ internal class SkillsInitializer : SkillsInitializerBase
                 this._masterSkillRoots[(byte)(i + 1)] = roots[i];
             }
         }
-
-        this.CreateSeasonSixRankSixToNinePassiveSkills();
-        this.InitializeSeasonSixRankSixToNineMasterData();
-        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
     // ReSharper disable once UnusedMember.Local

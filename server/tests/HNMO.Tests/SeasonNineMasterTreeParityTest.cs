@@ -46,6 +46,9 @@ public class SeasonNineMasterTreeParityTest
         await new Persistence.Initialization.VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
         using var context = contextProvider.CreateNewContext();
         this._configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        // The Season 9 realm's database also gets the nodes which only the Season 9 tree has.
+        await new Persistence.Initialization.Updates.SeasonNine.SeasonNineMasterTreeUpdatePlugIn(() => true).ApplyUpdateAsync(context, this._configuration).ConfigureAwait(false);
     }
 
     /// <summary>Every row of the web's Season 9 tree matches a server master skill.</summary>
