@@ -69,7 +69,7 @@ TEST_CASE("Season 9 scenes: the camera text needs every camera value")
     CHECK_FALSE(Scenes::ReadCameraFile(std::vector<std::uint8_t>{'M', 'A', 'P'}).has_value());
 }
 
-TEST_CASE("Season 9 scenes: the five character places face the camera across its view")
+TEST_CASE("Season 9 scenes: the five character places are the scene's pedestals, facing the camera")
 {
     const Scenes::ScenePose scene = Scenes::DefaultCharacterScenePose();
     const float dx = scene.heroPosition[0] - scene.cameraPosition[0];
@@ -77,11 +77,11 @@ TEST_CASE("Season 9 scenes: the five character places face the camera across its
     const float distance = std::hypot(dx, dy);
     const float fx = dx / distance, fy = dy / distance;
 
-    // The middle place is the scene's hero position, facing the camera (Angle[2] = -yaw, as Season 6.3's).
+    // The middle pedestal (object type 15 of EncTerrain94.obj), facing the camera like the scene's yaw.
     const auto middle = Scenes::PlaceOfSlot(scene, 2);
-    CHECK(middle.x == doctest::Approx(scene.heroPosition[0]));
-    CHECK(middle.y == doctest::Approx(scene.heroPosition[1]));
-    CHECK(middle.angle == doctest::Approx(80.f));
+    CHECK(middle.x == doctest::Approx(13384.f));
+    CHECK(middle.y == doctest::Approx(12503.f));
+    CHECK(middle.angle == doctest::Approx(80.f).epsilon(0.02));
 
     float lastAcross = -1e9f;
     for (int slot = 0; slot < 5; ++slot)
@@ -90,17 +90,17 @@ TEST_CASE("Season 9 scenes: the five character places face the camera across its
         const float px = place.x - scene.cameraPosition[0], py = place.y - scene.cameraPosition[1];
         const float across = px * fy - py * fx;
         const float along = px * fx + py * fy;
-        // In the order of the slots across the view, inside the 4:3 view's width at that distance.
-        CHECK(across > lastAcross);
+        // In the order of the slots across the view, inside the 4:3 view's width, at least 200 units apart.
+        CHECK(across > lastAcross + 200.f);
         lastAcross = across;
         CHECK(std::abs(across) < along * std::tan(17.5f * 3.14159265f / 180.f) * 4.f / 3.f);
-        // Never behind the middle place, at most 60 units nearer.
-        CHECK(along <= distance + 0.5f);
-        CHECK(along >= distance - 60.5f);
+        // Facing the camera: Angle[2] = a faces (sin a, -cos a).
+        const float a = place.angle * 3.14159265f / 180.f;
+        const float toCamera = std::hypot(px, py);
+        CHECK(std::sin(a) * -px / toCamera + -std::cos(a) * -py / toCamera == doctest::Approx(1.f).epsilon(0.001));
     }
-    // The outer two are turned in, like Season 6.3's.
-    CHECK(Scenes::PlaceOfSlot(scene, 0).angle == doctest::Approx(120.f));
-    CHECK(Scenes::PlaceOfSlot(scene, 4).angle == doctest::Approx(40.f));
+    CHECK(Scenes::PlaceOfSlot(scene, -1).x == doctest::Approx(Scenes::PlaceOfSlot(scene, 0).x));
+    CHECK(Scenes::PlaceOfSlot(scene, 9).y == doctest::Approx(Scenes::PlaceOfSlot(scene, 4).y));
 }
 
 TEST_CASE("Season 9 scenes: the login screen's scene before and after the Realm is known")

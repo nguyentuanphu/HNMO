@@ -43,8 +43,8 @@ struct ScenePose
 [[nodiscard]] std::optional<ScenePose> ReadCameraFile(std::span<const std::uint8_t> file);
 
 // Where a character of the account stands in the Season 9 character select scene and which way it faces
-// (the game's Angle[2], degrees). Five places on a shallow arc across the view, centred on the scene's hero
-// position, each turned to the camera as the Season 6.3 places are (the outer two turned in).
+// (the game's Angle[2], degrees): the scene's five pedestals (objects 13 to 17 of EncTerrain94.obj), slot 0 on
+// the left of the view, each character facing the camera.
 struct CharacterPlace
 {
     float x = 0.f;
