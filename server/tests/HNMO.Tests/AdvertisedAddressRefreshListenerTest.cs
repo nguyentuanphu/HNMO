@@ -8,9 +8,12 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using HNMO.GameLogic;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
+using HNMO.Network.PlugIns;
+using HNMO.Persistence;
 
 /// <summary>
 /// A game server listener registers again at the connect server when the periodic refresh finds a new public address
