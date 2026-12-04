@@ -378,4 +378,7 @@
   <data name="EarthPrisonStrengthener" xml:space="preserve"><value>Tăng cường Ngục Đất</value></data>
   <data name="IronDefense" xml:space="preserve"><value>Phòng Thủ Thép</value></data>
   <data name="IronDefenseStrengthener" xml:space="preserve"><value>Tăng cường Phòng Thủ Thép</value></data>
+  <data name="Cure" xml:space="preserve"><value>Giải Trừ</value></data>
+  <data name="PartyHealing" xml:space="preserve"><value>Hồi Máu Nhóm</value></data>
+  <data name="PartyHealingStrengthener" xml:space="preserve"><value>Tăng cường Hồi Máu Nhóm</value></data>
 </root>

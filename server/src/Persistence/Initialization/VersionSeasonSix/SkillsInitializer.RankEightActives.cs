@@ -32,6 +32,9 @@ internal partial class SkillsInitializer
         SkillNumber.EarthPrisonStr,
         SkillNumber.IronDefenseLordEmperor,
         SkillNumber.IronDefenseStr,
+        SkillNumber.Cure,
+        SkillNumber.PartyHealing,
+        SkillNumber.PartyHealingStr,
     ];
 
     /// <summary>
@@ -43,6 +46,7 @@ internal partial class SkillsInitializer
         this.AddBloodStorm();
         this.AddEarthPrison();
         this.AddIronDefense();
+        this.AddCureAndPartyHealing();
         MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
@@ -107,6 +111,27 @@ internal partial class SkillsInitializer
         }
 
         this.AddActiveStrengthener(SkillNumber.IronDefenseStr, () => SkillNames.IronDefenseStrengthener, CharacterClasses.LordEmperor, SkillNumber.IronDefenseLordEmperor, 0, 31, 70, Formula632, Formula632, Stats.IronDefenseBonus);
+    }
+
+    /// <summary>
+    /// Cure (425, High Elf, rank 6 after Defense Increase Mastery): takes the debuffs off a player; range 6, 72 mana, 10 AG, cool
+    /// time 20 seconds (<c>CureSkillPlugIn</c>). Party Healing (426, rank 7): heals the target and up to 3 party members around it,
+    /// each 20 % less; range 6, 66 mana, 12 AG, 100 energy, cool time 10 seconds (<c>PartyHealingSkillPlugIn</c>). Party Healing
+    /// Strengthener (429, rank 8) heals 5.02 % to 44.08 % more (STID 22).
+    /// </summary>
+    /// <remarks>
+    /// Neither the suites nor the tooltips give Party Healing's amount: it heals as Heal (5 + energy / 5).
+    /// </remarks>
+    private void AddCureAndPartyHealing()
+    {
+        this.AddActiveSkill(SkillNumber.Cure, () => SkillNames.Cure, CharacterClasses.HighElf, 6, "0", distance: 6, ability: 10, mana: 72, skillType: SkillType.Other, restriction: SkillTargetRestriction.Player, parent: SkillNumber.DefenseIncreaseMastery);
+        if (this.AddActiveSkill(SkillNumber.PartyHealing, () => SkillNames.PartyHealing, CharacterClasses.HighElf, 7, "0", distance: 6, ability: 12, mana: 66, energy: 100, skillType: SkillType.Regeneration, restriction: SkillTargetRestriction.Player))
+        {
+            var heal = this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.Heal);
+            this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.PartyHealing).MagicEffectDef = heal.MagicEffectDef;
+        }
+
+        this.AddActiveStrengthener(SkillNumber.PartyHealingStr, () => SkillNames.PartyHealingStrengthener, CharacterClasses.HighElf, SkillNumber.PartyHealing, 6, 13, 72, Formula502, Formula502, Stats.MasterSkillEffectValue, rank: 8);
     }
 
     private void EnsureAttribute(AttributeDefinition attribute)

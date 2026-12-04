@@ -1140,4 +1140,13 @@
   <data name="IronDefenseStrengthener" xml:space="preserve">
     <value>Iron Defense Strengthener</value>
   </data>
+  <data name="Cure" xml:space="preserve">
+    <value>Cure</value>
+  </data>
+  <data name="PartyHealing" xml:space="preserve">
+    <value>Party Healing</value>
+  </data>
+  <data name="PartyHealingStrengthener" xml:space="preserve">
+    <value>Party Healing Strengthener</value>
+  </data>
 </root>
