@@ -193,6 +193,25 @@ internal class RankSixToNineActiveSkillsTest
         Assert.That(this.Skill(SkillNumber.PoisonArrowStr).MasterDefinition!.ReplacedSkill, Is.SameAs(arrow));
     }
 
+    /// <summary>Summon Satyros (after Summoned Monster Str 3) and Blind (after Weakness and Innovation Str): blind for 7 seconds halves the attack rates.</summary>
+    [Test]
+    public void SummonSatyrosAndBlind()
+    {
+        var summon = this.Skill(SkillNumber.SummonSatyros);
+        Assert.That(summon.SkillType, Is.EqualTo(SkillType.SummonMonster));
+        Assert.That(summon.MasterDefinition!.RequiredMasterSkills.Select(s => s.Number), Is.EqualTo(new[] { (short)SkillNumber.SummonedMonsterStr3 }));
+
+        var blind = this.Skill(SkillNumber.Blind);
+        Assert.That(blind.QualifiedCharacters.Select(c => c.Number), Is.EquivalentTo(new[] { DimensionMaster }));
+        Assert.That(blind.MasterDefinition!.RequiredMasterSkills.Select(s => s.Number), Is.EquivalentTo(new[] { (short)SkillNumber.WeaknessStrengthener, (short)SkillNumber.InnovationStrengthener }));
+        Assert.That(blind.MagicEffectDef!.Number, Is.EqualTo(0x49));
+        Assert.That(blind.MagicEffectDef.Duration!.ConstantValue.Value, Is.EqualTo(7));
+        Assert.That(blind.MagicEffectDef.PowerUpDefinitions.Select(p => p.TargetAttribute), Is.EquivalentTo(new[] { Stats.AttackRatePvm, Stats.AttackRatePvp }));
+        var strengthener = this.Skill(SkillNumber.BlindStrengthener);
+        Assert.That(Value(strengthener, 20), Is.EqualTo(0.0902f).Within(0.0001f), "its stun chance");
+        Assert.That(strengthener.MagicEffectDef, Is.SameAs(blind.MagicEffectDef));
+    }
+
     private static float Value(Skill skill, int level) => new SkillEntry { Skill = skill, Level = level }.CalculateValue();
 
     private Skill Skill(SkillNumber number) => this._configuration.Skills.First(s => s.Number == (short)number);

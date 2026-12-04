@@ -2385,5 +2385,14 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets PoisonArrowStrengthener from the configuration name resources.</summary>
         public static string PoisonArrowStrengthener { get { return ResourceManager.GetString("PoisonArrowStrengthener", resourceCulture); } }
+
+        /// <summary>Gets SummonSatyros from the configuration name resources.</summary>
+        public static string SummonSatyros { get { return ResourceManager.GetString("SummonSatyros", resourceCulture); } }
+
+        /// <summary>Gets Blind from the configuration name resources.</summary>
+        public static string Blind { get { return ResourceManager.GetString("Blind", resourceCulture); } }
+
+        /// <summary>Gets BlindStrengthener from the configuration name resources.</summary>
+        public static string BlindStrengthener { get { return ResourceManager.GetString("BlindStrengthener", resourceCulture); } }
     }
 }

@@ -39,6 +39,9 @@ internal partial class SkillsInitializer
         SkillNumber.BlessStrengthener,
         SkillNumber.PoisonArrow,
         SkillNumber.PoisonArrowStr,
+        SkillNumber.SummonSatyros,
+        SkillNumber.Blind,
+        SkillNumber.BlindStrengthener,
     ];
 
     /// <summary>
@@ -52,6 +55,7 @@ internal partial class SkillsInitializer
         this.AddIronDefense();
         this.AddCureAndPartyHealing();
         this.AddBlessAndPoisonArrow();
+        this.AddSummonSatyrosAndBlind();
         MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
@@ -168,6 +172,35 @@ internal partial class SkillsInitializer
 
         this.AddActiveSkill(SkillNumber.PoisonArrow, () => SkillNames.PoisonArrow, CharacterClasses.HighElf, 8, "130", DamageType.Physical, 130, 6, 27, 22, element: ElementalType.Poison);
         this.AddActiveStrengthener(SkillNumber.PoisonArrowStr, () => SkillNames.PoisonArrowStrengthener, CharacterClasses.HighElf, SkillNumber.PoisonArrow, 6, 29, 24);
+    }
+
+    /// <summary>
+    /// Summon Satyros (432, High Elf, rank 8 after Summoned Monster Strengthener 3): summons the Season 9 suite's Summoned Satyros
+    /// (monster 597) to fight for the elf, or in the Season 6.3 realm, which has no such monster, Kanturu's Satyros (353); 525 mana,
+    /// 52 AG, 280 energy. Blind (461, Dimension Master, rank 8 after Weakness and Innovation Strengthener): blinds the target and
+    /// those next to it for 7 seconds (the suites' <c>Duration</c>), lowering their attack success rate by half; no damage;
+    /// range 3, 115 mana, 25 AG, 201 energy, cool time 10 seconds (<c>BlindSkillPlugIn</c>). Blind Strengthener (463, rank 9):
+    /// a 1.2 % to 9.02 % chance (STID 1) to stun each of them for 2 seconds.
+    /// </summary>
+    /// <remarks>
+    /// The suites don't give how much Blind lowers the attack success rate: half is taken. The summon's strength is the
+    /// monster's own, strengthened by the Summoned Monster Strengtheners like the other summons.
+    /// </remarks>
+    private void AddSummonSatyrosAndBlind()
+    {
+        this.AddActiveSkill(SkillNumber.SummonSatyros, () => SkillNames.SummonSatyros, CharacterClasses.HighElf, 8, "0", ability: 52, mana: 525, energy: 280, skillType: SkillType.SummonMonster, parent: SkillNumber.SummonedMonsterStr3);
+
+        if (this.AddActiveSkill(SkillNumber.Blind, () => SkillNames.Blind, CharacterClasses.DimensionMaster, 8, "0", DamageType.Curse, 0, 3, 25, 115, 201, parent: SkillNumber.WeaknessStrengthener))
+        {
+            var blind = this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.Blind);
+            blind.MasterDefinition!.RequiredMasterSkills.Add(this.GameConfiguration.Skills.First(s => s.Number == (short)SkillNumber.InnovationStrengthener));
+            var effect = this.CreateBuffEffect(MagicEffectNumber.Blind, () => MagicEffectNames.BlindEffect, 7);
+            this.AddBuffPowerUp(effect, Stats.AttackRatePvm, 0.5f, aggregateType: AggregateType.Multiplicate);
+            this.AddBuffPowerUp(effect, Stats.AttackRatePvp, 0.5f, aggregateType: AggregateType.Multiplicate);
+            blind.MagicEffectDef = effect;
+        }
+
+        this.AddActiveStrengthener(SkillNumber.BlindStrengthener, () => SkillNames.BlindStrengthener, CharacterClasses.DimensionMaster, SkillNumber.Blind, 3, 27, 126, Formula120Value, Formula120, Stats.MasterSkillEffectValue);
     }
 
     private void EnsureAttribute(AttributeDefinition attribute)

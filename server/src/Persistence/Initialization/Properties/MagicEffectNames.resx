@@ -180,4 +180,7 @@
   <data name="BlessEffect" xml:space="preserve">
     <value>Bless</value>
   </data>
+  <data name="BlindEffect" xml:space="preserve">
+    <value>Blind</value>
+  </data>
 </root>
