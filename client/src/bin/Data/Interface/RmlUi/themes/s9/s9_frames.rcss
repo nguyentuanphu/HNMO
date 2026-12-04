@@ -86,3 +86,26 @@ body { --item-cell: 26px; }
 
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
 .s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }
+
+/* A wallet label placed on an S9 text field (the shop's repair cost, the storage's Zen): its words
+   stay, without modern's plate or coin. */
+.s9-frame .modern-wallet-px.s9-anchored {
+	display: block;
+	background-color: transparent;
+	decorator: none;
+	border-width: 0px;
+	box-shadow: none;
+}
+.s9-frame .modern-wallet-px.s9-anchored .modern-wallet-coin-px { display: none; }
+.s9-frame .modern-wallet-px.s9-anchored.hidden { display: none; }
+
+/* The storage's and shop's S9 buttons: the S9 script writes their words into a text field the art
+   leaves empty, so modern's glyph (deposit, withdraw, lock, expand, repair) marks them instead. */
+.s9-frame .s9-button.stor-btn-insert .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-take .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.stor-btn-lock .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-expand .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.shop-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.shop-btn-repair-all .modern-icon-btn-glyph-px {
+	display: block;
+	text-align: center;
+	padding-top: 6px;
+	color: #d8c8a0;
+}

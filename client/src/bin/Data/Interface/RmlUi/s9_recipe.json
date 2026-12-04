@@ -14,6 +14,18 @@
     {
       "id": "CharacterFrame",
       "ozgFile": "CharacterFrame.ozg"
+    },
+    {
+      "id": "NpcShop",
+      "ozgFile": "NpcShop.ozg"
+    },
+    {
+      "id": "StorageInven",
+      "ozgFile": "StorageInven.ozg"
+    },
+    {
+      "id": "ChatWindow",
+      "ozgFile": "ChatWindow.ozg"
     }
   ]
 }
