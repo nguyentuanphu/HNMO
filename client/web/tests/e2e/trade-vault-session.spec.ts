@@ -3,7 +3,7 @@
 // - a vault zen box left open while the vault page changes closes, and no zen moves on either page or in the bag.
 // Two browsers (test5, test6) stand in Lorencia for the trade; test300 uses the Lorencia vault. Needs the game server
 // (BASE_URL); zen and items are compared before and after on both sides.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { enterWorld, dismissOnboarding } from './helpers.js';
 
 type G = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -12,8 +12,19 @@ const state = (page: Page) => g<{ money: number; bag: number; vault: number }>(p
 
 test('trade: OK on the item-change warning of an ended trade does nothing in the next trade', async ({ browser }) => {
   test.setTimeout(8 * 60_000);
-  const errors: string[] = [];
   const ca = await browser.newContext(), cb = await browser.newContext();
+  // The test's own contexts: closed even when it fails, or their game pages keep rendering in the worker's browser
+  // and slow the next tests of that worker.
+  try {
+    await tradeAfterOldWarning(ca, cb);
+  } finally {
+    await ca.close().catch(() => undefined);
+    await cb.close().catch(() => undefined);
+  }
+});
+
+async function tradeAfterOldWarning(ca: BrowserContext, cb: BrowserContext): Promise<void> {
+  const errors: string[] = [];
   const a = await ca.newPage(), b = await cb.newPage();
   for (const p of [a, b]) p.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([enterWorld(a, 'test5'), enterWorld(b, 'test6')]);
@@ -66,11 +77,13 @@ test('trade: OK on the item-change warning of an ended trade does nothing in the
   expect(after.a.bag).toBe(before.a.bag);
   expect(after.b.bag).toBe(before.b.bag);
   expect(errors).toEqual([]);
-  await ca.close(); await cb.close();
-});
+}
 
 async function openVault(page: Page): Promise<void> {
-  await page.evaluate(() => (window as G).__game.online.say('/move lorencia'));
+  // Warp only from another map. On Lorencia already, /move lorencia is a teleport inside the map: both polls below
+  // pass before the server's answer arrives, and that answer (OnlineWorld.mapChanged) drops the walk asked for
+  // meanwhile, so the hero stayed where the warp put it, out of the vault keeper's sight.
+  if (await g<number | null>(page, 'g.mapNumber') !== 0) await page.evaluate(() => (window as G).__game.online.say('/move lorencia'));
   await expect.poll(() => g<number>(page, 'g.mapNumber'), { timeout: 60_000 }).toBe(0);
   await expect.poll(() => g<boolean>(page, '!g.online.changingMap'), { timeout: 60_000 }).toBe(true);
   await expect.poll(() => g<boolean>(page, 'g.online.walkTo({ x: 144, y: 113 })'), { timeout: 60_000 }).toBe(true);

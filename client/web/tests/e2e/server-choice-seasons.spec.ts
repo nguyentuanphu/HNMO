@@ -70,6 +70,10 @@ async function expectRowsClear(page: Page): Promise<void> {
 test('two seasons: every world button and its season label are readable, nothing overlaps, on desktop and phone', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   await page.setViewportSize({ width: 1600, height: 900 });
+  // One season only (the CI demo runs no Season 9 program): skipped from the bridge's own answer. The poll for both
+  // seasons' buttons below can't tell "Season 9 hasn't answered yet" from "there is no Season 9", and failed after 60 s.
+  const seasons = await (await page.request.get('/data/seasons.json')).json() as { realms?: { s9?: { state?: string } } };
+  test.skip(seasons.realms?.s9?.state === 'off', 'Season 9 is off on this server: one season, no season labels');
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', account);
   await page.fill('#password', account);
