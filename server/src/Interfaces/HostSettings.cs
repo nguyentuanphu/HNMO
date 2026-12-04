@@ -40,6 +40,21 @@ public sealed class HostSettings
     public string PublicAddress { get; set; } = "localhost";
 
     /// <summary>
+    /// Gets or sets the address the game servers tell players for public hosting behind a router or cloud NAT, whose
+    /// public IP is not on this computer's network card (gateway mode). Empty (the default) keeps the local behaviour:
+    /// the servers are started with <c>-resolveIP:loopback</c> and every player is told the address they reached this
+    /// computer on. <c>public</c> asks a public IP service; any other value is a DNS name or an IPv4 address.
+    /// Players on this computer or a private network (LAN) are still told the address they used.
+    /// </summary>
+    public string GameAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets how often (seconds) a looked up <see cref="GameAddress"/> (<c>public</c> or a DNS name) is looked
+    /// up again, so that a changed public IP is advertised without a restart. 0 turns it off; otherwise 30 to 86400.
+    /// </summary>
+    public int GameAddressRefreshSeconds { get; set; } = 300;
+
+    /// <summary>
     /// Gets or sets the URLs the web bridge listens on.
     /// </summary>
     public string WebUrls { get; set; } = "http://0.0.0.0:8080";
