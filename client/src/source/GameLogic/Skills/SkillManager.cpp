@@ -6,6 +6,7 @@
 #include "Character/CharacterManager.h"
 #include "World/MapInfra/MapManager.h"
 #include "Engine/Object/ZzzCharacter.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
 
 CSkillManager gSkillManager;
 
@@ -79,6 +80,15 @@ const std::map<ActionSkillType, ActionSkillType> SKILL_REPLACEMENTS = {
     {AT_SKILL_HP_UP_OURFORCES_STR, AT_SKILL_HP_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_STR, AT_SKILL_DEF_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_MASTERY, AT_SKILL_DEF_UP_OURFORCES_STR},
+    // The strengtheners of the rank 6-9 active skills (GameLogic/Skills/MasterActiveSkills.h).
+    {AT_SKILL_BLOOD_STORM_STR, AT_SKILL_BLOOD_STORM},
+    {AT_SKILL_EARTH_PRISON_STR, AT_SKILL_EARTH_PRISON},
+    {AT_SKILL_IRON_DEFENSE_STR, AT_SKILL_IRON_DEFENSE},
+    {AT_SKILL_PARTY_HEALING_STR, AT_SKILL_PARTY_HEALING},
+    {AT_SKILL_BLESS_STR, AT_SKILL_BLESS},
+    {AT_SKILL_POISON_ARROW_STR, AT_SKILL_POISON_ARROW},
+    {AT_SKILL_BLIND_STR, AT_SKILL_BLIND},
+    {AT_SKILL_BLOOD_HOWLING_STR, AT_SKILL_BLOOD_HOWLING},
 };
 
 extern bool CheckAttack();
@@ -218,6 +228,9 @@ float CSkillManager::GetSkillDistance(int Index, CHARACTER* c)
     {
         Distance += 2;
     }
+
+    // The rank 6-9 active skills land as far as the server lets them (Earth Prison's data says 0, the server 3).
+    Distance = GameLogic::Skills::MasterActives::CastRange(Index, Distance);
 
     return Distance;
 }

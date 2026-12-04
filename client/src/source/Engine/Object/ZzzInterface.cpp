@@ -55,6 +55,8 @@
 #include "UI/Dialogs/GenericConfirmDialog.h"
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "UI/Scaling/UITransform.h"
 #include "World/MapInfra/w_MapHeaders.h"
 #include "GameLogic/Combat/DuelMgr.h"
@@ -1490,6 +1492,11 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
         }
         break;
         default:
+            // The rank 6-9 active master skills cast where the walk toward their aim ends.
+            if (GameLogic::Skills::MasterActives::IsMasterActive(iSkill))
+            {
+                GameLogic::Combat::CastMasterActiveSkill(c, iSkill, Distance, true);
+            }
             break;
         }
     }
