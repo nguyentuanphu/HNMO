@@ -46,12 +46,16 @@ struct GfxShapeFill
     bool isBitmap = false;
     bool smoothed = false;
     bool repeat = false;
+    // Where the shape's edges draw this fill, in the shape's pixels; unset when no edge uses it.
+    bool hasExtent = false;
+    GfxRect extent;
 };
 
 struct GfxShape
 {
     std::uint16_t charId = 0;
     GfxRect bounds;
+    // Every bitmap fill, from the shape's first style array and from each later NewStyles record.
     std::vector<GfxShapeFill> bitmapFills;
 };
 

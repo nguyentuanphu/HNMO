@@ -111,6 +111,9 @@ public:
     {
         int bitmapId = 0;
         Matrix matrix;
+        // Where the shape's edges draw this fill; without one (an older importer), the shape's bounds.
+        bool hasExtent = false;
+        float xMin = 0.f, yMin = 0.f, xMax = 0.f, yMax = 0.f;
     };
     struct Shape
     {

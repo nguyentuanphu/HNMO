@@ -232,6 +232,42 @@ TEST_CASE("S9 frame buttons give each labelled frame's bitmaps and frame 1 stays
     CHECK(layout->States("g_root/missing", {"up"}).empty());
 }
 
+TEST_CASE("S9 frame art draws each fill over its own extent, not the whole shape [data][season]")
+{
+    // One 200 x 300 shape: a 73 px header bitmap over its top, a body bitmap over the rest.
+    constexpr const char* Json = R"({
+      "canvasRect": {"xMin": 0.0, "yMin": 0.0, "xMax": 1024.0, "yMax": 768.0},
+      "externalImages": [
+        {"charId": 100, "normalizedPng": "header.png", "gfxWidth": 200, "gfxHeight": 73},
+        {"charId": 101, "normalizedPng": "body.png", "gfxWidth": 200, "gfxHeight": 227}
+      ],
+      "shapes": [
+        {"charId": 1, "bounds": {"xMin": 0, "yMin": 0, "xMax": 200, "yMax": 300},
+         "bitmapFills": [
+           {"bitmapCharId": 100, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 0},
+            "extent": {"xMin": 0, "yMin": 0, "xMax": 200, "yMax": 73}},
+           {"bitmapCharId": 101, "matrix": {"sx": 20, "sy": 20, "r0": 0, "r1": 0, "tx": 0, "ty": 73},
+            "extent": {"xMin": 0, "yMin": 73, "xMax": 200, "yMax": 300}}]}
+      ],
+      "sprites": [],
+      "rootPlacements": [
+        {"depth": 1, "charId": 1, "name": "g_root", "matrix": {"sx": 1, "sy": 1, "r0": 0, "r1": 0, "tx": 100, "ty": 50}}
+      ]
+    })";
+    std::string error;
+    const auto layout = S9FrameLayout::Parse(Json, &error);
+    REQUIRE_MESSAGE(layout.has_value(), error);
+    const auto art = layout->Art("g_root");
+    REQUIRE(art.size() == 2);
+    CHECK(art[0].png == "header.png");
+    CheckRect(art[0].rect, 100.f, 50.f, 200.f, 73.f);
+    // Its own extent: no last row stretched over the body.
+    CHECK_FALSE(art[0].nineSlice);
+    CHECK(art[1].png == "body.png");
+    CheckRect(art[1].rect, 100.f, 123.f, 200.f, 227.f);
+    CHECK_FALSE(art[1].nineSlice);
+}
+
 TEST_CASE("S9 frame gauges split the empty look from the fill their last frame shows [data][season]")
 {
     // An orb as pbHP draws it (the empty orb, a mask that grows over the frames, the liquid under the

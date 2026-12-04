@@ -1,5 +1,6 @@
 #include "GameLogic/SeasonNine/S9GfxParser.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace GameLogic::SeasonNine
@@ -286,8 +287,10 @@ bool ParseFillStyleArray(ByteReader& r, std::uint16_t shapeTag, std::vector<GfxS
     return true;
 }
 
+// `styleToFill`, when given, gets one entry per fill style: its index in `outFills`, or -1 for a fill
+// that is not a bitmap.
 bool ParseFillStyleArraySpan(std::span<const std::uint8_t> data, std::size_t& pos, std::uint16_t shapeTag,
-                             std::vector<GfxShapeFill>& outFills)
+                             std::vector<GfxShapeFill>& outFills, std::vector<int>* styleToFill = nullptr)
 {
     if (pos >= data.size()) return false;
     std::uint16_t count = data[pos++];
@@ -302,6 +305,8 @@ bool ParseFillStyleArraySpan(std::span<const std::uint8_t> data, std::size_t& po
     {
         if (pos >= data.size()) return false;
         const std::uint8_t fillType = data[pos++];
+        if (styleToFill != nullptr)
+            styleToFill->push_back(fillType >= 0x40 && fillType <= 0x43 ? static_cast<int>(outFills.size()) : -1);
         if (fillType == 0x00)
         {
             const std::size_t colorBytes = (shapeTag >= 32) ? 4u : 3u;
@@ -350,6 +355,124 @@ bool ParseFillStyleArraySpan(std::span<const std::uint8_t> data, std::size_t& po
         }
     }
     return true;
+}
+
+bool SkipLineStyleArraySpan(std::span<const std::uint8_t> data, std::size_t& pos, std::uint16_t shapeTag)
+{
+    if (pos >= data.size()) return false;
+    std::size_t count = data[pos++];
+    if (count == 0xFF && shapeTag >= 22)
+    {
+        if (pos + 2 > data.size()) return false;
+        count = static_cast<std::size_t>(data[pos]) | (static_cast<std::size_t>(data[pos + 1]) << 8);
+        pos += 2;
+    }
+    const std::size_t bytes = count * (2u + (shapeTag >= 32 ? 4u : 3u));
+    if (pos + bytes > data.size()) return false;
+    pos += bytes;
+    return true;
+}
+
+// The shape's edges, read only for where each bitmap fill is drawn: a fill's extent is the box of the
+// edges that use it (a curve counts its control point). Fills from the records' NewStyles are added to
+// shape.bitmapFills. `styleToFill` maps the first style array, already read from `pos` on.
+void ParseShapeRecords(std::span<const std::uint8_t> data, std::size_t pos, std::uint16_t shapeTag, GfxShape& shape,
+                       std::vector<int> styleToFill)
+{
+    constexpr std::size_t MaxRecords = 200000;
+    if (!SkipLineStyleArraySpan(data, pos, shapeTag) || pos >= data.size())
+        return;
+    BitReader bits(data.subspan(pos));
+    int fillBits = static_cast<int>(bits.ReadUB(4));
+    int lineBits = static_cast<int>(bits.ReadUB(4));
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::uint32_t fill0 = 0;
+    std::uint32_t fill1 = 0;
+    auto grow = [&](std::uint32_t style, std::int32_t px, std::int32_t py) {
+        if (style == 0 || style > styleToFill.size() || styleToFill[style - 1] < 0)
+            return;
+        GfxShapeFill& fill = shape.bitmapFills[static_cast<std::size_t>(styleToFill[style - 1])];
+        const float fx = static_cast<float>(px) / 20.0f;
+        const float fy = static_cast<float>(py) / 20.0f;
+        if (!fill.hasExtent)
+        {
+            fill.extent = {fx, fy, fx, fy};
+            fill.hasExtent = true;
+            return;
+        }
+        fill.extent.xMin = std::min(fill.extent.xMin, fx);
+        fill.extent.yMin = std::min(fill.extent.yMin, fy);
+        fill.extent.xMax = std::max(fill.extent.xMax, fx);
+        fill.extent.yMax = std::max(fill.extent.yMax, fy);
+    };
+    auto edgePoint = [&](std::int32_t px, std::int32_t py) {
+        grow(fill0, px, py);
+        grow(fill1, px, py);
+    };
+    for (std::size_t record = 0; record < MaxRecords && bits.Ok(); ++record)
+    {
+        if (bits.ReadUB(1) == 0)
+        {
+            const std::uint32_t flags = bits.ReadUB(5);
+            if (flags == 0 || !bits.Ok())
+                return; // EndShapeRecord
+            if ((flags & 0x01u) != 0)
+            {
+                const int n = static_cast<int>(bits.ReadUB(5));
+                x = bits.ReadSB(n);
+                y = bits.ReadSB(n);
+            }
+            if ((flags & 0x02u) != 0)
+                fill0 = bits.ReadUB(fillBits);
+            if ((flags & 0x04u) != 0)
+                fill1 = bits.ReadUB(fillBits);
+            if ((flags & 0x08u) != 0)
+                (void)bits.ReadUB(lineBits);
+            if ((flags & 0x10u) != 0 && shapeTag >= 22)
+            {
+                bits.Align();
+                std::size_t at = pos + bits.BytePos();
+                styleToFill.clear();
+                if (!ParseFillStyleArraySpan(data, at, shapeTag, shape.bitmapFills, &styleToFill) ||
+                    !SkipLineStyleArraySpan(data, at, shapeTag) || at >= data.size())
+                    return;
+                pos = at;
+                bits = BitReader(data.subspan(pos));
+                fillBits = static_cast<int>(bits.ReadUB(4));
+                lineBits = static_cast<int>(bits.ReadUB(4));
+            }
+            continue;
+        }
+        const bool straight = bits.ReadUB(1) != 0;
+        const int n = static_cast<int>(bits.ReadUB(4)) + 2;
+        const std::int32_t startX = x;
+        const std::int32_t startY = y;
+        if (straight)
+        {
+            if (bits.ReadUB(1) != 0)
+            {
+                x += bits.ReadSB(n);
+                y += bits.ReadSB(n);
+            }
+            else if (bits.ReadUB(1) != 0)
+                y += bits.ReadSB(n);
+            else
+                x += bits.ReadSB(n);
+        }
+        else // curved
+        {
+            x += bits.ReadSB(n);
+            y += bits.ReadSB(n);
+            edgePoint(x, y);
+            x += bits.ReadSB(n);
+            y += bits.ReadSB(n);
+        }
+        if (!bits.Ok())
+            return;
+        edgePoint(startX, startY);
+        edgePoint(x, y);
+    }
 }
 
 bool ParsePlaceObject(std::uint16_t tag, std::span<const std::uint8_t> body, GfxPlacement& outPlace)
@@ -513,7 +636,9 @@ bool ParseTagStream(std::span<const std::uint8_t> stream, ParsedGfxLayout& layou
                 return false;
             }
             std::size_t sp = 2 + rc;
-            (void)ParseFillStyleArraySpan(body, sp, tag, shape.bitmapFills);
+            std::vector<int> styleToFill;
+            if (ParseFillStyleArraySpan(body, sp, tag, shape.bitmapFills, &styleToFill))
+                ParseShapeRecords(body, sp, tag, shape, std::move(styleToFill));
             layout.shapes.push_back(std::move(shape));
         }
         else if (tag == 39) // DefineSprite

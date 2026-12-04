@@ -279,11 +279,14 @@ json SerializeGfxLayout(const ParsedGfxLayout& layout)
         json fills = json::array();
         for (const auto& fill : s.bitmapFills)
         {
-            fills.push_back({{"bitmapCharId", fill.bitmapCharId},
-                             {"isBitmap", fill.isBitmap},
-                             {"smoothed", fill.smoothed},
-                             {"repeat", fill.repeat},
-                             {"matrix", matrixToJson(fill.matrix)}});
+            json entry{{"bitmapCharId", fill.bitmapCharId},
+                       {"isBitmap", fill.isBitmap},
+                       {"smoothed", fill.smoothed},
+                       {"repeat", fill.repeat},
+                       {"matrix", matrixToJson(fill.matrix)}};
+            if (fill.hasExtent)
+                entry["extent"] = rectToJson(fill.extent);
+            fills.push_back(std::move(entry));
         }
         shapes.push_back({{"charId", s.charId}, {"bounds", rectToJson(s.bounds)}, {"bitmapFills", std::move(fills)}});
     }

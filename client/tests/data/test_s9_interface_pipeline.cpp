@@ -60,6 +60,44 @@ std::vector<std::uint8_t> MakeDdsHeader(std::uint32_t width, std::uint32_t heigh
     return h;
 }
 
+// Writes SWF bit fields, most significant bit first.
+class BitWriter
+{
+public:
+    void Unsigned(std::uint32_t value, int bits)
+    {
+        for (int i = bits - 1; i >= 0; --i)
+            Bit((value >> i) & 1u);
+    }
+    void Signed(std::int32_t value, int bits) { Unsigned(static_cast<std::uint32_t>(value), bits); }
+    void Align()
+    {
+        while (m_used != 0)
+            Bit(0);
+    }
+    void Byte(std::uint8_t value)
+    {
+        Align();
+        m_bytes.push_back(value);
+    }
+    const std::vector<std::uint8_t>& Bytes()
+    {
+        Align();
+        return m_bytes;
+    }
+
+private:
+    void Bit(std::uint32_t bit)
+    {
+        if (m_used == 0)
+            m_bytes.push_back(0);
+        m_bytes.back() = static_cast<std::uint8_t>(m_bytes.back() | (bit << (7 - m_used)));
+        m_used = (m_used + 1) % 8;
+    }
+    std::vector<std::uint8_t> m_bytes;
+    int m_used = 0;
+};
+
 std::vector<std::uint8_t> MakeTag(std::uint16_t tag, std::span<const std::uint8_t> body)
 {
     std::vector<std::uint8_t> out;
@@ -262,6 +300,103 @@ TEST_CASE("S9GfxParser keeps each placement's frame, a sprite's removals and its
     CHECK(parsedSprite.labels[0].frame == 1);
     CHECK(parsedSprite.labels[1].name == "over");
     CHECK(parsedSprite.labels[1].frame == 2);
+}
+
+TEST_CASE("S9GfxParser reads every bitmap fill of a shape with the extent its edges draw [data][season]")
+{
+    // DefineShape2 5: a 100 x 253 px window whose header (bitmap 7) covers y 0..73 and whose body, from
+    // a NewStyles record, is bitmap 6 over y 73..253 -- one shape, two bitmaps, as the S9 windows are.
+    constexpr int Bits = 15;
+    BitWriter shape;
+    shape.Byte(5);
+    shape.Byte(0);
+    shape.Unsigned(Bits, 5); // bounds
+    shape.Signed(0, Bits);
+    shape.Signed(2000, Bits);
+    shape.Signed(0, Bits);
+    shape.Signed(5060, Bits);
+    shape.Byte(1);    // one fill style
+    shape.Byte(0x41); // clipped bitmap
+    shape.Byte(7);
+    shape.Byte(0);
+    shape.Byte(0x00); // identity matrix
+    shape.Byte(0);    // no line styles
+    shape.Unsigned(1, 4); // fill bits
+    shape.Unsigned(0, 4); // line bits
+    auto box = [&shape](std::int32_t top, std::int32_t height) {
+        shape.Unsigned(0b11, 2); // edge, straight
+        shape.Unsigned(Bits - 2, 4);
+        shape.Unsigned(0b00, 2); // horizontal
+        shape.Signed(2000, Bits);
+        shape.Unsigned(0b11, 2);
+        shape.Unsigned(Bits - 2, 4);
+        shape.Unsigned(0b01, 2); // vertical
+        shape.Signed(height, Bits);
+        shape.Unsigned(0b11, 2);
+        shape.Unsigned(Bits - 2, 4);
+        shape.Unsigned(0b1, 1); // general
+        shape.Signed(-2000, Bits);
+        shape.Signed(-height, Bits);
+        (void)top;
+    };
+    shape.Unsigned(0, 1); // style change: move to (0, 0), fill1 = 1
+    shape.Unsigned(0b00101, 5);
+    shape.Unsigned(Bits, 5);
+    shape.Signed(0, Bits);
+    shape.Signed(0, Bits);
+    shape.Unsigned(1, 1);
+    box(0, 1460);
+    shape.Unsigned(0, 1); // style change: move to (0, 73 px), fill1 = 1, new styles
+    shape.Unsigned(0b10101, 5);
+    shape.Unsigned(Bits, 5);
+    shape.Signed(0, Bits);
+    shape.Signed(1460, Bits);
+    shape.Unsigned(1, 1);
+    shape.Byte(2);    // two fill styles: a solid colour, then bitmap 6
+    shape.Byte(0x00);
+    shape.Byte(10);
+    shape.Byte(20);
+    shape.Byte(30);
+    shape.Byte(0x41);
+    shape.Byte(6);
+    shape.Byte(0);
+    shape.Byte(0x00);
+    shape.Byte(0);
+    shape.Unsigned(2, 4);
+    shape.Unsigned(0, 4);
+    shape.Unsigned(0, 1); // fill1 = 2 (the bitmap)
+    shape.Unsigned(0b00100, 5);
+    shape.Unsigned(2, 2);
+    box(1460, 3600);
+    shape.Unsigned(0, 6); // end
+    const std::vector<std::uint8_t> body = shape.Bytes();
+
+    std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+    const auto tag = MakeTag(22, body);
+    gfx.insert(gfx.end(), tag.begin(), tag.end());
+    const auto end = MakeTag(0, {});
+    gfx.insert(gfx.end(), end.begin(), end.end());
+    const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+    gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+    gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+
+    const ParsedGfxLayout parsed = ParseGfxLayout(gfx);
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.shapes.size() == 1);
+    const GfxShape& parsedShape = parsed.shapes[0];
+    CHECK(parsedShape.bounds.yMax == doctest::Approx(253.f));
+    REQUIRE(parsedShape.bitmapFills.size() == 2);
+    CHECK(parsedShape.bitmapFills[0].bitmapCharId == 7);
+    REQUIRE(parsedShape.bitmapFills[0].hasExtent);
+    CHECK(parsedShape.bitmapFills[0].extent.xMin == doctest::Approx(0.f));
+    CHECK(parsedShape.bitmapFills[0].extent.yMin == doctest::Approx(0.f));
+    CHECK(parsedShape.bitmapFills[0].extent.xMax == doctest::Approx(100.f));
+    CHECK(parsedShape.bitmapFills[0].extent.yMax == doctest::Approx(73.f));
+    CHECK(parsedShape.bitmapFills[1].bitmapCharId == 6);
+    REQUIRE(parsedShape.bitmapFills[1].hasExtent);
+    CHECK(parsedShape.bitmapFills[1].extent.yMin == doctest::Approx(73.f));
+    CHECK(parsedShape.bitmapFills[1].extent.yMax == doctest::Approx(253.f));
+    CHECK(parsedShape.bitmapFills[1].extent.xMax == doctest::Approx(100.f));
 }
 
 TEST_CASE("S9InterfaceImporter decodes synthetic ozg+ozd, hits content cache, and rejects escape/corrupt assets [data][season]")

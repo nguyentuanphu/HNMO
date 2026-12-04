@@ -223,7 +223,18 @@ std::optional<S9FrameLayout> S9FrameLayout::Parse(std::string_view text, std::st
         }
         for (const json& fill : Array(shape, "bitmapFills"))
             if (fill.is_object())
-                s.fills.push_back({Integer(fill, "bitmapCharId", NoBitmap), ReadMatrix(fill)});
+            {
+                Fill f{Integer(fill, "bitmapCharId", NoBitmap), ReadMatrix(fill)};
+                if (const auto extent = fill.find("extent"); extent != fill.end() && extent->is_object())
+                {
+                    f.hasExtent = true;
+                    f.xMin = Number(*extent, "xMin");
+                    f.yMin = Number(*extent, "yMin");
+                    f.xMax = Number(*extent, "xMax");
+                    f.yMax = Number(*extent, "yMax");
+                }
+                s.fills.push_back(f);
+            }
         layout.m_shapes[Integer(shape, "charId")] = std::move(s);
     }
 
@@ -413,25 +424,33 @@ void S9FrameLayout::Collect(const Node& node, int depthLeft, const std::set<std:
             piece.png = image->second.png;
             piece.imageWidth = image->second.width;
             piece.imageHeight = image->second.height;
+            // The fill's own part of the shape (a window body and its header are one shape, each drawn
+            // with its own bitmap), else the whole shape.
+            const float left = fill.hasExtent ? fill.xMin : shape.xMin;
+            const float top = fill.hasExtent ? fill.yMin : shape.yMin;
+            const float right = fill.hasExtent ? fill.xMax : shape.xMax;
+            const float bottom = fill.hasExtent ? fill.yMax : shape.yMax;
+            if (right - left <= 0.f || bottom - top <= 0.f)
+                continue;
             float x0, y0, x1, y1;
-            TransformBox(node.world, shape.xMin, shape.yMin, shape.xMax, shape.yMax, x0, y0, x1, y1);
+            TransformBox(node.world, left, top, right, bottom, x0, y0, x1, y1);
             piece.rect = {x0, y0, x1 - x0, y1 - y0, true};
 
             const float w = static_cast<float>(piece.imageWidth);
             const float h = static_cast<float>(piece.imageHeight);
             const float pixelX = std::abs(fill.matrix.sx) / FillUnitsPerPixel;
             const float pixelY = std::abs(fill.matrix.sy) / FillUnitsPerPixel;
-            const float shapeW = shape.xMax - shape.xMin;
-            const float shapeH = shape.yMax - shape.yMin;
+            const float shapeW = right - left;
+            const float shapeH = bottom - top;
             if (node.grid != nullptr)
             {
                 // A scale-9 sprite: its corners keep their size, its middle stretches.
                 const float px = pixelX > 0.f ? pixelX : 1.f;
                 const float py = pixelY > 0.f ? pixelY : 1.f;
-                piece.insetLeft = Clamp((node.grid->xMin - shape.xMin) / px, 0.f, (w - 1.f) / 2.f);
-                piece.insetRight = Clamp((shape.xMax - node.grid->xMax) / px, 0.f, (w - 1.f) / 2.f);
-                piece.insetTop = Clamp((node.grid->yMin - shape.yMin) / py, 0.f, (h - 1.f) / 2.f);
-                piece.insetBottom = Clamp((shape.yMax - node.grid->yMax) / py, 0.f, (h - 1.f) / 2.f);
+                piece.insetLeft = Clamp((node.grid->xMin - left) / px, 0.f, (w - 1.f) / 2.f);
+                piece.insetRight = Clamp((right - node.grid->xMax) / px, 0.f, (w - 1.f) / 2.f);
+                piece.insetTop = Clamp((node.grid->yMin - top) / py, 0.f, (h - 1.f) / 2.f);
+                piece.insetBottom = Clamp((bottom - node.grid->yMax) / py, 0.f, (h - 1.f) / 2.f);
             }
             else
             {
