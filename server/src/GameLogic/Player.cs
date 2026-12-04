@@ -2364,6 +2364,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this._storages.CreateForCharacter(selectedCharacter);
         this.ReleaseSkillList();
+        var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
+        if (refundedPoints > 0 || unlearnableSkills.Count > 0)
+        {
+            this.Logger.LogInformation("Master skills {Skills} of character {Character} are not in the master tree of its class; {Points} master points given back.", string.Join(",", unlearnableSkills), selectedCharacter.Name, refundedPoints);
+        }
+
         this.SkillList = new SkillList(this);
         this.SetReclaimableAttributesBeforeEnterGame();
         if (this.DetermineComboDefinition() is { } comboDefinition)

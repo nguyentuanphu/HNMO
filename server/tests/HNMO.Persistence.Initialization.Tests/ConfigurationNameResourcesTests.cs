@@ -100,7 +100,7 @@ internal class ConfigurationNameResourcesTests
     public async Task ResourceKeysMatchInitializedEntitiesAsync()
     {
         var usedSourceKeys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var version in new[] { "075", "095d", "Season6" })
+        foreach (var version in new[] { "075", "095d", "Season6", "Season9" })
         {
             var provider = new InMemoryPersistenceContextProvider();
             DataInitializationBase initializer = version switch
@@ -112,6 +112,12 @@ internal class ConfigurationNameResourcesTests
             await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
             using var context = provider.CreateNewContext();
             var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            if (version == "Season9")
+            {
+                // The Season 9 realm's database also has the nodes of the Season 9 master tree.
+                await new Updates.SeasonNine.SeasonNineMasterTreeUpdatePlugIn(() => true).ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            }
+
             var names = LocalizedCaption.FindAll(configuration).Select(caption => caption.Value)
                 .Where(name => name.SourceKey is not null
                                && !name.SourceKey.StartsWith("ItemNames/", StringComparison.Ordinal)
