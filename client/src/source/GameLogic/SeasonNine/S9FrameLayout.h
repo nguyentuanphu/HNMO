@@ -206,6 +206,16 @@ float FitTextFontSize(float fieldSize, float fontSize, float width, float room, 
 // keeps too), its font no taller than the line leaves room for.
 S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter);
 
+// A line HNMO writes as one string, "<label>: <number>" ("Point: 20000"), for an S9 window that sets the label
+// and the number in fields of their own: the label without its colon, and the number. No number at the end:
+// the whole text as the label.
+struct LabelAndNumber
+{
+    std::string label;
+    std::string number;
+};
+LabelAndNumber SplitLabelAndNumber(std::string_view text);
+
 // A canvas length to the nearest half pixel: the frames are laid out in whole and half pixels, and the
 // player's float matrices leave hairs (an 8-slot grid 207.9 px wide fits only seven 26 px cells).
 float SnapToHalfPixel(float value);

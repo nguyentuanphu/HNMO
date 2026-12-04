@@ -143,6 +143,8 @@ namespace mu::ui::window
 
             Rml::String levelText;
             Rml::String levelUpPointText;
+            // The same split into its label and its number, for a theme that sets them apart (Season 9).
+            Rml::String levelUpPointLabel, levelUpPointValue;
             Rml::String expText;
             Rml::String pointProbabilityText;
             Rml::String pointText;

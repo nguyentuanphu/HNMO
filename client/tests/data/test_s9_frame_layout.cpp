@@ -526,3 +526,16 @@ TEST_CASE("S9 lengths snap to half pixels and S9 documents drop bindings by elem
     CHECK(UI::RmlBridge::StripElementAttribute(markup, "missing", "data-style-opacity") == markup);
     CHECK(UI::RmlBridge::StripElementAttribute(markup, "classname", "data-class-on") == markup);
 }
+TEST_CASE("S9 one-string lines split into their label and their number [data][season]")
+{
+    const auto point = SplitLabelAndNumber("Point: 20000");
+    CHECK(point.label == "Point");
+    CHECK(point.number == "20000");
+    const auto spaced = SplitLabelAndNumber("Punkte 1,250");
+    CHECK(spaced.label == "Punkte");
+    CHECK(spaced.number == "1,250");
+    const auto none = SplitLabelAndNumber("No points");
+    CHECK(none.label == "No points");
+    CHECK(none.number.empty());
+    CHECK(SplitLabelAndNumber("").label.empty());
+}

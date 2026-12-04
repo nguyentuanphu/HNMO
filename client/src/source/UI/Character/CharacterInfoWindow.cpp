@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "UI/Chat/Chat.h"
 #include "UI/Character/CharacterInfoWindow.h"
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
 #include "Character/CharacterManager.h"
@@ -138,6 +139,8 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
 
     c.Bind("level_text", &model.levelText);
     c.Bind("levelup_point_text", &model.levelUpPointText);
+    c.Bind("levelup_point_label", &model.levelUpPointLabel);
+    c.Bind("levelup_point_value", &model.levelUpPointValue);
     c.Bind("exp_text", &model.expText);
     c.Bind("point_probability_text", &model.pointProbabilityText);
     c.Bind("point_text", &model.pointText);
@@ -538,6 +541,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
         mu_swprintf(strLevelUpPoint, I18N::Game::PointD, CharacterAttribute->LevelUpPoint);
         levelUpPointText = StringUtils::WideToNarrow(strLevelUpPoint);
     }
+    const auto split = GameLogic::SeasonNine::SplitLabelAndNumber(levelUpPointText);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointLabel, "levelup_point_label", split.label);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointValue, "levelup_point_value", split.number);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointText, "levelup_point_text",
               std::move(levelUpPointText));
 

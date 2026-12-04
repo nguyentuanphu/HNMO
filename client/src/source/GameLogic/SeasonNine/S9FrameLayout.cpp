@@ -3,6 +3,7 @@
 #include "json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 
@@ -693,6 +694,21 @@ S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter
     if (out.fontHeight > 0.f)
         out.fontHeight = std::min(out.fontHeight, std::floor(height / 1.2f));
     return out;
+}
+
+LabelAndNumber SplitLabelAndNumber(std::string_view text)
+{
+    size_t start = text.size();
+    while (start > 0 && (std::isdigit(static_cast<unsigned char>(text[start - 1])) || text[start - 1] == ',' || text[start - 1] == '.'))
+        --start;
+    while (start < text.size() && !std::isdigit(static_cast<unsigned char>(text[start])))
+        ++start; // a leading separator belongs to the label's side
+    if (start == text.size())
+        return {std::string(text), {}};
+    std::string_view label = text.substr(0, start);
+    while (!label.empty() && (label.back() == ' ' || label.back() == ':'))
+        label.remove_suffix(1);
+    return {std::string(label), std::string(text.substr(start))};
 }
 
 float SnapToHalfPixel(float value)

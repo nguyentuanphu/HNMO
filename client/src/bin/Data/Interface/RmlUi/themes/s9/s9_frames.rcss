@@ -201,3 +201,6 @@ body { --item-cell: 26px; }
 	box-shadow: none;
 }
 .s9-frame .attr-textbox-cmd.s9-anchored.hidden { display: none; }
+/* The character's level-up point: its label and number on their own S9 fields (the one-string line is not shown). */
+.s9-frame .levelup-point-text { display: none; }
+.s9-frame .levelup-point-label, .s9-frame .levelup-point-value { color: #e8b850; font-weight: bold; }
