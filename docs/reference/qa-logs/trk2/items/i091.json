@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 91,
+  "source": "Backlog E",
+  "status": "todo",
+  "title": "Linux arm64, the .deb, older distros, minimal containers",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

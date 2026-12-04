@@ -1,0 +1,12 @@
+{
+  "detail": "#508 e2e (6): movement.spec.ts:101 (job 143464563122 at 6418ee7ee) fails in both attempts with reversals (Bull Fighter 546 step 65.02; test8Dk 512 step 6.30; Bull Fighter 570 step 4.98); the same assertion failed earlier at the parent head (e2e (7) job 143381110962, flaky). The server log shows position corrections (client start 7.1 tiles off against a 2.0 limit). Hypothesis to prove or reject: the MovementRecorder flags legitimate turns, correction frames, catch-up frames or same-id respawns as reversals. A subagent is tracing it locally with replay fixtures and negative controls (no workflow rerun, no push).",
+  "group": "Platforms and packaging",
+  "note": "Handed to Antigravity (#506 7361775155). New evidence: at f651c53c7 e2e (6) passed, at ea1d1fd72 e2e (6) and (9) failed again (jobs 143783417219, 143783417538), so movement.spec.ts:101 is an intermittent failure, not fixed. Fallback owner: local Claude from 13:00 Sydney (takeover file, section C).",
+  "order": 136,
+  "source": "Owner 3 Dec",
+  "status": "todo",
+  "title": "#508 movement e2e failure (e2e 6): trace and fix the recorder or the cause",
+  "updatedAt": "2026-12-03T10:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/508",
+  "who": "Antigravity"
+}

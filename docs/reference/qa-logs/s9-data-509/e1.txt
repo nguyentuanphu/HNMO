@@ -1,0 +1,6 @@
+{"cmd":"ping"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/00a-serverlist.jpg","quality":85}
+{"cmd":"click-ui","x":422,"y":229}
+sleep 4000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/00b-serverlist-s9tab.jpg","quality":85}

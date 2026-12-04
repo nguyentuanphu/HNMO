@@ -1,0 +1,12 @@
+{
+  "detail": "Needs your certificates.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 92,
+  "source": "Backlog E",
+  "status": "todo",
+  "title": "Code signing (Windows SmartScreen, macOS notarization)",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Owner"
+}

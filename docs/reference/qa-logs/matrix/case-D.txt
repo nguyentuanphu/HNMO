@@ -1,0 +1,18 @@
+# CASE D (switch right before TakeStandby) ${dir}
+{"cmd":"qa-reconnect","op":"reset"}
+http http://127.0.0.1:18099/reset
+{"cmd":"qa-reconnect","op":"arm","point":"before-take-standby","realm":"${newRealm}","port":${newCsPort}}
+{"cmd":"state"}
+http http://127.0.0.1:18099/cut?port=${origPort}
+mark cut
+wait fired.0.point=before-take-standby 20000
+mark switched
+save dialsAtSwitch counters.dials
+wait active=false 8000
+expect phase=idle
+expect counters.login_sends=0
+expect counters.dials=${dialsAtSwitch}
+mark ended
+sleep 11000
+expect counters.dials=${dialsAtSwitch}
+expect counters.login_sends=0

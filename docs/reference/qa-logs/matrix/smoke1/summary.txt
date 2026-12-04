@@ -1,0 +1,4 @@
+01-POS-S6-c1.log exit=1
+02-C-S6-c1.log case_exit=1 login_exit=1  pid=49512
+manual login failed; stopping
+DONE

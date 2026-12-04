@@ -1,0 +1,2 @@
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/B-dbg.jpg","quality":70}

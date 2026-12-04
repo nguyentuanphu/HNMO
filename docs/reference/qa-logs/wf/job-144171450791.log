@@ -1,0 +1,278 @@
+package	Set up job	﻿2026-12-03T10:08:00.4114196Z Current runner version: '2.338.2'
+package	Set up job	2026-12-03T10:08:00.4140522Z ##[group]Runner Image Provisioner
+package	Set up job	2026-12-03T10:08:00.4141474Z Hosted Compute Agent
+package	Set up job	2026-12-03T10:08:00.4142045Z Version: 20261111.635
+package	Set up job	2026-12-03T10:08:00.4142765Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+package	Set up job	2026-12-03T10:08:00.4143521Z Build Date: 2026-11-11T01:49:01Z
+package	Set up job	2026-12-03T10:08:00.4144237Z Worker ID: {686e49fb-90e7-4310-acda-7d178c7014b6}
+package	Set up job	2026-12-03T10:08:00.4145215Z Region: westcentralus
+package	Set up job	2026-12-03T10:08:00.4145798Z Cloud: Azure
+package	Set up job	2026-12-03T10:08:00.4146397Z ##[endgroup]
+package	Set up job	2026-12-03T10:08:00.4147914Z ##[group]Operating System
+package	Set up job	2026-12-03T10:08:00.4148662Z Ubuntu
+package	Set up job	2026-12-03T10:08:00.4149211Z 26.04.1
+package	Set up job	2026-12-03T10:08:00.4149729Z LTS
+package	Set up job	2026-12-03T10:08:00.4150294Z ##[endgroup]
+package	Set up job	2026-12-03T10:08:00.4150888Z ##[group]Runner Image
+package	Set up job	2026-12-03T10:08:00.4151469Z Image: ubuntu-26.04
+package	Set up job	2026-12-03T10:08:00.4152102Z Version: 20261129.15.1
+package	Set up job	2026-12-03T10:08:00.4153169Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+package	Set up job	2026-12-03T10:08:00.4155158Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+package	Set up job	2026-12-03T10:08:00.4156117Z ##[endgroup]
+package	Set up job	2026-12-03T10:08:00.4157338Z ##[group]GITHUB_TOKEN Permissions
+package	Set up job	2026-12-03T10:08:00.4159222Z Contents: write
+package	Set up job	2026-12-03T10:08:00.4160059Z Metadata: read
+package	Set up job	2026-12-03T10:08:00.4160638Z ##[endgroup]
+package	Set up job	2026-12-03T10:08:00.4162926Z Secret source: Actions
+package	Set up job	2026-12-03T10:08:00.4163967Z Cache mode: write
+package	Set up job	2026-12-03T10:08:00.4165000Z Prepare workflow directory
+package	Set up job	2026-12-03T10:08:00.4615837Z Prepare all required actions
+package	Set up job	2026-12-03T10:08:00.4685584Z Getting action download info
+package	Set up job	2026-12-03T10:08:00.9324651Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+package	Set up job	2026-12-03T10:08:01.0351602Z Download action repository 'actions/setup-dotnet@v4' (SHA:67a3573c9a986a3f9c594539f4ab511d57bb3ce9)
+package	Set up job	2026-12-03T10:08:01.6353066Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+package	Set up job	2026-12-03T10:08:01.7013504Z Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+package	Set up job	2026-12-03T10:08:02.1733149Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+package	Set up job	2026-12-03T10:08:02.4010058Z Complete job name: package
+package	Run actions/checkout@v4	﻿2026-12-03T10:08:02.5135348Z ##[group]Run actions/checkout@v4
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5137194Z with:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5138085Z   repository: nguyentuanphu/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5147920Z   token: ***
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5148783Z   ssh-strict: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5149659Z   ssh-user: git
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5150559Z   persist-credentials: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5151527Z   clean: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5152411Z   sparse-checkout-cone-mode: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5153504Z   fetch-depth: 1
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5154423Z   fetch-tags: false
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5155423Z   show-progress: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5156308Z   lfs: false
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5157131Z   submodules: false
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5158056Z   set-safe-directory: true
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5159084Z   allow-unsafe-pr-checkout: false
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5160611Z env:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5161429Z   HNMO_DEVELOPER_HUB: off
+package	Run actions/checkout@v4	2026-12-03T10:08:02.5162370Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8458253Z Syncing repository: nguyentuanphu/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8463042Z ##[group]Getting Git version info
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8465714Z Working directory is '/home/runner/work/HNMO/HNMO'
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8469301Z [command]/usr/bin/git version
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8471387Z git version 2.56.1
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8498407Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8517974Z Temporarily overriding HOME='/home/runner/work/_temp/760c963d-539b-4290-a568-fe3209def727' before making global git config changes
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8523058Z Adding repository directory to the temporary git global config as a safe directory
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8527571Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/HNMO/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8606543Z Deleting the contents of '/home/runner/work/HNMO/HNMO'
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8611145Z ##[group]Initializing the repository
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8616429Z [command]/usr/bin/git init /home/runner/work/HNMO/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8752323Z hint: Using 'master' as the name for the initial branch. This default branch name
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8756160Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8759604Z hint: to use in all of your new repositories, which will suppress this warning,
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8762199Z hint: call:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8763542Z hint:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8765495Z hint: 	git config --global init.defaultBranch <name>
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8767589Z hint:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8769531Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8772786Z hint: 'development'. The just-created branch can be renamed via this command:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8775529Z hint:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8776966Z hint: 	git branch -m <name>
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8778597Z hint:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8780740Z hint: Disable this message with "git config set advice.defaultBranchName false"
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8784147Z Initialized empty Git repository in /home/runner/work/HNMO/HNMO/.git/
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8790910Z [command]/usr/bin/git remote add origin https://github.com/nguyentuanphu/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8859146Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8862515Z ##[group]Disabling automatic garbage collection
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8865453Z [command]/usr/bin/git config --local gc.auto 0
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8915139Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8918235Z ##[group]Setting up auth
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8932977Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+package	Run actions/checkout@v4	2026-12-03T10:08:02.8979127Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+package	Run actions/checkout@v4	2026-12-03T10:08:02.9561319Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+package	Run actions/checkout@v4	2026-12-03T10:08:02.9598600Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+package	Run actions/checkout@v4	2026-12-03T10:08:02.9903328Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+package	Run actions/checkout@v4	2026-12-03T10:08:02.9943585Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+package	Run actions/checkout@v4	2026-12-03T10:08:03.0232226Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+package	Run actions/checkout@v4	2026-12-03T10:08:03.0278464Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:03.0280985Z ##[group]Fetching the repository
+package	Run actions/checkout@v4	2026-12-03T10:08:03.0289868Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +96598d623200f0a5324aedef8a0ae905ffd5b76e:refs/remotes/pull/508/merge
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0130322Z From https://github.com/nguyentuanphu/HNMO
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0131283Z  * [new ref]           96598d623200f0a5324aedef8a0ae905ffd5b76e -> pull/508/merge
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0146610Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0147563Z ##[group]Determining the checkout info
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0148040Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0156299Z [command]/usr/bin/git sparse-checkout disable
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0212753Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0276310Z ##[group]Checking out the ref
+package	Run actions/checkout@v4	2026-12-03T10:08:18.0277165Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/508/merge
+package	Run actions/checkout@v4	2026-12-03T10:08:19.5656322Z Updating files:  14% (5368/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.6362758Z Updating files:  15% (5551/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.6803745Z Updating files:  16% (5921/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.7209709Z Updating files:  17% (6291/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.7701305Z Updating files:  18% (6661/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.8226585Z Updating files:  19% (7031/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.8918473Z Updating files:  20% (7401/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:19.9547654Z Updating files:  21% (7772/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.0093767Z Updating files:  22% (8142/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.0537599Z Updating files:  23% (8512/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.0703699Z Updating files:  23% (8770/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.1443002Z Updating files:  24% (8882/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.2061307Z Updating files:  25% (9252/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.2910234Z Updating files:  26% (9622/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.3875785Z Updating files:  27% (9992/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.4735200Z Updating files:  28% (10362/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.5385662Z Updating files:  29% (10732/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.6013913Z Updating files:  30% (11102/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.6599861Z Updating files:  31% (11472/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.7229517Z Updating files:  32% (11842/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.7797674Z Updating files:  33% (12212/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.8571247Z Updating files:  34% (12582/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:20.9119701Z Updating files:  35% (12952/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:21.0557531Z Updating files:  36% (13322/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:21.3560873Z Updating files:  36% (13414/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:21.7229030Z Updating files:  37% (13692/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.0608743Z Updating files:  38% (14062/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.0725763Z Updating files:  38% (14389/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.3467558Z Updating files:  39% (14432/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.4905338Z Updating files:  40% (14802/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.6435657Z Updating files:  41% (15173/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.9099318Z Updating files:  42% (15543/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.9355000Z Updating files:  43% (15913/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.9631026Z Updating files:  44% (16283/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:22.9918880Z Updating files:  45% (16653/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.0171324Z Updating files:  46% (17023/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.0423167Z Updating files:  47% (17393/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.0536072Z Updating files:  48% (17763/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.0821789Z Updating files:  48% (17879/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.1288694Z Updating files:  49% (18133/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.2380064Z Updating files:  50% (18503/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.2646042Z Updating files:  51% (18873/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.2968422Z Updating files:  52% (19243/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.3799340Z Updating files:  53% (19613/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.4735271Z Updating files:  54% (19983/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.4908142Z Updating files:  55% (20353/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.5095860Z Updating files:  56% (20723/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.5299022Z Updating files:  57% (21093/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.5523595Z Updating files:  58% (21463/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.5743163Z Updating files:  59% (21833/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.5940897Z Updating files:  60% (22203/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.6153432Z Updating files:  61% (22574/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.6359747Z Updating files:  62% (22944/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.6509606Z Updating files:  63% (23314/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.6691440Z Updating files:  64% (23684/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.6974609Z Updating files:  65% (24054/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.7366049Z Updating files:  66% (24424/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.7622915Z Updating files:  67% (24794/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.7859410Z Updating files:  68% (25164/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.8157514Z Updating files:  69% (25534/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.8379968Z Updating files:  70% (25904/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.8587959Z Updating files:  71% (26274/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.8819126Z Updating files:  72% (26644/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.9093895Z Updating files:  73% (27014/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.9322684Z Updating files:  74% (27384/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.9548368Z Updating files:  75% (27754/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:23.9778709Z Updating files:  76% (28124/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0003019Z Updating files:  77% (28494/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0259242Z Updating files:  78% (28864/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0490589Z Updating files:  79% (29234/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0534927Z Updating files:  80% (29604/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0696675Z Updating files:  80% (29670/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.0869725Z Updating files:  81% (29975/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.1069005Z Updating files:  82% (30345/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.1274581Z Updating files:  83% (30715/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.1500254Z Updating files:  84% (31085/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.1708982Z Updating files:  85% (31455/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.1941281Z Updating files:  86% (31825/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.2159129Z Updating files:  87% (32195/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.2352200Z Updating files:  88% (32565/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.2535446Z Updating files:  89% (32935/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.2842047Z Updating files:  90% (33305/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.3184214Z Updating files:  91% (33675/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.3523176Z Updating files:  92% (34045/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.3779467Z Updating files:  93% (34415/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.4046213Z Updating files:  94% (34785/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.4309373Z Updating files:  95% (35155/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.4546163Z Updating files:  96% (35525/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.4790271Z Updating files:  97% (35895/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5043147Z Updating files:  98% (36265/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5280494Z Updating files:  99% (36635/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5281156Z Updating files: 100% (37005/37005)
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5281657Z Updating files: 100% (37005/37005), done.
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5591699Z Note: switching to 'refs/remotes/pull/508/merge'.
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5592608Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5592997Z You are in 'detached HEAD' state. You can look around, make experimental
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5593783Z changes and commit them, and you can discard any commits you make in this
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5594543Z state without impacting any branches by switching back to a branch.
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5595273Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5595586Z If you want to create a new branch to retain commits you create, you may
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5596374Z do so (now or later) by using -c with the switch command. Example:
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5596802Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5596986Z   git switch -c <new-branch-name>
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5597267Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5597430Z Or undo this operation with:
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5597692Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5597833Z   git switch -
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5598353Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5598701Z Turn off this advice by setting config variable advice.detachedHead to false
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5599218Z 
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5599810Z HEAD is now at 96598d62 Merge 2a5cdcd9b09bf13af4e3c1dacd4f14e6aacaef34 into 19cad47155b80bd738a05ac87e3388445665d571
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5823127Z ##[endgroup]
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5876388Z [command]/usr/bin/git log -1 --format=%H
+package	Run actions/checkout@v4	2026-12-03T10:08:24.5906877Z 96598d623200f0a5324aedef8a0ae905ffd5b76e
+package	Run actions/setup-dotnet@v4	﻿2026-12-03T10:08:24.6163603Z ##[group]Run actions/setup-dotnet@v4
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6163929Z with:
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6164131Z   dotnet-version: 10.0.x
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6164382Z   cache: false
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6164569Z env:
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6165048Z   HNMO_DEVELOPER_HUB: off
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.6165295Z ##[endgroup]
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.7715383Z (node:2493) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.7716352Z (Use `node --trace-deprecation ...` to show where the warning was created)
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:24.7742711Z [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --runtime dotnet --channel LTS
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:25.3780488Z dotnet-install: .NET Core Runtime with version '10.0.15' is already installed.
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:25.3808875Z [command]/home/runner/work/_actions/actions/setup-dotnet/v4/externals/install-dotnet.sh --skip-non-versioned-files --channel 10.0
+package	Run actions/setup-dotnet@v4	2026-12-03T10:08:25.7959271Z dotnet-install: .NET Core SDK with version '10.0.404' is already installed.
+package	Run actions/setup-node@v4	﻿2026-12-03T10:08:25.8201046Z ##[group]Run actions/setup-node@v4
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8201516Z with:
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8201713Z   node-version: 22
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8201919Z   always-auth: false
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8202134Z   check-latest: false
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8205201Z   token: ***
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8205427Z env:
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8205629Z   HNMO_DEVELOPER_HUB: off
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8205874Z   DOTNET_ROOT: /usr/share/dotnet
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.8206110Z ##[endgroup]
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.9762355Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.9767859Z (node:2685) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.9768953Z (Use `node --trace-deprecation ...` to show where the warning was created)
+package	Run actions/setup-node@v4	2026-12-03T10:08:25.9770469Z ##[group]Environment details
+package	Run actions/setup-node@v4	2026-12-03T10:08:26.4387233Z node: v22.23.5
+package	Run actions/setup-node@v4	2026-12-03T10:08:26.4387549Z npm: 10.9.9
+package	Run actions/setup-node@v4	2026-12-03T10:08:26.4387751Z yarn: 1.22.22
+package	Run actions/setup-node@v4	2026-12-03T10:08:26.4389099Z ##[endgroup]
+package	Install the web client's library	﻿2026-12-03T10:08:26.4533081Z ##[group]Run npm ci --prefix client/web
+package	Install the web client's library	2026-12-03T10:08:26.4533493Z ^[[36;1mnpm ci --prefix client/web^[[0m
+package	Install the web client's library	2026-12-03T10:08:26.4577965Z shell: /usr/bin/bash -e {0}
+package	Install the web client's library	2026-12-03T10:08:26.4578235Z env:
+package	Install the web client's library	2026-12-03T10:08:26.4578440Z   HNMO_DEVELOPER_HUB: off
+package	Install the web client's library	2026-12-03T10:08:26.4578690Z   DOTNET_ROOT: /usr/share/dotnet
+package	Install the web client's library	2026-12-03T10:08:26.4578935Z ##[endgroup]
+package	Install the web client's library	2026-12-03T10:14:36.8504428Z npm error code EIDLETIMEOUT
+package	Install the web client's library	2026-12-03T10:14:36.8505583Z npm error Idle timeout reached for host `registry.npmjs.org:443`
+package	Install the web client's library	2026-12-03T10:14:36.8508443Z npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-03T10_08_26_522Z-debug-0.log
+package	Install the web client's library	2026-12-03T10:14:36.8968883Z ##[error]Process completed with exit code 1.
+package	Post Run actions/checkout@v4	﻿2026-12-03T10:14:36.9115577Z Post job cleanup.
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0025746Z [command]/usr/bin/git version
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0075186Z git version 2.56.1
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0120331Z Temporarily overriding HOME='/home/runner/work/_temp/243a3bf9-c1e4-4afc-9202-68ecc5db7804' before making global git config changes
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0122187Z Adding repository directory to the temporary git global config as a safe directory
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0125598Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/HNMO/HNMO
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0173084Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0214673Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0636291Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0654223Z http.https://github.com/.extraheader
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0657610Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.0777421Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.1215973Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+package	Post Run actions/checkout@v4	2026-12-03T10:14:37.1257261Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+package	Complete job	﻿2026-12-03T10:14:37.1754512Z Cleaning up orphan processes
+package	Complete job	2026-12-03T10:14:37.2128845Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-dotnet@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

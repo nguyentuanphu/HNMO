@@ -1,0 +1,12 @@
+{
+  "detail": "Finish-setup checklist on the Dashboard; remove the old wizard; no second login.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "Antigravity: STARTED in 97d3852f3 (#506, 1 Dec 21:42 AEDT); waiting for CI.",
+  "order": 41,
+  "source": "#506",
+  "status": "doing",
+  "title": "First run: account only, then straight into the admin signed in",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

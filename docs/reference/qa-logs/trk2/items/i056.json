@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 3: editors",
+  "note": "Antigravity: STARTED in f2330414f (#506, 1 Dec 21:57 (reported as i057) AEDT); waiting for CI.",
+  "order": 56,
+  "source": "#506",
+  "status": "doing",
+  "title": "Item Definitions: edit inside the clicked row",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

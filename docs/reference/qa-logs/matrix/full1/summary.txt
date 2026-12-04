@@ -1,0 +1,28 @@
+01-POS-S6-c1.log exit=0
+02-A-S6-c1.log case_exit=0 login_exit=0  pid=31404
+03-A-S9-c1.log case_exit=0 login_exit=0  pid=31404
+04-B-S6-c1.log case_exit=0 login_exit=0  pid=31404
+05-B-S9-c1.log case_exit=0 login_exit=0  pid=31404
+06-C-S6-c1.log case_exit=0 login_exit=0  pid=31404
+07-C-S9-c1.log case_exit=0 login_exit=0  pid=31404
+08-D-S6-c1.log case_exit=0 login_exit=0  pid=31404
+09-D-S9-c1.log case_exit=0 login_exit=0  pid=31404
+10-POS-S6-c2.log exit=0
+11-A-S6-c2.log case_exit=0 login_exit=0  pid=31404
+12-A-S9-c2.log case_exit=0 login_exit=0  pid=31404
+13-B-S6-c2.log case_exit=0 login_exit=0  pid=31404
+14-B-S9-c2.log case_exit=0 login_exit=0  pid=31404
+15-C-S6-c2.log case_exit=0 login_exit=0  pid=31404
+16-C-S9-c2.log case_exit=0 login_exit=0  pid=31404
+17-D-S6-c2.log case_exit=0 login_exit=0  pid=31404
+18-D-S9-c2.log case_exit=0 login_exit=0  pid=31404
+19-POS-S6-c3.log exit=0
+20-A-S6-c3.log case_exit=0 login_exit=0  pid=31404
+21-A-S9-c3.log case_exit=0 login_exit=0  pid=31404
+22-B-S6-c3.log case_exit=0 login_exit=0  pid=31404
+23-B-S9-c3.log case_exit=0 login_exit=0  pid=31404
+24-C-S6-c3.log case_exit=0 login_exit=0  pid=31404
+25-C-S9-c3.log case_exit=0 login_exit=0  pid=31404
+26-D-S6-c3.log case_exit=0 login_exit=0  pid=31404
+27-D-S9-c3.log case_exit=0 login_exit=0  pid=31404
+DONE

@@ -1,0 +1,11 @@
+{"cmd":"hotkey","key":"Escape"}
+{"cmd":"say","text":"/move testgmDk 95 94 26"}
+sleep 9000
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/03-dk-debenter-95.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 100 173 116"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/04-dk-uruk-100.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 0 130 130"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/05-dk-lorencia-s9.jpg","quality":85}

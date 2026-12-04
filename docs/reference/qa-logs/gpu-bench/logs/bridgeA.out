@@ -1,0 +1,42 @@
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\DeveloperHubAddress.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\FolderIdentity.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HnmoSeasonInstance.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HostSettings.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HostSettingsStore.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HostSettingsValidator.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HubFolderLimits.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Interfaces\SharedStateFile.cs(1,4): warning SA1636: The file header copyright text should match the copyright text from the settings. (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1636.md) [D:\WorkSpace\HNMO-benchA\server\src\Interfaces\HNMO.Interfaces.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Network\Listener.cs(108,60): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-benchA\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Network\Listener.cs(248,26): warning VSTHRD200: Use "Async" suffix in names of methods that return an awaitable type (https://microsoft.github.io/vs-threading/analyzers/VSTHRD200.html) [D:\WorkSpace\HNMO-benchA\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Network\Listener.cs(305,70): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-benchA\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-benchA\server\src\Network\Listener.cs(370,66): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-benchA\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-benchA\client\web\bridge\VisitorLimits.cs(96,30): warning CS9124: Parameter 'double burst' is captured into the state of the enclosing type and its value is also used to initialize a field, property, or event. [D:\WorkSpace\HNMO-benchA\client\web\bridge\HNMO.Web.csproj]
+D:\WorkSpace\HNMO-benchA\client\web\bridge\Updater.cs(353,43): warning CS8604: Possible null reference argument for parameter 'licenceText' in 'string HnmoUpdater.ReadLicenceId(string licenceText)'. [D:\WorkSpace\HNMO-benchA\client\web\bridge\HNMO.Web.csproj]
+info: HNMO[0]
+      Web client: D:\WorkSpace\HNMO-benchA\client\web\public. Game data: D:\WorkSpace\HNMO-c508\client\src\bin\Data (loose files).
+fail: Microsoft.Extensions.Hosting.Internal.Host[11]
+      Hosting failed to start
+      System.IO.IOException: Failed to bind to address http://127.0.0.1:8081: address already in use.
+       ---> Microsoft.AspNetCore.Connections.AddressInUseException: Only one usage of each socket address (protocol/network address/port) is normally permitted.
+       ---> System.Net.Sockets.SocketException (10048): Only one usage of each socket address (protocol/network address/port) is normally permitted.
+         at System.Net.Sockets.Socket.UpdateStatusAfterSocketErrorAndThrowException(SocketError error, Boolean disconnectOnFailure, String callerName)
+         at System.Net.Sockets.Socket.DoBind(EndPoint endPointSnapshot, SocketAddress socketAddress)
+         at System.Net.Sockets.Socket.Bind(EndPoint localEP)
+         at Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.SocketTransportOptions.CreateDefaultBoundListenSocket(EndPoint endpoint)
+         at Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.SocketConnectionListener.Bind()
+         --- End of inner exception stack trace ---
+         at Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.SocketConnectionListener.Bind()
+         at Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets.SocketTransportFactory.BindAsync(EndPoint endpoint, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Infrastructure.TransportManager.BindAsync(EndPoint endPoint, ConnectionDelegate connectionDelegate, EndpointConfig endpointConfig, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerImpl.<>c__DisplayClass28_0`1.<<StartAsync>g__OnBind|0>d.MoveNext()
+      --- End of stack trace from previous location ---
+         at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.AddressBinder.BindEndpointAsync(ListenOptions endpoint, AddressBindContext context, CancellationToken cancellationToken)
+         --- End of inner exception stack trace ---
+         at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.AddressBinder.BindEndpointAsync(ListenOptions endpoint, AddressBindContext context, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions.BindAsync(AddressBindContext context, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.Internal.AddressBinder.AddressesStrategy.BindAsync(AddressBindContext context, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerImpl.BindAsync(CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerImpl.StartAsync[TContext](IHttpApplication`1 application, CancellationToken cancellationToken)
+         at Microsoft.AspNetCore.Hosting.GenericWebHostService.StartAsync(CancellationToken cancellationToken)
+         at Microsoft.Extensions.Hosting.Internal.Host.<StartAsync>b__14_1(IHostedService service, CancellationToken token)
+         at Microsoft.Extensions.Hosting.Internal.Host.ForeachService[T](IEnumerable`1 services, CancellationToken token, Boolean concurrent, Boolean abortOnFirstException, List`1 exceptions, Func`3 operation)

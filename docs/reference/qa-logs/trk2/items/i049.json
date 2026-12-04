@@ -1,0 +1,12 @@
+{
+  "detail": "Admin panel and game. Remove DE/ZH and the other game languages from the pickers for now.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "Antigravity: STARTED in 27a1e783e (#506, 1 Dec 21:42 (reported as i051) AEDT); waiting for CI.",
+  "order": 49,
+  "source": "#506",
+  "status": "doing",
+  "title": "EN and VI only, one translation system",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

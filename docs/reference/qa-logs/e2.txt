@@ -1,0 +1,4 @@
+{"cmd":"click-ui","x":512,"y":268}
+sleep 4000
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s2.jpg","quality":60}

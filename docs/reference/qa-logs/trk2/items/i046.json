@@ -1,0 +1,12 @@
+{
+  "detail": "Stop and Stop launcher to Server control; Email/VIP off Accounts; Stripe to Admin profile.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 46,
+  "source": "#506",
+  "status": "todo",
+  "title": "Move misplaced buttons",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

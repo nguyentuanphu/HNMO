@@ -1,0 +1,12 @@
+{
+  "detail": "Only after \"latest\" is set to 1.0.2.",
+  "group": "Needs you: release 1.0.2",
+  "note": "",
+  "order": 2,
+  "source": "#503",
+  "status": "todo",
+  "title": "Merge hub PR hnmobug#24 (download page)",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/503",
+  "who": "Owner"
+}

@@ -1,0 +1,12 @@
+{
+  "detail": "About 2 to 3 days.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "Review #3 (2 Dec): new keys are Operator+CashShop, but upgraded 1.0.2 installs keep an Administrator key and ~15 UI texts still say 'Administrator'; grant API accepts negative amounts. Fix sent. Antigravity: STARTED in 07402d1d8.",
+  "order": 74,
+  "source": "Backlog B5",
+  "status": "doing",
+  "title": "Dedicated website role instead of Administrator",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

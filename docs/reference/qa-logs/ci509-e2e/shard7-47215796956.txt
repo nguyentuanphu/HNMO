@@ -1,0 +1,41 @@
+e2e (7)	UNKNOWN STEP	2026-12-03T22:24:10.7414908Z [1/38] tests/e2e/movement.spec.ts:42:1 › measure movement in Lorencia and Devias
+e2e (7)	UNKNOWN STEP	2026-12-03T22:25:45.2593808Z [2/38] (retries) tests/e2e/movement.spec.ts:42:1 › measure movement in Lorencia and Devias (retry #1)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:27:24.4313912Z [3/38] tests/e2e/movement.spec.ts:108:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+e2e (7)	UNKNOWN STEP	2026-12-03T22:27:51.4685224Z [4/38] tests/e2e/muun-window.spec.ts:27:1 › the Muun window shows the active Muun and sends the bag actions
+e2e (7)	UNKNOWN STEP	2026-12-03T22:27:52.5903397Z [5/38] tests/e2e/new-skills.spec.ts:18:1 › a Dark Knight has its new skills by level and casts them
+e2e (7)	UNKNOWN STEP	2026-12-03T22:29:01.6113407Z [6/38] tests/e2e/news.spec.ts:44:1 › website #news section displays bilingual pinned posts and Sydney times
+e2e (7)	UNKNOWN STEP	2026-12-03T22:29:03.4182408Z [7/38] tests/e2e/news.spec.ts:62:1 › login screen news panel and C2 F5 2A HnmoNewsNotice chat handler work in EN and VI
+e2e (7)	UNKNOWN STEP	2026-12-03T22:29:04.4513936Z [8/38] tests/e2e/object-message.spec.ts:275:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+e2e (7)	UNKNOWN STEP	2026-12-03T22:29:35.3472692Z [9/38] tests/e2e/object-message.spec.ts:304:1 › two lines: the second message stacks under the first; both are in the balloon
+e2e (7)	UNKNOWN STEP	2026-12-03T22:30:11.2742667Z [10/38] tests/e2e/object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:30:56.4992751Z [11/38] tests/e2e/object-message.spec.ts:402:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:31:32.1552358Z [12/38] tests/e2e/object-message.spec.ts:441:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:32:45.2561705Z [13/38] (retries) tests/e2e/object-message.spec.ts:441:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) (retry #1)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:33:19.8289596Z [14/38] tests/e2e/off-trade.spec.ts:3:1 › guide documents Offline trade (/offtrade) and client encodes /offtrade chat packet cleanly
+e2e (7)	UNKNOWN STEP	2026-12-03T22:33:20.7504930Z [15/38] tests/e2e/offline-whisper.spec.ts:8:1 › a whisper to an offline character arrives when it logs in
+e2e (7)	UNKNOWN STEP	2026-12-03T22:34:21.9781989Z [16/38] tests/e2e/onboarding-live.spec.ts:25:1 › a new character gets the starter kit and the guide opens by itself
+e2e (7)	UNKNOWN STEP	2026-12-03T22:36:16.0192888Z [17/38] tests/e2e/onboarding.spec.ts:72:1 › the guide panel: the step, the arrow, the chat notices and the buttons
+e2e (7)	UNKNOWN STEP	2026-12-03T22:37:07.7976740Z [18/38] tests/e2e/onboarding.spec.ts:187:1 › in the game, the guide is asked for, Y opens it, and the (i) guide and the touch menu have it
+e2e (7)	UNKNOWN STEP	2026-12-03T22:41:04.7522783Z [19/38] tests/e2e/onboarding.spec.ts:246:1 › the website shows the starter kit and the guide steps with their rewards, in both languages
+e2e (7)	UNKNOWN STEP	2026-12-03T22:41:20.6867285Z [20/38] tests/e2e/onboarding.spec.ts:293:1 › the guide opens by itself once per character, then waits as a button
+e2e (7)	UNKNOWN STEP	2026-12-03T22:42:15.1910840Z [21/38] tests/e2e/onboarding.spec.ts:353:3 › on a phone › the guide card leaves the joystick and the attack button free
+e2e (7)	UNKNOWN STEP	2026-12-03T22:43:16.8777209Z [22/38] tests/e2e/one-auto-play-window.spec.ts:21:1 › Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HUD bar
+e2e (7)	UNKNOWN STEP	2026-12-03T22:48:28.4290434Z [23/38] (retries) tests/e2e/one-auto-play-window.spec.ts:21:1 › Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HUD bar (retry #1)
+e2e (7)	UNKNOWN STEP	2026-12-03T22:50:36.9631832Z [24/38] tests/e2e/one-quest-window.spec.ts:23:1 › at most one quest window stays open across My Quest (T) and Quest Progress Etc
+e2e (7)	UNKNOWN STEP	2026-12-03T22:51:27.4845683Z [25/38] tests/e2e/opus.spec.ts:18:1 › with Opus.json the game loads and decodes the .opus sound
+e2e (7)	UNKNOWN STEP	2026-12-03T22:51:28.3992554Z [26/38] tests/e2e/opus.spec.ts:27:1 › without Opus.json the game asks for the original file
+e2e (7)	UNKNOWN STEP	2026-12-03T22:51:29.1036362Z [27/38] tests/e2e/party-options.spec.ts:43:1 › public website #party-spots renders hunting spot parties without exposing passwords
+e2e (7)	UNKNOWN STEP	2026-12-03T22:51:29.9292710Z [28/38] tests/e2e/party-options.spec.ts:59:1 › in-game Auto-Party & Password drawer renders F5 45 spot parties and password box cleanly
+e2e (7)	UNKNOWN STEP	2026-12-03T22:51:30.7391737Z [29/38] tests/e2e/party.spec.ts:14:1 › a party of two: invite, accept, the cards, leave
+e2e (7)	UNKNOWN STEP	2026-12-03T22:53:42.9452456Z [30/38] tests/e2e/perf-report.spec.ts:9:1 › the performance report records, shows a summary and downloads
+e2e (7)	UNKNOWN STEP	2026-12-03T22:54:51.5353061Z [31/38] tests/e2e/performance-mode.spec.ts:52:3 › Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call measurement) › toggles settings in EN and VI via panel and Alt+P/O/W/E hotkeys
+e2e (7)	UNKNOWN STEP	2026-12-03T22:54:52.8407043Z [32/38] tests/e2e/performance-mode.spec.ts:106:3 › Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call measurement) › improves frame times / cuts draw calls in crowded scene and runs Ctrl+Shift+P report
+e2e (7)	UNKNOWN STEP	2026-12-03T22:54:56.1382920Z [33/38] tests/e2e/personal-shop-currency.spec.ts:4:3 › Personal Store multi-currency selector › encodes and decodes extended Jewel and Coin shop price types cleanly
+e2e (7)	UNKNOWN STEP	2026-12-03T22:54:56.2114475Z [34/38] tests/e2e/personal-shop.spec.ts:64:1 › a player opens a store and another player buys from it
+e2e (7)	UNKNOWN STEP	2026-12-03T22:57:12.6643352Z [35/38] tests/e2e/pet-zen.spec.ts:19:1 › a Panda picks up zen next to the hero
+e2e (7)	UNKNOWN STEP	2026-12-03T22:57:50.8287777Z [36/38] tests/e2e/pets.spec.ts:77:1 › every pet and mount model loads and steps next to an owner
+e2e (7)	UNKNOWN STEP	2026-12-03T22:58:18.8872033Z [37/38] tests/e2e/pets.spec.ts:114:1 › a knight rides its Fenrir outside the town
+e2e (7)	UNKNOWN STEP	2026-12-03T22:59:27.4056111Z [38/38] tests/e2e/pets.spec.ts:170:1 › the Dark Raven rushes at and casts at the target the server names
+e2e (7)	UNKNOWN STEP	2026-12-03T23:00:25.9122268Z [39/38] tests/e2e/phone-320.spec.ts:27:1 › 320 px: the server choice, the character stage and its create and delete dialogs fit and can be used
+e2e (7)	UNKNOWN STEP	2026-12-03T23:00:36.6179477Z [40/38] tests/e2e/plain-screens.spec.ts:17:1 › with the plain screens on, the server and character choice are plain lists and World 74 never loads
+e2e (7)	UNKNOWN STEP	2026-12-03T23:01:00.3883949Z [41/38] tests/e2e/plain-screens.spec.ts:47:1 › the setting is off by default, sits in the game options, is saved, and takes the scene away at once

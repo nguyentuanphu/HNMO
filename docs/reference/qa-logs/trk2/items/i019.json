@@ -1,0 +1,12 @@
+{
+  "detail": "Today the launcher reads the switch only once at start.",
+  "group": "Phase 1: broken features",
+  "note": "Review 1 Dec 23:10: sync returns 200 before anything happens; seasons.json is a startup snapshot; stop kills with no graceful path and can stop PostgreSQL under a live process; Exited not tied to the process. Sent back (i019-i023). Antigravity: STARTED in 51542ab2c.",
+  "order": 19,
+  "source": "#506",
+  "status": "doing",
+  "title": "Season 9 / Arena start as soon as they are switched on",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

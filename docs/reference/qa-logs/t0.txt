@@ -1,0 +1,3 @@
+{"cmd":"ping"}
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s0.jpg","quality":60}

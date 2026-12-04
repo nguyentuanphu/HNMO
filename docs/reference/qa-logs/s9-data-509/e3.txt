@@ -1,0 +1,6 @@
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/01-charselect-s9.jpg","quality":85}
+{"cmd":"select-char","slot":1}
+sleep 10000
+{"cmd":"scene"}
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/02-dk-enter.jpg","quality":85}

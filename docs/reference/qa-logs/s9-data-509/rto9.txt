@@ -1,0 +1,11 @@
+{"cmd":"logout"}
+sleep 6000
+{"cmd":"click-ui","x":133,"y":691}
+sleep 1500
+{"cmd":"click-ui","x":511,"y":372}
+sleep 6000
+{"cmd":"click-ui","x":${tab},"y":229}
+sleep 5000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/${p}-serverlist.jpg","quality":85}
+{"cmd":"click-ui","x":371,"y":397}
+sleep 4000

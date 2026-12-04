@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 33e7410f3 (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 31,
+  "source": "#506",
+  "status": "doing",
+  "title": "Season 9: unused \"Season 9 only\" setting; Muun exchange needs three switches",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

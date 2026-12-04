@@ -1,0 +1,5 @@
+{"cmd":"ping"}
+{"cmd":"events","since":0}
+{"cmd":"login","account":"test5","password":"test5"}
+{"cmd":"select-char","slot":1}
+{"cmd":"state"}

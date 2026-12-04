@@ -1,0 +1,241 @@
+
+Running 1 test using 1 worker
+
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 434,
+  "durationSeconds": 32.87,
+  "angleSnapsOver20Deg": 56,
+  "stopWalkFlips": 24,
+  "positionJumps": 23,
+  "perMinute": {
+    "angleSnapsOver20Deg": 102.2,
+    "stopWalkFlips": 43.8,
+    "positionJumps": 42
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 6.817,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 47.2,
+      "pathLength": 15
+    },
+    {
+      "time": 6.833,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 21.9,
+      "pathLength": 15
+    },
+    {
+      "time": 7.683,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 20.2,
+      "pathLength": 4
+    },
+    {
+      "time": 8.033,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 25,
+      "pathLength": 15
+    },
+    {
+      "time": 14.283,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 63,
+      "pathLength": 12
+    },
+    {
+      "time": 22.433,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 65.3,
+      "pathLength": 9
+    },
+    {
+      "time": 30.116,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 21.2,
+      "pathLength": 3
+    },
+    {
+      "time": 13.683,
+      "id": 677,
+      "name": "Budge Dragon",
+      "deltaDeg": 45.3,
+      "pathLength": 1
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 4.283,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 15,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 6.817,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 14,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 24.549,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 8,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 13.5,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 8,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 13.683,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 15.15,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 12,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 17.033,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 4,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 17.049,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 2.817,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 334.97,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 670
+    },
+    {
+      "time": 7.683,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 987.51,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 1975
+    },
+    {
+      "time": 9.183,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 315,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 630
+    },
+    {
+      "time": 9.966,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 367.42,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 735
+    },
+    {
+      "time": 11.516,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 434.97,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 870
+    },
+    {
+      "time": 12.966,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 289.98,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 580
+    },
+    {
+      "time": 14.283,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 286.9,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 574
+    },
+    {
+      "time": 16.133,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 1031.2,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 2062
+    }
+  ]
+}
+HERO_SERVER_CORRECTIONS []
+  ok 1 tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias (1.3m)
+
+  1 passed (1.3m)

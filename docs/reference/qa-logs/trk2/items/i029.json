@@ -1,0 +1,12 @@
+{
+  "detail": "Not a stale port saved in the browser.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 2bb38f9e1 (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 29,
+  "source": "#506",
+  "status": "doing",
+  "title": "Website ticket always uses the website's port",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

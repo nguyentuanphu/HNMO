@@ -1,0 +1,12 @@
+{
+  "detail": "Instead of 9 numbers per line.",
+  "group": "Phase 3: editors",
+  "note": "Review #2 (2 Dec): gear round-trip OK; add a warning for unknown/disabled items and alternate ring slots 10/11. Antigravity: STARTED in 9f793a58d.",
+  "order": 54,
+  "source": "#506",
+  "status": "doing",
+  "title": "Arena gear item picker with icons",
+  "updatedAt": "2026-12-02T00:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

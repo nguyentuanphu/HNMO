@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 697e1c48f (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 25,
+  "source": "#506",
+  "status": "doing",
+  "title": "Fix dead links: Characters Edit, Master skills, admin-path links, season buttons behind a domain",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

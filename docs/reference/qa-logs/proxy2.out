@@ -1,0 +1,35 @@
+[TCP]  [23:44:08.237] CSProxy[S9] listening 127.0.0.1:44526 -> 127.0.0.1:44516
+[TCP]  [23:44:08.237] CSProxy[S6.3] listening 127.0.0.1:44426 -> 127.0.0.1:44416
+[HTTP] Reverse proxy listening http://127.0.0.1:18080/ -> http://127.0.0.1:18081
+[CTRL] Control API listening http://127.0.0.1:18099/
+[TCP]  [23:45:59.908] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[TCP]  [23:46:04.372] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[HTTP] [23:46:04.669] GET /data/seasons.json -> 200 (68B)
+[HTTP] [23:46:04.682] GET /data/seasons.json -> 200 (68B)
+[HTTP] [23:46:05.490] GET /website/data -> 200 (118358B)
+[TCP]  [23:46:08.139] CSProxy[S6.3] rewrote F4 03 port 47902 -> 48902
+[TCP]  [23:46:08.139] GameProxy listening 127.0.0.1:48902 -> 127.0.0.1:47902
+[TCP]  [23:46:08.147] GameProxy 48902 ACCEPTED -> 47902 conn=1
+[TCP]  [23:46:35.385] Control DROPPED GameProxy target=47902 (listen=48902)
+[TCP]  [23:46:35.385] GameProxy 48902 CLOSED conn=1 up=215B down=22708B reason=drop
+[TCP]  [23:46:35.422] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:46:40.583] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:46:41.465] Control RESTORED GameProxy target=47902 (listen=48902)
+[TCP]  [23:46:45.636] GameProxy 48902 ACCEPTED -> 47902 conn=2
+[TCP]  [23:47:37.680] Control DROPPED GameProxy target=47902 (listen=48902)
+[TCP]  [23:47:37.680] GameProxy 48902 CLOSED conn=2 up=190B down=22667B reason=drop
+[TCP]  [23:47:37.714] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:47:42.848] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:47:47.864] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:47:52.898] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:47:57.916] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:02.950] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:07.983] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:12.999] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:18.032] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:23.065] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:28.098] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:33.131] GameProxy 48902 REFUSED (dropped)
+[TCP]  [23:48:37.705] Control RESTORED GameProxy target=47902 (listen=48902)
+[TCP]  [23:48:38.149] GameProxy 48902 ACCEPTED -> 47902 conn=3
+[TCP]  [23:50:06.110] GameProxy 48902 CLOSED conn=3 up=314B down=23092B reason=eof

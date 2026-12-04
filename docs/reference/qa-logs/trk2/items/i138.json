@@ -1,0 +1,12 @@
+{
+  "detail": "Pre-merge acceptance of draft PR #508 and #509 (GO/NO-GO per PR). The owner pasted the checklist from ChatGPT on 3 Dec (the page link did not work). Gates: #508 UI-01 HUD/potion, UI-02 Auto Play, UI-03 Shadow DOM at __viewerReady, UI-04 Alt+Z during prewarm, UI-05 queue/cache/reconnect, UI-06 performance on a real GPU plus touch, movement and macOS smoke; #509 RL-01 Realm switch through the UI, RL-02 auto-reconnect in all three legs, RL-03 Realm down and recovery, S9-01 art and theme, S9-02 OZD to PNG, S9-03 OZG layout, S9-04 fallback to legacy, S9-05 Git and CI leak control. The full text, how to prove each gate and the starting table are in D:\\MuOnline\\gonogo-508-509-2026-12-03.md. Evidence vocabulary: PASS VERIFIED, PASS PER REPORT, PENDING, BLOCKED, FAIL. PRs stay draft; no push, merge, deploy or workflow rerun without the owner.",
+  "group": "Needs you: release 1.0.2",
+  "note": "Table updated in D:\\MuOnline\\gonogo-508-509-2026-12-03.md section 5. #508 NO-GO; #509 NO-GO, Windows reconnect verified live on bf28da3d3 tree; evidence rows and CI read pending.",
+  "order": 138,
+  "source": "Owner 3 Dec",
+  "status": "todo",
+  "title": "Pre-merge GO/NO-GO for #508 and #509",
+  "updatedAt": "2026-12-03T14:05:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

@@ -1,0 +1,38 @@
+
+Running 1 test using 1 worker
+
+TOUCH_TAP_POINTS {"hero":{"x":138,"y":138},"walkable":{"x":830,"y":360,"cell":{"x":141,"y":137}},"blocked":{"x":580,"y":256.07695154586736,"cell":{"x":139,"y":141}}}
+  x  1 tests\e2e\touch.spec.ts:56:1 › touch: the button bar, a tap walks, two fingers zoom and turn (1.3m)
+
+
+  1) tests\e2e\touch.spec.ts:56:1 › touch: the button bar, a tap walks, two fingers zoom and turn ──
+
+    Error: a tap on the walkable cell {"x":141,"y":137} walks
+
+    a tap on the walkable cell {"x":141,"y":137} walks
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 30000ms exceeded while waiting on the predicate
+
+      85 |   }
+      86 |   await page.touchscreen.tap(points.walkable!.x, points.walkable!.y);
+    > 87 |   await expect.poll(async () => { const now = await game(page, (g) => ({ ...g.online.hero.cell })); return now.x !== before.x || now.y !== before.y; }, { timeout: 30_000, message: `a tap on the walkable cell ${JSON.stringify(points.walkable!.cell)} walks` }).toBe(true);
+         |                                                                                                                                                                                                                                                                    ^
+      88 |   // Two fingers moving apart zoom in; sliding sideways turns.
+      89 |   const cdp = await page.context().newCDPSession(page);
+      90 |   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\touch.spec.ts:87:260
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\touch-touch-the-button-bar-34b98-s-two-fingers-zoom-and-turn\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\touch-touch-the-button-bar-34b98-s-two-fingers-zoom-and-turn\error-context.md
+
+  1 failed
+    tests\e2e\touch.spec.ts:56:1 › touch: the button bar, a tap walks, two fingers zoom and turn ───

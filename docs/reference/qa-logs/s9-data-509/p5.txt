@@ -1,0 +1,17 @@
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N26-s9-charselect.jpg","quality":85}
+{"cmd":"select-char","slot":1}
+sleep 12000
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"hotkey","key":"Escape"}
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N27-s9-b-lorencia-dk.jpg","quality":90}
+{"cmd":"skill","skill":41}
+sleep 300
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N28-s9-b-skill.jpg","quality":90}
+{"cmd":"say","text":"/move testgmDk 4 208 75"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N29-s9-b-losttower.jpg","quality":90}
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 8000

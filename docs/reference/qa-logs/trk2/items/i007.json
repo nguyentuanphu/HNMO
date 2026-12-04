@@ -1,0 +1,12 @@
+{
+  "detail": "Checked in the downloaded HNMO-windows.zip on 1 Dec.",
+  "group": "Needs you: release 1.0.2",
+  "note": "",
+  "order": 7,
+  "source": "Backlog E",
+  "status": "done",
+  "title": "version.json in the package says 1.0.2",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

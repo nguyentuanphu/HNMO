@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Real money: keep off until every gate passes",
+  "note": "Antigravity: STARTED in 6e25d1822 (22:39). Review #3 (2 Dec): that commit introduced two double-credit paths (admin confirm then webhook; no-ID receipt retried in a 422 batch). Fix sent; BankTopUp stays off.",
+  "order": 76,
+  "source": "Backlog C1",
+  "status": "doing",
+  "title": "Quick stops on receipts and escrow lane",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

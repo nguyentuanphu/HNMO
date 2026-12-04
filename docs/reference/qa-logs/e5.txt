@@ -1,0 +1,12 @@
+# STAGE 2 S9 enter, move, drop 48002, restore
+{"cmd":"select-char","slot":2}
+{"cmd":"state"}
+{"cmd":"move","x":196,"y":134}
+sleep 2000
+{"cmd":"state"}
+http http://127.0.0.1:18099/drop?port=48002
+sleep 6000
+http http://127.0.0.1:18099/restore?port=48002
+sleep 15000
+{"cmd":"scene"}
+{"cmd":"state"}

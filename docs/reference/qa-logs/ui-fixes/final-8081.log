@@ -1,0 +1,14 @@
+
+Running 5 tests using 1 worker
+
+[1/5] tests\e2e\bottom-hud-bar.spec.ts:25:1 › bottom HUD buttons open their windows, highlight while open, and WindowMenu/SysMenu work
+[2/5] tests\e2e\bottom-hud-bar.spec.ts:159:1 › low-level character clicking #btn_friend sees the level 6 restriction notice
+[3/5] tests\e2e\character-quest-blink.spec.ts:49:1 › the Character button blinks every 500 ms while a quest waits to be taken, and not while the character window is open
+tests\e2e\character-quest-blink.spec.ts:49:1 › the Character button blinks every 500 ms while a quest waits to be taken, and not while the character window is open
+etc quests at login: []
+
+blink flips at ms: [2873,4139]
+
+[4/5] tests\e2e\server-choice.spec.ts:20:1 › the server choice shows over world 74 and leads into the character stage without loading the world again
+[5/5] tests\e2e\server-choice.spec.ts:78:1 › several worlds stay closed until clicked, each shows the host text or the game text, and a full server says so in the game OK box
+  5 passed (4.3m)

@@ -1,0 +1,4 @@
+2026-12-03 16:22:01.608 +11:00 [Warning] [HNMO.GameLogic.Player] Speedhack detected on walk for player "test8Dk": client position is 5.7 tiles away from the server position, exceeding the allowed offset of 5. Score: 1.13.
+2026-12-03 16:22:01.614 +11:00 [Warning] [HNMO.GameLogic.Player] Speedhack warning issued for player "test8Dk". Total warnings in last hour: 1
+2026-12-03 16:22:01.616 +11:00 [Warning] [HNMO.GameLogic.Player] Client reported a walk position "148, 78" which is 5.7 tiles away from the server position "144, 82", exceeding the allowed offset of 3.2. Keeping the server position.
+2026-12-03 16:22:13.098 +11:00 [Warning] [HNMO.GameLogic.Player] Client reported a walk position "208, 38" which is 2.8 tiles away from the server position "210, 40", exceeding the allowed offset of 2.1. Keeping the server position.

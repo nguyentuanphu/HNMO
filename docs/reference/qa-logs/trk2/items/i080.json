@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Real money: keep off until every gate passes",
+  "note": "Antigravity: STARTED in 6e25d1822. Review #3: grant, pending and milestone are separate writes; milestone kept only in RAM on I/O error. Fix sent.",
+  "order": 80,
+  "source": "Backlog C5",
+  "status": "doing",
+  "title": "Outbox for grant plus milestone",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

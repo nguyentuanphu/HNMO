@@ -1,0 +1,21 @@
+{"cmd":"ping"}
+sleep 45000
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"login","account":"testgm","password":"testgm"}
+sleep 3000
+{"cmd":"select-char","slot":1}
+sleep 10000
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"hotkey","key":"Escape"}
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 8000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N20-s6-a-lorencia-dk.jpg","quality":90}
+{"cmd":"skill","skill":41}
+sleep 400
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N21-s6-a-skill.jpg","quality":90}
+{"cmd":"say","text":"/move testgmDk 4 208 75"}
+sleep 45000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N22-s6-a-losttower.jpg","quality":90}
+{"cmd":"state"}

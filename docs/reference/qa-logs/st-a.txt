@@ -1,0 +1,13 @@
+# STAGE 1 S6.3: login, enter, move, drop game port, restore
+{"cmd":"login","account":"test5","password":"test5"}
+{"cmd":"select-char","slot":1}
+{"cmd":"state"}
+{"cmd":"move","x":177,"y":111}
+sleep 2000
+{"cmd":"state"}
+http http://127.0.0.1:18099/drop?port=47902
+sleep 6000
+http http://127.0.0.1:18099/restore?port=47902
+sleep 15000
+{"cmd":"scene"}
+{"cmd":"state"}

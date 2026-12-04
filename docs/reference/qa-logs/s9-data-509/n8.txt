@@ -1,0 +1,3 @@
+{"cmd":"say","text":"/move testgmDk 0 130 130"}
+sleep 8000
+{"cmd":"quit"}

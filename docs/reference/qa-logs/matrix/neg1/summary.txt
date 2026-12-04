@@ -1,0 +1,3 @@
+01-C-S6-c1.log case_exit=1 login_exit=1  pid=3368
+manual login failed; stopping
+DONE

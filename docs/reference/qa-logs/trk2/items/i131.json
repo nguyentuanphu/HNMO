@@ -1,0 +1,12 @@
+{
+  "detail": "The windows-start job failed on 302 redirects (PowerShell 7) and gave no status or Location in the log. New probe: HttpClient without redirects, launcher /starting/progress must say ready (not failed) with phase ready, PostgreSQL 16 on 55432 (pg_isready or TCP), admin 200 or a same-origin 302 to /login then /login 200. Applied by the owner through the web editor (20e6e06e9); windows-start passed in 2m15s on that head with per-attempt status and Location in the log.",
+  "group": "Platforms and packaging",
+  "note": "Verified in the job log 143254497046.",
+  "order": 131,
+  "source": "Owner 2 Dec",
+  "status": "done",
+  "title": "Windows readiness probe (windows-start) fixed",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

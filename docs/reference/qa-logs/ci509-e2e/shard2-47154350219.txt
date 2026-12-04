@@ -1,0 +1,30 @@
+e2e (2)	UNKNOWN STEP	2026-12-03T16:50:24.0151510Z [1/28] tests/e2e/account-safety.spec.ts:101:1 › in the game: the second password box, locked items and the vault lock as on the desktop
+e2e (2)	UNKNOWN STEP	2026-12-03T16:51:22.7908760Z [2/28] (retries) tests/e2e/account-safety.spec.ts:101:1 › in the game: the second password box, locked items and the vault lock as on the desktop (retry #1)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:52:53.5391894Z [3/28] tests/e2e/account-safety.spec.ts:198:1 › the account page: second password, item lock, logins and trades
+e2e (2)	UNKNOWN STEP	2026-12-03T16:52:55.5846296Z [4/28] tests/e2e/account-tracker-privacy.spec.ts:5:3 › tracker opt-out uses the account session and survives reopen at 390px
+e2e (2)	UNKNOWN STEP	2026-12-03T16:52:56.6765539Z [5/28] tests/e2e/account-tracker-privacy.spec.ts:5:3 › tracker opt-out uses the account session and survives reopen at 1440px
+e2e (2)	UNKNOWN STEP	2026-12-03T16:52:58.3281330Z [6/28] tests/e2e/admin-activity-log.spec.ts:6:3 › activity log categories and retention are available at 390px
+e2e (2)	UNKNOWN STEP	2026-12-03T16:52:59.8675092Z [7/28] (retries) tests/e2e/admin-activity-log.spec.ts:6:3 › activity log categories and retention are available at 390px (retry #1)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:01.2507177Z [8/28] tests/e2e/admin-activity-log.spec.ts:6:3 › activity log categories and retention are available at 1440px
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:02.1248614Z [9/28] tests/e2e/admin-economy-dashboard.spec.ts:8:5 › en › economy admin can find the snapshot controls (en, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:02.6521164Z [10/28] tests/e2e/admin-economy-dashboard.spec.ts:8:5 › vi › economy admin can find the snapshot controls (vi, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:03.0760366Z [11/28] tests/e2e/admin-panel.spec.ts:39:1 › home shows the dashboard with servers, players, accounts and shortcuts
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:04.0663565Z [12/28] tests/e2e/admin-panel.spec.ts:53:1 › accounts list and an account edit page
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:05.4516180Z [13/28] tests/e2e/admin-panel.spec.ts:67:1 › game configuration editor shows its fields
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:06.6175453Z [14/28] tests/e2e/admin-panel.spec.ts:76:1 › plugins list and the settings dialog of a plugin
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:08.3978349Z [15/28] tests/e2e/admin-panel.spec.ts:90:1 › every link of the sidebar groups opens a working page
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:46.3203992Z [16/28] tests/e2e/admin-panel.spec.ts:128:1 › phone layout: the menu opens from the top bar
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:47.4519263Z [17/28] tests/e2e/admin-panel.spec.ts:148:1 › dark mode switches with the theme button
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:48.8253150Z [18/28] tests/e2e/admin-redesign.spec.ts:3:1 › guide.html is player-only without host sections
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:48.8486774Z [19/28] tests/e2e/admin-redesign.spec.ts:16:1 › home.html organizes navigation links into primary bar and Explore dropdown
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:49.9417041Z [20/28] tests/e2e/admin-remote.spec.ts:41:1 › the admin panel from afar: the 6-digit code, the licence, one path for every panel
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:49.9560206Z [21/28] tests/e2e/admin-website-settings.spec.ts:67:5 › en › admin website and branding controls show localized help (en, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:51.7954180Z [22/28] tests/e2e/admin-website-settings.spec.ts:67:5 › vi › admin website and branding controls show localized help (vi, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:53.1523614Z [23/28] tests/e2e/admin-website-settings.spec.ts:67:5 › de › admin website and branding controls show localized help (de, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:54.8091498Z [24/28] tests/e2e/admin-website-settings.spec.ts:67:5 › zh-CN › admin website and branding controls show localized help (zh-CN, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T16:53:56.2315914Z [25/28] tests/e2e/all-buttons.spec.ts:27:1 › all HUD, menu, and window buttons open, act, or close as on the desktop client
+e2e (2)	UNKNOWN STEP	2026-12-03T16:57:13.7877071Z [26/28] tests/e2e/arena-guildwar.spec.ts:42:1 › the Arena guild war, played by the machine
+e2e (2)	UNKNOWN STEP	2026-12-03T16:57:13.8084847Z [27/28] tests/e2e/arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window
+e2e (2)	UNKNOWN STEP	2026-12-03T16:58:27.6309775Z [28/28] tests/e2e/arena-notices.spec.ts:22:1 › a battle royale in the Arena is announced on the home server
+e2e (2)	UNKNOWN STEP	2026-12-03T16:58:27.6653832Z [29/28] tests/e2e/arena-royale.spec.ts:38:1 › the Arena battle royale, played by the machine
+e2e (2)	UNKNOWN STEP	2026-12-03T16:58:27.6843813Z [30/28] tests/e2e/arena-teams.spec.ts:47:1 › the Arena team battle, played by the machine

@@ -1,0 +1,12 @@
+{
+  "detail": "Owner 2 Dec: one C++ client for S6.3 + S9 (Windows + Mac), built by Antigravity after the #508 round on its own branch. S6.3 is the base, S9 an overlay that adds AND replaces; the server reports the season; unknown season = S9 features off. Theme is the player's choice: legacy (S6 art), modern (HNMO's own design) and a new s9 theme; default legacy. S9 INTERFACE ART IS DECRYPTED (2 Dec): .ozd/.ozg use the repo's ModulusCipher; .ozd = DDS, .ozg = Scaleform GFX. Extract (981 PNG + 96 GFX + tools) is at D:\\WorkSpace\\hnmo-reference\\s9-interface-extract (never commit). Remaining for the s9 theme: parse the .ozg layouts, slice atlases, build themes/s9 loading art from the host's own S9 pack at runtime. Add S9-only windows in priority order (Muun/Pentagram, Gremory Case, S9 minimap, Event Inventory/Rummy, matching/search, events). Phase 0: build Win/Mac, connect, data tests, labelled S6 vs S9 screenshots, two-monitor window sizing. Packaged clients are out of scope (1.04.03 works via port 44405; 1.05.25 needs server protocol work).",
+  "group": "Features and gaps",
+  "note": "Phase 0: build and [data] ctest green on Windows x64, macOS arm64 and Intel (CI 46864805271, 8e3ddbd19; head 1165ffdcd). Windows live run S6.3 only. Phase 1 so far: RealmDiscovery with strict schema validation, fail-closed refresh, ConnectionKind, generation-guarded cache, ServerSelWin and ReconnectManager standby gates, S9 feature gates. s9 theme skeleton (no art) and P0 theme fixes pushed (1165ffdcd). Pending: live dual-Realm acceptance (S6.3 -> S9 -> S6.3, reconnect to the same tuple, two failure runs) on Windows, macOS Intel and arm64 (macOS needs real Macs or is BLOCKED). Owner 3 Dec: s9 theme art comes from the host's own S9 pack at run time (never in Git/CI); auto-switch to s9 on an S9 realm.",
+  "order": 129,
+  "source": "Owner 2 Dec",
+  "status": "doing",
+  "title": "Desktop client: one C++ client for S6.3 + S9, Windows + Mac, switching by server season",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

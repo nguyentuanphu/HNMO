@@ -1,0 +1,12 @@
+{
+  "detail": "Fix after the Mac check.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 93,
+  "source": "Backlog E",
+  "status": "todo",
+  "title": "Hub download page: macOS card wording",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

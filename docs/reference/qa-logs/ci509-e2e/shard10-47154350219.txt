@@ -1,0 +1,37 @@
+e2e (10)	UNKNOWN STEP	2026-12-03T16:50:42.7481578Z [1/37] tests/e2e/touch-login.spec.ts:11:1 › the login works on a phone held sideways; touch buttons only in the world
+e2e (10)	UNKNOWN STEP	2026-12-03T16:51:50.3638954Z [2/37] tests/e2e/touch.spec.ts:12:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+e2e (10)	UNKNOWN STEP	2026-12-03T16:53:01.7838741Z [3/37] tests/e2e/touch.spec.ts:46:1 › touch: fight, more windows, home screen manifest, turn hint
+e2e (10)	UNKNOWN STEP	2026-12-03T16:54:12.0098367Z [4/37] tests/e2e/trade-vault-session.spec.ts:13:1 › trade: OK on the item-change warning of an ended trade does nothing in the next trade
+e2e (10)	UNKNOWN STEP	2026-12-03T16:56:36.5968173Z [5/37] tests/e2e/trade-vault-session.spec.ts:104:1 › vault: a zen box left open while the page changes closes, and no zen moves
+e2e (10)	UNKNOWN STEP	2026-12-03T16:58:17.4598125Z [6/37] tests/e2e/trade.spec.ts:48:1 › two players trade an item
+e2e (10)	UNKNOWN STEP	2026-12-03T17:00:53.5068777Z [7/37] tests/e2e/ultimate-hud-bar.spec.ts:7:1 › Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across refresh ticks
+e2e (10)	UNKNOWN STEP	2026-12-03T17:02:15.2421331Z [8/37] tests/e2e/vault-pages.spec.ts:14:1 › the vault window has page buttons; a page shows its own items
+e2e (10)	UNKNOWN STEP	2026-12-03T17:03:52.2121748Z [9/37] tests/e2e/vip-account-component.spec.ts:35:3 › VIP account reviews price and retries the same operation (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:03:58.3984050Z [10/37] tests/e2e/vip-account-component.spec.ts:80:3 › VIP account price changes and logout do not confirm a stale view (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:03:58.7262057Z [11/37] tests/e2e/vip-account-component.spec.ts:35:3 › VIP account reviews price and retries the same operation (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:03:59.2603872Z [12/37] tests/e2e/vip-account-component.spec.ts:80:3 › VIP account price changes and logout do not confirm a stale view (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:03:59.6013673Z [13/37] tests/e2e/vip-game-window.spec.ts:41:3 › VIP game packets preserve reviewed purchase and retry (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:04:00.3518015Z [14/37] tests/e2e/vip-game-window.spec.ts:41:3 › VIP game packets preserve reviewed purchase and retry (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:04:00.9161019Z [15/37] tests/e2e/vip-game-window.spec.ts:86:1 › VIP game disconnect rejects an outstanding purchase view and ignores its later packet
+e2e (10)	UNKNOWN STEP	2026-12-03T17:04:01.2758822Z [16/37] tests/e2e/vip-servers.spec.ts:75:1 › website shows VIP lock badge and per-server Drop/Zen rates in EN and VI
+e2e (10)	UNKNOWN STEP	2026-12-03T17:04:02.8947060Z [17/37] tests/e2e/vip-servers.spec.ts:89:1 › server picker labels VIP server and LoginRefusedError explains refusal with /account.html#vip link
+e2e (10)	UNKNOWN STEP	2026-12-03T17:04:03.9268408Z [18/37] tests/e2e/visual-check.spec.ts:29:1 › the windows
+e2e (10)	UNKNOWN STEP	2026-12-03T17:08:38.0705860Z [19/37] tests/e2e/visual-check.spec.ts:74:1 › the item icons
+e2e (10)	UNKNOWN STEP	2026-12-03T17:08:52.3068453Z [20/37] tests/e2e/walk-resume.spec.ts:26:1 › a long walk goes on after the server puts the hero back a little
+e2e (10)	UNKNOWN STEP	2026-12-03T17:09:51.0828980Z [21/37] tests/e2e/walk-stall.spec.ts:25:1 › a walk catches up with the clock after the page stood still
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:46.7663724Z [22/37] tests/e2e/web-login-ticket.spec.ts:5:1 › website sign-in -> Play now opens the game with a ticket in fragment and clears it
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:50.4428700Z [23/37] tests/e2e/web-login-ticket.spec.ts:41:1 › game login shows "Log in on the website" button (EN+VI) and hides password form when requireWebsiteLogin is on
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:52.1372292Z [24/37] tests/e2e/website-class-guide.spec.ts:10:3 › live class fields, formula and skills follow the selected realm (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:52.9904079Z [25/37] tests/e2e/website-class-guide.spec.ts:10:3 › live class fields, formula and skills follow the selected realm (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:53.8627319Z [26/37] tests/e2e/website-class-guide.spec.ts:63:1 › disabled and unavailable class configuration do not show example facts
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:54.3677692Z [27/37] tests/e2e/website-combat-guide.spec.ts:30:3 › shows the server's combat and loot rules in en
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:54.9619034Z [28/37] tests/e2e/website-combat-guide.spec.ts:30:3 › shows the server's combat and loot rules in vi
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:55.6490976Z [29/37] tests/e2e/website-combat-guide.spec.ts:54:1 › hides the combat navigation and section when the host disables it
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:55.9701695Z [30/37] tests/e2e/website-details.spec.ts:31:1 › schedule, rankings and drops come from the server, in both languages
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:57.4890327Z [31/37] tests/e2e/website-details.spec.ts:53:1 › without the server nothing old is shown and the page says so
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:58.4818106Z [32/37] tests/e2e/website-details.spec.ts:62:1 › registration is reached from the account sign-in page, not a second home form
+e2e (10)	UNKNOWN STEP	2026-12-03T17:10:59.7506782Z [33/37] tests/e2e/website-event-guide.spec.ts:38:3 › event times, invasion loot, and quest rewards follow the active server (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:11:00.5541372Z [34/37] tests/e2e/website-event-guide.spec.ts:38:3 › event times, invasion loot, and quest rewards follow the active server (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T17:11:01.3706096Z [35/37] tests/e2e/website-event-guide.spec.ts:81:1 › disabled and unavailable event guides keep the selection and rewards hidden
+e2e (10)	UNKNOWN STEP	2026-12-03T17:11:01.8539398Z [36/37] tests/e2e/website-home-loot.spec.ts:39:3 › configured home sources, mixes and shop on a 390px vi page
+e2e (10)	UNKNOWN STEP	2026-12-03T17:11:02.7175866Z [37/37] tests/e2e/website-home-loot.spec.ts:39:3 › configured home sources, mixes and shop on a 1440px en page

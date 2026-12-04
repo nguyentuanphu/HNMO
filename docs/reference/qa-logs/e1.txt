@@ -1,0 +1,3 @@
+{"cmd":"hotkey","key":"esc"}
+sleep 800
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s1.jpg","quality":60}

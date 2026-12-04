@@ -1,0 +1,15 @@
+{"cmd":"login","account":"test5","password":"test5"}
+{"cmd":"select-char","slot":1}
+{"cmd":"state"}
+mark move-long
+{"cmd":"move","x":219,"y":132}
+sleep 3000
+{"cmd":"state"}
+sleep 5000
+{"cmd":"state"}
+http http://127.0.0.1:18099/drop?port=47902
+sleep 6000
+http http://127.0.0.1:18099/restore?port=47902
+sleep 15000
+{"cmd":"scene"}
+{"cmd":"state"}

@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Review #2 (2 Dec): i038 lets a newer-by-mtime file overwrite every section of the target (new data can be lost); marker written after a parse error; legacy moved to old/ before saving. Minimal fix sent to Antigravity. Antigravity: STARTED in c399c7033.",
+  "order": 38,
+  "source": "#506",
+  "status": "doing",
+  "title": "Save files: newest copy wins on merge, one place per plug-in",
+  "updatedAt": "2026-12-02T00:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

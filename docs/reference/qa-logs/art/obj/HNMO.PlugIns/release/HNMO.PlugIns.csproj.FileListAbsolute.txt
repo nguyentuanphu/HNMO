@@ -1,0 +1,13 @@
+D:\WorkSpace\HNMO-desktop\server\bin\Release\HNMO.PlugIns.xml
+D:\WorkSpace\HNMO-desktop\server\bin\Release\HNMO.PlugIns.deps.json
+D:\WorkSpace\HNMO-desktop\server\bin\Release\HNMO.PlugIns.dll
+D:\WorkSpace\HNMO-desktop\server\bin\Release\HNMO.PlugIns.pdb
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.csproj.AssemblyReference.cache
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.GeneratedMSBuildEditorConfig.editorconfig
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.csproj.CoreCompileInputs.cache
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HnmoVersion.g.cs
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.sourcelink.json
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.dll
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\refint\HNMO.PlugIns.dll
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\HNMO.PlugIns.pdb
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns\release\ref\HNMO.PlugIns.dll

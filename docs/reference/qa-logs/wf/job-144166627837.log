@@ -1,0 +1,96 @@
+windows-start	Set up job	﻿2026-12-03T09:59:52.7066364Z Current runner version: '2.338.2'
+windows-start	Set up job	2026-12-03T09:59:52.7366563Z ##[group]Runner Image Provisioner
+windows-start	Set up job	2026-12-03T09:59:52.7368727Z Hosted Compute Agent
+windows-start	Set up job	2026-12-03T09:59:52.7369816Z Version: 20261111.635
+windows-start	Set up job	2026-12-03T09:59:52.7371006Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+windows-start	Set up job	2026-12-03T09:59:52.7372314Z Build Date: 2026-11-11T01:49:01Z
+windows-start	Set up job	2026-12-03T09:59:52.7373541Z Worker ID: {08f19af1-dc77-424b-9bf9-b1e7de76137f}
+windows-start	Set up job	2026-12-03T09:59:52.7374800Z Region: eastus2
+windows-start	Set up job	2026-12-03T09:59:52.7375726Z Cloud: Azure
+windows-start	Set up job	2026-12-03T09:59:52.7376913Z ##[endgroup]
+windows-start	Set up job	2026-12-03T09:59:52.7379458Z ##[group]Operating System
+windows-start	Set up job	2026-12-03T09:59:52.7380557Z Microsoft Windows Server 2025
+windows-start	Set up job	2026-12-03T09:59:52.7381654Z 10.0.26100
+windows-start	Set up job	2026-12-03T09:59:52.7382547Z Datacenter
+windows-start	Set up job	2026-12-03T09:59:52.7383418Z ##[endgroup]
+windows-start	Set up job	2026-12-03T09:59:52.7384344Z ##[group]Runner Image
+windows-start	Set up job	2026-12-03T09:59:52.7385371Z Image: windows-2025-vs2026
+windows-start	Set up job	2026-12-03T09:59:52.7386442Z Version: 20261129.326.1
+windows-start	Set up job	2026-12-03T09:59:52.7388899Z Included Software: https://github.com/actions/runner-images/blob/win25-vs2026/20261129.326/images/windows/Windows2025-VS2026-Readme.md
+windows-start	Set up job	2026-12-03T09:59:52.7392598Z Image Release: https://github.com/actions/runner-images/releases/tag/win25-vs2026%2F20261129.326
+windows-start	Set up job	2026-12-03T09:59:52.7394342Z ##[endgroup]
+windows-start	Set up job	2026-12-03T09:59:52.7396471Z ##[group]GITHUB_TOKEN Permissions
+windows-start	Set up job	2026-12-03T09:59:52.7399451Z Contents: write
+windows-start	Set up job	2026-12-03T09:59:52.7400522Z Metadata: read
+windows-start	Set up job	2026-12-03T09:59:52.7401506Z ##[endgroup]
+windows-start	Set up job	2026-12-03T09:59:52.7404546Z Secret source: Actions
+windows-start	Set up job	2026-12-03T09:59:52.7406174Z Cache mode: write
+windows-start	Set up job	2026-12-03T09:59:52.7407329Z Prepare workflow directory
+windows-start	Set up job	2026-12-03T09:59:52.7826370Z Prepare all required actions
+windows-start	Set up job	2026-12-03T09:59:52.7900474Z Getting action download info
+windows-start	Set up job	2026-12-03T09:59:53.0454511Z Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+windows-start	Set up job	2026-12-03T09:59:53.4768106Z Complete job name: windows-start
+windows-start	Run actions/download-artifact@v4	﻿2026-12-03T09:59:53.7059019Z ##[group]Run actions/download-artifact@v4
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7060161Z with:
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7060565Z   name: HNMO
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7061254Z   merge-multiple: false
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7062023Z   repository: nguyentuanphu/HNMO
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7062830Z   run-id: 47077418916
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7063824Z env:
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7064442Z   HNMO_DEVELOPER_HUB: off
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.7065084Z ##[endgroup]
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.9583382Z Downloading single artifact
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.9810718Z (node:9052) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:53.9813808Z (Use `node --trace-deprecation ...` to show where the warning was created)
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:54.0829269Z Preparing to download the following artifacts:
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:54.0831333Z - HNMO (ID: 15706875813, Size: 1728878896, Expected Digest: sha256:18a45c04a5c04003eb6846f10fc19416d9809101d3ea539c41cf039950c4b380)
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:54.2129506Z Redirecting to blob download url: https://productionresultssa17.blob.core.windows.net/actions-results/8759f796-f5fb-87a7-9bc8-175f151c9302/workflow-job-run-5a3b5c4c-b733-5c96-aebc-3e439e5b4173/artifacts/0e422f022d9962ed5c7b81820fcc97f1ebbfb410b681eb73dbf2817c85a11fed.zip
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:54.2131887Z Starting download of artifact to: D:\a\HNMO\HNMO
+windows-start	Run actions/download-artifact@v4	2026-12-03T09:59:54.3109251Z (node:9052) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+windows-start	Run actions/download-artifact@v4	2026-12-03T10:00:22.4152808Z SHA256 digest of downloaded artifact is 18a45c04a5c04003eb6846f10fc19416d9809101d3ea539c41cf039950c4b380
+windows-start	Run actions/download-artifact@v4	2026-12-03T10:00:22.4154238Z Artifact download completed successfully.
+windows-start	Run actions/download-artifact@v4	2026-12-03T10:00:22.4154890Z Total of 1 artifact(s) downloaded
+windows-start	Run actions/download-artifact@v4	2026-12-03T10:00:22.4166181Z Download artifact has finished successfully
+windows-start	Unzip	﻿2026-12-03T10:00:22.4602942Z ##[group]Run Expand-Archive -Path HNMO.zip -DestinationPath "C:\hnmo test (1)" -Force
+windows-start	Unzip	2026-12-03T10:00:22.4603894Z ^[[36;1mExpand-Archive -Path HNMO.zip -DestinationPath "C:\hnmo test (1)" -Force^[[0m
+windows-start	Unzip	2026-12-03T10:00:22.5317546Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+windows-start	Unzip	2026-12-03T10:00:22.5318686Z env:
+windows-start	Unzip	2026-12-03T10:00:22.5319003Z   HNMO_DEVELOPER_HUB: off
+windows-start	Unzip	2026-12-03T10:00:22.5319343Z ##[endgroup]
+windows-start	Start HNMO.bat and wait for the game	﻿2026-12-03T10:00:46.0749870Z ##[group]Run # A folder with a space and brackets, like a second download ("HNMO (1)"); the start file
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0750881Z ^[[36;1m# A folder with a space and brackets, like a second download ("HNMO (1)"); the start file^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0751680Z ^[[36;1m# runs the same way as a double-click (it starts HNMO in the background with its tray icon and ends, so the^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0752381Z ^[[36;1m# wait is for the game and the admin panel, not for the start file). /s with the^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0752950Z ^[[36;1m# outer quotes keeps cmd from eating the quotes around the paths.^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0753411Z ^[[36;1m$folder = "C:\hnmo test (1)\HNMO"^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0753767Z ^[[36;1m$log = "C:\hnmo test (1)\start.log"^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0754483Z ^[[36;1m$p = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /s /c `"`"$folder\Start HNMO.bat`" > `"$log`" 2>&1`"" -WorkingDirectory $folder -PassThru^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0755206Z ^[[36;1m$deadline = (Get-Date).AddMinutes(20)^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0755583Z ^[[36;1m$game = $false; $admin = $false^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0755992Z ^[[36;1mwhile ((Get-Date) -lt $deadline -and -not ($game -and $admin)) {^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0756437Z ^[[36;1m  Start-Sleep -Seconds 10^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0757551Z ^[[36;1m  try { $game = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8080/index.html).StatusCode -eq 200 } catch { }^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0758767Z ^[[36;1m  try { $admin = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8095/ -MaximumRedirection 0 -SkipHttpErrorCheck).StatusCode -lt 500 } catch { }^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0759552Z ^[[36;1m          }^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0760160Z ^[[36;1mWrite-Host "game: $game, admin panel: $admin, start file still running: $(-not $p.HasExited) (it starts HNMO in the background and ends)"^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0760917Z ^[[36;1mGet-Content $log -Tail 80 -ErrorAction SilentlyContinue^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0761321Z ^[[36;1mif (-not ($game -and $admin)) {^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0762066Z ^[[36;1m  Get-ChildItem "$folder\save\logs" -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0762806Z ^[[36;1m}^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0763167Z ^[[36;1mif (-not ($game -and $admin)) { throw "HNMO didn't start on Windows" }^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0763850Z ^[[36;1mGet-Process | Where-Object { $_.Path -like "$folder*" } | Stop-Process -Force -ErrorAction SilentlyContinue^[[0m
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0833859Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0834315Z env:
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0834546Z   HNMO_DEVELOPER_HUB: off
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:00:46.0834827Z ##[endgroup]
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:02:04.7926891Z game: True, admin panel: True, start file still running: False (it starts HNMO in the background and ends)
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:02:04.8027081Z The system cannot find the file specified.
+windows-start	Start HNMO.bat and wait for the game	2026-12-03T10:02:04.8032353Z [--------------------]   0%  Preparing the HNMO files (done once, a minute at most)...
+windows-start	Complete job	﻿2026-12-03T10:02:05.0287871Z Cleaning up orphan processes
+windows-start	Complete job	2026-12-03T10:02:05.0916928Z Terminate orphan process: pid (1804) (powershell)
+windows-start	Complete job	2026-12-03T10:02:05.1035417Z Terminate orphan process: pid (2804) (conhost)
+windows-start	Complete job	2026-12-03T10:02:05.1094781Z Terminate orphan process: pid (6068) (msedge)
+windows-start	Complete job	2026-12-03T10:02:05.1231846Z Terminate orphan process: pid (1860) (msedge)
+windows-start	Complete job	2026-12-03T10:02:05.1319728Z Terminate orphan process: pid (5696) (msedge)
+windows-start	Complete job	2026-12-03T10:02:05.1745786Z Terminate orphan process: pid (3984) (msedge)
+windows-start	Complete job	2026-12-03T10:02:05.1904922Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

@@ -1,0 +1,78 @@
+{"cmd":"hotkey","key":"F"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C10-friends.jpg","quality":85}
+{"cmd":"hotkey","key":"F"}
+sleep 800
+{"cmd":"hotkey","key":"T"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C11-quest.jpg","quality":85}
+{"cmd":"hotkey","key":"T"}
+sleep 800
+{"cmd":"hotkey","key":"P"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C12-party.jpg","quality":85}
+{"cmd":"hotkey","key":"P"}
+sleep 800
+{"cmd":"hotkey","key":"G"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C13-guild.jpg","quality":85}
+{"cmd":"hotkey","key":"G"}
+sleep 800
+{"cmd":"hotkey","key":"A"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C14-master.jpg","quality":85}
+{"cmd":"hotkey","key":"A"}
+sleep 800
+{"cmd":"hotkey","key":"U"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C15-u-window.jpg","quality":85}
+{"cmd":"hotkey","key":"U"}
+sleep 800
+{"cmd":"hotkey","key":"D"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C16-command.jpg","quality":85}
+{"cmd":"hotkey","key":"D"}
+sleep 800
+{"cmd":"hotkey","key":"J"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C17-j-window.jpg","quality":85}
+{"cmd":"hotkey","key":"J"}
+sleep 800
+{"cmd":"hotkey","key":"M"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C18-move.jpg","quality":85}
+{"cmd":"hotkey","key":"M"}
+sleep 800
+{"cmd":"hotkey","key":"X"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C19-x-window.jpg","quality":85}
+{"cmd":"hotkey","key":"X"}
+sleep 800
+{"cmd":"hotkey","key":"B"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C20-b-window.jpg","quality":85}
+{"cmd":"hotkey","key":"B"}
+sleep 800
+{"cmd":"hotkey","key":"Z"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C21-helper.jpg","quality":85}
+{"cmd":"hotkey","key":"Z"}
+sleep 800
+{"cmd":"hotkey","key":"Escape"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/C22-system-menu.jpg","quality":85}
+{"cmd":"hotkey","key":"Escape"}
+sleep 800

@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Real money: keep off until every gate passes",
+  "note": "Antigravity: STARTED in 6e25d1822. Review #3: recipient/currency read but never checked; dedupe ignores amount/currency. Fix sent.",
+  "order": 78,
+  "source": "Backlog C3",
+  "status": "doing",
+  "title": "Check receiving account, currency and amount",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

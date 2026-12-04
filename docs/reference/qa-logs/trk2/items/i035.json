@@ -1,0 +1,12 @@
+{
+  "detail": "Restorable for a set number of days, then permanent; every step audited. \"Download JSON\" renamed \"Export backup\".",
+  "group": "Phase 1: broken features",
+  "note": "Review #2 (2 Dec): purge works before the deadline and on never-deleted accounts; Maintenance purges by registration date; unban then 'Purge expired' deletes a live account; S9/Arena rows survive purge. Minimal fix sent to Antigravity. Antigravity: STARTED in f96cd0438.",
+  "order": 35,
+  "source": "#506",
+  "status": "doing",
+  "title": "Accounts: tick boxes and soft delete with a reason",
+  "updatedAt": "2026-12-02T00:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

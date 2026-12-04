@@ -1,0 +1,12 @@
+{
+  "detail": "Escrow (off by default, no switch), Arena, Duplicate items, Gameplay rules, Vault/Chaos, State retention.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in db99d4122 (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 33,
+  "source": "#506",
+  "status": "doing",
+  "title": "Feature pages get their own on/off switch",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

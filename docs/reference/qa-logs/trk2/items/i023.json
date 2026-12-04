@@ -1,0 +1,12 @@
+{
+  "detail": "Ask for administrator rights, run as a real Windows service, show the real error. Test on clean Windows and Ubuntu.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 019e244d9, 51542ab2c (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 23,
+  "source": "#506",
+  "status": "doing",
+  "title": "Startup & Service (VPS) buttons work",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in dd125b6fd (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 26,
+  "source": "#506",
+  "status": "doing",
+  "title": "Web port setting: check it or remove it",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

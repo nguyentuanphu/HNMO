@@ -1,0 +1,12 @@
+{
+  "detail": "hud:5, auto-play-*, object-message, walk-resume, pet-zen, movement, touch, trade. Shard 8 takes about 70 minutes.",
+  "group": "Quality and process",
+  "note": "#508: Panda / Dark Raven + inventory pending-move desync fixed (7b60dba72, 4 fake-clock tests, server rollback test). UI-ready sync fix (6418ee7ee: essential RML mounted before __viewerReady, background prewarm deferred) has before/after timings. Still red on 6418ee7ee: e2e (6), e2e (10), macos-start (Intel), not yet classified. Claude posted the follow-up (ui-ready-sync spec, scheduler tests, startup failure and reconnect, performance) on #506 3 Dec. Not accepted until a full green run.",
+  "order": 96,
+  "source": "Backlog F",
+  "status": "doing",
+  "title": "Fix flaky e2e specs",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

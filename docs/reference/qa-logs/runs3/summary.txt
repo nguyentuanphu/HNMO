@@ -1,0 +1,31 @@
+move run 1 exit 0
+  server rejections: 4
+HERO_SERVER_CORRECTIONS []
+move run 2 exit 0
+  server rejections: 1
+HERO_SERVER_CORRECTIONS []
+move run 3 exit 0
+  server rejections: 3
+HERO_SERVER_CORRECTIONS []
+move run 4 exit 0
+  server rejections: 2
+HERO_SERVER_CORRECTIONS []
+move run 5 exit 0
+  server rejections: 3
+HERO_SERVER_CORRECTIONS []
+move run 6 exit 0
+  server rejections: 3
+HERO_SERVER_CORRECTIONS []
+move run 7 exit 0
+  server rejections: 2
+HERO_SERVER_CORRECTIONS []
+move run 8 exit 0
+  server rejections: 3
+HERO_SERVER_CORRECTIONS []
+move run 9 exit 0
+  server rejections: 3
+HERO_SERVER_CORRECTIONS [{"time":32.682,"id":512,"name":"test8Dk","distance":449.99,"reversal":true,"kind":"player","serverCorrection":true,"gap":0.183,"speed":2459},{"time":32.699,"id":512,"name":"test8Dk","distance":5.01,"reversal":true,"kind":"player","serverCorrection":true,"gap":0.017,"speed":295}]
+move run 10 exit 0
+  server rejections: 5
+HERO_SERVER_CORRECTIONS []
+done

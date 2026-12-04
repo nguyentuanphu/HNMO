@@ -1,0 +1,9 @@
+﻿Realm evidence captured 2026-12-04T06:06:36.6046102+11:00
+S9: bridge HNMO.exe --urls http://127.0.0.1:8283 (pid 45432) ESTABLISHED 61035->127.0.0.1:48002
+48002 LISTEN pid 26444 = D:\WorkSpace\qa-i129-pkg\server\HNMO.Startup.exe -autostart -resolveIP:loopback -deamon
+server-s9.log: 'Starting Server Listener, port 48002'; S9 connect server 44516 (seasons.json connect.s9=44516)
+server-s9.log shows testgm/testgmDk entering during the run.
+In-page currentSeason() (dataRoot.js) = 's9' in every expiry run (summary.realm).
+S6: bridge HNMO.exe --urls http://127.0.0.1:8282 (pid 24920) ESTABLISHED ->127.0.0.1:45902
+45902 LISTEN pid 2104 = D:\WorkSpace\HNMO-c508\server\src\Startup\bin\Release\HNMO.Startup.exe -demo -autostart -resolveIP:loopback (connect 44406)
+8282 seasons.json: {"s6":true,"s9":false,"connect":{"s6":44406,"s9":null}}; in-page currentSeason() = 's6'.

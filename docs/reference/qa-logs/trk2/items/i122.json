@@ -1,0 +1,12 @@
+{
+  "detail": "Parked by the owner for later. Idea: download stays open (free tier up to 10 players); an account is needed only for a licence or trial; 'Continue with Google' as the main button, email + 6-digit code as fallback; one trial per installation and account, bot check and rate limit on sign-up. Lives in the hub repo (hnmobug).",
+  "group": "Features and gaps",
+  "note": "Later",
+  "order": 122,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Later: Hub sign-up with Google (plus email code) for licences and trials",
+  "updatedAt": "2026-12-01T16:20:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Owner"
+}

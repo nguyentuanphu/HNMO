@@ -1,0 +1,7 @@
+{"cmd":"ping"}
+sleep 15000
+{"cmd":"click-ui","x":427,"y":231}
+sleep 3000
+{"cmd":"click-ui","x":368,"y":398}
+sleep 3500
+{"cmd":"login","account":"testgm","password":"testgm"}

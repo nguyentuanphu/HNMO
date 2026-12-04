@@ -1,0 +1,31 @@
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.0
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+Building introspection files on Windows requires BUILD_SHARED_LIBS to be enabled.
+Test project D:/WorkSpace/HNMO-desktop/client/out/build/windows-x64
+    Start 1225: connect_failure_description
+1/4 Test #1225: connect_failure_description ......   Passed    2.05 sec
+    Start 1226: deferred_tcp_pipe
+2/4 Test #1226: deferred_tcp_pipe ................***Timeout  60.31 sec
+D:\WorkSpace\HNMO-desktop\server\src\Network\Listener.cs(108,60): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-desktop\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-desktop\server\src\Network\Listener.cs(248,26): warning VSTHRD200: Use "Async" suffix in names of methods that return an awaitable type (https://microsoft.github.io/vs-threading/analyzers/VSTHRD200.html) [D:\WorkSpace\HNMO-desktop\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-desktop\server\src\Network\Listener.cs(305,70): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-desktop\server\src\Network\HNMO.Network.csproj]
+D:\WorkSpace\HNMO-desktop\server\src\Network\Listener.cs(370,66): warning VSTHRD003: Avoid awaiting or returning a Task representing work that was not started within your context as that can lead to deadlocks. [D:\WorkSpace\HNMO-desktop\server\src\Network\HNMO.Network.csproj]
+DeferredTcpPipe: SKIPPED the close checks: this computer loses the FIN of a half-closed loopback connection between two plain sockets (a network filter); see LoopbackKeepsHalfClosesAsync.
+
+    Start 1227: outbound_flush_loop
+3/4 Test #1227: outbound_flush_loop ..............   Passed    5.85 sec
+    Start 1228: login_wire
+4/4 Test #1228: login_wire .......................   Passed   43.92 sec
+
+75% tests passed, 1 tests failed out of 4
+
+Total Test time (real) = 114.58 sec
+
+The following tests FAILED:
+	1226 - deferred_tcp_pipe (Timeout)
+Errors while running CTest
+CTEST_EXIT=8
