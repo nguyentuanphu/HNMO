@@ -336,4 +336,40 @@
   <data name="ReigningCloakAbsPowUp" xml:space="preserve"><value>Tăng hấp thụ Áo Choàng Thống Trị</value></data>
   <data name="ReigningCloakDefPowUp" xml:space="preserve"><value>Tăng thủ Áo Choàng Thống Trị</value></data>
   <data name="ReigningCloakAttPowUp" xml:space="preserve"><value>Tăng công Áo Choàng Thống Trị</value></data>
+  <data name="DeathStabProficiency" xml:space="preserve"><value>Thành thạo Đâm Xuyên</value></data>
+  <data name="StrikeOfDestructionProficiency" xml:space="preserve"><value>Thành thạo Đòn Hủy Diệt</value></data>
+  <data name="DeathStabMastery" xml:space="preserve"><value>Tinh thông Đâm Xuyên</value></data>
+  <data name="StrikeOfDestructionMastery" xml:space="preserve"><value>Tinh thông Đòn Hủy Diệt</value></data>
+  <data name="ComboStrengthener" xml:space="preserve"><value>Tăng cường Combo</value></data>
+  <data name="SwellLifeMastery" xml:space="preserve"><value>Tinh thông Tăng Sinh Lực</value></data>
+  <data name="MeteorStrengthener" xml:space="preserve"><value>Tăng cường Thiên Thạch</value></data>
+  <data name="IceStormStrengthener" xml:space="preserve"><value>Tăng cường Bão Băng</value></data>
+  <data name="NovaStrengthener" xml:space="preserve"><value>Tăng cường Nova</value></data>
+  <data name="IceStormMastery" xml:space="preserve"><value>Tinh thông Bão Băng</value></data>
+  <data name="MeteorMastery" xml:space="preserve"><value>Tinh thông Thiên Thạch</value></data>
+  <data name="SoulBarrierMastery" xml:space="preserve"><value>Tinh thông Lá Chắn Linh Hồn</value></data>
+  <data name="MultiShotStrengthener" xml:space="preserve"><value>Tăng cường Đa Tiễn</value></data>
+  <data name="MultiShotMastery" xml:space="preserve"><value>Tinh thông Đa Tiễn</value></data>
+  <data name="SummonedMonsterStr3" xml:space="preserve"><value>Tăng cường Quái Triệu Hồi (3)</value></data>
+  <data name="InnovationStrengthener" xml:space="preserve"><value>Tăng cường Phá Giáp</value></data>
+  <data name="WeaknessStrengthener" xml:space="preserve"><value>Tăng cường Suy Yếu</value></data>
+  <data name="DrainLifeMastery" xml:space="preserve"><value>Tinh thông Hút Sinh Lực</value></data>
+  <data name="BerserkerMastery" xml:space="preserve"><value>Tinh thông Cuồng Nộ</value></data>
+  <data name="FlameStrikeStrengthener" xml:space="preserve"><value>Tăng cường Hỏa Kiếm</value></data>
+  <data name="IceMastery" xml:space="preserve"><value>Tinh thông Băng</value></data>
+  <data name="FlameStrikeMastery" xml:space="preserve"><value>Tinh thông Hỏa Kiếm</value></data>
+  <data name="FireSlashMastery" xml:space="preserve"><value>Tinh thông Chém Lửa</value></data>
+  <data name="GiganticStormStrengthener" xml:space="preserve"><value>Tăng cường Bão Khổng Lồ</value></data>
+  <data name="ElectricSparkStrengthener" xml:space="preserve"><value>Tăng cường Tia Điện</value></data>
+  <data name="FireScreamMastery" xml:space="preserve"><value>Tinh thông Hỏa Âm</value></data>
+  <data name="CriticalDamageIncreaseMastery" xml:space="preserve"><value>Tinh thông Tăng Sát Thương Chí Mạng</value></data>
+  <data name="ChaoticDiseierStrengthener" xml:space="preserve"><value>Tăng cường Hỗn Loạn</value></data>
+  <data name="DarkSpiritStr4" xml:space="preserve"><value>Tăng cường Quạ Đen (4)</value></data>
+  <data name="DarkSpiritStr5" xml:space="preserve"><value>Tăng cường Quạ Đen (5)</value></data>
+  <data name="SpiritLord" xml:space="preserve"><value>Chúa Tể Linh Hồn</value></data>
+  <data name="DragonRoarMastery" xml:space="preserve"><value>Tinh thông Long Hống</value></data>
+  <data name="ChainDriveMastery" xml:space="preserve"><value>Tinh thông Liên Hoàn Cước</value></data>
+  <data name="DarkSideMastery" xml:space="preserve"><value>Tinh thông Mặt Tối</value></data>
+  <data name="DragonSlasherStrengthener" xml:space="preserve"><value>Tăng cường Long Trảm</value></data>
+  <data name="DragonSlasherMastery" xml:space="preserve"><value>Tinh thông Long Trảm</value></data>
 </root>

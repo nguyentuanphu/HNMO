@@ -1014,4 +1014,112 @@
   <data name="ReigningCloakAttPowUp" xml:space="preserve">
     <value>Reigning Cloak Attack PowUp</value>
   </data>
+  <data name="DeathStabProficiency" xml:space="preserve">
+    <value>Death Stab Proficiency</value>
+  </data>
+  <data name="StrikeOfDestructionProficiency" xml:space="preserve">
+    <value>Strike of Destruction Proficiency</value>
+  </data>
+  <data name="DeathStabMastery" xml:space="preserve">
+    <value>Death Stab Mastery</value>
+  </data>
+  <data name="StrikeOfDestructionMastery" xml:space="preserve">
+    <value>Strike of Destruction Mastery</value>
+  </data>
+  <data name="ComboStrengthener" xml:space="preserve">
+    <value>Combo Strengthener</value>
+  </data>
+  <data name="SwellLifeMastery" xml:space="preserve">
+    <value>Swell Life Mastery</value>
+  </data>
+  <data name="MeteorStrengthener" xml:space="preserve">
+    <value>Meteor Strengthener</value>
+  </data>
+  <data name="IceStormStrengthener" xml:space="preserve">
+    <value>Ice Storm Strengthener</value>
+  </data>
+  <data name="NovaStrengthener" xml:space="preserve">
+    <value>Nova Strengthener</value>
+  </data>
+  <data name="IceStormMastery" xml:space="preserve">
+    <value>Ice Storm Mastery</value>
+  </data>
+  <data name="MeteorMastery" xml:space="preserve">
+    <value>Meteor Mastery</value>
+  </data>
+  <data name="SoulBarrierMastery" xml:space="preserve">
+    <value>Soul Barrier Mastery</value>
+  </data>
+  <data name="MultiShotStrengthener" xml:space="preserve">
+    <value>Multi-Shot Strengthener</value>
+  </data>
+  <data name="MultiShotMastery" xml:space="preserve">
+    <value>Multi-Shot Mastery</value>
+  </data>
+  <data name="SummonedMonsterStr3" xml:space="preserve">
+    <value>Summoned Monster Strengthener (3)</value>
+  </data>
+  <data name="InnovationStrengthener" xml:space="preserve">
+    <value>Innovation Strengthener</value>
+  </data>
+  <data name="WeaknessStrengthener" xml:space="preserve">
+    <value>Weakness Strengthener</value>
+  </data>
+  <data name="DrainLifeMastery" xml:space="preserve">
+    <value>Drain Life Mastery</value>
+  </data>
+  <data name="BerserkerMastery" xml:space="preserve">
+    <value>Berserker Mastery</value>
+  </data>
+  <data name="FlameStrikeStrengthener" xml:space="preserve">
+    <value>Flame Strike Strengthener</value>
+  </data>
+  <data name="IceMastery" xml:space="preserve">
+    <value>Ice Mastery</value>
+  </data>
+  <data name="FlameStrikeMastery" xml:space="preserve">
+    <value>Flame Strike Mastery</value>
+  </data>
+  <data name="FireSlashMastery" xml:space="preserve">
+    <value>Fire Slash Mastery</value>
+  </data>
+  <data name="GiganticStormStrengthener" xml:space="preserve">
+    <value>Gigantic Storm Strengthener</value>
+  </data>
+  <data name="ElectricSparkStrengthener" xml:space="preserve">
+    <value>Electric Spark Strengthener</value>
+  </data>
+  <data name="FireScreamMastery" xml:space="preserve">
+    <value>Fire Scream Mastery</value>
+  </data>
+  <data name="CriticalDamageIncreaseMastery" xml:space="preserve">
+    <value>Critical Damage Increase Mastery</value>
+  </data>
+  <data name="ChaoticDiseierStrengthener" xml:space="preserve">
+    <value>Chaotic Diseier Strengthener</value>
+  </data>
+  <data name="DarkSpiritStr4" xml:space="preserve">
+    <value>Dark Spirit Strengthener (4)</value>
+  </data>
+  <data name="DarkSpiritStr5" xml:space="preserve">
+    <value>Dark Spirit Strengthener (5)</value>
+  </data>
+  <data name="SpiritLord" xml:space="preserve">
+    <value>Spirit Lord</value>
+  </data>
+  <data name="DragonRoarMastery" xml:space="preserve">
+    <value>Dragon Roar Mastery</value>
+  </data>
+  <data name="ChainDriveMastery" xml:space="preserve">
+    <value>Chain Drive Mastery</value>
+  </data>
+  <data name="DarkSideMastery" xml:space="preserve">
+    <value>Dark Side Mastery</value>
+  </data>
+  <data name="DragonSlasherStrengthener" xml:space="preserve">
+    <value>Dragon Slasher Strengthener</value>
+  </data>
+  <data name="DragonSlasherMastery" xml:space="preserve">
+    <value>Dragon Slasher Mastery</value>
+  </data>
 </root>

@@ -1014,4 +1014,112 @@
   <data name="ReigningCloakAttPowUp" xml:space="preserve">
     <value>霸王披风攻击强化</value>
   </data>
+  <data name="DeathStabProficiency" xml:space="preserve">
+    <value>袭风刺熟练</value>
+  </data>
+  <data name="StrikeOfDestructionProficiency" xml:space="preserve">
+    <value>破坏一击熟练</value>
+  </data>
+  <data name="DeathStabMastery" xml:space="preserve">
+    <value>袭风刺精通</value>
+  </data>
+  <data name="StrikeOfDestructionMastery" xml:space="preserve">
+    <value>破坏一击精通</value>
+  </data>
+  <data name="ComboStrengthener" xml:space="preserve">
+    <value>连击强化</value>
+  </data>
+  <data name="SwellLifeMastery" xml:space="preserve">
+    <value>生命之光精通</value>
+  </data>
+  <data name="MeteorStrengthener" xml:space="preserve">
+    <value>陨石强化</value>
+  </data>
+  <data name="IceStormStrengthener" xml:space="preserve">
+    <value>暴风雪强化</value>
+  </data>
+  <data name="NovaStrengthener" xml:space="preserve">
+    <value>星辰一怒强化</value>
+  </data>
+  <data name="IceStormMastery" xml:space="preserve">
+    <value>暴风雪精通</value>
+  </data>
+  <data name="MeteorMastery" xml:space="preserve">
+    <value>陨石精通</value>
+  </data>
+  <data name="SoulBarrierMastery" xml:space="preserve">
+    <value>守护之魂精通</value>
+  </data>
+  <data name="MultiShotStrengthener" xml:space="preserve">
+    <value>多重箭强化</value>
+  </data>
+  <data name="MultiShotMastery" xml:space="preserve">
+    <value>多重箭精通</value>
+  </data>
+  <data name="SummonedMonsterStr3" xml:space="preserve">
+    <value>召唤兽强化(3)</value>
+  </data>
+  <data name="InnovationStrengthener" xml:space="preserve">
+    <value>破御术强化</value>
+  </data>
+  <data name="WeaknessStrengthener" xml:space="preserve">
+    <value>虚弱术强化</value>
+  </data>
+  <data name="DrainLifeMastery" xml:space="preserve">
+    <value>摄魂咒精通</value>
+  </data>
+  <data name="BerserkerMastery" xml:space="preserve">
+    <value>狂暴术精通</value>
+  </data>
+  <data name="FlameStrikeStrengthener" xml:space="preserve">
+    <value>火焰斩强化</value>
+  </data>
+  <data name="IceMastery" xml:space="preserve">
+    <value>冰封术精通</value>
+  </data>
+  <data name="FlameStrikeMastery" xml:space="preserve">
+    <value>火焰斩精通</value>
+  </data>
+  <data name="FireSlashMastery" xml:space="preserve">
+    <value>血腥火焰精通</value>
+  </data>
+  <data name="GiganticStormStrengthener" xml:space="preserve">
+    <value>雷霆风暴强化</value>
+  </data>
+  <data name="ElectricSparkStrengthener" xml:space="preserve">
+    <value>电光冲击强化</value>
+  </data>
+  <data name="FireScreamMastery" xml:space="preserve">
+    <value>火舞旋风精通</value>
+  </data>
+  <data name="CriticalDamageIncreaseMastery" xml:space="preserve">
+    <value>致命一击精通</value>
+  </data>
+  <data name="ChaoticDiseierStrengthener" xml:space="preserve">
+    <value>混沌之刃强化</value>
+  </data>
+  <data name="DarkSpiritStr4" xml:space="preserve">
+    <value>黑暗之灵强化(4)</value>
+  </data>
+  <data name="DarkSpiritStr5" xml:space="preserve">
+    <value>黑暗之灵强化(5)</value>
+  </data>
+  <data name="SpiritLord" xml:space="preserve">
+    <value>灵魂之主</value>
+  </data>
+  <data name="DragonRoarMastery" xml:space="preserve">
+    <value>炎龙拳精通</value>
+  </data>
+  <data name="ChainDriveMastery" xml:space="preserve">
+    <value>回旋踢精通</value>
+  </data>
+  <data name="DarkSideMastery" xml:space="preserve">
+    <value>幽冥光速拳精通</value>
+  </data>
+  <data name="DragonSlasherStrengthener" xml:space="preserve">
+    <value>龙之斩强化</value>
+  </data>
+  <data name="DragonSlasherMastery" xml:space="preserve">
+    <value>龙之斩精通</value>
+  </data>
 </root>

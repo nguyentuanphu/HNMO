@@ -17,7 +17,7 @@ using HNMO.Persistence.Initialization.Skills;
 /// <summary>
 /// Initialization logic for <see cref="Skill"/>s.
 /// </summary>
-internal class SkillsInitializer : SkillsInitializerBase
+internal partial class SkillsInitializer : SkillsInitializerBase
 {
 #pragma warning disable SA1600 // formula constants are documented by their name and inline skill number comment
     internal const string Formula1204 = "(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) * 10"; // 17
@@ -1180,6 +1180,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.RecoverManaMonsterKills, Stats.ManaAfterMonsterKillMultiplier, AggregateType.AddFinal, Formula4319, 5, 3, SkillNumber.RecoverHPfromMonsterKills);
 
         this.InitializeSeasonSixRankSixToNineMasterData();
+        this.AddRankSixToNineClassNodes();
     }
 
     private void CreateSeasonSixRankSixToNinePassiveSkills()
