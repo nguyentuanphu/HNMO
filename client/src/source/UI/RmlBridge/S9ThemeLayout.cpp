@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <map>
 #include <set>
@@ -340,13 +341,19 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         for (std::string name; words >> name;)
             hidden.insert(name);
     }
-    for (const auto& [key, spec] : GetActiveThemeSection("S9Anchors " + documentName))
+    for (const auto& [key, value] : GetActiveThemeSection("S9Anchors " + documentName))
     {
+        // "<spec>#<line>/<lines>": one line of a several-line text field, as a box of its own.
+        const std::string spec = value.substr(0, value.find('#'));
+        int line = -1, lines = 0;
+        if (const size_t hash = value.find('#'); hash != std::string::npos &&
+            std::sscanf(value.c_str() + hash + 1, "%d/%d", &line, &lines) != 2)
+            line = -1;
         Rml::Element* target = FindTarget(frame, key);
-        const auto rect = layout->FindAnchor(config->root, spec);
+        auto rect = layout->FindAnchor(config->root, spec);
         if (target == nullptr || !rect)
         {
-            ReportOnce("'" + documentName + "': anchor '" + key + "=" + spec + "' has no " +
+            ReportOnce("'" + documentName + "': anchor '" + key + "=" + value + "' has no " +
                        (target == nullptr ? "element" : "frame element") + "; it keeps the inherited place.");
             continue;
         }
@@ -358,6 +365,11 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             anchor.text = layout->TextStyle(S9FrameLayout::AnchorPath(config->root, spec.substr(0, spec.find('+'))));
             if (anchor.text && spec.find('+') != std::string::npos)
                 anchor.text->box = *rect;
+            if (anchor.text && line >= 0 && line < lines)
+            {
+                anchor.text = GameLogic::SeasonNine::TextLine(*anchor.text, line, lines, TextGutter);
+                anchor.rect = anchor.text->box;
+            }
         }
         const std::string leaf = spec.substr(spec.find_last_of('/') + 1);
         if (spec.find('+') == std::string::npos && !leaf.empty() && leaf.front() != '@' && rect->hasSize)

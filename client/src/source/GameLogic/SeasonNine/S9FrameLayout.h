@@ -196,6 +196,11 @@ private:
 // `fieldSize` when it fits there, else smaller in proportion, never under `minimum`.
 float FitTextFontSize(float fieldSize, float fontSize, float width, float room, float minimum);
 
+// Line line of lines equal lines a several-line text field is cut into, as a one-line field of its own:
+// its box the line's share of the field's (inside the gutter the player keeps on each side, which the line
+// keeps too), its font no taller than the line leaves room for.
+S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter);
+
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight);
 S9Rect ToScreen(const S9Rect& rect, const S9ScreenMap& map);
 } // namespace GameLogic::SeasonNine

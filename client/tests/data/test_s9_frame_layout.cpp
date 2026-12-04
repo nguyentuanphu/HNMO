@@ -243,6 +243,26 @@ TEST_CASE("S9 frame art keeps frame 1, clamps short bitmaps and nine-slices scal
     CHECK(withoutBackground[1].png == "btn.png");
 }
 
+TEST_CASE("S9 several-line text fields cut into one-line fields [data][season]")
+{
+    // taEX: 238 x 46 at (671, 175), 12 px with 2 px leading, cut into three lines inside a 2 px gutter.
+    S9TextStyle field;
+    field.fontHeight = 12.f;
+    field.leading = 2.f;
+    field.multiline = true;
+    field.box = {671.f, 175.f, 238.f, 46.f, true};
+    const S9TextStyle second = TextLine(field, 1, 3, 2.f);
+    CheckRect(second.box, 671.f, 189.f, 238.f, 18.f); // inner 42 / 3 = 14 a line, plus its gutters
+    CHECK_FALSE(second.multiline);
+    CHECK(second.leading == doctest::Approx(0.f));
+    CHECK(second.fontHeight == doctest::Approx(11.f)); // floor(14 / 1.2)
+    CheckRect(TextLine(field, 0, 2, 2.f).box, 671.f, 175.f, 238.f, 25.f);
+    CHECK(TextLine(field, 0, 2, 2.f).fontHeight == doctest::Approx(12.f));
+    // Out of range: the field as it is.
+    CheckRect(TextLine(field, 3, 3, 2.f).box, 671.f, 175.f, 238.f, 46.f);
+    CHECK(TextLine(field, 3, 3, 2.f).multiline);
+}
+
 TEST_CASE("S9 one-line texts shrink to their field only when wider [data][season]")
 {
     // 40 px wide at 10 px: 48 px at the field's 12 px; room for 60 keeps 12, room for 24 halves it.

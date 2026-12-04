@@ -666,6 +666,23 @@ float FitTextFontSize(float fieldSize, float fontSize, float width, float room, 
     return std::max(std::min(minimum, fieldSize), fieldSize * room / widthAtField);
 }
 
+S9TextStyle TextLine(const S9TextStyle& field, int line, int lines, float gutter)
+{
+    S9TextStyle out = field;
+    if (lines <= 0 || line < 0 || line >= lines)
+        return out;
+    const float inner = std::max(0.f, field.box.height - 2.f * gutter);
+    const float height = inner / static_cast<float>(lines);
+    out.box.y = field.box.y + gutter + height * static_cast<float>(line) - gutter;
+    out.box.height = height + 2.f * gutter;
+    out.multiline = false;
+    out.leading = 0.f;
+    // A line takes about 1.2 of its font size.
+    if (out.fontHeight > 0.f)
+        out.fontHeight = std::min(out.fontHeight, std::floor(height / 1.2f));
+    return out;
+}
+
 S9ScreenMap MapCanvasToScreen(const S9Rect& canvas, float screenWidth, float screenHeight)
 {
     S9ScreenMap map;

@@ -101,9 +101,20 @@ body { --item-cell: 26px; }
    containing block: modern's header text box (around a window's title) would shift the title by its
    own offset. */
 .s9-frame .modern-header-text-px { position: static; }
-/* The character window's reset-fruit lines share the EXP text area (taEX, three lines of 14 px). */
-.s9-frame .point-probability-text.s9-text { transform: translateY(14px); }
-.s9-frame .point-text.s9-text { transform: translateY(28px); }
+/* The HUD's slots: the S9 bar draws their frames and their Q/W/E/R and 1-5 marks, so modern's marks go;
+   an icon fills the slot's own icon box (S9's "button": 25 x 35 at 5, 5 in a skill slot), the potion
+   is drawn in the middle of its 31 px slot, and a cooldown wipes the icon only. */
+.s9-frame #item_slots .slot-hotkey-label, .s9-frame #skill_slots .skill-hotkey-label { display: none; }
+.s9-frame #skill_slots .skill-icon, .s9-frame #skill_slots .selected .skill-icon,
+.s9-frame #current_skill_slot .skill-icon, .s9-frame .skill-cell .skill-icon {
+	left: 5dp;
+	top: 5dp;
+	width: 25dp;
+	height: 35dp;
+}
+.s9-frame #skill_slots .cooldown-wipe, .s9-frame .skill-cell .cooldown-wipe { left: 5dp; bottom: 5dp; width: 25dp; max-height: 35dp; }
+.s9-frame #skill_slots .selected { border-width: 0px; background-color: rgba(232, 184, 80, 40); }
+.s9-frame .item-icon { left: 3dp; top: 3dp; width: 25dp; height: 25dp; }
 
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
 .s9-frame .option-label { box-sizing: border-box; padding-top: 7px; text-align: center; }
@@ -170,9 +181,16 @@ body { --item-cell: 26px; }
    leaves empty, so modern's glyph (deposit, withdraw, lock, expand, repair) marks them instead. */
 .s9-frame .s9-button.stor-btn-insert .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-take .modern-icon-btn-glyph-px,
 .s9-frame .s9-button.stor-btn-lock .modern-icon-btn-glyph-px, .s9-frame .s9-button.stor-btn-expand .modern-icon-btn-glyph-px,
-.s9-frame .s9-button.shop-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.shop-btn-repair-all .modern-icon-btn-glyph-px {
+.s9-frame .s9-button.shop-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.shop-btn-repair-all .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.chainfo-btn-pet .modern-icon-btn-glyph-px, .s9-frame .s9-button.chainfo-btn-masterlevel .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.inv-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.inv-btn-myshop .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.inv-btn-expand .modern-icon-btn-glyph-px {
 	display: block;
 	text-align: center;
 	padding-top: 6px;
 	color: #d8c8a0;
 }
+/* These buttons set their glyph in their S9 caption field already (its padding is the button's). */
+.s9-frame .s9-button.chainfo-btn-pet .modern-icon-btn-glyph-px, .s9-frame .s9-button.chainfo-btn-masterlevel .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.inv-btn-repair .modern-icon-btn-glyph-px, .s9-frame .s9-button.inv-btn-myshop .modern-icon-btn-glyph-px,
+.s9-frame .s9-button.inv-btn-expand .modern-icon-btn-glyph-px { padding-top: 0px; }
