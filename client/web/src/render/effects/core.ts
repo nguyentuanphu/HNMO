@@ -159,6 +159,10 @@ export const BITMAPS = {
   damage1: 'Damage1.jpg', // BITMAP_DAMAGE1
   damage2: 'Damage2.jpg', // BITMAP_DAMAGE2
   cloud: 'clouds.jpg', // BITMAP_CLOUD
+  torchFire: 'Torchfire.jpg', // BITMAP_TORCH_FIRE (MapManager.cpp loads it for the event maps)
+  ghostCloud: 'ghosteffect01.jpg', // BITMAP_GHOST_CLOUD1
+  waterfall1: 'waterFall1.jpg', // BITMAP_WATERFALL_1
+  waterfall2: 'waterFall2.jpg', // BITMAP_WATERFALL_2
 } as const;
 
 export type BitmapName = keyof typeof BITMAPS;

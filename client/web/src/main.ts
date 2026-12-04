@@ -8,6 +8,7 @@ import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
 import { loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
+import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
 import { createPlayerCharacter, createMonsterCharacter, setPlayerAnimationSpeeds, cellCenter, createItemModel } from './game/characters.js';
 import { GuildStatus } from './game/guild.js';
 import { findPath } from './game/pathfinding.js';
@@ -212,6 +213,8 @@ export interface GameState {
   indoorFade?: IndoorFade | null;
   /** The flames and smoke of the map's lamps, torches and bonfires (game/objectFires.ts). */
   objectFires?: ObjectFire[];
+  /** The fog, smoke, fire and sparkles of the Season 9 maps' effect markers (game/markerEffects.ts). */
+  markerEffects?: MarkerEffects;
   hero: Character | null;
   online: OnlineWorld | null;
   /** The chat log, system log and input box (game/chat.ts). */
@@ -539,6 +542,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
     const { r, g, b } = sampleLight(data.light, x, y, new THREE.Color());
     return new THREE.Vector3(r, g, b);
   });
+  state.markerEffects = new MarkerEffects(markerEmitters(mapNumber, data.objects));
   state.mapNumber = mapNumber;
   root.add(world.group);
 }
@@ -2170,8 +2174,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const effects = new EffectSystem(root, { camera, heightAt, heroPosition: () => (state.hero ? state.hero.position : null) });
   state.effects = effects;
   // The map's lamps, torches and bonfires burn every tick near the hero (CreateFire in the objects' animation).
-  effects.schedule(() => {
+  effects.schedule((tick) => {
     if (state.objectFires?.length && state.hero) tickObjectFires(effects, state.objectFires, state.hero.position.x, state.hero.position.y);
+    // The Season 9 maps' fog, smoke and fire boxes give off theirs near the hero, within the effects budget.
+    if (state.markerEffects && state.hero) {
+      state.markerEffects.tick(effects, state.hero.position.x, state.hero.position.y, tick,
+        performanceFlags().reducedEffects ? REDUCED_BUDGET : FULL_BUDGET);
+    }
     return true;
   });
   setCompanionEffects(effects); // pets' and mounts' glows

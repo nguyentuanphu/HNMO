@@ -1,0 +1,187 @@
+// The Season 9 maps' effect markers give off what they stand for (src/game/markerEffects.ts), with the particles they
+// use (src/render/effects/ambientParticles.ts, the smoke SubTypes in effectSystem.ts), while the cubes stay hidden.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as THREE from 'three';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const js = (file) => pathToFileURL(path.resolve(__dirname, '../public/js', file)).href;
+const { HIDDEN_OBJECTS, drawnObjects, filesFolder } = await import(js('world.js'));
+const markers = await import(js('game/markerEffects.js'));
+const { MARKER_EFFECTS, MARKERS_WITHOUT_EFFECT, markerEmitters, MarkerEffects, FULL_BUDGET, REDUCED_BUDGET, markerChance } = markers;
+
+const SEASON9_MAPS = [91, 92, 95, 96, 97, 98, 99, 100, 101];
+const sorted = (list) => [...list].sort((a, b) => a - b);
+
+test('every hidden Season 9 marker gives off its effect or is listed as giving off none', () => {
+  for (const map of SEASON9_MAPS) {
+    const covered = sorted([...Object.keys(MARKER_EFFECTS[map] ?? {}).map(Number), ...(MARKERS_WITHOUT_EFFECT[map] ?? [])]);
+    assert.deepEqual(covered, sorted(HIDDEN_OBJECTS[map]), `map ${map}`);
+  }
+});
+
+test('the markers that give off an effect stay hidden', () => {
+  for (const [map, types] of Object.entries(MARKER_EFFECTS)) {
+    for (const type of Object.keys(types).map(Number)) {
+      assert.ok(HIDDEN_OBJECTS[map].includes(type), `map ${map} type ${type} is hidden`);
+      const objects = [{ type, position: [100, 100, 0], angle: [0, 0, 0], scale: 1 }];
+      assert.equal(drawnObjects({ worldNumber: filesFolder(Number(map)), mapNumber: Number(map), objects }).size, 0, `map ${map} type ${type} not drawn`);
+    }
+  }
+});
+
+test('Season 6 maps get no marker effects', () => {
+  for (let map = 0; map <= 90; map++) assert.equal(MARKER_EFFECTS[map], undefined, `map ${map}`);
+  for (const map of [45, 46, 47, 48, 49, 50, 18, 19, 53]) {
+    const objects = [70, 74, 76, 79, 6, 12].map((type) => ({ type, position: [100, 100, 0], angle: [0, 0, 0], scale: 1 }));
+    assert.deepEqual(markerEmitters(map, objects), [], `map ${map}`);
+  }
+  assert.equal(MARKER_EFFECTS[97], undefined, 'Chaos Castle Survival shares Chaos Castle\'s files: nothing added');
+});
+
+test('marker kinds map to the older maps\' boxes of the same name', () => {
+  // Illusion Temple League = Illusion Temple's 70-79.
+  assert.deepEqual({ ...MARKER_EFFECTS[98] }, {
+    70: 'fogCyan', 71: 'fogPink', 72: 'fogCyanPink', 73: 'fogWhite', 74: 'fogBlack', 75: 'fogGhost',
+    76: 'torchRed', 77: 'torchCyan', 79: 'fogThick',
+  });
+  assert.deepEqual(MARKER_EFFECTS[99], MARKER_EFFECTS[98]);
+  // Debenter: fog boxes, the fire box, the smoke box.
+  assert.equal(MARKER_EFFECTS[95][58], 'fogCyan');
+  assert.equal(MARKER_EFFECTS[95][62], 'fogGhost');
+  assert.equal(MARKER_EFFECTS[95][63], 'fireBox');
+  assert.equal(MARKER_EFFECTS[95][64], 'fireSmoke');
+  assert.deepEqual(MARKER_EFFECTS[96], MARKER_EFFECTS[95]);
+  // Uruk Mountain: Vulcanus's and Karutan's.
+  assert.equal(MARKER_EFFECTS[100][27], 'fireBox');
+  assert.equal(MARKER_EFFECTS[100][89], 'toxicGas');
+  assert.equal(MARKER_EFFECTS[100][93], 'fireSmoke');
+  assert.equal(MARKER_EFFECTS[100][90], 'heatRed');
+  assert.equal(MARKER_EFFECTS[100][105], 'sparklesBlue');
+  assert.deepEqual([87, 88, 94].map((t) => MARKER_EFFECTS[101][t]), ['mistFall', 'mistSpray', 'mistDrift']);
+  // Acheron: Aida's.
+  assert.deepEqual([54, 55, 56, 57, 69].map((t) => MARKER_EFFECTS[91][t]), ['mistFall', 'mistSpray', 'mistDrift', 'firefly', 'waterDrops']);
+});
+
+test('the Season 9 scene folders 94 and 95 hide their marker boxes too', () => {
+  assert.equal(filesFolder(93), 94);
+  assert.equal(filesFolder(94), 95);
+  assert.deepEqual(sorted(HIDDEN_OBJECTS[93]), [13, 14, 15, 16, 17, 39, 40, 54, 55, 56]);
+  assert.deepEqual(sorted(HIDDEN_OBJECTS[94]), [38, 54]);
+});
+
+test('markerEmitters keeps the marker places and skips the rest', () => {
+  const objects = [
+    { type: 63, position: [1500, 10700, 407], angle: [0, 0, 90], scale: 1 },
+    { type: 10, position: [5200, 1300, 273], angle: [0, 0, 0], scale: 0.5 },
+    { type: 67, position: [1500, 10600, 683], angle: [0, 0, 0], scale: 1 }, // heat haze: none
+    { type: 58, position: [Number.NaN, 0, 0], angle: [0, 0, 0], scale: 1 },
+  ];
+  const emitters = markerEmitters(95, objects);
+  assert.equal(emitters.length, 1);
+  assert.equal(emitters[0].effect, 'fireBox');
+  assert.deepEqual(emitters[0].position.toArray(), [1500, 10700, 407]);
+  assert.equal(emitters[0].angle.z, 90);
+});
+
+/** A stand-in for the effect system that counts what it is asked to make. */
+function fakeEffects(particles = 0) {
+  return {
+    root: { visible: true }, time: 0, made: [], sprites: 0, lights: 0, particles,
+    createParticle(type, position, angle, light, subType, scale) { this.made.push({ type, subType, scale }); },
+    createSprite() { this.sprites++; },
+    groundLight() { this.lights++; },
+    counts() { return { particles: this.particles + this.made.length }; },
+  };
+}
+
+function cluster(map, type, count, at = [5000, 5000, 100]) {
+  return markerEmitters(map, Array.from({ length: count }, (_, i) => ({ type, position: [at[0] + i * 10, at[1], at[2]], angle: [0, 0, 0], scale: 1 })));
+}
+
+test('a tick stays within the budget and only near markers give off anything', () => {
+  const fx = fakeEffects();
+  const effects = new MarkerEffects([...cluster(100, 93, 200), ...cluster(100, 93, 50, [50000, 50000, 0])]);
+  for (let tick = 0; tick < 50; tick++) {
+    const made = effects.tick(fx, 5000, 5000, tick, FULL_BUDGET);
+    assert.ok(made <= FULL_BUDGET.particlesPerTick);
+  }
+  assert.ok(fx.made.length > 0);
+  assert.ok(fx.made.every((p) => p.type === 'smoke' && p.subType === 60));
+  assert.ok(effects.nearest(5000, 5000, 100, FULL_BUDGET).length <= FULL_BUDGET.markers);
+  assert.ok(effects.nearest(5000, 5000, 100, FULL_BUDGET).every((e) => e.position.x < 10000), 'the far cluster is out of range');
+});
+
+test('no new particles past the ceiling, and nothing at all with the effects off', () => {
+  const full = fakeEffects(FULL_BUDGET.particleCeiling);
+  const effects = new MarkerEffects(cluster(99, 76, 10)); // torches: glow every tick, flames on chance
+  for (let tick = 0; tick < 20; tick++) effects.tick(full, 5000, 5000, tick, FULL_BUDGET);
+  assert.equal(full.made.length, 0);
+  assert.ok(full.sprites > 0, 'the glows are not particles');
+
+  const off = fakeEffects();
+  off.root.visible = false;
+  for (let tick = 0; tick < 20; tick++) effects.tick(off, 5000, 5000, tick, FULL_BUDGET);
+  assert.equal(off.made.length + off.sprites + off.lights, 0);
+});
+
+test('the reduced effects budget is smaller everywhere', () => {
+  for (const key of ['range', 'markers', 'particlesPerTick', 'particleCeiling']) assert.ok(REDUCED_BUDGET[key] < FULL_BUDGET[key], key);
+  const fx = fakeEffects();
+  const effects = new MarkerEffects(cluster(100, 90, 300)); // heat: glows only
+  effects.tick(fx, 5000, 5000, 0, REDUCED_BUDGET);
+  assert.equal(fx.made.length, 0);
+  assert.equal(fx.sprites, REDUCED_BUDGET.markers);
+  assert.equal(markerChance('heatRed'), 0);
+});
+
+test('every marker kind\'s particles are made, live and die in the real effect system', async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const { EffectSystem } = await import(js('render/effects/index.js'));
+    const fx = new EffectSystem(new THREE.Group());
+    fx.ready.catch(() => {});
+    const kinds = new Set(Object.values(MARKER_EFFECTS).flatMap((types) => Object.values(types)));
+    const emitters = [];
+    for (const [map, types] of Object.entries(MARKER_EFFECTS)) {
+      for (const [type, kind] of Object.entries(types)) {
+        if (!kinds.delete(kind)) continue;
+        emitters.push(...markerEmitters(Number(map), [{ type: Number(type), position: [5000, 5000, 100], angle: [0, 0, 0], scale: 1.2 }]));
+      }
+    }
+    const effects = new MarkerEffects(emitters);
+    const budget = { ...FULL_BUDGET, particlesPerTick: 100, particleCeiling: 100000 };
+    const types = new Set();
+    fx.schedule((tick) => { effects.tick(fx, 5000, 5000, tick, budget); return tick < 250; });
+    let peak = 0;
+    for (let i = 0; i < 250; i++) {
+      fx.update(0.04);
+      for (const key of Object.keys(fx.census())) types.add(key);
+      peak = Math.max(peak, fx.counts().particles);
+    }
+    for (const type of ['particle:cloud', 'particle:ghostCloud', 'particle:torchFire', 'particle:waterfall1', 'particle:waterfall2',
+      'particle:waterfall3', 'particle:smoke', 'sprite:light']) assert.ok(types.has(type), `${type} made`);
+    assert.ok(['particle:fireHik1', 'particle:fireCursedLich', 'particle:fireHik3'].some((t) => types.has(t)), 'fire box flames');
+    assert.ok(peak > 0);
+    for (let i = 0; i < 25 * 30; i++) fx.update(0.04); // 30 seconds with no new ones
+    assert.equal(fx.counts().particles, 0, 'every marker particle dies');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+const S9_DATA = path.resolve(__dirname, '../../src/bin/Data_S9');
+test('the real Season 9 maps place emitters for their markers', { skip: !fs.existsSync(path.join(S9_DATA, 'World96')) && 'no Data_S9 here' }, async () => {
+  const { parseWorldObjects } = await import(js('formats.js'));
+  const counts = {};
+  for (const map of [91, 95, 98, 100]) {
+    const folder = filesFolder(map);
+    const bytes = new Uint8Array(fs.readFileSync(path.join(S9_DATA, `World${folder}`, `EncTerrain${folder}.obj`)));
+    counts[map] = markerEmitters(map, parseWorldObjects(bytes).objects).length;
+  }
+  for (const [map, count] of Object.entries(counts)) assert.ok(count > 50, `map ${map}: ${count} emitters`);
+});

@@ -42,6 +42,7 @@ import './wizardEffects.js'; // Cometfall, Expansion of Wizardry
 import './sharedParticles.js';
 import './berserkerEffects.js'; // the Berserker buff's auras, sparks and marks // particles the third pass's skills share
 import './darkLordEffects.js'; // the lord's Electric Spike, Earthshake, Chaotic Diseier, Critical Damage sparks
+import './ambientParticles.js'; // the maps' fog, torch, ghost and waterfall boxes (after knightEffects: it extends waterfall3)
 export { EffectSystem } from './effectSystem.js';
 export type { EffectSystemOptions, TickTask, EffectLayer } from './effectSystem.js';
 export { WeaponTrails } from './weaponTrails.js';

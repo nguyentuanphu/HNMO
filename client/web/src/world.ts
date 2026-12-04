@@ -94,12 +94,19 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   // 50-unit cube on a plain texture (BosBB.jpg, runeword_r.jpg, br001.jpg) named for the effect it stands for:
   // 안개박스 fog box, 연기박스 smoke box, 불박스 fire box, 유령박스 ghost box, 물보라 spray, 불기운 heat, 반짝솟음
   // rising sparkles. Drawn, they were the translucent blue cubes of Debenter and the dark boxes over Uruk's portals
-  // (2026-12-04). Chaos Castle's and Illusion Temple's own boxes are the rows above.
+  // (2026-12-04). Chaos Castle's and Illusion Temple's own boxes are the rows above. What they give off is drawn by
+  // game/markerEffects.ts.
   [[91, 92], [38, 54, 55, 56, 57, 69, 80]], // Acheron
   [[95, 96], range(56, 67)],                 // Debenter
   [[97], range(6, 12)],                      // Chaos Castle Survival (Chaos Castle's files: its cloud boxes)
   [[98, 99], range(70, 79)],                 // Illusion Temple League
   [[100, 101], [27, ...range(87, 94), 105, 106]], // Uruk Mountain
+  // The two Season 9 scene folders no game map loads (maps 93 and 94 would: filesFolder): Object94 is the new
+  // character scene (cha01-cha05, 13-17: the five places, 50x50x200 boxes; 별똥별 shooting stars 39 and 40; smoke
+  // boxes 54-56), Object95 the new login scene (안개박스 fog box 38, 연기박스01 smoke box 54). Hidden in case one is
+  // ever shown, as the same kind of markers.
+  [[93], [...range(13, 17), 39, 40, ...range(54, 56)]],
+  [[94], [38, 54]],
 ]);
 
 /** The numbers from `first` to `last`. */

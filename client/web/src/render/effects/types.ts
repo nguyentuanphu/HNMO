@@ -200,7 +200,12 @@ export type ParticleType = 'energy' | 'spark' | 'spark3' | 'fire' | 'fire3' | 's
   | 'blueBlur' // BITMAP_BLUE_BLUR: SubType 1 (drawn with BITMAP_POUNDING_BALL), Fire Scream's rising blur
   | 'advSmoke2' // BITMAP_ADV_SMOKE+1: Stun's bolts' smoke on the ground
   | 'damage1' // BITMAP_DAMAGE1: Chain Drive's hits, swelling and flaring
-  | 'damage2'; // BITMAP_DAMAGE2: Dark Side's strikes
+  | 'damage2' // BITMAP_DAMAGE2: Dark Side's strikes
+  // The maps' effect markers (game/markerEffects.ts; ambientParticles.ts):
+  | 'cloud' // BITMAP_CLOUD SubType 11, 15, 16, 17: fog drifting off a fog box
+  | 'torchFire' // BITMAP_TORCH_FIRE: a torch box's flame
+  | 'ghostCloud' // BITMAP_GHOST_CLOUD1: a ghost fog box's wisps
+  | 'waterfall1' | 'waterfall2'; // BITMAP_WATERFALL_1 / _2 SubType 2: the mist of a waterfall box
 
 /** CreateSprite types: the bitmap drawn. */
 export type SpriteType = BitmapName;
