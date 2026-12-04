@@ -173,12 +173,15 @@ export class Hud {
     }
     this.place();
     this.refresh();
+    this.questBlinkShown = false;
+    this.runQuestBlink();
   }
 
   close(): void {
     this.closed = true;
     this.doc?.close();
     this.doc = null;
+    this.runQuestBlink();
   }
 
   // The root stands for the 640 x 480 reference screen, scaled to the window; the HUD docks to its bottom centre.
@@ -208,7 +211,51 @@ export class Hud {
     this.doc?.update();
   }
 
-  /** Lights the Character (quest/stat alert) and Friends (unread mail/chat alert) dots. */
+  // The Character button's quest blink (legacy RenderCharInfoButton): while a quest waits to be taken
+  // (!g_QuestMng.IsQuestIndexByEtcListEmpty()) the button flips every 500 ms (g_Time.GetTimeCheck(5, 500)),
+  // held off while the character or quest progress window is open. A `blink` class on #btn_chainfo, apart
+  // from the stat point dot (chainfo_alert); the timer only runs while a quest waits and the HUD isn't closed.
+  private questAvailable = false;
+  private questBlinkTimer: ReturnType<typeof setInterval> | null = null;
+  private questBlinkPhase = false;
+  private questBlinkShown = false;
+  /** Whether the blink is held off (the character or quest progress window is open). */
+  questBlinkSuppressed: () => boolean = () => false;
+
+  /** A quest waits to be taken (the quest manager's etc list is not empty). */
+  setQuestAvailable(available: boolean): void {
+    this.questAvailable = available;
+    this.runQuestBlink();
+  }
+
+  /** Whether the Character button is in its lit blink phase now (for tests). */
+  get questBlinking(): boolean { return this.questBlinkShown; }
+
+  private runQuestBlink(): void {
+    const run = this.questAvailable && !this.closed;
+    if (run && !this.questBlinkTimer) {
+      this.questBlinkPhase = true;
+      this.questBlinkTimer = setInterval(() => {
+        this.questBlinkPhase = !this.questBlinkPhase;
+        this.syncQuestBlink();
+      }, 500);
+    } else if (!run && this.questBlinkTimer) {
+      clearInterval(this.questBlinkTimer);
+      this.questBlinkTimer = null;
+      this.questBlinkPhase = false;
+    }
+    this.syncQuestBlink();
+  }
+
+  /** Re-checks the blink now (a window that holds it off opened or closed); touches the DOM only on a change. */
+  syncQuestBlink(): void {
+    const show = this.questBlinkTimer !== null && this.questBlinkPhase && !this.questBlinkSuppressed();
+    if (show === this.questBlinkShown) return;
+    this.questBlinkShown = show;
+    this.doc?.$('#btn_chainfo')?.classList.toggle('blink', show);
+  }
+
+  /** Lights the Character (stat point alert) and Friends (unread mail/chat alert) dots. */
   setAlertStates(alerts: Partial<{ character: boolean; friends: boolean }>): void {
     let changed = false;
     if (alerts.character !== undefined && this.model.chainfo_alert !== alerts.character) {

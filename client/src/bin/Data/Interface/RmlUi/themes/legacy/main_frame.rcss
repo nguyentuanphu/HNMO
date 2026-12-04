@@ -249,6 +249,9 @@
 #btn_cshop.open    { decorator: image(mainframe-btn-cshop-open); }
 #btn_chainfo  { left: 31dp;  decorator: image(mainframe-btn-chainfo-normal); }
 #btn_chainfo.open  { decorator: image(mainframe-btn-chainfo-open); }
+/* RenderCharInfoButton: while a quest waits to be taken the button flips to its lit (over) frame every
+   500 ms (the web HUD's `blink` class; the stat point dot is .alert-dot). */
+#btn_chainfo.blink { decorator: image(mainframe-btn-chainfo-hover); }
 #btn_myinven  { left: 61dp;  decorator: image(mainframe-btn-myinven-normal); }
 #btn_myinven.open  { decorator: image(mainframe-btn-myinven-open); }
 #btn_friend   { left: 91dp;  decorator: image(mainframe-btn-friend-normal); }

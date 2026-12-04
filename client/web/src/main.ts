@@ -2489,6 +2489,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.addStats?.setCharacterWindowOpen(open);
       state.hud?.setOpenStates({ character: open });
       state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
+      state.hud?.syncQuestBlink();
       itemWindows.dockedRight = open ? 1 : 0;
       itemWindows.placeAll();
     },
@@ -3393,6 +3394,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     hero: { name: character.name, baseClass: character.classIndex, level: () => stats.level, money: () => inventory.money, bagItems: () => [...inventory.items].filter(([slot]) => slot >= 12).map(([, item]) => item) },
     closeOthers: () => { closeGroupA('quests'); if (state.onboarding?.isOpen) state.onboarding.close(); }, showItem: (item, box) => void itemWindows.tooltip.show(item, box), hideItem: () => itemWindows.tooltip.hide() });
   state.quests = quests;
+  // The Character button blinks while a quest waits to be taken (legacy RenderCharInfoButton: the quest
+  // manager's etc list), held off while the character or quest progress (etc) window is open.
+  hud.questBlinkSuppressed = () => characterWindow.isOpen || quests.isProgressEtcOpen;
+  quests.onQuestAlert = () => hud.setQuestAvailable(quests.questAvailable);
   earlyPackets.forEach((bytes) => quests.handle(bytes));
   // Blood Castle, Devil Square, Chaos Castle: entry windows, tickets, time, countdowns, results (ui/eventWindows.ts).
   state.events = setUpEvents({ connection, heroName: character.name, hero: () => ({ level: stats.level, classIndex: character.classIndex, master: character.master ?? false }),
