@@ -1340,6 +1340,8 @@ and server share.
 | `file` | The `.bmd` model, relative to the game folder, with `/` between folders. |
 | `model` | The name of a shared model, instead of `file`, `textureFolders`, `noneBlendMeshes` and `meshNames`; see [Shared models](#shared-models). |
 | `textureFolders` | Folders below `Data/` with the model's textures. Each texture is taken from the **first** folder that has it. Without folders the model has no textures. |
+
+**Season 9 items.** A model only Season 9 has is named below `Data/s9/` (`"file": "Data/s9/Item/asura.bmd"`, `"textureFolders": ["s9/Item"]`), as the web game serves it. The desktop client keeps Season 9's files in `Data_S9`, which mirrors `Data`: it opens such a model from `Data_S9/Item/asura.bmd` when a Season 9 Realm is entered and empties its slot again when a Season 6.3 Realm is entered, so a Season 6.3 Realm never draws it and its absence there is no problem. Its textures are looked for in `Data_S9/Item` (then `Data/Item`), in the other folders listed, and last in `Data_S9/Item/Texture`, where Season 9 keeps some item textures its models do not name a folder for. A texture of another folder (an effect texture, a player's skin) needs that folder in the list, e.g. `["s9/Item", "Effect"]`.
 | `noneBlendMeshes` | Mesh numbers (from 0) that are drawn without blending. Optional. |
 | `meshNames` | A name for each part (mesh) by its number, as `{"0": "Shaft", "1": "Crystal"}`, which the editor shows: 1 to 32 characters without a space at either end. Only shown, so a name that can't be one, or a key that is no mesh number from 0 to 49, is a warning that leaves it out. Optional. |
 | `inventory` | How the item is drawn in the inventory, see below. Optional. |

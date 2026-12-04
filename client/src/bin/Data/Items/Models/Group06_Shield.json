@@ -297,7 +297,7 @@
     {
       "number": 26,
       "file": "Data/s9/Item/AmbitionShield.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Effect"]
     },
     {
       "number": 27,

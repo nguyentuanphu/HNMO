@@ -222,6 +222,7 @@ mu_add_test(
         test_item_texts.cpp
         test_item_tooltips.cpp
         test_item_value_formulas.cpp
+        test_season_item_models.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient

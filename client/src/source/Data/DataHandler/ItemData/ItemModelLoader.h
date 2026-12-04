@@ -38,6 +38,23 @@ void OpenModels(const LookNames& lookNames);
 // a shared model once).
 void OpenTextures();
 
+// What OpenSeasonNineModels did.
+struct SeasonNineModelsReport
+{
+    // The items whose model only Season 9 has (SeasonModels::IsSeasonNineModelFile).
+    int items = 0;
+    // Of them, those whose slot has a model now (0 in Season 6.3).
+    int opened = 0;
+    // Their problems; they are logged, not kept for TakeProblemMessage.
+    std::vector<ItemModelProblem> problems;
+};
+
+// The items whose model only Season 9 has (Data/GameData/ItemData/SeasonItemModelFiles.h): OpenModels leaves
+// their slots empty in Season 6.3. While a Season 9 Realm plays (Data::SeasonData::ActiveSeason) this opens
+// them from Data_S9, with their textures; in Season 6.3 it empties their slots again. Called when the season
+// changes (World/MapInfra/SeasonSharedAssets.h).
+SeasonNineModelsReport OpenSeasonNineModels(const LookNames& lookNames);
+
 // The item editor moved two items, and with them their models
 // (ItemModelDatabase::Swap): their model slots swap the opened data
 // (CLoadData::SwapModels) and the material values of the models. Nothing

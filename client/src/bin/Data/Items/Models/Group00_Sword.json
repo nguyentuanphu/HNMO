@@ -512,7 +512,7 @@
     {
       "number": 37,
       "file": "Data/s9/Item/blastbreak.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Effect"]
     },
     {
       "number": 39,

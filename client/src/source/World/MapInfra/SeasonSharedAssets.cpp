@@ -9,9 +9,12 @@
 #include "Core/Math/ZzzMathLib.h"
 #include "Core/Text/Utf8.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/DataHandler/ItemData/ItemModelLoader.h"
 #include "Data/DataHandler/LoadData.h"
 #include "Data/GameData/MonsterData/MonsterModelSlots.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
+#include "Render/Items/ItemEffects.h"
+#include "Render/Items/ItemRenderStyles.h"
 #include "Render/Models/ZzzBMD.h"
 #include "Render/Sprites/GlobalBitmap.h"
 
@@ -296,6 +299,13 @@ ReopenResult Reopen(int slot, const std::wstring& file)
     Restore(model, state, inData ? folder.substr(DataPrefix.size()) : std::wstring());
     return ReopenResult::Reopened;
 }
+
+void OpenSeasonNineItemModels(ReloadReport& report)
+{
+    const Data::Items::ModelLoader::SeasonNineModelsReport items = Data::Items::ModelLoader::OpenSeasonNineModels(
+        {Render::Items::Styles::Exists, Render::Items::ItemEffects::Exists});
+    report.seasonNineItems = items.opened;
+}
 } // namespace
 
 bool IsSharedModelSlot(int slot)
@@ -310,6 +320,13 @@ ReloadReport Reload()
     const auto start = std::chrono::steady_clock::now();
     report.workingSetBefore = WorkingSet();
     report.textureBytesBefore = Bitmaps.GetUsedTextureMemory();
+    const bool seasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
+    // The items only Season 9 has: emptied before the models of both seasons are opened again for Season 6.3
+    // (their files are Data_S9's alone), opened after them for Season 9.
+    if (!seasonNine)
+    {
+        OpenSeasonNineItemModels(report);
+    }
 
     for (int slot = MAX_WORLD_OBJECTS; Models != nullptr && slot < MAX_MODELS; ++slot)
     {
@@ -334,6 +351,10 @@ ReloadReport Reload()
             break;
         }
     }
+    if (seasonNine)
+    {
+        OpenSeasonNineItemModels(report);
+    }
     report.textures = Bitmaps.ReloadSeasonTextures();
     report.sounds = ReloadSeasonSounds();
     // The track plays again from the active season's file when the map starts it.
@@ -344,11 +365,11 @@ ReloadReport Reload()
     report.textureBytesAfter = Bitmaps.GetUsedTextureMemory();
     mu::log::Get("data")->info(
         "Season assets: {} models, {} textures and {} sounds loaded again for the {} season in {:.0f} ms ({} models "
-        "kept); working set {} -> {} MB, textures {} -> {} MB",
+        "kept, {} Season 9 items); working set {} -> {} MB, textures {} -> {} MB",
         report.models, report.textures, report.sounds,
         Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine ? "Season 9" : "Season 6.3",
-        report.seconds * 1000.0, report.modelsKept, report.workingSetBefore >> 20, report.workingSetAfter >> 20,
-        report.textureBytesBefore >> 20, report.textureBytesAfter >> 20);
+        report.seconds * 1000.0, report.modelsKept, report.seasonNineItems, report.workingSetBefore >> 20,
+        report.workingSetAfter >> 20, report.textureBytesBefore >> 20, report.textureBytesAfter >> 20);
     return report;
 }
 } // namespace World::SeasonSharedAssets

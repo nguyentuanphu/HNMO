@@ -286,7 +286,7 @@
     {
       "number": 19,
       "file": "Data/s9/Item/thunder_bolt.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Effect"]
     },
     {
       "number": 20,

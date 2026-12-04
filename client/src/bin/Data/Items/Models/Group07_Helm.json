@@ -871,7 +871,7 @@
     {
       "number": 55,
       "file": "Data/s9/Item/HelmMale56.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 56,
@@ -1129,22 +1129,22 @@
     {
       "number": 78,
       "file": "Data/s9/Item/HelmMale02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 79,
       "file": "Data/s9/Item/HelmMale04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 80,
       "file": "Data/s9/Item/HelmElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 81,
       "file": "Data/s9/Item/HelmMale26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 82,

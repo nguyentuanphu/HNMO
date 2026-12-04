@@ -1342,7 +1342,7 @@
     {
       "number": 80,
       "file": "Data/s9/Item/ArmorElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"]
     },
     {
       "number": 81,

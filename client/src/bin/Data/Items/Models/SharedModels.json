@@ -344,7 +344,7 @@
     {
       "name": "s9Suhocham01",
       "file": "Data/s9/Item/suhocham01.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Effect"]
     },
     {
       "name": "secromiconFragment",
