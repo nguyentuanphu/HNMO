@@ -21,6 +21,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -114,6 +115,15 @@ ModelState Capture(const BMD& model)
     return state;
 }
 
+// Whether a model's texture folder ("Item\\") may also look in its Texture folder: an item folder, in a
+// Season 9 Realm.
+bool IsItemTextureFallbackFolder(const std::wstring& folder)
+{
+    constexpr std::wstring_view ItemFolder = L"Item\\";
+    return Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine &&
+           folder.size() >= ItemFolder.size() && _wcsnicmp(folder.c_str(), ItemFolder.data(), ItemFolder.size()) == 0;
+}
+
 // The folders below Data the model's textures were loaded from ("Item\\"), in the order of its meshes.
 std::vector<std::wstring> TextureFolders(const ModelState& state)
 {
@@ -142,7 +152,8 @@ std::vector<std::wstring> TextureFolders(const ModelState& state)
     return folders;
 }
 
-void Restore(BMD& model, const ModelState& state)
+// `modelFolder` is the folder below Data the model file is in ("Item\\").
+void Restore(BMD& model, const ModelState& state, const std::wstring& modelFolder)
 {
     model.LightEnable = state.lightEnable;
     model.SpecularStrength = state.specularStrength;
@@ -181,7 +192,13 @@ void Restore(BMD& model, const ModelState& state)
     // A texture the model had keeps its number (its bitmap is loaded again for the season by
     // ReloadSeasonTextures, also when the game gave the mesh a fixed one); a new name is looked for in the
     // folders the model's textures came from.
-    const std::vector<std::wstring> folders = TextureFolders(state);
+    std::vector<std::wstring> folders = TextureFolders(state);
+    // The model's own folder last: a model whose meshes all had fixed textures names no folder.
+    if (!modelFolder.empty() && std::find_if(folders.begin(), folders.end(), [&](const std::wstring& folder)
+                                             { return _wcsicmp(folder.c_str(), modelFolder.c_str()) == 0; }) == folders.end())
+    {
+        folders.push_back(modelFolder);
+    }
     for (int i = 0; i < model.NumMeshs; ++i)
     {
         const char* name = model.Textures[i].FileName;
@@ -201,6 +218,25 @@ void Restore(BMD& model, const ModelState& state)
             {
                 break;
             }
+        }
+        // Season 9 keeps some item textures in the item folder's Texture folder (Data_S9\Item\Texture), which
+        // no Season 6.3 model names: looked for there last, in a Season 9 Realm only.
+        for (std::size_t f = 0; index == BITMAP_UNKNOWN && f < folders.size(); ++f)
+        {
+            if (IsItemTextureFallbackFolder(folders[f]))
+            {
+                index = Bitmaps.LoadImage(L"Data\\" + folders[f] + L"Texture\\" + file, GL_NEAREST, GL_REPEAT);
+                if (index != BITMAP_UNKNOWN)
+                {
+                    mu::log::Get("data")->info("Season assets: texture {} of mesh {} found in {}Texture", name, i,
+                                               Core::Text::ToUtf8(folders[f].c_str()));
+                }
+            }
+        }
+        if (index == BITMAP_UNKNOWN)
+        {
+            MU_LOG_WARN(mu::log::Get("data"), "Season assets: texture {} of mesh {} is in none of the model's folders; "
+                        "the mesh keeps its texture", name, i);
         }
         if (index == BITMAP_UNKNOWN && i < static_cast<int>(state.textures.size()))
         {
@@ -254,7 +290,10 @@ ReopenResult Reopen(int slot, const std::wstring& file)
     {
         return ReopenResult::Kept;
     }
-    Restore(model, state);
+    constexpr std::wstring_view DataPrefix = L"Data\\";
+    const bool inData = folder.size() > DataPrefix.size() &&
+                        _wcsnicmp(folder.c_str(), DataPrefix.data(), DataPrefix.size()) == 0;
+    Restore(model, state, inData ? folder.substr(DataPrefix.size()) : std::wstring());
     return ReopenResult::Reopened;
 }
 } // namespace
