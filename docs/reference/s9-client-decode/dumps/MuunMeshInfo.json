@@ -1,0 +1,411 @@
+[
+ {
+  "item": "13/213",
+  "i32_4": 0,
+  "strings": [
+   "dragon_pet2_render.JPG",
+   "ÍÌÌ>B"
+  ]
+ },
+ {
+  "item": "13/215",
+  "i32_4": 0,
+  "strings": [
+   "dooll_render.JPG",
+   "\u0019?B"
+  ]
+ },
+ {
+  "item": "13/217",
+  "i32_4": 0,
+  "strings": [
+   "merbody2_effect.JPG",
+   "@ÍÌL=ÍÌÌ>B"
+  ]
+ },
+ {
+  "item": "13/217",
+  "i32_4": 2,
+  "strings": [
+   "merhair2_effect.JPG",
+   "@ÍÌL=ÍÌÌ>B"
+  ]
+ },
+ {
+  "item": "13/219",
+  "i32_4": 0,
+  "strings": [
+   "dragon_satan2_effec.JPG",
+   "@ÍÌÌ>ÍÌ?B"
+  ]
+ },
+ {
+  "item": "13/226",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/226",
+  "i32_4": 0,
+  "strings": [
+   "pol_render.JPG"
+  ]
+ },
+ {
+  "item": "13/226",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "?Ház?",
+   "¿@"
+  ]
+ },
+ {
+  "item": "13/234",
+  "i32_4": 0,
+  "strings": [
+   "witch2_bright.JPG",
+   "¿ÍÌÌ=",
+   "¿B"
+  ]
+ },
+ {
+  "item": "13/236",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/236",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/236",
+  "i32_4": 2,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/238",
+  "i32_4": 0,
+  "strings": [
+   "hs_pumpi02_render.JPG",
+   "@>333?B"
+  ]
+ },
+ {
+  "item": "13/242",
+  "i32_4": 1,
+  "strings": [
+   "SavateB_effcts.JPG",
+   ">ffæ>B"
+  ]
+ },
+ {
+  "item": "13/255",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿áz>",
+   "¿H"
+  ]
+ },
+ {
+  "item": "13/255",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿ÍÌL?",
+   "¿D"
+  ]
+ },
+ {
+  "item": "13/265",
+  "i32_4": 0,
+  "strings": [
+   "bogeonB_r.JPG",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/265",
+  "i32_4": 1,
+  "strings": [
+   "bogeonBb_r.JPG",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/271",
+  "i32_4": 0,
+  "strings": [
+   "BonpeuBa.JPG",
+   "@>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/271",
+  "i32_4": 0,
+  "strings": [
+   "BonpeuBa_render.JPG",
+   "@>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/275",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/275",
+  "i32_4": 1,
+  "strings": [
+   "MT02_R.JPG",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/291",
+  "i32_4": 0,
+  "strings": [
+   "CosGirl_2r.jpg",
+   "333?B"
+  ]
+ },
+ {
+  "item": "13/293",
+  "i32_4": 0,
+  "strings": [
+   "TaegeukGirl_2r.jpg",
+   "A>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/295",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿B"
+  ]
+ },
+ {
+  "item": "13/295",
+  "i32_4": 2,
+  "strings": [
+   "SportyGirlWingr.jpg",
+   "333?B"
+  ]
+ },
+ {
+  "item": "13/297",
+  "i32_4": 2,
+  "strings": [
+   "bael2weapon2r.jpg",
+   "ÍÌL?B"
+  ]
+ },
+ {
+  "item": "13/298",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/298",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/298",
+  "i32_4": 2,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/299",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/299",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/299",
+  "i32_4": 2,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/299",
+  "i32_4": 3,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/300",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/300",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/300",
+  "i32_4": 2,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/301",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/301",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/301",
+  "i32_4": 2,
+  "strings": [
+   "default",
+   "¿\u0002"
+  ]
+ },
+ {
+  "item": "13/301",
+  "i32_4": 3,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/302",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/302",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿B"
+  ]
+ },
+ {
+  "item": "13/302",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "333?333?333?",
+   "¿F"
+  ]
+ },
+ {
+  "item": "13/303",
+  "i32_4": 0,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/303",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "¿B"
+  ]
+ },
+ {
+  "item": "13/303",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "333?333?333?",
+   "¿F"
+  ]
+ },
+ {
+  "item": "13/305",
+  "i32_4": 0,
+  "strings": [
+   "lure_effect.jpg",
+   "@ÍÌL>",
+   "?B"
+  ]
+ },
+ {
+  "item": "13/305",
+  "i32_4": 1,
+  "strings": [
+   "default",
+   "@ÍÌL>",
+   "?B",
+   "\u0001\u0001\u0001"
+  ]
+ }
+]

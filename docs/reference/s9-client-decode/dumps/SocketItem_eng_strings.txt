@@ -1,0 +1,41 @@
+(Level type)Attack/Wizardry increase
+Attack speed increase
+Maximum attack/Wizardry increase
+Minimum attack/Wizardry increase
+Attack/Wizardry increase
+AG cost decrease
+Block rating increase
+Defense increase
+Shield protection increase
+Damage reduction
+Damage reflection
+Monster destruction for the Life increase
+Monster destruction for the Mana increase
+Skill attack increase
+Attack rating increase
+Item durability increase
+Automatic Life recovery increase
+Maximum Life increase
+Maximum Mana increase
+Automatic Mana recovery increase
+Maximum AG increase
+AG value increase
+Excellent damage increase
+Excellent damage rate increase
+Critical damage increase
+Critical damage rate increase
+Health increase
+Increases Attack
+Increase Skill Damage
+Increases Attack Power and Magical Damage
+Increase Skill Damage
+Increases Defense
+Increases MAX Life
+Increases Attack
+Increase Skill Damage
+Increases Attack Power and Magical Damage
+Increase Skill Damage
+Increases Defense
+Increases MAX Life
+Double damage rate increase
+Opponent defensibility ignorance attack

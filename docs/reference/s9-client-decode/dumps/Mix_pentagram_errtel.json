@@ -1,0 +1,686 @@
+[
+ {
+  "mix_type": 0,
+  "index": 1,
+  "id": 3,
+  "names": [
+   604,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 2000000,
+  "rate_tokens": [
+   [
+    0,
+    60.0
+   ]
+  ],
+  "max_success_rate": 60,
+  "mix_option": "E",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "EUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     9,
+     9
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   }
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 7,
+  "id": 4,
+  "names": [
+   605,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 4000000,
+  "rate_tokens": [
+   [
+    0,
+    55.0
+   ]
+  ],
+  "max_success_rate": 55,
+  "mix_option": "A",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "AUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     10,
+     10
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     2,
+     2
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     2,
+     2
+    ],
+    "special": 0
+   }
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 13,
+  "id": 22,
+  "names": [
+   665,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 6000000,
+  "rate_tokens": [
+   [
+    0,
+    50.0
+   ]
+  ],
+  "max_success_rate": 50,
+  "mix_option": "A",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "AUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     11,
+     11
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     3,
+     3
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     3,
+     3
+    ],
+    "special": 0
+   }
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 19,
+  "id": 23,
+  "names": [
+   666,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 8000000,
+  "rate_tokens": [
+   [
+    0,
+    45.0
+   ]
+  ],
+  "max_success_rate": 45,
+  "mix_option": "A",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "AUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     12,
+     12
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     4,
+     4
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     4,
+     4
+    ],
+    "special": 0
+   }
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 25,
+  "id": 49,
+  "names": [
+   3086,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 10000000,
+  "rate_tokens": [
+   [
+    0,
+    40.0
+   ]
+  ],
+  "max_success_rate": 40,
+  "mix_option": "A",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "AUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     13,
+     13
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     5,
+     5
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     5,
+     5
+    ],
+    "special": 0
+   }
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 31,
+  "id": 50,
+  "names": [
+   3087,
+   0,
+   0
+  ],
+  "required_level": 10,
+  "zen_type": "A",
+  "zen": 12000000,
+  "rate_tokens": [
+   [
+    0,
+    30.0
+   ]
+  ],
+  "max_success_rate": 30,
+  "mix_option": "A",
+  "charm_option": "U",
+  "chaos_charm_option": "U",
+  "option_chars_328_332": "AUUAA",
+  "sources": [
+   {
+    "type_min": "12/200",
+    "type_max": "12/214",
+    "name": "Muren's Book of Magic .. Kundun's Seal Scroll",
+    "level": [
+     14,
+     14
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 32
+   },
+   {
+    "type_min": "12/15",
+    "type_max": "12/15",
+    "name": "Jewel of Chaos",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     1,
+     1
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/13",
+    "type_max": "14/13",
+    "name": "Jewel of Bless",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     6,
+     6
+    ],
+    "special": 0
+   },
+   {
+    "type_min": "14/14",
+    "type_max": "14/14",
+    "name": "Jewel of Soul",
+    "level": [
+     0,
+     255
+    ],
+    "option": [
+     0,
+     255
+    ],
+    "durability": [
+     0,
+     255
+    ],
+    "count": [
+     6,
+     6
+    ],
+    "special": 0
+   }
+  ]
+ }
+]
