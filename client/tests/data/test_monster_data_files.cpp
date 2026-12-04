@@ -287,7 +287,10 @@ TEST_CASE("Monster data: a season's monsters are found only while its Realm play
     database->SetSeasonEntries(std::vector<MonsterDefinition>{fairy, otherHound});
 
     CHECK(database->Find(586) == nullptr);
-    CHECK(database->FindDisplayName(586) == nullptr);
+    // The name of a season-only monster is known in any Realm (the server may send it first); the base
+    // monster keeps its own name until the season plays.
+    CHECK(std::wstring(database->FindDisplayName(586)) == L"Devil Fairy");
+    CHECK(std::wstring(database->FindDisplayName(1)) == L"Hound");
     database->SetSeasonEntriesActive(true);
     REQUIRE(database->Find(586) != nullptr);
     CHECK(std::wstring(database->FindDisplayName(586)) == L"Devil Fairy");

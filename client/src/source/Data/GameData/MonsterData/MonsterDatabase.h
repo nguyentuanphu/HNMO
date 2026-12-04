@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Data::Monsters
 {
@@ -54,6 +55,9 @@ public:
     {
         return m_seasonActive;
     }
+    // The season's monsters whose numbers the list has no entry for, by number, whether the season plays or
+    // not (the checks of what the season's entries name).
+    std::vector<const MonsterDefinition*> GetSeasonEntries() const;
 
     // The monster with this number; nullptr outside 0-1023 and for a number the
     // list has no entry for (nor the active season's entries). Defined here so it can be inlined.

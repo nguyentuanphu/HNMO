@@ -100,6 +100,19 @@ std::vector<const MonsterModelDefinition*> MonsterModelDatabase::GetAll() const
     return models;
 }
 
+std::vector<const MonsterModelDefinition*> MonsterModelDatabase::GetSeasonModels() const
+{
+    std::vector<const MonsterModelDefinition*> models;
+    for (size_t index = 0; index < m_seasonModels.size(); ++index)
+    {
+        if (m_seasonModels[index] && !(index < m_models.size() && m_models[index]))
+        {
+            models.push_back(&*m_seasonModels[index]);
+        }
+    }
+    return models;
+}
+
 #ifdef _EDITOR
 void MonsterModelDatabase::Set(const MonsterModelDefinition& model)
 {

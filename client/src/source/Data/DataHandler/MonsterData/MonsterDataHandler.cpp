@@ -48,7 +48,25 @@ void ValidateLinks(std::span<const MonsterSoundSet> sets, std::vector<Items::Ite
             monsters.push_back(monster);
         }
     }
-    ValidateMonsterSoundLinks(monsters, g_MonsterModelDatabase.GetAll(), sets, GetMonstersFile().generic_string(),
+    // The Season 9 monsters play sets of the same file, on the Season 9 models.
+    const std::vector<const MonsterDefinition*> seasonMonsters = g_MonsterDatabase.GetSeasonEntries();
+    for (const MonsterDefinition* monster : seasonMonsters)
+    {
+        if (std::find(monsters.begin(), monsters.end(), monster) == monsters.end())
+        {
+            monsters.push_back(monster);
+        }
+    }
+    std::vector<const MonsterModelDefinition*> models = g_MonsterModelDatabase.GetAll();
+    const std::vector<const MonsterModelDefinition*> seasonModels = g_MonsterModelDatabase.GetSeasonModels();
+    for (const MonsterModelDefinition* model : seasonModels)
+    {
+        if (std::find(models.begin(), models.end(), model) == models.end())
+        {
+            models.push_back(model);
+        }
+    }
+    ValidateMonsterSoundLinks(monsters, models, sets, GetMonstersFile().generic_string(),
                               GetMonsterSoundsFile().generic_string(), issues);
 }
 

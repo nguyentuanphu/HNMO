@@ -121,6 +121,19 @@ const MonsterDatabase::SeasonEntry* MonsterDatabase::FindSeasonEntryOf(int numbe
     return found != m_seasonEntries.end() ? &found->second : nullptr;
 }
 
+std::vector<const MonsterDefinition*> MonsterDatabase::GetSeasonEntries() const
+{
+    std::vector<const MonsterDefinition*> monsters;
+    for (const auto& [number, entry] : m_seasonEntries)
+    {
+        if (!m_exists[static_cast<std::size_t>(number)])
+        {
+            monsters.push_back(&entry.monster);
+        }
+    }
+    return monsters;
+}
+
 const MonsterDefinition* MonsterDatabase::FindSeasonEntry(int number) const
 {
     const SeasonEntry* entry = FindSeasonEntryOf(number);
@@ -174,8 +187,10 @@ const wchar_t* MonsterDatabase::FindDisplayName(int number) const
     {
         return m_displayNames[static_cast<std::size_t>(number)].data();
     }
-    const SeasonEntry* entry = FindSeasonEntryOf(number);
-    return entry != nullptr ? entry->displayName.data() : nullptr;
+    // A season's own monster keeps its name in every Realm: the server may send it before the client knows
+    // which Realm it plays (a season-only number never has a base entry to stand for it).
+    const auto found = m_seasonEntries.find(number);
+    return found != m_seasonEntries.end() ? found->second.displayName.data() : nullptr;
 }
 
 const wchar_t* MonsterDatabase::FindEnglishName(int number) const
@@ -184,8 +199,10 @@ const wchar_t* MonsterDatabase::FindEnglishName(int number) const
     {
         return m_englishNames[static_cast<std::size_t>(number)].data();
     }
-    const SeasonEntry* entry = FindSeasonEntryOf(number);
-    return entry != nullptr ? entry->englishName.data() : nullptr;
+    // A season's own monster keeps its name in every Realm: the server may send it before the client knows
+    // which Realm it plays (a season-only number never has a base entry to stand for it).
+    const auto found = m_seasonEntries.find(number);
+    return found != m_seasonEntries.end() ? found->second.englishName.data() : nullptr;
 }
 
 const wchar_t* GetMonsterName(int number)

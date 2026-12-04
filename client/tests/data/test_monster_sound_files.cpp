@@ -69,6 +69,12 @@ Shipped LoadShipped()
     shipped.monsters = Data::Monsters::LoadMonstersFile(Data::Monsters::GetMonstersFile()).monsters;
     shipped.models = Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetMonsterModelsFile()).models;
     shipped.sounds = Data::Monsters::LoadMonsterSoundsFile(Data::Monsters::GetMonsterSoundsFile());
+    // The Season 9 monsters play sets of the same Sounds.json, on the models of the Season 9 list.
+    const auto seasonMonsters = Data::Monsters::LoadMonstersFile(Data::Monsters::GetSeasonNineMonstersFile()).monsters;
+    shipped.monsters.insert(shipped.monsters.end(), seasonMonsters.begin(), seasonMonsters.end());
+    const auto seasonModels =
+        Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetSeasonNineMonsterModelsFile()).models;
+    shipped.models.insert(shipped.models.end(), seasonModels.begin(), seasonModels.end());
     return shipped;
 }
 

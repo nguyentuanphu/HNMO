@@ -6,7 +6,7 @@
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_CAPTAIN_SLOUGH",
       "numbers": [
-        {"number": 580, "maps": [91]}
+        {"number": 580, "maps": [3]}
       ]
     },
     {
@@ -45,6 +45,7 @@
       "name": {"en": "Devil Fairy", "de": "Teufelsfee", "vi": "Tiểu Quỷ Tiên", "zh-CN": "恶魔妖精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DEVIL_FAIRY",
+      "soundSet": "S9 Devil Fairy",
       "numbers": [
         {"number": 586, "maps": [91]}
       ]
@@ -53,6 +54,7 @@
       "name": {"en": "Elemental Beast", "de": "Elementarbestie", "vi": "Quái thú Nguyên tố", "zh-CN": "元素兽"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_ELEMENTAL_BEAST",
+      "soundSet": "S9 Elemental Beast",
       "numbers": [
         {"number": 587, "maps": [91]}
       ]
@@ -61,6 +63,7 @@
       "name": {"en": "Elemental Knight", "de": "Elementarritter", "vi": "Hiệp sĩ Nguyên tố", "zh-CN": "元素骑士"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_ELEMENTAL_KNIGHT",
+      "soundSet": "S9 Elemental Knight",
       "numbers": [
         {"number": 588, "maps": [91]}
       ]
@@ -69,6 +72,7 @@
       "name": {"en": "Ubaid Devil Fairy", "de": "Ubaid-Teufelsfee", "vi": "Tiểu Quỷ Tiên Ubaid", "zh-CN": "乌拜德恶魔妖精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_DEVIL_FAIRY",
+      "soundSet": "S9 Ubaid Devil Fairy",
       "numbers": [
         {"number": 589, "maps": [91]}
       ]
@@ -77,6 +81,7 @@
       "name": {"en": "Ubaid Elemental Beast", "de": "Ubaid-Elementarbestie", "vi": "Quái thú Nguyên tố Ubaid", "zh-CN": "乌拜德元素兽"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_BEAST",
+      "soundSet": "S9 Ubaid Elemental Beast",
       "numbers": [
         {"number": 590, "maps": [91]}
       ]
@@ -85,6 +90,7 @@
       "name": {"en": "Ubaid Elemental Knight", "de": "Ubaid-Elementarritter", "vi": "Hiệp sĩ Nguyên tố Ubaid", "zh-CN": "乌拜德元素骑士"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_KNIGHT",
+      "soundSet": "S9 Ubaid Elemental Knight",
       "numbers": [
         {"number": 591, "maps": [91]}
       ]
@@ -93,6 +99,7 @@
       "name": {"en": "Undine", "zh-CN": "温蒂妮"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UNDINE",
+      "soundSet": "S9 Undine",
       "numbers": [
         {"number": 592, "maps": [91]}
       ]
@@ -101,6 +108,7 @@
       "name": {"en": "Salamander", "zh-CN": "火蜥蜴"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SALAMANDER",
+      "soundSet": "S9 Salamander",
       "numbers": [
         {"number": 593, "maps": [91]}
       ]
@@ -109,6 +117,7 @@
       "name": {"en": "Sylphid", "de": "Sylphide", "zh-CN": "风精灵"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SYLPHID",
+      "soundSet": "S9 Sylphid",
       "numbers": [
         {"number": 594, "maps": [91]}
       ]
@@ -117,6 +126,7 @@
       "name": {"en": "Gnome", "de": "Gnom", "zh-CN": "地精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GNOME",
+      "soundSet": "S9 Gnome",
       "numbers": [
         {"number": 595, "maps": [91]}
       ]
@@ -125,6 +135,7 @@
       "name": {"en": "Hellraiser", "de": "Höllenerwecker", "zh-CN": "地狱使者"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HELLRAISER",
+      "soundSet": "S9 Hellraiser",
       "numbers": [
         {"number": 596, "maps": [91]}
       ]
@@ -133,6 +144,7 @@
       "name": {"en": "Fire Tower", "de": "Feuerturm", "vi": "Tháp Lửa", "zh-CN": "火焰之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_FIRE_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 598, "maps": [92]}
       ]
@@ -141,6 +153,7 @@
       "name": {"en": "Water Tower", "de": "Wasserturm", "vi": "Tháp Nước", "zh-CN": "水之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WATER_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 599, "maps": [92]}
       ]
@@ -149,6 +162,7 @@
       "name": {"en": "Earth Tower", "de": "Erdturm", "vi": "Tháp Đất", "zh-CN": "大地之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_EARTH_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 600, "maps": [92]}
       ]
@@ -157,6 +171,7 @@
       "name": {"en": "Wind Tower", "de": "Windturm", "vi": "Tháp Gió", "zh-CN": "风之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WIND_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 601, "maps": [92]}
       ]
@@ -165,6 +180,7 @@
       "name": {"en": "Darkness Tower", "de": "Dunkelheitsturm", "vi": "Tháp Bóng tối", "zh-CN": "黑暗之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DARKNESS_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 602, "maps": [92]}
       ]
@@ -309,6 +325,7 @@
       "name": {"en": "Cursed Fire Tower", "de": "Verfluchter Feuerturm", "vi": "Tháp Lửa Bị Nguyền Rủa", "zh-CN": "被诅咒的火焰之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_FIRE_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 627, "maps": [92]}
       ]
@@ -317,6 +334,7 @@
       "name": {"en": "Cursed Water Tower", "de": "Verfluchter Wasserturm", "vi": "Tháp Nước Bị Nguyền Rủa", "zh-CN": "被诅咒的水之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WATER_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 628, "maps": [92]}
       ]
@@ -325,6 +343,7 @@
       "name": {"en": "Cursed Earth Tower", "de": "Verfluchter Erdturm", "vi": "Tháp Đất Bị Nguyền Rủa", "zh-CN": "被诅咒的大地之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_EARTH_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 629, "maps": [92]}
       ]
@@ -333,6 +352,7 @@
       "name": {"en": "Cursed Wind Tower", "de": "Verfluchter Windturm", "vi": "Tháp Gió Bị Nguyền Rủa", "zh-CN": "被诅咒的风之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WIND_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 630, "maps": [92]}
       ]
@@ -341,6 +361,7 @@
       "name": {"en": "Cursed Darkness Tower", "de": "Verfluchter Dunkelheitsturm", "vi": "Tháp Bóng Tối Bị Nguyền Rủa", "zh-CN": "被诅咒的黑暗之塔"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DARKNESS_TOWER",
+      "soundSet": "S9 Arca Obelisk",
       "numbers": [
         {"number": 631, "maps": [92]}
       ]
@@ -349,6 +370,7 @@
       "name": {"en": "Cursed Undine", "de": "Verfluchte Undine", "vi": "Undine Bị Nguyền Rủa", "zh-CN": "被诅咒的温蒂妮"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UNDINE",
+      "soundSet": "S9 Undine",
       "numbers": [
         {"number": 632, "maps": [92]}
       ]
@@ -357,6 +379,7 @@
       "name": {"en": "Cursed Salamander", "de": "Verfluchter Salamander", "vi": "Salamander Bị Nguyền Rủa", "zh-CN": "被诅咒的火蜥蜴"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SALAMANDER",
+      "soundSet": "S9 Salamander",
       "numbers": [
         {"number": 633, "maps": [92]}
       ]
@@ -365,6 +388,7 @@
       "name": {"en": "Cursed Sylphid", "de": "Verfluchte Sylphide", "vi": "Sylphid Bị Nguyền Rủa", "zh-CN": "被诅咒的风精灵"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SYLPHID",
+      "soundSet": "S9 Sylphid",
       "numbers": [
         {"number": 634, "maps": [92]}
       ]
@@ -373,6 +397,7 @@
       "name": {"en": "Cursed Gnome", "de": "Verfluchter Gnom", "vi": "Gnome Bị Nguyền Rủa", "zh-CN": "被诅咒的地精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GNOME",
+      "soundSet": "S9 Gnome",
       "numbers": [
         {"number": 635, "maps": [92]}
       ]
@@ -381,6 +406,7 @@
       "name": {"en": "Cursed Hellraiser", "de": "Verfluchter Höllenerwecker", "vi": "Hellraiser Bị Nguyền Rủa", "zh-CN": "被诅咒的地狱使者"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HELLRAISER",
+      "soundSet": "S9 Hellraiser",
       "numbers": [
         {"number": 636, "maps": [92]}
       ]
@@ -430,7 +456,7 @@
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_MAIT",
       "numbers": [
-        {"number": 643, "maps": [97]}
+        {"number": 643, "maps": [79]}
       ]
     },
     {
@@ -501,6 +527,7 @@
       "name": {"en": "Uruk Devil Fairy", "de": "Uruk-Teufelsfee", "vi": "Tiểu Quỷ Tiên Uruk", "zh-CN": "乌鲁克恶魔妖精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_DEVIL_FAIRY",
+      "soundSet": "S9 Uruk Devil Fairy",
       "numbers": [
         {"number": 670, "maps": [100]}
       ]
@@ -509,6 +536,7 @@
       "name": {"en": "Uruk Elemental Beast", "de": "Uruk-Elementarbestie", "vi": "Quái thú Nguyên tố Uruk", "zh-CN": "乌鲁克元素兽"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST",
+      "soundSet": "S9 Uruk Elemental Beast",
       "numbers": [
         {"number": 671, "maps": [100]}
       ]
@@ -517,6 +545,7 @@
       "name": {"en": "Uruk Elemental Knight", "de": "Uruk-Elementarritter", "vi": "Hiệp sĩ Nguyên tố Uruk", "zh-CN": "乌鲁克元素骑士"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_KNIGHT",
+      "soundSet": "S9 Uruk Elemental Knight",
       "numbers": [
         {"number": 672, "maps": [100]}
       ]
@@ -525,6 +554,7 @@
       "name": {"en": "Lord Silvester", "de": "Fürst Silvester", "vi": "Chúa tể Silvester", "zh-CN": "领主西尔维斯特"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_LORD_SILVESTER",
+      "soundSet": "S9 Lord Silvester",
       "numbers": [
         {"number": 673, "maps": [100]}
       ]
@@ -533,6 +563,7 @@
       "name": {"en": "Lord Devil Fairy", "de": "Fürsten-Teufelsfee", "vi": "Chúa tể Tiểu Quỷ Tiên", "zh-CN": "领主恶魔妖精"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_DEVIL_FAIRY",
+      "soundSet": "S9 Uruk Devil Fairy",
       "numbers": [
         {"number": 678, "maps": [100]}
       ]
@@ -541,6 +572,7 @@
       "name": {"en": "Lord Elemental Beast", "de": "Fürsten-Elementarbestie", "vi": "Chúa tể Quái thú Nguyên tố", "zh-CN": "领主元素兽"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST",
+      "soundSet": "S9 Uruk Elemental Beast",
       "numbers": [
         {"number": 679, "maps": [100]}
       ]
@@ -549,6 +581,7 @@
       "name": {"en": "Lord Elemental Knight", "de": "Fürsten-Elementarritter", "vi": "Chúa tể Hiệp sĩ Nguyên tố", "zh-CN": "领主元素骑士"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_KNIGHT",
+      "soundSet": "S9 Uruk Elemental Knight",
       "numbers": [
         {"number": 680, "maps": [100]}
       ]

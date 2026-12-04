@@ -31,6 +31,8 @@ public:
 
     // The models of the list (not the season's), sorted by slot.
     std::vector<const MonsterModelDefinition*> GetAll() const;
+    // The season's models for slots the list has no entry for, sorted by slot, whether the season plays or not.
+    std::vector<const MonsterModelDefinition*> GetSeasonModels() const;
 
 #ifdef _EDITOR
     // The monster editor's changes of one slot.
