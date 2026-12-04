@@ -18,6 +18,11 @@ bool OneOf(int type, std::initializer_list<int> types)
 }
 } // namespace
 
+bool IsSeasonNineMap(int serverMap)
+{
+    return serverMap == 91 || serverMap == 92 || InRange(serverMap, 95, 102);
+}
+
 int SharedFilesFolder(int serverMap)
 {
     switch (serverMap)

@@ -417,3 +417,21 @@ TEST_CASE("Fake dialer gates ConnectServer, GameServer, Reconnect, and late Rece
     CHECK(dialer.connectDials == prevConnects);
     CHECK(dialer.gameDials == prevGames);
 }
+
+TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none for others [data][season]")
+{
+    const auto res = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(res.ok);
+    CHECK(FindRealmOfConnectPort(res, 44406) == RealmKey::SeasonSix);
+    CHECK(FindRealmOfConnectPort(res, 44506) == RealmKey::SeasonNine);
+    // An unknown port, no port, and a disabled realm's port leave the realm as it is.
+    CHECK_FALSE(FindRealmOfConnectPort(res, 44407).has_value());
+    CHECK_FALSE(FindRealmOfConnectPort(res, 0).has_value());
+    SeasonsDiscoveryResult disabled = res;
+    disabled.s9.state = RealmState::Disabled;
+    CHECK_FALSE(FindRealmOfConnectPort(disabled, 44506).has_value());
+    // Without a valid discovery the port tells nothing.
+    SeasonsDiscoveryResult failed = res;
+    failed.ok = false;
+    CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
+}

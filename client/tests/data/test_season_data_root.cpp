@@ -287,6 +287,22 @@ TEST_CASE("the effect markers of the Season 9 maps are hidden there only [data][
     CHECK(seasonSixMarkers == 0);
 }
 
+TEST_CASE("the maps only Season 9 has are 91, 92 and 95-102 [data][season_data]")
+{
+    using World::SeasonNineMaps::IsSeasonNineMap;
+    for (const int map : {91, 92, 95, 96, 97, 98, 99, 100, 101, 102})
+    {
+        CHECK(IsSeasonNineMap(map));
+    }
+    for (int map = 0; map <= 90; ++map)
+    {
+        CHECK_FALSE(IsSeasonNineMap(map));
+    }
+    CHECK_FALSE(IsSeasonNineMap(93));
+    CHECK_FALSE(IsSeasonNineMap(94));
+    CHECK_FALSE(IsSeasonNineMap(103));
+}
+
 TEST_CASE("a file Data_S9 has is in the client whatever season plays [data][season_data]")
 {
     const SeasonFolder season;

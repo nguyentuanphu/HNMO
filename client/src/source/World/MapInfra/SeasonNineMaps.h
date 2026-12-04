@@ -6,6 +6,10 @@
 // for them; the numbers are the web game's (web/src/world.ts). None of them is a Season 6.3 map.
 namespace World::SeasonNineMaps
 {
+// True for a map only Season 9 has (91, 92, 95-102): a server that sends it is a Season 9 server, whatever
+// realm the client thinks it plays, and its files are only in Data_S9.
+[[nodiscard]] bool IsSeasonNineMap(int serverMap);
+
 // The data folder (World<n>, Object<n>) of a map that shares another's (CMapManager::GetFilesFolder), or 0
 // for a map that is not one of them.
 [[nodiscard]] int SharedFilesFolder(int serverMap);

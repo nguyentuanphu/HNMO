@@ -599,6 +599,22 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
     return obs.state == RealmState::Active && obs.port >= 1;
 }
 
+std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort)
+{
+    if (connectPort == 0)
+    {
+        return std::nullopt;
+    }
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena})
+    {
+        if (CanDialRealm(discovery, realm) && discovery.For(realm).port == connectPort)
+        {
+            return realm;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId)
 {
     if (!snapshot.ok)

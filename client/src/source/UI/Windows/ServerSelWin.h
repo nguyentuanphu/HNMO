@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Data/GameData/ServerListData/LoadBar.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "UI/Core/WindowObject.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
@@ -93,6 +94,8 @@ private:
     void RmlClickSelectRealm(const Rml::String& realmKey);
     /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
     bool SwitchRealmByKey(std::string_view realmKey);
+    /// Queues the realm's UI theme (s9 for Season 9, the configured one otherwise) for Update().
+    void QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
 
     struct RealmTabEntry
     {

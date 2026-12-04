@@ -211,6 +211,16 @@ void CServerSelWin::Show(bool bShow)
                 if (discovery.ok)
                 {
                     cache.SetDiscovery(discovery);
+                    // A client started on another realm's connect port (config.ini, a launcher) is in that
+                    // realm without a tab click: the Season 9 port is the Season 9 Realm, with its map files.
+                    const auto portRealm =
+                        GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort));
+                    if (portRealm && *portRealm != cache.ActiveRealm())
+                    {
+                        cache.SwitchRealm(*portRealm, static_cast<uint16_t>(g_ServerPort));
+                        cache.SetDiscovery(discovery);
+                        QueueThemeForRealm(*portRealm);
+                    }
                     GameLogic::SeasonNine::RefreshRealmMetadata(
                         StringUtils::WideToNarrow(szServerIpAddress),
                         GameConfig::GetInstance().GetWebPort(),
@@ -612,8 +622,16 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         return false;
     }
 
+    QueueThemeForRealm(targetRealm);
+    return true;
+}
+
+void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
+{
+    using GameLogic::SeasonNine::RealmKey;
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     // Defer theme reload to Update() outside RmlUi click dispatch, bound to this generation.
-    if (targetRealm == RealmKey::SeasonNine)
+    if (realm == RealmKey::SeasonNine)
     {
         if (UI::RmlBridge::GetActiveThemeName() != "s9")
         {
@@ -631,8 +649,6 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         m_pendingThemeName = std::move(restored);
         m_pendingThemeGeneration = cache.Generation();
     }
-
-    return true;
 }
 
 void CServerSelWin::ResumeServerPick(int connectIndex)

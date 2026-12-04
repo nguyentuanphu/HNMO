@@ -930,12 +930,15 @@ namespace
 {
 // The season whose files the map is loaded from: Data_S9 first while the active Realm is Season 9
 // (Data/SeasonData/SeasonDataRoot.h). Set before anything of the map loads, so a map is loaded whole
-// from one season; the map's objects, monsters and NPCs of the last map are released below.
-void ApplyRealmDataSeason()
+// from one season; the map's objects, monsters and NPCs of the last map are released below. A map only
+// Season 9 has is loaded from Data_S9 in any case: the server that sent it is a Season 9 server even when
+// the client did not learn its realm (no realm discovery), and Data has no files for it.
+void ApplyRealmDataSeason(int serverMap)
 {
     using Data::SeasonData::Season;
     const bool seasonNine = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
-                            GameLogic::SeasonNine::RealmKey::SeasonNine;
+                                GameLogic::SeasonNine::RealmKey::SeasonNine ||
+                            World::SeasonNineMaps::IsSeasonNineMap(serverMap);
     const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
     if (season == Data::SeasonData::ActiveSeason())
     {
@@ -944,8 +947,8 @@ void ApplyRealmDataSeason()
     Data::SeasonData::SetActiveSeason(season);
     if (seasonNine)
     {
-        mu::log::Get("data")->info("Season 9 Realm: map files from Data_S9 first ({} files there)",
-                                   Data::SeasonData::SeasonRootFileCount());
+        mu::log::Get("data")->info("Season 9 Realm: map files from Data_S9 first ({} files there, map {})",
+                                   Data::SeasonData::SeasonRootFileCount(), serverMap);
     }
     else
     {
@@ -957,7 +960,7 @@ void ApplyRealmDataSeason()
 void CMapManager::LoadWorld(int Map)
 {
     const auto start = std::chrono::steady_clock::now();
-    ApplyRealmDataSeason();
+    ApplyRealmDataSeason(Map);
     std::optional<TextureLoadBatch> textureBatch(std::in_place);
     SetServerMap(Map);
     Map = this->WorldActive;

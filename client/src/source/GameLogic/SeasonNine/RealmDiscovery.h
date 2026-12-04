@@ -125,6 +125,11 @@ std::string BuildWebBaseUrl(std::string_view host, int webPort);
 /// True only when `discovery.ok` and `realm` is in `RealmState::Active` with a valid port (`1..65535`).
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 
+/// The realm whose connect server listens on `connectPort` in a valid discovery (an active realm only), such as
+/// Season 9 for a client started on the Season 9 connect port without the realm tab; nullopt when no active realm
+/// has that port or the discovery is not valid.
+std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
+
 /// Finds the world `season` (`s6`, `s9`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
 
