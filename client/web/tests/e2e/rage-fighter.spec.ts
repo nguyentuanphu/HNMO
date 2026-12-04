@@ -219,7 +219,14 @@ test('Dark Side dashes through a fed target list with its afterimages', async ({
   page.on('pageerror', (error) => errors.push(error.message));
   await enterAsFighter(page);
   await page.waitForFunction(() => (window as unknown as Win).__game.combat !== undefined, null, { timeout: 120_000 });
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  // Warp only from another map, and count only once the map is ready. On Lorencia already, /move lorencia is a teleport
+  // inside the map: the count below passed on the characters seen before it, and the server's answer
+  // (OnlineWorld.mapChanged) then cleared them all, so the second Dark Side had no ids to feed (CI: targets 0, first
+  // attempt only, three runs).
+  type Warping = { mapNumber: number | null; online: { changingMap: boolean } };
+  const onLorencia = () => page.evaluate(() => { const g = (window as unknown as { __game: Warping }).__game; return g.mapNumber === 0 && !g.online.changingMap; });
+  if (!(await onLorencia())) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  await expect.poll(onLorencia, { timeout: 60_000 }).toBe(true);
   await expect.poll(() => page.evaluate(() => {
     const g = (window as unknown as Win).__game;
     const count = [...g.online.characters.values()].filter((c) => c.kind !== 'player').length;

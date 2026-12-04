@@ -17,9 +17,16 @@ const game = <T>(page: Page, f: (g: WalkGame) => T) => page.evaluate(`(${f.toStr
 // The field east of Lorencia's town: 30 walkable cells in a row.
 const START = { x: 176, y: 126 }, END = { x: 206, y: 126 };
 
+// Setup walks only (not what is measured): a walk the hero no longer has while it stands elsewhere is asked for again.
+// A teleport answer (OnlineWorld.mapChanged) drops the walk asked for before it; one came right after entering the world
+// too (a second "Welcome to Lorencia.", no /move sent), and the hero stood at its spawn cell until the 90 s ran out.
 async function walkAndWait(page: Page, cell: { x: number; y: number }): Promise<void> {
-  await page.evaluate((target) => (window as unknown as Win).__game.online.walkTo(target), cell);
-  await expect.poll(() => game(page, (g) => (!g.hero.isWalking && !g.online.goal ? `${g.hero.cell.x},${g.hero.cell.y}` : 'walking')), { timeout: 90_000 }).toBe(`${cell.x},${cell.y}`);
+  await expect.poll(() => page.evaluate((target) => {
+    const g = (window as unknown as Win).__game;
+    if (g.hero.isWalking || g.online.goal) return 'walking';
+    if (g.hero.cell.x !== target.x || g.hero.cell.y !== target.y) g.online.walkTo(target);
+    return `${g.hero.cell.x},${g.hero.cell.y}`;
+  }, cell), { timeout: 90_000, intervals: [2_000] }).toBe(`${cell.x},${cell.y}`);
 }
 
 test('a walk catches up with the clock after the page stood still', async ({ page }) => {
@@ -27,19 +34,21 @@ test('a walk catches up with the clock after the page stood still', async ({ pag
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test8');
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  // Warp only from another map. On Lorencia already, /move lorencia is a teleport inside the map: the poll below passed
+  // before the server's answer came, and that answer (OnlineWorld.mapChanged) dropped the walk to START asked for
+  // meanwhile, so the hero stood where the warp put it (CI: 134,129, 136,127, 145,133) until the 90 s ran out.
+  if (await game(page, (g) => g.mapNumber) !== 0) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await expect.poll(() => game(page, (g) => g.mapNumber), { timeout: 60_000 }).toBe(0);
   await walkAndWait(page, START);
 
-  // Start, hold and measure inside one page call: on a slow machine (frames of 150 ms) the round trips of a poll let the
-  // hero walk most of the field before the hold began, leaving fewer cells than the hold is worth.
-  // A walk part holds at most 15 steps (176 + 15 = 191): when the first frame after the walk came late and the hero was
-  // already past START + 6, the hold had too few cells left in that part (CI: from 189 to 191). Measure again from START.
-  const measure = () => page.evaluate(async ({ end, startX }) => {
+  // Start, hold and measure inside one page call, and hold right as the walk starts, before any frame: a walk part holds
+  // at most 15 steps (176 + 15 = 191), and the hold needs cells left in it. Waiting for frames first let the hero walk
+  // most of the part on a machine whose page stalls for seconds (CI traces: a trivial page call taking 6 to 9 s, the hold
+  // starting at 188 or 191 three times in a row). The first frame after the hold is the one that must catch up.
+  const { before, after } = await page.evaluate(async ({ end }) => {
     const g = (window as unknown as Win).__game;
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     g.online.walkTo(end);
-    while (g.hero.cell.x < startX + 2) await frame();
     const beforeX = g.hero.cell.x;
     // The page stands still for 3 seconds: no frame is drawn.
     const until = performance.now() + 3000;
@@ -47,13 +56,7 @@ test('a walk catches up with the clock after the page stood still', async ({ pag
     // One frame later the hero has walked the 3 seconds (9 cells at 3 a second; a run is faster), not half a second.
     await frame(); await frame();
     return { before: beforeX, after: g.hero.cell.x };
-  }, { end: END, startX: START.x });
-  let measured = await measure();
-  for (let i = 0; i < 2 && measured.before > START.x + 6; i++) {
-    await walkAndWait(page, START);
-    measured = await measure();
-  }
-  const { before, after } = measured;
+  }, { end: END });
   expect(before, 'the hold started near START').toBeLessThanOrEqual(START.x + 6);
   expect(after - before, `from ${before} to ${after}`).toBeGreaterThanOrEqual(6);
 
