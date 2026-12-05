@@ -22,4 +22,11 @@ public static class AdminPanelEnvironment
     /// when it exports its telemetry, see the docker compose file for monitoring.
     /// </remarks>
     public static bool IsGrafanaAvailable { get; internal set; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether the test tools are shown: the simulated bank top-ups, the test coin packages and
+    /// the Stripe test cards (#506 Phase 2, i048). They only work in the test mode of HNMO (started with <c>-demo</c>,
+    /// see <see cref="Operations.AdminAuditSettings.IsDemo"/>), so normal hosts never see them.
+    /// </summary>
+    public static bool AreTestToolsAvailable { get; internal set; }
 }

@@ -73,6 +73,8 @@ public static class WebApplicationExtensions
             AdminPanelEnvironment.IsGrafanaAvailable = builder.Configuration.IsOtlpExportConfigured();
         }
 
+        AdminPanelEnvironment.AreTestToolsAvailable = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
+            && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
         services.AddAdminPanelControllers();
 
         services.AddToasts();

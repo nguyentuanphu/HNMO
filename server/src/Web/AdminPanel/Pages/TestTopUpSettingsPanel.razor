@@ -4,7 +4,13 @@
 @using HNMO.Web.AdminPanel.Services
 @inject IServiceProvider Services
 
-<section class="card p-3 mb-3" id="test-topup-settings">
+@* Test tools (#506 Phase 2, i048): shown only in the test mode of HNMO (the store can run only there), folded
+   under a clearly marked heading; a normal host never sees them. *@
+@if (this._store is { CanRun: true })
+{
+<details class="card p-3 mb-3 hn-test-tools" id="test-tools">
+    <summary class="fw-semibold">@Text("Test tools (test mode only)", "Công cụ thử nghiệm (chỉ ở chế độ thử)", "Test tools (test mode only)", "Test tools (test mode only)")</summary>
+<section class="mt-3" id="test-topup-settings">
     <h2 class="h5">@Text("Test coin packages", "Gói coin thử nghiệm", "Test-Münzpakete", "测试代币礼包")</h2>
     <div class="alert alert-warning">
         @Text("Live payments are locked. This bank simulator can issue demo coins only on a demo server.",
@@ -70,6 +76,8 @@
         }
     }
 </section>
+</details>
+}
 
 @code {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

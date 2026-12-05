@@ -73,6 +73,31 @@ test('the old addresses of merged pages open the merged page (i045)', async ({ p
   await expectHealthy(page, errors);
 });
 
+test('own pages of the plug-in features and the moved buttons (i046, i047)', async ({ page }) => {
+  const errors = watchErrors(page);
+  const pages: [string, string][] = [
+    ['/coins-currencies', '#coins-goblin-points'],
+    ['/stat-reset', '#stat-reset-settings'],
+    ['/monster-strength', '#monster-strength-settings'],
+    ['/server-announcements', '#server-announcements-settings'],
+    ['/connection-limits', '#connection-limits-per-ip'],
+    ['/payments', '#payments-totals'],
+  ];
+  for (const [path, card] of pages) {
+    await open(page, path);
+    await expect(page.locator(card)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#page-scope-badge')).toBeVisible();
+  }
+  // Stop HNMO is on Server control; the Logs page links there; Accounts has no Email or VIP button.
+  await open(page, '/server-control');
+  await expect(page.locator('#server-control-stop-button')).toBeVisible();
+  await open(page, '/server-logs');
+  await expect(page.locator('#server-log-stop-moved')).toHaveAttribute('href', 'server-control');
+  await open(page, '/accounts');
+  await expect(page.locator('article.content a[href="email-settings"], article.content a[href="vip"]')).toHaveCount(0);
+  await expectHealthy(page, errors);
+});
+
 test('accounts list and an account edit page', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/accounts');

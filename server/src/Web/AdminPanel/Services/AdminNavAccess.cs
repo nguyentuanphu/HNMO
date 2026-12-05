@@ -31,7 +31,16 @@ public static class AdminNavAccess
         "logging-configuration",
     };
 
-    /// <summary>Whether a page exists in this deployment (some only inside the HNMO host or with the packet analyzer).</summary>
+    /// <summary>
+    /// The pages of the test tools (i048): Stripe takes test cards only, so its page is only shown in the test mode
+    /// (<see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>). Its address keeps working and says so.
+    /// </summary>
+    private static readonly HashSet<string> TestToolRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "stripe",
+    };
+
+    /// <summary>Whether a page exists in this deployment (some only inside the HNMO host, with the packet analyzer, or in the test mode).</summary>
     /// <param name="route">The page route.</param>
     /// <param name="networkAnalyzerAvailable">Whether the packet analyzer service is registered.</param>
     /// <returns><c>true</c> when the page can work here.</returns>
@@ -39,6 +48,11 @@ public static class AdminNavAccess
     {
         var key = AdminNavigationPreferences.NormalizeRoute(route);
         if (EmbeddedOnlyRoutes.Contains(key) && !AdminPanelEnvironment.IsHostingEmbedded)
+        {
+            return false;
+        }
+
+        if (TestToolRoutes.Contains(key) && !AdminPanelEnvironment.AreTestToolsAvailable)
         {
             return false;
         }

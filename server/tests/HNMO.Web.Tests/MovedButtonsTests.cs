@@ -140,7 +140,7 @@ public sealed class MovedButtonsTests
         context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
         var page = context.Render<StripeSettings>();
         Assert.That(page.Find("h1").TextContent, Is.EqualTo("Stripe card payments"));
-        Assert.That(page.FindComponents<TestStripeSettingsPanel>(), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#stripe-test-only"), Has.Count.EqualTo(1), "outside the test mode it only says why (i048)");
 
         var panel = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/TestTopUpSettingsPanel.razor"));
         Assert.That(panel, Does.Not.Contain("<TestStripeSettingsPanel"));
