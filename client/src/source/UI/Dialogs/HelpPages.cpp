@@ -110,6 +110,12 @@ std::wstring UI::Help::PageTitle(int page)
     return page == KeyFunctionPage ? I18N::Game::KeyFunction : I18N::Game::ChattingInstructions;
 }
 
+UI::Help::ColumnHeadings UI::Help::PageColumnHeadings(int page)
+{
+    return {page == KeyFunctionPage ? I18N::Game::HelpKeyColumn : I18N::Game::HelpCommandColumn,
+            I18N::Game::HelpFunctionColumn};
+}
+
 namespace
 {
 std::wstring Trimmed(const std::wstring& text)

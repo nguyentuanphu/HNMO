@@ -304,6 +304,15 @@
   <data name="Key Function" xml:space="preserve">
     <value>Key Function</value>
   </data>
+  <data name="Help Key Column" xml:space="preserve">
+    <value>Key</value>
+  </data>
+  <data name="Help Command Column" xml:space="preserve">
+    <value>Command</value>
+  </data>
+  <data name="Help Function Column" xml:space="preserve">
+    <value>Function</value>
+  </data>
   <data name="F1 : Help On/Off" xml:space="preserve">
     <value>F1 : Help On/Off</value>
   </data>

@@ -89,3 +89,16 @@ TEST_CASE("help page title: each page is titled by its heading [ui][help]")
     CHECK(UI::Help::PageTitle(UI::Help::KeyFunctionPage) == std::wstring(I18N::Game::KeyFunction));
     CHECK(UI::Help::PageTitle(UI::Help::ChattingPage) == std::wstring(I18N::Game::ChattingInstructions));
 }
+
+TEST_CASE("help column headings: key and function over the key page, command and function over the chat page [ui][help]")
+{
+    const auto keys = UI::Help::PageColumnHeadings(UI::Help::KeyFunctionPage);
+    CHECK(keys.key == std::wstring(I18N::Game::HelpKeyColumn));
+    CHECK(keys.description == std::wstring(I18N::Game::HelpFunctionColumn));
+    const auto chat = UI::Help::PageColumnHeadings(UI::Help::ChattingPage);
+    CHECK(chat.key == std::wstring(I18N::Game::HelpCommandColumn));
+    CHECK(chat.description == std::wstring(I18N::Game::HelpFunctionColumn));
+    CHECK_FALSE(keys.key.empty());
+    CHECK_FALSE(keys.description.empty());
+    CHECK_FALSE(chat.key.empty());
+}
