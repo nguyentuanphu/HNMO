@@ -235,6 +235,10 @@ if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
     launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
+
+    // The website's key setup (Portal) checks the same secret through this process's environment (i072); without it, that
+    // check had nothing to compare and let every request that looks local in, including ones through a reverse proxy.
+    Environment.SetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName, launcherOptions.HostSetupToken);
 }
 else if (Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) is { Length: > 0 } sharedToken)
 {

@@ -898,7 +898,9 @@ internal sealed class HnmoUpdater
     {
         try
         {
-            using var response = await http.PostAsync($"http://127.0.0.1:{this._webPort}/api/control/backup", null).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{this._webPort}/api/control/backup");
+            UpdaterHostToken.Add(request, this._saveDir);
+            using var response = await http.SendAsync(request).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -1109,13 +1111,13 @@ internal static class UpdateApplier
 
         // The new version didn't start: the old files, the old version, then the save game from before.
         Log($"HNMO {plan.ToVersion} didn't start within {StartTimeout.TotalMinutes} minutes: going back to {plan.FromVersion}.");
-        await StopHnmoAsync(plan.WebPort).ConfigureAwait(false);
+        await StopHnmoAsync(plan.WebPort, saveDir).ConfigureAwait(false);
         PutBack(moved);
         StartHnmo(plan.Root);
         var back = await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
         if (back && plan.BackupZip is { Length: > 0 } zip)
         {
-            var restored = await RestoreAsync(plan.WebPort, zip).ConfigureAwait(false);
+            var restored = await RestoreAsync(plan.WebPort, zip, saveDir).ConfigureAwait(false);
             Log(restored ? $"The save game from before ({zip}) is back." : $"The save game from before ({zip}) couldn't be restored by itself: restore it on the control page.");
         }
 
@@ -1470,9 +1472,10 @@ internal static class UpdateApplier
         return false;
     }
 
-    private static async Task StopHnmoAsync(int webPort)
+    private static async Task StopHnmoAsync(int webPort, string saveDir)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        UpdaterHostToken.Add(http, saveDir);
         try
         {
             await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
@@ -1485,9 +1488,10 @@ internal static class UpdateApplier
         await WaitForPortsFreeAsync(webPort).ConfigureAwait(false);
     }
 
-    private static async Task<bool> RestoreAsync(int webPort, string zip)
+    private static async Task<bool> RestoreAsync(int webPort, string zip, string saveDir)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        UpdaterHostToken.Add(http, saveDir);
         try
         {
             using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip }).ConfigureAwait(false);
@@ -1510,5 +1514,48 @@ internal static class UpdateApplier
         var folder = Path.Combine(saveDir, "updates");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "last.json"), JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+    }
+}
+
+/// <summary>The host secret for the launcher's control API, as the updater and its installing copy send it (i072).</summary>
+internal static class UpdaterHostToken
+{
+    // The launcher's control API needs the host secret (i072). The running HNMO keeps it in save/host-setup.token and makes a
+    // new one at each start, so it is read at the time of each call (after a restart the old one no longer works).
+    internal static string? Read(string saveDir)
+    {
+        // The file first: the copy that installs an update outlives the HNMO that started it, so the secret it inherited
+        // in its environment is the old one once HNMO has started again.
+        try
+        {
+            var text = File.ReadAllText(Path.Combine(saveDir, HostSetupSecret.FileName)).Trim();
+            if (text.Length > 0)
+            {
+                return text;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) is { Length: > 0 } fromEnvironment
+            ? fromEnvironment
+            : null;
+    }
+
+    internal static void Add(HttpClient http, string saveDir)
+    {
+        if (Read(saveDir) is { } token)
+        {
+            http.DefaultRequestHeaders.TryAddWithoutValidation(HostSetupSecret.HeaderName, token);
+        }
+    }
+
+    internal static void Add(HttpRequestMessage request, string saveDir)
+    {
+        if (Read(saveDir) is { } token)
+        {
+            request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, token);
+        }
     }
 }

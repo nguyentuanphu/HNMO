@@ -586,7 +586,18 @@ public sealed class EscrowContractsPlugIn :
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> AcceptGates = new(StringComparer.OrdinalIgnoreCase);
 
-    private static Guid DeterministicOperationId(string scope)
+    /// <summary>The scope of one accept attempt's operation ids: the request's own id when the client sends one (a retry of
+    /// the same request), otherwise a new one per attempt, so a rolled-back attempt never makes a later one look paid.</summary>
+    /// <param name="contractId">The contract.</param>
+    /// <param name="login">The buyer's login name.</param>
+    /// <param name="clientRequestId">The request id the client sent, if any.</param>
+    /// <returns>The scope.</returns>
+    internal static string AcceptAttemptScope(string contractId, string login, string? clientRequestId)
+        => string.IsNullOrEmpty(clientRequestId)
+            ? $"{contractId}:{login}:{Guid.NewGuid():N}"
+            : $"{contractId}:{login}:{clientRequestId}";
+
+    internal static Guid DeterministicOperationId(string scope)
     {
         var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(scope));
         return new Guid(hash.AsSpan(0, 16));
@@ -1316,6 +1327,11 @@ public sealed class EscrowContractsPlugIn :
         EscrowContract? completed = null;
         string err = "InvalidRequest";
 
+        // One operation id per accept attempt (a retry of the same request keeps it through clientRequestId). An id made from
+        // the contract and the buyer alone came back as "already committed" on the next attempt after a rolled-back one, so
+        // that attempt accepted the contract without taking the payment.
+        var attemptScope = AcceptAttemptScope(contractId, login, ReadString(json, "clientRequestId"));
+
         var gate = AcceptGates.GetOrAdd(contractId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync().ConfigureAwait(false);
         try
@@ -1347,7 +1363,7 @@ public sealed class EscrowContractsPlugIn :
                 var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
                 var acceptStatus = await TryAdjustJewelBankAsync(
                     player,
-                    DeterministicOperationId($"escrow:accept:{contractId}:{login}"),
+                    DeterministicOperationId($"escrow:accept:{attemptScope}"),
                     "escrow-accept",
                     $"accept:{contractId}:{jk}:{debitAmount}",
                     [new JewelBankDelta(jk, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
@@ -1374,7 +1390,7 @@ public sealed class EscrowContractsPlugIn :
                     {
                         var rollbackStatus = await TryAdjustJewelBankAsync(
                             player,
-                            DeterministicOperationId($"escrow:accept-rollback:{contractId}:{login}"),
+                            DeterministicOperationId($"escrow:accept-rollback:{attemptScope}"),
                             "escrow-accept-rollback",
                             $"rollback:{contractId}:{jk}:{debitAmount}",
                             [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);

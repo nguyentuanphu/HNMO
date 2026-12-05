@@ -91,7 +91,14 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         this._confirm = false;
         try
         {
-            using var response = await Http.PostAsync(new Uri($"{LauncherUrl}/api/control/update"), null, this._stop.Token).ConfigureAwait(true);
+            // The launcher's control API needs the host secret it gave this server at start (i072).
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{LauncherUrl}/api/control/update"));
+            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+            {
+                request.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+            }
+
+            using var response = await Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
                 this._error = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);

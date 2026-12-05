@@ -224,7 +224,6 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private async Task<IResult> StatusAsync(HttpContext context)
     {
-        HostOnly.IssueHostTokenCookie(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
         return Results.Json(new { ready = await this.IsKeyAcceptedAsync(context.RequestAborted).ConfigureAwait(false), startingCoins = this.StartingCoinsText });
     }
 

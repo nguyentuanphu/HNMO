@@ -76,6 +76,9 @@ foreach ($asset in @(
     if ($resp.StatusCode -ne 200) { throw "Missing packed asset: $asset" }
 }
 
-# Clean shutdown via loopback endpoint
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -TimeoutSec 5 | Out-Null
+# Clean shutdown via loopback endpoint (with the host secret HNMO writes to the save folder at each start)
+$smokeHeaders = @{}
+$smokeTokenFile = Join-Path $PackageDir 'save\host-setup.token'
+if (Test-Path $smokeTokenFile) { $smokeHeaders['X-HNMO-Host-Token'] = (Get-Content $smokeTokenFile -Raw).Trim() }
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -Headers $smokeHeaders -TimeoutSec 5 | Out-Null
 Write-Host "Windows package smoke test passed."
