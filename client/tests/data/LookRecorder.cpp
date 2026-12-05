@@ -13,6 +13,8 @@
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/ItemType.h"
 #include "Data/GameData/ItemData/PartModelSlots.h"
+#include "Data/GameData/ItemData/SeasonItemModelFiles.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/GameData/LookData/LookStore.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -501,7 +503,27 @@ void ShippedItems::Open(std::span<const int> itemTypes)
                 PartModelDrawn(drawn), {Render::Items::Styles::Exists, Render::Items::ItemEffects::Exists});
         }
     }
+    // A model only Season 9 has opens while a Season 9 Realm plays, from Data_S9 (ModelLoader's WaitsForSeasonNine):
+    // those open with Season 9 active, the others as Season 6.3 reads them.
+    std::vector<int> seasonNineItems;
+    std::erase_if(items,
+                  [&seasonNineItems](int item)
+                  {
+                      const Data::Items::ItemModelDefinition* model = g_ItemModelDatabase.Find(item);
+                      if (model == nullptr || !Data::Items::SeasonModels::IsSeasonNineModelFile(model->file))
+                      {
+                          return false;
+                      }
+                      seasonNineItems.push_back(item);
+                      return true;
+                  });
     Data::Items::ModelLoader::ReopenModels(items, {});
+    if (!seasonNineItems.empty())
+    {
+        Data::SeasonData::SetActiveSeason(Data::SeasonData::Season::SeasonNine);
+        Data::Items::ModelLoader::ReopenModels(seasonNineItems, {});
+        Data::SeasonData::SetActiveSeason(Data::SeasonData::Season::SeasonSix);
+    }
     // As the game loads them before the looks find theirs: the textures of OpenBasicData and the item effect textures
     // at their indices, which looks in code name; then the textures the looks in data name.
     static const bool effectTexturesLoaded = []

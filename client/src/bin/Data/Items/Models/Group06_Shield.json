@@ -283,7 +283,9 @@
       },
       "ground": {
         "rotation": [0, 270, 225]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 23,
@@ -294,7 +296,9 @@
       },
       "ground": {
         "rotation": [0, 270, 225]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 24,
@@ -305,7 +309,9 @@
       },
       "ground": {
         "rotation": [0, 270, 225]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 25,
@@ -316,7 +322,9 @@
       },
       "ground": {
         "rotation": [0, 270, 225]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0, 2]}
     },
     {
       "number": 26,
@@ -327,7 +335,9 @@
       },
       "ground": {
         "rotation": [0, 270, 225]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 27,
