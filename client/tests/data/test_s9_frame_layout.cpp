@@ -671,7 +671,7 @@ TEST_CASE("The S9 theme lays help, gens and the message box out on their S9 fram
     bool inSection = false;
     for (std::string line; std::getline(file, line);)
     {
-        if (!line.empty() && line.back() == '')
+        if (!line.empty() && line.back() == '\r')
             line.pop_back();
         if (!line.empty() && line.front() == '[')
         {
