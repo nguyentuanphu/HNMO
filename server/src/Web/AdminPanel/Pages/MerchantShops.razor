@@ -1,4 +1,5 @@
 @page "/merchants"
+@page "/merchants/legacy"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
@@ -13,7 +14,6 @@
     <div class="d-flex gap-3 align-items-center flex-wrap mb-2">
         <h1 class="mb-0">@Resources.ShopEditorTitle</h1>
         <button type="button" class="btn btn-outline-primary shop-help" @onclick="() => this._help = !this._help" title="@Resources.ShopEditorHelpTitle" aria-expanded="@this._help" aria-controls="shop-help-box"><span class="oi oi-question-mark" aria-hidden="true"></span> @Resources.ShopEditorHelpTitle</button>
-        <a class="ms-auto" href="merchants/legacy" title="@Resources.ShopEditorLegacy">@Resources.ShopEditorLegacy</a>
     </div>
     @if (this._help) { <div id="shop-help-box" class="alert alert-info">@Resources.ShopEditorHelp</div> }
 </div>

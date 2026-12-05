@@ -180,7 +180,7 @@ public sealed class HostOverviewService
         var problems = new List<HostProblem>();
         if (!overview.DatabaseUp)
         {
-            problems.Add(new HostProblem("The database doesn't answer.", "Cơ sở dữ liệu không trả lời.", "logfiles"));
+            problems.Add(new HostProblem("The database doesn't answer.", "Cơ sở dữ liệu không trả lời.", "server-logs?tab=files"));
         }
 
         if (!overview.ConnectServerUp)

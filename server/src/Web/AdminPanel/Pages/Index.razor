@@ -1,5 +1,6 @@
 ﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @page "/"
+@page "/host"
 
 @using System.Globalization
 @using HNMO.DataModel
@@ -31,6 +32,10 @@
         </select>
     </div>
 </div>
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <HostOverviewPanel />
+</AuthorizeView>
 
 <div class="dashboard">
     <div class="dashboard-grid dashboard-statistics">
@@ -125,7 +130,7 @@
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
                     @if (AdminPanelEnvironment.IsHostingEmbedded)
                     {
-                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logfiles">@Resources.LogFiles</a>
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="server-logs?tab=files">@Resources.LogFiles</a>
                     }
                     @if (AdminPanelEnvironment.IsGrafanaAvailable)
                     {

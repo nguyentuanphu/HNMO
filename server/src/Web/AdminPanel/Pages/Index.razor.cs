@@ -49,11 +49,26 @@ public partial class Index : IDisposable
     [Inject]
     private ILogger<Index> Logger { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
     /// <inheritdoc />
     public void Dispose()
     {
         this.ServerProvider.PropertyChanged -= this.OnServerProviderPropertyChanged;
         this.UnsubscribeFromServers();
+    }
+
+    /// <summary>The address the old Host page (/host) now opens: its overview on the Dashboard (i045).</summary>
+    internal const string HostOverviewAddress = "./#host-overview";
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (HNMO.Web.AdminPanel.Services.AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "host")
+        {
+            this.Navigation.NavigateTo(HostOverviewAddress, replace: true);
+        }
     }
 
     /// <inheritdoc />

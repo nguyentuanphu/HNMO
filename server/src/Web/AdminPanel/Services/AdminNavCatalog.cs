@@ -20,9 +20,8 @@ public static class AdminNavCatalog
             "Dashboard",
             "Tổng quan",
             [
-                new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist, and realm health.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "servers", "worlds", "admin-guide"),
-                new("host", "dashboard", "oi-home", "Host", "Máy chủ", "Is everything running, the addresses, licence, version, backup and problems, on one page.", "Mọi thứ có chạy không, địa chỉ, giấy phép, phiên bản, sao lưu và vấn đề trên một trang.", "licence", "server-control", "host-settings"),
-                new("server-control", "dashboard", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Manage local services, logs, updates, ports and backups.", "Quản lý dịch vụ, nhật ký, cập nhật, cổng và sao lưu trên máy chủ.", "host-settings", "logfiles", "state-retention"),
+                new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, licence, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "servers", "worlds", "admin-guide"),
+                new("server-control", "dashboard", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Manage local services, logs, updates, ports and backups.", "Quản lý dịch vụ, nhật ký, cập nhật, cổng và sao lưu trên máy chủ.", "host-settings", "server-logs", "state-retention"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "chat-log", "activity-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
             ]),
@@ -32,7 +31,7 @@ public static class AdminNavCatalog
             "Admin profile & money",
             "Hồ sơ quản trị & tiền",
             [
-                new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Your server's public name, description, website, Discord and logo, and your private account e-mail.", "Tên, mô tả, website, Discord và logo công khai của server, và e-mail riêng của tài khoản.", "host", "host-settings", "users") { SectionEn = "Brand", SectionVi = "Thương hiệu" },
+                new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Your server's public name, description, website, Discord and logo, and your private account e-mail.", "Tên, mô tả, website, Discord và logo công khai của server, và e-mail riêng của tài khoản.", "", "host-settings", "users") { SectionEn = "Brand", SectionVi = "Thương hiệu" },
                 new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts") { SectionEn = "Money", SectionVi = "Tiền" },
                 new("topup-milestones", "profile", "oi-dollar", "Top-up Milestones", "Thưởng mốc nạp", "Configure cumulative VND top-up reward tiers and VietQR.", "Thiết lập mốc nạp tích lũy, thưởng và VietQR.", "cash-shop-catalog", "gift-codes", "host-settings"),
                 new("licence", "profile", "oi-key", "Licence", "Giấy phép", "Your HNMO licence: players, seasons, expiry; buy, renew or start the trial.", "Giấy phép HNMO: số người chơi, season, hạn dùng; mua, gia hạn hoặc dùng thử.", "host-settings", "seasons", "server-control"),
@@ -160,7 +159,6 @@ public static class AdminNavCatalog
                 new("map-editor", "world", "oi-grid-four-up", "Map Spawn Editor", "Chỉnh sửa quái bản đồ", "Place monster spawns and NPC positions on 2D map grids.", "Chỉnh sửa vị trí quái và NPC trên bản đồ 2D.", "world-editor", "terrain-editor", "teleport-npc"),
                 new("terrain-editor", "world", "oi-brush", "Terrain Safezone & Walk Map", "Vùng an toàn & Địa hình", "Paint safe zones, obstacles, and walkable terrain flags.", "Chỉnh vùng an toàn, vật cản và ô di chuyển được.", "map-editor", "world-editor", "worlds"),
                 new("merchants", "world", "oi-cart", "Merchant Stores", "Cửa hàng NPC", "Edit NPC shop tabs and item stocks cleanly.", "Chỉnh sửa gian hàng và vật phẩm NPC.", "item-definitions", "cash-shop-catalog", "edit-item-drops"),
-                new("merchants/legacy", "world", "oi-list", "Merchant Stores (Classic)", "Cửa hàng NPC (Cũ)", "Legacy raw view of NPC merchant definitions and inventories.", "Giao diện quản lý cửa hàng NPC dạng bảng truyền thống.", "merchants", "item-definitions", "cash-shop-catalog"),
                 new("buffer-npc", "world", "oi-plus", "Buffer NPC", "NPC Hỗ trợ (Elf)", "Configure starter buff level caps, durations, and NPC numbers.", "Cấu hình giới hạn cấp nhận buff Elf và thời gian hiệu lực.", "onboarding-starter-kit", "teleport-npc", "party-options"),
                 new("teleport-npc", "world", "oi-map-marker", "Teleport NPC", "NPC Dịch chuyển", "Edit custom warp gates, Zen costs, VIP, and PK checks.", "Thiết lập điểm dịch chuyển, phí Zen, điều kiện VIP và PK.", "party-options", "world-editor", "servers"),
             ]),
@@ -172,19 +170,17 @@ public static class AdminNavCatalog
             [
                 new("seasons", "system", "oi-globe", "Seasons & Worlds", "Các Season & Thế giới", "Enable Season 9 and Arena alongside Season 6.3 and inspect ports.", "Bật/tắt Season 9 và Arena cùng Season 6.3 và xem cổng.", "host-settings", "season-plan", "setup"),
                 new("host-settings", "system", "oi-wrench", "Host & VietQR Settings", "Cài đặt Host & VietQR", "Edit centralized ports, DB connection, SMTP email, and VietQR.", "Cấu hình cổng, PostgreSQL, SMTP gửi email và ngân hàng VietQR.", "crash-watch", "topup-milestones", "setup"),
-                new("hnmo-update", "system", "oi-data-transfer-download", "HNMO update", "Cập nhật HNMO", "The running and the newest version; update HNMO, only the changed files.", "Phiên bản đang chạy và bản mới nhất; cập nhật HNMO, chỉ tải file đã đổi.", "", "servers", "logged-in"),
-                new("config-updates", "system", "oi-medical-cross", "Config Updates", "Cập nhật cấu hình", "Apply non-destructive built-in configuration patches.", "Áp dụng các bản vá cấu hình tích hợp sẵn.", "config-captions", "setup", "plugins"),
-                new("config-captions", "system", "oi-globe", "Translations & Captions", "Dịch thuật cấu hình", "Link or refresh bilingual captions across game items/maps.", "Cập nhật và đồng bộ bản dịch vật phẩm, bản đồ.", "config-updates", "item-definitions", "admin-guide"),
-                new("crash-watch", "system", "oi-warning", "Crash Watch", "Giám sát sự cố", "Inspect unexpected process exits, restart history, and logs.", "Theo dõi sự cố dừng server bất thường và tự khởi động lại.", "host-settings", "logfiles", "maintenance-tools"),
+                new("updates", "system", "oi-data-transfer-download", "Updates", "Cập nhật", "Update HNMO (only the changed files) and apply the built-in updates of this season's game data.", "Cập nhật HNMO (chỉ tải file đã đổi) và áp dụng bản cập nhật có sẵn cho dữ liệu game của mùa này.", "config-captions", "setup", "servers"),
+                new("config-captions", "system", "oi-globe", "Translations & Captions", "Dịch thuật cấu hình", "Link or refresh bilingual captions across game items/maps.", "Cập nhật và đồng bộ bản dịch vật phẩm, bản đồ.", "updates", "item-definitions", "admin-guide"),
+                new("crash-watch", "system", "oi-warning", "Crash Watch", "Giám sát sự cố", "Inspect unexpected process exits, restart history, and logs.", "Theo dõi sự cố dừng server bất thường và tự khởi động lại.", "host-settings", "server-logs", "maintenance-tools"),
                 new("maintenance-tools", "system", "oi-wrench", "Maintenance Tools", "Công cụ bảo trì", "Preview cleanup tasks, clear locks, and run admin fixes.", "Xem trước và chạy công cụ bảo trì dữ liệu có lưu nhật ký.", "state-retention", "db-log-retention", "crash-watch"),
                 new("state-retention", "system", "oi-layers", "State Retention & Backups", "Sao lưu & Lưu trữ", "Manage rolling GFS backups, state retention, and recovery.", "Quản lý lịch sao lưu tự động GFS và lưu trữ trạng thái.", "db-log-retention", "maintenance-tools", "host-settings"),
-                new("db-log-retention", "system", "oi-hard-drive", "DB Log Retention", "Dọn nhật ký DB", "Configure log archival, vacuum schedules, and disk thresholds.", "Cấu hình dọn dẹp nhật ký CSDL và kiểm tra dung lượng đĩa.", "state-retention", "logfiles", "audit"),
-                new("server-log", "system", "oi-terminal", "Server Log & Stop", "Nhật ký máy chủ & Tắt", "The launcher's and the game server's logs live; stop HNMO.", "Log trực tiếp của chương trình khởi động và máy chủ; tắt HNMO.", "", "servers", "logged-in"),
-                new("logfiles", "system", "oi-list", "Log Files", "Tệp nhật ký", "Read server log files live in the admin browser.", "Đọc trực tiếp tệp nhật ký hoạt động của máy chủ.", "logging-configuration", "crash-watch", "db-log-retention"),
-                new("logging-configuration", "system", "oi-signal", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "logfiles", "network-analyzer", "host-settings"),
-                new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "logfiles", "servers"),
+                new("db-log-retention", "system", "oi-hard-drive", "DB Log Retention", "Dọn nhật ký DB", "Configure log archival, vacuum schedules, and disk thresholds.", "Cấu hình dọn dẹp nhật ký CSDL và kiểm tra dung lượng đĩa.", "state-retention", "server-logs", "audit"),
+                new("server-logs", "system", "oi-terminal", "Logs & Stop", "Nhật ký & Tắt", "The launcher's, game server's and database's logs live, every log file to read or download; stop HNMO.", "Log trực tiếp của chương trình khởi động, máy chủ game và cơ sở dữ liệu, mọi tệp log để đọc hoặc tải; tắt HNMO.", "logging-configuration", "crash-watch", "db-log-retention"),
+                new("logging-configuration", "system", "oi-signal", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "server-logs", "network-analyzer", "host-settings"),
+                new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "server-logs", "servers"),
                 new("import-server", "system", "oi-cloud-upload", "Import Another Server", "Nhập dữ liệu máy chủ khác", "Dry-run and import accounts, characters, shops, and drops safely.", "Xem thử và nhập tài khoản, nhân vật, shop từ máy chủ cũ.", "worlds", "setup", "maintenance-tools"),
-                new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "config-updates", "worlds", "admin-guide"),
+                new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "updates", "worlds", "admin-guide"),
                 new("create-game-server", "system", "oi-plus", "Create Game Server", "Tạo Game Server mới", "Create a new game server instance definition.", "Tạo cấu hình máy chủ trò chơi mới.", "servers", "worlds", "setup"),
                 new("create-connect-server", "system", "oi-plus", "Create Connect Server", "Tạo Connect Server mới", "Create a new connect server gateway definition.", "Tạo cấu hình cổng kết nối Connect Server mới.", "servers", "create-game-server", "setup"),
                 new("plugins", "system", "oi-puzzle-piece", "Plug-ins", "Quản lý Plug-in", "Enable/disable server extensions and edit raw plug-in JSON.", "Bật/tắt các plug-in mở rộng và sửa cấu hình chi tiết.", "chat-commands", "content-activation", "host-settings"),
@@ -204,20 +200,18 @@ public static class AdminNavCatalog
 
     /// <summary>
     /// Pages whose scope is not their group's. Shared: the host computer's own settings file, the launcher, its
-    /// log folder and the server's appsettings.json, which every season program uses. This season: pages in a shared
+    /// log folder and the server's appsettings.json, which every season program uses. The Updates page stays "this
+    /// season": its game data tab is per season, its HNMO tab shows its own "shared" badge. This season: pages in a shared
     /// group which save plug-in settings in this season's database (each season program has its own database, see
     /// <c>ConfigFileDatabaseConnectionStringProvider.ApplySeason</c>) and are used by this season's game program.
     /// </summary>
     private static readonly Dictionary<string, AdminNavScope> ScopeOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["host"] = AdminNavScope.Shared,
         ["server-control"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
-        ["hnmo-update"] = AdminNavScope.Shared,
         ["crash-watch"] = AdminNavScope.Shared,
-        ["server-log"] = AdminNavScope.Shared,
-        ["logfiles"] = AdminNavScope.Shared,
+        ["server-logs"] = AdminNavScope.Shared,
         ["logging-configuration"] = AdminNavScope.Shared,
         ["banned-words"] = AdminNavScope.ThisSeason,
         ["event-alerts"] = AdminNavScope.ThisSeason,

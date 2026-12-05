@@ -1,12 +1,6 @@
-﻿@page "/hnmo-update"
-@attribute [Authorize(Policy = AdminPolicies.Administrator)]
-
+﻿@* The "HNMO version" tab of the Updates page (updates): the running and the newest version, and Update. It was the
+   page /hnmo-update, which now opens this tab. *@
 @using HNMO.Web.AdminPanel.Properties
-
-<PageTitle>HNMO: @Resources.HnmoUpdatePage</PageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@Resources.HnmoUpdatePage" />
-<h1>@Resources.HnmoUpdatePage</h1>
-<PageHelp Text="@L("The version of this HNMO and the newest one offered. 'Update' downloads only the files that changed, backs up the save game (the database included), stops HNMO, puts the new files in place and starts it again: the players are disconnected for a minute or two. If the new version doesn't start, the old one and the save game from before come back by themselves. Your save game (accounts, characters, settings) is never replaced.", "Phiên bản HNMO đang chạy và bản mới nhất được đưa ra. 'Cập nhật' chỉ tải những file đã đổi, sao lưu dữ liệu (cả database), tắt HNMO, đặt file mới vào rồi bật lại: người chơi bị ngắt một hai phút. Nếu bản mới không chạy được, bản cũ và dữ liệu trước khi cập nhật tự quay về. Dữ liệu của bạn (tài khoản, nhân vật, cài đặt) không bao giờ bị thay.")" />
 
 <div class="card mb-3" id="hnmo-update-card">
     <div class="card-body">

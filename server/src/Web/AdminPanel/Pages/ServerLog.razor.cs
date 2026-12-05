@@ -13,7 +13,7 @@ using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
-/// The page "Server log" (owner's choice, 2026-11-21: no console window): the launcher's, the game server's and the
+/// The Live log tab of the Logs page (owner's choice, 2026-11-21: no console window): the launcher's, the game server's and the
 /// database's logs from <c>save/logs</c>, refreshed every few seconds, and "Stop HNMO", which stops the whole folder
 /// (game, database and launcher) the way closing the console window did.
 /// </summary>

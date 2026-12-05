@@ -58,7 +58,7 @@ public partial class NavMenu : IDisposable
         "users",
         "api-keys",
         "discord",
-        "logfiles",
+        "server-logs",
         "server-control",
         "host-settings",
         "licence",

@@ -4669,6 +4669,8 @@
   <data name="ShopEditorPriceHint" xml:space="preserve"><value>Dùng bộ tính giá của máy chủ; chưa gồm thuế và tiện ích mua hàng phụ thuộc người chơi.</value></data>
   <data name="ShopEditorPriceUnavailable" xml:space="preserve"><value>Chưa tính được giá cho định nghĩa vật phẩm này.</value></data>
   <data name="ShopEditorDelete" xml:space="preserve"><value>Xóa vật phẩm đang chọn</value></data>
+  <data name="ShopEditorDuplicate" xml:space="preserve"><value>Nhân bản vật phẩm đang chọn</value></data>
+  <data name="ShopEditorDuplicateHint" xml:space="preserve"><value>Thêm một bản sao của vật phẩm đang chọn, giữ mọi dòng tùy chọn, vào chỗ trống kế tiếp.</value></data>
   <data name="ShopEditorUnsaved" xml:space="preserve"><value>Bỏ bản nháp cửa hàng chưa lưu này?</value></data>
   <data name="ShopEditorLoadingFailed" xml:space="preserve"><value>Không tải được dữ liệu cửa hàng. Hãy kiểm tra nhật ký máy chủ rồi tải lại.</value></data>
   <data name="ShopEditorReload" xml:space="preserve"><value>Tải lại cửa hàng đã lưu</value></data>

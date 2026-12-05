@@ -14032,6 +14032,20 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string ShopEditorDuplicate {
+            get {
+                return ResourceManager.GetString("ShopEditorDuplicate", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ShopEditorDuplicateHint {
+            get {
+                return ResourceManager.GetString("ShopEditorDuplicateHint", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string ShopEditorUnsaved {
             get {
                 return ResourceManager.GetString("ShopEditorUnsaved", resourceCulture);

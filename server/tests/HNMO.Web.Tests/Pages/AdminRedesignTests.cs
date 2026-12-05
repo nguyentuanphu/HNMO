@@ -41,6 +41,14 @@ public class AdminRedesignTests
         "error",
         "access-denied",
         "not-found",
+
+        // The old addresses of pages merged in i045; each opens its merged page (MergedPagesTests).
+        "host",
+        "server-log",
+        "logfiles",
+        "hnmo-update",
+        "config-updates",
+        "merchants/legacy",
     };
 
     /// <summary>Verifies every catalog route is unique and has complete EN/VI metadata.</summary>
@@ -146,7 +154,7 @@ public class AdminRedesignTests
         Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("profile"));
         Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("system"));
         Assert.That(AdminNavCatalog.FindGroupOf("setup")?.Id, Is.EqualTo("system"));
-        Assert.That(AdminNavCatalog.FindGroupOf("merchants/legacy")?.Id, Is.EqualTo("world"));
+        Assert.That(AdminNavCatalog.FindGroupOf("merchants")?.Id, Is.EqualTo("world"));
         Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Has.None.EqualTo("advanced"), "There is no Advanced group (owner decision, 6 Dec).");
         Assert.That(AdminNavCatalog.Groups.Select(g => g.NameVi), Has.None.EqualTo("Nâng cao"));
         Assert.That(AdminNavCatalog.FindGroupOf("servers")?.Id, Is.EqualTo("rules"));
@@ -206,6 +214,9 @@ public class AdminRedesignTests
             ctx.Services.AddSingleton(setupService);
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<ConfigurationSearch>>(NullLogger<ConfigurationSearch>.Instance);
+
+            // The search offers only what the person may open (i043), so an Administrator searches here.
+            ctx.AddAdministratorAuthorization();
             ctx.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
             var cut = ctx.Render<ConfigurationSearch>();

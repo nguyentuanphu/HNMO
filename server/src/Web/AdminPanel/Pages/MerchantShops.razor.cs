@@ -54,6 +54,10 @@ public partial class MerchantShops : IDisposable
     [Inject]
     public ILogger<MerchantShops> Logger { get; set; } = null!;
 
+    /// <summary>Gets or sets the navigation manager.</summary>
+    [Inject]
+    public NavigationManager Navigation { get; set; } = null!;
+
     private IEnumerable<string> MapNames => this._rows.SelectMany(r => r.Maps).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
 
     private IQueryable<MerchantShopRow> FilteredRows => this._rows.Where(r => this._map.Length == 0 || r.Maps.Contains(this._map, StringComparer.OrdinalIgnoreCase)).Where(r => r.Name.Contains(this._search.Trim(), StringComparison.OrdinalIgnoreCase) || r.Locations.Contains(this._search.Trim(), StringComparison.OrdinalIgnoreCase)).AsQueryable();
@@ -67,6 +71,16 @@ public partial class MerchantShops : IDisposable
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // The old table view (/merchants/legacy, i045): this editor does all it did, so its address opens this page.
+        if (HNMO.Web.AdminPanel.Services.AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "merchants/legacy")
+        {
+            this.Navigation.NavigateTo("merchants", replace: true);
+        }
+    }
 
     private static string SummaryText(ShopChangeSummary summary) => string.Format(Resources.ShopEditorSummary, summary.Added, summary.Removed, summary.Moved, summary.Updated);
 

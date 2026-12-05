@@ -256,12 +256,8 @@ public partial class Login : IAsyncDisposable
         // so it has to be loaded from the server.
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
 
-        // An Administrator without a page to return to starts on the Host page; the dashboard stays under Home.
-        if (returnUrl.Length == 0 && claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role && c.Value == HNMO.Persistence.AdminAuth.AdminRoles.Administrator))
-        {
-            returnUrl = "host";
-        }
-
+        // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
+        // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 

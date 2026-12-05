@@ -4629,6 +4629,8 @@
   <data name="ShopEditorPriceHint" xml:space="preserve"><value>Uses the server ItemPriceCalculator; tax and player-specific purchase plug-ins are not included.</value></data>
   <data name="ShopEditorPriceUnavailable" xml:space="preserve"><value>Price unavailable for this item definition.</value></data>
   <data name="ShopEditorDelete" xml:space="preserve"><value>Remove selected item</value></data>
+  <data name="ShopEditorDuplicate" xml:space="preserve"><value>Duplicate selected item</value></data>
+  <data name="ShopEditorDuplicateHint" xml:space="preserve"><value>Add a copy of the selected item with all its options in the next free place.</value></data>
   <data name="ShopEditorUnsaved" xml:space="preserve"><value>Discard this unsaved shop draft?</value></data>
   <data name="ShopEditorLoadingFailed" xml:space="preserve"><value>Shop data could not be loaded. Check the server log and reload.</value></data>
   <data name="ShopEditorReload" xml:space="preserve"><value>Reload saved shop</value></data>

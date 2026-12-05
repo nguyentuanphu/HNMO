@@ -26,7 +26,6 @@ public static class AdminNavAccess
     private static readonly HashSet<string> EmbeddedOnlyRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "discord",
-        "logfiles",
         "host-settings",
         "licence",
         "logging-configuration",

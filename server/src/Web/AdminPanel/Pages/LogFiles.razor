@@ -1,18 +1,12 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
-@page "/logfiles"
-@attribute [Authorize(Policy = AdminPolicies.Administrator)]
-
+﻿@* The "Log files" tab of the Logs page (server-logs): every file of the logs folder, to read live with a filter or to
+   download. It was the page /logfiles, which now opens this tab. *@
 @using System.IO
 @using Microsoft.Extensions.Logging
 @using HNMO.Web.AdminPanel.Properties
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject ILogger<LogFiles> Logger
-
-<PageTitle>HNMO: @Resources.LogFiles</PageTitle>
-<PageHelp Text="@HelpResources.PageHelpTextLogFiles" />
-
-<Breadcrumb IsFirstFromRoot="true" Caption="@Resources.LogFiles"/>
 
 <div class="row">
     <!-- Left Column: File List -->

@@ -1,12 +1,6 @@
-@page "/server-log"
-@attribute [Authorize(Policy = AdminPolicies.Administrator)]
-
+@* The "Live log" tab of the Logs page (server-logs): what the black window used to show, refreshed every 3 seconds,
+   and the Stop HNMO button. It was the page /server-log, which now opens this tab. *@
 @using HNMO.Web.AdminPanel.Properties
-
-<PageTitle>HNMO: @Resources.ServerLogPage</PageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ServerLogPage" />
-<h1>@Resources.ServerLogPage</h1>
-<PageHelp Text="@L("What the black window used to show: the launcher's lines, and the game server's and database's logs (save/logs). It refreshes every 3 seconds while 'Live' is on. 'Stop HNMO' stops the game, the database and the launcher, like closing the old window.", "Những gì cửa sổ đen từng hiện: chữ của chương trình khởi động, và log của máy chủ game và cơ sở dữ liệu (save/logs). Trang tự làm mới mỗi 3 giây khi bật 'Trực tiếp'. 'Tắt HNMO' tắt game, cơ sở dữ liệu và chương trình khởi động, như đóng cửa sổ cũ.")" />
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
     @foreach (var f in this._files)

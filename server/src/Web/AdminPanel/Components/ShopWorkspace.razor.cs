@@ -217,6 +217,33 @@ public partial class ShopWorkspace
         await this.EditedAsync().ConfigureAwait(true);
     }
 
+    private async Task DuplicateAsync()
+    {
+        if (this.Busy || this._selected is not { Definition: { Width: > 0, Height: > 0 } } original)
+        {
+            return;
+        }
+
+        // The old table view of the shops had "Duplicate"; the copy keeps every option of the original (i045).
+        var copy = ShopItemDraft.Copy(original, newIdentity: true);
+        if (this._placement.FindFreeSlot(copy, this.Draft.Storage.Items) is { } slot
+            && this._placement.CanMoveItem(copy, slot, this.Draft.Storage.Items, 0, InventoryConstants.WarehouseRows))
+        {
+            copy.ItemSlot = slot;
+            this.Draft.Storage.Items.Add(copy);
+            this._selected = copy;
+            this._error = false;
+            this._message = string.Empty;
+        }
+        else
+        {
+            this._error = true;
+            this._message = Resources.ShopEditorDoesNotFit;
+        }
+
+        await this.EditedAsync().ConfigureAwait(true);
+    }
+
     private async Task DeleteAsync()
     {
         if (this.Busy || this._selected is null)

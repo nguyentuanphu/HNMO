@@ -114,7 +114,7 @@
                                         @{ var scope = AdminNavScopeBadge.For(entry); }
                                         <span class="hn-scope-dot hn-scope-dot--@scope.Kind" data-scope="@scope.Kind" title="@scope.LocalizedText"></span>
                                         <span class="visually-hidden">(@scope.LocalizedText)</span>
-                                        @if (entry.Route == "config-updates" && this._availableConfigUpdates > 0)
+                                        @if (entry.Route == "updates" && this._availableConfigUpdates > 0)
                                         {
                                             <span class="badge text-bg-light ms-2">@this._availableConfigUpdates</span>
                                             <span class="visually-hidden">@Resources.AvailableUpdates</span>

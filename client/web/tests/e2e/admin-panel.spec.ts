@@ -53,6 +53,26 @@ test('home shows the dashboard with servers, players, accounts and shortcuts', a
   await expectHealthy(page, errors);
 });
 
+test('the old addresses of merged pages open the merged page (i045)', async ({ page }) => {
+  const errors = watchErrors(page);
+  const moved: [string, RegExp, string][] = [
+    ['/server-log', /\/server-logs\?tab=live$/, '#logs-tab-live'],
+    ['/logfiles', /\/server-logs\?tab=files$/, '#logs-tab-files'],
+    ['/hnmo-update', /\/updates\?tab=hnmo$/, '#updates-tab-hnmo'],
+    ['/config-updates', /\/updates\?tab=data$/, '#updates-tab-data'],
+    ['/merchants/legacy', /\/merchants$/, 'article.content h1'],
+    ['/host', /\/#host-overview$/, 'article.content h1'],
+  ];
+  for (const [old, now, shown] of moved) {
+    await open(page, old);
+    await expect(page).toHaveURL(now);
+    await expect(page.locator(shown).first()).toBeVisible();
+  }
+  // The scope badge of a page (i043).
+  await expect(page.locator('#page-scope-badge')).toBeVisible();
+  await expectHealthy(page, errors);
+});
+
 test('accounts list and an account edit page', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page, '/accounts');

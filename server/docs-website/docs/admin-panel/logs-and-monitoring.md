@@ -11,7 +11,9 @@ the entries which fit your deployment.
 
 ## Log files (all-in-one)
 
-**Navigation:** *Inspect → Log files* — route `/logfiles`
+**Navigation:** *System → Logs & Stop*, tab *Log files* — route `/server-logs?tab=files`
+(the old address `/logfiles` opens this tab). The other tab, *Live log*, shows the launcher's,
+game server's and database's logs live and has the *Stop HNMO* button (old address `/server-log`).
 
 In the all-in-one deployment (and when running from source), the admin panel
 shows the log files of the server process itself.

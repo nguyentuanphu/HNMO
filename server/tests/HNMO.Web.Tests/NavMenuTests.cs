@@ -40,7 +40,6 @@ public class NavMenuTests
     [
         ("setup", "system"), ("logging-configuration", "system"), ("network-analyzer", "system"),
         ("config-captions", "system"), ("create-game-server", "system"), ("create-connect-server", "system"),
-        ("merchants/legacy", "world"),
     ];
 
     private static readonly string[] AllPolicies =
