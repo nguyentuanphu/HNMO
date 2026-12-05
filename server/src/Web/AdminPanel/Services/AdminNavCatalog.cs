@@ -32,7 +32,9 @@ public static class AdminNavCatalog
             "Hồ sơ quản trị & tiền",
             [
                 new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Your server's public name, description, website, Discord and logo, and your private account e-mail.", "Tên, mô tả, website, Discord và logo công khai của server, và e-mail riêng của tài khoản.", "", "host-settings", "users") { SectionEn = "Brand", SectionVi = "Thương hiệu" },
-                new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts") { SectionEn = "Money", SectionVi = "Tiền" },
+                new("payments", "profile", "oi-spreadsheet", "Payments overview", "Tổng quan thanh toán", "Every top-up of the players: totals per day and method, and the ones waiting for the money.", "Mọi lần nạp của người chơi: tổng theo ngày và phương thức, và các lần đang chờ tiền về.", "bank-topups", "topup-milestones", "coins-currencies") { SectionEn = "Money", SectionVi = "Tiền" },
+                new("coins-currencies", "profile", "oi-dollar", "Coins & currencies", "Xu & tiền tệ", "Goblin Points for play time and the coins and items allowed as player shop prices.", "Goblin Point theo thời gian chơi, và coin, vật phẩm được dùng làm giá trong cửa hàng cá nhân.", "cash-shop-catalog", "bank-topups", "onboarding-starter-kit"),
+                new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts"),
                 new("stripe", "profile", "oi-credit-card", "Stripe card payments", "Thanh toán thẻ Stripe", "Stripe Checkout for the website's coin packages (test cards).", "Stripe Checkout cho gói coin trên website (thẻ thử nghiệm).", "bank-topups", "topup-milestones", "licence"),
                 new("topup-milestones", "profile", "oi-dollar", "Top-up Milestones", "Thưởng mốc nạp", "Configure cumulative VND top-up reward tiers and VietQR.", "Thiết lập mốc nạp tích lũy, thưởng và VietQR.", "cash-shop-catalog", "gift-codes", "host-settings"),
                 new("licence", "profile", "oi-key", "Licence", "Giấy phép", "Your HNMO licence: players, seasons, expiry; buy, renew or start the trial.", "Giấy phép HNMO: số người chơi, season, hạn dùng; mua, gia hạn hoặc dùng thử.", "host-settings", "seasons", "server-control"),
@@ -93,6 +95,7 @@ public static class AdminNavCatalog
             [
                 new("timetable", "events", "oi-calendar", "Timetable", "Lịch sự kiện", "Configure H event calendar, invasions, and alerts in Sydney time.", "Cấu hình lịch sự kiện phím H và xâm lăng theo giờ Sydney.", "event-alerts", "s6-events", "world-bosses-rankings"),
                 new("event-alerts", "events", "oi-bell", "Event Alerts", "Thông báo sự kiện", "Manage Web Push VAPID notifications and Discord event posts.", "Quản lý thông báo đẩy Web Push và Discord cho sự kiện.", "timetable", "discord", "world-bosses-rankings"),
+                new("server-announcements", "events", "oi-bullhorn", "Server announcements", "Thông báo máy chủ", "Messages shown in game to every player in turn, on a schedule.", "Thông báo hiện lần lượt trong game cho mọi người chơi theo chu kỳ.", "news", "event-alerts", "timetable"),
                 new("castle-siege", "events", "oi-shield", "Castle Siege", "Công Thành Chiến", "Schedule Castle Siege stages, guilds, and siege rewards.", "Lịch trình Công Thành Chiến, bang đăng ký và thưởng.", "guilds-levels-ladder", "s6-events", "timetable"),
                 new("s6-events", "events", "oi-timer", "S6 Events & Chaos Castle", "Sự kiện S6 & Boss", "Tune Blood Castle, Devil Square, Chaos Castle, and Illusions.", "Tùy chỉnh BC, DV, CC, Huyết Lâu và phần thưởng.", "timetable", "world-bosses-rankings", "rate-tuning"),
                 new("s9-events", "events", "oi-fire", "S9 Events & Uruk", "Sự kiện S9 & Núi Uruk", "Configure Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasions, and Uruk Mountain.", "Cấu hình Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, Xâm Lăng và Núi Uruk.", "s6-events", "timetable", "world-bosses-rankings"),
@@ -119,6 +122,7 @@ public static class AdminNavCatalog
                 new("gameplay-rules", "rules", "oi-shield", "Gameplay Rules", "Luật chơi chung", "Adjust PK limits, helper rules, party EXP, and core combat rules.", "Quy tắc PK, tổ đội, hỗ trợ và chiến đấu cốt lõi.", "rate-tuning", "anti-cheat", "qol-settings"),
                 new("catchup", "rules", "oi-arrow-top", "Catch-up Cap", "Giới hạn đuổi kịp", "Set daily top level/reset caps and underdog EXP boosts.", "Giới hạn cấp/reset hằng ngày và hệ số EXP hỗ trợ người mới.", "season-plan", "resets-relife", "rate-tuning"),
                 new("resets-relife", "rules", "oi-loop-circular", "Resets & Relife", "Reset & Relife", "Configure reset tiers, relife rules, and offline /uythac auto-reset.", "Cấu hình mức Reset, Relife và ủy thác tự reset.", "rankings-settings", "top-races", "jewel-bank"),
+                new("stat-reset", "rules", "oi-reload", "Stat reset", "Tẩy điểm", "Let players redistribute their stat points with /resetstats, and what it costs.", "Cho người chơi cộng lại điểm chỉ số bằng /resetstats, và chi phí.", "resets-relife", "jewel-bank", "rankings-settings"),
                 new("party-options", "rules", "oi-link-intact", "Party Options & Spots", "Tổ đội & Bãi săn", "Manage /partypass auto-rejoin and preset P hunting spots.", "Quản lý mật khẩu tổ đội /partypass và danh sách bãi săn.", "teleport-npc", "buffer-npc", "qol-settings"),
                 new("qol-settings", "rules", "oi-wrench", "QoL & Auto-Play", "Tiện ích & Tự đánh", "Adjust the auto-play helper's extras, Zen fees, and client convenience.", "Điều chỉnh Auto Helper, phí Zen và tiện ích người chơi.", "off-trade", "party-options", "rate-tuning"),
                 new("ultimate-autoplay", "rules", "oi-bolt", "Ultimate Autoplay", "Autoplay Toàn Diện", "Switch Ultimate Autoplay features Off, Free, or VIP Only (Alt+Z).", "Bật/tắt và phân quyền Miễn phí / VIP cho từng tính năng Autoplay Toàn Diện.", "qol-settings", "vip", "jewel-bank"),
@@ -162,6 +166,7 @@ public static class AdminNavCatalog
                 new("merchants", "world", "oi-cart", "Merchant Stores", "Cửa hàng NPC", "Edit NPC shop tabs and item stocks cleanly.", "Chỉnh sửa gian hàng và vật phẩm NPC.", "item-definitions", "cash-shop-catalog", "edit-item-drops"),
                 new("buffer-npc", "world", "oi-plus", "Buffer NPC", "NPC Hỗ trợ (Elf)", "Configure starter buff level caps, durations, and NPC numbers.", "Cấu hình giới hạn cấp nhận buff Elf và thời gian hiệu lực.", "onboarding-starter-kit", "teleport-npc", "party-options"),
                 new("teleport-npc", "world", "oi-map-marker", "Teleport NPC", "NPC Dịch chuyển", "Edit custom warp gates, Zen costs, VIP, and PK checks.", "Thiết lập điểm dịch chuyển, phí Zen, điều kiện VIP và PK.", "party-options", "world-editor", "servers"),
+                new("monster-strength", "world", "oi-bolt", "Monster strength", "Sức mạnh quái vật", "Make every monster stronger by a percentage of its damage, defense and health.", "Làm mọi quái mạnh hơn theo phần trăm sát thương, phòng thủ và máu.", "map-editor", "world-bosses-rankings", "servers"),
             ]),
         new(
             "system",
@@ -178,6 +183,7 @@ public static class AdminNavCatalog
                 new("state-retention", "system", "oi-layers", "State Retention & Backups", "Sao lưu & Lưu trữ", "Manage rolling GFS backups, state retention, and recovery.", "Quản lý lịch sao lưu tự động GFS và lưu trữ trạng thái.", "db-log-retention", "maintenance-tools", "host-settings"),
                 new("db-log-retention", "system", "oi-hard-drive", "DB Log Retention", "Dọn nhật ký DB", "Configure log archival, vacuum schedules, and disk thresholds.", "Cấu hình dọn dẹp nhật ký CSDL và kiểm tra dung lượng đĩa.", "state-retention", "server-logs", "audit"),
                 new("server-logs", "system", "oi-terminal", "Logs", "Nhật ký", "The launcher's, game server's and database's logs live, every log file to read or download.", "Log trực tiếp của chương trình khởi động, máy chủ game và cơ sở dữ liệu, mọi tệp log để đọc hoặc tải.", "logging-configuration", "crash-watch", "db-log-retention"),
+                new("connection-limits", "system", "oi-transfer", "Connection limits", "Giới hạn kết nối", "Game clients per IP address and the login timeout.", "Số client game mỗi địa chỉ IP và thời gian chờ đăng nhập.", "anti-cheat", "bans", "host-settings"),
                 new("logging-configuration", "system", "oi-signal", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "server-logs", "network-analyzer", "host-settings"),
                 new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "server-logs", "servers"),
                 new("import-server", "system", "oi-cloud-upload", "Import Another Server", "Nhập dữ liệu máy chủ khác", "Dry-run and import accounts, characters, shops, and drops safely.", "Xem thử và nhập tài khoản, nhân vật, shop từ máy chủ cũ.", "worlds", "setup", "maintenance-tools"),
@@ -215,6 +221,7 @@ public static class AdminNavCatalog
         ["server-logs"] = AdminNavScope.Shared,
         ["logging-configuration"] = AdminNavScope.Shared,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
+        ["coins-currencies"] = AdminNavScope.ThisSeason,
     };
 
     /// <summary>

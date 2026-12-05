@@ -43,7 +43,7 @@ public class AdminNavScopeTests
     {
         foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "profile" or "shared" or "help"))
         {
-            foreach (var entry in group.Entries.Where(e => e.Route is not "topup-milestones"))
+            foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "coins-currencies")))
             {
                 Assert.That(entry.Scope, Is.EqualTo(AdminNavScope.Shared), entry.Route);
             }

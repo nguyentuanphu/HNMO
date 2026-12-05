@@ -141,4 +141,16 @@
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Description" xml:space="preserve"><value>The maximum number of item pieces of a price; at most 65535.</value></data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Caption" xml:space="preserve"><value>Maximum Coin Amount</value></data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Description" xml:space="preserve"><value>The maximum amount of account coins of a price.</value></data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Play time per reward</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Points_Caption" xml:space="preserve">
+    <value>Goblin Points per reward</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Minimum level</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
+    <value>Also for offline leveling</value>
+  </data>
 </root>

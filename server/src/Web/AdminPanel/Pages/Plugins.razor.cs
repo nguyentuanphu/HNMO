@@ -22,6 +22,10 @@ public partial class Plugins
     [Inject]
     private PlugInController PlugInController { get; set; } = null!;
 
+    private static string OwnPageText => L("Own page", "Trang riêng");
+
+    private static string OwnPageHint => L("This feature also has its own page with its settings", "Tính năng này còn có trang riêng với cài đặt của nó");
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
@@ -51,6 +55,9 @@ public partial class Plugins
             this.PlugInId = null;
         }
     }
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private void OnPlugInPointSelected(ChangeEventArgs args)
     {

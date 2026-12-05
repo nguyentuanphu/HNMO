@@ -427,4 +427,16 @@
   <data name="DoppelgangerPathArea_Y1_Caption" xml:space="preserve"><value>Y1</value></data>
   <data name="DoppelgangerPathArea_X2_Caption" xml:space="preserve"><value>X2</value></data>
   <data name="DoppelgangerPathArea_Y2_Caption" xml:space="preserve"><value>Y2</value></data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Thời gian chơi mỗi lần thưởng</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Points_Caption" xml:space="preserve">
+    <value>Goblin Point mỗi lần thưởng</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Cấp tối thiểu</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
+    <value>Tính cả khi treo máy offline</value>
+  </data>
 </root>

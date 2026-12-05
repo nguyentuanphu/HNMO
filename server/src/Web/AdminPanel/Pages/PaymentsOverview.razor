@@ -1,0 +1,102 @@
+@page "/payments"
+@attribute [Authorize(Policy = AdminPolicies.CashShop)]
+
+@* Payments overview (#506 Phase 2, i047 "New page: Payments overview"): the players' top-ups in one list, with totals
+   per day and method. It only reads; confirming or rejecting a transfer stays on Bank top-ups. *@
+@using System.Globalization
+@using HNMO.GameLogic.PlugIns
+@using HNMO.Web.AdminPanel.Services
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+
+@if (this._error is { } error)
+{
+    <div class="alert alert-warning" role="status" id="payments-error">@error</div>
+}
+
+<div class="row g-3 mb-3" id="payments-totals">
+    <div class="col-12 col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">@L("Credited, last 30 days", "Đã cộng, 30 ngày qua")</div>
+            <div class="fs-5" id="payments-total-30">@Vnd(this._summary.CreditedVnd30Days)</div>
+            <div class="small">@L($"{this._summary.CreditedCount30Days:N0} top-ups, {this._summary.CreditedCoins30Days:N0} coins", $"{this._summary.CreditedCount30Days:N0} lần nạp, {this._summary.CreditedCoins30Days:N0} coin")</div>
+        </div></div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">@L("Waiting for the money", "Đang chờ tiền về")</div>
+            <div class="fs-5" id="payments-pending">@this._summary.PendingCount.ToString("N0", CultureInfo.CurrentCulture)</div>
+            <div class="small"><a href="bank-topups">@L("Confirm or reject on Bank top-ups", "Xác nhận hoặc từ chối ở Nạp qua ngân hàng")</a></div>
+        </div></div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-muted small">@L("Credited in all (kept list)", "Tổng đã cộng (danh sách đang lưu)")</div>
+            <div class="fs-5" id="payments-total-all">@Vnd(this._summary.CreditedVndAll)</div>
+            <div class="small">@L($"{this._summary.RejectedCount:N0} rejected", $"{this._summary.RejectedCount:N0} bị từ chối")</div>
+        </div></div>
+    </div>
+</div>
+
+<section class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5">@L("Per day and method", "Theo ngày và phương thức") <small class="text-muted">(@this._zoneLabel)</small></h2>
+        @if (this._summary.Days.Count == 0)
+        {
+            <p class="text-muted mb-0" id="payments-days-empty">@L("No credited top-up yet.", "Chưa có lần nạp nào được cộng.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0" id="payments-days">
+                    <thead><tr><th>@L("Day", "Ngày")</th><th>@L("Method", "Phương thức")</th><th class="text-end">@L("Top-ups", "Lần nạp")</th><th class="text-end">VND</th><th class="text-end">@L("Coins", "Coin")</th></tr></thead>
+                    <tbody>
+                        @foreach (var day in this._summary.Days)
+                        {
+                            <tr><td>@day.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td><td>@MethodName(day.Method)</td><td class="text-end">@day.Count.ToString("N0", CultureInfo.CurrentCulture)</td><td class="text-end">@day.Vnd.ToString("N0", CultureInfo.CurrentCulture)</td><td class="text-end">@day.Coins.ToString("N0", CultureInfo.CurrentCulture)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5">@L("Latest top-ups", "Lần nạp gần đây")</h2>
+        @if (this._latest.Count == 0)
+        {
+            <p class="text-muted mb-0" id="payments-latest-empty">@L("No top-up yet.", "Chưa có lần nạp nào.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0" id="payments-latest">
+                    <thead><tr><th>@L("Time", "Thời gian")</th><th>@L("Account", "Tài khoản")</th><th>@L("Method", "Phương thức")</th><th class="text-end">VND</th><th class="text-end">@L("Coins", "Coin")</th><th>@L("Status", "Trạng thái")</th></tr></thead>
+                    <tbody>
+                        @foreach (var topUp in this._latest)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(topUp.DoneUtc ?? topUp.CreatedUtc, DateTimeKind.Utc), this._zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                <td>@topUp.Login</td>
+                                <td>@MethodName(PaymentsSummary.BankMethod)</td>
+                                <td class="text-end">@topUp.AmountVnd.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                <td class="text-end">@topUp.Coins.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                <td>@StatusName(topUp.Status)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+<p class="small text-muted" id="payments-other-methods">
+    @L("Stripe card payments take test cards only, so they are not counted here. Your own licence purchases are on", "Thanh toán thẻ Stripe chỉ nhận thẻ thử nghiệm nên không được tính ở đây. Các lần mua giấy phép của bạn nằm ở")
+    <a href="licence">@L("Licence", "Giấy phép")</a>.
+</p>
