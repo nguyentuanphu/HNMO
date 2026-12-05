@@ -24,6 +24,7 @@ public partial class ActivityLog : ComponentBase
     private ActivityLogConfiguration? _configuration;
     private IReadOnlyList<ActivityLogEntry> _entries = [];
     private string _accountFilter = string.Empty;
+    private string _pairAccountFilter = string.Empty;
     private string _characterFilter = string.Empty;
     private string _itemFilter = string.Empty;
     private string _kindFilter = string.Empty;
@@ -109,6 +110,7 @@ public partial class ActivityLog : ComponentBase
 
     /// <summary>Builds the store query of the page's filters.</summary>
     /// <param name="account">Account login (primary or partner).</param>
+    /// <param name="pairAccount">A second account login: with <paramref name="account"/>, only entries between exactly these two.</param>
     /// <param name="character">Character name (primary or partner).</param>
     /// <param name="item">Item text or GUID.</param>
     /// <param name="kind">The activity type, as the select's value; empty for all.</param>
@@ -116,9 +118,10 @@ public partial class ActivityLog : ComponentBase
     /// <param name="fromUtc">The start.</param>
     /// <param name="toUtc">The end.</param>
     /// <returns>The query.</returns>
-    internal static ActivityLogQuery BuildQuery(string account, string character, string item, string kind, string pvpMode, DateTime? fromUtc, DateTime? toUtc) => new()
+    internal static ActivityLogQuery BuildQuery(string account, string pairAccount, string character, string item, string kind, string pvpMode, DateTime? fromUtc, DateTime? toUtc) => new()
     {
         Account = account,
+        PairAccount = pairAccount,
         Character = character,
         Item = item,
         Kind = Enum.TryParse<ActivityKind>(kind, out var k) ? k : null,
@@ -223,12 +226,13 @@ public partial class ActivityLog : ComponentBase
         }
 
         this._entries = ActivityLogStore.Open(cfg.FileName).Query(
-            BuildQuery(this._accountFilter, this._characterFilter, this._itemFilter, this._kindFilter, this._pvpFilter, fromUtc, toUtc));
+            BuildQuery(this._accountFilter, this._pairAccountFilter, this._characterFilter, this._itemFilter, this._kindFilter, this._pvpFilter, fromUtc, toUtc));
     }
 
     private void ClearFilter()
     {
         this._accountFilter = string.Empty;
+        this._pairAccountFilter = string.Empty;
         this._characterFilter = string.Empty;
         this._itemFilter = string.Empty;
         this._kindFilter = string.Empty;

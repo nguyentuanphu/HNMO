@@ -19,7 +19,7 @@
     <div class="alert alert-info" role="region" id="activity-log-help">
         <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
         <ul class="mb-0 mt-1">
-            <li>@L("Filter by account login, character name, item name or GUID, activity type, PvP mode, and Sydney date/time range.", "Lọc theo tên tài khoản, nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động, chế độ PvP và khoảng thời gian giờ Sydney.")</li>
+            <li>@L("Filter by account login (or two accounts: exactly the entries between them, both ways), character name, item name or GUID, activity type, PvP mode, and Sydney date/time range.", "Lọc theo tên tài khoản (hoặc hai tài khoản: đúng các dòng giữa hai tài khoản đó, cả hai chiều), nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động, chế độ PvP và khoảng thời gian giờ Sydney.")</li>
             <li>@L("Drops and pickups log valuable items (Excellent, Ancient, Socket, Jewels, Wings, boxes, or upgraded items >= Min Level) unless you disable the valuable-only filter.", "Rớt và nhặt đồ mặc định chỉ ghi đồ giá trị (Hoàn hảo, Thần, Khảm, Ngọc, Cánh, Hộp hoặc đồ cộng cao) để tránh đầy nhật ký.")</li>
             <li>@L("Rows older than Retention Days are archived automatically into hnmo.archived_feature_state.", "Các dòng cũ hơn số ngày lưu trữ sẽ tự động chuyển sang bảng lưu trữ hnmo.archived_feature_state.")</li>
         </ul>
@@ -68,6 +68,10 @@ else if (this._configuration is { } c)
                 <div class="col-md-2">
                     <label class="form-label" for="al-account" title="@L("Match primary or partner account login", "Tìm tài khoản chính hoặc đối tác")">@L("Account", "Tài khoản")</label>
                     <input class="form-control form-control-sm" id="al-account" @bind="this._accountFilter" placeholder="@L("Account login...", "Tên tài khoản...")" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="al-pair-account" title="@L("With Account: only entries between exactly these two accounts, in both directions", "Cùng ô Tài khoản: chỉ các dòng giữa đúng hai tài khoản này, cả hai chiều")">@L("Second account", "Tài khoản thứ hai")</label>
+                    <input class="form-control form-control-sm" id="al-pair-account" @bind="this._pairAccountFilter" placeholder="@L("Exact login...", "Tên chính xác...")" />
                 </div>
                 <div class="col-md-2">
                     <label class="form-label" for="al-character" title="@L("Match primary or partner character name", "Tìm nhân vật chính hoặc đối tác")">@L("Character", "Nhân vật")</label>

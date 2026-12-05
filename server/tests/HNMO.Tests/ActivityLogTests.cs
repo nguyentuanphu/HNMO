@@ -161,6 +161,31 @@ public sealed class ActivityLogTests
         Assert.That(store.QueryPvpKills(ActivityPvpMode.Siege, now.AddDays(-10), 4), Is.Empty);
     }
 
+    /// <summary>
+    /// Two accounts select exactly the entries between them, in both directions, and combine with the date, type and PvP
+    /// mode filters; one account alone keeps the old partial match. REBUILD of 209b252d.
+    /// </summary>
+    [Test]
+    public void TwoAccountFilterMatchesExactlyThePairBothWays()
+    {
+        var store = ActivityLogStore.Open(this._file);
+        var now = new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc);
+        store.Append(new() { TimestampUtc = now, Kind = ActivityKind.Trade, Account = "ann", PartnerAccount = "ben" });
+        store.Append(new() { TimestampUtc = now.AddMinutes(1), Kind = ActivityKind.Trade, Account = "BEN", PartnerAccount = "ann" });
+        store.Append(new() { TimestampUtc = now.AddMinutes(2), Kind = ActivityKind.PvpKill, Account = "ann", PartnerAccount = "ben", PvpMode = ActivityPvpMode.Duel });
+        store.Append(new() { TimestampUtc = now.AddMinutes(3), Kind = ActivityKind.Trade, Account = "ann", PartnerAccount = "benny" });
+        store.Append(new() { TimestampUtc = now.AddMinutes(4), Kind = ActivityKind.Trade, Account = "carl", PartnerAccount = "ben" });
+        store.Append(new() { TimestampUtc = now.AddDays(-2), Kind = ActivityKind.Trade, Account = "ann", PartnerAccount = "ben" });
+
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ann", PairAccount = "ben" }), Has.Count.EqualTo(4));
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ben", PairAccount = "ANN" }), Has.Count.EqualTo(4), "either order");
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ann", PairAccount = "ben", FromUtc = now.AddHours(-1) }), Has.Count.EqualTo(3));
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ann", PairAccount = "ben", Kind = ActivityKind.Trade, FromUtc = now.AddHours(-1) }), Has.Count.EqualTo(2));
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ann", PairAccount = "ben", PvpMode = ActivityPvpMode.Duel }).Single().Kind, Is.EqualTo(ActivityKind.PvpKill));
+        Assert.That(store.Query(new ActivityLogQuery { Account = "ann" }), Has.Count.EqualTo(5), "one account: partial match as before");
+        Assert.That(store.Query(new ActivityLogQuery { PairAccount = "ben" }), Has.Count.EqualTo(6), "the second account alone is ignored");
+    }
+
     /// <summary>Verifies valuable-item classification for drop/pickup filtering.</summary>
     [Test]
     public void ValuableItemFilterMatchesExpectedTiers()
