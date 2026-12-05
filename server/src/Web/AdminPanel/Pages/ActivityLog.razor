@@ -19,7 +19,7 @@
     <div class="alert alert-info" role="region" id="activity-log-help">
         <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
         <ul class="mb-0 mt-1">
-            <li>@L("Filter by account login, character name, item name or GUID, activity type, and Sydney date/time range.", "Lọc theo tên tài khoản, nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động và khoảng thời gian giờ Sydney.")</li>
+            <li>@L("Filter by account login, character name, item name or GUID, activity type, PvP mode, and Sydney date/time range.", "Lọc theo tên tài khoản, nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động, chế độ PvP và khoảng thời gian giờ Sydney.")</li>
             <li>@L("Drops and pickups log valuable items (Excellent, Ancient, Socket, Jewels, Wings, boxes, or upgraded items >= Min Level) unless you disable the valuable-only filter.", "Rớt và nhặt đồ mặc định chỉ ghi đồ giá trị (Hoàn hảo, Thần, Khảm, Ngọc, Cánh, Hộp hoặc đồ cộng cao) để tránh đầy nhật ký.")</li>
             <li>@L("Rows older than Retention Days are archived automatically into hnmo.archived_feature_state.", "Các dòng cũ hơn số ngày lưu trữ sẽ tự động chuyển sang bảng lưu trữ hnmo.archived_feature_state.")</li>
         </ul>
@@ -88,6 +88,16 @@ else if (this._configuration is { } c)
                     </select>
                 </div>
                 <div class="col-md-2">
+                    <label class="form-label" for="al-pvp" title="@L("Filter player kills by PvP mode", "Lọc lượt hạ người chơi theo chế độ PvP")">@L("PvP mode", "Chế độ PvP")</label>
+                    <select class="form-select form-select-sm" id="al-pvp" @bind="this._pvpFilter">
+                        <option value="">@L("All modes", "Tất cả chế độ")</option>
+                        @foreach (var mode in Enum.GetValues<ActivityPvpMode>())
+                        {
+                            <option value="@mode.ToString()">@PvpModeLabel(mode)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <label class="form-label" for="al-from" title="@L("Start date/time in Sydney time (YYYY-MM-DD HH:mm)", "Từ ngày giờ Sydney (YYYY-MM-DD HH:mm)")">@L("From (Sydney)", "Từ (Giờ Sydney)")</label>
                     <input class="form-control form-control-sm" id="al-from" @bind="this._fromSydneyText" placeholder="2026-11-16 00:00" />
                 </div>
@@ -130,7 +140,13 @@ else if (this._configuration is { } c)
                             {
                                 <tr>
                                     <td class="text-nowrap">@SydneyTime(entry.TimestampUtc)</td>
-                                    <td><span class="badge bg-secondary">@KindLabel(entry.Kind)</span></td>
+                                    <td>
+                                        <span class="badge bg-secondary">@KindLabel(entry.Kind)</span>
+                                        @if (entry.PvpMode is { } pvpMode)
+                                        {
+                                            <span class="badge bg-danger ms-1 al-pvp-mode">@PvpModeLabel(pvpMode)</span>
+                                        }
+                                    </td>
                                     <td>@FormatActor(entry.Account, entry.Character)</td>
                                     <td>@FormatActor(entry.PartnerAccount, entry.PartnerCharacter)</td>
                                     <td>@entry.ItemSummary</td>

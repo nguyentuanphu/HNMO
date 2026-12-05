@@ -163,6 +163,49 @@ public sealed class ActivityLogPageTests
         Assert.That(cut.Find("#al-search").TextContent, Is.EqualTo("Tìm kiếm"));
     }
 
+    /// <summary>
+    /// The PvP mode filter shows only the kills of that mode, each with its mode badge; Clear shows all again.
+    /// REBUILD of 3d30a01f.
+    /// </summary>
+    [Test]
+    public void PvpModeFilterShowsOnlyThatModeWithItsBadge()
+    {
+        var store = ActivityLogStore.Open(this._file);
+        var at = new DateTime(2026, 11, 16, 3, 0, 0, DateTimeKind.Utc);
+        store.Append(new ActivityLogEntry { TimestampUtc = at, Kind = ActivityKind.PvpKill, Account = "dave", Character = "DaveBK", PartnerAccount = "erin", PartnerCharacter = "ErinSM", PvpMode = ActivityPvpMode.Field });
+        store.Append(new ActivityLogEntry { TimestampUtc = at.AddMinutes(1), Kind = ActivityKind.PvpKill, Account = "frank", Character = "FrankMG", PartnerAccount = "gina", PartnerCharacter = "GinaElf", PvpMode = ActivityPvpMode.Duel });
+
+        var cut = this._context.Render<ActivityLog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#al-table tbody tr"), Has.Count.EqualTo(4)), LoadTimeout);
+        Assert.That(cut.FindAll("#al-pvp option").Select(o => o.GetAttribute("value")), Is.EqualTo(new[] { string.Empty }.Concat(Enum.GetNames<ActivityPvpMode>())));
+
+        cut.Find("#al-pvp").Change(nameof(ActivityPvpMode.Duel));
+        cut.Find("#al-search").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#al-table tbody tr"), Has.Count.EqualTo(1)), LoadTimeout);
+        Assert.That(cut.Find("#al-table").TextContent, Contains.Substring("frank"));
+        Assert.That(cut.Find(".al-pvp-mode").TextContent, Is.EqualTo("Duel"));
+
+        cut.Find("#al-clear").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#al-table tbody tr"), Has.Count.EqualTo(4)), LoadTimeout);
+        Assert.That(cut.FindAll(".al-pvp-mode").Select(b => b.TextContent), Is.EquivalentTo(new[] { "Field PK", "Duel" }));
+    }
+
+    /// <summary>Every PvP mode has its own English and Vietnamese label; unknown filter values select all modes. REBUILD of 3d30a01f.</summary>
+    [Test]
+    public void PvpModeLabelsAreLocalizedAndUnknownFilterValuesSelectAll()
+    {
+        foreach (var culture in new[] { "en", "vi" })
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            Assert.That(Enum.GetValues<ActivityPvpMode>().Select(ActivityLog.PvpModeLabel).ToList(), Is.Unique, culture);
+        }
+
+        Assert.That(ActivityLog.PvpModeLabel(ActivityPvpMode.Siege), Is.EqualTo("Công thành"));
+        Assert.That(ActivityLog.BuildQuery(string.Empty, string.Empty, string.Empty, string.Empty, "99", null, null).PvpMode, Is.Null);
+        Assert.That(ActivityLog.BuildQuery(string.Empty, string.Empty, string.Empty, string.Empty, "NotAMode", null, null).PvpMode, Is.Null);
+        Assert.That(ActivityLog.BuildQuery(string.Empty, string.Empty, string.Empty, string.Empty, nameof(ActivityPvpMode.Arena), null, null).PvpMode, Is.EqualTo(ActivityPvpMode.Arena));
+    }
+
     private ActivityLogConfiguration? Saved() =>
         this._plugin.CustomConfiguration is { } json ? JsonSerializer.Deserialize<ActivityLogConfiguration>(json) : null;
 }
