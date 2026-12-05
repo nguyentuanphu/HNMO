@@ -98,19 +98,23 @@ public class MonsterAttributeScalerTests
         var monster = new Monster(spawnArea, definition, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, gameContext.PlugInManager, gameContext.PathFinderPool);
         monster.Initialize();
 
+        // Measured, not 1000: in a full test run other game parts may already add their own share.
+        var unscaled = monster.Attributes[Stats.MaximumHealth];
+
         var configuration = new MonsterAttributeScalerConfiguration();
         configuration.PerMap.Add(new() { Map = map.Definition, Percentage = 300 });
         var scaler = new MonsterAttributeScaler { Configuration = configuration };
 
         await scaler.ObjectAddedToMapAsync(map, monster).ConfigureAwait(false);
-        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(4000));
+        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(unscaled * 4));
 
         configuration.PerMap.Single().Percentage = 100;
         scaler.Configuration = configuration;
-        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(2000), "a change applies to monsters on the map");
+        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(unscaled * 2), "a change applies to monsters on the map");
 
         await scaler.ObjectRemovedFromMapAsync(map, monster).ConfigureAwait(false);
-        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(1000));
+        Assert.That(monster.Attributes[Stats.MaximumHealth], Is.EqualTo(unscaled));
+        Assert.That(unscaled, Is.GreaterThanOrEqualTo(1000));
     }
 
     /// <summary>Old saved settings without a per-map list still load, with an empty list.</summary>
