@@ -17,6 +17,9 @@ namespace GameConfigValidation
 {
 int ValidateServerPort(int value, int defaultPort);
 std::wstring ValidateServerIP(const std::wstring& value, const std::wstring& defaultIP);
+// config.ini WebPort as written: 0 when empty, the number when it is a whole number 0..65535 (blanks around it
+// ignored), and -1 otherwise, so a typo is refused rather than read as another port.
+int ParseWebPort(const std::wstring& value);
 // At least 1 (no anisotropy). The upper bound is what the GPU supports and is
 // applied by the renderer, which logs when it clamps.
 int ValidateAnisotropy(int value);

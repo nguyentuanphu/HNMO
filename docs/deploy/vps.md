@@ -38,7 +38,7 @@ Default ports of a new database (`DataInitializationBase.cs`): 3 game servers ×
 | Web bridge listeners (game port + 10000) | 54406, 55901-55906, 55980 | 54506, 56001-56006, 56080 | 54606, 56101-56106, 56180 | **no**: bound to 127.0.0.1 (`Listener.cs`, `bridge: true`) |
 | Admin panel | 8095 | 8096 | 8097 | **no**: the launcher binds it to 127.0.0.1 (`Program.cs`, `AdminUrl`) |
 | PostgreSQL | 55432 (one instance) | | | **no**: `listen_addresses=127.0.0.1` (`GameLauncher.cs`) |
-| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | through the reverse proxy (section 5); see the note for the desktop client |
+| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | through the reverse proxy (section 5), also for the desktop client's metadata |
 
 - The bridge offset is `HNMO_BRIDGE_PORT_OFFSET`, default 10000 (`Network/ProxyHeader.cs`).
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
@@ -105,12 +105,12 @@ The browser game and website run on the bridge (default port 8080). Put a TLS re
   - Send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
 - **Bridge env `HNMO_KNOWN_PROXIES=127.0.0.1`** (or `HNMO:KnownProxies`). The bridge then takes the browser's address from `X-Forwarded-For`, so login history and limits see real players (`Program.cs`, `ForwardedHeadersOptions`).
 - **The control page stays host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which also keeps `/control` closed to visitors.
-- **Desktop client metadata needs plain HTTP without redirects.**
-  - The desktop client fetches `http://<ServerIP>:<WebPort>/data/seasons.json` and `/website/data` or `/website/data/s9` (`RealmDiscovery.cpp`, `BuildWebBaseUrl`).
-  - It always uses `http`, and it refuses redirects (`CURLOPT_FOLLOWLOCATION 0`; a 3xx is a failure).
+- **The desktop client reads its metadata over HTTPS only (tracker i173).**
+  - It fetches `https://<ServerIP>:<WebPort>/data/seasons.json`, then `/website/data` or `/website/data/s9` (`RealmDiscovery.cpp`, `FetchMetadataJson`; `MetadataEndpoint.cpp`). `WebPort` defaults to 443.
+  - The certificate must be valid for the name in `ServerIP` (or the launcher's host): the client checks the chain and the name (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`), needs TLS 1.2 or newer, refuses redirects (a 3xx is a failure), and refuses a response over 1 MiB.
+  - A failed HTTPS request is an error in the server choice and in the log. The client never retries it over plain HTTP.
   - Without these files the Season 9 Realm is unavailable on the desktop.
-  - So on port 80 serve those paths without a redirect, and redirect only the rest to HTTPS.
-  - Then set the desktop `WebPort=80`, or open 8080 and keep `WebPort=8080`.
+  - So the 443 server block below is enough. Port 80 may redirect everything to HTTPS.
 
 nginx sketch (generic):
 
@@ -134,11 +134,11 @@ server {
 server {
     listen 80;
     server_name play.example.com;
-    location = /data/seasons.json { proxy_pass http://127.0.0.1:8080; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }
-    location ^~ /website/data     { proxy_pass http://127.0.0.1:8080; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; }
     location / { return 301 https://$host$request_uri; }
 }
 ```
+
+Older guides served `/data/seasons.json` and `/website/data` on port 80 without a redirect for the desktop client. Desktop clients from i173 on no longer read port 80; keep those two locations only while players still run older clients.
 
 ## 6. Desktop clients
 
@@ -148,13 +148,39 @@ server {
 [CONNECTION SETTINGS]
 ServerIP=play.example.com
 ServerPort=44406
-WebPort=80
 ServerRole=connect
 ```
 
+- No `WebScheme` and no `WebPort`: the realm list is read from `https://play.example.com:443`.
 - Use the **name**, not the IP. The client looks the name up again on every connect (`DeferredTcpPipe.ConnectAsync`). After a server move, a fresh login and the in-game reconnect's rediscovery (commit 024dec2e1) reach the new address once DNS has changed.
 - The launcher's `hnmo-server.json` (`{"schemaVersion":1,"displayName":"HNMO","host":"play.example.com","port":44406}`) now passes the host name on to `Main.exe` (commit 5b0635c9f).
 - The desktop client has no Arena in this release: it shows only the Season 6.3 and Season 9 tabs.
+
+### Metadata settings (tracker i173)
+
+The realm list (`/data/seasons.json`, `/website/data*`) comes from the host in `ServerIP` or the launcher's `/u`. Settings in `[CONNECTION SETTINGS]` (`GameConfigConstants.h`, `MetadataEndpoint.h`):
+
+| Key | Values | Missing |
+|---|---|---|
+| `WebScheme` | `https` or `http`. `http` is accepted only for a server on this computer: `localhost`, `127.0.0.0/8`, `::1`. For any other host it is refused and nothing is requested. | `https` |
+| `WebPort` | 1-65535 | 443 for https, 8080 (the bridge) for http |
+| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. The template `config.ini` has it, so a fresh install still plays with the bridge on the same computer. | off |
+| `WebCaFile` | path to a PEM file of trusted certificate authorities, for a local or QA server with its own CA. It replaces the system trust store for these requests; chain and name checks stay on. A private CA has no revocation service, so with `WebCaFile` the revocation check is best effort (`CURLSSLOPT_REVOKE_BEST_EFFORT`, Windows Schannel): a certificate known to be revoked is still refused. | the system trust store, with the TLS library's normal revocation check |
+
+A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of range, a `WebCaFile` that is not there, a host that is not a valid name or IP) is refused with a message in the server choice and the log, in English and Vietnamese. It is never replaced by a guess.
+
+**Migration from an older `config.ini`:**
+
+- A public server (VPS, router): delete `WebPort=80` or `WebPort=8080`, or set `WebPort=443`. Keep `ServerIP` the DNS name the certificate is for. Older clients wrote `WebPort=8080` into every `config.ini`; with HTTPS that port answers plain HTTP, so the request fails (the client sent only a TLS greeting, nothing in plain text).
+- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): add `LocalWebHttp=1` (or `WebScheme=http`). Without it the client asks `https://localhost:8080`, which the bridge doesn't serve.
+- A public server reached by IP (`ServerIP=203.0.113.5`): the certificate must be valid for that IP, which public CAs rarely issue. Use a DNS name.
+
+**Development and QA without a public certificate.** Two explicit choices; neither falls back from HTTPS to HTTP:
+
+1. Plain http to this computer only: `LocalWebHttp=1` or `WebScheme=http`. Traffic never leaves the machine, and the client turns off any proxy for it.
+2. HTTPS with your own CA: put a reverse proxy with a certificate from a local CA (for example one made with mkcert or openssl) in front of the bridge, and set `WebCaFile=` to that CA's certificate. The name in `ServerIP` must be in the certificate.
+
+Why not a switch that turns verification off: a client with such a switch can be talked into using it, and the owner's rule is "no HTTP fallback". Both choices above keep certificate and name checks on for every host that isn't this computer.
 
 ## 7. Verify
 
@@ -163,7 +189,7 @@ ServerRole=connect
    - Expect 8095-8097, 55432 and 54406+/55901+ on `127.0.0.1` only.
 2. From **outside** (a phone hotspot, not the LAN), check that each public port connects: `Test-NetConnection play.example.com -Port 44406` (and 45901, 45980, 44506, …). The closed ones (8095, 55432, 54406) must fail.
 3. Check the web from outside:
-   - `curl -i http://play.example.com/data/seasons.json` gives 200 with JSON, **not** a 301.
+   - `curl -i https://play.example.com/data/seasons.json` gives 200 with JSON, **not** a 301 (no `-k`: the certificate must verify).
    - `connect.s9` is a port when Season 9 is on.
    - `https://play.example.com/` opens the game.
 4. Gateway mode (B) only:
@@ -179,6 +205,7 @@ ServerRole=connect
   - refresh: once per change, failure keeps the last good address with one warning, reconfiguration, timer;
   - listener re-registration;
   - the launcher's start line and environment, settings validation;
-  - the desktop Arena behaviour.
+  - the desktop Arena behaviour;
+  - desktop metadata over HTTPS (i173): the settings, host and port checks, the libcurl policy, and real requests to loopback servers in the tests (a plain HTTP server and an OpenSSL TLS server with a CA made at run time): unknown CA, wrong name, expired certificate, TLS 1.1, redirects, size limit, timeout, and no plain-HTTP fallback (`tests/data/test_metadata_endpoint.cpp`, `test_metadata_transport.cpp`).
 - **Code reading only:** the port table, firewall and proxy notes in this guide.
 - **Not run on a real VPS, router or cloud NAT:** hairpin NAT behaviour, provider firewalls, DNS TTL, TLS.

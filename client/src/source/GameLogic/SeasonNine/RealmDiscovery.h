@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+
 namespace GameLogic::SeasonNine
 {
 enum class RealmKey
@@ -39,6 +41,14 @@ enum class RealmFailureKind
     WrongTarget,
     /// The desktop client has no such realm in this release (the Arena): nothing is fetched or dialled.
     Unsupported,
+    /// The TLS handshake or the certificate check failed (untrusted, expired, wrong name, TLS older than 1.2).
+    Tls,
+    /// The response is larger than `kMaxMetadataBodyBytes`.
+    TooLarge,
+    /// The metadata settings (WebScheme, WebPort, WebCaFile, the host) were refused: nothing was requested.
+    BadConfig,
+    /// The URL's scheme is not the one the endpoint allows (an https endpoint never sends an http request).
+    SchemeRefused,
 };
 
 struct RealmObservation
@@ -107,6 +117,8 @@ struct HttpFetchResult
     long httpStatus = 0;
     RealmFailureKind failureKind = RealmFailureKind::None;
     std::string body;
+    /// libcurl's own words for a failed request (CURLOPT_ERRORBUFFER), for the log only.
+    std::string detail;
 };
 
 using HttpGetFn = std::function<HttpFetchResult(const std::string& url, long timeoutMs)>;
@@ -118,11 +130,16 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
 /// Parses `/website/data` or `/website/data/s9` metadata snapshots with full cross-level validation.
 WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText);
 
-/// Fetches a JSON endpoint via libcurl with a bounded timeout (redirects refused).
-HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs = 2500);
+/// Fetches one metadata document via libcurl under `policy` (see BuildMetadataTransportPolicy): only the policy's
+/// protocol, certificate and name checks on, TLS 1.2 or newer, no redirects, bounded time and size. A failure is
+/// reported as it is; there is no retry and never a plain-HTTP fallback.
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy);
 
-/// Builds the base HTTP URL for `/data/seasons.json` and `/website/data*`.
-std::string BuildWebBaseUrl(std::string_view host, int webPort);
+/// The production fetcher for `endpoint`: FetchMetadataJson with the endpoint's policy and the request's timeout.
+HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint);
+
+/// A short English and Vietnamese line for a failed metadata request, for the server choice and the log.
+std::string DescribeMetadataFailure(RealmFailureKind kind);
 
 /// True only when `discovery.ok` and `realm` is in `RealmState::Active` with a valid port (`1..65535`).
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
@@ -144,10 +161,12 @@ std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& dis
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
 
 /// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
-bool RefreshRealmMetadata(const std::string& host, int webPort, RealmKey targetRealm);
+/// A refused `endpoint` requests nothing and fails with `BadConfig`.
+bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm,
+                          RealmFailureKind* outErrorKind = nullptr);
 
 /// Testable overload accepting a custom HTTP fetcher and optional `effectiveS6Port`.
-bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, RealmKey targetRealm,
+bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey targetRealm,
                                      const HttpGetFn& fetcher, uint16_t effectiveS6Port = 0,
                                      RealmFailureKind* outErrorKind = nullptr,
                                      std::string* outErrorPath = nullptr);

@@ -81,8 +81,10 @@ void GameConfig::Load()
         ReadString(CfgSectionConnectionSettings, CfgKeyServerIP, CfgDefaultServerIP), CfgDefaultServerIP);
     m_serverPort = GameConfigValidation::ValidateServerPort(
         ReadInt(CfgSectionConnectionSettings, CfgKeyServerPort, CfgDefaultServerPort), CfgDefaultServerPort);
-    m_webPort = GameConfigValidation::ValidateServerPort(
-        ReadInt(CfgSectionConnectionSettings, CfgKeyWebPort, CfgDefaultWebPort), CfgDefaultWebPort);
+    m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
+    m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
+    m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
+    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, false);
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
     m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
@@ -160,7 +162,15 @@ void GameConfig::Save()
 
     WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
     WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
-    WriteInt(CfgSectionConnectionSettings, CfgKeyWebPort, m_webPort);
+    // The metadata keys are written only when set, so a missing key keeps meaning "the default" (i173).
+    if (m_webPort > 0) // never rewrites a refused value with another one
+        WriteInt(CfgSectionConnectionSettings, CfgKeyWebPort, m_webPort);
+    if (!m_webScheme.empty())
+        WriteString(CfgSectionConnectionSettings, CfgKeyWebScheme, m_webScheme);
+    if (!m_webCaFile.empty())
+        WriteString(CfgSectionConnectionSettings, CfgKeyWebCaFile, m_webCaFile);
+    if (m_localWebHttp)
+        WriteBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, m_localWebHttp);
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);
     WriteStringList(L"ChatCommands", L"Template", m_chatCommandTemplates);
@@ -400,7 +410,7 @@ void GameConfig::SetLastRealm(const std::wstring& realm)
 
 void GameConfig::SetWebPort(int port)
 {
-    m_webPort = GameConfigValidation::ValidateServerPort(port, CfgDefaults::CfgDefaultWebPort);
+    m_webPort = (port >= 0 && port <= 65535) ? port : -1;
 }
 
 void GameConfig::SetZoom(int zoom)
