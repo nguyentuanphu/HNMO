@@ -1,0 +1,116 @@
+@* The VIP status of an account on its page (owner request 6 Dec 2026): the level and the end date in the host's
+   timezone, or "No VIP". Everyone who can open the account sees it; the "Manage VIP" link only shows to those who
+   can open the VIP page (Administrators), so nobody gets a button they can't use. The status is read through the
+   VIP page's own operation (one source of truth). *@
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.DependencyInjection
+
+<section class="card mb-3" id="account-vip-status">
+    <div class="card-body d-flex flex-wrap align-items-center gap-2 py-2">
+        <strong>VIP:</strong>
+        @if (this._loading)
+        {
+            <span class="text-muted" id="account-vip-state">@L("Loading...", "Đang tải...")</span>
+        }
+        else if (this._error)
+        {
+            <span class="text-muted" id="account-vip-state">@L("The VIP status could not be read.", "Không đọc được trạng thái VIP.")</span>
+        }
+        else if (this._status is { } status)
+        {
+            <span class="badge text-bg-warning" id="account-vip-state">@L(status.NameEn, status.NameVi)</span>
+            <span id="account-vip-until">@L("until", "đến") @this.Local(status.UntilUtc)</span>
+        }
+        else
+        {
+            <span class="text-muted" id="account-vip-state">@L("No VIP", "Không có VIP")</span>
+        }
+
+        @if (this._canManage)
+        {
+            <a class="btn btn-sm btn-outline-primary ms-auto" href="vip" id="account-vip-manage"
+               title="@L("Grant, extend or remove VIP on the VIP page", "Cấp, gia hạn hoặc gỡ VIP ở trang VIP")">@L("Manage VIP", "Quản lý VIP")</a>
+        }
+    </div>
+</section>
+
+@code {
+    private VipAdminAccount? _status;
+    private bool _loading = true;
+    private bool _error;
+    private bool _canManage;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
+    /// <summary>Gets or sets the login of the account.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string LoginName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how the status is read; <c>null</c> for the VIP page's operation.</summary>
+    [Parameter]
+    public Func<string, System.Threading.CancellationToken, ValueTask<VipAdminAccount?>>? Reader { get; set; }
+
+    /// <summary>Gets or sets the policies of the current user; <c>null</c> to ask the authorization service.</summary>
+    [Parameter]
+    public IReadOnlySet<string>? AllowedPolicies { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        this._zone = HostSettings.ResolveTimeZone(this.ReadZoneId());
+        var allowed = this.AllowedPolicies;
+        if (allowed is null && this.AuthenticationStateTask is { } stateTask && this.Services.GetService<IAuthorizationService>() is { } authorization)
+        {
+            allowed = await AdminNavAccess.AllowedPoliciesAsync(authorization, (await stateTask.ConfigureAwait(true)).User).ConfigureAwait(true);
+        }
+
+        this._canManage = allowed is not null && AdminNavAccess.CanOpenUrl("vip", allowed);
+        this._loading = true;
+        this._error = false;
+        try
+        {
+            var reader = this.Reader ?? this.Services.GetRequiredService<VipAdminOperations>().ReadAccountStatusAsync;
+            this._status = await reader(this.LoginName, default).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this._status = null;
+            this._error = true;
+        }
+        finally
+        {
+            this._loading = false;
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private string? ReadZoneId()
+    {
+        try
+        {
+            return (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load().TimeZoneId;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string Local(DateTime utc)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), this._zone);
+        return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (" + HNMO.Web.AdminPanel.Components.Layout.HostClock.OffsetLabel(this._zone.GetUtcOffset(utc)) + ")";
+    }
+}

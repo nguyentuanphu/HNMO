@@ -124,6 +124,22 @@ public class VipAdminOperationsTests
         Assert.That(indexed.Accounts.Single().UntilUtc, Is.EqualTo(TestClock.Now.UtcDateTime.AddDays(7)));
     }
 
+    /// <summary>The account page reads one account's status with the same proof as the VIP list; no subscription gives null.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AccountStatusReadsTheProvedSubscriptionAsync()
+    {
+        Assert.That(await this._operations.ReadAccountStatusAsync("ann", default).ConfigureAwait(false), Is.Null);
+        var operation = Guid.NewGuid();
+        await this.ApplyAsync(operation, await this.PreviewAsync(operation).ConfigureAwait(false)).ConfigureAwait(false);
+        var status = await this._operations.ReadAccountStatusAsync("ann", default).ConfigureAwait(false);
+        Assert.That(status, Is.Not.Null);
+        Assert.That(status!.LoginName, Is.EqualTo("ann"));
+        Assert.That(status.UntilUtc, Is.EqualTo(TestClock.Now.UtcDateTime.AddDays(7)));
+        Assert.That(status, Is.EqualTo((await this._operations.ReadAsync("ann", default).ConfigureAwait(false)).Accounts.Single()));
+        Assert.That(await this._operations.ReadAccountStatusAsync("nobody", default).ConfigureAwait(false), Is.Null);
+    }
+
     /// <summary>The settings which the data initialization stored (every object with an empty "$id", lists as "$values") are readable.</summary>
     /// <returns>The test task.</returns>
     [Test]
