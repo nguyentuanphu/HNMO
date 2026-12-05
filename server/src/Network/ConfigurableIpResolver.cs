@@ -17,6 +17,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// provider gives the router another public IP. <see cref="RefreshAsync"/> looks it up again (see
 /// <see cref="AdvertisedAddressRefresher"/> for the timer) and raises <see cref="AddressChanged"/> once per change.
 /// A failed lookup keeps the last address which was found.
+/// <para>
+/// The first lookup at start is fail-safe: when it fails or takes longer than <see cref="LookupTimeout"/>, the
+/// <see cref="FallbackAddress"/> is advertised, so the servers still start and register. It is one of this computer's
+/// own addresses, so every client is told the address it reached this computer on (the "echo" of
+/// <see cref="AdvertisedAddressPolicy"/>), which is what the local default does. The refresh timer looks the address
+/// up again; the first good answer replaces the fallback like any other change (<see cref="AddressChanged"/>).
+/// </para>
 /// </remarks>
 public class ConfigurableIpResolver : IIpAddressResolver
 {
@@ -30,6 +37,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
     private string? _parameter;
     private IIpAddressResolver? _effectiveResolver;
     private IPAddress? _lastGoodAddress;
+    private IPAddress? _fallbackInUse;
     private bool _lookupFailing;
 
     /// <summary>
@@ -83,24 +91,57 @@ public class ConfigurableIpResolver : IIpAddressResolver
     public bool IsRefreshable => this.GetEffectiveResolver() is not CustomIpResolver;
 
     /// <summary>
+    /// Gets the address which is advertised while no lookup has worked yet: 127.127.127.127, the address of
+    /// <c>-resolveIP:loopback</c>. Being one of this computer's own, every client is told the address it used.
+    /// </summary>
+    public static IPAddress FallbackAddress => LoopbackIpResolver.LoopbackAddress;
+
+    /// <summary>
+    /// Gets or sets how long a lookup may take before it counts as failed. Default 15 seconds.
+    /// </summary>
+    public TimeSpan LookupTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
     /// Gets the last address which was found, if any.
     /// </summary>
     public IPAddress? LastGoodAddress => this._lastGoodAddress;
+
+    /// <summary>
+    /// Gets a value indicating whether the <see cref="FallbackAddress"/> is advertised, because no lookup has worked yet.
+    /// </summary>
+    public bool IsUsingFallback => this._fallbackInUse is not null;
 
     /// <inheritdoc />
     public async ValueTask<IPAddress> ResolveIPv4Async()
     {
         var resolver = this.GetEffectiveResolver();
+        if (this._fallbackInUse is { } fallbackInUse && ReferenceEquals(resolver, this._effectiveResolver))
+        {
+            // The first lookup failed: the refresh timer looks it up again, so that every server (and every chat
+            // client) which asks meanwhile doesn't wait for another lookup to time out.
+            return fallbackInUse;
+        }
+
         try
         {
-            var address = await resolver.ResolveIPv4Async().ConfigureAwait(false);
+            var address = await this.LookUpAsync(resolver, fresh: false, CancellationToken.None).ConfigureAwait(false);
             this.Remember(resolver, address);
             return address;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException && ReferenceEquals(resolver, this._effectiveResolver) && this._lastGoodAddress is { } last)
+        catch (Exception ex) when (ReferenceEquals(resolver, this._effectiveResolver))
         {
-            this.ReportLookupFailure(ex, last);
-            return last;
+            // Nobody cancels this lookup, so a cancellation is a timeout (HttpClient reports its timeout as one).
+            if (this._lastGoodAddress is { } last)
+            {
+                this.ReportLookupFailure(ex, last);
+                return last;
+            }
+
+            var fallback = FallbackAddress;
+            this._fallbackInUse = fallback;
+            this._lookupFailing = true;
+            this._logger.LogWarning(ex, "The advertised address could not be looked up at start; {Fallback} is used meanwhile (every client is told the address it reached this computer on), and it is looked up again on the refresh timer.", fallback);
+            return fallback;
         }
     }
 
@@ -124,13 +165,11 @@ public class ConfigurableIpResolver : IIpAddressResolver
             IPAddress address;
             try
             {
-                address = resolver is PublicIpResolver publicResolver
-                    ? await publicResolver.ResolveFreshIPv4Async().ConfigureAwait(false)
-                    : await resolver.ResolveIPv4Async().ConfigureAwait(false);
+                address = await this.LookUpAsync(resolver, fresh: true, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
-                this.ReportLookupFailure(ex, this._lastGoodAddress);
+                this.ReportLookupFailure(ex, this._lastGoodAddress ?? this._fallbackInUse);
                 return false;
             }
 
@@ -140,7 +179,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
                 return false;
             }
 
-            var previous = this._lastGoodAddress;
+            var previous = this._lastGoodAddress ?? this._fallbackInUse;
             this.Remember(resolver, address);
             if (previous is null || previous.Equals(address))
             {
@@ -174,6 +213,15 @@ public class ConfigurableIpResolver : IIpAddressResolver
 
     private IIpAddressResolver GetEffectiveResolver() => this._effectiveResolver ??= this.CreateResolver();
 
+    private async Task<IPAddress> LookUpAsync(IIpAddressResolver resolver, bool fresh, CancellationToken cancellationToken)
+    {
+        var lookup = fresh && resolver is PublicIpResolver publicResolver
+            ? publicResolver.ResolveFreshIPv4Async()
+            : resolver.ResolveIPv4Async();
+        var timeout = this.LookupTimeout > TimeSpan.Zero ? this.LookupTimeout : Timeout.InfiniteTimeSpan;
+        return await lookup.AsTask().WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+    }
+
     private void Remember(IIpAddressResolver resolver, IPAddress address)
     {
         if (!ReferenceEquals(resolver, this._effectiveResolver))
@@ -188,6 +236,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
         }
 
         this._lastGoodAddress = address;
+        this._fallbackInUse = null;
     }
 
     private void ReportLookupFailure(Exception ex, IPAddress? kept)
@@ -219,6 +268,7 @@ public class ConfigurableIpResolver : IIpAddressResolver
 
         this._effectiveResolver = null;
         this._lastGoodAddress = null;
+        this._fallbackInUse = null;
         this._lookupFailing = false;
         this._resolverType = resolverType;
         this._parameter = parameter;

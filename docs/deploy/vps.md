@@ -86,7 +86,8 @@ The file is read again at each server start, so a change applies after **Restart
 **Refresh** (`Network/ConfigurableIpResolver.cs`, `AdvertisedAddressRefresher.cs`):
 - A name or `public` is looked up again on the interval. A new address is logged once ("The advertised address changed from … to …"), and every game server registers again with it.
 - A failed lookup keeps the last good address and logs one warning until a lookup works again.
-- The very first lookup at start must work, or the game server can't register.
+- The first lookup at start is fail-safe (`ConfigurableIpResolver.ResolveIPv4Async`): when it fails or takes longer than 15 s, the servers still start and register with 127.127.127.127, the address of the local default. Every client is then told the address it reached this computer on (fine on this computer and the LAN; internet players behind the NAT can't connect yet). One warning is logged ("could not be looked up at start; 127.127.127.127 is used meanwhile").
+- The refresh timer looks it up again; the first good answer is logged as a change from 127.127.127.127 and every game server registers again with it. With `GameAddressRefreshSeconds` = 0 there is no timer, so the fallback stays until the next restart.
 
 **Servers run without the launcher** use the same switches by hand:
 - `-resolveIP:<name|ip|public>` or env `RESOLVE_IP`;

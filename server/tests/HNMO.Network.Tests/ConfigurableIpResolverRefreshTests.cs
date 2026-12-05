@@ -84,14 +84,160 @@ public class ConfigurableIpResolverRefreshTests
     }
 
     /// <summary>
-    /// The first lookup failing without any good address before still fails (the listener can't register nothing).
+    /// The first lookup at start fails: the fallback (this computer's echo address) is advertised instead of an
+    /// exception, so the servers still start. Later callers get it without waiting for another lookup, one warning is
+    /// logged, and the first good refresh replaces it like any other change.
     /// </summary>
+    /// <returns>The asynchronous operation.</returns>
     [Test]
-    public void FirstLookupFailureIsNotHidden()
+    public async Task FirstLookupFailureAdvertisesTheFallbackUntilARefreshWorksAsync()
     {
         var lookup = new FakeLookup(First) { Fail = true };
-        var resolver = new ConfigurableIpResolver(IpResolverType.Public, null, new RecordingLoggerFactory(), true, (_, _) => lookup);
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await resolver.ResolveIPv4Async().ConfigureAwait(false));
+        var logs = new RecordingLoggerFactory();
+        var resolver = new ConfigurableIpResolver(IpResolverType.Public, null, logs, true, (_, _) => lookup);
+        var changes = new List<AdvertisedAddressChangedEventArgs>();
+        resolver.AddressChanged += (_, e) => changes.Add(e);
+
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        Assert.That(ConfigurableIpResolver.FallbackAddress, Is.EqualTo(IPAddress.Parse("127.127.127.127")));
+        Assert.That(resolver.IsUsingFallback, Is.True);
+        Assert.That(resolver.LastGoodAddress, Is.Null, "the fallback is not a looked up address");
+        Assert.That(lookup.Lookups, Is.EqualTo(1));
+
+        // Every other server and chat client which asks meanwhile: the fallback at once, no lookup.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        }
+
+        Assert.That(lookup.Lookups, Is.EqualTo(1));
+
+        // The refresh timer retries; still failing keeps the fallback and logs nothing more.
+        Assert.That(await resolver.RefreshAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await resolver.RefreshAsync().ConfigureAwait(false), Is.False);
+        Assert.That(lookup.Lookups, Is.EqualTo(3));
+        Assert.That(resolver.IsUsingFallback, Is.True);
+        Assert.That(logs.Count(LogLevel.Warning), Is.EqualTo(1));
+        Assert.That(logs.Count(LogLevel.Warning, "127.127.127.127"), Is.EqualTo(1));
+        Assert.That(changes, Is.Empty);
+
+        lookup.Fail = false;
+        Assert.That(await resolver.RefreshAsync().ConfigureAwait(false), Is.True);
+        Assert.That(changes, Has.Count.EqualTo(1));
+        Assert.That(changes[0].OldAddress, Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        Assert.That(changes[0].NewAddress, Is.EqualTo(First));
+        Assert.That(resolver.IsUsingFallback, Is.False);
+        Assert.That(resolver.LastGoodAddress, Is.EqualTo(First));
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(First));
+        Assert.That(logs.Count(LogLevel.Information, "looked up again"), Is.EqualTo(1));
+        Assert.That(logs.Count(LogLevel.Information, "changed"), Is.EqualTo(1));
+
+        // From now on a failure keeps the looked up address, not the fallback.
+        lookup.Fail = true;
+        Assert.That(await resolver.RefreshAsync().ConfigureAwait(false), Is.False);
+        Assert.That(resolver.IsUsingFallback, Is.False);
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(First));
+    }
+
+    /// <summary>
+    /// A first lookup which never answers (a public IP service or DNS that hangs) counts as failed after
+    /// <see cref="ConfigurableIpResolver.LookupTimeout"/>; so does one that reports its own timeout as a cancellation,
+    /// as HttpClient does. Both start on the fallback.
+    /// </summary>
+    /// <param name="mode">How the lookup fails.</param>
+    /// <returns>The asynchronous operation.</returns>
+    [TestCase("hang")]
+    [TestCase("cancelled")]
+    public async Task FirstLookupTimeoutAdvertisesTheFallbackAsync(string mode)
+    {
+        var lookup = new FakeLookup(First) { Mode = mode };
+        var resolver = new ConfigurableIpResolver(IpResolverType.Public, null, new RecordingLoggerFactory(), true, (_, _) => lookup)
+        {
+            LookupTimeout = TimeSpan.FromMilliseconds(200),
+        };
+
+        var resolving = resolver.ResolveIPv4Async().AsTask();
+        var completed = await Task.WhenAny(resolving, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(resolving), "the start doesn't wait for the lookup");
+        Assert.That(resolving.Result, Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        Assert.That(resolver.IsUsingFallback, Is.True);
+
+        lookup.Mode = null;
+        Assert.That(await resolver.RefreshAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(First));
+    }
+
+    /// <summary>
+    /// A refresh which the timer's own stop cancels is not counted as a failed lookup.
+    /// </summary>
+    [Test]
+    public void ARefreshCancelledByItsCallerIsNotAFailure()
+    {
+        var lookup = new FakeLookup(First) { Mode = "hang" };
+        var logs = new RecordingLoggerFactory();
+        var resolver = new ConfigurableIpResolver(IpResolverType.Public, null, logs, true, (_, _) => lookup);
+        using var cancel = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        Assert.That(async () => await resolver.RefreshAsync(cancel.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(logs.Count(LogLevel.Warning), Is.Zero);
+    }
+
+    /// <summary>
+    /// The fallback is one of this computer's own addresses, so the advertised address policy tells every client the
+    /// address it reached this computer on, also in gateway mode, as the local default does.
+    /// </summary>
+    [Test]
+    public void TheFallbackIsEchoedToEveryClient()
+    {
+        var fallback = ConfigurableIpResolver.FallbackAddress;
+        var local = IPAddress.Parse("10.0.0.5");
+        var internet = IPAddress.Parse("198.51.100.7");
+        Assert.Multiple(() =>
+        {
+            Assert.That(AdvertisedAddressPolicy.SelectEchoAddress(fallback, local, internet, gatewayMode: true, inContainer: false), Is.EqualTo(local));
+            Assert.That(AdvertisedAddressPolicy.SelectEchoAddress(fallback, local, internet, gatewayMode: false, inContainer: false), Is.EqualTo(local));
+            Assert.That(AdvertisedAddressPolicy.SelectEchoAddress(fallback, IPAddress.Loopback, IPAddress.Loopback, gatewayMode: true, inContainer: false), Is.EqualTo(IPAddress.Loopback));
+        });
+    }
+
+    /// <summary>
+    /// The refresh timer replaces the start fallback by itself once the lookup works.
+    /// </summary>
+    /// <returns>The asynchronous operation.</returns>
+    [Test]
+    public async Task RefresherReplacesTheStartFallbackAsync()
+    {
+        var lookup = new FakeLookup(First) { Fail = true };
+        var resolver = new ConfigurableIpResolver(IpResolverType.Custom, "play.example.test", new RecordingLoggerFactory(), true, (_, _) => lookup);
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        var changed = new TaskCompletionSource<AdvertisedAddressChangedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        resolver.AddressChanged += (_, e) => changed.TrySetResult(e);
+        lookup.Fail = false;
+
+        using var refresher = new AdvertisedAddressRefresher(resolver, TimeSpan.FromMilliseconds(50), new RecordingLoggerFactory().CreateLogger("test"));
+        refresher.Start();
+        var completed = await Task.WhenAny(changed.Task, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(changed.Task));
+        Assert.That(changed.Task.Result.OldAddress, Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+        Assert.That(changed.Task.Result.NewAddress, Is.EqualTo(First));
+    }
+
+    /// <summary>
+    /// A reconfiguration starts over: the fallback of the old configuration is not kept.
+    /// </summary>
+    /// <returns>The asynchronous operation.</returns>
+    [Test]
+    public async Task ReconfigurationDropsTheFallbackAsync()
+    {
+        var failing = new FakeLookup(First) { Fail = true };
+        var working = new FakeLookup(Second);
+        var current = failing;
+        var resolver = new ConfigurableIpResolver(IpResolverType.Public, null, new RecordingLoggerFactory(), true, (_, _) => current);
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(ConfigurableIpResolver.FallbackAddress));
+
+        current = working;
+        resolver.Configure(IpResolverType.Public, null);
+        Assert.That(resolver.IsUsingFallback, Is.False);
+        Assert.That(await resolver.ResolveIPv4Async().ConfigureAwait(false), Is.EqualTo(Second));
     }
 
     /// <summary>
@@ -194,12 +340,25 @@ public class ConfigurableIpResolverRefreshTests
 
         public Action? OnLookup { get; set; }
 
+        /// <summary>Gets or sets "hang" (never answers) or "cancelled" (a timeout reported as a cancellation).</summary>
+        public string? Mode { get; set; }
+
         public ValueTask<IPAddress> ResolveIPv4Async()
         {
             this.Lookups++;
             var hook = this.OnLookup;
             this.OnLookup = null;
             hook?.Invoke();
+            if (this.Mode == "hang")
+            {
+                return new ValueTask<IPAddress>(new TaskCompletionSource<IPAddress>().Task);
+            }
+
+            if (this.Mode == "cancelled")
+            {
+                return ValueTask.FromException<IPAddress>(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
+            }
+
             return this.Fail
                 ? ValueTask.FromException<IPAddress>(new InvalidOperationException("lookup failed"))
                 : ValueTask.FromResult(this.Answer);
