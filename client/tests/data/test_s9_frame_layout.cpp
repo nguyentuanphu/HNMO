@@ -702,3 +702,24 @@ TEST_CASE("The S9 theme lays help, gens and the message box out on their S9 fram
     CHECK(caution->dp);
     CHECK(caution->scale == doctest::Approx(0.625f));
 }
+
+TEST_CASE("The S9 message box has an opaque backing and keeps its item preview inside the frame [ui][season]")
+{
+    std::ifstream file(std::filesystem::path(MU_TEST_DATA_DIR) / "Interface/RmlUi/themes/s9/s9_frames.rcss");
+    REQUIRE(file);
+    std::string rules;
+    for (std::string line; std::getline(file, line);)
+        rules += line + "\n";
+
+    // The Caution sheet's box has alpha in its art: without a backing the world shows through the text.
+    const std::string backing = "#panel.s9-frame[data-model=\"generic_confirm_dialog\"] { background-color: rgba(";
+    const size_t at = rules.find(backing);
+    REQUIRE(at != std::string::npos);
+    const int alpha = std::stoi(rules.substr(rules.find_last_of(',', rules.find(')', at)) + 1));
+    CHECK(alpha >= 230);
+
+    // The model's image reaches 25 dp past its 25 dp slot at most, so it stays inside the box (modern's 50 dp went
+    // past its top).
+    CHECK(rules.find(".s9-frame #gcd_item3d { left: -25dp; top: -25dp; width: 75dp; height: 75dp; }") !=
+          std::string::npos);
+}

@@ -317,6 +317,9 @@ body { --item-cell: 26px; }
    them, 40 canvas units, 25 dp, right of the first). The anchors set the margins, so a lone button and a third
    one move by a transform: a lone OK to the middle, three buttons spread one button's step apart. Modern's well,
    banner and footer go. */
+/* The Caution sheet's plain box is see-through where its art has alpha, so the world showed through the text. A dark
+   backing in the S9 panels' colour lies under the art. */
+#panel.s9-frame[data-model="generic_confirm_dialog"] { background-color: rgba(14, 10, 8, 236); }
 .s9-frame .gcd-well, .s9-frame .gcd-footer, .s9-frame .gcd-header-joint, .s9-frame .gcd-header-accent,
 .s9-frame .gcd-header-cap {
 	display: none;
@@ -341,7 +344,9 @@ body { --item-cell: 26px; }
 /* Modern's item preview and portrait at the box's scale (canvasdp: 0.625 of modern's dp): the item's 40-unit slot
    beside the text, its model reaching past it as modern's does. */
 .s9-frame .gcd-item3d { width: 25dp; height: 25dp; margin-right: 5dp; }
-.s9-frame #gcd_item3d { left: -50dp; top: -50dp; width: 125dp; height: 125dp; }
+/* Modern's 5x image would reach past the box's top: the S9 box is far shorter than modern's panel. Three times the
+   slot keeps the model inside the frame. */
+.s9-frame #gcd_item3d { left: -25dp; top: -25dp; width: 75dp; height: 75dp; }
 .s9-frame .gcd-portrait2d { width: 62.5dp; height: 58dp; margin-bottom: 2.5dp; }
 .s9-frame .btn.gcd-btn-primary, .s9-frame .btn.gcd-btn-secondary, .s9-frame .btn.gcd-btn-cancel,
 .s9-frame .btn.gcd-btn-primary:hover, .s9-frame .btn.gcd-btn-secondary:hover, .s9-frame .btn.gcd-btn-cancel:hover {
