@@ -114,6 +114,28 @@ public class IntegrityVerifierTests
         Assert.That(result.ShouldRefuseStartup(false), Is.True);
     }
 
+    /// <summary>
+    /// version.json (the package's version and build metadata) in the signed list: this verifier reads it as one more
+    /// file, so a package that signs it verifies, and a version.json changed after signing is reported like any file.
+    /// </summary>
+    [Test]
+    public void SignedVersionJsonVerifiesAndAChangedOneIsAMismatch()
+    {
+        var files = new Dictionary<string, byte[]>(this._files)
+        {
+            ["version.json"] = Encoding.UTF8.GetBytes("{\"version\": \"1.0.2\", \"build\": \"HNMO-test-20261205\", \"buildMetadata\": {\"schemaVersion\": 1}}"),
+        };
+        var manifest = this.BuildManifest(files);
+        var signature = this.Sign(manifest);
+
+        Assert.That(IntegrityVerifier.Verify(manifest, signature, this._publicKeyPem, path => files.GetValueOrDefault(path)).Status, Is.EqualTo(IntegrityStatus.Ok));
+
+        var changed = new Dictionary<string, byte[]>(files) { ["version.json"] = Encoding.UTF8.GetBytes("{\"version\": \"9.9.9\"}") };
+        var result = IntegrityVerifier.Verify(manifest, signature, this._publicKeyPem, path => changed.GetValueOrDefault(path));
+        Assert.That(result.Status, Is.EqualTo(IntegrityStatus.FileMismatch));
+        Assert.That(result.MismatchedFiles, Is.EqualTo(new[] { "version.json (changed)" }));
+    }
+
     private static byte[] ExportPublicKeyPem(AsymmetricKeyParameter publicKey)
     {
         using var writer = new StringWriter();

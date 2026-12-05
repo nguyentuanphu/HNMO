@@ -46,6 +46,10 @@ internal sealed record UpdatePlan(
     string? NewManifest = null);
 
 /// <summary>The state the admin panel shows.</summary>
+/// <remarks>
+/// The builds (which source built them, from version.json's buildMetadata): the one installed in the folder now, the one
+/// this launcher started with, and the offered one when the hub names its build. Shown only; the version rules decide.
+/// </remarks>
 internal sealed record UpdateStatus(
     string Current,
     string? Latest,
@@ -55,7 +59,10 @@ internal sealed record UpdateStatus(
     int Percent,
     string? Message,
     long DownloadBytes,
-    int ChangedFiles);
+    int ChangedFiles,
+    PackageBuildInfo? Installed = null,
+    PackageBuildInfo? Running = null,
+    PackageBuildInfo? AvailableBuild = null);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -76,6 +83,7 @@ internal sealed class HnmoUpdater
     private string? _filesUrl;
     private string? _updateToken;
     private List<UpdateFile>? _authorizedFiles;
+    private PackageBuildInfo? _availableBuild;
     private string _state = "idle";
     private int _percent;
     private string? _message;
@@ -190,7 +198,7 @@ internal sealed class HnmoUpdater
 
         lock (this._gate)
         {
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild);
         }
     }
 
@@ -237,6 +245,7 @@ internal sealed class HnmoUpdater
             this._filesUrl = null;
             this._updateToken = null;
             this._authorizedFiles = null;
+            this._availableBuild = null;
         }
     }
 
@@ -416,8 +425,12 @@ internal sealed class HnmoUpdater
             }
 
             var normalizedBase = downloadBase.TrimEnd('/');
+
+            // The hub may name the offered build (its buildMetadata); shown only, never used to decide.
+            var availableBuild = root.TryGetProperty("buildMetadata", out var offeredBuild) ? PackageBuildInfo.FromMetadata(offeredBuild, manifestVersion, null) : null;
             lock (this._gate)
             {
+                this._availableBuild = availableBuild;
                 this._latest = manifestVersion;
                 this._notes = Text("notes");
                 this._filesUrl = normalizedBase;

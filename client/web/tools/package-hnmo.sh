@@ -11,6 +11,10 @@
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
+#   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
+#   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
+# The folder records which source built it: version.json and manifest.json get "buildMetadata"
+# (tools/build-metadata.py: the checked-out commit, clean/dirty, local/CI, the target).
 set -euo pipefail
 
 SERVER_SOURCE="${1:?Give the path of the server source (the server folder of HNMO)}"
@@ -20,6 +24,13 @@ CLIENT_REPO="$(cd "$WEB/.." && pwd)"
 OUT="${3:-$CLIENT_REPO/dist/HNMO-$RUNTIME}"
 WITH_DATA=1
 for arg in "$@"; do [ "$arg" = "--no-data" ] && WITH_DATA=0; done
+REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
+
+# Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
+BUILD_META_DIR="$(mktemp -d)"
+trap 'rm -rf "$BUILD_META_DIR"' EXIT
+python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
+  --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 
 echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
@@ -344,7 +355,6 @@ chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
-REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 PROJECT_ID="$(cat "$REPO_ROOT/PROJECT_ID.txt")"
 STAMP="HNMO-$PROJECT_ID-$(date -u +%Y%m%d)"
 # 1) A hidden dot-file at a non-obvious path.
@@ -352,6 +362,14 @@ printf '%s\n' "$STAMP" > "$OUT/web/wwwroot/.hnmo-build"
 # 2) A few bytes appended after a newline at the end of an existing shipped file
 #    (an HTML comment is not rendered, so it stays out of sight but travels with the build).
 printf '\n<!-- %s -->\n' "$STAMP" >> "$OUT/web/wwwroot/index.html"
+
+# The build metadata, made once after the last step that builds from the checkout (the tree is checked again: a build
+# that changed its own sources counts as a changed checkout), and version.json with it, before the signing below lists
+# version.json. write-update-manifest.py writes the same bytes again at the end.
+HNMO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+BUILD_META="$BUILD_META_DIR/build-metadata.json"
+python3 "$WEB/tools/build-metadata.py" finalize --repo "$REPO_ROOT" --state "$BUILD_META_DIR/state.json" --out "$BUILD_META"
+python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META" --version-only
 
 # Tamper-evident integrity manifest: hash the key files and sign the manifest with the
 # private Ed25519 key (never shipped). The server re-hashes and verifies at startup against
@@ -383,6 +401,8 @@ if [ -n "$SIGN_KEY_FILE" ]; then
     for bundle in web/wwwroot/js/main.min.js web/wwwroot/js/main.js; do
       if [ -f "$bundle" ]; then MANIFEST_FILES+=("$bundle"); break; fi
     done
+    # The version and its build metadata (which source built the folder); an older verifier reads it as one more file.
+    [ -f version.json ] && MANIFEST_FILES+=("version.json")
 
     {
       printf '{\n'
@@ -427,8 +447,13 @@ python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
 
 # The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
 # the files that changed (owner, 2026-11-21). Written last, after everything else is in place.
-HNMO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
-python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP"
+python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
+if [ -f "$OUT/server/HNMO.integrity.json" ] && grep -q '"path": "version.json"' "$OUT/server/HNMO.integrity.json"; then
+  signed_version="$(sed -n 's#.*"path": "version.json", "sha256": "\([0-9a-f]*\)".*#\1#p' "$OUT/server/HNMO.integrity.json")"
+  [ "$signed_version" = "$(sha256sum "$OUT/version.json" | cut -d' ' -f1)" ] \
+    || { echo "ERROR: version.json changed after it was signed" >&2; exit 1; }
+fi
+python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["buildMetadata"]; print("Build %s: %s, %s, %s" % (m["buildId"], m["commitSha"] or "no commit (UNVERIFIED)", m["revisionState"], m["source"]))' "$OUT/version.json"
 
 echo ""
 echo "Package summary ($OUT):"
