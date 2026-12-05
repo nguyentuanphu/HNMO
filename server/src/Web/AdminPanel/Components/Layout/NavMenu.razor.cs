@@ -139,12 +139,7 @@ public partial class NavMenu : IDisposable
     /// and it works in the current state (no database yet: only the pages that need none).</summary>
     private bool IsVisible(AdminNavEntry entry)
     {
-        if (!AdminNavAccess.CanOpen(entry.Route, this._allowedPolicies))
-        {
-            return false;
-        }
-
-        if (!AdminNavAccess.ExistsHere(entry.Route, this.IsNetworkAnalyzerAvailable))
+        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season))
         {
             return false;
         }
@@ -193,6 +188,16 @@ public partial class NavMenu : IDisposable
     /// </remarks>
     private bool IsNetworkAnalyzerAvailable { get; set; }
 
+    /// <summary>Gets the legend under the menu: shared, this season, and the one-season badges of the shown pages.</summary>
+    private IReadOnlyList<AdminNavScopeBadge> LegendBadges =>
+        new[] { AdminNavScopeBadge.Shared, AdminNavScopeBadge.ThisSeason }
+            .Concat(AdminNavCatalog.Entries.Where(this.IsVisible).Select(AdminNavScopeBadge.For))
+            .DistinctBy(b => b.Kind)
+            .ToList();
+
+    /// <summary>Gets the season of this panel; pages for other seasons only are left out or marked.</summary>
+    private string Season { get; set; } = HNMO.Interfaces.HnmoSeasonInstance.Current;
+
     private Guid? GameConfigurationId { get; set; }
 
     /// <summary>
@@ -220,6 +225,7 @@ public partial class NavMenu : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
+        this.Season = AdminPanelSeason.Of(this.ServiceProvider);
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
         if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence)
         {

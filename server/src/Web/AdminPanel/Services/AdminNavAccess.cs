@@ -18,6 +18,8 @@ public static class AdminNavAccess
 {
     private static readonly Lazy<IReadOnlyDictionary<string, string>> PolicyByRoute = new(BuildPolicyMap);
 
+    private static readonly Lazy<IReadOnlyList<(string[] Segments, string? Policy)>> RouteTemplates = new(BuildRouteTemplates);
+
     /// <summary>
     /// The pages which only exist when the admin panel runs inside the HNMO host (all-in-one deployment).
     /// </summary>
@@ -84,6 +86,96 @@ public static class AdminNavAccess
     /// <returns><c>true</c> when the page can be opened.</returns>
     public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies) =>
         PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy);
+
+    /// <summary>
+    /// Whether a menu page is shown to a person: they may open it (<see cref="CanOpen"/>), it exists in this deployment
+    /// (<see cref="ExistsHere"/>) and it is for the season of this panel (<see cref="AdminNavEntry.IsShownIn"/>).
+    /// The menu and the header search use this one check, so the search never offers a page the menu hides.
+    /// </summary>
+    /// <param name="entry">The menu page.</param>
+    /// <param name="allowedPolicies">The policies the person passes.</param>
+    /// <param name="networkAnalyzerAvailable">Whether the packet analyzer service is registered.</param>
+    /// <param name="season">The season of this panel.</param>
+    /// <returns><c>true</c> when the page is shown.</returns>
+    public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return CanOpen(entry.Route, allowedPolicies)
+            && ExistsHere(entry.Route, networkAnalyzerAvailable)
+            && entry.IsShownIn(season);
+    }
+
+    /// <summary>
+    /// Whether a link inside the panel (a search result such as <c>/edit-config/Type/id?search=x</c> or
+    /// <c>plugins?id=..</c>) leads to a page <paramref name="allowedPolicies"/> may open. The address is matched
+    /// against the pages' route templates; one that no page answers is not offered.
+    /// </summary>
+    /// <param name="url">The base-relative link.</param>
+    /// <param name="allowedPolicies">The policies the person passes.</param>
+    /// <returns><c>true</c> when the page behind the link can be opened.</returns>
+    public static bool CanOpenUrl(string? url, IReadOnlySet<string> allowedPolicies)
+    {
+        ArgumentNullException.ThrowIfNull(allowedPolicies);
+        var path = url ?? string.Empty;
+        var cut = path.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+        {
+            path = path[..cut];
+        }
+
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (template, policy) in RouteTemplates.Value)
+        {
+            if (Matches(template, segments))
+            {
+                return policy is null || allowedPolicies.Contains(policy);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Matches(string[] template, string[] segments)
+    {
+        if (template.Length != segments.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < template.Length; i++)
+        {
+            var part = template[i];
+            if (!(part.StartsWith('{') && part.EndsWith('}')) && !string.Equals(part, segments[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static IReadOnlyList<(string[] Segments, string? Policy)> BuildRouteTemplates()
+    {
+        var list = new List<(string[] Segments, string? Policy)>();
+        foreach (var type in typeof(AdminNavAccess).Assembly.GetTypes())
+        {
+            if (!typeof(IComponent).IsAssignableFrom(type))
+            {
+                continue;
+            }
+
+            var policy = type.GetCustomAttributes<AuthorizeAttribute>(inherit: true)
+                .Select(a => a.Policy)
+                .LastOrDefault(p => !string.IsNullOrEmpty(p));
+            foreach (var route in type.GetCustomAttributes<RouteAttribute>(inherit: false))
+            {
+                list.Add((route.Template.Split('/', StringSplitOptions.RemoveEmptyEntries), policy));
+            }
+        }
+
+        // Fixed segments first, so that "merchants" is not taken for a template such as "{x}".
+        return list.OrderBy(t => t.Segments.Count(s => s.StartsWith('{'))).ToList();
+    }
 
     private static IReadOnlyDictionary<string, string> BuildPolicyMap()
     {

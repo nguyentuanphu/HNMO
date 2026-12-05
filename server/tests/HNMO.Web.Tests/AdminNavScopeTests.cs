@@ -1,0 +1,173 @@
+// <copyright file="AdminNavScopeTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
+using Bunit;
+using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Components.Layout;
+using HNMO.Web.AdminPanel.Services;
+
+/// <summary>
+/// Tests for the scope badges, the season-only pages and the link check of the header search (#506 Phase 2, i043).
+/// </summary>
+[TestFixture]
+public class AdminNavScopeTests
+{
+    private CultureInfo? _previousCulture;
+
+    /// <summary>Runs every test in English unless it says otherwise.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+    }
+
+    /// <summary>Restores the culture.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture!;
+    }
+
+    /// <summary>The pages of the shared groups are shared, except those which save in this season's database.</summary>
+    [Test]
+    public void SharedGroupsAreSharedExceptPagesSavedPerSeason()
+    {
+        foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "profile" or "shared" or "help"))
+        {
+            foreach (var entry in group.Entries.Where(e => e.Route is not ("banned-words" or "event-alerts" or "topup-milestones")))
+            {
+                Assert.That(entry.Scope, Is.EqualTo(AdminNavScope.Shared), entry.Route);
+            }
+        }
+
+        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "guilds", "servers", "plugins", "setup" })
+        {
+            Assert.That(AdminNavCatalog.FindByRoute(route)!.Scope, Is.EqualTo(AdminNavScope.ThisSeason), route);
+        }
+    }
+
+    /// <summary>The host computer's own pages (settings file, launcher, log folder) are shared by every season.</summary>
+    /// <param name="route">The page.</param>
+    [TestCase("server-control")]
+    [TestCase("seasons")]
+    [TestCase("host-settings")]
+    [TestCase("crash-watch")]
+    [TestCase("logging-configuration")]
+    public void HostPagesAreShared(string route)
+    {
+        Assert.That(AdminNavCatalog.FindByRoute(route)!.Scope, Is.EqualTo(AdminNavScope.Shared));
+    }
+
+    /// <summary>The season-only pages and where the menu shows them.</summary>
+    [Test]
+    public void SeasonOnlyPagesFollowTheGameCode()
+    {
+        var arena = AdminNavCatalog.FindByRoute("arena")!;
+        Assert.That(arena.IsShownIn(HnmoSeasonInstance.Arena), Is.True);
+        Assert.That(arena.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.False);
+        Assert.That(arena.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.False);
+        Assert.That(AdminNavScopeBadge.For(arena).Kind, Is.EqualTo("arena"));
+
+        var systems = AdminNavCatalog.FindByRoute("s9-systems")!;
+        Assert.That(systems.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True);
+        Assert.That(systems.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.False);
+        Assert.That(AdminNavScopeBadge.For(systems).Kind, Is.EqualTo("s9"));
+
+        var mounts = AdminNavCatalog.FindByRoute("mounts")!;
+        Assert.That(mounts.IsShownIn(HnmoSeasonInstance.Arena), Is.False);
+        Assert.That(mounts.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True);
+        Assert.That(AdminNavScopeBadge.For(mounts).Kind, Is.EqualTo("season"), "two seasons: 'this season only'");
+
+        var events = AdminNavCatalog.FindByRoute("s9-events")!;
+        Assert.That(events.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, "a switch can let it run elsewhere: marked, not hidden");
+        Assert.That(AdminNavScopeBadge.For(events).Kind, Is.EqualTo("s9"));
+
+        Assert.That(AdminNavCatalog.Entries.Where(e => e.OnlySeasons is not null).Select(e => e.Route), Is.EquivalentTo(new[] { "arena", "s9-systems", "mounts", "s9-events" }));
+    }
+
+    /// <summary>The badges in both languages.</summary>
+    [Test]
+    public void BadgesHaveEnglishAndVietnameseText()
+    {
+        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Shared · all seasons"));
+        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("This season only"));
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        Assert.That(AdminNavScopeBadge.Shared.LocalizedText, Is.EqualTo("Dùng chung · mọi mùa"));
+        Assert.That(AdminNavScopeBadge.ThisSeason.LocalizedText, Is.EqualTo("Chỉ mùa đang chọn"));
+        Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.SeasonNine).LocalizedText, Is.EqualTo("Chỉ Season 9"));
+        Assert.That(AdminNavScopeBadge.ForSeason(HnmoSeasonInstance.Arena).LocalizedText, Is.EqualTo("Chỉ Đấu trường"));
+    }
+
+    /// <summary>The page badge renders its kind and text.</summary>
+    [Test]
+    public void ScopeBadgeRenders()
+    {
+        using var context = new BunitContext();
+        var badge = context.Render<ScopeBadge>(p => p
+            .Add(b => b.Badge, AdminNavScopeBadge.For(AdminNavCatalog.FindByRoute("accounts")!))
+            .Add(b => b.Id, "page-scope-badge"));
+        var span = badge.Find("#page-scope-badge");
+        Assert.That(span.ClassList, Does.Contain("hn-scope-badge--shared"));
+        Assert.That(span.TextContent, Is.EqualTo("Shared · all seasons"));
+        Assert.That(span.GetAttribute("title"), Does.Contain("every season"));
+    }
+
+    /// <summary>Every menu icon exists in the bundled Open Iconic font (Logging Levels had none: oi-sliders).</summary>
+    [Test]
+    public void EveryMenuIconExistsInTheIconFont()
+    {
+        var css = File.ReadAllText(FindRepositoryFile("server/src/Web/Shared/wwwroot/css/open-iconic/font/css/open-iconic-bootstrap.min.css"));
+        var known = Regex.Matches(css, @"\.(oi-[a-z0-9-]+):before").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var icons = AdminNavCatalog.Groups.Select(g => g.Icon)
+            .Concat(AdminNavCatalog.Entries.Select(e => e.Icon))
+            .Concat(ConfigNavMenu.SkillAndClassEntries.Select(e => e.Icon))
+            .Distinct();
+        foreach (var icon in icons)
+        {
+            Assert.That(known, Does.Contain(icon), icon);
+        }
+
+        Assert.That(AdminNavCatalog.FindByRoute("logging-configuration")!.Icon, Is.EqualTo("oi-signal"));
+    }
+
+    /// <summary>The header search's link check follows the pages' policies, also for links with parameters.</summary>
+    [Test]
+    public void LinksAreCheckedAgainstThePagePolicies()
+    {
+        var viewer = new HashSet<string> { AdminPolicies.Viewer };
+        var admin = new HashSet<string> { AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.Viewer };
+        var editConfig = $"/edit-config/HNMO.DataModel.Configuration.GameConfiguration/{Guid.NewGuid()}?search=Experience";
+
+        Assert.That(AdminNavAccess.CanOpenUrl(editConfig, viewer), Is.False);
+        Assert.That(AdminNavAccess.CanOpenUrl(editConfig, admin), Is.True);
+        Assert.That(AdminNavAccess.CanOpenUrl($"/plugins?id={Guid.NewGuid()}", viewer), Is.False);
+        Assert.That(AdminNavAccess.CanOpenUrl("admin-guide?q=reset", viewer), Is.False);
+        Assert.That(AdminNavAccess.CanOpenUrl("item-definitions", admin), Is.True);
+        Assert.That(AdminNavAccess.CanOpenUrl("chat-log", viewer), Is.True, "a page without a policy");
+        Assert.That(AdminNavAccess.CanOpenUrl("/", viewer), Is.True, "the dashboard");
+        Assert.That(AdminNavAccess.CanOpenUrl("no-such-page", admin), Is.False, "no page answers it");
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        for (var directory = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException(relativePath);
+    }
+}

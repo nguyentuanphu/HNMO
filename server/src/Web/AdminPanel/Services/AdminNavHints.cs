@@ -73,7 +73,7 @@ public static class AdminNavHints
         ["party-options"] = ("Party rejoin, hunt spots", "Vào lại nhóm, bãi săn"),
         ["gift-box"] = ("Send gifts to players", "Gửi quà cho người chơi"),
         ["news"] = ("News for players", "Tin tức cho người chơi"),
-        ["rate-tuning"] = ("Per-map rates, bonuses", "Tỉ lệ theo bản đồ, thưởng"),
+        ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("PK, party EXP, combat", "PK, EXP nhóm, chiến đấu"),
         ["anti-cheat"] = ("Speed and packet checks", "Kiểm tra tốc độ, gói tin"),
         ["qol-settings"] = ("Auto-play, small comforts", "Tự động đánh, tiện ích"),

@@ -29,6 +29,22 @@ public sealed record AdminNavEntry(
     /// <summary>Gets the localized sub-heading, or <c>null</c> when the page starts no sub-section.</summary>
     public string? LocalizedSection => this.SectionEn is null ? null : Translate(this.SectionEn, this.SectionVi ?? this.SectionEn, null, null);
 
+    /// <summary>Gets what the page's settings apply to: every season (shared) or the season of this panel.</summary>
+    public AdminNavScope Scope { get; init; } = AdminNavScope.ThisSeason;
+
+    /// <summary>
+    /// Gets the seasons the page works in (season keys of <see cref="HNMO.Interfaces.HnmoSeasonInstance"/>),
+    /// or <c>null</c> when it works in every season.
+    /// </summary>
+    public IReadOnlyList<string>? OnlySeasons { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the menu leaves the page out on the panel of a season not in
+    /// <see cref="OnlySeasons"/> (the game program of that season never uses it). When <c>false</c>, the page stays in
+    /// the menu there with its season badge (a switch on the page can still let it run elsewhere).
+    /// </summary>
+    public bool HiddenOnOtherSeasons { get; init; }
+
     /// <summary>Gets the optional German title.</summary>
     public string? TitleDe { get; init; }
 
@@ -47,6 +63,12 @@ public sealed record AdminNavEntry(
     /// <summary>Gets the localized one-line description for the active UI culture.</summary>
     public string LocalizedDescription =>
         Translate(this.DescriptionEn, this.DescriptionVi, this.DescriptionDe, this.DescriptionZh);
+
+    /// <summary>Whether the page is for <paramref name="season"/>: shown in that season's menu.</summary>
+    /// <param name="season">The season key of the panel.</param>
+    /// <returns><c>true</c> unless the page is only for other seasons and is hidden there.</returns>
+    public bool IsShownIn(string season) =>
+        this.OnlySeasons is not { } seasons || !this.HiddenOnOtherSeasons || seasons.Contains(season, StringComparer.Ordinal);
 
     private static string Translate(string en, string vi, string? de, string? zh) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch

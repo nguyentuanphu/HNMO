@@ -479,3 +479,65 @@
   margin: 0.35rem 0.25rem;
   border-top: 1px solid var(--hn-border);
 }
+
+/* Scope badges (#506 Phase 2): what a page applies to. A dot on each menu entry, a pill next to the page title,
+   and a legend under the menu. Colours follow the owner-reviewed mock. */
+.hn-scope-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  margin-top: 0.45rem;
+  margin-left: 0.4rem;
+}
+
+.hn-scope-dot--shared { background: #6aa7ff; }
+.hn-scope-dot--season { background: #7cc58a; }
+.hn-scope-dot--s6 { background: #e0b45a; }
+.hn-scope-dot--s9 { background: #5fc4d8; }
+.hn-scope-dot--arena { background: #e08a5a; }
+
+.hn-scope-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hn-scope-badge--shared { background: #dbe8ff; color: #123a73; }
+.hn-scope-badge--season { background: #dcf1e0; color: #1d4d27; }
+.hn-scope-badge--s6 { background: #f8ebcc; color: #5c4210; }
+.hn-scope-badge--s9 { background: #d3f0f5; color: #0f4b56; }
+.hn-scope-badge--arena { background: #fbe1d2; color: #6a2f10; }
+
+[data-bs-theme=dark] .hn-scope-badge--shared { background: #1d2d4a; color: #a9c9ff; }
+[data-bs-theme=dark] .hn-scope-badge--season { background: #1e3324; color: #a9e0b4; }
+[data-bs-theme=dark] .hn-scope-badge--s6 { background: #3a2e14; color: #f3cf86; }
+[data-bs-theme=dark] .hn-scope-badge--s9 { background: #163a42; color: #a7e6f2; }
+[data-bs-theme=dark] .hn-scope-badge--arena { background: #3d2516; color: #f2b996; }
+
+.sidebar .hn-scope-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 1.5rem 0;
+  border-top: 1px solid var(--hn-sidebar-border);
+  font-size: 0.72rem;
+  color: var(--hn-sidebar-desc, #8f99ad);
+}
+
+.sidebar .hn-scope-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sidebar .hn-scope-legend .hn-scope-dot {
+  margin: 0;
+}

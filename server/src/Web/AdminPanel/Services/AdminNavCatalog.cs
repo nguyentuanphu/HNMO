@@ -4,13 +4,15 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using HNMO.Interfaces;
+
 /// <summary>
 /// Single source of truth for EVERY AdminPanel page route organized by menu group (in menu order, see #506 Phase 2),
 /// ensuring zero duplicates, EN/VI titles, one-line descriptions, icons, and related pages.
 /// </summary>
 public static class AdminNavCatalog
 {
-    private static readonly IReadOnlyList<AdminNavGroup> GroupList =
+    private static readonly IReadOnlyList<AdminNavGroup> CatalogGroups =
     [
         new(
             "dashboard",
@@ -96,7 +98,7 @@ public static class AdminNavCatalog
                 new("s9-events", "events", "oi-fire", "S9 Events & Uruk", "Sự kiện S9 & Núi Uruk", "Configure Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasions, and Uruk Mountain.", "Cấu hình Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, Xâm Lăng và Núi Uruk.", "s6-events", "timetable", "world-bosses-rankings"),
                 new("arena", "events", "oi-shield", "Arena Characters & Battles", "Nhân vật & trận Đấu trường", "Arena characters per class (level, stats, gear, balance), 5v5 and battle royale settings.", "Nhân vật Đấu trường theo lớp (cấp, chỉ số, đồ, cân bằng), cài đặt 5v5 và đấu sinh tồn.", "top-races", "servers", "leaderboards"),
                 new("world-bosses-rankings", "events", "oi-bolt", "World Bosses & Weekly Coins", "Boss thế giới & Đua tuần", "Configure custom boss spawns, damages, and weekly rewards.", "Cấu hình Boss thế giới, sát thương và thưởng tuần.", "timetable", "top-races", "mounts"),
-                new("top-races", "events", "oi-trophy", "Top Races", "Đua top", "Create daily, weekly, monthly, or custom date-range competitions.", "Tạo sự kiện đua top ngày, tuần, tháng hoặc ngày đặc biệt.", "resets-relife", "leaderboards", "gift-codes"),
+                new("top-races", "events", "oi-bar-chart", "Top Races", "Đua top", "Create daily, weekly, monthly, or custom date-range competitions.", "Tạo sự kiện đua top ngày, tuần, tháng hoặc ngày đặc biệt.", "resets-relife", "leaderboards", "gift-codes"),
                 new("missions-rewards", "events", "oi-task", "Missions & Coins", "Nhiệm vụ & Xu", "Configure J daily/weekly missions, streaks, and online coin caps.", "Thiết lập nhiệm vụ ngày/tuần, chuỗi và giới hạn coin mỗi ngày.", "onboarding-starter-kit", "gift-codes", "community"),
                 new("onboarding-starter-kit", "events", "oi-flag", "Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu", "Configure Y new-player tutorial steps and starter gear.", "Thiết lập hướng dẫn tân thủ phím Y và trang bị khởi đầu.", "missions-rewards", "buffer-npc", "gift-codes"),
                 new("community", "events", "oi-comment-square", "Community & Zalo/Discord", "Cộng đồng Discord/Zalo", "Manage K community events, Discord/Zalo coin approvals, and feed.", "Duyệt thưởng Zalo/Discord, sự kiện K và tin nổi bật.", "discord", "gift-codes", "event-alerts"),
@@ -113,7 +115,7 @@ public static class AdminNavCatalog
             "Luật chơi",
             [
                 new("servers", "rules", "oi-project", "Servers & Rates", "Máy chủ & Tỉ lệ", "Start/stop realms, VIP-only locks, and EXP/Drop/Zen rates.", "Bật/tắt máy chủ, khóa phòng VIP và tỉ lệ EXP/Drop/Zen.", "", "worlds", "rate-tuning"),
-                new("rate-tuning", "rules", "oi-dial", "Rate & Drop Tuning", "Điều chỉnh tỉ lệ EXP/Drop", "Customize per-map rules, Sydney bonus events, and damage caps.", "Quy tắc bản đồ, sự kiện giờ vàng Sydney và giới hạn sát thương.", "servers", "s6-events", "gameplay-rules"),
+                new("rate-tuning", "rules", "oi-dial", "Rate & Balance Tuning", "Cân chỉnh tỉ lệ ngọc & sát thương", "Jewel of Soul/Life rates, the Chaos mix broadcast, the Zen drop multiplier and per-class damage.", "Tỉ lệ Ngọc Tâm Linh/Sinh Mệnh, thông báo ép Chaos, hệ số rớt Zen và sát thương theo phái.", "servers", "s6-events", "gameplay-rules"),
                 new("gameplay-rules", "rules", "oi-shield", "Gameplay Rules", "Luật chơi chung", "Adjust PK limits, helper rules, party EXP, and core combat rules.", "Quy tắc PK, tổ đội, hỗ trợ và chiến đấu cốt lõi.", "rate-tuning", "anti-cheat", "qol-settings"),
                 new("catchup", "rules", "oi-arrow-top", "Catch-up Cap", "Giới hạn đuổi kịp", "Set daily top level/reset caps and underdog EXP boosts.", "Giới hạn cấp/reset hằng ngày và hệ số EXP hỗ trợ người mới.", "season-plan", "resets-relife", "rate-tuning"),
                 new("resets-relife", "rules", "oi-loop-circular", "Resets & Relife", "Reset & Relife", "Configure reset tiers, relife rules, and offline /uythac auto-reset.", "Cấu hình mức Reset, Relife và ủy thác tự reset.", "rankings-settings", "top-races", "jewel-bank"),
@@ -179,7 +181,7 @@ public static class AdminNavCatalog
                 new("db-log-retention", "system", "oi-hard-drive", "DB Log Retention", "Dọn nhật ký DB", "Configure log archival, vacuum schedules, and disk thresholds.", "Cấu hình dọn dẹp nhật ký CSDL và kiểm tra dung lượng đĩa.", "state-retention", "logfiles", "audit"),
                 new("server-log", "system", "oi-terminal", "Server Log & Stop", "Nhật ký máy chủ & Tắt", "The launcher's and the game server's logs live; stop HNMO.", "Log trực tiếp của chương trình khởi động và máy chủ; tắt HNMO.", "", "servers", "logged-in"),
                 new("logfiles", "system", "oi-list", "Log Files", "Tệp nhật ký", "Read server log files live in the admin browser.", "Đọc trực tiếp tệp nhật ký hoạt động của máy chủ.", "logging-configuration", "crash-watch", "db-log-retention"),
-                new("logging-configuration", "system", "oi-sliders", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "logfiles", "network-analyzer", "host-settings"),
+                new("logging-configuration", "system", "oi-signal", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "logfiles", "network-analyzer", "host-settings"),
                 new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "logfiles", "servers"),
                 new("import-server", "system", "oi-cloud-upload", "Import Another Server", "Nhập dữ liệu máy chủ khác", "Dry-run and import accounts, characters, shops, and drops safely.", "Xem thử và nhập tài khoản, nhân vật, shop từ máy chủ cũ.", "worlds", "setup", "maintenance-tools"),
                 new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "config-updates", "worlds", "admin-guide"),
@@ -196,6 +198,50 @@ public static class AdminNavCatalog
                 new("admin-guide", "help", "oi-book", "Admin Guide & Recipes", "Cẩm nang quản trị", "Searchable host manual with step-by-step configuration recipes.", "Tài liệu quản trị có tìm kiếm và các công thức thao tác nhanh.", "", "setup", "import-server"),
             ]),
     ];
+
+    /// <summary>The groups whose pages are shared by every season unless <see cref="ScopeOverrides"/> says otherwise.</summary>
+    private static readonly HashSet<string> SharedGroups = new(StringComparer.Ordinal) { "profile", "shared", "help" };
+
+    /// <summary>
+    /// Pages whose scope is not their group's. Shared: the host computer's own settings file, the launcher, its
+    /// log folder and the server's appsettings.json, which every season program uses. This season: pages in a shared
+    /// group which save plug-in settings in this season's database (each season program has its own database, see
+    /// <c>ConfigFileDatabaseConnectionStringProvider.ApplySeason</c>) and are used by this season's game program.
+    /// </summary>
+    private static readonly Dictionary<string, AdminNavScope> ScopeOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["host"] = AdminNavScope.Shared,
+        ["server-control"] = AdminNavScope.Shared,
+        ["seasons"] = AdminNavScope.Shared,
+        ["host-settings"] = AdminNavScope.Shared,
+        ["hnmo-update"] = AdminNavScope.Shared,
+        ["crash-watch"] = AdminNavScope.Shared,
+        ["server-log"] = AdminNavScope.Shared,
+        ["logfiles"] = AdminNavScope.Shared,
+        ["logging-configuration"] = AdminNavScope.Shared,
+        ["banned-words"] = AdminNavScope.ThisSeason,
+        ["event-alerts"] = AdminNavScope.ThisSeason,
+        ["topup-milestones"] = AdminNavScope.ThisSeason,
+    };
+
+    /// <summary>
+    /// Pages for some seasons only, from the game code: the Arena plug-in runs only in the Arena program
+    /// (<c>ArenaRules.Active</c>), the Season 9 systems only in Season 9 (<c>SeasonNineSystemsPlugIn.IsActive</c>),
+    /// Mount Chain never in the Arena (<c>MountChainPlugIn.IsArenaProgram</c>); these are hidden on the other panels.
+    /// The Season 9 events run only in Season 9 by default (<c>SeasonNineEventsConfiguration.SeasonNineOnly</c>), a
+    /// switch on the page, so that page stays in every menu with its "Season 9 only" badge.
+    /// </summary>
+    private static readonly Dictionary<string, (string[] Seasons, bool Hidden)> SeasonOnly = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["arena"] = ([HnmoSeasonInstance.Arena], true),
+        ["s9-systems"] = ([HnmoSeasonInstance.SeasonNine], true),
+        ["mounts"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["s9-events"] = ([HnmoSeasonInstance.SeasonNine], false),
+    };
+
+    private static readonly IReadOnlyList<AdminNavGroup> GroupList = CatalogGroups
+        .Select(g => g with { Entries = g.Entries.Select(e => WithScope(e, g.Id)).ToList() })
+        .ToList();
 
     private static readonly IReadOnlyList<AdminNavEntry> AllEntries = GroupList.SelectMany(g => g.Entries).ToList();
 
@@ -228,8 +274,9 @@ public static class AdminNavCatalog
     /// <summary>Searches EN &amp; VI titles, descriptions, and routes case-insensitively.</summary>
     /// <param name="query">Search text.</param>
     /// <param name="maxResults">Maximum entries returned.</param>
+    /// <param name="isVisible">Which pages may be found (the same check as the menu), or <c>null</c> for all.</param>
     /// <returns>Matching navigation entries.</returns>
-    public static IReadOnlyList<AdminNavEntry> Search(string? query, int maxResults = 10)
+    public static IReadOnlyList<AdminNavEntry> Search(string? query, int maxResults = 10, Func<AdminNavEntry, bool>? isVisible = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -244,11 +291,22 @@ public static class AdminNavCatalog
                 || e.DescriptionEn.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || e.DescriptionVi.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || e.Route.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Where(e => isVisible is null || isVisible(e))
             .OrderByDescending(e =>
                 e.TitleEn.StartsWith(term, StringComparison.OrdinalIgnoreCase)
                 || e.TitleVi.StartsWith(term, StringComparison.OrdinalIgnoreCase))
             .ThenBy(e => e.LocalizedTitle, StringComparer.OrdinalIgnoreCase)
             .Take(maxResults)
             .ToList();
+    }
+
+    private static AdminNavEntry WithScope(AdminNavEntry entry, string groupId)
+    {
+        var scope = ScopeOverrides.TryGetValue(entry.Route, out var own)
+            ? own
+            : SharedGroups.Contains(groupId) ? AdminNavScope.Shared : AdminNavScope.ThisSeason;
+        return SeasonOnly.TryGetValue(entry.Route, out var only)
+            ? entry with { Scope = scope, OnlySeasons = only.Seasons, HiddenOnOtherSeasons = only.Hidden }
+            : entry with { Scope = scope };
     }
 }

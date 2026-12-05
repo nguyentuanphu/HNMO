@@ -270,6 +270,68 @@ public class NavMenuTests
     }
 
     /// <summary>
+    /// i043: every menu entry carries its scope dot (shared, this season, or one season), and the legend under the
+    /// menu explains the dots.
+    /// </summary>
+    [Test]
+    public void EveryEntryHasAScopeDotAndTheMenuALegend()
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        context.Services.AddSingleton(new AdminPanelSeason(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix));
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var links = menu.FindAll(".hn-nav-group__items li.nav-item:not(.hn-nav-raw) > a.nav-link");
+        Assert.That(links, Is.Not.Empty);
+        foreach (var link in links)
+        {
+            var route = link.GetAttribute("href") ?? string.Empty;
+            if (route.StartsWith("/grafana", StringComparison.Ordinal))
+            {
+                continue; // the log explorer link, not a page of the panel
+            }
+
+            var entry = AdminNavCatalog.FindByRoute(route);
+            Assert.That(entry, Is.Not.Null, route);
+            var dot = link.QuerySelector(".hn-scope-dot");
+            Assert.That(dot, Is.Not.Null, route);
+            Assert.That(dot!.GetAttribute("data-scope"), Is.EqualTo(AdminNavScopeBadge.For(entry!).Kind), route);
+        }
+
+        Assert.That(menu.Find("a.nav-link[href='accounts'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("shared"));
+        Assert.That(menu.Find("a.nav-link[href='guilds'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("season"));
+        Assert.That(menu.Find("a.nav-link[href='s9-events'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("s9"));
+        var legend = menu.Find("#nav-scope-legend").TextContent;
+        Assert.That(legend, Does.Contain("Shared · all seasons").And.Contain("This season only").And.Contain("Season 9 only"));
+    }
+
+    /// <summary>
+    /// i043: a page whose game feature runs in some seasons only is left out of the other seasons' menus
+    /// (Arena only in the Arena, Season 9 systems only in Season 9, Mount Chain never in the Arena); the Season 9
+    /// events, which a switch can let run elsewhere, stay with their "Season 9 only" badge.
+    /// </summary>
+    /// <param name="season">The season of the panel.</param>
+    /// <param name="shown">The season pages the menu shows.</param>
+    /// <param name="hidden">The season pages the menu leaves out.</param>
+    [TestCase("s6", new[] { "s9-events", "mounts" }, new[] { "arena", "s9-systems" })]
+    [TestCase("s9", new[] { "s9-events", "mounts", "s9-systems" }, new[] { "arena" })]
+    [TestCase("arena", new[] { "s9-events", "arena" }, new[] { "mounts", "s9-systems" })]
+    public void PagesForOtherSeasonsAreHidden(string season, string[] shown, string[] hidden)
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        context.Services.AddSingleton(new AdminPanelSeason(season));
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        Assert.That(routes, Is.SupersetOf(shown));
+        foreach (var route in hidden)
+        {
+            Assert.That(routes, Does.Not.Contain(route), route);
+        }
+    }
+
+    /// <summary>
     /// Tests that the menu does not throw when its background loading finishes after the
     /// services of the connection were disposed.
     /// </summary>

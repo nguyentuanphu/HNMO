@@ -111,6 +111,9 @@
                                                 <small class="hn-nav-desc">@hint</small>
                                             }
                                         </span>
+                                        @{ var scope = AdminNavScopeBadge.For(entry); }
+                                        <span class="hn-scope-dot hn-scope-dot--@scope.Kind" data-scope="@scope.Kind" title="@scope.LocalizedText"></span>
+                                        <span class="visually-hidden">(@scope.LocalizedText)</span>
                                         @if (entry.Route == "config-updates" && this._availableConfigUpdates > 0)
                                         {
                                             <span class="badge text-bg-light ms-2">@this._availableConfigUpdates</span>
@@ -150,5 +153,14 @@
                 }
             }
         </ul>
+        @if (!this.IsLimitedMenu)
+        {
+            <ul class="hn-scope-legend" id="nav-scope-legend" aria-label="@L("What the coloured dots mean", "Ý nghĩa các chấm màu")">
+                @foreach (var badge in LegendBadges)
+                {
+                    <li><span class="hn-scope-dot hn-scope-dot--@badge.Kind" aria-hidden="true"></span>@badge.LocalizedText</li>
+                }
+            </ul>
+        }
     </div>
 </nav>
