@@ -216,6 +216,17 @@
 }
 .skill-cell.selected { decorator: image(skill-box-use); }
 
+/* The box a cooldown wipe is measured in: the whole slot here, so the wipe's height (a percentage, main_frame.rml)
+   is of the slot. A theme whose icon is smaller than its slot moves the box onto the icon. */
+.cooldown-box {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
 /* Bottom-anchored translucent wipe, shrinking top-down as cooldown counts down -- matches the
    retired RenderSkillDelay()'s ARGB-quad direction (0x80FF8080, alpha ~50%). */
 .cooldown-wipe {

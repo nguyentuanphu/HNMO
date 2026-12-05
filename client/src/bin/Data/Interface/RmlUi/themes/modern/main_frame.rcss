@@ -300,6 +300,17 @@
 	background-color: rgba(180, 138, 50, 25); /* border-selected's rgb @ 25 alpha */
 }
 
+/* The box a cooldown wipe is measured in: the whole slot here, so the wipe's height (a percentage, main_frame.rml)
+   is of the slot. A theme whose icon is smaller than its slot moves the box onto the icon. */
+.cooldown-box {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
 /* Bottom-anchored translucent wipe -- shrinks from the top down as cooldown counts down.
    Height is bound per-instance (data-style-height, main_frame.rml). */
 .cooldown-wipe {

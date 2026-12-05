@@ -778,3 +778,35 @@ TEST_CASE("The S9 gens window keeps its long labels at a readable size [ui][seas
     CHECK(rcss.find(".s9-frame .gr-s9-wrap .gr-s9-words { display: block; white-space: normal; font-size: 11px;") !=
           std::string::npos);
 }
+
+TEST_CASE("A cooldown wipe is measured on the S9 icon box, so half of the cool time clears half of the icon [ui][season]")
+{
+    // The wipe's height is a percentage (main_frame.rml), taken from its containing block. Every wipe sits in a
+    // cooldown box: the whole slot in the base themes, the 25 x 35 dp icon box in S9. Measured on the 45 dp slot and
+    // cut at 35 dp, the S9 wipe left only about 40% of the icon clear at half of the cool time (i174).
+    const std::string rml = ReadShippedText("Interface/RmlUi/main_frame.rml");
+    size_t wipes = 0;
+    for (size_t at = rml.find("<div class=\"cooldown-wipe\""); at != std::string::npos;
+         at = rml.find("<div class=\"cooldown-wipe\"", at + 1))
+    {
+        ++wipes;
+        const std::string box = "<div class=\"cooldown-box\">";
+        REQUIRE(at >= box.size());
+        CHECK(rml.compare(at - box.size(), box.size(), box) == 0);
+    }
+    CHECK(wipes == 8);
+
+    for (const char* theme : {"Interface/RmlUi/themes/legacy/main_frame.rcss",
+                              "Interface/RmlUi/themes/modern/main_frame.rcss"})
+    {
+        CAPTURE(theme);
+        const std::string rcss = ReadShippedText(theme);
+        CHECK(rcss.find(".cooldown-box {\n\tposition: absolute;\n\tleft: 0;\n\ttop: 0;\n\twidth: 100%;\n\theight: 100%;") !=
+              std::string::npos);
+    }
+
+    const std::string s9 = ReadShippedText("Interface/RmlUi/themes/s9/s9_frames.rcss");
+    CHECK(s9.find(".s9-frame #skill_slots .cooldown-box, .s9-frame .skill-cell .cooldown-box { left: 5dp; top: 5dp; "
+                  "width: 25dp; height: 35dp; }") != std::string::npos);
+    CHECK(s9.find("max-height: 35dp") == std::string::npos);
+}

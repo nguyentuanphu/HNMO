@@ -116,7 +116,8 @@ body { --item-cell: 26px; }
 	width: 25dp;
 	height: 35dp;
 }
-.s9-frame #skill_slots .cooldown-wipe, .s9-frame .skill-cell .cooldown-wipe { left: 5dp; bottom: 5dp; width: 25dp; max-height: 35dp; }
+/* The cooldown is measured on the icon box, not the 45dp slot: at half of the cool time half of the icon is clear. */
+.s9-frame #skill_slots .cooldown-box, .s9-frame .skill-cell .cooldown-box { left: 5dp; top: 5dp; width: 25dp; height: 35dp; }
 .s9-frame #skill_slots .selected { border-width: 0px; background-color: rgba(232, 184, 80, 40); }
 .s9-frame .item-icon { left: 3dp; top: 3dp; width: 25dp; height: 25dp; }
 
