@@ -118,6 +118,29 @@ public class MiniGameRewardServiceTests
             expectedPaid < 1_000 ? Times.AtLeastOnce() : Times.Never());
     }
 
+    /// <summary>
+    /// The end of a game handled twice (e.g. a timer and the last monster at the same moment) gives each reward to a
+    /// player only once: the second call gives no money and no bonus score.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARewardIsGivenToAPlayerOnlyOncePerGameAsync()
+    {
+        await using var world = await RewardWorld.CreateAsync().ConfigureAwait(false);
+        world.Player.GameContext.Configuration.MaximumInventoryMoney = 10_000;
+        world.Player.Money = 0;
+        world.Reward.RewardType = MiniGameRewardType.Money;
+        world.Reward.RewardAmount = 1_000;
+
+        var results = await Task.WhenAll(
+            world.Service.GiveRewardsAndGetBonusScoreAsync(world.Player, 1),
+            world.Service.GiveRewardsAndGetBonusScoreAsync(world.Player, 1)).ConfigureAwait(false);
+        var third = await world.Service.GiveRewardsAndGetBonusScoreAsync(world.Player, 1).ConfigureAwait(false);
+
+        Assert.That(world.Player.Money, Is.EqualTo(1_000), "the money once");
+        Assert.That(results.Sum(r => r.GivenMoney) + third.GivenMoney, Is.EqualTo(1_000));
+    }
+
     /// <summary>Shared reward callers must wait for an independent save before creating or inserting tracked items.</summary>
     [Test]
     public async Task RewardWaitsForIndependentPersistenceOperationAsync()

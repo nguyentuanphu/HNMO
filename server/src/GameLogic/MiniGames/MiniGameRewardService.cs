@@ -28,6 +28,10 @@ internal sealed class MiniGameRewardService
     private readonly object _owner;
     private readonly ConcurrentDictionary<MonsterDefinition, bool> _rewardRelatedKills;
 
+    // The rewards given in this game (one game run has one service): each reward is given to a player only once, also
+    // when the end of the game is handled twice (e.g. a timer and the last monster at the same moment).
+    private readonly ConcurrentDictionary<(Player Player, MiniGameReward Reward), byte> _given = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MiniGameRewardService"/> class.
     /// </summary>
@@ -100,6 +104,12 @@ internal sealed class MiniGameRewardService
                 .Where(r => this.DoesRewardApply(player, rank, r));
             foreach (var reward in rewards)
             {
+                if (!this._given.TryAdd((player, reward), 0))
+                {
+                    this._logger.LogWarning("{Owner}: reward {Reward} was already given to {Player} in this game; it isn't given again.", this._owner, reward, player.Name);
+                    continue;
+                }
+
                 var result = await this.GiveRewardAsync(player, reward).ConfigureAwait(false);
                 bonusScore += result.BonusScore;
                 givenMoney += result.GivenMoney;
