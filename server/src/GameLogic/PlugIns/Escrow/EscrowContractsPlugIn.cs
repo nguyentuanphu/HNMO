@@ -967,7 +967,42 @@ public sealed class EscrowContractsPlugIn :
 
         // The contract holds the items and Zen now: save the player at once, so a restart can't bring them back
         // into the bag while the contract still has them.
-        await player.SaveProgressAsync().ConfigureAwait(false);
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Escrow: the seller {Login} couldn't be saved after creating {ContractId}.", login, created.ContractId);
+            saved = false;
+        }
+
+        if (!saved)
+        {
+            // The bag and the Zen in the database still have the goods: the contract mustn't have them too. It is
+            // withdrawn (nobody can have taken it yet in this moment) and everything goes back to the seller.
+            if (engine.WithdrawUnsavedContract(created.ContractId))
+            {
+                foreach (var back in heldItems)
+                {
+                    await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
+                }
+
+                if (zenRemoved)
+                {
+                    player.TryAddMoney((int)Math.Min(int.MaxValue, escrowedZen));
+                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                }
+
+                RefundAccountCoins(player, coinType, sellerCoinDebit);
+                await RefundJewelsToBankAsync(player, $"create-rollback:{opScope}", jewelsList).ConfigureAwait(false);
+                await this.SendStateAsync(player, true, "The escrow couldn't be saved; nothing was placed in escrow. Please try again.", "Không lưu được hợp đồng ký gửi; chưa có gì được ký gửi. Vui lòng thử lại.", true).ConfigureAwait(false);
+                return;
+            }
+
+            player.Logger.LogCritical("Escrow: {ContractId} of {Login} couldn't be withdrawn after the seller's save failed; an administrator must check it.", created.ContractId, login);
+        }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
         {
@@ -1515,7 +1550,7 @@ public sealed class EscrowContractsPlugIn :
             };
 
             if ((giftReward.Items.Count > 0 || giftReward.Zen > 0)
-                && !await GiftCodes.GiftCodeRewards.GiveGoodsAsync(player, giftReward).ConfigureAwait(false))
+                && !await GiveClaimGoodsOnceAsync(player, delivery.DeliveryId, giftReward).ConfigureAwait(false))
             {
                 delivery.Items = delivery.Items.Where(i => i.StorageId == Guid.Empty).ToList();
                 engine.RestoreOwedDelivery(delivery);
@@ -1554,6 +1589,83 @@ public sealed class EscrowContractsPlugIn :
                 deliveredCount > 0 ? $"Delivered {deliveredCount} owed escrow package(s)." : "Bag or Zen full — free space and click Claim again.",
                 deliveredCount > 0 ? $"Đã nhận {deliveredCount} gói hợp đồng ký gửi." : "Túi đồ hoặc Zen đầy — dọn chỗ trống và nhấn Nhận lại.").ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Gives the Zen and the items of an owed delivery once: the bag, the money and a receipt of the delivery (its id
+    /// follows from the delivery) are saved in one transaction. A delivery whose receipt exists was given before (e.g.
+    /// the claim was repeated, or a stop came before the delivery left the escrow store) and gives nothing again; a
+    /// receipt which isn't written, or a receipt of another claim of the delivery written meanwhile, takes the goods back.
+    /// Accounts without an id (tests) are given as before.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="deliveryId">The owed delivery.</param>
+    /// <param name="goods">Its Zen and items.</param>
+    /// <returns><c>true</c>, if the goods are given now or were given before; <c>false</c> if the delivery keeps waiting.</returns>
+    internal static async ValueTask<bool> GiveClaimGoodsOnceAsync(Player player, string deliveryId, GiftCodes.GiftCodeOwedReward goods)
+    {
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+        if (accountId == Guid.Empty)
+        {
+            return await GiftCodes.GiftCodeRewards.GiveGoodsAsync(player, goods).ConfigureAwait(false);
+        }
+
+        var operationId = DeterministicOperationId($"escrow:claim-goods:{deliveryId}");
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (AssetOperationCommitter.IsUncertain(accountId))
+            {
+                return false;
+            }
+
+            if (await player.PersistenceContext.GetAssetOperationAsync(operationId).ConfigureAwait(false) is not null)
+            {
+                player.Logger.LogWarning("Escrow: the goods of delivery {DeliveryId} were given before; they aren't given again.", deliveryId);
+                return true;
+            }
+
+            var itemsBefore = player.Inventory!.Items.ToHashSet();
+            var moneyBefore = player.Money;
+            if (!await GiftCodes.GiftCodeRewards.GiveGoodsAsync(player, goods).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            // The attempt is part of the payload: when the commit loses its answer, only this attempt's receipt counts as
+            // written by this context; the receipt of a claim of another context (a second load of the character) is a
+            // conflict, and the goods given here go back.
+            var payload = $"escrow-claim|{deliveryId}|{goods.Zen}|{goods.Items.Sum(i => i.Count)}|{Guid.NewGuid():N}";
+            var request = new AssetOperationRequest(operationId, accountId, "escrow-claim", AssetOperationCommitter.PayloadHash(payload), "game", payload, []);
+            var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+            if (status == AssetCommitStatus.Committed)
+            {
+                return true;
+            }
+
+            if (status is null)
+            {
+                // The outcome is unknown: everything stays as it is until it is known (the delivery keeps waiting).
+                return false;
+            }
+
+            // Not written, or given by another claim meanwhile: the goods leave the bag again.
+            foreach (var item in player.Inventory.Items.Where(i => !itemsBefore.Contains(i)).ToList())
+            {
+                await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(item.ItemSlot)).ConfigureAwait(false);
+            }
+
+            if (player.Money > moneyBefore)
+            {
+                player.TryRemoveMoney(player.Money - moneyBefore);
+                await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+            }
+
+            player.Logger.LogWarning("Escrow: the goods of delivery {DeliveryId} weren't saved ({Status}); the delivery keeps waiting.", deliveryId, status);
+            // A receipt of the same delivery (another claim gave it) lets the delivery leave the escrow store.
+            return status is AssetCommitStatus.AlreadyCommitted or AssetCommitStatus.Conflict;
+        }).ConfigureAwait(false);
     }
 
     private async ValueTask<bool> VerifySecondPasswordAsync(Player player, EscrowConfiguration cfg, string pin)
