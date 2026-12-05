@@ -501,7 +501,12 @@ void AdvanceKey()
             Fail(DeliveryFailure::TargetLost);
             return;
         }
-        g_injection.legacyDown = propagates;
+        // Down for the game's key polling whether or not RmlUi consumed the event, as a physical
+        // press is: the keyboard state SDL keeps (IsKeyDown) has it either way, and while a field
+        // takes typing, CManager::UpdateKeyEvent hands keys only to the window owning that field.
+        // Leaving a consumed key out made `hotkey enter`/`hotkey esc` unable to send or close a
+        // focused chat line, so every later hotkey (I, V, ...) was typed into it until a restart.
+        g_injection.legacyDown = true;
         g_injection.stage = Stage::Pressed;
     }
     else if (g_injection.stage == Stage::Pressed)
