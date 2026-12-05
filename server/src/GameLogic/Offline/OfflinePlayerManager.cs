@@ -78,6 +78,28 @@ public sealed class OfflinePlayerManager
     }
 
     /// <summary>
+    /// Stops the offline session of the account, because the account logs in on another game server of this program.
+    /// Only a session which holds the account at the login server is stopped; it saves the character and then logs
+    /// the account off, and the returned task completes after that. Players which are really in the game aren't
+    /// touched.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <returns><c>true</c>, when an offline session of the account was found and stopped.</returns>
+    public async ValueTask<bool> StopForLoginOnOtherServerAsync(string loginName)
+    {
+        if (!this._activePlayers.TryGetValue(loginName, out var offlinePlayer)
+            || offlinePlayer.IsTemplatePlayer
+            || !string.Equals(offlinePlayer.LoginServerRegistration, loginName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        offlinePlayer.Logger.LogInformation("Stopping the offline session of [{Username}], because the account logs in on another game server.", loginName);
+        await this.StopAsync(loginName).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
     /// Returns whether an offline player session is currently active for <paramref name="loginName"/>.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
@@ -161,8 +183,8 @@ public sealed class OfflinePlayerManager
 
         // The account stays logged in at the login server while the offline session runs: the registration moves to
         // the offline player, so the disconnect below doesn't log it off. The offline player logs it off when its
-        // session ends, after its last save (see OfflinePlayer.InternalDisconnectAsync); a login on this game server
-        // stops the session first (see LoginAction). Logging it off here let a login on another game server of this
+        // session ends, after its last save (see OfflinePlayer.InternalDisconnectAsync); a login on any game server of
+        // this program stops the session first and loads the character after that (see LoginAction). Logging it off here let a login on another game server of this
         // program load the character while the offline session still played it, and the two loads saved over each
         // other (e.g. the older Zen over the newer).
         MoveLoginServerRegistration(realPlayer, sentinel);

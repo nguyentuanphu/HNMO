@@ -35,6 +35,12 @@ public class LoginAction
         this._banService = banService;
     }
 
+    /// <summary>
+    /// Gets how long a login waits for an offline session of its account to stop (it saves, then logs the account
+    /// off) before the login is refused. The session still ends afterwards, and the client tries again.
+    /// </summary>
+    internal TimeSpan OfflineSessionStopTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     private BanManagerService BanService => this._banService ?? BanManagerService.Default;
 
     /// <summary>
@@ -334,19 +340,16 @@ public class LoginAction
     }
 
     /// <summary>
-    /// Stops the offline session of the account, and then reserves the account at the login server. The session
-    /// saves the character before it logs the account off, so the account is loaded only after that save. When the
-    /// session is still saving (e.g. it was stopped at the same time somewhere else), or another login got the
-    /// account first, the reservation fails and the login is refused like every second login.
+    /// Gets the id of the other game server of this program on which the account is logged in, if any.
     /// </summary>
-    /// <param name="player">The player which logs in.</param>
-    /// <param name="gameServerContext">The game server context.</param>
-    /// <param name="username">The username.</param>
-    /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
-    private static async ValueTask<bool> StopOfflineSessionAndReserveAsync(Player player, IGameServerContext gameServerContext, string username)
+    private static async ValueTask<byte?> GetOtherHoldingServerAsync(IGameServerContext gameServerContext, string username)
     {
-        await gameServerContext.OfflinePlayerManager.StopAsync(username).ConfigureAwait(false);
-        return await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+        var snapshot = await gameServerContext.LoginServer.GetSnapshotAsync().ConfigureAwait(false);
+        return snapshot is not null
+               && snapshot.TryGetValue(username, out var serverId)
+               && serverId != gameServerContext.Id
+            ? serverId
+            : null;
     }
 
     /// <summary>
@@ -356,6 +359,89 @@ public class LoginAction
     {
         await gameServerContext.EventPublisher.PlayerAlreadyLoggedInAsync(gameServerContext.Id, username).ConfigureAwait(false);
         await gameServerContext.EventPublisher.GameEventAsync(new AccountLoginBlockedEvent(gameServerContext.Id, DateTime.UtcNow, username)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stops the offline session of the account, and then reserves the account at the login server. The session
+    /// saves the character before it logs the account off, so the account is loaded only after that save. When the
+    /// session is still saving (e.g. it was stopped at the same time somewhere else), or another login got the
+    /// account first, the reservation fails and the login is refused like every second login.
+    /// </summary>
+    /// <param name="player">The player which logs in.</param>
+    /// <param name="gameServerContext">The game server context.</param>
+    /// <param name="username">The username.</param>
+    /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
+    private async ValueTask<bool> StopOfflineSessionAndReserveAsync(Player player, IGameServerContext gameServerContext, string username)
+    {
+        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopAsync(username).AsTask()).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes over the offline session of the account on another game server of this program: that game server stops
+    /// the session (it saves the character, then logs the account off), and only then the account is reserved for
+    /// the player. A player which is really in the game there isn't touched, so the reservation fails then, like
+    /// when the stop takes too long (see <see cref="OfflineSessionStopTimeout"/>), the other game server can't be
+    /// reached this way (distributed installation), or another login got the account first.
+    /// </summary>
+    /// <param name="player">The player which logs in.</param>
+    /// <param name="gameServerContext">The game server context of the player.</param>
+    /// <param name="username">The username.</param>
+    /// <param name="holdingServerId">The id of the game server on which the account is logged in.</param>
+    /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
+    private async ValueTask<bool> TryTakeOverOfflineSessionOnOtherServerAsync(Player player, IGameServerContext gameServerContext, string username, byte holdingServerId)
+    {
+        var stopped = false;
+        if (!await this.WaitForOfflineSessionStopAsync(
+                player,
+                username,
+                async () => stopped = await gameServerContext.EventPublisher.StopOfflineSessionAsync(holdingServerId, username).ConfigureAwait(false)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        // Tried also when nothing was stopped: the old session may have ended in the meantime. When a player is
+        // really in the game, it still holds the account, and the login is refused.
+        var reserved = await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+        if (stopped)
+        {
+            player.Logger.LogInformation(
+                "Offline session of [{Username}] on game server {HoldingServerId} stopped for a login on game server {ServerId}; account reserved: {Reserved}.",
+                username,
+                holdingServerId,
+                gameServerContext.Id,
+                reserved);
+        }
+
+        return reserved;
+    }
+
+    /// <summary>
+    /// Waits for the stop of an offline session, at most <see cref="OfflineSessionStopTimeout"/>.
+    /// </summary>
+    /// <returns><c>true</c>, when the stop completed in time and without an error.</returns>
+    private async ValueTask<bool> WaitForOfflineSessionStopAsync(Player player, string username, Func<Task> stop)
+    {
+        try
+        {
+            await stop().WaitAsync(this.OfflineSessionStopTimeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            // The session goes on stopping: it saves and then logs the account off, so the next try of the client gets in.
+            player.Logger.LogWarning("Login of [{Username}] refused: its offline session didn't stop within {Timeout}.", username, this.OfflineSessionStopTimeout);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Login of [{Username}] refused: its offline session couldn't be stopped.", username);
+            return false;
+        }
     }
 
     private async ValueTask CompleteLoginAsync(Player player, string username, bool success, Account? account)
@@ -538,7 +624,7 @@ public class LoginAction
                 }
 
                 if (heldByOfflineSession
-                    && !await StopOfflineSessionAndReserveAsync(player, gameServerContext, username).ConfigureAwait(false))
+                    && !await this.StopOfflineSessionAndReserveAsync(player, gameServerContext, username).ConfigureAwait(false))
                 {
                     await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
                     await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
@@ -564,12 +650,26 @@ public class LoginAction
             // session logged off: two diverging copies of the character, and the database ended up
             // with both of them - duplicated items, and items on top of each other.
             var reserved = await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+            if (!reserved && await GetOtherHoldingServerAsync(gameServerContext, username).ConfigureAwait(false) is { } holdingServerId)
+            {
+                // Logged in on another game server of this program: when an offline session holds it there, the login
+                // takes it over, the same way as on the game server of the session (see above). The place is reserved
+                // first, so that a full game server doesn't stop the session.
+                reservedPlace = TryReservePlace(player, gameServerContext, username, null);
+                if (reservedPlace is null)
+                {
+                    return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
+                }
+
+                reserved = await this.TryTakeOverOfflineSessionOnOtherServerAsync(player, gameServerContext, username, holdingServerId).ConfigureAwait(false);
+            }
+
             if (reserved)
             {
                 // A full game server refuses the login before the account gets loaded. When the account
                 // couldn't be reserved, it's loaded first, so that an account which is logged in
                 // somewhere else is still reported as such (unless it's a template account).
-                reservedPlace = TryReservePlace(player, gameServerContext, username, null);
+                reservedPlace ??= TryReservePlace(player, gameServerContext, username, null);
                 if (reservedPlace is null)
                 {
                     return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
