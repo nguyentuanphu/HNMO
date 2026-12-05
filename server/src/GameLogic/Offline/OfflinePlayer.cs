@@ -440,6 +440,7 @@ public class OfflinePlayer : Player
         }
 
         await base.InternalDisconnectAsync().ConfigureAwait(false);
+        await this.LogOffAfterSaveAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -476,6 +477,30 @@ public class OfflinePlayer : Player
     {
         this._intelligence = new OfflinePlayerMuHelper(this);
         this._intelligence.Start();
+    }
+
+    /// <summary>
+    /// Logs the account off at the login server, after the character left the game and was saved. The offline
+    /// session keeps its account logged in while it runs (see OfflinePlayerManager); a disconnect which doesn't come
+    /// from the manager (e.g. by a game master) doesn't dispose this player right away, so without this the account
+    /// would stay logged in until then. A registration which a login took over is gone already and stays untouched.
+    /// </summary>
+    private async ValueTask LogOffAfterSaveAsync()
+    {
+        if (this.GameContext is not IGameServerContext gameServerContext
+            || this.ReleaseLoginServerRegistration() is not { } loginName)
+        {
+            return;
+        }
+
+        try
+        {
+            await gameServerContext.LoginServer.LogOffAsync(loginName, gameServerContext.Id).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Couldn't log off [{Username}] at the login server after its offline session ended.", loginName);
+        }
     }
 
     private async ValueTask<bool> InitializeCoreAsync(string loginName, string characterName, bool isOffTrade, int maxDurationHours, bool stopWhenSoldOut)
