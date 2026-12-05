@@ -32,7 +32,15 @@ int SlotInRank(int treeIndex);
 // The @spritesheet sprite drawing a skill's icon cell (SKILL_ATTRIBUTE::Magic_Icon) from the
 // lit atlas (new_Master_Icon.jpg) when the node can be raised, else from the grey one
 // (new_Master_Non_Icon.jpg).
+//
+// The Season 6.3 atlases have no art in a few cells, only the cell's skill number printed on a
+// dark square (e.g. 163, 224 and 267: Blind, Iron Defense and Blood Howling Strengthener). The
+// Season 9 atlases (Data_S9/Interface) have it, so those cells always come from them, in either
+// Realm: master-icon-s9-lit-<n> / master-icon-s9-grey-<n>.
 std::string IconSpriteName(int magicIcon, bool usable);
+
+// Whether a cell is one of those: a placeholder in the Season 6.3 atlas, art in the Season 9 one.
+bool IsSeasonNineOnlyIconCell(int magicIcon);
 
 // The master level and experience as the server sends them: total experience, not progress
 // within the level.
