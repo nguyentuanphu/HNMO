@@ -1,0 +1,68 @@
+// <copyright file="PlayerSummonLeavesWithCharacterTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using MonsterAttribute = HNMO.Persistence.BasicModel.MonsterAttribute;
+using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
+
+/// <summary>
+/// A summon (the elf's Satyros, her other summons) belongs to the character which called it. When that character leaves
+/// the world, e.g. back to the character selection, the summon goes with it. It used to stay with the player object and
+/// came back on the next character's map, carrying that character's name.
+/// </summary>
+[TestFixture]
+public class PlayerSummonLeavesWithCharacterTest
+{
+    /// <summary>
+    /// Leaving the world removes the summon from its map and forgets it.
+    /// </summary>
+    [Test]
+    public async ValueTask SummonIsRemovedWhenTheCharacterLeavesTheWorldAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.CreateSummonedMonsterAsync(CreateMonsterDefinition()).ConfigureAwait(false);
+        var (summon, _) = player.Summon!.Value;
+        var map = player.CurrentMap!;
+        Assert.That(map.GetObject(summon.Id), Is.SameAs(summon));
+
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+
+        Assert.That(player.Summon, Is.Null);
+        Assert.That(map.GetObject(summon.Id), Is.Not.SameAs(summon));
+    }
+
+    /// <summary>
+    /// A summon which is only set aside during a map change still follows the player onto its next map; that is
+    /// unchanged.
+    /// </summary>
+    [Test]
+    public async ValueTask SummonStillFollowsAMapChangeAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await player.CreateSummonedMonsterAsync(CreateMonsterDefinition()).ConfigureAwait(false);
+        var (summon, _) = player.Summon!.Value;
+        var definition = player.CurrentMap!.Definition;
+
+        await player.WarpToAsync(new ExitGate { Map = definition, X1 = 20, X2 = 20, Y1 = 20, Y2 = 20 }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        Assert.That(player.Summon?.Item1, Is.SameAs(summon));
+        Assert.That(player.CurrentMap!.GetObject(summon.Id), Is.SameAs(summon));
+    }
+
+    private static MonsterDefinition CreateMonsterDefinition()
+    {
+        var monsterDefinition = new MonsterDefinition
+        {
+            Id = Guid.NewGuid(),
+            ObjectKind = NpcObjectKind.Monster,
+        };
+        monsterDefinition.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1000 });
+        return monsterDefinition;
+    }
+}
