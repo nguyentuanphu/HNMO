@@ -21,12 +21,19 @@
     <ProjectReference Include="$(HnmoServerSource)/src/Interfaces/HNMO.Interfaces.csproj" />
     <ProjectReference Include="$(HnmoServerSource)/src/Network/HNMO.Network.csproj" />
     <ProjectReference Include="$(HnmoServerSource)/src/Network/Packets/HNMO.Network.Packets.csproj" />
+    <!-- The package signing key (integrity-pub.pem) and Ed25519: the updater checks signed update manifests (UpdateTrust.cs). -->
+    <ProjectReference Include="$(HnmoServerSource)/src/Integrity/HNMO.Integrity.csproj" />
     <PackageReference Include="Pipelines.Sockets.Unofficial" Version="2.2.8" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="HNMO.Launcher.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Key rotation for signed updates: extra trusted public keys (*.pem) and withdrawn key ids (revoked.txt). -->
+    <EmbeddedResource Include="../tools/hnmo/update-keys/*.pem;../tools/hnmo/update-keys/revoked.txt" LogicalName="update-keys/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The HNMO version from the VERSION file at the repository's root (as the server's Directory.Build.props). -->

@@ -19,11 +19,23 @@
         {
             @if (status.Available)
             {
-                <p class="mb-1">@L("Newest", "Mới nhất"): <strong id="hnmo-update-latest">@status.Latest</strong></p>
+                <p class="mb-1">@L("Newest", "Mới nhất"): <strong id="hnmo-update-latest">@status.Latest</strong>
+                    @if (status.OfferSigned)
+                    {
+                        <span class="badge bg-success ms-1" id="hnmo-update-signed" title="@L("The release's signature was checked", "Chữ ký của bản phát hành đã được kiểm tra")">@L("signed", "có chữ ký")</span>
+                    }
+                </p>
                 @if (!string.IsNullOrWhiteSpace(status.Notes))
                 {
                     <pre class="border rounded p-2 small" id="hnmo-update-notes" style="white-space: pre-wrap;">@status.Notes</pre>
                 }
+            }
+            else if (status.OfferProblem is { } refused)
+            {
+                <div class="alert alert-danger py-2 mb-1" id="hnmo-update-refused">
+                    @L("An update was offered but refused: it is not a valid signed HNMO release. HNMO stays on this version.", "Có bản cập nhật nhưng đã bị từ chối: đó không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại.")
+                    <div class="small text-muted" id="hnmo-update-refused-detail">@refused</div>
+                </div>
             }
             else
             {

@@ -68,6 +68,12 @@ A **shipped** build refuses to start when a signed file was changed: `package-hn
 `appsettings.json` keeps `warn`, so a local unsigned/dev build still runs. A host who knowingly
 swaps a file can set it back to `warn`.
 
+> **Audit note (2026-12-05, i172): the table above describes the intent, not the current code.** The server's
+> `VerifyBuildIntegrity` (`server/src/Startup/Program.cs`) never reads `Integrity:OnMismatch` and never calls
+> `IntegrityResult.ShouldRefuseStartup`: a changed signed file or an invalid signature only reports the build as
+> "modified" to the developer hub and limits the player count (`LicensedPlayerLimit.ConfigureBuildIntegrity`); the
+> server still starts. Refusing to start is an open owner decision (see `docs/release/release-signing.md`).
+
 ## 3a. Obfuscation of the shipped code
 
 - **Web** — `package-hnmo.sh` bundles the game with esbuild `--minify`, which mangles the local

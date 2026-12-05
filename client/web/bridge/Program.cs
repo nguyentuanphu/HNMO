@@ -31,6 +31,10 @@ if (args.Length >= 2 && args[0] == "--apply-update")
     return;
 }
 
+// An update whose installer stopped half-way (killed, power cut): its journal puts the old files back before anything
+// starts (Updater.cs). Nothing happens in a folder without save/updates.
+UpdateApplier.RecoverInterrupted(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")));
+
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).
 if (HostAccountCliArguments.IsHostAccountCommand(args))
 {
@@ -210,6 +214,9 @@ if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
 
 builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(5));
 builder.Services.AddHttpClient();
+// Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
+builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpForwarder();
 // Request rates per visitor address for the account and payment endpoints (VisitorLimits.cs covers the game connections).
 builder.Services.AddRateLimiter(limiter =>

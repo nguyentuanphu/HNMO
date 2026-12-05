@@ -6,13 +6,15 @@ compares it with the one of the folder it runs in and downloads only the files w
 stored by hash (files/<sha256>), so a file that didn't change between versions is stored and downloaded once.
 
 Usage: write-update-manifest.py <HNMO folder> <version> <build stamp> [--build-metadata <metadata.json>] [--version-only]
+                                [--channel official|development]
 
 --build-metadata adds the package's build metadata (made and validated by build-metadata.py) as "buildMetadata" to
 version.json and manifest.json; "version", "build" and "files" stay as they were. Without it (the old three-argument
 call) both files are written as before. --version-only writes version.json alone (so it can be signed before the
 manifest is made); writing it again with the same input gives the same bytes. Both files are written atomically
 (a temporary file, then a rename), with a fixed key order and the files sorted by path; version.json is listed once,
-with the hash of the bytes written.
+with the hash of the bytes written. --channel adds "channel" (set by package-signing.py when it signs the manifest).
+manifest.json and manifest.json.sig at the top are never listed (the signed manifest does not hash itself).
 """
 from __future__ import annotations
 
@@ -24,8 +26,11 @@ import os
 import sys
 
 SKIP_TOP = {'save'}
-SKIP_FILES = {'manifest.json'}
+# The update manifest and its detached signature (package-signing.py) are never listed in the manifest itself.
+SKIP_FILES = {'manifest.json', 'manifest.json.sig'}
 TMP_MARK = '.tmp-'
+# The release channel of a signed manifest: official (signed with the authorized key) or development.
+CHANNELS = {'official', 'development'}
 
 
 def _metadata_module():
@@ -68,10 +73,14 @@ def version_bytes(version: str, stamp: str, metadata: dict | None) -> bytes:
     return json.dumps(data).encode('utf-8')
 
 
-def manifest_bytes(version: str, stamp: str, files: list[dict], metadata: dict | None) -> bytes:
+def manifest_bytes(version: str, stamp: str, files: list[dict], metadata: dict | None, channel: str | None = None) -> bytes:
     data: dict = {'version': version, 'build': stamp, 'files': files}
     if metadata is not None:
         data['buildMetadata'] = metadata
+    if channel is not None:
+        if channel not in CHANNELS:
+            raise ValueError(f'channel must be one of {sorted(CHANNELS)}')
+        data['channel'] = channel
     return json.dumps(data, separators=(',', ':')).encode('utf-8')
 
 
@@ -99,7 +108,8 @@ def write_version(folder: str, version: str, stamp: str, metadata: dict | None) 
         return f.read()
 
 
-def write_outputs(folder: str, version: str, stamp: str, metadata: dict | None, version_only: bool = False) -> list[dict]:
+def write_outputs(folder: str, version: str, stamp: str, metadata: dict | None, version_only: bool = False,
+                  channel: str | None = None) -> list[dict]:
     if metadata is not None:
         _metadata_module().validate(metadata)
     files = [] if version_only else list_files(folder)
@@ -109,7 +119,7 @@ def write_outputs(folder: str, version: str, stamp: str, metadata: dict | None, 
     # version.json is part of the folder too: listed once, with the hash of the bytes written.
     files.append({'path': 'version.json', 'size': len(written), 'sha256': hashlib.sha256(written).hexdigest(), 'exec': False})
     files.sort(key=lambda f: f['path'])
-    write_atomic(os.path.join(folder, 'manifest.json'), manifest_bytes(version, stamp, files, metadata))
+    write_atomic(os.path.join(folder, 'manifest.json'), manifest_bytes(version, stamp, files, metadata, channel))
     return files
 
 
@@ -120,13 +130,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument('stamp')
     parser.add_argument('--build-metadata', dest='metadata')
     parser.add_argument('--version-only', action='store_true')
+    parser.add_argument('--channel', choices=sorted(CHANNELS))
     args = parser.parse_args(argv)
     metadata = None
     if args.metadata:
         with open(args.metadata, encoding='utf-8') as f:
             metadata = json.load(f)
     try:
-        files = write_outputs(args.folder, args.version, args.stamp, metadata, args.version_only)
+        files = write_outputs(args.folder, args.version, args.stamp, metadata, args.version_only, args.channel)
     except ValueError as e:
         print(f'ERROR: invalid build metadata: {e}', file=sys.stderr)
         return 2

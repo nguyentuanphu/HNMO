@@ -13,6 +13,9 @@
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
 #   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
 #   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
+#   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
+#   HNMO_OFFICIAL_RELEASE=1: an official release: a release build that must be signed with the authorized key.
+#   HNMO_TRUSTED_PUBLIC_KEY: (tests, not official) the public half of a disposable test signing key.
 # The folder records which source built it: version.json and manifest.json get "buildMetadata"
 # (tools/build-metadata.py: the checked-out commit, clean/dirty, local/CI, the target).
 set -euo pipefail
@@ -31,6 +34,12 @@ BUILD_META_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_META_DIR"' EXIT
 python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
+# An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
+# again, and that the key is the authorized one).
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ] && [ -z "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ]; then
+  echo "ERROR: HNMO_OFFICIAL_RELEASE=1 needs HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE: an official release is never unsigned." >&2
+  exit 3
+fi
 
 # SHA-512 of a file, lower-case hex (sha512sum on Linux and Git Bash, shasum on macOS).
 sha512_of() {
@@ -419,68 +428,6 @@ BUILD_META="$BUILD_META_DIR/build-metadata.json"
 python3 "$WEB/tools/build-metadata.py" finalize --repo "$REPO_ROOT" --state "$BUILD_META_DIR/state.json" --out "$BUILD_META"
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META" --version-only
 
-# Tamper-evident integrity manifest: hash the key files and sign the manifest with the
-# private Ed25519 key (never shipped). The server re-hashes and verifies at startup against
-# the embedded public key. The private key comes from HNMO_SIGNING_KEY (PEM contents) or
-# HNMO_SIGNING_KEY_FILE (path); with neither, the build is UNSIGNED (a dev build).
-SIGN_KEY_FILE=""
-TMP_KEY=""
-if [ -n "${HNMO_SIGNING_KEY_FILE:-}" ]; then
-  SIGN_KEY_FILE="$HNMO_SIGNING_KEY_FILE"
-elif [ -n "${HNMO_SIGNING_KEY:-}" ]; then
-  TMP_KEY="$(mktemp)"
-  printf '%s' "$HNMO_SIGNING_KEY" > "$TMP_KEY"
-  SIGN_KEY_FILE="$TMP_KEY"
-fi
-
-if [ -n "$SIGN_KEY_FILE" ]; then
-  echo "Signing the integrity manifest"
-  (
-    cd "$OUT"
-    MANIFEST_FILES=()
-    # The single-file server executable (and any loose HNMO.*.dll, e.g. a non-single-file build).
-    for exe in server/HNMO.Startup server/HNMO.Startup.exe server/HNMO.Startup.dll; do
-      [ -f "$exe" ] && MANIFEST_FILES+=("$exe")
-    done
-    while IFS= read -r f; do MANIFEST_FILES+=("$f"); done < <(find server -maxdepth 1 -name 'HNMO.*.dll' | sort)
-    for launcher in web/HNMO web/HNMO.exe web/HNMO.dll; do
-      [ -f "$launcher" ] && MANIFEST_FILES+=("$launcher")
-    done
-    for bundle in web/wwwroot/js/main.min.js web/wwwroot/js/main.js; do
-      if [ -f "$bundle" ]; then MANIFEST_FILES+=("$bundle"); break; fi
-    done
-    # The version and its build metadata (which source built the folder); an older verifier reads it as one more file.
-    [ -f version.json ] && MANIFEST_FILES+=("version.json")
-
-    {
-      printf '{\n'
-      printf '  "projectId": "%s",\n' "$PROJECT_ID"
-      printf '  "buildStamp": "%s",\n' "$STAMP"
-      printf '  "created": "%s",\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      printf '  "algorithm": "SHA-256",\n'
-      printf '  "files": [\n'
-      last=$(( ${#MANIFEST_FILES[@]} - 1 ))
-      for i in "${!MANIFEST_FILES[@]}"; do
-        f="${MANIFEST_FILES[$i]}"
-        h="$(sha256sum "$f" | cut -d' ' -f1)"
-        sep=","
-        [ "$i" -eq "$last" ] && sep=""
-        printf '    { "path": "%s", "sha256": "%s" }%s\n' "$f" "$h" "$sep"
-      done
-      printf '  ]\n'
-      printf '}\n'
-    } > server/HNMO.integrity.json
-
-    openssl pkeyutl -sign -inkey "$SIGN_KEY_FILE" -rawin -in server/HNMO.integrity.json -out /tmp/hnmo-integrity.sig.bin
-    base64 -w0 /tmp/hnmo-integrity.sig.bin > server/HNMO.integrity.sig
-    rm -f /tmp/hnmo-integrity.sig.bin
-    echo "Signed ${#MANIFEST_FILES[@]} file(s) into server/HNMO.integrity.json"
-  )
-  [ -n "$TMP_KEY" ] && rm -f "$TMP_KEY"
-else
-  echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
-fi
-
 # Guard: no source must ever leak into a shared folder. Fail hard if it did.
 echo "Checking that no source leaked into the folder"
 LEAKED="$(find "$OUT" \( -name '*.ts' -o -name '*.cs' -o -name '*.csproj' -o -name '.git' \) -print)"
@@ -493,13 +440,23 @@ fi
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
 
-# The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
-# the files that changed (owner, 2026-11-21). Written last, after everything else is in place.
+# The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
+# (owner, 2026-11-21). Written after everything else is in place.
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
-if [ -f "$OUT/server/HNMO.integrity.json" ] && grep -q '"path": "version.json"' "$OUT/server/HNMO.integrity.json"; then
-  signed_version="$(sed -n 's#.*"path": "version.json", "sha256": "\([0-9a-f]*\)".*#\1#p' "$OUT/server/HNMO.integrity.json")"
-  [ "$signed_version" = "$(sha256sum "$OUT/version.json" | cut -d' ' -f1)" ] \
-    || { echo "ERROR: version.json changed after it was signed" >&2; exit 1; }
+
+# Signing (tools/package-signing.py, Ed25519): the installed integrity manifest (server/HNMO.integrity.json + .sig, the
+# server re-hashes it while it runs) from the files that really exist (exact names: a Windows package lists
+# server/HNMO.Startup.exe, never an extensionless alias), then manifest.json again (it lists the integrity files) and its
+# detached signature manifest.json.sig, then both are verified. The private key comes from HNMO_SIGNING_KEY (PEM text) or
+# HNMO_SIGNING_KEY_FILE (a path) and never goes into the folder. HNMO_OFFICIAL_RELEASE=1: signing is required and the key
+# must be the authorized one (its public half is the embedded integrity-pub.pem). Without a key: an UNSIGNED dev build.
+if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+  echo "Signing the integrity manifest and the update manifest"
+  sign_args=(sign --folder "$OUT" --target "$RUNTIME")
+  [ -n "${HNMO_TRUSTED_PUBLIC_KEY:-}" ] && sign_args+=(--trusted-public-key "$HNMO_TRUSTED_PUBLIC_KEY")
+  python3 "$WEB/tools/package-signing.py" "${sign_args[@]}"
+else
+  echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
 fi
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["buildMetadata"]; print("Build %s: %s, %s, %s" % (m["buildId"], m["commitSha"] or "no commit (UNVERIFIED)", m["revisionState"], m["source"]))' "$OUT/version.json"
 

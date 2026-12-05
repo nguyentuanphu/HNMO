@@ -8,13 +8,16 @@ package-hnmo.sh calls it twice:
 
 precheck runs before anything is built. It reads the checked-out commit (git rev-parse HEAD) and the working tree
 (git status --porcelain --untracked-files=all) and applies the dirty policy:
-  - a CI build (GITHUB_ACTIONS=true) or a release build (HNMO_RELEASE_BUILD=1) of a changed tree fails;
+  - a CI build (GITHUB_ACTIONS=true) or a release build (HNMO_RELEASE_BUILD=1 or HNMO_OFFICIAL_RELEASE=1) of a
+    changed tree fails;
   - a local build of a changed tree fails unless HNMO_ALLOW_DIRTY_BUILD=1, and is then marked dirty;
   - without git (no repository at the root, or no git program) a CI or release build fails and a local build is marked
     "unverified" with no commit: a SHA is never made up.
 Untracked files count when they are build inputs: under server/ or client/, or the root files the build reads (VERSION,
 PROJECT_ID.txt and the .NET/NuGet settings files). Other untracked files at the root (a CI job's downloads such as
-pg.zip) and the output folder are listed but do not make the build dirty. Every tracked change counts.
+pg.zip) and the output folder are listed but do not make the build dirty. Every tracked change counts. Files git ignores
+inside the folders the package copies as they are (client/src/bin/Data, Data_S9, client/web/public but its rebuilt js/)
+stop a CI or release build and are listed for a local one.
 
 finalize runs after the last build step that can touch the repository. It checks the tree again (a build that changed
 its own sources is treated like a dirty one), checks that HEAD did not move, and writes the metadata once, validated,
@@ -42,6 +45,10 @@ ROOT_INPUT_FILES = {
     'global.json', 'nuget.config',
 }
 INPUT_DIRS = ('server/', 'client/')
+# Folders package-hnmo.sh copies into the package as they are on disk: a file git ignores there would enter the package
+# without being in the commit (client/web/public/js is rebuilt from source by the build itself and is left out).
+COPIED_INPUT_DIRS = ('client/src/bin/Data', 'client/src/bin/Data_S9', 'client/web/public')
+REBUILT_IGNORED = ('client/web/public/js/',)
 SHA_RE = re.compile(r'^[0-9a-f]{40}$')
 SHORT_RE = re.compile(r'^[0-9a-f]{12}$')
 TIME_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
@@ -143,6 +150,12 @@ def tree_state(repo: str, excluded: list[str]) -> dict:
     return {'head': head, 'dirty': dirty, 'outside': outside}
 
 
+def ignored_inputs(repo: str) -> list[str]:
+    """Files git ignores inside the folders the package copies as they are (they would ship without being committed)."""
+    raw = git(repo, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', *COPIED_INPUT_DIRS)
+    return [p for p in raw.split('\0') if p and not p.startswith(REBUILT_IGNORED)]
+
+
 def utc_now() -> _dt.datetime:
     return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
 
@@ -151,7 +164,8 @@ def precheck(repo: str, target: str, excluded_dirs: list[str], env: dict[str, st
     if not TARGET_RE.match(target):
         raise PolicyError(f'Unknown package target {target!r}.')
     ci = is_ci(env)
-    release = ci or truthy('HNMO_RELEASE_BUILD', env)
+    # An official (signed) release is a release build too: HNMO_ALLOW_DIRTY_BUILD never applies to it.
+    release = ci or truthy('HNMO_RELEASE_BUILD', env) or truthy('HNMO_OFFICIAL_RELEASE', env)
     excluded = [rel for rel in (relative_inside(d, repo) for d in excluded_dirs) if rel]
     started = utc_now()
     state: dict = {'repo_ok': False, 'ci': ci, 'release': release, 'target': target, 'excluded': excluded,
@@ -167,6 +181,14 @@ def precheck(repo: str, target: str, excluded_dirs: list[str], env: dict[str, st
     state['buildId'] = f"{started.strftime('%Y%m%dT%H%M%SZ')}-{tree['head'][:12]}-{secrets.token_hex(4)}"
     for path in tree['outside']:
         print(f'note: untracked, not a build input: {path}', file=sys.stderr)
+    ignored = ignored_inputs(repo)
+    if ignored:
+        listing = '\n  '.join(ignored[:20])
+        if release:
+            raise PolicyError(f'{len(ignored)} file(s) ignored by git are in folders the package copies; a CI or release '
+                              f'build takes only committed files:\n  {listing}')
+        print(f'note: {len(ignored)} file(s) ignored by git will be copied into this local package (not in the commit; '
+              f'the manifest records their hashes):\n  {listing}', file=sys.stderr)
     if tree['dirty']:
         listing = '\n  '.join(tree['dirty'][:50])
         if ci:
