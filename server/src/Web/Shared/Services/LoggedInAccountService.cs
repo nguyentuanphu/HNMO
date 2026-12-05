@@ -58,11 +58,15 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
             new { account.LoginName, account.Server },
             async _ =>
             {
-                await this._loginServer.LogOffAsync(account.LoginName, account.Server).ConfigureAwait(false);
+                // The session is disconnected first: it saves and only then logs off at the login server. Logging off
+                // first let a new login load the character while the old session was still saving it, and the two
+                // copies saved over each other. Only an entry which no session owns anymore is logged off here.
                 var server = this._serverProvider.Servers.OfType<IGameServer>().FirstOrDefault(s => s.Id == account.Server);
-                if (server is IGameServer gameServer)
+                var disconnected = server is IGameServer gameServer
+                    && await gameServer.DisconnectAccountAsync(account.LoginName).ConfigureAwait(false);
+                if (!disconnected)
                 {
-                    await gameServer.DisconnectAccountAsync(account.LoginName).ConfigureAwait(false);
+                    await this._loginServer.LogOffAsync(account.LoginName, account.Server).ConfigureAwait(false);
                 }
 
                 return true;
@@ -114,10 +118,10 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
             var players = await context.GetPlayersAsync().ConfigureAwait(false);
             foreach (var player in players)
             {
-                if (player is OfflinePlayer)
+                if (player is OfflinePlayer { IsTemplatePlayer: true } or OfflinePlayer { Account.IsBot: true })
                 {
-                    // Defensive only: offline sessions are logged off from the login server when they start,
-                    // so their accounts are normally absent from the snapshot. Bots never log in at all.
+                    // Bot accounts never log in at all. Offline sessions of real accounts keep them logged in, so
+                    // their character is shown like the one of a player.
                     continue;
                 }
 
