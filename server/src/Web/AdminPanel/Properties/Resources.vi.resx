@@ -2895,18 +2895,6 @@
   <data name="NavCharactersAndSkills" xml:space="preserve">
     <value>Nhân vật và kỹ năng</value>
   </data>
-  <data name="NavWorldAndMonsters" xml:space="preserve">
-    <value>Thế giới và quái vật</value>
-  </data>
-  <data name="NavShopsAndDrops" xml:space="preserve">
-    <value>Cửa hàng và đồ rơi</value>
-  </data>
-  <data name="NavRulesAndEvents" xml:space="preserve">
-    <value>Luật và plugin</value>
-  </data>
-  <data name="NavAdvanced" xml:space="preserve">
-    <value>Nâng cao</value>
-  </data>
   <data name="DashboardConfigureGame" xml:space="preserve">
     <value>Cấu hình game</value>
   </data>

@@ -44,9 +44,11 @@ test('home shows the dashboard with servers, players, accounts and shortcuts', a
   await expect(page.locator('.list-group-item').first()).toBeVisible();
   await expect(page.locator('.quick-link')).not.toHaveCount(0);
   // The menu groups of #506 Phase 2 (i043), a few of them.
-  for (const section of ['Dashboard', 'Admin profile', 'Players', 'Game rules', 'System', 'Advanced']) {
+  for (const section of ['Dashboard', 'Admin profile', 'Players', 'Game rules', 'System', 'Help']) {
     await expect(page.locator('.sidebar .nav-section', { hasText: section })).toBeVisible();
   }
+  // There is no Advanced group any more (owner decision, 6 Dec): its pages are in the groups they belong to.
+  await expect(page.locator('.sidebar .hn-nav-group__name', { hasText: /^Advanced$/ })).toHaveCount(0);
   await page.screenshot({ path: `${shots}/admin-home.png` });
   await expectHealthy(page, errors);
 });
@@ -92,21 +94,15 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
   test.setTimeout(15 * 60_000);
   const errors = watchErrors(page);
   await open(page, '/');
-  // Open every menu group first (Advanced holds the raw data editors), one click per render.
+  // Open every menu group first (the raw data editors are listed in the group of what they edit), one click per render.
   const groups = page.locator('.sidebar .hn-nav-group__toggle[aria-expanded="false"]');
   for (let closed = await groups.count(); closed > 0; closed = await groups.count()) {
     await groups.first().click();
     await expect(groups).toHaveCount(closed - 1);
   }
-  // Open all collapsed groups and collect their links. A click opens its group only when the circuit's
-  // render comes back: count again before that and the next click hits the same group (and closes it),
-  // or, when the last render lands between the count and the click, waits for a group that is gone.
-  const toggles = page.locator('.sidebar li.dropdown:not(.expanded) > a.dropdown-toggle');
-  for (let closed = await toggles.count(); closed > 0; closed = await toggles.count()) {
-    await toggles.first().click();
-    await expect(toggles).toHaveCount(closed - 1);
-  }
-  const links = await page.locator('.sidebar li.dropdown .dropdown-item').evaluateAll(
+  // Collect the raw data editor links of all groups. A click above opens its group only when the circuit's
+  // render comes back, hence the count check after each click.
+  const links = await page.locator('.sidebar li.hn-nav-raw a.nav-link').evaluateAll(
     (items) => items.map((item) => [item.textContent?.trim() ?? '', item.getAttribute('href') ?? '']));
   expect(links.length).toBeGreaterThan(30);
   const failures: string[] = [];

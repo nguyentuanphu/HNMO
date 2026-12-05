@@ -42,9 +42,7 @@ public partial class NavMenu : IDisposable
 
     private string _brandInitial = "H";
 
-    private const string SkillsGroupId = "skills";
-
-    private const string AdvancedGroupId = "advanced";
+    private const string PlayersGroupId = "players";
 
     private const string SystemGroupId = "system";
 
@@ -127,12 +125,10 @@ public partial class NavMenu : IDisposable
                 return group.Id;
             }
 
-            if (ConfigNavMenu.SkillAndClassEntries.Any(e => path.StartsWith(e.Href.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
-            {
-                return SkillsGroupId;
-            }
-
-            return path.StartsWith("edit-", StringComparison.OrdinalIgnoreCase) ? AdvancedGroupId : null;
+            // A raw data editor opens the group which lists it.
+            return this.GameConfigurationId is { } gameConfigurationId
+                ? ConfigNavMenu.GroupOf(path, AdminNavCatalog.Groups.Select(g => g.Id), gameConfigurationId)
+                : null;
         }
     }
 
@@ -158,6 +154,11 @@ public partial class NavMenu : IDisposable
 
     /// <summary>Whether a group shows its pages: the user's own choice, else open for the Dashboard and the
     /// current page's group (and every group while the short menu without a database is shown).</summary>
+    private IReadOnlyList<NavEntry> RawEditorsOf(string groupId) =>
+        this.ShowsRawEditors && this.GameConfigurationId is { } gameConfigurationId
+            ? ConfigNavMenu.EntriesFor(groupId, gameConfigurationId)
+            : [];
+
     private bool IsGroupOpen(string groupId) =>
         this.Preferences.IsGroupOpen(groupId, this.IsLimitedMenu || groupId == DashboardGroupId || groupId == this.CurrentGroupId);
 
@@ -193,22 +194,6 @@ public partial class NavMenu : IDisposable
     private bool IsNetworkAnalyzerAvailable { get; set; }
 
     private Guid? GameConfigurationId { get; set; }
-
-    /// <summary>
-    /// Gets the group with the stored player data which has no own page, edited with the generic editors.
-    /// </summary>
-    private static IReadOnlyList<NavGroup> PlayerDataGroups { get; } =
-    [
-        new("player-data", Properties.Resources.NavPlayerData, "oi-folder",
-        [
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.Character>("oi-person"),
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.LetterBody>("oi-envelope-closed"),
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.GensMember>("oi-badge"),
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.CashShopStorageItem>("oi-basket"),
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.CastleSiegeData>("oi-shield"),
-            ConfigNavMenu.GridEntry<HNMO.DataModel.Entities.CrywolfData>("oi-moon"),
-        ]),
-    ];
 
     /// <summary>
     /// Gets the class for the entries of the navigation menu.
@@ -385,7 +370,7 @@ public partial class NavMenu : IDisposable
                 }
 
                 // A disposed service provider means that the connection is gone; rendering new
-                // child components (e.g. NavLink or ConfigNavMenu) would fail on service injection.
+                // child components (e.g. NavLink) would fail on service injection.
                 _ = this.ServiceProvider.GetService(typeof(NavigationManager));
                 update();
                 this.StateHasChanged();

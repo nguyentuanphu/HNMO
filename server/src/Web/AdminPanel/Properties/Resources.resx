@@ -2855,18 +2855,6 @@
   <data name="NavCharactersAndSkills" xml:space="preserve">
     <value>Characters and skills</value>
   </data>
-  <data name="NavWorldAndMonsters" xml:space="preserve">
-    <value>World and monsters</value>
-  </data>
-  <data name="NavShopsAndDrops" xml:space="preserve">
-    <value>Shops and drops</value>
-  </data>
-  <data name="NavRulesAndEvents" xml:space="preserve">
-    <value>Rules and plugins</value>
-  </data>
-  <data name="NavAdvanced" xml:space="preserve">
-    <value>Advanced</value>
-  </data>
   <data name="DashboardConfigureGame" xml:space="preserve">
     <value>Configure the game</value>
   </data>

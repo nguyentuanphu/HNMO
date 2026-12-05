@@ -158,6 +158,7 @@ public static class AdminNavCatalog
                 new("map-editor", "world", "oi-grid-four-up", "Map Spawn Editor", "Chỉnh sửa quái bản đồ", "Place monster spawns and NPC positions on 2D map grids.", "Chỉnh sửa vị trí quái và NPC trên bản đồ 2D.", "world-editor", "terrain-editor", "teleport-npc"),
                 new("terrain-editor", "world", "oi-brush", "Terrain Safezone & Walk Map", "Vùng an toàn & Địa hình", "Paint safe zones, obstacles, and walkable terrain flags.", "Chỉnh vùng an toàn, vật cản và ô di chuyển được.", "map-editor", "world-editor", "worlds"),
                 new("merchants", "world", "oi-cart", "Merchant Stores", "Cửa hàng NPC", "Edit NPC shop tabs and item stocks cleanly.", "Chỉnh sửa gian hàng và vật phẩm NPC.", "item-definitions", "cash-shop-catalog", "edit-item-drops"),
+                new("merchants/legacy", "world", "oi-list", "Merchant Stores (Classic)", "Cửa hàng NPC (Cũ)", "Legacy raw view of NPC merchant definitions and inventories.", "Giao diện quản lý cửa hàng NPC dạng bảng truyền thống.", "merchants", "item-definitions", "cash-shop-catalog"),
                 new("buffer-npc", "world", "oi-plus", "Buffer NPC", "NPC Hỗ trợ (Elf)", "Configure starter buff level caps, durations, and NPC numbers.", "Cấu hình giới hạn cấp nhận buff Elf và thời gian hiệu lực.", "onboarding-starter-kit", "teleport-npc", "party-options"),
                 new("teleport-npc", "world", "oi-map-marker", "Teleport NPC", "NPC Dịch chuyển", "Edit custom warp gates, Zen costs, VIP, and PK checks.", "Thiết lập điểm dịch chuyển, phí Zen, điều kiện VIP và PK.", "party-options", "world-editor", "servers"),
             ]),
@@ -171,13 +172,19 @@ public static class AdminNavCatalog
                 new("host-settings", "system", "oi-wrench", "Host & VietQR Settings", "Cài đặt Host & VietQR", "Edit centralized ports, DB connection, SMTP email, and VietQR.", "Cấu hình cổng, PostgreSQL, SMTP gửi email và ngân hàng VietQR.", "crash-watch", "topup-milestones", "setup"),
                 new("hnmo-update", "system", "oi-data-transfer-download", "HNMO update", "Cập nhật HNMO", "The running and the newest version; update HNMO, only the changed files.", "Phiên bản đang chạy và bản mới nhất; cập nhật HNMO, chỉ tải file đã đổi.", "", "servers", "logged-in"),
                 new("config-updates", "system", "oi-medical-cross", "Config Updates", "Cập nhật cấu hình", "Apply non-destructive built-in configuration patches.", "Áp dụng các bản vá cấu hình tích hợp sẵn.", "config-captions", "setup", "plugins"),
+                new("config-captions", "system", "oi-globe", "Translations & Captions", "Dịch thuật cấu hình", "Link or refresh bilingual captions across game items/maps.", "Cập nhật và đồng bộ bản dịch vật phẩm, bản đồ.", "config-updates", "item-definitions", "admin-guide"),
                 new("crash-watch", "system", "oi-warning", "Crash Watch", "Giám sát sự cố", "Inspect unexpected process exits, restart history, and logs.", "Theo dõi sự cố dừng server bất thường và tự khởi động lại.", "host-settings", "logfiles", "maintenance-tools"),
                 new("maintenance-tools", "system", "oi-wrench", "Maintenance Tools", "Công cụ bảo trì", "Preview cleanup tasks, clear locks, and run admin fixes.", "Xem trước và chạy công cụ bảo trì dữ liệu có lưu nhật ký.", "state-retention", "db-log-retention", "crash-watch"),
                 new("state-retention", "system", "oi-layers", "State Retention & Backups", "Sao lưu & Lưu trữ", "Manage rolling GFS backups, state retention, and recovery.", "Quản lý lịch sao lưu tự động GFS và lưu trữ trạng thái.", "db-log-retention", "maintenance-tools", "host-settings"),
                 new("db-log-retention", "system", "oi-hard-drive", "DB Log Retention", "Dọn nhật ký DB", "Configure log archival, vacuum schedules, and disk thresholds.", "Cấu hình dọn dẹp nhật ký CSDL và kiểm tra dung lượng đĩa.", "state-retention", "logfiles", "audit"),
                 new("server-log", "system", "oi-terminal", "Server Log & Stop", "Nhật ký máy chủ & Tắt", "The launcher's and the game server's logs live; stop HNMO.", "Log trực tiếp của chương trình khởi động và máy chủ; tắt HNMO.", "", "servers", "logged-in"),
                 new("logfiles", "system", "oi-list", "Log Files", "Tệp nhật ký", "Read server log files live in the admin browser.", "Đọc trực tiếp tệp nhật ký hoạt động của máy chủ.", "logging-configuration", "crash-watch", "db-log-retention"),
+                new("logging-configuration", "system", "oi-sliders", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "logfiles", "network-analyzer", "host-settings"),
+                new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "logfiles", "servers"),
                 new("import-server", "system", "oi-cloud-upload", "Import Another Server", "Nhập dữ liệu máy chủ khác", "Dry-run and import accounts, characters, shops, and drops safely.", "Xem thử và nhập tài khoản, nhân vật, shop từ máy chủ cũ.", "worlds", "setup", "maintenance-tools"),
+                new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "config-updates", "worlds", "admin-guide"),
+                new("create-game-server", "system", "oi-plus", "Create Game Server", "Tạo Game Server mới", "Create a new game server instance definition.", "Tạo cấu hình máy chủ trò chơi mới.", "servers", "worlds", "setup"),
+                new("create-connect-server", "system", "oi-plus", "Create Connect Server", "Tạo Connect Server mới", "Create a new connect server gateway definition.", "Tạo cấu hình cổng kết nối Connect Server mới.", "servers", "create-game-server", "setup"),
                 new("plugins", "system", "oi-puzzle-piece", "Plug-ins", "Quản lý Plug-in", "Enable/disable server extensions and edit raw plug-in JSON.", "Bật/tắt các plug-in mở rộng và sửa cấu hình chi tiết.", "chat-commands", "content-activation", "host-settings"),
             ]),
         new(
@@ -188,20 +195,6 @@ public static class AdminNavCatalog
             [
                 new("admin-guide", "help", "oi-book", "Admin Guide & Recipes", "Cẩm nang quản trị", "Searchable host manual with step-by-step configuration recipes.", "Tài liệu quản trị có tìm kiếm và các công thức thao tác nhanh.", "", "setup", "import-server"),
             ]),
-        new(
-            "advanced",
-            "oi-wrench",
-            "Advanced",
-            "Nâng cao",
-            [
-                new("setup", "advanced", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "config-updates", "worlds", "admin-guide"),
-                new("logging-configuration", "advanced", "oi-sliders", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "logfiles", "network-analyzer", "host-settings"),
-                new("network-analyzer", "advanced", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "logfiles", "servers"),
-                new("config-captions", "advanced", "oi-globe", "Translations & Captions", "Dịch thuật cấu hình", "Link or refresh bilingual captions across game items/maps.", "Cập nhật và đồng bộ bản dịch vật phẩm, bản đồ.", "config-updates", "item-definitions", "admin-guide"),
-                new("create-game-server", "advanced", "oi-plus", "Create Game Server", "Tạo Game Server mới", "Create a new game server instance definition.", "Tạo cấu hình máy chủ trò chơi mới.", "servers", "worlds", "setup"),
-                new("create-connect-server", "advanced", "oi-plus", "Create Connect Server", "Tạo Connect Server mới", "Create a new connect server gateway definition.", "Tạo cấu hình cổng kết nối Connect Server mới.", "servers", "create-game-server", "setup"),
-                new("merchants/legacy", "advanced", "oi-list", "Merchant Stores (Classic)", "Cửa hàng NPC (Cũ)", "Legacy raw view of NPC merchant definitions and inventories.", "Giao diện quản lý cửa hàng NPC dạng bảng truyền thống.", "merchants", "item-definitions", "cash-shop-catalog"),
-            ]),
     ];
 
     private static readonly IReadOnlyList<AdminNavEntry> AllEntries = GroupList.SelectMany(g => g.Entries).ToList();
@@ -211,7 +204,7 @@ public static class AdminNavCatalog
 
     /// <summary>Gets the menu groups in menu order: Dashboard, Admin profile &amp; money, Shared, Players,
     /// Shops &amp; trading, Events &amp; rewards, Game rules, Items &amp; crafting, Skills &amp; classes,
-    /// World &amp; NPCs, System, Help, Advanced.</summary>
+    /// World &amp; NPCs, System, Help.</summary>
     public static IReadOnlyList<AdminNavGroup> Groups => GroupList;
 
     /// <summary>Gets a flat list of every catalogued navigation entry (unique per route).</summary>

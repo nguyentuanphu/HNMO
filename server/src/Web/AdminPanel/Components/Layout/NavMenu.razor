@@ -59,15 +59,14 @@
             @foreach (var group in AdminNavCatalog.Groups)
             {
                 var items = group.Entries.Where(this.IsVisible).ToList();
-                var skillEditors = group.Id == SkillsGroupId && this.ShowsRawEditors ? ConfigNavMenu.SkillAndClassEntries : [];
-                var rawEditors = group.Id == AdvancedGroupId && this.ShowsRawEditors;
-                if (items.Count == 0 && skillEditors.Count == 0 && !rawEditors)
+                var rawEditors = this.RawEditorsOf(group.Id);
+                if (items.Count == 0 && rawEditors.Count == 0)
                 {
                     continue;
                 }
 
                 var open = this.IsGroupOpen(group.Id);
-                var count = items.Count + skillEditors.Count;
+                var count = items.Count + rawEditors.Count;
                 var groupId = group.Id;
                 <li class="nav-section hn-nav-group@(open ? " is-open" : string.Empty)" role="presentation" data-nav-group="@group.Id">
                     <button type="button"
@@ -121,15 +120,6 @@
                                 </li>
                             }
 
-                            @foreach (var editor in skillEditors)
-                            {
-                                <li class="nav-item px-3">
-                                    <NavLink class="nav-link" href="@editor.Href" Match="@editor.Match" @onclick="() => NavigationHistory.Clear()">
-                                        <span class="oi @editor.Icon" aria-hidden="true"></span> @editor.Caption
-                                    </NavLink>
-                                </li>
-                            }
-
                             @if (group.Id == SystemGroupId && AdminPanelEnvironment.IsGrafanaAvailable)
                             {
                                 <li class="nav-item px-3">
@@ -140,11 +130,20 @@
                                 </li>
                             }
 
-                            @if (rawEditors && this.GameConfigurationId is { } gameConfigurationId)
+                            @* The generic data editors (Administrators only) are in the group of what they edit.
+                               A group with pages of its own lists them under a heading. *@
+                            @if (rawEditors.Count > 0 && items.Count > 0)
                             {
-                                <li class="nav-subsection" role="presentation">@Resources.NavPlayerData</li>
-                                <NavGroupMenu Groups="@PlayerDataGroups" />
-                                <ConfigNavMenu GameConfigurationId="@gameConfigurationId" />
+                                <li class="nav-subsection" role="presentation" id="nav-raw-editors-@group.Id">@(group.Id == PlayersGroupId ? Resources.NavPlayerData : L("Raw data editors", "Trình sửa dữ liệu thô"))</li>
+                            }
+
+                            @foreach (var editor in rawEditors)
+                            {
+                                <li class="nav-item px-3 hn-nav-raw">
+                                    <NavLink class="nav-link" href="@editor.Href" Match="@editor.Match" @onclick="() => NavigationHistory.Clear()">
+                                        <span class="oi @editor.Icon" aria-hidden="true"></span> @editor.Caption
+                                    </NavLink>
+                                </li>
                             }
                         </ul>
                     </li>

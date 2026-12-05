@@ -8647,42 +8647,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to World and monsters.
-        /// </summary>
-        public static string NavWorldAndMonsters {
-            get {
-                return ResourceManager.GetString("NavWorldAndMonsters", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Shops and drops.
-        /// </summary>
-        public static string NavShopsAndDrops {
-            get {
-                return ResourceManager.GetString("NavShopsAndDrops", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Rules and plugins.
-        /// </summary>
-        public static string NavRulesAndEvents {
-            get {
-                return ResourceManager.GetString("NavRulesAndEvents", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Advanced.
-        /// </summary>
-        public static string NavAdvanced {
-            get {
-                return ResourceManager.GetString("NavAdvanced", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Configure the game.
         /// </summary>
         public static string DashboardConfigureGame {

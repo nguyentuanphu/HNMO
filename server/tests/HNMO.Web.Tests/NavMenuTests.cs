@@ -32,7 +32,15 @@ public class NavMenuTests
     private static readonly string[] MenuOrder =
     [
         "dashboard", "profile", "shared", "players", "shops", "events", "rules",
-        "items", "skills", "world", "system", "help", "advanced",
+        "items", "skills", "world", "system", "help",
+    ];
+
+    /// <summary>The pages of the former Advanced group and the group each one is in now (owner decision, 6 Dec).</summary>
+    private static readonly (string Route, string Group)[] MovedPages =
+    [
+        ("setup", "system"), ("logging-configuration", "system"), ("network-analyzer", "system"),
+        ("config-captions", "system"), ("create-game-server", "system"), ("create-connect-server", "system"),
+        ("merchants/legacy", "world"),
     ];
 
     private static readonly string[] AllPolicies =
@@ -94,12 +102,79 @@ public class NavMenuTests
         var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
         Assert.That(shown, Is.EqualTo(MenuOrder));
         Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Admin profile & money"));
-        Assert.That(menu.Find("#nav-group-advanced").TextContent, Does.Contain("Advanced"));
+        Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced']"), Is.Empty);
+        Assert.That(menu.FindAll(".hn-nav-group__name").Select(n => n.TextContent.Trim()), Has.None.EqualTo("Advanced"));
+    }
+
+    /// <summary>
+    /// There is no Advanced group (owner decision, 6 Dec): its pages are in the groups they belong to, and every raw
+    /// data editor is listed in the group of what it edits, the player data under Players (this season).
+    /// </summary>
+    [Test]
+    public void FormerAdvancedPagesAndRawEditorsAreInTheirGroups()
+    {
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Has.None.EqualTo("advanced"));
+        foreach (var (route, group) in MovedPages)
+        {
+            Assert.That(AdminNavCatalog.FindGroupOf(route)?.Id, Is.EqualTo(group), route);
+        }
+
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        // Logging Levels only exists inside the HNMO host, which the test host is not.
+        foreach (var (route, group) in MovedPages.Where(p => AdminNavAccess.ExistsHere(p.Route, networkAnalyzerAvailable: true)))
+        {
+            Assert.That(menu.Find($"#nav-group-items-{group}").QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var expectedEditors = new Dictionary<string, string[]>
+        {
+            ["players"] = ["HNMO.DataModel.Entities.Character", "HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
+            ["shops"] = ["HNMO.DataModel.Configuration.CashShopConfiguration"],
+            ["events"] = ["HNMO.DataModel.Configuration.MiniGameDefinition", "HNMO.DataModel.Configuration.CastleSiegeConfiguration"],
+            ["rules"] = ["/hide-collections", "HNMO.DataModel.Configuration.DuelConfiguration"],
+            ["items"] = ["HNMO.DataModel.Configuration.Items.ItemDefinition/", "HNMO.DataModel.Configuration.DropItemGroup"],
+            ["world"] = ["HNMO.DataModel.Configuration.GameMapDefinition", "HNMO.DataModel.Configuration.MonsterDefinition"],
+            ["system"] = ["HNMO.DataModel.Configuration.SystemConfiguration", "HNMO.DataModel.Configuration.GameClientDefinition"],
+        };
+        foreach (var (group, hrefs) in expectedEditors)
+        {
+            var editors = menu.Find($"#nav-group-items-{group}").QuerySelectorAll(".hn-nav-raw a[href^='edit-config']")
+                .Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+            foreach (var href in hrefs)
+            {
+                Assert.That(editors.Any(e => e.Contains(href, StringComparison.Ordinal)), Is.True, $"{group}: {href}");
+            }
+        }
+
+        Assert.That(menu.Find("#nav-raw-editors-players").TextContent, Does.Contain("More player data"));
+        Assert.That(menu.Find("#nav-raw-editors-system").TextContent, Does.Contain("Raw data editors"));
+
+        // Each raw data editor is listed once in the whole menu.
+        var allEditors = menu.FindAll(".hn-nav-raw a[href]").Select(a => a.GetAttribute("href")).ToList();
+        Assert.That(allEditors, Is.Unique);
+        Assert.That(allEditors, Has.Count.EqualTo(AdminNavCatalog.Groups.Sum(g => ConfigNavMenu.EntriesFor(g.Id, Guid.Empty).Count)));
+    }
+
+    /// <summary>A raw data editor (or an item opened from its grid) opens the group which lists it.</summary>
+    [Test]
+    public void ARawEditorOpensItsGroup()
+    {
+        var groups = AdminNavCatalog.Groups.Select(g => g.Id).ToList();
+        var id = Guid.NewGuid();
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.items.itemdefinition/" + Guid.NewGuid(), groups, id), Is.EqualTo("items"));
+        Assert.That(ConfigNavMenu.GroupOf($"edit-config/hnmo.datamodel.configuration.gameconfiguration/{id}/hide-collections", groups, id), Is.EqualTo("rules"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.gameconfiguration", groups, id), Is.EqualTo("system"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.configuration.skill", groups, id), Is.EqualTo("skills"));
+        Assert.That(ConfigNavMenu.GroupOf("accounts", groups, id), Is.Null);
     }
 
     /// <summary>
     /// The Recent list, the Basic/All switch and the System and Inspect dropdowns are gone (#506 Phase 2, "Remove").
-    /// Their pages are in the groups: team and API keys under Admin profile, the developer pages under Advanced.
+    /// Their pages are in the groups: team and API keys under Admin profile, the developer pages under System.
     /// </summary>
     [Test]
     public void RecentBasicAllAndTheSystemAndInspectDropdownsAreGone()
@@ -110,12 +185,9 @@ public class NavMenuTests
         Assert.That(menu.FindAll("#nav-mode-basic, #nav-mode-advanced, .hn-nav-mode, #nav-recent"), Is.Empty);
         Assert.That(menu.Markup, Does.Not.Contain(">Recent<").And.Not.Contain("All pages"));
 
-        // No dropdown at all while Advanced (which holds the raw data editors) is closed.
-        Assert.That(menu.FindAll("li.dropdown"), Is.Empty);
-
+        // No dropdown at all: the raw data editors are plain links in the groups.
         OpenAllGroups(menu);
-        Assert.That(menu.FindAll("li.dropdown"), Is.Not.Empty, "The raw data editors keep their groups inside Advanced.");
-        Assert.That(menu.FindAll("li.dropdown").All(li => li.Closest("#nav-group-items-advanced") is not null), Is.True);
+        Assert.That(menu.FindAll("li.dropdown, .dropdown-item"), Is.Empty);
 
         var profile = menu.Find("#nav-group-items-profile");
         foreach (var route in new[] { "team", "users", "api-keys", "account/security", "audit", "bank-topups", "topup-milestones" })
@@ -123,17 +195,17 @@ public class NavMenuTests
             Assert.That(profile.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
         }
 
-        var advanced = menu.Find("#nav-group-items-advanced");
+        var system = menu.Find("#nav-group-items-system");
         foreach (var route in new[] { "setup", "network-analyzer", "config-captions", "create-game-server" })
         {
-            Assert.That(advanced.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+            Assert.That(system.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
         }
 
         var skills = menu.Find("#nav-group-items-skills");
         Assert.That(skills.QuerySelectorAll("a[href^='edit-config-grid/']"), Has.Length.EqualTo(ConfigNavMenu.SkillAndClassEntries.Count));
 
         // Every page is linked once in the groups.
-        var links = menu.FindAll(".hn-nav-group__items a.nav-link[href]:not(.dropdown-toggle)")
+        var links = menu.FindAll(".hn-nav-group__items a.nav-link[href]")
             .Select(a => a.GetAttribute("href"))
             .Where(h => h is not null && !h.StartsWith("edit-", StringComparison.Ordinal))
             .ToList();
@@ -177,7 +249,7 @@ public class NavMenuTests
         var menu = RenderLoaded(context);
         OpenAllGroups(menu);
 
-        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]:not(.dropdown-toggle)").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
         Assert.That(routes, Does.Contain("account/security"));
         Assert.That(routes, Does.Not.Contain("users").And.Not.Contain("team").And.Not.Contain("setup"));
         foreach (var route in routes)
@@ -185,9 +257,16 @@ public class NavMenuTests
             Assert.That(AdminNavAccess.PolicyFor(route), Is.Null.Or.EqualTo(AdminPolicies.Operator), route);
         }
 
-        // No raw data editors either: they need the Administrator policy.
-        Assert.That(menu.FindAll("a[href^='edit-config']"), Is.Empty);
-        Assert.That(menu.FindAll("li[data-nav-group='skills']"), Is.Empty);
+        // The pages moved out of the former Advanced group stay hidden: they need the Administrator policy.
+        foreach (var (route, _) in MovedPages)
+        {
+            Assert.That(AdminNavAccess.PolicyFor(route), Is.EqualTo(AdminPolicies.Administrator), route);
+            Assert.That(routes, Does.Not.Contain(route), route);
+        }
+
+        // No raw data editors (nor the player data) either: they need the Administrator policy.
+        Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw, [id^='nav-raw-editors']"), Is.Empty);
+        Assert.That(menu.FindAll("li[data-nav-group='skills'], li[data-nav-group='advanced']"), Is.Empty);
     }
 
     /// <summary>

@@ -10,7 +10,7 @@ namespace HNMO.Web.AdminPanel.Services;
 /// </summary>
 /// <remarks>
 /// The Recent list and the Basic/All pages switch were removed with the menu redesign (#506 Phase 2, i043):
-/// the header search finds any page, and the developer pages live in the Advanced group.
+/// the header search finds any page, and every page, developer pages included, lives in the group it belongs to.
 /// </remarks>
 public sealed class AdminNavigationPreferences
 {

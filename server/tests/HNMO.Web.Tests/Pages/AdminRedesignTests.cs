@@ -144,7 +144,11 @@ public class AdminRedesignTests
         Assert.That(profile.Entries.Where(e => e.SectionEn is not null).Select(e => e.SectionEn), Is.EqualTo(new[] { "Brand", "Money", "Team & permissions", "Reports" }));
         Assert.That(profile.Entries.Where(e => e.SectionEn is not null).All(e => !string.IsNullOrEmpty(e.SectionVi)), Is.True);
         Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("profile"));
-        Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("advanced"));
+        Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("system"));
+        Assert.That(AdminNavCatalog.FindGroupOf("setup")?.Id, Is.EqualTo("system"));
+        Assert.That(AdminNavCatalog.FindGroupOf("merchants/legacy")?.Id, Is.EqualTo("world"));
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Has.None.EqualTo("advanced"), "There is no Advanced group (owner decision, 6 Dec).");
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.NameVi), Has.None.EqualTo("Nâng cao"));
         Assert.That(AdminNavCatalog.FindGroupOf("servers")?.Id, Is.EqualTo("rules"));
     }
 
