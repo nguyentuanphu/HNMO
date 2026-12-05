@@ -37,7 +37,7 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
 
     private BugReportsConfiguration Settings => this.Configuration ?? new BugReportsConfiguration();
 
-    private BugReportStore Store
+    internal BugReportStore Store
     {
         get
         {
@@ -179,6 +179,7 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
         }
 
         if (status is BugReportStatus.Confirmed or BugReportStatus.Fixed && settings.RewardConfirmedBugs && settings.RewardAmount > 0 && report.RewardGiven == 0
+            && BugReportEngine.EarnsBugReward(report)
             && gameContexts.FirstOrDefault() is { } gameContext)
         {
             var grant = new CoinGrant(report.Login, settings.RewardCoinType, settings.RewardAmount, $"Bug report {report.Id}", $"hnmo-bug-{report.Id}-{report.CreatedUtc.Ticks}");
@@ -231,7 +232,7 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
         var (report, alreadyQueued) = this.Store.Mutate(data =>
         {
             var found = BugReportEngine.Find(data, id);
-            if (found is null || found.QueuedUtc is not null)
+            if (found is null || found.QueuedUtc is not null || !BugReportEngine.MayBeForwarded(found))
             {
                 return (false, (found, found is not null));
             }
@@ -242,6 +243,11 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
         if (report is null)
         {
             return (false, "There's no such report.");
+        }
+
+        if (!BugReportEngine.MayBeForwarded(report))
+        {
+            return (false, "A cheating report stays with this server's admins; it is never sent to the developer.");
         }
 
         if (alreadyQueued)
@@ -265,7 +271,7 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
     {
         var share = this.Settings.ShareCharacterNames;
         return this.Store.Read(data => data.Reports
-            .Where(r => r.QueuedUtc is not null && r.ForwardedUtc is null)
+            .Where(r => r.QueuedUtc is not null && r.ForwardedUtc is null && BugReportEngine.MayBeForwarded(r))
             .Take(50)
             .Select(r => (r.Id, HubMessage(r, share)))
             .ToList());

@@ -17,7 +17,28 @@ public static class BugReportEngine
     public const int MaxInfoLength = 2000;
 
     /// <summary>The categories a player picks from.</summary>
-    public static readonly IReadOnlyList<string> Categories = ["display", "skill", "item", "quest", "connection", "other"];
+    public static readonly IReadOnlyList<string> Categories = ["display", "skill", "item", "quest", "connection", CheatingCategory, "other"];
+
+    /// <summary>
+    /// The category of a report about suspected cheating ("Nghi gian lận"). It is for this server's admins only: it keeps no
+    /// technical details, earns no bug reward and is never sent to the HNMO developer.
+    /// </summary>
+    public const string CheatingCategory = "cheating";
+
+    /// <summary>Whether a report is about suspected cheating.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns><c>true</c> for a cheating report.</returns>
+    public static bool IsCheatingReport(BugReport report) => string.Equals(report?.Category, CheatingCategory, StringComparison.Ordinal);
+
+    /// <summary>Whether a confirmed or fixed report earns the bug reward: never for a cheating report.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns><c>true</c>, if it can earn the reward.</returns>
+    public static bool EarnsBugReward(BugReport report) => !IsCheatingReport(report);
+
+    /// <summary>Whether a report may go to the HNMO developer: never for a cheating report.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns><c>true</c>, if it may be forwarded.</returns>
+    public static bool MayBeForwarded(BugReport report) => !IsCheatingReport(report);
 
     /// <summary>Adds a report, unless the account sent its reports for today or the text is too short.</summary>
     /// <param name="data">The data.</param>
@@ -47,12 +68,20 @@ public static class BugReportEngine
         report.Text = text.Length > max ? text[..max] : text;
         report.Info = report.Info.Length > MaxInfoLength ? report.Info[..MaxInfoLength] : report.Info;
         report.Category = Categories.Contains(report.Category) ? report.Category : "other";
+        if (IsCheatingReport(report))
+        {
+            // A cheating report is about another player: the reporter's own technical details aren't needed.
+            report.Info = string.Empty;
+        }
+
         report.Id = $"B{data.NextNumber++}";
         report.CreatedUtc = nowUtc;
         report.Status = BugReportStatus.New;
         report.Seen = true;
         data.Reports.Add(report);
-        return (report, $"Thank you! Your bug report {report.Id} was sent to the server's owner.", $"Cảm ơn bạn! Báo lỗi {report.Id} đã được gửi tới chủ server.");
+        return IsCheatingReport(report)
+            ? (report, $"Thank you! Your report {report.Id} was sent to this server's admins only.", $"Cảm ơn bạn! Báo cáo {report.Id} chỉ được gửi tới Ban quản trị của server này.")
+            : (report, $"Thank you! Your bug report {report.Id} was sent to the server's owner.", $"Cảm ơn bạn! Báo lỗi {report.Id} đã được gửi tới chủ server.");
     }
 
     /// <summary>The reports of an account, newest first.</summary>
