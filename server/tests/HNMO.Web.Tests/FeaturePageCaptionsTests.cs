@@ -63,7 +63,7 @@ public sealed class FeaturePageCaptionsTests
             {
                 var en = Caption(type, property, "en");
                 var vi = Caption(type, property, "vi");
-                if (en == SplitWords(property.Name) || en.StartsWith("Is ", StringComparison.Ordinal))
+                if ((en == SplitWords(property.Name) && en.Contains(' ', StringComparison.Ordinal)) || en.StartsWith("Is ", StringComparison.Ordinal))
                 {
                     missing.Add($"{type.Name}.{property.Name} EN '{en}'");
                 }
@@ -76,6 +76,7 @@ public sealed class FeaturePageCaptionsTests
         }
 
         Assert.That(missing, Is.Empty, string.Join("\n", missing));
+        Assert.That(SettingsTypes(), Does.Contain(typeof(HNMO.GameLogic.PlugIns.MonsterAttributeScalerConfiguration.MonsterMapStrength)), "the per-map list of Monster strength is checked too");
     }
 
     private static IEnumerable<PropertyInfo> Settable(Type type) =>

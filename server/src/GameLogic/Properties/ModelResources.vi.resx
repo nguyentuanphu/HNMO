@@ -439,4 +439,22 @@
   <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
     <value>Tính cả khi treo máy offline</value>
   </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Caption" xml:space="preserve">
+    <value>Sức mạnh theo bản đồ</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Description" xml:space="preserve">
+    <value>Các bản đồ có sức mạnh riêng. Trên các bản đồ này, cả năm chỉ số dùng phần trăm của bản đồ thay cho các giá trị ở trên.</value>
+  </data>
+  <data name="MonsterMapStrength_Map_Caption" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Caption" xml:space="preserve">
+    <value>Tăng tất cả chỉ số (%)</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Description" xml:space="preserve">
+    <value>Máu, sát thương, phòng thủ, tỉ lệ tấn công và tỉ lệ phòng thủ của quái trên bản đồ này; 0 giữ giá trị gốc.</value>
+  </data>
+  <data name="MonsterMapStrength_TypeCaption" xml:space="preserve">
+    <value>Sức mạnh bản đồ</value>
+  </data>
 </root>

@@ -147,18 +147,29 @@ public partial class ItemTable<TItem>
         await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Creates a new item: through the persistence context for types of the data model, directly for the plain settings
+    /// classes of plug-ins (e.g. the announcements of Server announcements, the maps of Monster strength), which no
+    /// context can create (the in-memory context claims to support every type, and failed with "Sequence contains no
+    /// matching element").
+    /// </summary>
+    private TItem CreateItem() =>
+        typeof(TItem).Assembly == typeof(HNMO.DataModel.Configuration.GameConfiguration).Assembly && this.PersistenceContext.IsSupporting(typeof(TItem))
+            ? this.PersistenceContext.CreateNew<TItem>()
+            : Activator.CreateInstance<TItem>();
+
     private async Task OnCreateClickAsync()
     {
         TItem? item = null;
         if (this._isInlineEditable)
         {
-            item = this.PersistenceContext.IsSupporting(typeof(TItem)) ? this.PersistenceContext.CreateNew<TItem>() : Activator.CreateInstance<TItem>();
+            item = this.CreateItem();
             this.Value ??= new List<TItem>();
             this.Value.Add(item);
             return;
         }
 
-        item ??= this.PersistenceContext.CreateNew<TItem>();
+        item ??= this.CreateItem();
 
         var parameters = new ModalParameters();
         parameters.Add(nameof(ModalCreateNew<TItem>.Item), item);

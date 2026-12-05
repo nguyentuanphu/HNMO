@@ -153,4 +153,22 @@
   <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
     <value>Also for offline leveling</value>
   </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Caption" xml:space="preserve">
+    <value>Strength per map</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Description" xml:space="preserve">
+    <value>Maps with their own strength. On these maps all five stats use the map's percentage instead of the values above.</value>
+  </data>
+  <data name="MonsterMapStrength_Map_Caption" xml:space="preserve">
+    <value>Map</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Caption" xml:space="preserve">
+    <value>Extra strength, all stats (%)</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Description" xml:space="preserve">
+    <value>Health, damage, defense, attack rate and defense rate of the monsters on this map; 0 keeps their base values.</value>
+  </data>
+  <data name="MonsterMapStrength_TypeCaption" xml:space="preserve">
+    <value>Map strength</value>
+  </data>
 </root>
