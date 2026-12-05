@@ -41,6 +41,7 @@
 #include "UI/RmlBridge/RmlWorkspaceParticipant.h"
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/RmlBridge/RmlTooltip.h"
+#include "UI/RmlBridge/ProjectedBox.h"
 #include "Core/Utilities/StringUtils.h"
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -109,10 +110,21 @@ SlotBox SlotBoxInReference(Rml::Element* element)
     const UI::Scaling::Transform bars = HudReferenceTransform(element->GetOwnerDocument());
     const Rml::Vector2f offset = element->GetAbsoluteOffset(Rml::BoxArea::Border);
     const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
-    box.left = UI::Scaling::LogicalX(bars, offset.x);
-    box.top = UI::Scaling::LogicalY(bars, offset.y);
-    box.width = size.x / bars.scaleX;
-    box.height = size.y / bars.scaleY;
+    // Where the box is drawn: the workspace placement scales the S9 HUD, which GetAbsoluteOffset() leaves out, so its
+    // tooltips opened far right of the hovered cell (i176).
+    namespace Projected = UI::RmlBridge::ProjectedBox;
+    const Projected::Box drawn =
+        Projected::ElementBoxOnWindow({offset.x, offset.y, size.x, size.y}, [element](Projected::Point& point) {
+            Rml::Vector2f projected(point.x, point.y);
+            if (!element->Project(projected))
+                return false;
+            point = {projected.x, projected.y};
+            return true;
+        });
+    box.left = UI::Scaling::LogicalX(bars, drawn.left);
+    box.top = UI::Scaling::LogicalY(bars, drawn.top);
+    box.width = drawn.width / bars.scaleX;
+    box.height = drawn.height / bars.scaleY;
     return box;
 }
 } // namespace

@@ -810,3 +810,11 @@ TEST_CASE("A cooldown wipe is measured on the S9 icon box, so half of the cool t
                   "width: 25dp; height: 35dp; }") != std::string::npos);
     CHECK(s9.find("max-height: 35dp") == std::string::npos);
 }
+
+TEST_CASE("An S9 list cell's hotkey digit sits inside its icon [ui][season]")
+{
+    // Modern puts the digit at 2dp, 2dp of the cell; S9's icon box starts at 5dp, 5dp, so the digit was drawn up and
+    // to the left of the icon (i174).
+    const std::string s9 = ReadShippedText("Interface/RmlUi/themes/s9/s9_frames.rcss");
+    CHECK(s9.find(".s9-frame .skill-cell .skill-hotkey-label { left: 7dp; top: 7dp; }") != std::string::npos);
+}

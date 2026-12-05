@@ -118,6 +118,8 @@ body { --item-cell: 26px; }
 }
 /* The cooldown is measured on the icon box, not the 45dp slot: at half of the cool time half of the icon is clear. */
 .s9-frame #skill_slots .cooldown-box, .s9-frame .skill-cell .cooldown-box { left: 5dp; top: 5dp; width: 25dp; height: 35dp; }
+/* A list cell's hotkey digit sits in the icon's top-left corner: modern's 2dp, 2dp is outside S9's icon box (5dp, 5dp). */
+.s9-frame .skill-cell .skill-hotkey-label { left: 7dp; top: 7dp; }
 .s9-frame #skill_slots .selected { border-width: 0px; background-color: rgba(232, 184, 80, 40); }
 .s9-frame .item-icon { left: 3dp; top: 3dp; width: 25dp; height: 25dp; }
 

@@ -159,6 +159,12 @@ target_compile_definitions(rml_stacking_order_tests PRIVATE
     MU_CLIENT_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/source"
 )
 
+# An element's box where it is drawn, transforms included (the S9 skill tooltips' anchor).
+mu_add_test(
+    NAME projected_box_tests
+    SOURCES test_projected_box.cpp
+)
+
 mu_add_test(
     NAME character_class_step_tests
     SOURCES test_character_class_step.cpp
