@@ -4,6 +4,8 @@
 #include "Core/Globals/_enum.h"
 #include "UI/HUD/Skills/SkillIconAtlas.h"
 #include "UI/HUD/Skills/MasterSkillTreeLayout.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/SkillHotkeyConfiguration.h"
 
 #include <array>
 #include <cstdint>
@@ -164,4 +166,75 @@ TEST_CASE("every rank 6-9 active skill names a sprite with art in both bundled t
     CHECK(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 524)));
     CHECK(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 567)));
     CHECK_FALSE(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 344)));
+}
+
+namespace
+{
+// A little-endian field of a skill's record in skill_eng.bmd (same XOR key as MagicIconInSkillData).
+int SkillDataField(const std::string& data, int skill, int offset, int bytes)
+{
+    constexpr int kRecord = 108;
+    constexpr unsigned char kKey[3] = {0xFC, 0xCF, 0xAB};
+    int value = 0;
+    for (int i = bytes - 1; i >= 0; --i)
+        value = (value << 8) | (static_cast<unsigned char>(data[skill * kRecord + offset + i]) ^ kKey[(offset + i) % 3]);
+    return value;
+}
+} // namespace
+
+TEST_CASE("the 18 rank 6-9 active skills: skill data, base skill, cooldown and hotkey number agree [ui][skills]")
+{
+    // The desktop client loads Data/Local/<lang>/Skill_<lang>.bmd in both Realms (OpenBasicData()), so these are the
+    // numbers its tooltip (name, cooldown) and the hotbar's cooldown sweep (SkillAttribute::Delay) use.
+    const std::string skillData = ReadText(std::filesystem::path(MU_BIN_DIR) / "Data/Local/Eng/skill_eng.bmd");
+    REQUIRE(skillData.size() == 650u * 108u + 4u);
+
+    struct Expected
+    {
+        int skill;
+        // The server's SkillDelays (server/src/GameLogic/SkillDelays.cs); Summon Satyros has none. Cure's own plug-in
+        // (CureSkillPlugIn) also holds it back for 20 s, which the skill data doesn't know: see the hotbar audit.
+        int delayMs;
+    };
+    constexpr Expected skills[] = {
+        {344, 10'000}, {346, 10'000}, {495, 10'000}, {497, 10'000}, {521, 60'000},  {524, 60'000},
+        {425, 3'000},  {426, 10'000}, {429, 10'000}, {430, 3'000},  {433, 3'000},   {427, 10'000},
+        {434, 10'000}, {432, 0},      {461, 10'000}, {463, 10'000}, {565, 120'000}, {567, 120'000},
+    };
+    REQUIRE(std::size(skills) == GameLogic::Skills::MasterActives::Table.size());
+
+    for (const Expected& expected : skills)
+    {
+        CAPTURE(expected.skill);
+        const auto* entry = GameLogic::Skills::MasterActives::Find(expected.skill);
+        REQUIRE(entry != nullptr);
+
+        // SkillUseType (byte 75) is the master active type, so the icon comes from the master atlas.
+        CHECK(SkillDataField(skillData, expected.skill, 75, 1) == SKILL_USE_TYPE_MASTERACTIVE);
+        // SkillBrand (byte 76) names the base skill of a strengthener, the same base the cast table uses.
+        const int brand = SkillDataField(skillData, expected.skill, 76, 4);
+        if (entry->base == entry->number)
+            CHECK(brand == 0);
+        else
+            CHECK(brand == static_cast<int>(entry->base));
+        // Delay (byte 64): the tooltip's cooldown line and the hotbar sweep match the server's skill delay.
+        CHECK(SkillDataField(skillData, expected.skill, 64, 4) == expected.delayMs);
+
+        // The skill keeps its full 16-bit number through the hotkey configuration the server stores.
+        namespace Hotkeys = GameLogic::Skills::HotkeyConfiguration;
+        const auto bytes = Hotkeys::Encode(static_cast<std::uint16_t>(expected.skill));
+        CHECK(Hotkeys::SkillNumber(bytes[0], bytes[1]) == expected.skill);
+        CHECK(Hotkeys::IsAssigned(Hotkeys::SkillNumber(bytes[0], bytes[1])));
+
+        // A strengthener has its own icon cell, not its base skill's.
+        if (entry->base != entry->number)
+            CHECK(MagicIconInSkillData(skillData, expected.skill) != MagicIconInSkillData(skillData, entry->base));
+    }
+}
+
+TEST_CASE("an empty skill slot draws no icon and names no sprite [ui][skills]")
+{
+    const SkillIcon none = ResolveSkillIcon({.skillType = 0, .skillUseType = SKILL_USE_TYPE_MASTERACTIVE, .magicIcon = 163});
+    CHECK(none.atlas == Atlas::None);
+    CHECK(IconSpriteName(none).empty());
 }
