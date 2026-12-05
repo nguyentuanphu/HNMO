@@ -288,6 +288,8 @@ internal static class ControlEndpoints
         // HNMO updates (owner's choice, 2026-11-21: the host presses "Update"; Updater.cs). The HNMO folder is the one
         // above the web folder; a folder without manifest.json (a developer's checkout) can't update itself.
         var adminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 8095;
+        // The build this launcher runs (version.json when it started), kept apart from what is installed later.
+        PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
         var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {

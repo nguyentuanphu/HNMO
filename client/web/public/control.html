@@ -158,6 +158,13 @@
 
     <section class="card control-main-card">
       <h2 data-i18n="updatesTitle">Updates</h2>
+      <!-- Which source built this HNMO (version.json buildMetadata): installed now, running since the start, offered. -->
+      <div id="buildInfo" style="margin-bottom:10px;font-size:0.9rem">
+        <div><strong data-copy="buildInstalled">Installed</strong>: <span id="buildInstalled">…</span></div>
+        <div><strong data-copy="buildRunning">Running</strong>: <span id="buildRunning">…</span></div>
+        <div><strong data-copy="buildAvailable">Available</strong>: <span id="buildAvailable">…</span></div>
+        <button type="button" id="btnCopyBuild" data-copy="copyBuild" style="margin-top:6px">Copy build info</button>
+      </div>
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnUpdates" data-i18n="btnCheckUpdates">Check for updates</button>
         <button type="button" id="btnApplyUpdate" hidden>Apply update</button>
@@ -431,6 +438,13 @@
       adminOff: ["off (the admin panel opens only on this computer)", "tắt (trang quản trị chỉ mở trên máy này)", "aus (das Adminpanel ist nur auf diesem Computer erreichbar)", "关闭（管理面板仅可在此计算机上访问）"],
       autoStart: ["Start the server when this computer starts: {setting}", "Tự khởi động máy chủ cùng máy tính: {setting}", "Server beim Start dieses Computers starten: {setting}", "随此计算机启动服务器：{setting}"],
       on: ["ON", "Bật", "Ein", "开启"],
+      buildInstalled: ["Installed", "Đã cài", "Installed", "Installed"],
+      buildRunning: ["Running", "Đang chạy", "Running", "Running"],
+      buildAvailable: ["Available", "Bản mới", "Available", "Available"],
+      copyBuild: ["Copy build info", "Sao chép thông tin bản dựng", "Copy build info", "Copy build info"],
+      buildCopied: ["Build info copied.", "Đã sao chép thông tin bản dựng.", "Build info copied.", "Build info copied."],
+      buildNotNamed: ["the update hub does not name its build", "máy chủ cập nhật không ghi bản dựng", "the update hub does not name its build", "the update hub does not name its build"],
+      buildNoneOffered: ["none offered (Check for updates)", "chưa có (bấm Kiểm tra cập nhật)", "none offered (Check for updates)", "none offered (Check for updates)"],
       off: ["OFF", "Tắt", "Aus", "关闭"],
       removeService: ["Remove system service", "Gỡ bỏ dịch vụ hệ thống", "Systemdienst entfernen", "移除系统服务"],
       installService: ["Install as a service", "Cài làm dịch vụ hệ thống", "Als Systemdienst installieren", "安装为系统服务"],
@@ -527,6 +541,7 @@
         localStorage.setItem('hnmo_lang', lang);
         applyLang();
         refresh();
+        renderBuild();
       };
     }
     document.getElementById('helpBtn').onclick = () => {
@@ -791,11 +806,49 @@
         }
       };
     }
+    // The build lines: the launcher's /api/control/update without asking the hub (installed, running, offered).
+    let buildStatus = null;
+    const buildLine = (b, version) => b ? `HNMO ${b.version ?? version ?? '?'} · ${b.buildLine}` : '—';
+    function buildText(label, b, version) {
+      if (!b) return `${label}: —\n`;
+      const lines = [`${label}: HNMO ${b.version ?? version ?? '?'}`, `  ${b.buildLine}`];
+      if (b.kind === 'metadata') {
+        lines.push(`  Commit: ${b.commitSha ?? 'none (built without git)'}`, `  Build id: ${b.buildId}`, `  Built (UTC): ${b.builtAtUtc}`,
+          `  State: ${b.revisionState}, source: ${b.source}${b.ciRunId ? ` (run ${b.ciRunId}, attempt ${b.ciRunAttempt})` : ''}`,
+          `  Target: ${b.packageTarget} (${b.platform}, ${b.architecture})`);
+      }
+      return lines.join('\n') + '\n';
+    }
+    function renderBuild() {
+      const u = buildStatus;
+      if (!u) return;
+      document.getElementById('buildInstalled').textContent = buildLine(u.installed, u.current);
+      document.getElementById('buildRunning').textContent = buildLine(u.running);
+      document.getElementById('buildAvailable').textContent = !u.latest ? copy('buildNoneOffered')
+        : u.availableBuild ? buildLine(u.availableBuild, u.latest) : `HNMO ${u.latest} · ${copy('buildNotNamed')}`;
+    }
+    async function refreshBuild(status) {
+      try { buildStatus = status ?? await api('/api/control/update'); renderBuild(); } catch { /* the lines keep their last text */ }
+    }
+    document.getElementById('btnCopyBuild').onclick = async () => {
+      await refreshBuild();
+      const u = buildStatus;
+      if (!u) return;
+      const text = buildText('Installed', u.installed, u.current) + buildText('Running', u.running)
+        + (u.latest ? (u.availableBuild ? buildText('Available', u.availableBuild, u.latest) : `Available: HNMO ${u.latest} (build not named by the update hub)\n`) : 'Available: none offered\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        showMsg(copy('buildCopied'));
+      } catch {
+        document.getElementById('portInfo').textContent = text; // no clipboard here: the text is shown to copy by hand
+      }
+    };
     document.getElementById('btnUpdates').onclick = async () => {
       try {
         const u = await api('/api/control/updates');
         const install = await api('/api/control/update?check=1');
         document.getElementById('btnApplyUpdate').hidden = !install.available;
+        refreshBuild(install);
         const info = document.getElementById('updateInfo');
         const link = /^https:\/\/[^\s]+$/.test(String(u.downloadUrl || '')) ? esc(u.downloadUrl) : '#';
         info.innerHTML = `<strong>${esc(u.latestTag)}</strong> (${esc(u.publishedAtSydney)}) — ${copy(u.isUpdateAvailable ? 'updateAvailable' : 'upToDate')} — <a href="${link}" target="_blank" rel="noopener">${copy('download')}</a><pre style="margin-top:8px">${esc(u.releaseNotes || '')}</pre>`;
@@ -856,6 +909,7 @@
 
     applyLang();
     refresh();
+    refreshBuild();
     refreshHostAccount();
     setInterval(refreshHostAccount, 4000);
 

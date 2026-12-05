@@ -162,6 +162,40 @@ public class UpdaterBuildMetadataTests
         }
     }
 
+    [Test]
+    public async Task TheStatusShowsTheInstalledRunningAndOfferedBuildsAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-builds-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version": "1.0.2", "build": "HNMO-x-20261204"}""");
+            File.WriteAllText(Path.Combine(root, "manifest.json"), """{"version":"1.0.2","build":"HNMO-x-20261204","files":[]}""");
+            var handler = new StubHubHandler((_, _) =>
+            {
+                var answer = """
+                    {"manifestVersion":"1.0.3","downloadBase":"https://hub.example/api/update-file","token":"tok",
+                     "files":[{"path":"version.json","sha256":"9999999999999999999999999999999999999999999999999999999999999999","size":10}],
+                     "buildMetadata":{"schemaVersion":1,"buildId":"20261205T010203Z-0123456789ab-1a2b3c4d","commitSha":"0123456789abcdef0123456789abcdef01234567","shortSha":"0123456789ab","builtAtUtc":"2026-12-05T01:02:03Z","dirty":false,"revisionState":"clean","source":"ci","packageTarget":"portable","platform":"portable","architecture":"multi","ciRunId":"1","ciRunAttempt":"1"}}
+                    """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer) });
+            });
+            var updater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+            var status = await updater.StatusAsync(true, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(status.Installed!.BuildLine, Is.EqualTo("Build revision: Unknown (legacy package)"), "a legacy package never crashes the status");
+            Assert.That(status.Running, Is.Not.Null);
+            Assert.That(status.AvailableBuild!.ShortSha, Is.EqualTo("0123456789ab"));
+            Assert.That(status.AvailableBuild.Version, Is.EqualTo("1.0.3"));
+            var json = JsonSerializer.Serialize(status, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.That(json, Does.Contain("\"buildLine\":\"Build revision: Unknown (legacy package)\""));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     private sealed class StubClientFactory(HttpMessageHandler handler) : IHttpClientFactory
