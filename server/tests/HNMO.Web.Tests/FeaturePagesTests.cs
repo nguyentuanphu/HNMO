@@ -87,7 +87,7 @@ public sealed class FeaturePagesTests
         var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
         var money = profile.FindIndex(e => e.SectionEn == "Money");
         var next = profile.FindIndex(money + 1, e => e.SectionEn is not null);
-        Assert.That(profile.GetRange(money, next - money).Select(e => e.Route), Is.EqualTo(new[] { "payments", "coins-currencies", "bank-topups", "stripe", "topup-milestones", "licence" }));
+        Assert.That(profile.GetRange(money, next - money).Select(e => e.Route), Is.EqualTo(new[] { "payments", "coins-currencies", "bank-topups", "stripe", "topup-milestones", "server-plan" }));
     }
 
     /// <summary>Every plug-in with its own page has settings, and its page is in the menu; the Plugins list links there.</summary>

@@ -20,6 +20,8 @@ using QRCoder;
 /// <summary>
 /// The licence shop (owner, 2026-11-28): the licence in use, the hub's packages, a 14-day trial, and paying by card,
 /// PayOS or a bank transfer (VietQR drawn here); the licence arrives and is used without a restart.
+/// Shown as "Server plan" (owner, 2026-12-06): a host without a licence is on the Free plan and sees its limits and a
+/// small Upgrade button, never "licence", "trial", "renewal" or "expired". The old address /licence opens /server-plan.
 /// </summary>
 public partial class Licence : ComponentBase, IDisposable
 {
@@ -38,6 +40,7 @@ public partial class Licence : ComponentBase, IDisposable
     private bool _busy;
     private string _upgradeTo = string.Empty;
     private string _toMachine = string.Empty;
+    private bool _showPlans;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = null!;
@@ -54,10 +57,24 @@ public partial class Licence : ComponentBase, IDisposable
     [Inject]
     private ILogger<Licence> Logger { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
     /// <summary>Gets a value indicating whether the hub is off on this server (tests and offline hosts).</summary>
     private static bool HubOff => DeveloperHub.Url.Length == 0;
 
+    private static bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     private bool Waiting => this._hub.Purchase is not null;
+
+    /// <summary>Gets a value indicating whether the server is on the Free plan (no usable plan file).</summary>
+    private bool IsFree => this._status is not { IsValid: true };
+
+    /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan, while a payment waits, or after "Upgrade".</summary>
+    private bool ShowPlans => !this.IsFree || this.Waiting || this._showPlans;
+
+    /// <summary>Gets a value indicating whether the HNMO developer keeps folders to the plan's count on this computer.</summary>
+    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced(DateTime.UtcNow);
 
     /// <inheritdoc />
     public void Dispose()
@@ -77,6 +94,16 @@ public partial class Licence : ComponentBase, IDisposable
         "aud" => string.Format(CultureInfo.InvariantCulture, "A${0:0.00}", amount / 100m),
         _ => string.Format(CultureInfo.InvariantCulture, "US${0:0.00}", amount / 100m),
     };
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // The old address (/licence) keeps working and opens the page under its new name.
+        if (AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "licence")
+        {
+            this.Navigation.NavigateTo(ServerPlanText.Route, replace: true);
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -149,11 +176,11 @@ public partial class Licence : ComponentBase, IDisposable
     private string? PurchaseStatusText() => this._hub.Purchase?.HubStatus switch
     {
         "needs-review" => L(
-            "Your payment was received, but the licence could not be changed automatically (for example the licence changed meanwhile). The HNMO developer will review this order; by default it is refunded by hand. Nothing was added to your licence.",
-            "Đã nhận thanh toán nhưng giấy phép chưa tự đổi được (ví dụ giấy phép đã thay đổi trong lúc đó). Nhà phát triển HNMO sẽ xem lại đơn này; mặc định là hoàn tiền thủ công. Giấy phép của bạn chưa được thêm gì."),
+            "Your payment was received, but the plan could not be changed automatically (for example the plan changed meanwhile). The HNMO developer will review this order; by default it is refunded by hand. Nothing was added to your plan.",
+            "Đã nhận thanh toán nhưng gói chưa tự đổi được (ví dụ gói đã thay đổi trong lúc đó). Nhà phát triển HNMO sẽ xem lại đơn này; mặc định là hoàn tiền thủ công. Gói của bạn chưa được thêm gì."),
         "paid" => L("The hub is confirming your payment.", "Hub đang xác nhận thanh toán của bạn."),
         "awaiting-transfer" => L("Waiting for your transfer to be confirmed by the HNMO developer.", "Đang chờ nhà phát triển HNMO xác nhận chuyển khoản."),
-        _ => L("Waiting for the hub to confirm the payment. The licence arrives here by itself.", "Đang chờ hub xác nhận thanh toán. Giấy phép sẽ tự về đây."),
+        _ => L("Waiting for the hub to confirm the payment. The plan arrives here by itself.", "Đang chờ hub xác nhận thanh toán. Gói sẽ tự về đây."),
     };
 
     private IEnumerable<HubLicencePackage> UpgradeTargets() =>
@@ -172,7 +199,7 @@ public partial class Licence : ComponentBase, IDisposable
             return true;
         }
 
-        this.Say(L("Only an administrator can buy a licence.", "Chỉ quản trị viên mới mua được giấy phép."), error: true);
+        this.Say(L("Only an administrator can change the server plan.", "Chỉ quản trị viên mới đổi được gói máy chủ."), error: true);
         return false;
     }
 
@@ -200,7 +227,7 @@ public partial class Licence : ComponentBase, IDisposable
 
             if (this.ExceedsFolders(package))
             {
-                this.Say(L($"This licence can add {this.RemainingFolders} more folder(s) at most (the limit is {DeveloperHub.MaximumFolders}); this package adds {package.AddFolders}.", $"Giấy phép này chỉ thêm được tối đa {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}); gói này thêm {package.AddFolders}."), error: true);
+                this.Say(L($"This plan can add {this.RemainingFolders} more folder(s) at most (the limit is {DeveloperHub.MaximumFolders}); this package adds {package.AddFolders}.", $"Gói này chỉ thêm được tối đa {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}); gói này thêm {package.AddFolders}."), error: true);
                 return;
             }
 
@@ -298,15 +325,16 @@ public partial class Licence : ComponentBase, IDisposable
         var check = this.SettingsService.CheckLicense(content);
         if (!check.IsValid)
         {
-            this.Say(check.Message, error: true);
+            var (problemEn, problemVi) = ServerPlanText.Problem(check, freeLimitsNow: false);
+            this.Say(L(problemEn, problemVi), error: true);
             return false;
         }
 
         await this.SettingsService.SaveLicenseFileAsync(this._settings?.LicenseFilePath, content).ConfigureAwait(true);
         this._status = this.SettingsService.ApplyLicense(this._settings?.LicenseFilePath);
         (this._payUrl, this._bank, this._bankQrSvg) = (null, null, null);
-        this.ToastService.ShowSuccess(L($"The licence is in use: up to {this._status.MaximumPlayers} players at once.", $"Giấy phép đang được dùng: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."));
-        this.Say(L("The licence arrived and is in use. No restart is needed.", "Giấy phép đã về và đang được dùng. Không cần khởi động lại."), error: false);
+        this.ToastService.ShowSuccess(L($"The plan is in use: up to {this._status.MaximumPlayers} players at once.", $"Gói đang được dùng: tối đa {this._status.MaximumPlayers} người chơi cùng lúc."));
+        this.Say(L("The plan arrived and is in use. No restart is needed.", "Gói đã về và đang được dùng. Không cần khởi động lại."), error: false);
         return true;
     }
 

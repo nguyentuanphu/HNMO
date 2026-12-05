@@ -162,7 +162,7 @@ public class HostSettingsPageTests
         cut.Find("#license-text").Change("not a license");
         cut.Find("#license-paste-save").Click();
         Assert.That(fakeService.SavedLicense, Is.Null, "a bad license is not written");
-        Assert.That(cut.Markup, Does.Contain("broken"));
+        Assert.That(cut.Markup, Does.Contain("This plan file can").And.Contain("Nothing was changed").And.Not.Contain("broken"));
 
         cut.Find("#license-text").Change("GOOD");
         cut.Find("#license-paste-save").Click();

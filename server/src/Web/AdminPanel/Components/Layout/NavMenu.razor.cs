@@ -61,7 +61,7 @@ public partial class NavMenu : IDisposable
         "server-logs",
         "server-control",
         "host-settings",
-        "licence",
+        "server-plan",
         "logging-configuration",
         "network-analyzer",
     };

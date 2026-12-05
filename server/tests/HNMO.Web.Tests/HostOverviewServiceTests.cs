@@ -58,7 +58,7 @@ public sealed class HostOverviewServiceTests
 
         var problems = HostOverviewService.Problems(overview, crashes);
 
-        Assert.That(problems.Select(p => p.Link), Is.EqualTo(new[] { "server-logs?tab=files", "servers", "servers", "seasons", "licence", "licence", "crash-watch" }));
+        Assert.That(problems.Select(p => p.Link), Is.EqualTo(new[] { "server-logs?tab=files", "servers", "servers", "seasons", "server-plan", "server-plan", "crash-watch" }));
         Assert.That(problems.Last().TextEn, Does.Contain("exit code 7"));
         Assert.That(HostOverviewService.Problems(overview with { DatabaseUp = true, ConnectServerUp = true, Seasons = [], FolderSeat = FolderSeatStatus.Off, Licence = overview.Licence with { Exists = false } }, []), Is.Empty);
     }

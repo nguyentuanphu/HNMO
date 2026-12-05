@@ -55,6 +55,23 @@ public class EveryAdminPageHelpTests
             .SelectMany(type => new[] { "en", "vi" }
                 .Select(lang => new TestCaseData(type, lang).SetName($"PageHelp_Render_{type.Name}_{lang}")));
 
+    /// <summary>
+    /// Words that name the old "licence" of the server plan (owner decision 6 Dec 2026: the page and its texts say
+    /// "Server plan" / "Gói máy chủ"; a host without a plan file is on the Free plan).
+    /// </summary>
+    private static readonly string[] PlanWordsNoLongerUsed = ["licence", "license", "giấy phép"];
+
+    /// <summary>
+    /// Texts that may keep such a word because they are not about the server plan: legal warnings about licences from
+    /// the authorities (escrow page). Software licences (MIT, third-party notices) are not rendered by admin pages.
+    /// </summary>
+    private static readonly string[] AllowedLicenceTexts =
+    [
+        "licensed payment intermediaries",
+        "formally licensed",
+        "không có giấy phép hợp pháp",
+    ];
+
     private static IEnumerable<Type> DiscoverPageTypes()
         => typeof(PageHelp).Assembly
             .GetTypes()
@@ -115,6 +132,14 @@ public class EveryAdminPageHelpTests
             Assert.That(questionButtons, Is.Empty, $"{pageType.Name} ({language}) still renders a '?' help button: {string.Join(" | ", questionButtons.Take(3))}");
             Assert.That(cut.Markup, Does.Not.Contain("How to use this page").And.Not.Contain("Cách dùng trang này"), $"{pageType.Name} ({language}) still names the old help button");
 
+            // Server plan (6 Dec 2026): no page shows "licence", "license" or "giấy phép" in its text, hints or placeholders.
+            var leftovers = VisibleTexts(cut.Nodes)
+                .Select(text => AllowedLicenceTexts.Aggregate(text, (rest, allowed) => rest.Replace(allowed, string.Empty, StringComparison.OrdinalIgnoreCase)))
+                .Where(text => PlanWordsNoLongerUsed.Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                .Select(text => text.Trim())
+                .ToList();
+            Assert.That(leftovers, Is.Empty, $"{pageType.Name} ({language}) still says licence: {string.Join(" | ", leftovers.Take(3))}");
+
             // Third-party QuickGrid column-sort buttons carry class "col-title" and expose no Title parameter.
             var untitledButtons = cut.FindAll("button")
                 .Where(b => !b.ClassList.Contains("col-title") && string.IsNullOrWhiteSpace(b.GetAttribute("title")))
@@ -127,6 +152,40 @@ public class EveryAdminPageHelpTests
             AdminResources.Culture = prevAdmin;
             SharedResources.Culture = prevShared;
             CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
+    /// <summary>The text a person can read on the page: text (not scripts or styles) and the hints, placeholders and labels.</summary>
+    /// <param name="nodes">The rendered nodes.</param>
+    /// <returns>Each text and attribute value.</returns>
+    private static IEnumerable<string> VisibleTexts(AngleSharp.Dom.INodeList nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node is AngleSharp.Dom.IElement element)
+            {
+                if (element.TagName is "SCRIPT" or "STYLE")
+                {
+                    continue;
+                }
+
+                foreach (var name in new[] { "title", "placeholder", "aria-label", "alt", "value" })
+                {
+                    if (element.GetAttribute(name) is { Length: > 0 } attribute && (name != "value" || element.TagName is "BUTTON" or "OPTION" || element.GetAttribute("type") is "button" or "submit"))
+                    {
+                        yield return attribute;
+                    }
+                }
+            }
+            else if (node.NodeType == AngleSharp.Dom.NodeType.Text && node.TextContent.Trim().Length > 0)
+            {
+                yield return node.TextContent;
+            }
+
+            foreach (var text in VisibleTexts(node.ChildNodes))
+            {
+                yield return text;
+            }
         }
     }
 

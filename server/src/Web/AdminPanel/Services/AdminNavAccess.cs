@@ -27,7 +27,7 @@ public static class AdminNavAccess
     {
         "discord",
         "host-settings",
-        "licence",
+        "server-plan",
         "logging-configuration",
     };
 

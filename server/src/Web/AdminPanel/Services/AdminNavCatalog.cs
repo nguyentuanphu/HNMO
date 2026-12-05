@@ -20,7 +20,7 @@ public static class AdminNavCatalog
             "Dashboard",
             "Tổng quan",
             [
-                new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, licence, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "servers", "worlds", "admin-guide"),
+                new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "servers", "worlds", "admin-guide"),
                 new("server-control", "dashboard", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Stop HNMO; start, stop and restart the local services, backups, ports and updates.", "Tắt HNMO; bật, tắt, khởi động lại dịch vụ trên máy, sao lưu, cổng và cập nhật.", "host-settings", "server-logs", "state-retention"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "chat-log", "activity-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
@@ -36,9 +36,9 @@ public static class AdminNavCatalog
                 new("payments", "profile", "oi-spreadsheet", "Payments overview", "Tổng quan thanh toán", "Every top-up of the players: totals per day and method, and the ones waiting for the money.", "Mọi lần nạp của người chơi: tổng theo ngày và phương thức, và các lần đang chờ tiền về.", "bank-topups", "topup-milestones", "coins-currencies") { SectionEn = "Money", SectionVi = "Tiền" },
                 new("coins-currencies", "profile", "oi-dollar", "Coins & currencies", "Xu & tiền tệ", "Goblin Points for play time and the coins and items allowed as player shop prices.", "Goblin Point theo thời gian chơi, và coin, vật phẩm được dùng làm giá trong cửa hàng cá nhân.", "cash-shop-catalog", "bank-topups", "onboarding-starter-kit"),
                 new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts"),
-                new("stripe", "profile", "oi-credit-card", "Stripe card payments", "Thanh toán thẻ Stripe", "Stripe Checkout for the website's coin packages (test cards).", "Stripe Checkout cho gói coin trên website (thẻ thử nghiệm).", "bank-topups", "topup-milestones", "licence"),
+                new("stripe", "profile", "oi-credit-card", "Stripe card payments", "Thanh toán thẻ Stripe", "Stripe Checkout for the website's coin packages (test cards).", "Stripe Checkout cho gói coin trên website (thẻ thử nghiệm).", "bank-topups", "topup-milestones", "server-plan"),
                 new("topup-milestones", "profile", "oi-dollar", "Top-up Milestones", "Thưởng mốc nạp", "Configure cumulative VND top-up reward tiers and VietQR.", "Thiết lập mốc nạp tích lũy, thưởng và VietQR.", "cash-shop-catalog", "gift-codes", "host-settings"),
-                new("licence", "profile", "oi-key", "Licence", "Giấy phép", "Your HNMO licence: players, seasons, expiry; buy, renew or start the trial.", "Giấy phép HNMO: số người chơi, season, hạn dùng; mua, gia hạn hoặc dùng thử.", "host-settings", "seasons", "server-control"),
+                new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan and its limits: players at once and seasons; a paid plan raises them.", "Gói đang dùng và giới hạn: số người chơi cùng lúc và season; gói trả phí nâng các giới hạn này.", "host-settings", "seasons", "server-control") { SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
                 new("team", "profile", "oi-people", "Team & Permissions", "Nhóm & Phân quyền", "Manage members, custom roles from templates, and API keys.", "Quản lý thành viên, vai trò tùy chỉnh từ mẫu và khóa API.", "users", "api-keys", "host-profile") { SectionEn = "Team & permissions", SectionVi = "Đội ngũ & phân quyền" },
                 new("users", "profile", "oi-key", "Admin Users", "Tài khoản Admin", "Manage panel operator logins, roles, and 2FA enforcement.", "Quản lý tài khoản đăng nhập bảng điều khiển và phân quyền.", "api-keys", "account/security", "audit"),
                 new("account/security", "profile", "oi-lock-locked", "2FA & Security", "Bảo mật 2 lớp (2FA)", "Set up authenticator two-factor security for your admin login.", "Thiết lập xác thực hai lớp cho tài khoản quản trị.", "users", "api-keys", "audit"),
@@ -291,7 +291,8 @@ public static class AdminNavCatalog
                 || e.TitleVi.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || e.DescriptionEn.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || e.DescriptionVi.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || e.Route.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || e.Route.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (e.SearchKeywords?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))
             .Where(e => isVisible is null || isVisible(e))
             .OrderByDescending(e =>
                 e.TitleEn.StartsWith(term, StringComparison.OrdinalIgnoreCase)

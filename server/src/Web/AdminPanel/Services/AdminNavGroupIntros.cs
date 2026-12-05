@@ -18,8 +18,8 @@ public static class AdminNavGroupIntros
             "Dashboard: the state of the host at a glance. It shows players online, the servers and the economy, and lets you start, stop and back up. Look here first when something seems wrong.",
             "Tổng quan: tình trạng máy chủ trong nháy mắt. Hiện người chơi online, các máy chủ và kinh tế, và cho phép bật, tắt, sao lưu. Xem ở đây trước khi có gì bất thường."),
         ["profile"] = (
-            "Admin profile & money: your server's name, website and logo, the money players pay, your licence and who may use this panel. These settings count for every season.",
-            "Hồ sơ quản trị & tiền: tên máy chủ, website và logo, tiền người chơi nạp, giấy phép và ai được dùng trang quản trị. Các cài đặt này áp dụng cho mọi mùa."),
+            "Admin profile & money: your server's name, website and logo, the money players pay, your server plan and who may use this panel. These settings count for every season.",
+            "Hồ sơ quản trị & tiền: tên máy chủ, website và logo, tiền người chơi nạp, gói máy chủ và ai được dùng trang quản trị. Các cài đặt này áp dụng cho mọi mùa."),
         ["shared"] = (
             "Shared (all seasons): player accounts, bans, news, website email and the Discord bridge. They are kept once for every season, so a change here reaches all seasons at once.",
             "Dùng chung (mọi mùa): tài khoản người chơi, khóa, tin tức, email website và cầu nối Discord. Chúng lưu một lần cho mọi mùa, nên thay đổi ở đây áp dụng cho tất cả các mùa cùng lúc."),

@@ -1,5 +1,5 @@
 @* The host's overview on the Dashboard (#506 Phase 2, i045 "Host page -> Dashboard"; Administrators only): is
-   everything running, the addresses, the licence, the version, the last backup and the problems. It was the page
+   everything running, the addresses, the server plan, the version, the last backup and the problems. It was the page
    /host, which now opens the Dashboard at this section. *@
 @using System.Globalization
 @using HNMO.Interfaces
@@ -72,15 +72,15 @@ else
 
         <section class="col-12 col-lg-6" id="host-licence" aria-labelledby="host-licence-title">
             <div class="card h-100"><div class="card-body">
-                <h2 class="h5" id="host-licence-title">@L("Licence", "Giấy phép")</h2>
+                <h2 class="h5" id="host-licence-title">@L("Server plan", "Gói máy chủ")</h2>
                 @if (o.Licence is { IsValid: true } licence)
                 {
-                    <p class="mb-1"><strong>@licence.Licensee</strong>: @L($"up to {licence.MaximumPlayers} players at once", $"tối đa {licence.MaximumPlayers} người chơi cùng lúc")</p>
-                    <p class="mb-1">@L("Valid until", "Hiệu lực đến"): @(licence.Expires is { } end ? end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : L("for good", "vĩnh viễn"))</p>
+                    <p class="mb-1">@L("Current plan: Paid", "Gói hiện tại: Trả phí") (<strong>@licence.Licensee</strong>): @L($"up to {licence.MaximumPlayers} players at once", $"tối đa {licence.MaximumPlayers} người chơi cùng lúc")</p>
+                    <p class="mb-1">@(licence.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</p>
                 }
                 else
                 {
-                    <p class="mb-1">@L($"No licence: up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once (free).", $"Chưa có giấy phép: tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc (miễn phí).")</p>
+                    <p class="mb-1">@L($"Current plan: Free (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Miễn phí (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
                 @if (o.FolderSeat.Enforced)
@@ -88,7 +88,7 @@ else
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }
 
-                <a href="licence" class="btn btn-sm btn-outline-primary" id="host-licence-link">@L("Buy or renew", "Mua hoặc gia hạn")</a>
+                <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@(o.Licence is { IsValid: true } ? L("Plan details", "Chi tiết gói") : L("See plans", "Xem các gói"))</a>
             </div></div>
         </section>
 

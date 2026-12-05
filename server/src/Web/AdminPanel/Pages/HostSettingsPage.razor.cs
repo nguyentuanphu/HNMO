@@ -179,7 +179,8 @@ public partial class HostSettingsPage
         var check = this.SettingsService.CheckLicense(content);
         if (!check.IsValid)
         {
-            this._errors.Add(L($"This license can't be used: {check.Message} Nothing was changed.", $"Không dùng được giấy phép này: {check.Message} Chưa thay đổi gì."));
+            var (problemEn, problemVi) = ServerPlanText.Problem(check, freeLimitsNow: false);
+            this._errors.Add(L($"This plan file can't be used: {problemEn} Nothing was changed.", $"Không dùng được tệp gói này: {problemVi} Chưa thay đổi gì."));
             return;
         }
 
@@ -187,7 +188,7 @@ public partial class HostSettingsPage
         {
             await this.SettingsService.SaveLicenseFileAsync(this._settings!.LicenseFilePath, content).ConfigureAwait(true);
             this._licenseStatus = this.SettingsService.ApplyLicense(this._settings.LicenseFilePath);
-            this._statusMessage = L($"License saved and in use: up to {this._licenseStatus.MaximumPlayers} players at once.", $"Đã lưu và đang dùng giấy phép: tối đa {this._licenseStatus.MaximumPlayers} người chơi cùng lúc.");
+            this._statusMessage = L($"Plan saved and in use: up to {this._licenseStatus.MaximumPlayers} players at once.", $"Đã lưu và đang dùng gói: tối đa {this._licenseStatus.MaximumPlayers} người chơi cùng lúc.");
         }
         catch (Exception ex)
         {
@@ -255,7 +256,7 @@ public partial class HostSettingsPage
                 this._statusMessage = status switch
                 {
                     "declined" => L("The HNMO developer declined the request.", "Nhà phát triển HNMO đã từ chối yêu cầu."),
-                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong giấy phép sẽ tự về đây."),
+                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong gói sẽ tự về đây."),
                     _ => L("The hub couldn't be asked now; try later.", "Chưa hỏi được hub lúc này; hãy thử lại sau."),
                 };
             }

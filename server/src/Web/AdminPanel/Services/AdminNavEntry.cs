@@ -29,6 +29,12 @@ public sealed record AdminNavEntry(
     /// <summary>Gets the localized sub-heading, or <c>null</c> when the page starts no sub-section.</summary>
     public string? LocalizedSection => this.SectionEn is null ? null : Translate(this.SectionEn, this.SectionVi ?? this.SectionEn, null, null);
 
+    /// <summary>
+    /// Gets extra words the header search also finds this page by, never shown (for example the old name "licence"
+    /// of the Server plan page, so people who search for it still find the page).
+    /// </summary>
+    public string? SearchKeywords { get; init; }
+
     /// <summary>Gets what the page's settings apply to: every season (shared) or the season of this panel.</summary>
     public AdminNavScope Scope { get; init; } = AdminNavScope.ThisSeason;
 

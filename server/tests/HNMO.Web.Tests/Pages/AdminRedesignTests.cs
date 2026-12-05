@@ -49,6 +49,7 @@ public class AdminRedesignTests
         "hnmo-update",
         "config-updates",
         "merchants/legacy",
+        "licence", // the old address of Server plan (6 Dec 2026), opens /server-plan
     };
 
     /// <summary>Verifies every catalog route is unique and has complete EN/VI metadata.</summary>

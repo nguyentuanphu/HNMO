@@ -4800,7 +4800,7 @@
     <value>Kết nối cơ sở dữ liệu</value>
   </data>
   <data name="HostSettingsLicenseSection" xml:space="preserve">
-    <value>Giấy phép người chơi</value>
+    <value>Gói máy chủ</value>
   </data>
   <data name="HostSettingsSaveButton" xml:space="preserve">
     <value>Lưu cài đặt</value>
@@ -5211,7 +5211,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Cả hai season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://localhost:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và giấy phép.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://localhost:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Mở khoá chồng đồ</value>
   </data>
@@ -5234,7 +5234,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
-    <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên giấy phép của server.</value>
+    <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>
   </data>
   <data name="ArenaSettingsPage" xml:space="preserve">
     <value>Nhân vật &amp; trận đấu Đấu trường</value>

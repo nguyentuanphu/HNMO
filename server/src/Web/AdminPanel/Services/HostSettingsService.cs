@@ -192,7 +192,7 @@ public sealed class HostSettingsService : IHostSettingsService
         if ((!string.IsNullOrWhiteSpace(configuredPath) && !HostSettingsValidator.IsInsideInstallFolder(configuredPath))
             || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The license file must be saved inside the HNMO folder.");
+            throw new InvalidOperationException("The plan file must be saved inside the HNMO folder.");
         }
 
         var dir = Path.GetDirectoryName(resolved);

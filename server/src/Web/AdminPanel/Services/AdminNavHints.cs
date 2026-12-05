@@ -109,7 +109,7 @@ public static class AdminNavHints
         ["host-settings"] = ("Ports, database, email", "Cổng, cơ sở dữ liệu, email"),
         ["host-profile"] = ("Name, website, Discord, logo", "Tên, website, Discord, logo"),
         ["website-appearance"] = ("Website theme, six previews", "Giao diện website, sáu mẫu"),
-        ["licence"] = ("Licence, trial and renewal", "Giấy phép, dùng thử, gia hạn"),
+        ["server-plan"] = ("Your plan and its limits", "Gói đang dùng và giới hạn"),
         ["crash-watch"] = ("Crashes and restarts", "Sự cố và khởi động lại"),
         ["import-server"] = ("Bring in another server", "Nhập dữ liệu server khác"),
         ["maintenance-tools"] = ("Clean-up and fixes", "Dọn dẹp và sửa lỗi"),

@@ -14,7 +14,7 @@ On the first start after upgrading, HNMO automatically migrates existing values 
 - **Ports & public address**: Web port (`8080`), Admin port (`8095`), Connect server port (`44406`), Database port (`55432`), Public address, and Open browser URL.
 - **Web bridge & launcher**: `WebUrls`, `WebRoot`, `DataPath`, `VendorPath`, `RelayAllowedHosts`, `RelayAllowLoopback`, `RelayConnectTimeoutSeconds`, `LauncherEnabled`, `PostgresPath`, `SavePath`, `ServerPath`, and `ServerProgram`.
 - **Database connection**: `DatabaseHost`, `DatabaseName`, `DatabaseUser`, and password updates (the current password is never displayed).
-- **Player license**: License file path, active limit/machine ID status, and `.hnmo` license upload.
+- **Server plan**: the plan in use (Free: up to 10 players at once), this computer's id, uploading a `.hnmo` plan file, and the plan file path. Buying or changing a plan is on the **Server plan** page.
 
 ## Restarting HNMO
 

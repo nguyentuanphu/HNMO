@@ -65,7 +65,7 @@ ACCOUNTS AND COINS
   First, once, on the host computer:
     1. Open http://localhost:8080/control when HNMO is ready: it asks for the host account (name,
        private e-mail, password of 12 or more characters). Nothing is made for you. Then sign in
-       to the admin panel; its first page ("Host") shows the status, addresses and licence.
+       to the admin panel; its first page ("Host") shows the status, addresses and server plan.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
@@ -92,7 +92,7 @@ ADMIN PANEL
   browser is trusted for 30 days (only the password then); "Forget every trusted browser"
   on that page ends it everywhere. The same address opens every panel:
   Season 9's under ".../s9/", the Arena's under ".../arena/", one sign-in for all.
-  From afar, Host settings shows only the licence (ports and folders: host computer only).
+  From afar, Host settings shows only the server plan (ports and folders: host computer only).
 
 UPDATES
   Admin panel, "HNMO update": shows this folder's version and the newest one, with its
@@ -103,11 +103,11 @@ UPDATES
   What happened is in save/logs/update.log; the backup is in save/backups.
 
 PLAYERS AT ONCE
-  Up to 10 players can be in the game at once, Season 6.3, Season 9 and the Arena
-  together (an account playing in two of them counts once). A license file from the owner
-  (license.hnmo) raises that: put it next to "Start HNMO" and restart. The server's log
-  says what it allows ("HNMO license: ...") and this computer's id, which the owner needs
-  for a license tied to this computer.
+  The Free plan lets up to 10 players be in the game at once, Season 6.3, Season 9 and the
+  Arena together (an account playing in two of them counts once). A paid plan raises that:
+  admin panel, "Server plan". A plan file from the owner (license.hnmo) works too: put it
+  next to "Start HNMO" and restart. The server's log says what it allows ("HNMO license: ...")
+  and this computer's id, which the owner needs for a plan tied to this computer.
 
 PLAY WITH FRIENDS
   One person runs this folder (the host); friends need only a web browser.
