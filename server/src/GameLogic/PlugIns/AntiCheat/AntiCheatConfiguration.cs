@@ -25,6 +25,15 @@ public sealed class AntiCheatConfiguration
     /// <summary>Gets or sets a value indicating whether loopback addresses (127.0.0.1 / ::1) are exempt from the per-IP limit (useful for local web bridge).</summary>
     public bool ExemptLoopbackFromIpLimit { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether going over <see cref="MaxConnectionsPerIp"/> is only written to the audit
+    /// log (the default): the player stays connected. Off, the player is disconnected as before. Families, internet
+    /// cafes and mobile networks share addresses, so the limit stays log-only until the owner approves a setting. This is
+    /// the Anti-Cheat's own limit; the connect server's limit and the "Maximum connections per IP" plugin keep their own
+    /// settings.
+    /// </summary>
+    public bool IpLimitLogOnly { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether server-side attack interval validation is active.</summary>
     public bool EnableAttackFrequencyCheck { get; set; } = true;
 

@@ -14,6 +14,9 @@ using System.Net;
 /// </summary>
 public static class AntiCheatEngine
 {
+    /// <summary>The audit log's action of a violation which was only written down (no kick, ban or block).</summary>
+    public const string LoggedOnlyAction = "Logged";
+
     /// <summary>
     /// Normalizes a raw IP address or endpoint string cleanly.
     /// </summary>

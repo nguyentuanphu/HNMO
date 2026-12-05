@@ -162,6 +162,37 @@ public sealed class GmCommandPermissionTests
         Assert.That(audits[0].Allowed, Is.False);
     }
 
+    /// <summary>
+    /// A GM command from a character who isn't a GM isn't run and is kept in the GM audit and the Activity Log as
+    /// "Denied (not a GM)"; nothing else happens to the character (log only).
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task GmCommandOfANormalCharacterIsAuditedAsRefusedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(new NoticeChatCommandPlugIn());
+
+        var character = PlayerTestHelper.CreateCharacter(context);
+        character.Name = "NotAGm";
+        character.CharacterStatus = CharacterStatus.Normal;
+        var player = new GmTestPlayer(context);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+
+        var store = new GmPermissionStore(this._stateFile, this._activityFile);
+        var processor = new ChatMessageCommandProcessor(store);
+        await processor.ProcessMessageAsync(player, ("/goldnotice Hello", player.Name)).ConfigureAwait(false);
+
+        var audits = store.ListAuditEntries(10);
+        Assert.That(audits, Has.Count.EqualTo(1));
+        Assert.That(audits[0].Allowed, Is.False);
+        Assert.That(audits[0].GmCharacter, Is.EqualTo("NotAGm"));
+        Assert.That(audits[0].Outcome, Is.EqualTo("Denied (not a GM)"));
+        var activity = ActivityLogStore.Open(this._activityFile).Query(new ActivityLogQuery { Kind = ActivityKind.Administration, MaxResults = 10 });
+        Assert.That(activity, Has.Count.EqualTo(1));
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "the character stays in the game");
+    }
+
     private sealed class GmTestPlayer(IGameContext gameContext) : Player(gameContext)
     {
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer()

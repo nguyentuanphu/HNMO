@@ -140,9 +140,15 @@ public sealed class AntiCheatPlugIn :
                 IpAddress = ip,
                 ViolationType = "IpLimit",
                 Details = $"Concurrent sessions ({concurrentOthers + 1}) exceeded MaxConnectionsPerIp ({cfg.MaxConnectionsPerIp}).",
-                ActionTaken = "Disconnected",
+                ActionTaken = cfg.IpLimitLogOnly ? AntiCheatEngine.LoggedOnlyAction : "Disconnected",
             },
             cfg.MaxAuditEntries);
+
+        if (cfg.IpLimitLogOnly)
+        {
+            // Log only: a GM looks at the audit log; the player keeps playing.
+            return;
+        }
 
         var isVi = player.Culture.TwoLetterISOLanguageName == "vi";
         await player.ShowBlueMessageAsync(

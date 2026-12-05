@@ -116,6 +116,7 @@ public partial class BugReports : ComponentBase
         "item" => L("Item", "Vật phẩm"),
         "quest" => L("Quest / event", "Nhiệm vụ / sự kiện"),
         "connection" => L("Connection", "Kết nối"),
+        BugReportEngine.CheatingCategory => L("Suspected cheating", "Nghi gian lận"),
         _ => L("Other", "Khác"),
     };
 

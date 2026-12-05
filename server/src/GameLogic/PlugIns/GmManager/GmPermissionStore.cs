@@ -197,29 +197,31 @@ public sealed class GmPermissionStore
                 outcome = "Allowed (legacy unlisted GM)";
             }
 
-            var entry = new GmCommandAuditEntry
-            {
-                TimestampUtc = DateTime.UtcNow,
-                GmCharacter = characterName,
-                Account = accountLogin,
-                Command = commandKey,
-                CommandText = fullCommandText.Length > 200 ? fullCommandText[..200] : fullCommandText,
-                RequiredPermission = required,
-                Allowed = allowed,
-                Outcome = outcome,
-            };
-
-            this._state.Audits.Add(entry);
-            if (this._state.Audits.Count > MaxAuditEntries)
-            {
-                this._state.Audits.RemoveRange(0, this._state.Audits.Count - MaxAuditEntries);
-            }
-
-            this.PersistSettingsLocked();
+            this.AddAuditLocked(characterName, accountLogin, commandKey, fullCommandText, required, allowed, outcome);
         }
 
         this.WriteActivityLog(characterName, accountLogin, commandKey, required, allowed, outcome, fullCommandText);
         return (allowed, required);
+    }
+
+    /// <summary>
+    /// Records a GM command which was refused before the permission check (e.g. the character isn't a GM at all), so
+    /// the attempt shows in the GM audit and the Activity Log. It only records; it changes nothing else.
+    /// </summary>
+    /// <param name="characterName">The character who sent the command.</param>
+    /// <param name="accountLogin">The account of the character.</param>
+    /// <param name="commandKey">The parsed command key.</param>
+    /// <param name="fullCommandText">The full chat command string.</param>
+    /// <param name="outcome">Why it was refused.</param>
+    public void AuditRefused(string characterName, string accountLogin, string commandKey, string fullCommandText, string outcome)
+    {
+        var required = GmCommandPermissionCatalog.Resolve(commandKey);
+        lock (this._stateStore?.SyncRoot ?? this._gate)
+        {
+            this.AddAuditLocked(characterName, accountLogin, commandKey, fullCommandText, required, false, outcome);
+        }
+
+        this.WriteActivityLog(characterName, accountLogin, commandKey, required, false, outcome, fullCommandText);
     }
 
     private static string ResolveDefaultPath()
@@ -232,6 +234,27 @@ public sealed class GmPermissionStore
 
     private static string Canonical(string? characterName)
         => (characterName ?? string.Empty).Trim().ToLowerInvariant();
+
+    private void AddAuditLocked(string characterName, string accountLogin, string commandKey, string fullCommandText, GmPermission required, bool allowed, string outcome)
+    {
+        this._state.Audits.Add(new GmCommandAuditEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            GmCharacter = characterName,
+            Account = accountLogin,
+            Command = commandKey,
+            CommandText = fullCommandText.Length > 200 ? fullCommandText[..200] : fullCommandText,
+            RequiredPermission = required,
+            Allowed = allowed,
+            Outcome = outcome,
+        });
+        if (this._state.Audits.Count > MaxAuditEntries)
+        {
+            this._state.Audits.RemoveRange(0, this._state.Audits.Count - MaxAuditEntries);
+        }
+
+        this.PersistSettingsLocked();
+    }
 
     private StoredState LoadInitial()
     {
