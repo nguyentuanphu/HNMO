@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests;
 
 using HNMO.Web.Tests.AdminAuth;
+using System.Globalization;
 using System.Threading;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,15 +18,45 @@ using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components.Layout;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.NetworkAnalyzer;
 
 /// <summary>
-/// Tests for the <see cref="NavMenu"/>.
+/// Tests for the <see cref="NavMenu"/>: the grouped menu of #506 Phase 2 (i043).
 /// </summary>
 [TestFixture]
 public class NavMenuTests
 {
+    /// <summary>The menu groups in the order the owner decided (#506 Phase 2, "Menu order").</summary>
+    private static readonly string[] MenuOrder =
+    [
+        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+        "items", "skills", "world", "system", "help", "advanced",
+    ];
+
+    private static readonly string[] AllPolicies =
+    [
+        AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.CashShop, AdminPolicies.Viewer,
+    ];
+
+    private CultureInfo? _previousCulture;
+
+    /// <summary>Runs every test in English, so that the captions are known.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+    }
+
+    /// <summary>Restores the culture.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture!;
+    }
+
     /// <summary>
     /// Tests that the menu can render after the services of its connection are disposed.
     /// The menu renders again when its background loading completes, which can happen after
@@ -34,8 +65,10 @@ public class NavMenuTests
     [Test]
     public void RendersAfterServicesAreDisposed()
     {
-        using var context = CreateContext(AdminPolicies.Administrator);
+        using var context = CreateContext(loaded: false, AdminPolicies.Administrator);
         var menu = context.Render<NavMenu>();
+
+        // Without a database the short menu (Setup and the pages that need none) shows every group open.
         Assert.That(menu.FindAll("a[href='network-analyzer']"), Has.Count.EqualTo(1));
 
         context.Services.Dispose();
@@ -47,34 +80,114 @@ public class NavMenuTests
     }
 
     /// <summary>
-    /// Tests that the system and inspect pages are grouped into collapsible groups,
-    /// which are collapsed at first and expand with a click on their header.
+    /// The groups come in the decided order, every catalog group is used, and the Skills &amp; classes group
+    /// links the skill editors once the configuration is loaded.
+    /// </summary>
+    [Test]
+    public void GroupsFollowTheDecidedMenuOrder()
+    {
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(MenuOrder));
+
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+
+        var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
+        Assert.That(shown, Is.EqualTo(MenuOrder));
+        Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Admin profile & money"));
+        Assert.That(menu.Find("#nav-group-advanced").TextContent, Does.Contain("Advanced"));
+    }
+
+    /// <summary>
+    /// The Recent list, the Basic/All switch and the System and Inspect dropdowns are gone (#506 Phase 2, "Remove").
+    /// Their pages are in the groups: team and API keys under Admin profile, the developer pages under Advanced.
+    /// </summary>
+    [Test]
+    public void RecentBasicAllAndTheSystemAndInspectDropdownsAreGone()
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+
+        Assert.That(menu.FindAll("#nav-mode-basic, #nav-mode-advanced, .hn-nav-mode, #nav-recent"), Is.Empty);
+        Assert.That(menu.Markup, Does.Not.Contain(">Recent<").And.Not.Contain("All pages"));
+
+        // No dropdown at all while Advanced (which holds the raw data editors) is closed.
+        Assert.That(menu.FindAll("li.dropdown"), Is.Empty);
+
+        OpenAllGroups(menu);
+        Assert.That(menu.FindAll("li.dropdown"), Is.Not.Empty, "The raw data editors keep their groups inside Advanced.");
+        Assert.That(menu.FindAll("li.dropdown").All(li => li.Closest("#nav-group-items-advanced") is not null), Is.True);
+
+        var profile = menu.Find("#nav-group-items-profile");
+        foreach (var route in new[] { "team", "users", "api-keys", "account/security", "audit", "bank-topups", "topup-milestones" })
+        {
+            Assert.That(profile.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var advanced = menu.Find("#nav-group-items-advanced");
+        foreach (var route in new[] { "setup", "network-analyzer", "config-captions", "create-game-server" })
+        {
+            Assert.That(advanced.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var skills = menu.Find("#nav-group-items-skills");
+        Assert.That(skills.QuerySelectorAll("a[href^='edit-config-grid/']"), Has.Length.EqualTo(ConfigNavMenu.SkillAndClassEntries.Count));
+
+        // Every page is linked once in the groups.
+        var links = menu.FindAll(".hn-nav-group__items a.nav-link[href]:not(.dropdown-toggle)")
+            .Select(a => a.GetAttribute("href"))
+            .Where(h => h is not null && !h.StartsWith("edit-", StringComparison.Ordinal))
+            .ToList();
+        Assert.That(links, Is.Unique);
+    }
+
+    /// <summary>
+    /// The Dashboard group is open at first, the others open and close with a click on their heading.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
-    public async Task SystemAndInspectPagesAreGrouped()
+    public async Task GroupsOpenAndCloseAsync()
     {
-        using var context = CreateContext(AdminPolicies.Administrator);
-        var menu = context.Render<NavMenu>();
-        menu.WaitForState(() => menu.FindAll("a.nav-link[href='setup']").Count == 1, TimeSpan.FromSeconds(30));
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
 
-        var groups = menu.FindAll("li.dropdown");
-        var system = groups[0];
-        var inspect = groups[1];
-        Assert.That(system.QuerySelectorAll("a[href='users']"), Has.Length.EqualTo(1));
-        Assert.That(system.QuerySelectorAll("a[href='api-keys']"), Has.Length.EqualTo(1));
-        Assert.That(inspect.QuerySelectorAll("a[href='network-analyzer']"), Has.Length.EqualTo(1));
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Is.Empty);
+        Assert.That(menu.Find("#nav-group-dashboard").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(menu.FindAll("a[href='logged-in']"), Has.Count.EqualTo(1));
+        Assert.That(menu.Find("#nav-group-players").GetAttribute("aria-expanded"), Is.EqualTo("false"));
+        Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
 
-        // The clicks are awaited, because they may be queued behind the end of the background loading.
-        await menu.FindAll("li.dropdown > a.dropdown-toggle")[0].ClickAsync().ConfigureAwait(false);
+        await Click(menu, "#nav-group-players").ConfigureAwait(false);
+        Assert.That(menu.Find("#nav-group-players").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(menu.FindAll("a[href='guilds']"), Has.Count.EqualTo(1));
 
-        Assert.That(menu.FindAll("li.dropdown")[0].ClassList, Does.Contain("expanded"));
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Has.Count.EqualTo(1));
+        await Click(menu, "#nav-group-players").ConfigureAwait(false);
+        Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
 
-        await menu.FindAll("li.dropdown > a.dropdown-toggle")[1].ClickAsync().ConfigureAwait(false);
+        await Click(menu, "#nav-group-dashboard").ConfigureAwait(false);
+        Assert.That(menu.FindAll("a[href='logged-in']"), Is.Empty);
+    }
 
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Has.Count.EqualTo(2));
+    /// <summary>
+    /// i128: the menu hides what a person can't use. Someone with only the Operator policy sees no
+    /// Administrator page, but still the pages without a policy (their own 2FA page).
+    /// </summary>
+    [Test]
+    public void PagesSomeoneCannotOpenAreHidden()
+    {
+        using var context = CreateContext(loaded: true, AdminPolicies.Operator);
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]:not(.dropdown-toggle)").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        Assert.That(routes, Does.Contain("account/security"));
+        Assert.That(routes, Does.Not.Contain("users").And.Not.Contain("team").And.Not.Contain("setup"));
+        foreach (var route in routes)
+        {
+            Assert.That(AdminNavAccess.PolicyFor(route), Is.Null.Or.EqualTo(AdminPolicies.Operator), route);
+        }
+
+        // No raw data editors either: they need the Administrator policy.
+        Assert.That(menu.FindAll("a[href^='edit-config']"), Is.Empty);
+        Assert.That(menu.FindAll("li[data-nav-group='skills']"), Is.Empty);
     }
 
     /// <summary>
@@ -87,7 +200,7 @@ public class NavMenuTests
     {
         var canConnect = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var canConnectStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var context = CreateContext(AdminPolicies.Administrator);
+        using var context = CreateContext(loaded: false, AdminPolicies.Administrator);
         Mock.Get(context.Services.GetRequiredService<IMigratableDatabaseContextProvider>())
             .Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>()))
             .Returns(() =>
@@ -106,7 +219,44 @@ public class NavMenuTests
         Assert.DoesNotThrowAsync(() => menu.Find("button.navbar-toggler").ClickAsync());
     }
 
-    private static BunitContext CreateContext(params string[] policies)
+    private static IRenderedComponent<NavMenu> RenderLoaded(BunitContext context)
+    {
+        var menu = context.Render<NavMenu>();
+        // Loaded: the full menu (Players only shows with a game configuration), no Loading or Setup link.
+        menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+        return menu;
+    }
+
+    /// <summary>
+    /// Clicks an element. The background update check of the menu may render it between finding the element
+    /// and clicking it; the click is then tried again on the new render.
+    /// </summary>
+    private static async Task Click(IRenderedComponent<NavMenu> menu, string selector)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await menu.Find(selector).ClickAsync().ConfigureAwait(false);
+                return;
+            }
+            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (attempt < 10)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void OpenAllGroups(IRenderedComponent<NavMenu> menu)
+    {
+        const string closed = ".hn-nav-group__toggle[aria-expanded='false']";
+        while (menu.FindAll(closed).Count > 0)
+        {
+            Click(menu, closed).GetAwaiter().GetResult();
+        }
+    }
+
+    private static BunitContext CreateContext(bool loaded, params string[] policies)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -116,7 +266,16 @@ public class NavMenuTests
         authorization.SetPolicies(policies);
 
         var contextProvider = new Mock<IMigratableDatabaseContextProvider>();
-        contextProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        contextProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(loaded);
+        if (loaded)
+        {
+            var configurationContext = new Mock<IConfigurationContext>();
+            configurationContext.Setup(c => c.GetDefaultGameConfigurationIdAsync(It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<Guid?>(Guid.NewGuid()));
+            contextProvider.Setup(p => p.DatabaseExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            contextProvider.Setup(p => p.CreateNewConfigurationContext()).Returns(configurationContext.Object);
+        }
+
         var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
 
         context.Services.AddSingleton(contextProvider.Object);

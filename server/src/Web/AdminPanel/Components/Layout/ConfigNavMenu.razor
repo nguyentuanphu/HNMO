@@ -1,4 +1,4 @@
 ﻿@using HNMO.Web.AdminPanel.Properties
 
-<li class="nav-section" role="presentation">@Resources.NavGame</li>
+<li class="nav-subsection" role="presentation" id="nav-raw-editors">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Trình sửa dữ liệu thô" : "Raw data editors")</li>
 <NavGroupMenu Groups="@this.GetGroups()" />

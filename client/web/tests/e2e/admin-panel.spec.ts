@@ -43,7 +43,8 @@ test('home shows the dashboard with servers, players, accounts and shortcuts', a
   await expect(page.locator('.dashboard-statistics .card')).toHaveCount(4);
   await expect(page.locator('.list-group-item').first()).toBeVisible();
   await expect(page.locator('.quick-link')).not.toHaveCount(0);
-  for (const section of ['Overview', 'Players', 'Game', 'Administration']) {
+  // The menu groups of #506 Phase 2 (i043), a few of them.
+  for (const section of ['Dashboard', 'Admin profile', 'Players', 'Game rules', 'System', 'Advanced']) {
     await expect(page.locator('.sidebar .nav-section', { hasText: section })).toBeVisible();
   }
   await page.screenshot({ path: `${shots}/admin-home.png` });
@@ -91,6 +92,12 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
   test.setTimeout(15 * 60_000);
   const errors = watchErrors(page);
   await open(page, '/');
+  // Open every menu group first (Advanced holds the raw data editors), one click per render.
+  const groups = page.locator('.sidebar .hn-nav-group__toggle[aria-expanded="false"]');
+  for (let closed = await groups.count(); closed > 0; closed = await groups.count()) {
+    await groups.first().click();
+    await expect(groups).toHaveCount(closed - 1);
+  }
   // Open all collapsed groups and collect their links. A click opens its group only when the circuit's
   // render comes back: count again before that and the next click hits the same group (and closes it),
   // or, when the last render lands between the count and the click, waits for a group that is gone.

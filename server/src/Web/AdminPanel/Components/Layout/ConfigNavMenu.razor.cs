@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 
 /// <summary>
-/// Generic data-model grid and root configuration editors grouped by topic under Advanced mode.
+/// Generic data-model grid and root configuration editors grouped by topic in the Advanced menu group.
 /// </summary>
 public partial class ConfigNavMenu
 {
@@ -42,16 +42,20 @@ public partial class ConfigNavMenu
     /// <returns>The link.</returns>
     internal static NavEntry GridEntry<T>(string icon) => new(typeof(T).GetPluralizedTypeCaption(), Grid<T>(), icon);
 
+    /// <summary>
+    /// Gets the editors of the Skills &amp; classes menu group (skills, master skills, magic effects, classes).
+    /// They have no own page yet, so the menu links the generic grid editors (#506 Phase 2 menu order).
+    /// </summary>
+    internal static IReadOnlyList<NavEntry> SkillAndClassEntries { get; } =
+    [
+        new(Resources.Skills, Grid<Skill>(), "oi-bolt"),
+        GridEntry<MasterSkillRoot>("oi-fork"),
+        GridEntry<MagicEffectDefinition>("oi-aperture"),
+        new(Resources.CharacterClasses, Grid<CharacterClass>(), "oi-people"),
+    ];
+
     private IReadOnlyList<NavGroup> GetGroups() =>
     [
-        new("characters", Resources.NavCharactersAndSkills, "oi-person",
-        [
-            new(Resources.CharacterClasses, Grid<CharacterClass>(), "oi-people"),
-            new(Resources.Skills, Grid<Skill>(), "oi-bolt"),
-            GridEntry<MasterSkillRoot>("oi-fork"),
-            GridEntry<MagicEffectDefinition>("oi-aperture"),
-            GridEntry<AttributeDefinition>("oi-list-rich"),
-        ]),
         new("items", Resources.Items, "oi-box",
         [
             new(Resources.Items, Grid<ItemDefinition>(), "oi-box"),
@@ -88,6 +92,7 @@ public partial class ConfigNavMenu
         new("advanced", Resources.NavAdvanced, "oi-cog",
         [
             new(Resources.System, $"edit-config/{typeof(SystemConfiguration).FullName}/", "oi-cog"),
+            GridEntry<AttributeDefinition>("oi-list-rich"),
             new(Resources.GameClients, Grid<GameClientDefinition>(), "oi-monitor"),
             GridEntry<GameServerConfiguration>("oi-hard-drive"),
             GridEntry<AttributeRelationship>("oi-link-intact"),

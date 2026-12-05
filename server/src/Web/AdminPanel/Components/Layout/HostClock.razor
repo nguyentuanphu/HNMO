@@ -1,0 +1,90 @@
+@* The clock at the top of every page (#506 Phase 2): the time in the host's timezone (i050, HostSettings.TimeZoneId;
+   the computer's own timezone when none is set), which every time shown, daily reset and event schedule uses. *@
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+@implements IDisposable
+@inject IServiceProvider Services
+
+<span class="hn-host-clock" id="host-clock" title="@this.Title">
+    <span class="oi oi-clock" aria-hidden="true"></span>
+    <time datetime="@this._now.ToString("yyyy-MM-ddTHH:mmzzz", CultureInfo.InvariantCulture)">@Format(this._now, CultureInfo.CurrentUICulture)</time>
+    <span class="hn-host-clock__zone">@OffsetLabel(this._now.Offset)</span>
+</span>
+
+@code {
+    private TimeZoneInfo _zone = TimeZoneInfo.Local;
+    private TimeProvider _time = TimeProvider.System;
+    private DateTimeOffset _now;
+    private System.Threading.Timer? _timer;
+
+    private string Title =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+            ? $"Giờ của máy chủ ({this._zone.Id}). Mọi giờ trong trang quản trị dùng múi giờ này."
+            : $"Host time ({this._zone.Id}). Every time in the admin panel uses this timezone.";
+
+    /// <summary>Formats the clock text, e.g. "Tue 1 Dec 14:32".</summary>
+    /// <param name="time">The time in the host timezone.</param>
+    /// <param name="culture">The UI culture.</param>
+    /// <returns>The text.</returns>
+    internal static string Format(DateTimeOffset time, CultureInfo culture) =>
+        time.ToString(culture.TwoLetterISOLanguageName == "vi" ? "ddd, d/M HH:mm" : "ddd d MMM HH:mm", culture);
+
+    /// <summary>Formats a UTC offset, e.g. "UTC+7", "UTC+5:30" or "UTC".</summary>
+    /// <param name="offset">The offset.</param>
+    /// <returns>The text.</returns>
+    internal static string OffsetLabel(TimeSpan offset)
+    {
+        if (offset == TimeSpan.Zero)
+        {
+            return "UTC";
+        }
+
+        var sign = offset < TimeSpan.Zero ? "-" : "+";
+        var abs = offset.Duration();
+        return abs.Minutes == 0
+            ? $"UTC{sign}{abs.Hours}"
+            : $"UTC{sign}{abs.Hours}:{abs.Minutes:00}";
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._timer?.Dispose();
+        this._timer = null;
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this._time = this.Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+        string? zoneId = null;
+        try
+        {
+            zoneId = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load().TimeZoneId;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Unreadable settings: the computer's own timezone.
+        }
+
+        this._zone = HostSettings.ResolveTimeZone(zoneId);
+        this.Tick();
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && this.RendererInfo.IsInteractive)
+        {
+            // Every 20 seconds is enough for a clock without seconds.
+            this._timer = new System.Threading.Timer(_ => _ = this.InvokeAsync(() =>
+            {
+                this.Tick();
+                this.StateHasChanged();
+            }), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+        }
+    }
+
+    private void Tick() => this._now = TimeZoneInfo.ConvertTime(this._time.GetUtcNow(), this._zone);
+}

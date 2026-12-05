@@ -7,8 +7,8 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Globalization;
 
 /// <summary>
-/// Describes a single navigable AdminPanel page in the unified grouped menu, quick search,
-/// favourites, recent pages, and related-pages strip.
+/// Describes a single navigable AdminPanel page in the grouped menu, header search,
+/// favourites, and related-pages strip.
 /// </summary>
 public sealed record AdminNavEntry(
     string Route,
@@ -18,9 +18,17 @@ public sealed record AdminNavEntry(
     string TitleVi,
     string DescriptionEn,
     string DescriptionVi,
-    bool IsBasic,
     params string[] RelatedRoutes)
 {
+    /// <summary>Gets the optional English sub-heading shown above this page inside its menu group.</summary>
+    public string? SectionEn { get; init; }
+
+    /// <summary>Gets the optional Vietnamese sub-heading shown above this page inside its menu group.</summary>
+    public string? SectionVi { get; init; }
+
+    /// <summary>Gets the localized sub-heading, or <c>null</c> when the page starts no sub-section.</summary>
+    public string? LocalizedSection => this.SectionEn is null ? null : Translate(this.SectionEn, this.SectionVi ?? this.SectionEn, null, null);
+
     /// <summary>Gets the optional German title.</summary>
     public string? TitleDe { get; init; }
 

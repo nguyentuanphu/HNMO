@@ -20,12 +20,6 @@
 
     private bool _isTwoFactorSetupPending;
 
-    private string SeasonName => HNMO.Interfaces.HnmoSeasonInstance.Current switch
-    {
-        HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
-        HNMO.Interfaces.HnmoSeasonInstance.Arena => Resources.ArenaButton,
-        _ => Resources.SeasonSixButton,
-    };
     private AdminNavigationPreferences? _prefs;
 
     private AdminNavigationPreferences Preferences =>
@@ -46,7 +40,6 @@
     {
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
-        this.Preferences.RecordVisit(this.CurrentRouteKey);
     }
 
     private static string L(string en, string vi) =>
@@ -90,17 +83,20 @@
     <main>
         <header class="main-header navbar navbar-expand border-bottom">
             <div class="container-fluid px-4">
+                @* The header (#506 Phase 2): season switcher, search, EN/VI and the host clock; the admin profile menu
+                   at the top right. The season switcher replaces the old season badge (each season has its own panel). *@
                 <div class="header-content d-flex align-items-center w-100">
-                    @* Which season this panel sets up: each season has its own admin panel (seasons plan, step 2). *@
-                    <a href="" class="hn-season-badge hn-season-@HNMO.Interfaces.HnmoSeasonInstance.Current me-3" id="season-badge"
-                       title="@string.Format(Resources.SeasonBadgeTitle, this.SeasonName)">@this.SeasonName</a>
-                    <AdminWebsiteBrand />
+                    <div class="header-season"><SeasonSwitcher /></div>
                     <div class="header-search flex-grow-1">
                         <ConfigurationSearch />
                     </div>
-                    <div class="header-actions ms-3 d-flex align-items-center">
+                    <div class="header-tools d-flex align-items-center">
+                        <LanguageSwitch />
+                        <HostClock />
+                    </div>
+                    <div class="header-actions d-flex align-items-center">
                         <ThemeSelector IsDark="@this.IsDarkTheme" />
-                        <div class="ms-3"><LoginDisplay /></div>
+                        <LoginDisplay />
                     </div>
                 </div>
             </div>

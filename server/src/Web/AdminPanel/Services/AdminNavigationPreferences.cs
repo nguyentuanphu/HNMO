@@ -5,27 +5,23 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 /// <summary>
-/// Holds per-circuit UI navigation preferences: pinned favourites, recent visited routes,
-/// and Basic vs Advanced sidebar density mode.
+/// Holds per-circuit UI navigation preferences: pinned favourites and which menu groups
+/// the user opened or closed by hand.
 /// </summary>
+/// <remarks>
+/// The Recent list and the Basic/All pages switch were removed with the menu redesign (#506 Phase 2, i043):
+/// the header search finds any page, and the developer pages live in the Advanced group.
+/// </remarks>
 public sealed class AdminNavigationPreferences
 {
-    private const int MaxRecent = 6;
     private readonly List<string> _favourites = [];
-    private readonly List<string> _recent = [];
-    private bool _advancedMode = true;
+    private readonly Dictionary<string, bool> _groupOpen = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Raised whenever favourites, recents, or view mode change.</summary>
+    /// <summary>Raised whenever favourites or the open menu groups change.</summary>
     public event Action? Changed;
-
-    /// <summary>Gets a value indicating whether Advanced pages are shown in the navigation menu.</summary>
-    public bool AdvancedMode => this._advancedMode;
 
     /// <summary>Gets ordered pinned favourite routes.</summary>
     public IReadOnlyList<string> Favourites => this._favourites;
-
-    /// <summary>Gets most recently visited routes (newest first).</summary>
-    public IReadOnlyList<string> Recent => this._recent;
 
     /// <summary>Normalizes a relative or absolute route to catalog key format (empty for home).</summary>
     /// <param name="route">Raw route or relative path.</param>
@@ -63,31 +59,19 @@ public sealed class AdminNavigationPreferences
         this.Changed?.Invoke();
     }
 
-    /// <summary>Sets Basic vs Advanced navigation mode.</summary>
-    /// <param name="advanced">True to show Advanced pages; false for Basic everyday pages only.</param>
-    public void SetAdvancedMode(bool advanced)
+    /// <summary>Whether a menu group is open: the user's own choice, else <paramref name="openByDefault"/>.</summary>
+    /// <param name="groupId">The menu group id.</param>
+    /// <param name="openByDefault">Whether the group is open when the user has not chosen.</param>
+    /// <returns><c>true</c> when the group shows its pages.</returns>
+    public bool IsGroupOpen(string groupId, bool openByDefault) =>
+        this._groupOpen.TryGetValue(groupId, out var open) ? open : openByDefault;
+
+    /// <summary>Opens or closes a menu group by hand; the choice stays for this connection.</summary>
+    /// <param name="groupId">The menu group id.</param>
+    /// <param name="open">Whether the group shows its pages.</param>
+    public void SetGroupOpen(string groupId, bool open)
     {
-        if (this._advancedMode == advanced)
-        {
-            return;
-        }
-
-        this._advancedMode = advanced;
-        this.Changed?.Invoke();
-    }
-
-    /// <summary>Records a navigation visit to update the Recent pages strip.</summary>
-    /// <param name="route">Relative path.</param>
-    public void RecordVisit(string? route)
-    {
-        var key = NormalizeRoute(route);
-        this._recent.RemoveAll(r => string.Equals(r, key, StringComparison.OrdinalIgnoreCase));
-        this._recent.Insert(0, key);
-        if (this._recent.Count > MaxRecent)
-        {
-            this._recent.RemoveRange(MaxRecent, this._recent.Count - MaxRecent);
-        }
-
+        this._groupOpen[groupId] = open;
         this.Changed?.Invoke();
     }
 }

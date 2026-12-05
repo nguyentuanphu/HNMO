@@ -9,9 +9,12 @@ using System.Threading;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
@@ -31,9 +34,7 @@ public partial class NavMenu : IDisposable
 
     private int _availableConfigUpdates;
 
-    private bool _expandSystem;
-
-    private bool _expandInspect;
+    private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
 
     private AdminNavigationPreferences? _prefs;
 
@@ -41,16 +42,26 @@ public partial class NavMenu : IDisposable
 
     private string _brandInitial = "H";
 
-    private static readonly HashSet<string> DropdownHandledRoutes = new(StringComparer.OrdinalIgnoreCase)
+    private const string SkillsGroupId = "skills";
+
+    private const string AdvancedGroupId = "advanced";
+
+    private const string SystemGroupId = "system";
+
+    private const string DashboardGroupId = "dashboard";
+
+    /// <summary>
+    /// The pages which work before the game configuration is loaded or set up (no database yet).
+    /// The menu shows only these, next to the Setup link, while it is loading or setup is needed.
+    /// </summary>
+    private static readonly HashSet<string> AvailableWithoutConfigurationRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "seasons",
-        "setup",
-        "config-updates",
-        "config-captions",
         "users",
         "api-keys",
         "discord",
         "logfiles",
+        "server-control",
         "host-settings",
         "licence",
         "logging-configuration",
@@ -82,7 +93,76 @@ public partial class NavMenu : IDisposable
         }
     }
 
-    private static bool IsCatalogVisibleInSidebar(AdminNavEntry entry) => !DropdownHandledRoutes.Contains(entry.Route);
+    /// <summary>Gets a value indicating whether only the Setup link and the pages without a database are shown.</summary>
+    private bool IsLimitedMenu => this._isLoadingConfig || this._onlyShowSetup;
+
+    /// <summary>Gets a value indicating whether the generic data editors are linked (Administrator, configuration loaded).</summary>
+    private bool ShowsRawEditors => !this.IsLimitedMenu
+        && this.GameConfigurationId is not null
+        && this._allowedPolicies.Contains(AdminPolicies.Administrator);
+
+    private string CurrentPath
+    {
+        get
+        {
+            try
+            {
+                return AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
+        }
+    }
+
+    /// <summary>Gets the menu group of the current page: it is open unless the user closed it.</summary>
+    private string? CurrentGroupId
+    {
+        get
+        {
+            var path = this.CurrentPath;
+            if (AdminNavCatalog.FindGroupOf(path) is { } group)
+            {
+                return group.Id;
+            }
+
+            if (ConfigNavMenu.SkillAndClassEntries.Any(e => path.StartsWith(e.Href.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
+            {
+                return SkillsGroupId;
+            }
+
+            return path.StartsWith("edit-", StringComparison.OrdinalIgnoreCase) ? AdvancedGroupId : null;
+        }
+    }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    /// <summary>Whether a menu page is shown: the person may open it (i128), it exists in this deployment,
+    /// and it works in the current state (no database yet: only the pages that need none).</summary>
+    private bool IsVisible(AdminNavEntry entry)
+    {
+        if (!AdminNavAccess.CanOpen(entry.Route, this._allowedPolicies))
+        {
+            return false;
+        }
+
+        if (!AdminNavAccess.ExistsHere(entry.Route, this.IsNetworkAnalyzerAvailable))
+        {
+            return false;
+        }
+
+        return !this.IsLimitedMenu || AvailableWithoutConfigurationRoutes.Contains(entry.Route);
+    }
+
+    /// <summary>Whether a group shows its pages: the user's own choice, else open for the Dashboard and the
+    /// current page's group (and every group while the short menu without a database is shown).</summary>
+    private bool IsGroupOpen(string groupId) =>
+        this.Preferences.IsGroupOpen(groupId, this.IsLimitedMenu || groupId == DashboardGroupId || groupId == this.CurrentGroupId);
+
+    private void ToggleGroup(string groupId) =>
+        this.Preferences.SetGroupOpen(groupId, !this.IsGroupOpen(groupId));
 
     [Inject]
     private IMigratableDatabaseContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -155,6 +235,7 @@ public partial class NavMenu : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
+        await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
         if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence)
         {
             var settings = await HNMO.Web.AdminPanel.API.PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.GameNameConfiguration>(persistence, typeof(HNMO.GameLogic.PlugIns.GameNamePlugIn), default).ConfigureAwait(false);
@@ -174,6 +255,23 @@ public partial class NavMenu : IDisposable
             await this.LoadGameConfigurationAsync().ConfigureAwait(false);
             await this.CheckForUpdatesAsync().ConfigureAwait(false);
         });
+    }
+
+    /// <summary>
+    /// Works out which pages' policies the signed-in person passes, so the menu only lists pages they can open.
+    /// Without an authentication state (e.g. a test host) only the pages without a policy are listed.
+    /// </summary>
+    private async Task LoadAllowedPoliciesAsync()
+    {
+        if (this.AuthenticationStateTask is null
+            || this.ServiceProvider.GetService(typeof(IAuthorizationService)) is not IAuthorizationService authorization)
+        {
+            this._allowedPolicies = new HashSet<string>();
+            return;
+        }
+
+        var state = await this.AuthenticationStateTask.ConfigureAwait(true);
+        this._allowedPolicies = await AdminNavAccess.AllowedPoliciesAsync(authorization, state.User).ConfigureAwait(true);
     }
 
     private async ValueTask OnUpdatesInstalledAsync()
@@ -253,7 +351,11 @@ public partial class NavMenu : IDisposable
         }
         finally
         {
-            await this.RenderIfAliveAsync(() => this._availableConfigUpdates = availableUpdates).ConfigureAwait(true);
+            // Only a changed count needs a new render of the (long) menu.
+            if (availableUpdates != this._availableConfigUpdates)
+            {
+                await this.RenderIfAliveAsync(() => this._availableConfigUpdates = availableUpdates).ConfigureAwait(true);
+            }
         }
     }
 
@@ -303,20 +405,11 @@ public partial class NavMenu : IDisposable
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         // On small screens the menu covers the page, so it closes again after a link was chosen.
-        if (!this._collapseNavMenu)
+        // The group of the new page opens, so the menu is rendered again in any case.
+        this._collapseNavMenu = true;
+        if (!this._isDisposed)
         {
-            this._collapseNavMenu = true;
             _ = this.InvokeAsync(this.StateHasChanged);
         }
-    }
-
-    private void ToggleSystem()
-    {
-        this._expandSystem = !this._expandSystem;
-    }
-
-    private void ToggleInspect()
-    {
-        this._expandInspect = !this._expandInspect;
     }
 }

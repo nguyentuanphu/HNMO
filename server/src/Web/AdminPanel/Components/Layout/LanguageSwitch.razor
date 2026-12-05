@@ -1,0 +1,44 @@
+@* EN / VI at the top of every page (#506 Phase 2; owner decision 1 Dec: English and Vietnamese only).
+   It sets the same culture cookie as the shared CultureController (one translation system, i049) and reloads the page. *@
+@using System.Globalization
+@inject NavigationManager Navigation
+
+<div class="hn-lang-switch" role="group" id="language-switch" aria-label="@(IsVietnamese ? "Ngôn ngữ" : "Language")">
+    <button type="button" class="hn-lang-switch__option@(IsVietnamese ? string.Empty : " is-on")" id="language-en"
+            aria-pressed="@(IsVietnamese ? "false" : "true")" lang="en" title="English"
+            @onclick="() => this.Switch(English)">EN</button>
+    <button type="button" class="hn-lang-switch__option@(IsVietnamese ? " is-on" : string.Empty)" id="language-vi"
+            aria-pressed="@(IsVietnamese ? "true" : "false")" lang="vi" title="Tiếng Việt"
+            @onclick="() => this.Switch(Vietnamese)">VI</button>
+</div>
+
+@code {
+    /// <summary>The culture name of English, the neutral language of the resources.</summary>
+    internal const string English = "en";
+
+    /// <summary>The culture name of Vietnamese.</summary>
+    internal const string Vietnamese = "vi";
+
+    private static bool IsVietnamese =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals(Vietnamese, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the address which sets <paramref name="culture"/> and comes back to <paramref name="currentUri"/>.</summary>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="currentUri">The absolute address of the current page.</param>
+    /// <returns>The relative address of the culture controller.</returns>
+    internal static string CultureSetUrl(string culture, string currentUri)
+    {
+        var back = new Uri(currentUri).GetComponents(UriComponents.PathAndQuery, UriFormat.Unescaped);
+        return $"Culture/Set?culture={Uri.EscapeDataString(culture)}&redirectUri={Uri.EscapeDataString(back)}";
+    }
+
+    private void Switch(string culture)
+    {
+        if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals(culture, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        this.Navigation.NavigateTo(CultureSetUrl(culture, this.Navigation.Uri), forceLoad: true);
+    }
+}
