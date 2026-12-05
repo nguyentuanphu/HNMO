@@ -1582,28 +1582,28 @@
     <value>Ghi lại các đòn mà nhân vật thử nghiệm theo kịch bản gây ra và nhận vào luồng sự kiện của chúng.</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_HealthPercentage_Caption" xml:space="preserve">
-    <value>Phần trăm máu</value>
+    <value>Tăng máu (%)</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_DefensePercentage_Caption" xml:space="preserve">
-    <value>Phần trăm phòng thủ</value>
+    <value>Tăng phòng thủ (%)</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption" xml:space="preserve">
-    <value>Phần trăm tỉ lệ phòng thủ</value>
+    <value>Tăng tỉ lệ phòng thủ (%)</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption" xml:space="preserve">
-    <value>Phần trăm tỉ lệ tấn công</value>
+    <value>Tăng tỉ lệ tấn công (%)</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_DamagePercentage_Caption" xml:space="preserve">
-    <value>Phần trăm sát thương</value>
+    <value>Tăng sát thương (%)</value>
   </data>
   <data name="MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption" xml:space="preserve">
-    <value>Phần trăm tăng tất cả</value>
+    <value>Tăng tất cả chỉ số (%)</value>
   </data>
   <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve">
     <value>Số kết nối tối đa mỗi IP</value>
   </data>
   <data name="LoginTimeoutPlugInConfiguration_Timeout_Caption" xml:space="preserve">
-    <value>Thời gian chờ</value>
+    <value>Thời gian chờ đăng nhập</value>
   </data>
   <data name="SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption" xml:space="preserve">
     <value>Khoảng tối thiểu tốc độ đánh (ms)</value>
@@ -1960,7 +1960,7 @@
     <value>Hiển thị lần lượt một danh sách thông báo đã cấu hình cho mọi người chơi của game server, theo chu kỳ cố định.</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Interval_Name" xml:space="preserve">
-    <value>Chu kỳ</value>
+    <value>Thời gian giữa hai thông báo</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Interval_Description" xml:space="preserve">
     <value>Thời gian giữa hai thông báo. Tối thiểu 10 giây.</value>
@@ -1972,7 +1972,7 @@
     <value>Các thông báo, theo thứ tự hiển thị. Sau thông báo cuối, bắt đầu lại từ thông báo đầu.</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Text_Name" xml:space="preserve">
-    <value>Nội dung</value>
+    <value>Nội dung thông báo</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Type_Name" xml:space="preserve">
     <value>Loại thông báo</value>

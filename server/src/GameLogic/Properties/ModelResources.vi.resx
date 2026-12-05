@@ -394,31 +394,31 @@
     <value>Các vật phẩm có thể dùng để trả giá, ví dụ ngọc.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Caption" xml:space="preserve">
-    <value>Cho phép WCoin (C)</value>
+    <value>Cho phép giá bằng WCoin (C)</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng WCoin (C).</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Caption" xml:space="preserve">
-    <value>Cho phép WCoin (P)</value>
+    <value>Cho phép giá bằng WCoin (P)</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng WCoin (P).</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Caption" xml:space="preserve">
-    <value>Cho phép Goblin Point</value>
+    <value>Cho phép giá bằng Goblin Point</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng Goblin Point.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Caption" xml:space="preserve">
-    <value>Số vật phẩm tối đa</value>
+    <value>Số vật phẩm tối đa trong một giá</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Description" xml:space="preserve">
     <value>Số vật phẩm tối đa của một mức giá; tối đa 65535.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Caption" xml:space="preserve">
-    <value>Số coin tối đa</value>
+    <value>Số coin tối đa trong một giá</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Description" xml:space="preserve">
     <value>Số coin tài khoản tối đa của một mức giá.</value>
