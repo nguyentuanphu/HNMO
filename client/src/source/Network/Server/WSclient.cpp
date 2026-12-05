@@ -92,6 +92,7 @@
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
+#include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
 
 #include "Character/CharacterManager.h"
@@ -672,6 +673,12 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         mu::log::Get("network")->info("NET: greeting of an older Realm session ignored (generation {})",
                                       s_connectAttempt.generation);
         return;
+    }
+
+    // A new game-server connection: the server keeps the skills' cool times with the connection, so they start over.
+    if (s_connectAttempt.kind == ConnectionKind::GameServer)
+    {
+        GameLogic::Skills::CooldownMemory().Clear();
     }
 
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
@@ -1604,6 +1611,15 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
             {
                 CharacterAttribute->Skill[AT_PET_COMMAND_DEFAULT + i] = (ActionSkillType)(AT_PET_COMMAND_DEFAULT + i);
             }
+        }
+
+        if (Data->ListType == 0x00)
+        {
+            // The whole list (a character entering the world): each slot's cool time is the one its skill has for
+            // this character, not what the slot held for the last character (SkillCooldownMemory.h).
+            GameLogic::Skills::RestoreSlotCooldowns(GameLogic::Skills::CooldownMemory(), CharacterAttribute->Name,
+                                                    CharacterAttribute->Skill, CharacterAttribute->SkillDelay,
+                                                    MAX_SKILLS, GameLogic::Skills::SkillCooldownMemory::Clock::now());
         }
     }
 

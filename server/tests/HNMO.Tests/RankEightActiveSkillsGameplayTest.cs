@@ -99,6 +99,39 @@ public class RankEightActiveSkillsGameplayTest
         Assert.That(plugIn.Casts, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// The cool time is kept by character: another character chosen on the same connection casts at once, and the first
+    /// character, chosen again (a relog), is still cooling down.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CoolTimeIsKeptByCharacterAsync()
+    {
+        var gameContext = this.CreateGameContext();
+        var lord = await this.CreatePlayerAsync(gameContext, 17, (SkillNumber.IronDefenseLordEmperor, 10), (SkillNumber.IronDefenseStr, 20)).ConfigureAwait(false);
+        lord.Attributes![Stats.CurrentMana] = 1000;
+        lord.Attributes[Stats.CurrentAbility] = 1000;
+        var character = lord.SelectedCharacter!;
+        var first = Guid.NewGuid();
+        character.Id = first;
+
+        var now = new DateTime(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+        CooldownSkillPlugInBase.UtcNow = () => now;
+        var plugIn = new SpendingIronDefensePlugIn();
+        await plugIn.PerformSkillAsync(lord, lord, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(CooldownSkillPlugInBase.IsCoolingDown(lord, 521), Is.True);
+
+        character.Id = Guid.NewGuid();
+        Assert.That(CooldownSkillPlugInBase.IsCoolingDown(lord, 521), Is.False, "another character");
+        await plugIn.PerformSkillAsync(lord, lord, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(plugIn.Casts, Is.EqualTo(2));
+
+        character.Id = first;
+        Assert.That(CooldownSkillPlugInBase.IsCoolingDown(lord, 521), Is.True, "the first character, chosen again");
+        await plugIn.PerformSkillAsync(lord, lord, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(plugIn.Casts, Is.EqualTo(2));
+    }
+
     /// <summary>Cure takes poison and stun off; buffs stay.</summary>
     /// <returns>A task.</returns>
     [Test]

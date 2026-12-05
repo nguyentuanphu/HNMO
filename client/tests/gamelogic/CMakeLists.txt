@@ -200,6 +200,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_skill_cooldown_memory
+    SOURCES
+        test_skill_cooldown_memory.cpp
+)
+
+mu_add_test(
     NAME test_move_cost
     SOURCES
         test_move_cost.cpp

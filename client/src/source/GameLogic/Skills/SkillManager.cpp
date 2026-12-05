@@ -8,6 +8,7 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/SkillManaCost.h"
+#include "GameLogic/Skills/SkillCooldownMemory.h"
 
 CSkillManager gSkillManager;
 
@@ -276,6 +277,9 @@ bool CSkillManager::CheckSkillDelay(int SkillIndex)
         }
 
         CharacterAttribute->SkillDelay[SkillIndex] = Delay;
+        // Kept by character and skill too, so a relog or a reconnect can set the slots' cool times again.
+        GameLogic::Skills::CooldownMemory().Record(CharacterAttribute->Name, Skill, Delay,
+                                                   GameLogic::Skills::SkillCooldownMemory::Clock::now());
     }
     return true;
 }

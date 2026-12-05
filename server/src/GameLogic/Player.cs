@@ -55,6 +55,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private readonly MoveItemAction _moveAction = new();
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<short, DateTime>> _skillLastUsesByCharacter = new();
+
     private readonly PlayerExperience _experience;
 
     /// <summary>
@@ -649,9 +651,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public DateTime PotionCooldownUntil { get; set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// Gets the times when the skills with a delay (<see cref="SkillDelays"/>) were used last, by skill number.
+    /// Gets the times when the skills with a delay (<see cref="SkillDelays"/>) were used last by the selected character,
+    /// by skill number. They are kept by character, so another character of the account, chosen on the same
+    /// connection, doesn't wait for this one's delays; this character still waits for its own after a relog.
     /// </summary>
-    internal System.Collections.Concurrent.ConcurrentDictionary<short, DateTime> SkillLastUses { get; } = new();
+    internal System.Collections.Concurrent.ConcurrentDictionary<short, DateTime> SkillLastUses
+        => this._skillLastUsesByCharacter.GetOrAdd(this.SelectedCharacter?.Id ?? Guid.Empty, _ => new());
 
     /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.

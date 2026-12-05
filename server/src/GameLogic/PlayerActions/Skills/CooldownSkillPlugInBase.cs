@@ -11,11 +11,12 @@ using HNMO.GameLogic.Attributes;
 /// <summary>
 /// A targeted skill with a cool time (the suites' <c>Delay</c> of the rank 6-9 active skills of the master tree): after a
 /// cast which spent mana or AG, the player can't cast it again for <see cref="Cooldown"/>. The skill's strengthener, which
-/// takes its place, uses the same plug-in and cool time.
+/// takes its place, uses the same plug-in and cool time. The cool times are kept by character: another character of the
+/// account, chosen on the same connection, doesn't wait for this one's.
 /// </summary>
 public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
 {
-    private static readonly ConditionalWeakTable<Player, ConcurrentDictionary<short, DateTime>> Cooldowns = new();
+    private static readonly ConditionalWeakTable<Player, ConcurrentDictionary<(Guid Character, short Skill), DateTime>> Cooldowns = new();
 
     /// <summary>
     /// Gets or sets the clock (tests).
@@ -39,7 +40,7 @@ public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
     /// <param name="key">The skill number of the plug-in.</param>
     /// <returns><c>true</c>, if it can't be cast yet.</returns>
     public static bool IsCoolingDown(Player player, short key)
-        => Cooldowns.TryGetValue(player, out var map) && map.TryGetValue(key, out var until) && UtcNow() < until;
+        => Cooldowns.TryGetValue(player, out var map) && map.TryGetValue(CooldownKey(player, key), out var until) && UtcNow() < until;
 
     /// <inheritdoc />
     public override async ValueTask PerformSkillAsync(Player player, IAttackable target, ushort skillId)
@@ -54,7 +55,7 @@ public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
         await this.PerformCooledSkillAsync(player, target, skillId).ConfigureAwait(false);
         if ((player.Attributes?[Stats.CurrentMana] ?? 0) < manaBefore || (player.Attributes?[Stats.CurrentAbility] ?? 0) < abilityBefore)
         {
-            Cooldowns.GetOrCreateValue(player)[this.Key] = UtcNow() + this.Cooldown;
+            Cooldowns.GetOrCreateValue(player)[CooldownKey(player, this.Key)] = UtcNow() + this.Cooldown;
         }
     }
 
@@ -67,4 +68,7 @@ public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
     /// <returns>A task.</returns>
     protected virtual ValueTask PerformCooledSkillAsync(Player player, IAttackable target, ushort skillId)
         => new TargetedSkillDefaultPlugin().PerformSkillAsync(player, target, skillId);
+
+    private static (Guid Character, short Skill) CooldownKey(Player player, short key)
+        => (player.SelectedCharacter?.Id ?? Guid.Empty, key);
 }
