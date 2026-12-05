@@ -1,0 +1,3 @@
+{"cmd":"move","x":125,"y":132}
+sleep 7000
+{"cmd":"nearby"}

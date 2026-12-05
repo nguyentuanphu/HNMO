@@ -33,6 +33,9 @@ public sealed class ActivityLogQuery
     /// <summary>Gets or sets optional inclusive upper bound (UTC).</summary>
     public DateTime? ToUtc { get; set; }
 
-    /// <summary>Gets or sets maximum entries to return (1..2000).</summary>
+    /// <summary>Gets or sets maximum entries to return (1..2000 unless <see cref="Unlimited"/> is true).</summary>
     public int MaxResults { get; set; } = 200;
+
+    /// <summary>Gets or sets a value indicating whether all matching entries should be returned without the 2,000-row cap.</summary>
+    public bool Unlimited { get; set; }
 }

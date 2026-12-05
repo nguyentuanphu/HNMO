@@ -74,13 +74,10 @@ public class DurabilityDecayPlugIn : IPeriodicTaskPlugIn
                                     _ => 1,
                                 };
 
-                                var durationIncrease = attributes[Stats.JewelryAndWingsDurationIncrease];
-                                if (durationIncrease == 0)
-                                {
-                                    durationIncrease = 1;
-                                }
-
-                                decrement = GetDecrementPerSecond(wearPerPeriod, hitsPerOneItemDurability * durationIncrease);
+                                // Durability Reduction (2): as in the server suites, the master skill adds its value (12 to 90)
+                                // to the wear which takes one durability point.
+                                var extraWear = Math.Max(0, attributes[Stats.JewelryAndWingsDurationIncrease]);
+                                decrement = GetDecrementPerSecond(wearPerPeriod, hitsPerOneItemDurability + extraWear);
                             }
 
                             await player.DecreaseItemDurabilityAsync(item, decrement).ConfigureAwait(false);

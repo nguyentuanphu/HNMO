@@ -137,7 +137,7 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: in the admin panel, API keys, create an Administrator key and paste it at localhost:8080/account.html on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.",
+                _ => " The website still needs a key: in the admin panel, API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.",
             },
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",

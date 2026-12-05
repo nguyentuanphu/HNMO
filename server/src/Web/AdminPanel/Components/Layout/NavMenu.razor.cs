@@ -37,6 +37,10 @@ public partial class NavMenu : IDisposable
 
     private AdminNavigationPreferences? _prefs;
 
+    private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
+
+    private string _brandInitial = "H";
+
     private static readonly HashSet<string> DropdownHandledRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "seasons",
@@ -151,6 +155,16 @@ public partial class NavMenu : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
+        if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence)
+        {
+            var settings = await HNMO.Web.AdminPanel.API.PlugInSettings.ReadActiveAsync<HNMO.GameLogic.PlugIns.GameNameConfiguration>(persistence, typeof(HNMO.GameLogic.PlugIns.GameNamePlugIn), default).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(settings?.Name))
+            {
+                this._gameName = settings.Name.Trim();
+                this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
+            }
+        }
+
         await base.OnInitializedAsync().ConfigureAwait(false);
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;

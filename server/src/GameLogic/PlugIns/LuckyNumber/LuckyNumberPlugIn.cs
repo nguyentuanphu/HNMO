@@ -82,32 +82,60 @@ public sealed class LuckyNumberPlugIn :
 
         foreach (var outcome in outcomes)
         {
-            foreach (var winner in outcome.Winners.Where(w => w.Coins > 0 && !w.CoinsGranted))
-            {
-                var reference = $"lucky:{outcome.DateKey}:{winner.Number}:{winner.LoginName}";
-                var granted = await MissionCoinGranter.GrantRewardAsync(
-                    gameContext,
-                    new CoinGrant(winner.LoginName, winner.CoinType, winner.Coins, $"Daily lucky number {outcome.DateKey} ({winner.Tier})", reference),
-                    "HNMO Lucky Number").ConfigureAwait(false);
-                if (granted)
-                {
-                    engine.MarkCoinsGranted(outcome.DateKey, winner.LoginName, winner.Number);
-                }
-            }
+            await PayAndAnnounceOutcomeAsync(gameContext, engine, outcome, this).ConfigureAwait(false);
+        }
+    }
 
-            await gameContext.ForEachPlayerAsync(async player =>
+    /// <summary>Pays coin prizes for a drawn round and announces the winning number to online players.</summary>
+    /// <param name="persistence">The persistence provider.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="gameContexts">Optional running game contexts to announce to.</param>
+    /// <param name="engine">The lucky number engine.</param>
+    /// <param name="outcome">The draw outcome.</param>
+    public static async ValueTask PayAndAnnounceAsync(
+        HNMO.Persistence.IPersistenceContextProvider persistence,
+        HNMO.DataModel.Configuration.GameConfiguration configuration,
+        IReadOnlyList<IGameContext> gameContexts,
+        LuckyNumberEngine engine,
+        LuckyNumberDrawOutcome outcome)
+    {
+        foreach (var winner in outcome.Winners.Where(w => w.Coins > 0 && !w.CoinsGranted))
+        {
+            var reference = $"lucky:{outcome.DateKey}:{winner.Number}:{winner.LoginName}";
+            var granted = await MissionCoinGranter.GrantRewardAsync(
+                persistence,
+                configuration,
+                new CoinGrant(winner.LoginName, winner.CoinType, winner.Coins, $"Daily lucky number {outcome.DateKey} ({winner.Tier})", reference),
+                "HNMO Lucky Number").ConfigureAwait(false);
+            if (granted)
+            {
+                engine.MarkCoinsGranted(outcome.DateKey, winner.LoginName, winner.Number);
+            }
+        }
+
+        foreach (var ctx in gameContexts)
+        {
+            var plugin = Get(ctx);
+            await ctx.ForEachPlayerAsync(async player =>
             {
                 var msg = player.Culture.TwoLetterISOLanguageName == "vi"
                     ? $"[Con số may mắn {outcome.DateKey}] Kết quả hôm nay: {outcome.DrawnNumber:00} ({outcome.Winners.Count} người trúng giải)!"
                     : $"[Lucky Number {outcome.DateKey}] Winning number: {outcome.DrawnNumber:00} ({outcome.Winners.Count} winner(s))!";
                 await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(msg, MessageType.GoldenCenter)).ConfigureAwait(false);
-                if (player.SelectedCharacter is not null)
+                if (plugin is not null && player.SelectedCharacter is not null)
                 {
-                    await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
+                    await plugin.SendStateAsync(player, requested: false).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
         }
     }
+
+    private static ValueTask PayAndAnnounceOutcomeAsync(
+        IGameContext gameContext,
+        LuckyNumberEngine engine,
+        LuckyNumberDrawOutcome outcome,
+        LuckyNumberPlugIn plugin) =>
+        PayAndAnnounceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, [gameContext], engine, outcome);
 
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)

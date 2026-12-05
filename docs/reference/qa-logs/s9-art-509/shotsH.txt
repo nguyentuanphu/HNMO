@@ -1,0 +1,18 @@
+sleep 3000
+{"cmd":"scene"}
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H2-hud.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H3-inventory.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 800
+{"cmd":"hotkey","key":"c"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H4-character.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H5-char+inv.jpg","quality":85}

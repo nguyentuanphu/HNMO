@@ -80,8 +80,25 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     /// </summary>
     public async Task ApplyAllPendingUpdatesAsync()
     {
-        await using var installationContext = new EntityDataContext();
-        await installationContext.Database.MigrateAsync().ConfigureAwait(false);
+        var connString = ResolveConnectionString();
+        if (!string.IsNullOrWhiteSpace(connString))
+        {
+            await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                connString,
+                async _ =>
+                {
+                    await using var installationContext = new EntityDataContext();
+                    await installationContext.Database.MigrateAsync().ConfigureAwait(false);
+                    await using var adminContext = new AdminAuth.AdminPanelContext();
+                    await adminContext.Database.MigrateAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+        }
+        else
+        {
+            await using var installationContext = new EntityDataContext();
+            await installationContext.Database.MigrateAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -233,6 +250,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         {
             if (dropExistingDatabase)
             {
+                PostgresBootstrap.ResetCacheForTests();
                 try
                 {
                     await using var installationContext = new EntityDataContext();
@@ -252,6 +270,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         catch
         {
             this._changeListener = changePublisher;
+            throw;
         }
 
         return new Disposable(() =>

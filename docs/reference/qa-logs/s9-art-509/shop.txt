@@ -1,0 +1,7 @@
+{"cmd":"click-ui","x":558,"y":190}
+sleep 2500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/A8-npc-shop.jpg","quality":88}
+{"cmd":"hover-ui","x":190,"y":615}
+sleep 700
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/A9-npc-shop-hover-repair.jpg","quality":88}

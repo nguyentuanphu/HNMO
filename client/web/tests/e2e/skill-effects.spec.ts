@@ -156,8 +156,10 @@ const FIGHTER: Case[] = [
   { skill: 261, name: 'beast-uppercut', expect: ['effect:downAttackDummyR', 'effect:downAttackDummyL', 'joint:forcePillar', 'particle:sahamuttExplosion'], shotAt: 520 },
   // Its timing follows the fighter's kick (PLAYER_SKILL_DRAGONKICK), played by the hero here. The energy and sparks at
   // the target (particle:energy, spark3) need the kick to pass key 5 with a monster targeted: not asserted (the test
-  // server's monsters and the hero's mount make that uncertain).
-  { skill: 265, name: 'dragon-slasher', expect: ['effect:dragonKickDummy', 'effect:multiShot1', 'particle:lightningMega', 'joint:groundWind'], shotAt: 680, action: 252 },
+  // server's monsters and the hero's mount make that uncertain). Played slowly (5 keys a second, held): at its own speed
+  // (about 15 keys a second) one long frame of the test machine (up to 0.5 s) takes the kick from before key 4 past its
+  // end, and the dummy, whose action is gone, ends without its wind (joint:groundWind). The picture is at about key 7.
+  { skill: 265, name: 'dragon-slasher', expect: ['effect:dragonKickDummy', 'effect:multiShot1', 'particle:lightningMega', 'joint:groundWind'], shotAt: 1400, action: 252, actionSpeed: 5 },
   { skill: 266, name: 'increase-attack', expect: ['effect:swordEffectMono', 'particle:swordEffectMonoParticle', 'effect:shockWaveGround1', 'effect:eventCloud', 'effect:windForce', 'effect:magic'], shotAt: 400 },
   { skill: 267, name: 'increase-health', expect: ['effect:swordEffectMono', 'effect:windForce', 'effect:eventCloud'], shotAt: 400 },
   { skill: 268, name: 'increase-defense', expect: ['effect:swordEffectMono', 'effect:windForce', 'effect:shockWaveGround1'], shotAt: 400 },
@@ -299,10 +301,16 @@ for (const [group, cases] of Object.entries(CASES)) {
       await page.waitForTimeout(400); // a frame or two drawn
       await page.screenshot({ path: `${SHOTS_DIR}/${group}-${c.name}.png` });
       await page.evaluate(() => { (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen = false; });
+      // Some parts come late in effect ticks (Drain Life's energy trails rise for 20 ticks, then fly back to the
+      // Summoner, and only their arrival makes the green glow), and the effect system ticks once a drawn frame: a
+      // slow test machine needs more time, so what's missing is waited for instead of a fixed time.
+      const missing = async () => {
+        const seen = await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]);
+        return c.expect.filter((key) => !seen.includes(key));
+      };
       await page.waitForTimeout(3_000);
+      await expect.poll(missing, { message: `${c.name} makes all of ${c.expect.join(', ')}`, timeout: 20_000, intervals: [500] }).toEqual([]);
       if (c.buffs) await page.evaluate(() => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, []); });
-      const seen = new Set(await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]));
-      for (const key of c.expect) expect(seen, `${c.name} makes ${key}`).toContain(key);
       // Everything it made ends (Soul Barrier's lights last while the buff does).
       if (c.lasting) {
         // The summoning circle stays its ten seconds: end it before the next case.

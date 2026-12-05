@@ -135,6 +135,15 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await this.Context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
+        var result = await action().ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <inheritdoc />
     public bool Detach(object item)
     {
         using var l = this._lock.Lock();

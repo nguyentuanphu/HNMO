@@ -44,7 +44,39 @@ public class SeasonNineMapsAndGatesUpdatePlugIn : SeasonNineUpdatePlugInBase
     public override DateTime CreatedAt => new(2026, 11, 22, 0, 30, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
+    /// <remarks>
+    /// Version 2 (4 Dec 2026): the Season 9 maps are also hosted by every game server configuration. A game server
+    /// hosts only the maps of its <see cref="GameServerConfiguration.Maps"/>, which a new database fills before the
+    /// updates run, so version 1 left Acheron, Debenter, Uruk Mountain etc. on no game server ("Map 91 not found"
+    /// for a warp). An installed version 1 runs again; every step skips what is already there.
+    /// </remarks>
+    public override int Version => 2;
+
+    /// <inheritdoc />
+    public override DateTime UpdatedAt => new(2026, 12, 4, 1, 0, 0, DateTimeKind.Utc);
+
+    /// <inheritdoc />
+    protected override async ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
+    {
+        this.AddMapsGatesAndSpawns(context, gameConfiguration);
+
+        var seasonNineMaps = SeasonNineMapsCatalog.Maps
+            .Select(spec => gameConfiguration.Maps.FirstOrDefault(m => m.Number == spec.Number))
+            .OfType<GameMapDefinition>()
+            .ToList();
+        foreach (var serverConfiguration in await context.GetAsync<GameServerConfiguration>().ConfigureAwait(false))
+        {
+            foreach (var map in seasonNineMaps)
+            {
+                if (!serverConfiguration.Maps.Any(m => m.Number == map.Number))
+                {
+                    serverConfiguration.Maps.Add(map);
+                }
+            }
+        }
+    }
+
+    private void AddMapsGatesAndSpawns(IContext context, GameConfiguration gameConfiguration)
     {
         var mapsByNumber = gameConfiguration.Maps
             .GroupBy(m => m.Number)
@@ -170,7 +202,5 @@ public class SeasonNineMapsAndGatesUpdatePlugIn : SeasonNineUpdatePlugInBase
             spawn.Y2 = spec.Y2;
             map.MonsterSpawns.Add(spawn);
         }
-
-        return ValueTask.CompletedTask;
     }
 }

@@ -1,0 +1,12 @@
+{
+  "detail": "Stopped by you, crashed, or hourly limit reached. A clean exit no longer counts as a crash.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 51542ab2c (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 22,
+  "source": "#506",
+  "status": "doing",
+  "title": "Auto-restart: separate Stop and Restart, show why a server is down",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

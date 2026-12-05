@@ -1,0 +1,4 @@
+{"cmd":"say","text":"/move testgmDw 2 210 40"}
+sleep 6000
+{"cmd":"state"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/11-s6-devias.jpg","quality":85}

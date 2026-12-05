@@ -1,0 +1,9 @@
+{"cmd":"hotkey","key":"Escape"}
+sleep 1500
+{"cmd":"click-ui","x":180,"y":416}
+sleep 6000
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/06-back-serverlist.jpg","quality":85}
+{"cmd":"click-ui","x":338,"y":229}
+sleep 4000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/07-serverlist-s6tab.jpg","quality":85}

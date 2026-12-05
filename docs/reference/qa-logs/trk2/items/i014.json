@@ -1,0 +1,12 @@
+{
+  "detail": "The Jewel Bank now uses the database. Escrow shows stale balances, can take jewels twice, and refunds go to a file nobody reads. Fix and reconcile.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Review 1 Dec 23:10: 4ab9e750f still debits before the contract, new GUID per call, ignores refund results, claim removes delivery before credit, read views run the import for real. Keep Escrow off; full rework sent back.",
+  "order": 14,
+  "source": "#506",
+  "status": "doing",
+  "title": "Escrow still uses the old Jewel Bank file",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

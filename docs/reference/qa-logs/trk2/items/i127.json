@@ -1,0 +1,12 @@
+{
+  "detail": "Today the launcher can only kill them (no signal or endpoint), so in-flight saves are cut. Add a loopback, token-protected shutdown per season reusing the restart service's shutdown; kill only after a timeout; never stop PostgreSQL while a season is alive.",
+  "group": "Phase 1: broken features",
+  "note": "",
+  "order": 127,
+  "source": "Review 1 Dec",
+  "status": "todo",
+  "title": "Graceful stop for Season 9 and Arena",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

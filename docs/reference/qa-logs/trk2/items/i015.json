@@ -1,0 +1,12 @@
+{
+  "detail": "The server log shows it was granted.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Review 1 Dec 23:10: 0adf791e6 only fixes the display (and can still show 0). Real fix sent back: recoverable starter grant after a failed grant or 409, one-snapshot overview, PostgreSQL tests.",
+  "order": 15,
+  "source": "#506",
+  "status": "doing",
+  "title": "Starter 1,000 WCoin C shows as 0 on the account page",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

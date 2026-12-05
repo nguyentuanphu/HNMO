@@ -21,6 +21,18 @@ export interface CharacterMovementSample {
   action: number;
   animTime: number;
   pathLength: number;
+  /** Character.serverCorrections when sampled. */
+  corrections: number;
+  /** Which Character object it was: the server can take an object out of view and add it again under the same id (a new object, placed at the server's cell). */
+  instance: number;
+}
+
+const instances = new WeakMap<Character, number>();
+let nextInstance = 1;
+function instanceOf(c: Character): number {
+  let n = instances.get(c);
+  if (n === undefined) { n = nextInstance++; instances.set(c, n); }
+  return n;
 }
 
 export interface MovementFrameLog {
@@ -54,6 +66,13 @@ export interface PositionJumpEvent {
   name: string;
   distance: number;
   reversal: boolean;
+  /** The kind of the character ('player', 'monster'), so a check can treat the hero and server-driven monsters apart. */
+  kind: string;
+  /** The server put the character at a position (ObjectMoved) in the last two samples: a correction, not a snap the client made. */
+  serverCorrection: boolean;
+  /** Seconds since the previous sample of this character, and the speed the step implies (units per second). */
+  gap: number;
+  speed: number;
 }
 
 export interface MovementSummary {
@@ -120,6 +139,8 @@ function sampleCharacter(c: Character): CharacterMovementSample {
     action: c.action,
     animTime: Math.round(c.time * 1000) / 1000,
     pathLength: c.path.length,
+    corrections: c.serverCorrections ?? 0,
+    instance: instanceOf(c),
   };
 }
 
@@ -245,10 +266,16 @@ export class MovementRecorder {
           prev.sample.pathLength > 0 && sample.pathLength > 0 &&
           dx * prevVx + dy * prevVy < -0.5 * step * prevStep;
         if (step > maxNormalStep || reversal) {
+          const gap = time - prev.time;
           positionJumps.push({
             time, id, name: sample.name,
             distance: Math.round(step * 100) / 100,
             reversal,
+            kind: sample.kind,
+            serverCorrection: sample.corrections !== (entries[i - 2] ?? prev).sample.corrections
+              || sample.instance !== (entries[i - 2] ?? prev).sample.instance,
+            gap: Math.round(gap * 10000) / 10000,
+            speed: gap > 0 ? Math.round(step / gap) : 0,
           });
         }
         prevVx = dx; prevVy = dy; prevStep = step;

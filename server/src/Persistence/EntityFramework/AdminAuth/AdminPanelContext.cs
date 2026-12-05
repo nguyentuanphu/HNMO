@@ -33,6 +33,18 @@ public class AdminPanelContext : DbContext
     /// <summary>Gets or sets the administrative audit trail.</summary>
     public DbSet<AdminAuditEntry> AdminAuditEntries { get; set; } = null!;
 
+    /// <summary>Gets or sets the RBAC roles.</summary>
+    public DbSet<AdminRbacRole> Roles { get; set; } = null!;
+
+    /// <summary>Gets or sets the RBAC role grants.</summary>
+    public DbSet<AdminRoleGrant> RoleGrants { get; set; } = null!;
+
+    /// <summary>Gets or sets the RBAC user role assignments.</summary>
+    public DbSet<AdminUserRole> UserRoles { get; set; } = null!;
+
+    /// <summary>Gets or sets the RBAC API key role assignments.</summary>
+    public DbSet<AdminKeyRole> KeyRoles { get; set; } = null!;
+
     /// <inheritdoc />
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -88,6 +100,34 @@ public class AdminPanelContext : DbContext
             entity.Property(e => e.ResultJson).IsRequired().HasMaxLength(16384);
             entity.Property(e => e.Outcome).IsRequired().HasMaxLength(32);
             entity.HasIndex(e => new { e.StartedAt, e.Id });
+        });
+
+        modelBuilder.Entity<AdminRbacRole>(entity =>
+        {
+            entity.ToTable("Role", SchemaNames.AdminPanel);
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Name).IsRequired().HasMaxLength(64);
+            entity.HasIndex(r => r.Name).IsUnique();
+            entity.Property(r => r.Description).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<AdminRoleGrant>(entity =>
+        {
+            entity.ToTable("RoleGrant", SchemaNames.AdminPanel);
+            entity.HasKey(g => new { g.RoleId, g.PermissionId });
+            entity.Property(g => g.PermissionId).IsRequired().HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<AdminUserRole>(entity =>
+        {
+            entity.ToTable("UserRole", SchemaNames.AdminPanel);
+            entity.HasKey(ur => new { ur.UserId, ur.RoleId });
+        });
+
+        modelBuilder.Entity<AdminKeyRole>(entity =>
+        {
+            entity.ToTable("KeyRole", SchemaNames.AdminPanel);
+            entity.HasKey(kr => new { kr.KeyId, kr.RoleId });
         });
     }
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { enterWorld } from './helpers.js';
+import { enterWorld, moveAndLand } from './helpers.js';
 import type { MovementSummary } from '../../src/game/movementRecorder.js';
 
 interface DebugWin {
@@ -39,29 +39,41 @@ interface DebugWin {
   };
 }
 
+// Monsters walk 3 cells (300 units) per second; a turn is a reversal at that speed.
+const MONSTER_TURN_MAX_SPEED = 450;
+
 test('measure movement in Lorencia and Devias', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   await enterWorld(page, 'test8');
-  await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
+  // Wait for the warp's answer: on Lorencia already it is a teleport inside the map that can land after a poll on the map
+  // number, and the hero's walk would start from the wrong place.
+  await moveAndLand(page, 'lorencia');
   await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.mapNumber), { timeout: 60_000 }).toBe(0);
   await page.waitForTimeout(2000);
 
   await page.evaluate(() => (window as unknown as DebugWin).__game.debug.movementRecorder.start());
 
-  // Walk around Lorencia town and out to the monster area (including mid-walk click redirects).
+  // Walk out of Lorencia town to the monster area, with mid-walk click redirects that go on the way the hero walks. Every
+  // waypoint is a walkable cell on the way out: the town's way north is through its gate at (136, 110). The waypoints
+  // before (140, 128 and 155, 100) were blocked cells, so their walks were refused, and the next one (162, 85) is reached
+  // back west through that gate: when the hero was still walking north-east to (148, 118), that redirect turned it round
+  // at its walking speed, a real reversal of its own path (CI run 47475987671: 162.92 units in a 0.55 s frame, 296 units
+  // per second). Redirects that turn the hero round are not what this measures.
   const lorenciaWaypoints = [
-    { x: 140, y: 128, waitMs: 1200 },
-    { x: 148, y: 118, waitMs: 800 }, // redirect mid-walk
-    { x: 155, y: 100, waitMs: 2500 },
-    { x: 162, y: 85, waitMs: 800 },  // redirect mid-walk
-    { x: 168, y: 72, waitMs: 3500 },
-    { x: 175, y: 60, waitMs: 4000 },
-    { x: 165, y: 65, waitMs: 800 },  // redirect mid-walk
-    { x: 182, y: 52, waitMs: 4000 },
-    { x: 170, y: 58, waitMs: 4000 },
+    { x: 137, y: 117, waitMs: 1200 },
+    { x: 136, y: 110, waitMs: 800 }, // redirect mid-walk
+    { x: 135, y: 99, waitMs: 2500 },
+    { x: 135, y: 95, waitMs: 800 },  // redirect mid-walk
+    { x: 141, y: 84, waitMs: 3500 },
+    { x: 150, y: 76, waitMs: 4000 },
+    { x: 157, y: 70, waitMs: 800 },  // redirect mid-walk
+    { x: 168, y: 64, waitMs: 4000 },
+    { x: 175, y: 58, waitMs: 4000 },
   ];
+  // Every walk is taken (walkTo is false for a blocked cell or no path).
+  const refused: string[] = [];
   for (const wp of lorenciaWaypoints) {
-    await page.evaluate((cell) => (window as unknown as DebugWin).__game.online.walkTo(cell), { x: wp.x, y: wp.y });
+    if (!await page.evaluate((cell) => (window as unknown as DebugWin).__game.online.walkTo(cell), { x: wp.x, y: wp.y })) refused.push(`${wp.x},${wp.y}`);
     await page.waitForTimeout(wp.waitMs);
   }
 
@@ -79,7 +91,7 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
     { x: 200, y: 82, waitMs: 4000 },
   ];
   for (const wp of deviasWaypoints) {
-    await page.evaluate((cell) => (window as unknown as DebugWin).__game.online.walkTo(cell), { x: wp.x, y: wp.y });
+    if (!await page.evaluate((cell) => (window as unknown as DebugWin).__game.online.walkTo(cell), { x: wp.x, y: wp.y })) refused.push(`${wp.x},${wp.y}`);
     await page.waitForTimeout(wp.waitMs);
   }
 
@@ -97,8 +109,16 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   }, null, 2));
 
   expect(summary.frames).toBeGreaterThan(100);
-  // Zero backward-reversal jumps on mid-walk redirects.
-  expect(summary.events.positionJumps.filter((j) => j.reversal)).toEqual([]);
+  expect(refused, 'waypoints whose walk was refused').toEqual([]);
+  // Zero backward-reversal jumps of the hero on mid-walk redirects that the client made on its own. When the server refused
+  // a walk and put the hero back (ObjectMoved: the server is the anti-speed authority, and the demo server answers slowly
+  // when the machine is busy), or the hero was warped to another map, that is a placement by the server, counted below and
+  // not a client snap.
+  console.log('HERO_SERVER_CORRECTIONS', JSON.stringify(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && j.serverCorrection)));
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection)).toEqual([]);
+  // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
+  // every monster turn seen in CI and in 10 local runs). A reversal that is faster than 1.5 times that is a snap.
+  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'monster' && j.speed > MONSTER_TURN_MAX_SPEED)).toEqual([]);
 
   // Return to Lorencia for clean state.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
@@ -169,16 +189,23 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
   // 3. Consecutive ObjectWalkedExtended packets to a character keep walk animation with 0 stop frames.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));
   await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.mapNumber), { timeout: 60_000 }).toBe(0);
-  await expect.poll(() => page.evaluate(() => (window as unknown as DebugWin).__game.online.characters.size), { timeout: 60_000 }).toBeGreaterThan(0);
-  const npcId = await page.evaluate(() => {
+  // Already in Lorencia, the map number is 0 at once while the warp's map change still comes and clears every
+  // character: let it land (as the measurement does), then take a character that is there.
+  await page.waitForTimeout(2000);
+  const characterId = () => page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
     const first = g.online.characters.values().next().value;
     return first ? first.id : null;
   });
-  expect(npcId).not.toBeNull();
-  const stopWalkResult = await page.evaluate((id: number) => {
+  await expect.poll(characterId, { timeout: 60_000 }).not.toBeNull();
+  // The character is taken in the same (synchronous) page call as the check: a late map change between two calls
+  // cleared the characters once (null id).
+  const stopWalkResult = await page.evaluate(() => {
     const g = (window as unknown as DebugWin).__game;
-    const npc = g.online.characters.get(id)! as unknown as {
+    const first = g.online.characters.values().next().value;
+    if (!first) return null;
+    const id = first.id;
+    const npc = first as unknown as {
       cell: { x: number; y: number };
       action: number;
       actions: { stop: number; walk: number };
@@ -210,6 +237,7 @@ test('fake move packets verify gradual 45-deg turn, no stop frame between steps,
       stopAction: npc.actions.stop,
       sawStopBetweenPackets: actions.slice(1).includes(npc.actions.stop),
     };
-  }, npcId!);
-  expect(stopWalkResult.sawStopBetweenPackets).toBe(false);
+  });
+  expect(stopWalkResult, 'a character in view for the walk check').not.toBeNull();
+  expect(stopWalkResult!.sawStopBetweenPackets).toBe(false);
 });

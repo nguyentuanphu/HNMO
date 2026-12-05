@@ -17,4 +17,5 @@ using HNMO.GameLogic.PlugIns.Missions;
 /// <param name="StatPoints">The sum of the base stats (strength, agility, vitality, energy, command).</param>
 /// <param name="LearnedSkills">The number of learned skills.</param>
 /// <param name="CashShopOpen">Whether the cash shop is open.</param>
-public sealed record OnboardingFacts(int Level, int Map, int X, int Y, bool InParty, int StatPoints, int LearnedSkills, bool CashShopOpen);
+/// <param name="RemainingStatPoints">Unspent level-up points left on the character (-1 when unknown).</param>
+public sealed record OnboardingFacts(int Level, int Map, int X, int Y, bool InParty, int StatPoints, int LearnedSkills, bool CashShopOpen, int RemainingStatPoints = -1);

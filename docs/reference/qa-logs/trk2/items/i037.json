@@ -1,0 +1,12 @@
+{
+  "detail": "Hide when off, one switch, Save at the top, \"top up\" link, search, level name instead of \"VIP: 0\", remove \"drop boosts\", old grants blocking purchases.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in ed4b1e2b6 (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 37,
+  "source": "#506",
+  "status": "doing",
+  "title": "VIP flow fixes",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

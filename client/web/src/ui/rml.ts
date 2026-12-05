@@ -7,6 +7,8 @@
 import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
+import { createDocumentScheduler } from './rmlScheduler.js';
+import { remToDocumentRem } from './rcssUnits.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -41,11 +43,34 @@ let theme = 'legacy';
 const textCache = new Map<string, Promise<string | null>>();
 const imageCache = new Map<string, Promise<HTMLCanvasElement | null>>();
 const spriteCache = new Map<string, Promise<string | null>>();
-let tokens: Record<string, string> | null = null;
+let tokensPromise: Promise<Record<string, string>> | null = null;
+const RML_FETCH_TIMEOUT_MS = 30_000;
+
+async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`Timed out fetching ${url}`)), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function fetchText(url: string): Promise<string | null> {
   if (!textCache.has(url)) {
-    textCache.set(url, fetch(url).then((response) => (response.ok ? response.text() : null)));
+    let pending!: Promise<string | null>;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        return await response.text();
+      } catch (error) {
+        if (textCache.get(url) === pending) textCache.delete(url);
+        throw error;
+      }
+    })();
+    textCache.set(url, pending);
   }
   return textCache.get(url)!;
 }
@@ -73,7 +98,11 @@ async function findDocument(name: string): Promise<FoundFile> {
 async function findStylesheet(href: string, documentUrl: string): Promise<FoundFile | null> {
   const relative = new URL(href, `http://x${documentUrl}`).pathname;
   const fileName = href.split('/').pop();
-  const candidates = [relative, ...themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`), `${ROOT}/${fileName}`];
+  const themed = themeChain().map((t) => `${ROOT}/themes/${t}/${fileName}`);
+  // When a shared root .rml references a stylesheet by name, check the active theme chain first so it doesn't 404 on ROOT.
+  const candidates = relative === `${ROOT}/${fileName}`
+    ? [...themed, relative]
+    : [...new Set([relative, ...themed, `${ROOT}/${fileName}`])];
   for (const url of candidates) {
     const text = await fetchText(url);
     if (text) return { url, text };
@@ -82,17 +111,27 @@ async function findStylesheet(href: string, documentUrl: string): Promise<FoundF
 }
 
 async function loadTokens(): Promise<Record<string, string>> {
-  if (tokens) return tokens;
-  const values: Record<string, string> = {};
-  tokens = values;
-  for (const t of themeChain().reverse()) {
-    const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
-    for (const line of (text ?? '').split(/\r?\n/)) {
-      const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
-      if (match && !line.trim().startsWith(';')) values[match[1]] = match[2];
-    }
+  if (!tokensPromise) {
+    let pending!: Promise<Record<string, string>>;
+    pending = (async () => {
+      try {
+        const values: Record<string, string> = {};
+        for (const t of themeChain().reverse()) {
+          const text = await fetchText(`${ROOT}/themes/${t}/tokens.ini`);
+          for (const line of (text ?? '').split(/\r?\n/)) {
+            const match = line.match(/^\s*([\w-]+)\s*=\s*(.*?)\s*$/);
+            if (match && !line.trim().startsWith(';')) values[match[1]] = match[2];
+          }
+        }
+        return values;
+      } catch (error) {
+        if (tokensPromise === pending) tokensPromise = null;
+        throw error;
+      }
+    })();
+    tokensPromise = pending;
   }
-  return values;
+  return tokensPromise;
 }
 
 /** A token of the theme in use (tokens.ini, e.g. "server-load-base"), for values a window computes itself. */
@@ -102,27 +141,44 @@ export async function themeToken(name: string): Promise<string | undefined> {
 
 // ---------- images ----------
 
+// The 2D context of an interface image canvas, kept in main memory (willReadFrequently): these canvases are
+// only read back (toBlob / toDataURL for CSS). A GPU-backed canvas makes every read-back wait for the GPU to
+// finish the queued 3D frames: with a software GPU (no graphics card, e.g. CI runners) that blocked the page
+// for seconds whenever a window opened with images not seen before (a CPU profile in the world: ~90% in toBlob).
+export function canvasContext2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  return canvas.getContext('2d', { willReadFrequently: true })!;
+}
+
 // An image of the game's data as a canvas: .jpg/.tga (served from the .OZJ/.OZT files).
 export async function loadImage(url: string): Promise<HTMLCanvasElement | null> {
   if (!imageCache.has(url)) {
-    imageCache.set(url, (async () => {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const canvas = document.createElement('canvas');
-      if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-      } else {
-        const { width, height, pixels } = decodeTGA(bytes);
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+    let pending!: Promise<HTMLCanvasElement | null>;
+    pending = (async () => {
+      try {
+        const response = await fetchWithTimeout(url);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const canvas = document.createElement('canvas');
+        if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvasContext2d(canvas).drawImage(bitmap, 0, 0);
+        } else {
+          const { width, height, pixels } = decodeTGA(bytes);
+          canvas.width = width;
+          canvas.height = height;
+          canvasContext2d(canvas).putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
+        }
+        return canvas;
+      } catch (error) {
+        if (imageCache.get(url) === pending) imageCache.delete(url);
+        console.warn('Interface image', url, error);
+        return null;
       }
-      return canvas;
-    })().catch((error) => { console.warn('Interface image', url, error); return null; }));
+    })();
+    imageCache.set(url, pending);
   }
   return imageCache.get(url)!;
 }
@@ -131,12 +187,21 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
 const sheetCache = new Map<string, Promise<Sheet | null>>();
 async function sheetOf(url: string): Promise<Sheet | null> {
   if (!sheetCache.has(url)) {
-    sheetCache.set(url, (async () => {
+    let pending!: Promise<Sheet | null>;
+    pending = (async () => {
       const image = await loadImage(url);
-      if (!image) return null;
+      if (!image) {
+        if (!imageCache.has(url) && sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
       const blob = await new Promise<Blob | null>((resolve) => image.toBlob(resolve, 'image/png'));
-      return { url: URL.createObjectURL(blob!), width: image.width, height: image.height };
-    })());
+      if (!blob) {
+        if (sheetCache.get(url) === pending) sheetCache.delete(url);
+        return null;
+      }
+      return { url: URL.createObjectURL(blob), width: image.width, height: image.height };
+    })();
+    sheetCache.set(url, pending);
   }
   return sheetCache.get(url)!;
 }
@@ -162,7 +227,7 @@ async function spriteUrl(url: string | null, rect: number[] | null | undefined):
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w));
       canvas.height = Math.max(1, Math.round(h));
-      canvas.getContext('2d')!.drawImage(image, x, y, w, h, 0, 0, w, h);
+      canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       return URL.createObjectURL(blob!);
     })());
@@ -290,7 +355,7 @@ async function hueShiftedCss(shift: { base: string; hue: number }): Promise<stri
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  const context = canvas.getContext('2d')!;
+  const context = canvasContext2d(canvas);
   context.filter = `hue-rotate(${shift.hue}deg) saturate(1.3)`;
   context.drawImage(image, 0, 0);
   return `background: url("${canvas.toDataURL()}") 0 0 / 100% 100% no-repeat;`;
@@ -324,10 +389,9 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
   for (const [name, sprite] of parsed.sprites) { sprites.set(name, sprite); knownSprites.set(name, sprite); }
   text = parsed.rest
     .replace(/token\(([\w-]+)\)/g, (_, name: string) => tokenValues[name] ?? 'inherit')
-    .replace(/(\d)dp\b/g, '$1px')
-    // A rem is the document's root font size: the native text size for "native-text" documents
-    // (RmlNativeText); a shadow root has no root of its own, so it's a variable set on open.
-    .replace(/(?<![\w.-])(\d*\.?\d+)rem\b/g, 'calc($1 * var(--rml-rem, 12px))')
+    .replace(/(\d)dp\b/g, '$1px');
+  // A rem is the document's root font size (negative lengths too): a variable set on open (rcssUnits.ts).
+  text = remToDocumentRem(text)
     .replace(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g, (all: string, r: string, g: string, b: string, a: string) => (a.includes('.') ? all : `rgba(${r}, ${g}, ${b}, ${(Number(a) / 255).toFixed(3)})`))
     // RCSS colours with alpha 0-255 in four hex pairs are the same as CSS's #rrggbbaa.
     .replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w: string, c: string) => outlineShadow(w, c.trim()))
@@ -527,7 +591,6 @@ const BASE_CSS = `
 
 // Opens an interface document over the game: returns { host, root, update(), close() }.
 // model: the window's data (names the RML binds to) and its event handlers.
-const compiled = new Map<string, Promise<PreparedDocument>>();
 
 // <body template="name">: the template's body (e.g. window_shell.rml's frame) takes the document's
 // place and the document's own content goes into the template's content element, as RmlUi does.
@@ -551,31 +614,45 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
   xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
 }
 
-// Loads a document and turns its stylesheets into CSS once; later opens reuse it.
-export function prepareDocument(name: string): Promise<PreparedDocument> {
-  if (!compiled.has(name)) {
-    compiled.set(name, (async () => {
-      const { url, text } = await findDocument(name);
-      const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
-      const templateName = xml.body.getAttribute('template');
-      if (templateName) await applyTemplate(xml, templateName);
-      for (const img of xml.querySelectorAll('img[src]')) {
-        const src = img.getAttribute('src') ?? '';
-        if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }
-      }
-      const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute('href') ?? '');
-      const sprites: Sprites = new Map();
-      const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
-      const styles: string[] = [];
-      // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
-      for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
-      // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
-      // converted here and taken out, so its raw RCSS doesn't land in the window.
-      for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
-      return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
-    })());
+const scheduler = createDocumentScheduler(compileDocument);
+
+/** Resolves immediately unless an urgent `openDocument` / `prepareDocument` is currently running. */
+export function waitForUrgentUi(): Promise<void> {
+  return scheduler.waitForUrgent();
+}
+
+/**
+ * Defers non-urgent `prepareDocument` prewarms while essential startup UI is mounting, then drains them
+ * one at a time in the background so they never contend with essential UI or interactive opens (e.g. `Alt+Z`).
+ */
+export function deferBackgroundPrepare(defer: boolean): void {
+  scheduler.setDeferred(defer);
+}
+
+async function compileDocument(name: string): Promise<PreparedDocument> {
+  const { url, text } = await findDocument(name);
+  const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
+  const templateName = xml.body.getAttribute('template');
+  if (templateName) await applyTemplate(xml, templateName);
+  for (const img of xml.querySelectorAll('img[src]')) {
+    const src = img.getAttribute('src') ?? '';
+    if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }
   }
-  return compiled.get(name)!;
+  const links = [...xml.querySelectorAll('link[type="text/rcss"], link[href$=".rcss"]')].map((link) => link.getAttribute('href') ?? '');
+  const sprites: Sprites = new Map();
+  const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
+  const styles: string[] = [];
+  // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
+  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
+  // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
+  // converted here and taken out, so its raw RCSS doesn't land in the window.
+  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
+  return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
+}
+
+// Loads a document and turns its stylesheets into CSS once; later opens reuse it.
+export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
+  return scheduler.prepare(name, urgent);
 }
 
 /** How much larger than the 640x480 layout's a scene window's rem may grow on a narrow screen. */
@@ -601,7 +678,7 @@ export interface OpenDocumentOptions {
 }
 
 export async function openDocument(name: string, model: RmlModel, { parent = document.body as HTMLElement, scale = 1, sceneWidth }: OpenDocumentOptions = {}): Promise<RmlDocument> {
-  const { xml, css } = await prepareDocument(name);
+  const { xml, css } = await prepareDocument(name, true);
 
   const host = document.createElement('div');
   host.className = `rml-document rml-${name}`;
@@ -680,5 +757,6 @@ export async function openDocument(name: string, model: RmlModel, { parent = doc
 
 export function setTheme(name: string): void {
   theme = THEMES[name] !== undefined ? name : 'legacy';
-  tokens = null;
+  tokensPromise = null;
+  scheduler.clearCache();
 }

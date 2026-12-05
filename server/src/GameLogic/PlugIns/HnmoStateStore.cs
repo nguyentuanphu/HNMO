@@ -37,12 +37,17 @@ public sealed class HnmoStateStore
             ["account-safety.json"] = "accountSafety",
             ["offline-whispers.json"] = "offlineWhispers",
             ["community.json"] = "community",
+            ["custom-ranks-state.json"] = "customRanks",
+            ["event-alerts-state.json"] = "eventAlerts",
             ["gift-codes.json"] = "giftCodes",
             ["guilds.json"] = "guilds",
+            ["hnmo-s6-events.json"] = "s6Events",
+            ["hnmo-s9-events.json"] = "s9Events",
             ["missions.json"] = "missions",
             ["onboarding.json"] = "onboarding",
             ["resets.json"] = "resets",
             ["top-races.json"] = "topRaces",
+            ["topup-milestones.json"] = "topUpMilestones",
             ["world-bosses.json"] = "worldBosses",
         };
 
@@ -128,8 +133,18 @@ public sealed class HnmoStateStore
     /// </summary>
     /// <param name="path">The file path.</param>
     /// <returns>The sections, or <c>null</c> when the file is missing, unreadable or not a unified state file.</returns>
-    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path)
+    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path) =>
+        TryReadSections(path, out _);
+
+    /// <summary>
+    /// Reads the sections of a unified state file without opening a store for it, reporting whether reading/parsing failed.
+    /// </summary>
+    /// <param name="path">The file path.</param>
+    /// <param name="parseOrReadError">True when the file could not be read or failed JSON parsing.</param>
+    /// <returns>The sections, or <c>null</c> when the file is missing, unreadable, failed to parse, or not a unified state file.</returns>
+    public static IReadOnlyDictionary<string, JsonElement>? TryReadSections(string path, out bool parseOrReadError)
     {
+        parseOrReadError = false;
         try
         {
             var bytes = File.ReadAllBytes(path);
@@ -150,6 +165,7 @@ public sealed class HnmoStateStore
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
+            parseOrReadError = true;
             return null;
         }
     }
@@ -274,25 +290,33 @@ public sealed class HnmoStateStore
     }
 
     /// <summary>
-    /// Adds the sections this store doesn't have yet and flushes once; sections it has are left as they are.
+    /// Adds the sections this store doesn't have yet (or overwrites existing ones when <paramref name="overwriteExisting"/> is <c>true</c>) and flushes once.
     /// </summary>
-    /// <param name="sections">The sections to add.</param>
-    /// <returns>The keys that were added.</returns>
-    public IReadOnlyList<string> AddMissingSections(IReadOnlyDictionary<string, JsonElement> sections)
+    /// <param name="sections">The sections to add or update.</param>
+    /// <param name="overwriteExisting">Whether newer incoming sections should overwrite existing keys.</param>
+    /// <returns>The keys that were added or updated.</returns>
+    public IReadOnlyList<string> AddMissingSections(IReadOnlyDictionary<string, JsonElement> sections, bool overwriteExisting = false)
     {
         ArgumentNullException.ThrowIfNull(sections);
         lock (this._lock)
         {
+            var changed = new List<string>();
             var added = new List<string>();
             foreach (var (key, value) in sections)
             {
                 if (this._sections.TryAdd(key, value.Clone()))
                 {
                     added.Add(key);
+                    changed.Add(key);
+                }
+                else if (overwriteExisting)
+                {
+                    this._sections[key] = value.Clone();
+                    changed.Add(key);
                 }
             }
 
-            if (added.Count > 0)
+            if (changed.Count > 0)
             {
                 try
                 {
@@ -305,7 +329,7 @@ public sealed class HnmoStateStore
                 }
             }
 
-            return added;
+            return changed;
         }
     }
 
@@ -438,6 +462,7 @@ public sealed class HnmoStateStore
         var migratedAny = false;
         var oldDirectory = Path.Combine(directory, OldDirectoryName);
 
+        var toMove = new List<(string LegacyPath, string Destination)>();
         foreach (var (legacyFileName, sectionKey) in LegacyFileToSection)
         {
             var legacyPath = Path.Combine(directory, legacyFileName);
@@ -459,13 +484,32 @@ public sealed class HnmoStateStore
                     }
                 }
 
-                Directory.CreateDirectory(oldDirectory);
-                var destination = Path.Combine(oldDirectory, legacyFileName);
-                File.Move(legacyPath, destination, overwrite: true);
+                toMove.Add((legacyPath, Path.Combine(oldDirectory, legacyFileName)));
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
                 // Leave unreadable or broken legacy file untouched so it can be inspected or retried.
+            }
+        }
+
+        if (migratedAny)
+        {
+            this.SaveLocked();
+        }
+
+        if (toMove.Count > 0)
+        {
+            Directory.CreateDirectory(oldDirectory);
+            foreach (var (legacyPath, destination) in toMove)
+            {
+                try
+                {
+                    File.Move(legacyPath, HnmoSaveFolder.MakeUniquePath(destination), overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // State is already persisted in the unified file; keep going.
+                }
             }
         }
 

@@ -1,7 +1,7 @@
 // HNMO's vault pages: page buttons above the open vault window (F5 4E / 4F). Each account has two free pages; a
 // switch shows the other page's items in the open window, and switching back shows the first page's items again.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface VaultGame {
   mapNumber: number;
@@ -16,7 +16,9 @@ test('the vault window has page buttons; a page shows its own items', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test300');
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  // The warp's answer first: on Lorencia already it is a teleport that comes after the poll on mapNumber passed and
+  // drops the walk and the talk to the keeper asked for meanwhile (CI: the storage never opened in 120 s).
+  await moveAndLand(page, 'lorencia');
   await expect.poll(() => game(page, (g) => g.mapNumber), { timeout: 60_000 }).toBe(0);
   // Walk to the vault keeper (again until the walk is taken: right after the move the map is still loading), look
   // it up and talk to it in one step until it is in view.

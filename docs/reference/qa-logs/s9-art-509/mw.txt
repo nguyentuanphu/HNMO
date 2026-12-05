@@ -1,0 +1,5 @@
+{"cmd":"click-ui","x":1180,"y":110}
+sleep 500
+{"cmd":"move","x":144,"y":112}
+sleep 9000
+{"cmd":"nearby"}

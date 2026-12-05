@@ -1,0 +1,661 @@
+
+Running 27 tests using 1 worker
+
+[1/27] tests\e2e\chaos.spec.ts:25:1 › mixes a jewel into a potion at the Chaos Goblin
+[2/27] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 541,
+  "durationSeconds": 68.73,
+  "angleSnapsOver20Deg": 47,
+  "stopWalkFlips": 26,
+  "positionJumps": 5,
+  "perMinute": {
+    "angleSnapsOver20Deg": 41,
+    "stopWalkFlips": 22.7,
+    "positionJumps": 4.4
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 7.15,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 50,
+      "pathLength": 6
+    },
+    {
+      "time": 12.616,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 47.3,
+      "pathLength": 15
+    },
+    {
+      "time": 12.866,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 50.7,
+      "pathLength": 14
+    },
+    {
+      "time": 19.732,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 79.6,
+      "pathLength": 15
+    },
+    {
+      "time": 27.365,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 26.7,
+      "pathLength": 12
+    },
+    {
+      "time": 51.065,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 41.4,
+      "pathLength": 7
+    },
+    {
+      "time": 60.781,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 35.1,
+      "pathLength": 6
+    },
+    {
+      "time": 67.231,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 86.4,
+      "pathLength": 5
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 10.083,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 13,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 19.732,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 5,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 19.999,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 35.349,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 26,
+      "briefAction": 4,
+      "toAction": 17
+    },
+    {
+      "time": 36.932,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 7,
+      "fromAction": 4,
+      "briefAction": 17,
+      "toAction": 4
+    },
+    {
+      "time": 26.382,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 8,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 26.699,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 5,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 28.015,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 10,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 2.733,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 509.9,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.133,
+      "speed": 3834
+    },
+    {
+      "time": 36.932,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 1436.93,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.2,
+      "speed": 7185
+    },
+    {
+      "time": 49.098,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 6603.79,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 388458
+    },
+    {
+      "time": 67.914,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 570.4,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.033,
+      "speed": 17285
+    },
+    {
+      "time": 43.648,
+      "id": 571,
+      "name": "Bull Fighter",
+      "distance": 34.98,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 0.116,
+      "speed": 302
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[3/27] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+[4/27] tests\e2e\pets.spec.ts:77:1 › every pet and mount model loads and steps next to an owner
+[5/27] tests\e2e\pets.spec.ts:114:1 › a knight rides its Fenrir outside the town
+[6/27] tests\e2e\pets.spec.ts:202:1 › the Dark Raven rushes at and casts at the target the server names
+[7/27] tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+TOUCH_TAP_POINTS {"hero":{"x":148,"y":122},"walkable":{"x":784.8888739433603,"y":321.1771432346219,"cell":{"x":151,"y":122}},"blocked":{"x":580,"y":256.07695154586736,"cell":{"x":149,"y":125}}}
+
+[8/27] tests\e2e\touch.spec.ts:135:1 › touch: fight, more windows, home screen manifest, turn hint
+[9/27] tests\e2e\trade.spec.ts:48:1 › two players trade an item
+[10/27] tests\e2e\chaos.spec.ts:25:1 › mixes a jewel into a potion at the Chaos Goblin
+[11/27] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 452,
+  "durationSeconds": 50.87,
+  "angleSnapsOver20Deg": 17,
+  "stopWalkFlips": 6,
+  "positionJumps": 4,
+  "perMinute": {
+    "angleSnapsOver20Deg": 20.1,
+    "stopWalkFlips": 7.1,
+    "positionJumps": 4.7
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 4,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 22.4,
+      "pathLength": 9
+    },
+    {
+      "time": 10.283,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 49.6,
+      "pathLength": 15
+    },
+    {
+      "time": 10.3,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 23,
+      "pathLength": 15
+    },
+    {
+      "time": 10.85,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 42.5,
+      "pathLength": 13
+    },
+    {
+      "time": 13.433,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 40.5,
+      "pathLength": 9
+    },
+    {
+      "time": 15.816,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 41.5,
+      "pathLength": 12
+    },
+    {
+      "time": 35.299,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 65.3,
+      "pathLength": 6
+    },
+    {
+      "time": 35.499,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 26.5,
+      "pathLength": 5
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 10.283,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 4,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 21.449,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 8,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 25.399,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 3,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 25.782,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 2,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 29.682,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 50.665,
+      "id": 813,
+      "name": "Worm",
+      "frames": 14,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 16.899,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 360.66,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.183,
+      "speed": 1971
+    },
+    {
+      "time": 21.449,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 258.64,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 15214
+    },
+    {
+      "time": 32.615,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 8844.69,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 552793
+    },
+    {
+      "time": 37.782,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 284.43,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 16731
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[12/27] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+  1) tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path 
+
+    Error: expect(received).not.toBeNull()
+
+    Received: null
+
+      190 |   await expect.poll(characterId, { timeout: 60_000 }).not.toBeNull();
+      191 |   const npcId = await characterId();
+    > 192 |   expect(npcId).not.toBeNull();
+          |                     ^
+      193 |   const stopWalkResult = await page.evaluate((id: number) => {
+      194 |     const g = (window as unknown as DebugWin).__game;
+      195 |     const npc = g.online.characters.get(id)! as unknown as {
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\movement.spec.ts:192:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\movement-fake-move-packets-073a5-eps-and-no-jump-on-new-path-repeat1\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\movement-fake-move-packets-073a5-eps-and-no-jump-on-new-path-repeat1\error-context.md
+
+
+[13/27] tests\e2e\pets.spec.ts:77:1 › every pet and mount model loads and steps next to an owner
+[14/27] tests\e2e\pets.spec.ts:114:1 › a knight rides its Fenrir outside the town
+[15/27] tests\e2e\pets.spec.ts:202:1 › the Dark Raven rushes at and casts at the target the server names
+[16/27] tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+TOUCH_TAP_POINTS {"hero":{"x":136,"y":129},"walkable":{"x":608.9417145876976,"y":244.0889008453118,"cell":{"x":138,"y":132}},"blocked":{"x":510.0961894323342,"y":285,"cell":{"x":136,"y":132}}}
+
+[17/27] tests\e2e\touch.spec.ts:135:1 › touch: fight, more windows, home screen manifest, turn hint
+[18/27] tests\e2e\trade.spec.ts:48:1 › two players trade an item
+[19/27] tests\e2e\chaos.spec.ts:25:1 › mixes a jewel into a potion at the Chaos Goblin
+[20/27] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 438,
+  "durationSeconds": 56.41,
+  "angleSnapsOver20Deg": 32,
+  "stopWalkFlips": 15,
+  "positionJumps": 6,
+  "perMinute": {
+    "angleSnapsOver20Deg": 34,
+    "stopWalkFlips": 16,
+    "positionJumps": 6.4
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 14.966,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 79.7,
+      "pathLength": 3
+    },
+    {
+      "time": 27.465,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 48.4,
+      "pathLength": 1
+    },
+    {
+      "time": 32.699,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 59.1,
+      "pathLength": 10
+    },
+    {
+      "time": 45.398,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 40.8,
+      "pathLength": 12
+    },
+    {
+      "time": 46.315,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 35,
+      "pathLength": 14
+    },
+    {
+      "time": 48.065,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 27.7,
+      "pathLength": 9
+    },
+    {
+      "time": 22.182,
+      "id": 560,
+      "name": "Bull Fighter",
+      "deltaDeg": 75.5,
+      "pathLength": 1
+    },
+    {
+      "time": 27.465,
+      "id": 560,
+      "name": "Bull Fighter",
+      "deltaDeg": 51.7,
+      "pathLength": 0
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 10.1,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 6,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 18.583,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 12,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 27.465,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 5,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 17
+    },
+    {
+      "time": 28.365,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 6,
+      "fromAction": 1,
+      "briefAction": 17,
+      "toAction": 1
+    },
+    {
+      "time": 39.248,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 17,
+      "briefAction": 4,
+      "toAction": 17
+    },
+    {
+      "time": 46.315,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 8,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 27.482,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 29.765,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 10,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 16.133,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 285.67,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.217,
+      "speed": 1316
+    },
+    {
+      "time": 22.516,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 494.98,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 29116
+    },
+    {
+      "time": 28.365,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 1176.28,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 73517
+    },
+    {
+      "time": 41.015,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 7103.2,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.017,
+      "speed": 417835
+    },
+    {
+      "time": 45.582,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 362.77,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.167,
+      "speed": 2172
+    },
+    {
+      "time": 51.365,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 103.6,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.1,
+      "speed": 1036
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[21/27] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+[22/27] tests\e2e\pets.spec.ts:77:1 › every pet and mount model loads and steps next to an owner
+[23/27] tests\e2e\pets.spec.ts:114:1 › a knight rides its Fenrir outside the town
+[24/27] tests\e2e\pets.spec.ts:202:1 › the Dark Raven rushes at and casts at the target the server names
+[25/27] tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+TOUCH_TAP_POINTS {"hero":{"x":147,"y":135},"walkable":{"x":580,"y":256.07695154586736,"cell":{"x":148,"y":138}},"blocked":{"x":640,"y":140,"cell":{"x":151,"y":139}}}
+
+[26/27] tests\e2e\touch.spec.ts:135:1 › touch: fight, more windows, home screen manifest, turn hint
+[27/27] tests\e2e\trade.spec.ts:48:1 › two players trade an item
+  1 failed
+    tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path 
+  26 passed (36.9m)

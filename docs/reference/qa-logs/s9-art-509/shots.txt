@@ -1,0 +1,18 @@
+sleep 3000
+{"cmd":"scene"}
+{"cmd":"state"}
+{"cmd":"screenshot","out":"${dir}/${p}2-hud.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"${dir}/${p}3-inventory.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 800
+{"cmd":"hotkey","key":"c"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"${dir}/${p}4-character.jpg","quality":85}
+{"cmd":"hotkey","key":"i"}
+sleep 1500
+{"cmd":"ui"}
+{"cmd":"screenshot","out":"${dir}/${p}5-char+inv.jpg","quality":85}

@@ -142,6 +142,26 @@ export const SkillId = {
   DEF_UP_OURFORCES_STR: 569,
   DEF_UP_OURFORCES_MASTERY: 572,
   HP_UP_OURFORCES_STR: 573,
+  // The rank 6-9 active skills of the master tree and their strengtheners (the server's SkillNumber; the desktop's
+  // enum has none of them).
+  BLOOD_STORM: 344,
+  BLOOD_STORM_STR: 346,
+  CURE: 425,
+  PARTY_HEALING: 426,
+  POISON_ARROW: 427,
+  PARTY_HEALING_STR: 429,
+  BLESS: 430,
+  SUMMON_SATYROS: 432,
+  BLESS_STR: 433,
+  POISON_ARROW_STR: 434,
+  BLIND: 461,
+  BLIND_STR: 463,
+  EARTH_PRISON: 495,
+  EARTH_PRISON_STR: 497,
+  IRON_DEFENSE: 521,
+  IRON_DEFENSE_STR: 524,
+  BLOOD_HOWLING: 565,
+  BLOOD_HOWLING_STR: 567,
 } as const;
 
 const S = SkillId;
@@ -461,6 +481,8 @@ export function skillKeepsAutoAttack(skill: number, classIndex: number): boolean
 const PARTY_MEMBER_SKILLS: readonly number[] = [
   S.HEALING, 413, S.DEFENSE, 417, 423, S.ATTACK, 420, 422, S.TELEPORT_ALLY,
   S.SOUL_BARRIER, 403, 404, S.ALICE_THORNS, S.RECOVER,
+  // The elf's rank 6-9 skills on a player.
+  S.CURE, S.PARTY_HEALING, S.PARTY_HEALING_STR, S.BLESS, S.BLESS_STR,
 ];
 
 export function isPartyMemberSkill(classIndex: number, skill: number): boolean {
@@ -557,6 +579,9 @@ export function skillCastPlan(
     });
   }
 
+  const rankEight = RANK_EIGHT_ACTIVES.get(skill);
+  if (rankEight) return rankEight.classes.includes(classIndex) ? rankEightPlan(skill, rankEight.base, classIndex, ctx, g, plan) : null;
+
   if (classIndex === C.ELF) return elfPlan(skill, classIndex, ctx, g, plan);
   if (classIndex === C.RAGE_FIGHTER) return rageFighterPlan(skill, ctx, g, plan);
 
@@ -566,6 +591,76 @@ export function skillCastPlan(
   }
   if (runsWizard(classIndex)) return wizardPlan(skill, classIndex, ctx, g, plan);
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// The rank 6-9 active skills of the master tree (the server's SkillsInitializer.RankEightActives).
+// ---------------------------------------------------------------------------
+
+/** Each rank 6-9 active skill and strengthener: its base skill and the classes that learn it (the server's classes). */
+export const RANK_EIGHT_ACTIVES: ReadonlyMap<number, { base: number; classes: readonly number[] }> = new Map([
+  [S.BLOOD_STORM, { base: S.BLOOD_STORM, classes: [C.DARK_KNIGHT, C.MAGIC_GLADIATOR] }],
+  [S.BLOOD_STORM_STR, { base: S.BLOOD_STORM, classes: [C.DARK_KNIGHT, C.MAGIC_GLADIATOR] }],
+  [S.EARTH_PRISON, { base: S.EARTH_PRISON, classes: [C.DARK_WIZARD, C.MAGIC_GLADIATOR] }],
+  [S.EARTH_PRISON_STR, { base: S.EARTH_PRISON, classes: [C.DARK_WIZARD, C.MAGIC_GLADIATOR] }],
+  [S.IRON_DEFENSE, { base: S.IRON_DEFENSE, classes: [C.DARK_LORD] }],
+  [S.IRON_DEFENSE_STR, { base: S.IRON_DEFENSE, classes: [C.DARK_LORD] }],
+  [S.CURE, { base: S.CURE, classes: [C.ELF] }],
+  [S.PARTY_HEALING, { base: S.PARTY_HEALING, classes: [C.ELF] }],
+  [S.PARTY_HEALING_STR, { base: S.PARTY_HEALING, classes: [C.ELF] }],
+  [S.BLESS, { base: S.BLESS, classes: [C.ELF] }],
+  [S.BLESS_STR, { base: S.BLESS, classes: [C.ELF] }],
+  [S.POISON_ARROW, { base: S.POISON_ARROW, classes: [C.ELF] }],
+  [S.POISON_ARROW_STR, { base: S.POISON_ARROW, classes: [C.ELF] }],
+  [S.SUMMON_SATYROS, { base: S.SUMMON_SATYROS, classes: [C.ELF] }],
+  [S.BLIND, { base: S.BLIND, classes: [C.SUMMONER] }],
+  [S.BLIND_STR, { base: S.BLIND, classes: [C.SUMMONER] }],
+  [S.BLOOD_HOWLING, { base: S.BLOOD_HOWLING, classes: [C.RAGE_FIGHTER] }],
+  [S.BLOOD_HOWLING_STR, { base: S.BLOOD_HOWLING, classes: [C.RAGE_FIGHTER] }],
+]);
+
+/**
+ * How a rank 6-9 active skill is cast: the request the server's skill type takes (AreaSkill for its area skills, aimed
+ * at the clicked cell or the selected target; TargetedSkill for the rest), as the in-game check of 5 Dec 2026 sent them.
+ * Blood Storm and Earth Prison: AreaSkillAutomaticHits with a target-area filter (the hits land around the aimed cell).
+ * Iron Defense and Blood Howling: buffs on the caster. Cure, Party Healing and Bless: on a selected player, else the
+ * caster. Summon Satyros: on the caster (as the elf's summons). Poison Arrow and Blind: at a selected monster or player.
+ */
+function rankEightPlan(
+  skill: number,
+  base: number,
+  classIndex: number,
+  ctx: SkillCastContext,
+  g: Gear,
+  plan: (p: PlanParts) => SkillCastPlan,
+): SkillCastPlan | null {
+  const source = 'HNMO rank 6-9 active skill (server SkillsInitializer.RankEightActives)';
+  switch (base) {
+    case S.BLOOD_STORM: {
+      // A knight skill: a melee weapon in the right hand (AttackKnight's check); the whirl of Twisting Slash.
+      const meleeOk = g.right !== undefined && !isStaffOrBook(g.right) && !isStaffOrBook(g.left);
+      const heroAction = g.mount === 'fenrir' && g.riding ? A.FENRIR_ATTACK_MAGIC : A.ATTACK_SKILL_WHEEL;
+      return plan({ packet: 'area', areaAt: 'target', heroAction, equipmentOk: meleeOk, source });
+    }
+    case S.EARTH_PRISON:
+      return plan({ packet: 'area', areaAt: 'target', heroAction: magicAction(classIndex, ctx), source });
+    case S.IRON_DEFENSE:
+      return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, heroAction: commonSkillAction(ctx, A.SKILL_VITALITY), source });
+    case S.BLOOD_HOWLING:
+      return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, ignoresRange: true, heroAction: A.SKILL_HP_UP_OURFORCES, source });
+    case S.CURE:
+    case S.PARTY_HEALING:
+    case S.BLESS:
+    case S.SUMMON_SATYROS:
+      return plan({ packet: 'targeted', targetSelf: true, friendly: true, keepAutoAttack: false, heroAction: magicAction(classIndex, ctx), source });
+    case S.POISON_ARROW:
+      // A bow skill: a bow or crossbow, and the elf keeps shooting at the target.
+      return plan({ packet: 'targeted', needsTarget: true, keepAutoAttack: true, heroAction: attackAction(classIndex, ctx), equipmentOk: g.bow !== null, source });
+    case S.BLIND:
+      return plan({ packet: 'targeted', needsTarget: true, keepAutoAttack: false, heroAction: summonerAction(ctx, A.SKILL_SLEEP), source });
+    default:
+      return null;
+  }
 }
 
 function elfPlan(
@@ -1033,6 +1128,12 @@ export function skillAnimationAction(
   const ctx = context;
   const own = ctx.own ?? false;
   const via = ctx.via ?? shownVia(skill);
+  // The rank 6-9 active skills: another caster plays the action the cast plays (the hero's came with its cast).
+  const rankEight = RANK_EIGHT_ACTIVES.get(skill);
+  if (rankEight) {
+    if (own || !rankEight.classes.includes(classIndex)) return null;
+    return skillCastPlan(skill, classIndex, ctx)?.heroAction ?? null;
+  }
   return via === 'area' ? areaAnimationAction(skill, classIndex, ctx, own) : targetedAnimationAction(skill, classIndex, ctx, own);
 }
 

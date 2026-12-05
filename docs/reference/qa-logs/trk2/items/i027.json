@@ -1,0 +1,12 @@
+{
+  "detail": "Also \"Back up now\" opens the visitor's own localhost.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 3a4a93a3b (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 27,
+  "source": "#506",
+  "status": "doing",
+  "title": "Host overview shows the wrong season on S9/Arena panels",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

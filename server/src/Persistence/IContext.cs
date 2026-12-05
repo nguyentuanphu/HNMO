@@ -35,6 +35,16 @@ public interface IContext : IDisposable
     IDisposable SuspendChangeNotifications();
 
     /// <summary>
+    /// Executes <paramref name="action"/> within a repeatable-read snapshot transaction when supported by the store.
+    /// </summary>
+    /// <typeparam name="TResult">The result type.</typeparam>
+    /// <param name="action">The read operation to execute.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result of <paramref name="action"/>.</returns>
+    async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default)
+        => await action().ConfigureAwait(false);
+
+    /// <summary>
     /// Detaches the specified item from the context, if required.
     /// All reachable navigation properties are recursively detached from the context, too.
     /// </summary>

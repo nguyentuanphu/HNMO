@@ -15,6 +15,13 @@
 }
 else
 {
+    <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" id="duplicate-active" type="checkbox" @bind="this._isActive" />
+            <label class="form-check-label" for="duplicate-active">@L("Enabled", "Bật kiểm tra đồ nhân bản")</label>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="duplicate-save" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
+    </div>
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3" id="duplicate-status">
         <span>@L("Last scan (Sydney):", "Lần quét gần nhất (giờ Sydney):") <strong>@(this._data.LastScanUtc is { } last ? SydneyTime(last) : L("not yet", "chưa có"))</strong></span>
         <span class="ms-2">@L($"Serials given then: {this._data.LastScanSerialsGiven}", $"Số serial gắn lần đó: {this._data.LastScanSerialsGiven}")</span>

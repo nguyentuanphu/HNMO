@@ -60,6 +60,7 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         var now = clock.GetUtcNow().UtcDateTime;
         var known = this.State.KnownAccountIds(now);
         var subjects = new List<Account>();
+        var hasMore = false;
         if (string.IsNullOrWhiteSpace(loginFilter))
         {
             foreach (var id in known.Skip(offset).Take(50))
@@ -69,10 +70,14 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                     subjects.Add(account);
                 }
             }
+
+            hasMore = known.Count > offset + 50;
         }
-        else if (await context.GetAccountByLoginNameAsync(NormalizeLogin(loginFilter), cancellationToken).ConfigureAwait(false) is { } found)
+        else
         {
-            subjects.Add(found);
+            var matched = (await context.SearchAccountsAsync(loginFilter.Trim(), offset, 51, cancellationToken).ConfigureAwait(false)).ToList();
+            hasMore = matched.Count > 50;
+            subjects.AddRange(matched.Take(50));
         }
 
         var rows = new List<VipAdminAccount>();
@@ -85,7 +90,7 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             }
         }
 
-        return new(configuration, saved.Active, rows, string.IsNullOrWhiteSpace(loginFilter) && known.Count > offset + 50);
+        return new(configuration, saved.Active, rows, hasMore);
     }
 
     /// <summary>Previews or applies one host grant/removal with required attribution, account ownership and activity logging.</summary>

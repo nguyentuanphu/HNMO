@@ -131,7 +131,35 @@ public sealed class HostSettingsService : IHostSettingsService
             settings.DatabasePassword = newDatabasePassword;
         }
 
+        SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+    }
+
+    private static void SyncWebUrlsPort(HostSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(settings.WebUrls) || settings.WebPort is < 1 or > 65535)
+        {
+            return;
+        }
+
+        var parts = settings.WebUrls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length != 1)
+        {
+            return;
+        }
+
+        var raw = parts[0];
+        var schemeEnd = raw.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return;
+        }
+
+        var colon = raw.LastIndexOf(':');
+        if (colon > schemeEnd + 2 && int.TryParse(raw[(colon + 1)..].TrimEnd('/'), out _))
+        {
+            settings.WebUrls = $"{raw[..colon]}:{settings.WebPort}";
+        }
     }
 
     /// <inheritdoc />

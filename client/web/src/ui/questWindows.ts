@@ -766,6 +766,7 @@ export class QuestWindows implements QuestEvents {
     window.view.close();
     window.closing();
     this.placeAll();
+    this.questAlertChanged();
   }
 
   /** Closes every quest document currently open. */
@@ -773,6 +774,7 @@ export class QuestWindows implements QuestEvents {
     this.openEpoch++;
     for (const window of this.windows()) if (window.view.isOpen) window.view.close();
     this.hideItem();
+    this.questAlertChanged();
   }
 
   /** HideAllGroupA: the other windows close without their closing process; only one quest window stays open. */
@@ -781,6 +783,7 @@ export class QuestWindows implements QuestEvents {
     this.options.closeOthers?.();
     for (const window of this.windows()) if (window !== except && window.view.isOpen) window.view.close();
     this.hideItem();
+    this.questAlertChanged();
     return epoch;
   }
 
@@ -790,6 +793,13 @@ export class QuestWindows implements QuestEvents {
   }
 
   get isMyQuestOpen(): boolean { return this.myQuest.view.isOpen; }
+  /** Whether the quest progress window of a quest waiting to be taken (quest_progress_etc) is open. */
+  get isProgressEtcOpen(): boolean { return this.progressEtc.view.isOpen; }
+  /** !IsQuestIndexByEtcListEmpty(): a quest waits to be taken (the Character button blinks). */
+  get questAvailable(): boolean { return (this.log?.etcQuests.length ?? 0) > 0; }
+  /** Told when questAvailable or isProgressEtcOpen may have changed (the HUD's Character button blink). */
+  onQuestAlert: (() => void) | null = null;
+  private questAlertChanged(): void { this.onQuestAlert?.(); }
   get isDialogueOpen(): boolean { return this.dialogue.view.isOpen; }
 
   /** T (HotKey.cpp) and the character window's quest button. */
@@ -833,6 +843,7 @@ export class QuestWindows implements QuestEvents {
       if (epoch !== this.openEpoch) { window.view.close(); return; }
       window.setContents(index);
       this.placeAll();
+      this.questAlertChanged();
     });
   }
 
@@ -844,6 +855,8 @@ export class QuestWindows implements QuestEvents {
     if (this.progress.view.isOpen) this.progress.enableComplete(false);
     else if (this.progressEtc.view.isOpen) this.progressEtc.enableComplete(false);
   }
+
+  etcListChanged(): void { this.questAlertChanged(); }
 
   questListChanged(): void {
     // SetCurQuestList: the selection goes.

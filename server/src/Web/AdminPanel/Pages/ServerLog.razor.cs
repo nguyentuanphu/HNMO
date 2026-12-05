@@ -141,7 +141,14 @@ public partial class ServerLog : ComponentBase, IDisposable
         var port = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
         try
         {
-            using var response = await Http.PostAsync(new Uri($"http://127.0.0.1:{port}/api/control/shutdown"), null).ConfigureAwait(true);
+            // The launcher's control API needs the host secret it gave this server at start (i072).
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"http://127.0.0.1:{port}/api/control/shutdown"));
+            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+            {
+                request.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+            }
+
+            using var response = await Http.SendAsync(request).ConfigureAwait(true);
             if (response.IsSuccessStatusCode)
             {
                 this._stopped = true;

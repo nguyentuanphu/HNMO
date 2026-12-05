@@ -334,6 +334,23 @@ public sealed class AdminReadTools
         return ExecuteAsync(() => operations.DiagnosticsAsync(cancellationToken));
     }
 
+    /// <summary>List soft-deleted accounts and the retention window in days.</summary>
+    /// <param name="operations">The account write operations service.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The retention days and soft-deleted account records.</returns>
+    [McpServerTool(Name = "accounts_deleted_list", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("List soft-deleted accounts pending permanent purge and the retention window in days.")]
+    [Authorize(Roles = "Operator")]
+    [ExposesOperation(typeof(AccountWriteOperations), nameof(AccountWriteOperations.GetDeletedAccountsAsync))]
+    public static ValueTask<JsonObject> AccountsDeletedListAsync(
+        [FromServices] AccountWriteOperations operations,
+        CancellationToken cancellationToken)
+        => ExecuteAsync(async () =>
+        {
+            var (retentionDays, deleted) = await operations.GetDeletedAccountsAsync(cancellationToken).ConfigureAwait(false);
+            return AdminReadResult.From(new { retentionDays, deleted });
+        });
+
     private static async ValueTask<JsonObject> ExecuteAsync<T>(Func<ValueTask<T>> operation)
     {
         try
