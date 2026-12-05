@@ -1,0 +1,255 @@
+// <copyright file="EscrowPostgreSqlTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.IO;
+using System.Threading;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.EntityFramework;
+using HNMO.Persistence.EntityFramework.Json;
+using HNMO.PlugIns;
+
+/// <summary>
+/// The Zen of an owed escrow delivery against a real PostgreSQL database: it is given once, with one receipt, also when
+/// the escrow store still has the delivery after the claim (a stop came before it left the store) and the character is
+/// loaded again with a fresh context, and when two loads of the same character claim at the same time.
+/// Set <c>HNMO_TEST_POSTGRES</c> to the connection string of a disposable PostgreSQL server, with a user which may create
+/// databases, to run it. It creates a database with a unique name and drops it afterwards; it never touches another
+/// database of that server.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+internal class EscrowPostgreSqlTests
+{
+    private const long DeliveryZen = 1000;
+
+    private readonly string _databaseName = "hnmo_escrow_" + Guid.NewGuid().ToString("N");
+    private readonly string _stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-pg-{Guid.NewGuid():N}.json");
+    private IDisposable? _connectionSettings;
+    private PersistenceContextProvider _contextProvider = null!;
+    private GameConfiguration _configuration = null!;
+
+    /// <summary>Creates the database with all migrations and the data of version 0.75 with its test accounts.</summary>
+    /// <returns>A task.</returns>
+    [OneTimeSetUp]
+    public async Task CreateDatabaseAsync()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
+        if (string.IsNullOrEmpty(connectionString))
+        {
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to run the PostgreSQL tests of escrow.");
+        }
+
+        var server = new NpgsqlConnectionStringBuilder(connectionString);
+        var databaseConnection = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={this._databaseName};Command Timeout=120;";
+        this._connectionSettings = ConnectionConfigurator.UseTemporarily(new OneDatabaseSettingProvider(databaseConnection));
+
+        if (!JsonConverterRegistry.Converters.OfType<LocalizedStringJsonConverter>().Any())
+        {
+            JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
+        }
+
+        if (!JsonConverterRegistry.Converters.OfType<BinaryAsHexJsonConverter>().Any())
+        {
+            JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
+        }
+
+        // Only this database, with its unique name, is created; the maintenance database is only used to create it.
+        var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" };
+        await using (var connection = new NpgsqlConnection(maintenance.ConnectionString))
+        {
+            await connection.OpenAsync().ConfigureAwait(false);
+            await using var create = connection.CreateCommand();
+            create.CommandText = $"CREATE DATABASE \"{this._databaseName}\"";
+            await create.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        this._contextProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        await this._contextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        await new Persistence.Initialization.Version075.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = this._contextProvider.CreateNewContext();
+        this._configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+    }
+
+    /// <summary>Drops the database and brings back the previous connection settings.</summary>
+    /// <returns>A task.</returns>
+    [OneTimeTearDown]
+    public async Task DropDatabaseAsync()
+    {
+        if (File.Exists(this._stateFile))
+        {
+            File.Delete(this._stateFile);
+        }
+
+        if (this._connectionSettings is null)
+        {
+            return;
+        }
+
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var context = new EntityDataContext();
+            await context.Database.EnsureDeletedAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            this._connectionSettings.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The delivery is claimed, then it is back in the escrow store (its removal was lost) and the character is loaded
+    /// again with a fresh context: the second claim finds the receipt and gives nothing; the database holds the Zen once.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnOwedDeliveryIsGivenOnceAcrossAReloadAsync()
+    {
+        const string login = "test4";
+        var plugIn = this.CreatePlugIn();
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        var delivery = PutDelivery(plugIn, login, "C-PGRELOAD", null);
+
+        await plugIn.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "given and saved");
+
+        PutDelivery(plugIn, login, "C-PGRELOAD", delivery);
+        var reloaded = await this.LoadAsync(login).ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(reloaded, 4, "{}").ConfigureAwait(false);
+        Assert.That(await reloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(reloaded.Money, Is.EqualTo(moneyBefore + DeliveryZen), "the reload gives no Zen again");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "the database holds it once");
+        Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty, "the delivery left the escrow store");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.EqualTo(1), "one receipt");
+    }
+
+    /// <summary>
+    /// Two loads of the character (two contexts) claim the same delivery at the same time: the database holds it once, and
+    /// the load whose receipt wasn't written takes it back out of its bag.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwoLoadsClaimingAtTheSameTimeGetTheDeliveryOnceAsync()
+    {
+        const string login = "test5";
+        var plugIn = this.CreatePlugIn();
+        var first = await this.LoadAsync(login).ConfigureAwait(false);
+        var second = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        var delivery = PutDelivery(plugIn, login, "C-PGRACE", null);
+
+        // Each load claims while the escrow store still has the delivery (the other claim's removal isn't there yet).
+        var firstClaim = plugIn.HandlePacketAsync(first, 4, "{}").AsTask();
+        PutDelivery(plugIn, login, "C-PGRACE", delivery);
+        var secondClaim = plugIn.HandlePacketAsync(second, 4, "{}").AsTask();
+        await Task.WhenAll(firstClaim, secondClaim).ConfigureAwait(false);
+
+        Assert.That(first.Money + second.Money, Is.EqualTo((2 * moneyBefore) + DeliveryZen), "only one load holds the Zen; the other took it back");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "given exactly once");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.EqualTo(1), "one receipt");
+        Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty, "the delivery left the escrow store");
+    }
+
+    // Puts the delivery into the escrow store (again, with the same id, when it is given).
+    private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
+    {
+        var delivery = again ?? new EscrowOwedDelivery { RecipientLogin = login, ContractId = contractId, ReasonEn = "test", ReasonVi = "thử", Zen = DeliveryZen };
+        plugIn.GetEngine().Store.Mutate(data =>
+        {
+            data.OwedDeliveries.RemoveAll(o => o.DeliveryId == delivery.DeliveryId);
+            data.OwedDeliveries.Add(new EscrowOwedDelivery
+            {
+                DeliveryId = delivery.DeliveryId,
+                RecipientLogin = delivery.RecipientLogin,
+                ContractId = delivery.ContractId,
+                ReasonEn = delivery.ReasonEn,
+                ReasonVi = delivery.ReasonVi,
+                Zen = delivery.Zen,
+            });
+            return (true, true);
+        });
+        return delivery;
+    }
+
+    private EscrowContractsPlugIn CreatePlugIn()
+        => new() { Configuration = new EscrowConfiguration { Enabled = true, FileName = this._stateFile, MinAccountAgeDays = 0, RequireSecondPassword = false } };
+
+    // What a fresh context (a restart) reads of the character's Zen.
+    private async Task<long> ReadMoneyAsync(string login)
+    {
+        using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First().Inventory!.Money;
+    }
+
+    private async Task<int> ReceiptsAsync(string login)
+    {
+        using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        var accountId = await context.GetAccountIdByLoginNameAsync(login).ConfigureAwait(false);
+        return (await context.GetAsync<AssetOperation>().ConfigureAwait(false)).Count(r => r.AccountId == accountId && r.Kind == "escrow-claim");
+    }
+
+    // A fresh game context and player context, as after a restart, with the character selected.
+    private async Task<Player> LoadAsync(string login)
+    {
+        var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var plugInManager = new PlugInManager([], new NullLoggerFactory(), null, null);
+        var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        var player = new TestPlayer(gameContext);
+        player.Account = await player.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(player.Account!.Characters.First()).ConfigureAwait(false);
+        return player;
+    }
+
+    private sealed class TestPlayer : Player
+    {
+        public TestPlayer(IGameContext gameContext)
+            : base(gameContext)
+        {
+        }
+
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+    }
+
+    private sealed class OneDatabaseSettingProvider : IDatabaseConnectionSettingProvider
+    {
+        private readonly string _connectionString;
+
+        public OneDatabaseSettingProvider(string connectionString)
+        {
+            this._connectionString = connectionString;
+        }
+
+        public Task? Initialization => null;
+
+        public Task InitializeAsync(CancellationToken cancellationToken)
+            => cancellationToken.IsCancellationRequested ? Task.FromCanceled(cancellationToken) : Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : DbContext
+            => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+            => new() { ContextTypeName = contextType.FullName, ConnectionString = this._connectionString, DatabaseEngine = DatabaseEngine.Npgsql };
+    }
+}
