@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>
 /// Action to buy an item from another player shop.
@@ -183,9 +184,6 @@ public class BuyRequestAction
 
             itemContext.Attach(item);
             await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
-            await exchange.NotifySellerAsync(purchase).ConfigureAwait(false);
-            await requestedPlayer.InvokeViewPlugInAsync<IItemSoldByPlayerShopPlugIn>(p => p.ItemSoldByPlayerShopAsync(slot, player)).ConfigureAwait(false);
-            await requestedPlayer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
             item.ItemSlot = (byte)freeslot;
             item.SetStorePrice(null);
             if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
@@ -199,12 +197,23 @@ public class BuyRequestAction
                 player.PersistenceContext.Detach(paymentItem);
             }
 
-            await itemContext.SaveChangesAsync().ConfigureAwait(false);
+            if (!await SaveSaleAsync(purchase, item, itemContext).ConfigureAwait(false))
+            {
+                // Nothing of the sale was written: the item goes back into its store slot and the Zen back to the buyer.
+                await UndoZenSaleAsync(purchase, item, slot).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                return;
+            }
+
             player.PersistenceContext.Attach(item);
             foreach (var (paymentItem, _) in purchase.PaymentItems)
             {
                 requestedPlayer.PersistenceContext.Attach(paymentItem);
             }
+
+            await exchange.NotifySellerAsync(purchase).ConfigureAwait(false);
+            await requestedPlayer.InvokeViewPlugInAsync<IItemSoldByPlayerShopPlugIn>(p => p.ItemSoldByPlayerShopAsync(slot, player)).ConfigureAwait(false);
+            await requestedPlayer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
 
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Success, item)).ConfigureAwait(false);
             await exchange.NotifyBuyerAsync(purchase).ConfigureAwait(false);
@@ -267,6 +276,82 @@ public class BuyRequestAction
 
         using var readerLock = await seller.ObserverLock.ReaderLockAsync().ConfigureAwait(false);
         return seller.Observers.Contains(buyer);
+    }
+
+    /// <summary>
+    /// Saves a sale. A sale for Zen is written in one database transaction: the item's new owner, the Zen of the buyer
+    /// (minus the price) and of the seller (plus the price) and a receipt. So a stop of the server after the sale can't
+    /// leave the buyer with the item and the Zen, or the seller with the Zen and the item. Other prices (items, account
+    /// coins), and storages without a database (e.g. in memory), are saved as before.
+    /// </summary>
+    /// <param name="purchase">The purchase.</param>
+    /// <param name="item">The sold item, already in the buyer's inventory.</param>
+    /// <param name="itemContext">The context of the sale.</param>
+    /// <returns><c>false</c>, if a sale for Zen wasn't written; nothing of it is in the database then.</returns>
+    internal static async ValueTask<bool> SaveSaleAsync(ShopPurchase purchase, Item item, IContext itemContext)
+    {
+        if (purchase.Price.Kind == ShopPriceKind.Zen
+            && purchase.Price.Amount > 0
+            && itemContext is IAtomicTradeContext atomic
+            && ActualStorageOf(purchase.Buyer.Inventory?.ItemStorage) is { } buyerStorage
+            && ActualStorageOf(purchase.Seller.Inventory?.ItemStorage) is { } sellerStorage
+            && buyerStorage.GetId() != Guid.Empty
+            && sellerStorage.GetId() != Guid.Empty
+            && purchase.Buyer.Account?.GetId() is { } accountId
+            && accountId != Guid.Empty)
+        {
+            var amount = purchase.Price.Amount;
+            var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}";
+            var request = new AssetOperationRequest(Guid.NewGuid(), accountId, "personal-store", AssetOperationCommitter.PayloadHash(payload), "game", null, []);
+            try
+            {
+                var status = await atomic.SaveTradeWithAssetOperationAsync(request, [new(buyerStorage.GetId(), -amount), new(sellerStorage.GetId(), amount)]).ConfigureAwait(false);
+                if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+                {
+                    return true;
+                }
+
+                purchase.Buyer.Logger.LogWarning("The sale of {Item} from the store of {Seller} to {Buyer} wasn't written ({Status}); it is taken back.", item, purchase.Seller.Name, purchase.Buyer.Name, status);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                purchase.Buyer.Logger.LogError(ex, "The sale of {Item} from the store of {Seller} to {Buyer} couldn't be written; it is taken back.", item, purchase.Seller.Name, purchase.Buyer.Name);
+            }
+
+            return false;
+        }
+
+        await itemContext.SaveChangesAsync().ConfigureAwait(false);
+        return true;
+    }
+
+    private static ItemStorage? ActualStorageOf(ItemStorage? storage) => storage is ItemStorageAdapter adapter ? adapter.ActualStorage : storage;
+
+    private static async ValueTask UndoZenSaleAsync(ShopPurchase purchase, Item item, byte storeSlot)
+    {
+        var (buyer, seller, price) = (purchase.Buyer, purchase.Seller, purchase.Price);
+        await buyer.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        item.SetStorePrice(price);
+
+        // The store is open, and an open store takes no item; it is closed for the moment the item goes back.
+        var wasOpen = seller.ShopStorage!.StoreOpen;
+        seller.ShopStorage.StoreOpen = false;
+        try
+        {
+            if (!await seller.ShopStorage.AddItemAsync(storeSlot, item).ConfigureAwait(false))
+            {
+                buyer.Logger.LogCritical("The item {Item} of the sale which wasn't written couldn't go back into store slot {Slot} of {Seller}.", item, storeSlot, seller.Name);
+            }
+        }
+        finally
+        {
+            seller.ShopStorage.StoreOpen = wasOpen;
+        }
+
+        seller.PersistenceContext.Attach(item);
+        seller.TryRemoveMoney(price.Amount);
+        buyer.TryAddMoney(price.Amount);
+        await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
     }
 
     private async ValueTask ShowPaymentFailedAsync(Player player, Player seller, ShopPrice price, ShopPaymentResult paymentResult)
