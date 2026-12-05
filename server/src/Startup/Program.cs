@@ -112,6 +112,8 @@ internal sealed class Program : IDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        // The build this process runs (the folder's version.json now), kept apart from what is installed later.
+        _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
         var exitToken = exitCts.Token;
 
