@@ -195,11 +195,17 @@ TEST_CASE("the 18 rank 6-9 active skills: skill data, base skill, cooldown and h
         // The server's SkillDelays (server/src/GameLogic/SkillDelays.cs); Summon Satyros has none. Cure's own plug-in
         // (CureSkillPlugIn) also holds it back for 20 s, which the skill data doesn't know: see the hotbar audit.
         int delayMs;
+        // The mana and AG the server charges at level 0 (SkillsInitializer.RankEightActives.cs, the server suites'
+        // ManaUsage and BPUsage): the tooltip shows them and the client checks them before a cast.
+        int mana;
+        int ag;
     };
     constexpr Expected skills[] = {
-        {344, 10'000}, {346, 10'000}, {495, 10'000}, {497, 10'000}, {521, 60'000},  {524, 60'000},
-        {425, 3'000},  {426, 10'000}, {429, 10'000}, {430, 3'000},  {433, 3'000},   {427, 10'000},
-        {434, 10'000}, {432, 0},      {461, 10'000}, {463, 10'000}, {565, 120'000}, {567, 120'000},
+        {344, 10'000, 87, 29},   {346, 10'000, 87, 29},   {495, 10'000, 180, 15},   {497, 10'000, 198, 17},
+        {521, 60'000, 64, 29},   {524, 60'000, 70, 31},   {425, 3'000, 72, 10},     {426, 10'000, 66, 12},
+        {429, 10'000, 72, 13},   {430, 3'000, 108, 18},   {433, 3'000, 118, 20},    {427, 10'000, 22, 27},
+        {434, 10'000, 24, 29},   {432, 0, 525, 52},       {461, 10'000, 115, 25},   {463, 10'000, 126, 27},
+        {565, 120'000, 100, 200}, {567, 120'000, 110, 220},
     };
     REQUIRE(std::size(skills) == GameLogic::Skills::MasterActives::Table.size());
 
@@ -219,6 +225,10 @@ TEST_CASE("the 18 rank 6-9 active skills: skill data, base skill, cooldown and h
             CHECK(brand == static_cast<int>(entry->base));
         // Delay (byte 64): the tooltip's cooldown line and the hotbar sweep match the server's skill delay.
         CHECK(SkillDataField(skillData, expected.skill, 64, 4) == expected.delayMs);
+        // Mana (byte 54) and AG (byte 56): the client's numbers are the server's (Blood Storm Strengthener's data said
+        // 95 / 31 while the server charged 87 / 29).
+        CHECK(SkillDataField(skillData, expected.skill, 54, 2) == expected.mana);
+        CHECK(SkillDataField(skillData, expected.skill, 56, 2) == expected.ag);
 
         // The skill keeps its full 16-bit number through the hotkey configuration the server stores.
         namespace Hotkeys = GameLogic::Skills::HotkeyConfiguration;
