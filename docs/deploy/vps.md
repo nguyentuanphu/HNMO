@@ -70,6 +70,8 @@ deny everything else (8080, 8095-8097, 55432, 54406-56199 in particular)
 
 Validation (`HostSettingsValidator`): `GameAddress` must be empty, `public`, an IPv4 address or a DNS name. A URL, a port or IPv6 is refused.
 
+Both `GameAddress` and `GameAddressRefreshSeconds` can also be set in the admin panel: **Host settings** (`/host-settings`, on the host computer only), fields "Game address" and "Look up again every (s)". The page checks them with the same rules before it saves, and a change applies after **Restart**.
+
 **What `GameAddress` does** (`client/web/bridge/ServerStartArguments.cs`): every Realm's server program starts with `-resolveIP:<GameAddress>` (or `-resolveIP:public`) instead of `-resolveIP:loopback`, plus:
 - `HNMO_GATEWAY_MODE=1`
 - `HNMO_ADDRESS_REFRESH_SECONDS=<GameAddressRefreshSeconds>`
