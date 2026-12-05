@@ -71,6 +71,32 @@ public partial class HostSettingsPage
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    /// <summary>
+    /// Checks the game address and its refresh interval with the same rules as <see cref="HostSettingsValidator"/>,
+    /// with the messages in the admin panel's language.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <returns>The errors; empty when both are good.</returns>
+    private static List<string> ValidateGameAddress(HostSettings settings)
+    {
+        var errors = new List<string>();
+        if (!HostSettingsValidator.IsValidGameAddress(settings.GameAddress))
+        {
+            errors.Add(L(
+                "Game address: leave it empty, or write public, a DNS name or an IPv4 address (no URL, port or IPv6).",
+                "Địa chỉ game: để trống, hoặc ghi public, một tên miền hay một địa chỉ IPv4 (không ghi URL, cổng hay IPv6)."));
+        }
+
+        if (settings.GameAddressRefreshSeconds != 0 && settings.GameAddressRefreshSeconds is < 30 or > 86400)
+        {
+            errors.Add(L(
+                "Look up again every: 0 (off) or 30 to 86400 seconds.",
+                "Tra lại mỗi: 0 (tắt) hoặc từ 30 đến 86400 giây."));
+        }
+
+        return errors;
+    }
+
     private void ToggleHelp() => this._showHelp = !this._showHelp;
 
     private async Task SaveAsync()
@@ -84,6 +110,14 @@ public partial class HostSettingsPage
         this._statusMessage = null;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
+
+        var gameAddressErrors = ValidateGameAddress(this._settings);
+        if (gameAddressErrors.Count > 0)
+        {
+            this._errors.AddRange(gameAddressErrors);
+            return;
+        }
 
         var validationErrors = this.SettingsService.Validate(this._settings, this._initialPorts);
         if (validationErrors.Count > 0)

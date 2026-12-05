@@ -78,6 +78,16 @@
                 <label class="form-label" title="URL opened automatically when HNMO starts">Open browser URL</label>
                 <input id="open-browser-url" type="text" class="form-control" @bind="this._settings.OpenBrowserUrl" />
             </div>
+            <div class="col-md-6">
+                <label class="form-label" for="game-address" title="@L("The address game clients from the internet are told. Empty: this computer (players are told the address they used). public: asks a public IP service. Or a DNS name or an IPv4 address.", "Địa chỉ báo cho máy chơi game từ internet. Để trống: máy này (người chơi được báo địa chỉ họ đã dùng). public: hỏi một dịch vụ IP công khai. Hoặc một tên miền hay một địa chỉ IPv4.")">@L("Game address (behind a router or cloud NAT)", "Địa chỉ game (sau router hoặc NAT của cloud)")</label>
+                <input id="game-address" type="text" class="form-control" placeholder="@L("empty = this computer", "trống = máy này")" @bind="this._settings.GameAddress" />
+                <div class="form-text">@L("Leave it empty when the public IP is on this computer's network card. Behind a router or cloud NAT: your DNS name, your public IPv4, or public. No URL, port or IPv6.", "Để trống khi IP công khai nằm trên card mạng của máy này. Sau router hoặc NAT của cloud: tên miền, IPv4 công khai của bạn, hoặc public. Không ghi URL, cổng hay IPv6.")</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="game-address-refresh" title="@L("How often a DNS name or public is looked up again, in seconds: 0 (off) or 30 to 86400. A fixed IPv4 is never looked up.", "Bao lâu tra lại tên miền hoặc public một lần, tính bằng giây: 0 (tắt) hoặc từ 30 đến 86400. Một IPv4 cố định thì không tra lại.")">@L("Look up again every (s)", "Tra lại mỗi (giây)")</label>
+                <input id="game-address-refresh" type="number" min="0" max="86400" class="form-control" @bind="this._settings.GameAddressRefreshSeconds" />
+                <div class="form-text">@L("0 = off; 30 to 86400. Default 300.", "0 = tắt; từ 30 đến 86400. Mặc định 300.")</div>
+            </div>
         </div>
     </div>
 
