@@ -1,0 +1,58 @@
+@page "/website-appearance"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.Web.AdminPanel.Services
+
+<PageTitle>HNMO: @L("Website appearance", "Giao diện website")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Website appearance", "Giao diện website")" />
+<h1>@L("Website appearance", "Giao diện website")</h1>
+<PageHelp Text="@L("Pick the look of your public website. One theme counts for every page of the website, the account and top-up pages too, and for every season; players can't choose their own. The pictures are small previews of the colours and corners. After saving, players see the new theme when they open or reload the website.", "Chọn giao diện cho website công khai. Một giao diện áp dụng cho mọi trang của website, cả trang tài khoản và trang nạp, và cho mọi mùa; người chơi không tự chọn được. Các hình là bản xem nhỏ về màu sắc và góc bo. Sau khi lưu, người chơi thấy giao diện mới khi mở hoặc tải lại website.")" />
+
+@if (this._isLoading)
+{
+    <p id="wa-loading">@L("Loading…", "Đang tải…")</p>
+}
+else
+{
+    <fieldset class="wa-grid" id="wa-themes">
+        <legend class="visually-hidden">@L("Website theme", "Giao diện website")</legend>
+        @foreach (var palette in WebsiteThemePalette.All)
+        {
+            var theme = palette.Theme;
+            var selected = theme == this._selected;
+            <label class="card wa-option@(selected ? " is-selected" : string.Empty)" data-theme="@palette.Id" title="@L($"Use the {palette.Name} theme", $"Dùng giao diện {palette.Name}")">
+                <div class="wa-preview" style="@palette.Style" aria-hidden="true">
+                    <div class="wa-preview__header"><span class="wa-preview__logo"></span><span class="wa-preview__nav"></span><span class="wa-preview__nav"></span><span class="wa-preview__nav"></span></div>
+                    <div class="wa-preview__hero">
+                        <span class="wa-preview__title">@this._serverName</span>
+                        <span class="wa-preview__line"></span>
+                        <span class="wa-preview__line wa-preview__line--short"></span>
+                        <span class="wa-preview__button">@L("Play", "Chơi")</span>
+                    </div>
+                    <div class="wa-preview__cards"><span class="wa-preview__card"></span><span class="wa-preview__card"></span><span class="wa-preview__card"></span></div>
+                </div>
+                <div class="card-body py-2">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="radio" name="wa-theme" id="wa-theme-@palette.Id" value="@palette.Id"
+                               checked="@selected" @onchange="() => this._selected = theme" />
+                        <span class="form-check-label fw-semibold">@palette.Name</span>
+                        @if (theme == this._saved)
+                        {
+                            <span class="badge text-bg-success ms-1 wa-current">@L("In use", "Đang dùng")</span>
+                        }
+                    </div>
+                    <p class="small text-body-secondary mb-0">@palette.Description</p>
+                </div>
+            </label>
+        }
+    </fieldset>
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <button type="button" class="btn btn-primary" id="wa-save" title="@L("Saves the theme; players see it when they open or reload the website", "Lưu giao diện; người chơi thấy khi mở hoặc tải lại website")"
+                disabled="@(this._saving || this._selected == this._saved)" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+        @if (this._selected != this._saved)
+        {
+            <span class="text-body-secondary small" id="wa-unsaved">@L("Not saved yet.", "Chưa lưu.")</span>
+        }
+    </div>
+}

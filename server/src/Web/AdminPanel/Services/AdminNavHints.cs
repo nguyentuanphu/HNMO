@@ -108,6 +108,7 @@ public static class AdminNavHints
         ["seasons"] = ("Turn Season 9 & Arena on/off", "Bật/tắt Season 9 & Arena"),
         ["host-settings"] = ("Ports, database, email", "Cổng, cơ sở dữ liệu, email"),
         ["host-profile"] = ("Name, website, Discord, logo", "Tên, website, Discord, logo"),
+        ["website-appearance"] = ("Website theme, six previews", "Giao diện website, sáu mẫu"),
         ["licence"] = ("Licence, trial and renewal", "Giấy phép, dùng thử, gia hạn"),
         ["crash-watch"] = ("Crashes and restarts", "Sự cố và khởi động lại"),
         ["import-server"] = ("Bring in another server", "Nhập dữ liệu server khác"),
