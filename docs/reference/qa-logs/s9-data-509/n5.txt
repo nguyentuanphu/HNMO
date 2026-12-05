@@ -1,0 +1,4 @@
+{"cmd":"hotkey","key":"Escape"}
+sleep 1500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N04-acheron-91-55-193.jpg","quality":85}
+{"cmd":"state"}

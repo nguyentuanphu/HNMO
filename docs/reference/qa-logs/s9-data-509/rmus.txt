@@ -1,0 +1,6 @@
+{"cmd":"state"}
+{"cmd":"say","text":"/move testgmDk 4 208 75"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/${p}-losttower.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 8000

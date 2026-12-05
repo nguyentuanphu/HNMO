@@ -9,12 +9,22 @@
 // The copy waits for HNMO to end, swaps the files (the old ones go to save/updates/<version>/backup), starts HNMO
 // again the way the host does (the tray icon on Windows, start-hnmo.sh elsewhere) and waits for the game and the admin
 // panel. If they don't come, it puts the old files back, starts the old version and restores the backup.
+//
+// Release signing (i172, UpdateTrust.cs): an offer that carries the signed manifest (the exact manifest.json bytes and
+// manifest.json.sig, Ed25519, keys built into this program) is checked before the host can press Update: signature,
+// schema, version (newer only), target, paths, sizes and hashes, and the hub's file list and buildMetadata must equal the
+// signed ones. A folder installed from a signed release (it has manifest.json.sig, or its manifest says channel
+// "official") accepts only signed offers; an unsigned (legacy or development) folder still takes unsigned offers, and a
+// signed offer to it is verified the same way (the migration path). The signed bytes are installed unchanged. Files
+// are checked against the disk, not only the old manifest; staged files are checked again before anything is replaced,
+// and an installer that stops half-way is undone at the next start (save/updates/<version>/journal.jsonl).
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HNMO.Interfaces;
 
@@ -43,9 +53,14 @@ internal sealed record UpdatePlan(
     string? BackupZip,
     int WebPort,
     int AdminPort,
-    string? NewManifest = null);
+    string? NewManifest = null,
+    string? NewManifestSignature = null);
 
 /// <summary>The state the admin panel shows.</summary>
+/// <remarks>
+/// The builds (which source built them, from version.json's buildMetadata): the one installed in the folder now, the one
+/// this launcher started with, and the offered one when the hub names its build. Shown only; the version rules decide.
+/// </remarks>
 internal sealed record UpdateStatus(
     string Current,
     string? Latest,
@@ -55,14 +70,26 @@ internal sealed record UpdateStatus(
     int Percent,
     string? Message,
     long DownloadBytes,
-    int ChangedFiles);
+    int ChangedFiles,
+    PackageBuildInfo? Installed = null,
+    PackageBuildInfo? Running = null,
+    PackageBuildInfo? AvailableBuild = null,
+    string? OfferProblem = null,
+    bool OfferSigned = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
 {
+    /// <summary>The name of the HTTP client for update downloads: it follows no redirect (a token never goes elsewhere).</summary>
+    public const string DownloadClientName = "hnmo-updates";
+
+    /// <summary>The detached signature of manifest.json (tools/package-signing.py).</summary>
+    public const string SignatureFileName = "manifest.json.sig";
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     private readonly string _root;
+    private readonly UpdateTrust _trust;
     private readonly string _saveDir;
     private readonly int _webPort;
     private readonly int _adminPort;
@@ -76,6 +103,10 @@ internal sealed class HnmoUpdater
     private string? _filesUrl;
     private string? _updateToken;
     private List<UpdateFile>? _authorizedFiles;
+    private PackageBuildInfo? _availableBuild;
+    private ParsedManifest? _signedOffer;
+    private byte[]? _signedOfferSignature;
+    private string? _offerProblem;
     private string _state = "idle";
     private int _percent;
     private string? _message;
@@ -91,6 +122,7 @@ internal sealed class HnmoUpdater
     /// <param name="logger">The logger.</param>
     /// <param name="machineIdProvider">Optional override for tests.</param>
     /// <param name="legacyMachineIdProvider">Optional override for tests.</param>
+    /// <param name="trust">The signing keys (tests); the ones built into this program by default.</param>
     public HnmoUpdater(
         string root,
         string saveDir,
@@ -99,9 +131,11 @@ internal sealed class HnmoUpdater
         IHttpClientFactory clients,
         ILogger logger,
         Func<string>? machineIdProvider = null,
-        Func<string>? legacyMachineIdProvider = null)
+        Func<string>? legacyMachineIdProvider = null,
+        UpdateTrust? trust = null)
     {
         this._root = root;
+        this._trust = trust ?? UpdateTrust.Embedded;
         this._saveDir = saveDir;
         this._webPort = webPort;
         this._adminPort = adminPort;
@@ -117,6 +151,32 @@ internal sealed class HnmoUpdater
 
     /// <summary>Gets a value indicating whether this is an HNMO folder that can update itself (it has a manifest).</summary>
     public bool CanUpdate => File.Exists(Path.Combine(this._root, "manifest.json"));
+
+    /// <summary>
+    /// Gets a value indicating whether this folder accepts only signed updates: it was installed from a signed release (it
+    /// has manifest.json.sig, valid or not) or its manifest says it is an official release. Decided from the folder only,
+    /// never from what the hub says.
+    /// </summary>
+    public bool RequiresSignedUpdates
+    {
+        get
+        {
+            if (File.Exists(Path.Combine(this._root, SignatureFileName)))
+            {
+                return true;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(this._root, "manifest.json")));
+                return doc.RootElement.TryGetProperty("channel", out var channel) && channel.ValueKind == JsonValueKind.String && channel.GetString() == "official";
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
 
     /// <summary>The version of an HNMO folder (version.json), if it has one.</summary>
     /// <param name="root">The folder.</param>
@@ -151,10 +211,14 @@ internal sealed class HnmoUpdater
     /// <param name="installed">The installed version's manifest.</param>
     /// <param name="next">The new version's manifest.</param>
     /// <returns>The files to put in place and the paths to take away.</returns>
+    /// <remarks>A file whose hash stays but whose size or executable flag changes is put in place again too.</remarks>
     public static (List<UpdateFile> Copies, List<string> Removes) Diff(UpdateManifest installed, UpdateManifest next)
     {
-        var have = installed.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var copies = next.Files.Where(f => !have.TryGetValue(f.Path, out var old) || !string.Equals(old.Sha256, f.Sha256, StringComparison.OrdinalIgnoreCase)).ToList();
+        var have = installed.Files.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        var copies = next.Files.Where(f => !have.TryGetValue(f.Path, out var old)
+            || !string.Equals(old.Sha256, f.Sha256, StringComparison.OrdinalIgnoreCase)
+            || old.Size != f.Size
+            || old.Exec != f.Exec).ToList();
         var wanted = next.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         var removes = installed.Files.Select(f => f.Path).Where(p => !wanted.Contains(p)).ToList();
         return (copies, removes);
@@ -166,7 +230,9 @@ internal sealed class HnmoUpdater
     /// <returns>The full path, or <c>null</c> for one that would leave the folder or touch the save game.</returns>
     public static string? SafePath(string root, string relative)
     {
-        if (string.IsNullOrWhiteSpace(relative) || relative.Contains('\0', StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        // Drive, UNC, alternate data streams, backslashes, '..', device names and the save folder (any letter case) are
+        // refused by UpdatePaths before the path is ever combined with the folder.
+        if (string.IsNullOrWhiteSpace(relative) || UpdatePaths.Problem(relative) is not null || Path.IsPathRooted(relative))
         {
             return null;
         }
@@ -174,7 +240,7 @@ internal sealed class HnmoUpdater
         var full = Path.GetFullPath(Path.Combine(root, relative));
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var save = rootFull + "save" + Path.DirectorySeparatorChar;
-        return full.StartsWith(rootFull, StringComparison.Ordinal) && !full.StartsWith(save, StringComparison.Ordinal) ? full : null;
+        return full.StartsWith(rootFull, StringComparison.Ordinal) && !full.StartsWith(save, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
@@ -190,7 +256,7 @@ internal sealed class HnmoUpdater
 
         lock (this._gate)
         {
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null);
         }
     }
 
@@ -228,7 +294,7 @@ internal sealed class HnmoUpdater
         return (true, "The update started.");
     }
 
-    private void ClearAuthorizedOffer()
+    private void ClearAuthorizedOffer(string? problem = null)
     {
         lock (this._gate)
         {
@@ -237,8 +303,119 @@ internal sealed class HnmoUpdater
             this._filesUrl = null;
             this._updateToken = null;
             this._authorizedFiles = null;
+            this._availableBuild = null;
+            this._signedOffer = null;
+            this._signedOfferSignature = null;
+            this._offerProblem = problem;
         }
     }
+
+    /// <summary>Refuses an offer: nothing of it is kept, and the host sees why.</summary>
+    /// <param name="problem">Why.</param>
+    private void RefuseOffer(string problem)
+    {
+        var message = $"The offered update was refused: {problem}. HNMO stays on the installed version.";
+        this.ClearAuthorizedOffer(message);
+        this._logger.LogWarning("HNMO update check: {Message}", message);
+    }
+
+    /// <summary>
+    /// Checks an offer's signed manifest: signature, schema, version, target, paths, and that the hub's file list and build
+    /// metadata are the signed ones.
+    /// </summary>
+    /// <returns>The signed manifest, or <c>null</c> with the problem.</returns>
+    private ParsedManifest? CheckSignedOffer(byte[] manifest, byte[] signature, string manifestVersion, List<UpdateFile> hubFiles, JsonElement root, out string? problem)
+    {
+        problem = this._trust.CheckSignature(manifest, signature);
+        if (problem is not null)
+        {
+            return null;
+        }
+
+        var signed = ParsedManifest.TryParse(manifest, out problem);
+        if (signed is null)
+        {
+            return null;
+        }
+
+        if (signed.Version != manifestVersion)
+        {
+            problem = $"the hub offers {manifestVersion} but the signed manifest is for {signed.Version}";
+            return null;
+        }
+
+        if (!IsNewer(signed.Version, this.CurrentVersion))
+        {
+            problem = $"the signed release {signed.Version} is not newer than the installed {this.CurrentVersion} (no downgrade or replay)";
+            return null;
+        }
+
+        if (signed.PackageTarget is null || signed.Platform is null || signed.Architecture is null)
+        {
+            problem = "the signed manifest names no package target";
+            return null;
+        }
+
+        var installedTarget = PackageBuildInfo.Read(this._root).PackageTarget;
+        if (installedTarget is not null && !string.Equals(installedTarget, signed.PackageTarget, StringComparison.Ordinal))
+        {
+            problem = $"the signed release is for {signed.PackageTarget}, this folder is {installedTarget}";
+            return null;
+        }
+
+        if (!UpdatePaths.FitsThisComputer(signed.Platform, signed.Architecture))
+        {
+            problem = $"the signed release is for {signed.Platform} {signed.Architecture}, not this computer";
+            return null;
+        }
+
+        if (this.RequiresSignedUpdates && signed.Channel != "official" && ReadInstalledChannel(this._root) == "official")
+        {
+            problem = "an official installation only takes official releases";
+            return null;
+        }
+
+        var bySigned = signed.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        if (hubFiles.Count != signed.Files.Count || hubFiles.Any(f => !bySigned.TryGetValue(f.Path, out var s)
+            || !string.Equals(s.Sha256, f.Sha256, StringComparison.OrdinalIgnoreCase) || s.Size != f.Size || s.Exec != f.Exec))
+        {
+            problem = "the hub's file list differs from the signed manifest";
+            return null;
+        }
+
+        if (root.TryGetProperty("buildMetadata", out var hubMeta))
+        {
+            var hubNode = JsonNode.Parse(hubMeta.GetRawText());
+            if (!JsonNode.DeepEquals(hubNode, signed.BuildMetadata))
+            {
+                problem = "the hub's build information differs from the signed manifest";
+                return null;
+            }
+        }
+
+        return signed;
+    }
+
+    private static string? ReadInstalledChannel(string root)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "manifest.json")));
+            return doc.RootElement.TryGetProperty("channel", out var channel) && channel.ValueKind == JsonValueKind.String ? channel.GetString() : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether a download address is HTTPS (or plain HTTP to this computer, for a local test hub).</summary>
+    /// <param name="address">The address.</param>
+    /// <returns><c>true</c> if allowed.</returns>
+    internal static bool IsAllowedDownloadBase(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri)
+        && string.IsNullOrEmpty(uri.UserInfo)
+        && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 
     private string? ReadLicenceText()
     {
@@ -400,7 +577,7 @@ internal sealed class HnmoUpdater
                 var sha = item.TryGetProperty("sha256", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
                 if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sha) || SafePath(this._root, path) is null)
                 {
-                    this.ClearAuthorizedOffer();
+                    this.RefuseOffer($"the offer names an unsafe file path ({UpdatePaths.Problem(path) ?? "outside the folder"})");
                     return;
                 }
 
@@ -415,14 +592,80 @@ internal sealed class HnmoUpdater
                 return;
             }
 
+            if (UpdatePaths.CheckFiles(files) is { } fileProblem)
+            {
+                this.RefuseOffer(fileProblem);
+                return;
+            }
+
+            if (!IsAllowedDownloadBase(downloadBase))
+            {
+                this.RefuseOffer("the download address is not HTTPS");
+                return;
+            }
+
             var normalizedBase = downloadBase.TrimEnd('/');
+
+            // The signed manifest (its exact bytes and manifest.json.sig, base64): checked here, before Update can start. A
+            // signed offer that fails is refused, never taken as an unsigned one; an unsigned offer is refused by a folder
+            // installed from a signed release.
+            var signedText = Text("signedManifest");
+            var signatureText = Text("manifestSignature");
+            ParsedManifest? signed = null;
+            byte[]? signature = null;
+            if (signedText is not null || signatureText is not null)
+            {
+                byte[] manifestBytes;
+                try
+                {
+                    manifestBytes = Convert.FromBase64String(signedText ?? string.Empty);
+                    signature = Convert.FromBase64String(signatureText ?? string.Empty);
+                }
+                catch (FormatException)
+                {
+                    this.RefuseOffer("the signed manifest can't be read");
+                    return;
+                }
+
+                signed = this.CheckSignedOffer(manifestBytes, signature, manifestVersion, files, root, out var problem);
+                if (signed is null)
+                {
+                    this.RefuseOffer(problem ?? "the signed manifest is invalid");
+                    return;
+                }
+
+                files = signed.Files;
+            }
+            else if (this.RequiresSignedUpdates)
+            {
+                this.RefuseOffer("it is not signed, and this HNMO was installed from a signed release");
+                return;
+            }
+
+            // The offered build (buildMetadata): from the signed manifest when there is one (the hub's copy was checked equal
+            // above), else as the hub names it. Shown only, never used to decide.
+            PackageBuildInfo? availableBuild = null;
+            if (signed?.BuildMetadata is { } signedMeta)
+            {
+                using var metaDoc = JsonDocument.Parse(signedMeta.ToJsonString());
+                availableBuild = PackageBuildInfo.FromMetadata(metaDoc.RootElement, manifestVersion, signed.Build);
+            }
+            else if (signed is null && root.TryGetProperty("buildMetadata", out var offeredBuild))
+            {
+                availableBuild = PackageBuildInfo.FromMetadata(offeredBuild, manifestVersion, null);
+            }
+
             lock (this._gate)
             {
+                this._availableBuild = availableBuild;
                 this._latest = manifestVersion;
                 this._notes = Text("notes");
                 this._filesUrl = normalizedBase;
                 this._updateToken = token;
                 this._authorizedFiles = files;
+                this._signedOffer = signed;
+                this._signedOfferSignature = signature;
+                this._offerProblem = null;
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
@@ -434,36 +677,38 @@ internal sealed class HnmoUpdater
 
     internal async Task<UpdatePlan?> StageAuthorizedUpdateForTestAsync(CancellationToken cancellationToken = default)
     {
-        List<UpdateFile>? files;
-        string? latest;
-        string? filesUrl;
-        string? token;
-        lock (this._gate)
-        {
-            files = this._authorizedFiles?.ToList();
-            latest = this._latest;
-            filesUrl = this._filesUrl;
-            token = this._updateToken;
-        }
-
-        if (files is not { Count: > 0 } || string.IsNullOrWhiteSpace(latest) || string.IsNullOrWhiteSpace(filesUrl) || string.IsNullOrWhiteSpace(token))
+        var offer = this.TakeOffer();
+        if (offer is null)
         {
             return null;
         }
 
-        var http = this._clients.CreateClient();
+        var http = this._clients.CreateClient(DownloadClientName);
         http.Timeout = TimeSpan.FromMinutes(30);
-        return await this.StagePlanAsync(http, new UpdateManifest(latest, this.ReadBuildStamp(), files), filesUrl, token, skipBackup: true, cancellationToken).ConfigureAwait(false);
+        return await this.StagePlanAsync(http, offer.Value, skipBackup: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private (UpdateManifest Next, string FilesUrl, string Token, ParsedManifest? Signed, byte[]? Signature)? TakeOffer()
+    {
+        lock (this._gate)
+        {
+            if (this._authorizedFiles is not { Count: > 0 } files || string.IsNullOrWhiteSpace(this._latest) || string.IsNullOrWhiteSpace(this._filesUrl) || string.IsNullOrWhiteSpace(this._updateToken))
+            {
+                return null;
+            }
+
+            var next = new UpdateManifest(this._latest, this._signedOffer?.Build ?? this.ReadBuildStamp(), files.ToList());
+            return (next, this._filesUrl, this._updateToken, this._signedOffer, this._signedOfferSignature);
+        }
     }
 
     private async Task<UpdatePlan> StagePlanAsync(
         HttpClient http,
-        UpdateManifest next,
-        string filesUrl,
-        string bearerToken,
+        (UpdateManifest Next, string FilesUrl, string Token, ParsedManifest? Signed, byte[]? Signature) offer,
         bool skipBackup,
         CancellationToken cancellationToken)
     {
+        var (next, filesUrl, bearerToken, signed, signature) = offer;
         var installed = JsonSerializer.Deserialize<UpdateManifest>(await File.ReadAllTextAsync(Path.Combine(this._root, "manifest.json"), cancellationToken).ConfigureAwait(false))
             ?? throw new InvalidDataException("This folder's manifest.json can't be read.");
         if (next.Files.Any(f => SafePath(this._root, f.Path) is null) || installed.Files.Any(f => SafePath(this._root, f.Path) is null))
@@ -471,28 +716,87 @@ internal sealed class HnmoUpdater
             throw new InvalidDataException("A manifest names a file outside the HNMO folder or in the save folder.");
         }
 
+        if (UpdatePaths.CheckFiles(next.Files) is { } problem)
+        {
+            throw new InvalidDataException($"The offered manifest is invalid: {problem}.");
+        }
+
+        // An unchanged manifest entry doesn't prove the installed file is right: every file the new version keeps is checked
+        // on disk (present, size, SHA-256); a missing or changed one is put in place again. Files that check out can serve as
+        // the source of a copy (a file that only moved or only changed its executable flag is not downloaded).
+        lock (this._gate)
+        {
+            this._message = "Checking the installed files";
+        }
+
         var (copies, removes) = Diff(installed, next);
+        var copyPaths = copies.Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
+        var localByHash = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var installedByPath = installed.Files.GroupBy(f => f.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        foreach (var file in next.Files)
+        {
+            var known = installedByPath.TryGetValue(file.Path, out var old);
+            if (known && copyPaths.Contains(file.Path) && !string.Equals(old!.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // new content: fetched anyway
+            }
+
+            if (known && UpdatePaths.IsHostMutable(file.Path))
+            {
+                continue; // the host's own settings (the admin panel writes them): replaced only when a release changes them
+            }
+
+            var full = SafePath(this._root, file.Path)!;
+            var onDisk = known && File.Exists(full) && !UpdatePaths.GoesThroughLink(this._root, full)
+                && new FileInfo(full).Length == old!.Size
+                && string.Equals(await HashAsync(full).ConfigureAwait(false), old!.Sha256, StringComparison.OrdinalIgnoreCase);
+            if (onDisk)
+            {
+                localByHash.TryAdd(old!.Sha256, full);
+            }
+            else if (copyPaths.Add(file.Path))
+            {
+                copies.Add(file);
+            }
+        }
+
         var staging = Path.Combine(this._saveDir, "updates", next.Version, "files");
         Directory.CreateDirectory(staging);
-        var total = Math.Max(1, copies.Sum(c => c.Size));
+        var toFetch = copies.DistinctBy(c => c.Sha256, StringComparer.OrdinalIgnoreCase).ToList();
+        var total = Math.Max(1, toFetch.Sum(c => c.Size));
         long done = 0;
         lock (this._gate)
         {
             this._changedFiles = copies.Count;
-            this._downloadBytes = copies.Sum(c => c.Size);
+            this._downloadBytes = toFetch.Where(c => !localByHash.ContainsKey(c.Sha256)).Sum(c => c.Size);
+            this._message = null;
         }
 
-        this._logger.LogInformation("HNMO update {From} → {To}: {Files} files to download ({Mb} MB), {Removed} to take away.", installed.Version, next.Version, copies.Count, total / (1 << 20), removes.Count);
+        this._logger.LogInformation("HNMO update {From} → {To}: {Files} files to put in place ({Mb} MB), {Removed} to take away{Signed}.", installed.Version, next.Version, copies.Count, total / (1 << 20), removes.Count, signed is null ? " (unsigned offer)" : " (signed)");
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
-        foreach (var file in copies.DistinctBy(c => c.Sha256, StringComparer.OrdinalIgnoreCase))
+        foreach (var file in toFetch)
         {
             var target = Path.Combine(staging, file.Sha256.ToLowerInvariant());
-            if (!File.Exists(target) || !string.Equals(await HashAsync(target).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!await IsExpectedFileAsync(target, file).ConfigureAwait(false))
             {
-                var fileUrl = filesUrl.EndsWith("/api/update-file", StringComparison.OrdinalIgnoreCase)
-                    ? $"{filesUrl}?path={Uri.EscapeDataString(file.Path.Replace('\\', '/'))}"
-                    : $"{filesUrl}/{file.Sha256.ToLowerInvariant()}";
-                await DownloadAsync(http, fileUrl, target, file.Sha256, bearerToken, machineId, cancellationToken).ConfigureAwait(false);
+                File.Delete(target);
+                if (localByHash.TryGetValue(file.Sha256, out var local))
+                {
+                    File.Copy(local, target + ".part", true);
+                    if (!await IsExpectedFileAsync(target + ".part", file).ConfigureAwait(false))
+                    {
+                        throw new InvalidDataException($"The installed copy of {file.Path} changed while it was read.");
+                    }
+
+                    File.Move(target + ".part", target, true);
+                }
+                else
+                {
+                    var fileUrl = filesUrl.EndsWith("/api/update-file", StringComparison.OrdinalIgnoreCase)
+                        ? $"{filesUrl}?path={Uri.EscapeDataString(file.Path.Replace('\\', '/'))}"
+                        : $"{filesUrl}/{file.Sha256.ToLowerInvariant()}";
+                    await DownloadAsync(http, fileUrl, target, file.Sha256, signed is not null || file.Size > 0 ? file.Size : -1, bearerToken, machineId, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             done += file.Size;
@@ -514,10 +818,23 @@ internal sealed class HnmoUpdater
             backupZip = await this.BackupAsync(http).ConfigureAwait(false);
         }
 
+        // The new manifest: a signed one is kept byte for byte with its signature (never rebuilt from the parsed object, so
+        // its buildMetadata, channel and signature stay intact); an unsigned offer is written from the hub's list as before.
         var updateFolder = Path.Combine(this._saveDir, "updates", next.Version);
         var newManifest = Path.Combine(updateFolder, "manifest.json");
+        string? newSignature = null;
         Directory.CreateDirectory(updateFolder);
-        await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
+        if (signed is not null && signature is not null)
+        {
+            await File.WriteAllBytesAsync(newManifest, signed.Bytes, cancellationToken).ConfigureAwait(false);
+            newSignature = Path.Combine(updateFolder, SignatureFileName);
+            await File.WriteAllBytesAsync(newSignature, signature, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
+        }
+
         var plan = new UpdatePlan(
             this._root,
             installed.Version,
@@ -529,7 +846,9 @@ internal sealed class HnmoUpdater
             backupZip,
             this._webPort,
             this._adminPort,
-            newManifest);
+            newManifest,
+            newSignature);
+        UpdateApplier.Preflight(plan, this._trust);
         var planFile = Path.Combine(updateFolder, "plan.json");
         await File.WriteAllTextAsync(planFile, JsonSerializer.Serialize(plan, Json), cancellationToken).ConfigureAwait(false);
         return plan;
@@ -539,28 +858,11 @@ internal sealed class HnmoUpdater
     {
         try
         {
-            List<UpdateFile>? files;
-            string? latest;
-            string? filesUrl;
-            string? token;
-            lock (this._gate)
-            {
-                files = this._authorizedFiles?.ToList();
-                latest = this._latest;
-                filesUrl = this._filesUrl;
-                token = this._updateToken;
-            }
-
-            if (files is not { Count: > 0 } || string.IsNullOrWhiteSpace(latest) || string.IsNullOrWhiteSpace(filesUrl) || string.IsNullOrWhiteSpace(token))
-            {
-                throw new InvalidOperationException("No authorized update from the hub.");
-            }
-
-            var http = this._clients.CreateClient();
+            var offer = this.TakeOffer() ?? throw new InvalidOperationException("No authorized update from the hub.");
+            var http = this._clients.CreateClient(DownloadClientName);
             http.Timeout = TimeSpan.FromMinutes(30);
-            var next = new UpdateManifest(latest, this.ReadBuildStamp(), files);
-            var plan = await this.StagePlanAsync(http, next, filesUrl, token, skipBackup: false, CancellationToken.None).ConfigureAwait(false);
-            var planFile = Path.Combine(this._saveDir, "updates", next.Version, "plan.json");
+            var plan = await this.StagePlanAsync(http, offer, skipBackup: false, CancellationToken.None).ConfigureAwait(false);
+            var planFile = Path.Combine(this._saveDir, "updates", plan.ToVersion, "plan.json");
 
             // The installer: a copy of this program, which isn't replaced while it runs.
             var runner = Path.Combine(this._saveDir, "updates", "runner");
@@ -578,7 +880,7 @@ internal sealed class HnmoUpdater
             }
 
             StartRunner(runner, planFile, Environment.ProcessId);
-            this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", next.Version);
+            this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -612,9 +914,24 @@ internal sealed class HnmoUpdater
         }
     }
 
-    private static async Task DownloadAsync(HttpClient http, string url, string target, string sha256, string? bearerToken, string machineId, CancellationToken cancellationToken)
+    /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="file">The entry.</param>
+    /// <returns><c>true</c> if it matches.</returns>
+    internal static async Task<bool> IsExpectedFileAsync(string path, UpdateFile file)
+    {
+        if (!File.Exists(path) || (file.Size > 0 && new FileInfo(path).Length != file.Size))
+        {
+            return false;
+        }
+
+        return string.Equals(await HashAsync(path).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task DownloadAsync(HttpClient http, string url, string target, string sha256, long expectedSize, string? bearerToken, string machineId, CancellationToken cancellationToken)
     {
         var part = target + ".part";
+        var origin = new Uri(url).GetLeftPart(UriPartial.Authority);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -632,10 +949,31 @@ internal sealed class HnmoUpdater
 
                 using (var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                 {
+                    // The download client follows no redirect: a token is sent to the hub's own address only.
+                    if ((int)response.StatusCode is >= 300 and < 400)
+                    {
+                        throw new UpdateRefusedException($"The update download was redirected to {response.Headers.Location?.GetLeftPart(UriPartial.Authority) ?? "another address"}; redirects are refused.");
+                    }
+
+                    if (response.RequestMessage?.RequestUri is { } final && final.GetLeftPart(UriPartial.Authority) != origin)
+                    {
+                        throw new UpdateRefusedException("The update download ended at another address; refused.");
+                    }
+
                     response.EnsureSuccessStatusCode();
+                    if (expectedSize >= 0 && response.Content.Headers.ContentLength is { } length && length != expectedSize)
+                    {
+                        throw new InvalidDataException($"A downloaded file has the wrong size ({length}, expected {expectedSize}).");
+                    }
+
                     await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                     await using var destination = File.Create(part);
                     await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (expectedSize >= 0 && new FileInfo(part).Length != expectedSize)
+                {
+                    throw new InvalidDataException($"A downloaded file has the wrong size ({new FileInfo(part).Length}, expected {expectedSize}).");
                 }
 
                 if (!string.Equals(await HashAsync(part).ConfigureAwait(false), sha256, StringComparison.OrdinalIgnoreCase))
@@ -646,9 +984,14 @@ internal sealed class HnmoUpdater
                 File.Move(part, target, true);
                 return;
             }
-            catch (Exception) when (attempt < 3 && !cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (ex is not UpdateRefusedException && attempt < 3 && !cancellationToken.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                File.Delete(part);
+                throw;
             }
         }
     }
@@ -742,44 +1085,15 @@ internal static class UpdateApplier
         await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
         await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
 
-        var moved = new List<(string Target, string? Backup)>();
+        List<(string Target, string? Backup)> moved;
         try
         {
-            foreach (var file in plan.Copies)
-            {
-                var target = HnmoUpdater.SafePath(plan.Root, file.Path) ?? throw new InvalidDataException($"Unsafe path {file.Path}.");
-                var backup = MoveToBackup(plan, file.Path, target);
-                moved.Add((target, backup));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(Path.Combine(plan.StagingFolder, file.Sha256.ToLowerInvariant()), target, true);
-                if (file.Exec && !OperatingSystem.IsWindows())
-                {
-                    File.SetUnixFileMode(target, File.GetUnixFileMode(target) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
-                }
-            }
-
-            foreach (var path in plan.Removes)
-            {
-                var target = HnmoUpdater.SafePath(plan.Root, path);
-                if (target is not null && File.Exists(target))
-                {
-                    moved.Add((target, MoveToBackup(plan, path, target)));
-                }
-            }
-
-            if (plan.NewManifest is { } newManifest && File.Exists(newManifest))
-            {
-                var target = Path.Combine(plan.Root, "manifest.json");
-                moved.Add((target, MoveToBackup(plan, "manifest.json", target)));
-                File.Copy(newManifest, target, true);
-            }
-
+            moved = ApplyFiles(plan, UpdateTrust.Embedded, Log);
             Log($"Installed {plan.Copies.Count} files, took away {plan.Removes.Count}. Starting HNMO {plan.ToVersion}.");
         }
         catch (Exception ex)
         {
-            Log($"Installing failed ({ex.Message}): putting the old files back.");
-            PutBack(moved);
+            Log($"Installing failed ({ex.Message}): the old files are back.");
             StartHnmo(plan.Root);
             WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} couldn't be installed ({ex.Message}); HNMO {plan.FromVersion} runs as before.");
             return 1;
@@ -809,17 +1123,254 @@ internal static class UpdateApplier
         return 2;
     }
 
-    private static string? MoveToBackup(UpdatePlan plan, string relative, string target)
+    /// <summary>Gets or sets the wait between two tries to replace a locked file (tests shorten it).</summary>
+    internal static TimeSpan LockedFileRetryDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Checks a plan before anything is replaced: every staged file has its size and SHA-256, no path leaves the folder or
+    /// goes through a link, and a signed plan's manifest still verifies and authorizes every copy and removal.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="trust">The signing keys.</param>
+    /// <exception cref="UpdateRefusedException">The plan must not be installed.</exception>
+    internal static void Preflight(UpdatePlan plan, UpdateTrust trust)
     {
-        if (!File.Exists(target))
+        foreach (var file in plan.Copies)
         {
-            return null;
+            var target = HnmoUpdater.SafePath(plan.Root, file.Path) ?? throw new UpdateRefusedException($"Unsafe path {file.Path}.");
+            if (UpdatePaths.GoesThroughLink(plan.Root, target))
+            {
+                throw new UpdateRefusedException($"{file.Path} goes through a link out of the HNMO folder.");
+            }
+
+            var staged = Path.Combine(plan.StagingFolder, file.Sha256.ToLowerInvariant());
+            if (!File.Exists(staged) || new FileInfo(staged).Length != file.Size || !string.Equals(HashOf(staged), file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UpdateRefusedException($"The downloaded {file.Path} changed after it was checked; nothing was replaced.");
+            }
         }
 
-        var backup = Path.Combine(plan.BackupFolder, relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-        File.Move(target, backup, true);
-        return backup;
+        foreach (var path in plan.Removes)
+        {
+            var target = HnmoUpdater.SafePath(plan.Root, path) ?? throw new UpdateRefusedException($"Unsafe path {path}.");
+            if (UpdatePaths.GoesThroughLink(plan.Root, target))
+            {
+                throw new UpdateRefusedException($"{path} goes through a link out of the HNMO folder.");
+            }
+        }
+
+        if (plan.NewManifestSignature is null)
+        {
+            if (File.Exists(Path.Combine(plan.Root, HnmoUpdater.SignatureFileName)))
+            {
+                throw new UpdateRefusedException("An unsigned update can't be installed over a signed HNMO.");
+            }
+
+            return;
+        }
+
+        var manifest = File.ReadAllBytes(plan.NewManifest ?? throw new UpdateRefusedException("The signed plan has no manifest."));
+        if (trust.CheckSignature(manifest, File.ReadAllBytes(plan.NewManifestSignature)) is { } problem)
+        {
+            throw new UpdateRefusedException($"The update can't be installed: {problem}.");
+        }
+
+        var signed = ParsedManifest.TryParse(manifest, out var parseProblem) ?? throw new UpdateRefusedException($"The update can't be installed: {parseProblem}.");
+        if (signed.Version != plan.ToVersion)
+        {
+            throw new UpdateRefusedException("The plan's version is not the signed one.");
+        }
+
+        var bySigned = signed.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        foreach (var file in plan.Copies)
+        {
+            if (!bySigned.TryGetValue(file.Path, out var s) || !string.Equals(s.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase) || s.Size != file.Size || s.Exec != file.Exec)
+            {
+                throw new UpdateRefusedException($"{file.Path} is not in the signed manifest as planned.");
+            }
+        }
+
+        if (plan.Removes.Any(bySigned.ContainsKey))
+        {
+            throw new UpdateRefusedException("The plan takes away a file the signed release keeps.");
+        }
+    }
+
+    /// <summary>
+    /// Puts the planned files in place (after <see cref="Preflight"/>), takes the old ones away and installs the new manifest
+    /// (a signed one with its signature, byte for byte). Every step is written to a journal first, so an installer that stops
+    /// half-way is undone at the next start (<see cref="RecoverInterrupted"/>). On a failure the old files are put back
+    /// before this returns.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="trust">The signing keys.</param>
+    /// <param name="log">The log.</param>
+    /// <returns>What was moved (for a rollback when the new version doesn't start).</returns>
+    internal static List<(string Target, string? Backup)> ApplyFiles(UpdatePlan plan, UpdateTrust trust, Action<string> log)
+    {
+        Preflight(plan, trust);
+        var journalPath = Path.Combine(Path.GetDirectoryName(plan.BackupFolder)!, JournalFileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(journalPath)!);
+        var moved = new List<(string Target, string? Backup)>();
+        var journal = new StreamWriter(journalPath, append: false) { AutoFlush = true };
+        try
+        {
+            void Replace(string relative, string target, string? source)
+            {
+                var backup = File.Exists(target) ? Path.Combine(plan.BackupFolder, relative) : null;
+                journal.WriteLine(JsonSerializer.Serialize(new JournalEntry(target, backup)));
+                if (backup is not null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    Retry(() => File.Move(target, backup, true));
+                }
+
+                moved.Add((target, backup));
+                if (source is not null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    Retry(() => File.Copy(source, target, true));
+                }
+            }
+
+            foreach (var file in plan.Copies)
+            {
+                var target = HnmoUpdater.SafePath(plan.Root, file.Path)!;
+                Replace(file.Path, target, Path.Combine(plan.StagingFolder, file.Sha256.ToLowerInvariant()));
+                SetExecutable(target, file.Exec);
+                if (!string.Equals(HashOf(target), file.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"{file.Path} doesn't match its hash after it was put in place.");
+                }
+            }
+
+            foreach (var path in plan.Removes)
+            {
+                var target = HnmoUpdater.SafePath(plan.Root, path);
+                if (target is not null && File.Exists(target))
+                {
+                    Replace(path, target, null);
+                }
+            }
+
+            if (plan.NewManifest is { } newManifest && File.Exists(newManifest))
+            {
+                Replace("manifest.json", Path.Combine(plan.Root, "manifest.json"), newManifest);
+            }
+
+            if (plan.NewManifestSignature is { } newSignature)
+            {
+                Replace(HnmoUpdater.SignatureFileName, Path.Combine(plan.Root, HnmoUpdater.SignatureFileName), newSignature);
+            }
+
+            journal.Dispose();
+            File.Delete(journalPath);
+            return moved;
+        }
+        catch (Exception ex)
+        {
+            log($"Installing failed ({ex.Message}): putting the old files back.");
+            journal.Dispose();
+            PutBack(moved);
+            File.Delete(journalPath);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Undoes an installation that stopped half-way (the installer was killed or the computer went off): the journal of an
+    /// unfinished update lists every file moved, which goes back. Run when the launcher starts, before anything else.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns><c>true</c> when something was undone.</returns>
+    public static bool RecoverInterrupted(string root)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        if (!Directory.Exists(updates))
+        {
+            return false;
+        }
+
+        var undone = false;
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var updatesFull = Path.GetFullPath(updates).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var journalPath in Directory.EnumerateDirectories(updates).Select(d => Path.Combine(d, JournalFileName)).Where(File.Exists))
+        {
+            var entries = new List<(string Target, string? Backup)>();
+            foreach (var line in File.ReadAllLines(journalPath))
+            {
+                try
+                {
+                    var entry = JsonSerializer.Deserialize<JournalEntry>(line);
+                    // Only paths inside the folder (not the save folder) and backups inside save/updates are ever moved.
+                    if (entry is not null
+                        && Path.GetFullPath(entry.Target).StartsWith(rootFull, StringComparison.Ordinal)
+                        && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "save" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        && (entry.Backup is null || Path.GetFullPath(entry.Backup).StartsWith(updatesFull, StringComparison.Ordinal)))
+                    {
+                        entries.Add((entry.Target, entry.Backup));
+                    }
+                }
+                catch (JsonException)
+                {
+                    // a line cut off when the installer stopped
+                }
+            }
+
+            try
+            {
+                PutBack(entries);
+                File.Delete(journalPath);
+                var saveDir = Path.Combine(root, "save");
+                var log = Path.Combine(saveDir, "logs", "update.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+                File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} An update stopped half-way: {entries.Count} file(s) put back.{Environment.NewLine}");
+                WriteResult(saveDir, "rolled-back", "An update stopped half-way and was undone: HNMO runs the version from before it. See save/logs/update.log.");
+                undone = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // left for the next start; HNMO starts as it is
+            }
+        }
+
+        return undone;
+    }
+
+    private const string JournalFileName = "journal.jsonl";
+
+    private static void Retry(Action action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5)
+            {
+                Thread.Sleep(LockedFileRetryDelay); // a program still holding the file (Windows) lets go of it
+            }
+        }
+    }
+
+    private static void SetExecutable(string target, bool executable)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const UnixFileMode Exec = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+        var mode = File.GetUnixFileMode(target);
+        File.SetUnixFileMode(target, executable ? mode | Exec : mode & ~Exec);
+    }
+
+    private static string HashOf(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
     private static void PutBack(List<(string Target, string? Backup)> moved)
@@ -836,6 +1387,8 @@ internal static class UpdateApplier
             }
         }
     }
+
+    private sealed record JournalEntry(string Target, string? Backup);
 
     private static void StartHnmo(string root)
     {

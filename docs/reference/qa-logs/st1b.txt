@@ -1,0 +1,10 @@
+# STAGE 1 S6.3: move, drop 47902, restore, observe
+{"cmd":"move","x":177,"y":111}
+sleep 1500
+{"cmd":"scene"}
+http http://127.0.0.1:18099/drop?port=47902
+sleep 6000
+http http://127.0.0.1:18099/restore?port=47902
+sleep 15000
+{"cmd":"scene"}
+http http://127.0.0.1:18099/stats

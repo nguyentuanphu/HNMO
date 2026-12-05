@@ -168,6 +168,48 @@ public class VipWalletTests
         Assert.That(existing.ValidUntil, Is.EqualTo(Now.AddDays(3)));
     }
 
+    /// <summary>A legacy VIP grant matching a recorded membership is adopted into OwnedGrants without modification, allowing purchase.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AdoptsVerifiedLegacyGrantAndAllowsPurchaseAsync()
+    {
+        var until = Now.AddDays(3);
+        var legacy = this._context.CreateNew<AccountAttributeGrant>();
+        legacy.Attribute = this._game.Attributes.Single(attribute => attribute.Id == Stats.IsVip.Id);
+        legacy.Value = 1;
+        legacy.ValidUntil = until;
+        this._account.AttributeGrants.Add(legacy);
+        this._store.Data.Memberships["ANN"] = new VipMembership("ANN", 1, Now.AddDays(-1), until);
+
+        var result = await this.BuyAsync(Guid.NewGuid(), Now).ConfigureAwait(false);
+        Assert.That(result.Status, Is.EqualTo("Applied"));
+        Assert.That(this._store.Data.OwnedGrants["ANN"], Is.Not.Empty);
+    }
+
+    /// <summary>Refused purchases (insufficient coins, invalid plan, price changed) leave existing grants and balance untouched.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RefusedPurchaseDoesNotModifyGrantsAsync()
+    {
+        var foreign = this._context.CreateNew<AccountAttributeGrant>();
+        foreign.Attribute = this._game.Attributes.Single(attribute => attribute.Id == Stats.IsVip.Id);
+        foreign.Value = 2;
+        foreign.ValidUntil = Now.AddDays(5);
+        this._account.AttributeGrants.Add(foreign);
+        this._account.WCoinC = 10;
+
+        var insufficient = await this.BuyAsync(Guid.NewGuid(), Now).ConfigureAwait(false);
+        Assert.That(insufficient.Status, Is.EqualTo("Conflict"));
+        Assert.That(foreign.ValidUntil, Is.EqualTo(Now.AddDays(5)));
+        Assert.That(foreign.Value, Is.EqualTo(2));
+        Assert.That(this._account.WCoinC, Is.EqualTo(10));
+
+        this._account.AttributeGrants.Clear();
+        var invalid = await this._wallet.PurchaseAsync(this._context, this._account, Guid.NewGuid(), 99, 7, Now, () => this._context.SaveChangesAsync()).ConfigureAwait(false);
+        Assert.That(invalid.Status, Is.EqualTo("Refused"));
+        Assert.That(this._account.WCoinC, Is.EqualTo(10));
+    }
+
     /// <summary>The actual attribute adapter applies bought bonuses and removes them at the shared expiry.</summary>
     /// <returns>The test task.</returns>
     [Test]

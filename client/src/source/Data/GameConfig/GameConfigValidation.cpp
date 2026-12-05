@@ -13,6 +13,31 @@ int ValidateServerPort(int value, int defaultPort)
     return value > 0 && value <= 65535 ? value : defaultPort;
 }
 
+int ParseWebPort(const std::wstring& value)
+{
+    const auto first = value.find_first_not_of(L" \t\r\n");
+    if (first == std::wstring::npos)
+    {
+        return 0;
+    }
+    const auto last = value.find_last_not_of(L" \t\r\n");
+    const std::wstring_view digits(value.data() + first, last - first + 1);
+    if (digits.size() > 5)
+    {
+        return -1;
+    }
+    int port = 0;
+    for (const wchar_t c : digits)
+    {
+        if (c < L'0' || c > L'9')
+        {
+            return -1;
+        }
+        port = port * 10 + (c - L'0');
+    }
+    return port <= 65535 ? port : -1;
+}
+
 std::wstring ValidateServerIP(const std::wstring& value, const std::wstring& defaultIP)
 {
     const auto first = value.find_first_not_of(L" \t\r\n");

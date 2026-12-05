@@ -27,6 +27,7 @@
 #include "UI/Core/UIManager.h"
 #include "CameraDebugLog.h"
 #include "Render/Text/CUIRenderText.h"
+#include "Scenes/SeasonNineSceneState.h"
 
 // External variable declarations
 extern short g_shCameraLevel;
@@ -137,8 +138,28 @@ void DefaultCamera::InvalidateFrustumCache()
 void DefaultCamera::InitCharacterScene()
 {
     m_Config = CameraConfig::ForCharacterScene();
+    if (Scenes::SeasonNineScene::WantsSeasonNine(WD_74NEW_CHARACTER_SCENE))
+    {
+        // Season 9's scene: its file's vertical FOV, as the 4:3 horizontal FOV the config keeps.
+        m_Config.hFov = VFovToHFov(Scenes::SeasonNineScene::CharacterPose().fov, 4.0f / 3.0f);
+    }
     ApplyConfigToState();
+    PlaceCharacterSceneCamera();
+}
 
+void DefaultCamera::PlaceCharacterSceneCamera()
+{
+    if (Scenes::SeasonNineScene::WantsSeasonNine(WD_74NEW_CHARACTER_SCENE))
+    {
+        // Season 9's character select scene: the camera of its Camera_Angle_Position.bmd.
+        const auto& pose = Scenes::SeasonNineScene::CharacterPose();
+        for (int i = 0; i < 3; ++i)
+        {
+            m_State.Angle[i] = pose.cameraAngle[i];
+            m_State.Position[i] = pose.cameraPosition[i];
+        }
+        return;
+    }
     m_State.Angle[0] = CharacterSceneCamera::ANGLE_PITCH;
     m_State.Angle[1] = 0.0f;
     m_State.Angle[2] = CharacterSceneCamera::ANGLE_ROLL;
@@ -321,7 +342,10 @@ bool DefaultCamera::Update()
     {
         // LoginScene WALK_PATHS animation is active
         // g_Camera is updated by LoginScene::MoveCamera() -> MoveCharacterCamera()
-        // Always update frustum since camera is moving every frame
+        // Always update frustum since camera is moving every frame. The culling frustum is built from the
+        // camera this scene placed (also Season 9's still login camera).
+        VectorCopy(g_Camera.Position, m_State.Position);
+        VectorCopy(g_Camera.Angle, m_State.Angle);
         UpdateFrustum();
         return false;  // Camera not locked
     }
@@ -652,12 +676,7 @@ void DefaultCamera::SetCameraAngle()
     }
     else if (SceneFlag == CHARACTER_SCENE)
     {
-        m_State.Angle[0] = -84.5f;
-        m_State.Angle[1] = 0.0f;
-        m_State.Angle[2] = -75.0f;
-        m_State.Position[0] = 9758.93f;
-        m_State.Position[1] = 18913.11f;
-        m_State.Position[2] = 675.5f;
+        PlaceCharacterSceneCamera();
     }
     else
     {

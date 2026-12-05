@@ -18,14 +18,14 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
-using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Components.Dashboard;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Tests.AdminAuth;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
 /// <summary>
-/// The Host page (the host's first page): its blocks, the addresses, the newest version asked once an hour, and the
+/// The host section of the Dashboard (the former Host page, merged into the Dashboard in i045): its blocks, the addresses, the newest version asked once an hour, and the
 /// rules about what it never shows.
 /// </summary>
 [TestFixture]
@@ -101,7 +101,7 @@ public sealed class HostHomePageTests
     public void ShowsEveryBlockAndTheAddresses()
     {
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
-        var page = this._context.Render<HostHome>();
+        var page = this._context.Render<HostOverviewPanel>();
         page.WaitForState(() => page.FindAll("#host-status").Count == 1, TimeSpan.FromSeconds(10));
 
         foreach (var id in new[] { "host-status", "host-addresses", "host-licence", "host-version", "host-backup", "host-problems" })
@@ -130,7 +130,7 @@ public sealed class HostHomePageTests
         this._answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"latestTag":"v9.9.9","publishedAtSydney":"29/11/2026 10:00","isUpdateAvailable":true,"downloadUrl":"https://example.test/r"}""") };
         this._licence = new LicenseStatusInfo(200, "ok", "m", "license.hnmo", true, true, "Henry", new DateOnly(2027, 5, 1), ["s6"]);
 
-        var page = this._context.Render<HostHome>();
+        var page = this._context.Render<HostOverviewPanel>();
         page.WaitForState(() => page.FindAll("#host-version-latest").Count == 1, TimeSpan.FromSeconds(10));
 
         Assert.That(page.Find("#host-version-latest").TextContent, Does.Contain("v9.9.9").And.Contain("update available"));
@@ -138,7 +138,7 @@ public sealed class HostHomePageTests
         Assert.That(page.Find("#host-backup-last").TextContent, Does.Contain("Sydney"));
         Assert.That(page.FindAll("#host-problems-list li").Count, Is.GreaterThan(0), "the closed ports are problems");
         Assert.That(this._calls, Is.EqualTo(1));
-        this._context.Render<HostHome>().WaitForState(() => this._calls >= 1, TimeSpan.FromSeconds(5));
+        this._context.Render<HostOverviewPanel>().WaitForState(() => this._calls >= 1, TimeSpan.FromSeconds(5));
         Assert.That(this._calls, Is.EqualTo(1), "kept for an hour");
     }
 
@@ -147,11 +147,35 @@ public sealed class HostHomePageTests
     public void ShowsNoPlayerData()
     {
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
-        var page = this._context.Render<HostHome>();
+        var page = this._context.Render<HostOverviewPanel>();
         page.WaitForState(() => page.FindAll("#host-status").Count == 1, TimeSpan.FromSeconds(10));
 
         Assert.That(page.FindAll("#host-players"), Has.Count.EqualTo(1));
         Assert.That(page.Markup, Does.Not.Contain("account").And.Not.Contain("character name"));
+    }
+
+    /// <summary>The section says it is shared by every season, and the log link opens the log files tab.</summary>
+    [Test]
+    public void IsMarkedSharedAndLinksToTheLogsPage()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var page = this._context.Render<HostOverviewPanel>();
+        page.WaitForState(() => page.FindAll("#host-status").Count == 1, TimeSpan.FromSeconds(10));
+
+        Assert.That(page.FindAll("section#host-overview"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#host-overview-scope").GetAttribute("data-scope"), Is.EqualTo("shared"));
+        Assert.That(page.FindAll("a[href='logfiles'], a[href='host']"), Is.Empty, "no link to the old pages");
+    }
+
+    /// <summary>Without the host's services (a panel outside HNMO, or a test) the section shows nothing.</summary>
+    [Test]
+    public void ShowsNothingWithoutTheHostServices()
+    {
+        using var bare = new BunitContext();
+        bare.JSInterop.Mode = JSRuntimeMode.Loose;
+        bare.AddAdministratorAuthorization();
+        var page = bare.Render<HostOverviewPanel>();
+        Assert.That(page.Markup.Trim(), Is.Empty);
     }
 
     private sealed class Fake(HostHomePageTests owner) : HttpMessageHandler

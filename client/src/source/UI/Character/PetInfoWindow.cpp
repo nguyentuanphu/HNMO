@@ -12,6 +12,7 @@
 #include "UI/RmlBridge/RmlTheme.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "Core/Utilities/StringUtils.h"
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
 
 #include "GameLogic/Pets/GIPetManager.h"
 #include "Character/CharacterManager.h"
@@ -54,8 +55,22 @@ bool CPetInfoWindow::Create(CManager* pNewUIMng)
     return true;
 }
 
+namespace
+{
+// The stat lines split into label and value (PetInfoRmlModel::statSplits): the line's model name, and the
+// names of its two halves are "<name>_label" and "<name>_value" with "_text" left out.
+constexpr std::array<const char*, 11> StatLineKeys = {"dh_level", "dh_life", "dh_exp", "dh_dmg", "dh_atkspeed",
+                                                      "ds_level", "ds_life", "ds_exp", "ds_dmg", "ds_atkspeed",
+                                                      "ds_charisma"};
+} // namespace
+
 void CPetInfoWindow::BindRmlModel(Rml::DataModelConstructor& c, PetInfoRmlModel& model)
 {
+    for (size_t i = 0; i < StatLineKeys.size(); ++i)
+    {
+        c.Bind(std::string(StatLineKeys[i]) + "_label", &model.statSplits[i].label);
+        c.Bind(std::string(StatLineKeys[i]) + "_value", &model.statSplits[i].value);
+    }
     c.Bind("text_px", &model.textPx);
 
     c.Bind("active_tab", &model.activeTab);
@@ -322,6 +337,24 @@ void CPetInfoWindow::SyncRmlModel()
             mu_swprintf(szText, I18N::Game::CharismaRequirementD, (185 + (pPetInfo->m_wLevel * 15)));
             model.dsCharismaText = StringUtils::WideToNarrow(szText);
             m_RmlView.MarkDirty("ds_charisma_text");
+        }
+    }
+
+    // Each stat line again as its label and its value.
+    const std::array<const Rml::String*, 11> lines = {&model.dhLevelText, &model.dhLifeText, &model.dhExpText,
+                                                      &model.dhDmgText,   &model.dhAtkSpeedText, &model.dsLevelText,
+                                                      &model.dsLifeText,  &model.dsExpText, &model.dsDmgText,
+                                                      &model.dsAtkSpeedText, &model.dsCharismaText};
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const auto split = GameLogic::SeasonNine::SplitLabelAndValue(*lines[i]);
+        auto& out = model.statSplits[i];
+        if (out.label != split.label || out.value != split.number)
+        {
+            out.label = split.label;
+            out.value = split.number;
+            m_RmlView.MarkDirty(std::string(StatLineKeys[i]) + "_label");
+            m_RmlView.MarkDirty(std::string(StatLineKeys[i]) + "_value");
         }
     }
 }

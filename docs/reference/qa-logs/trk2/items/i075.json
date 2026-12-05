@@ -1,0 +1,12 @@
+{
+  "detail": "Revocable session token. About 2 days.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "",
+  "order": 75,
+  "source": "Backlog B6",
+  "status": "todo",
+  "title": "Website sessions without the password in memory",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

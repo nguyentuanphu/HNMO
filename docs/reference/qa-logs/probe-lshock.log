@@ -1,0 +1,32 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests-local\skill-flakes-lshock.spec.ts:12:1 › lightning shock lightningMega probe
+tests-local\skill-flakes-lshock.spec.ts:12:1 › lightning shock lightningMega probe
+ROUND 0 {"ambient":80,"ambientMs":4978,"ambientTicks":40,"made":1039,"ms":7745,"ticks":117,"net":852,"tickNet":688,"shiny2":66,"stones":36,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":80},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":234,"megaAround (render/effects/summonerEffects.js:578)":523,"Object.move (render/effects/summonerEffects.js:606)":66,"Object.move (render/effects/summonerEffects.js:621)":216}}
+
+ROUND 1 {"ambient":134,"ambientMs":7028,"ambientTicks":67,"made":667,"ms":13188,"ticks":197,"net":290,"tickNet":76,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":134},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":394,"megaAround (render/effects/summonerEffects.js:578)":179,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 2 {"ambient":80,"ambientMs":1646,"ambientTicks":40,"made":436,"ms":14484,"ticks":83,"net":-620,"tickNet":187,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":80},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":166,"megaAround (render/effects/summonerEffects.js:578)":176,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 3 {"ambient":66,"ambientMs":7600,"ambientTicks":33,"made":682,"ms":14203,"ticks":210,"net":497,"tickNet":52,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":66},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":420,"Object.move (render/effects/summonerEffects.js:606)":22,"megaAround (render/effects/summonerEffects.js:578)":168,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 4 {"ambient":12,"ambientMs":5628,"ambientTicks":6,"made":606,"ms":19873,"ticks":167,"net":542,"tickNet":105,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":12},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":334,"megaAround (render/effects/summonerEffects.js:578)":178,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 5 {"ambient":76,"ambientMs":1545,"ambientTicks":38,"made":589,"ms":16535,"ticks":160,"net":-631,"tickNet":109,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":76},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":320,"megaAround (render/effects/summonerEffects.js:578)":175,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 6 {"ambient":18,"ambientMs":4807,"ambientTicks":9,"made":875,"ms":13217,"ticks":174,"net":801,"tickNet":353,"shiny2":44,"stones":24,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":18},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":348,"megaAround (render/effects/summonerEffects.js:578)":339,"Object.move (render/effects/summonerEffects.js:606)":44,"Object.move (render/effects/summonerEffects.js:621)":144}}
+
+ROUND 7 {"ambient":44,"ambientMs":4941,"ambientTicks":22,"made":497,"ms":7422,"ticks":114,"net":398,"tickNet":155,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":44},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":228,"megaAround (render/effects/summonerEffects.js:578)":175,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 8 {"ambient":74,"ambientMs":1631,"ambientTicks":37,"made":841,"ms":10750,"ticks":154,"net":109,"tickNet":379,"shiny2":44,"stones":24,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":74},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":308,"megaAround (render/effects/summonerEffects.js:578)":345,"Object.move (render/effects/summonerEffects.js:606)":44,"Object.move (render/effects/summonerEffects.js:621)":144}}
+
+ROUND 9 {"ambient":98,"ambientMs":1909,"ambientTicks":49,"made":658,"ms":13391,"ticks":198,"net":-373,"tickNet":64,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":98},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":396,"megaAround (render/effects/summonerEffects.js:578)":168,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+ROUND 10 {"ambient":78,"ambientMs":1585,"ambientTicks":39,"made":769,"ms":11668,"ticks":116,"net":-92,"tickNet":421,"shiny2":42,"stones":24,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":78},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":232,"megaAround (render/effects/summonerEffects.js:578)":351,"Object.move (render/effects/summonerEffects.js:606)":42,"Object.move (render/effects/summonerEffects.js:621)":144}}
+
+ROUND 11 {"ambient":76,"ambientMs":1520,"ambientTicks":38,"made":629,"ms":12476,"ticks":181,"net":-307,"tickNet":86,"shiny2":22,"stones":12,"carriers":["testgm2Sum"],"ambientFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":76},"castFrom":{"nextGradeWeaponSparkles (render/effects/nextGrade.js:35)":362,"megaAround (render/effects/summonerEffects.js:578)":173,"Object.move (render/effects/summonerEffects.js:606)":22,"Object.move (render/effects/summonerEffects.js:621)":72}}
+
+SUMMARY rounds=12 throttle=1 specNetMisses=5 tickScaledMisses=0
+
+  1 passed (5.0m)

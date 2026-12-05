@@ -2,6 +2,7 @@
 #include "Network/Reconnect/GameLoginSceneLink.h"
 
 #include "I18N/All.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h" // the game server connected to last
 #include "Network/Server/WSclient.h"            // SocketClient, CreateSocket, protocol states
@@ -62,7 +63,21 @@ bool GameLoginSceneLink::Connect(LoginServer server)
         return false;
     }
 
-    return ConnectForLogin(address.host, address.port) != FALSE;
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (server == LoginServer::Connect && !cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+    {
+        return false;
+    }
+
+    // The cached game server belongs to the Realm session it was learned in: dial it only while that session is
+    // still the current one, and as a game server (a connect server connection is not encrypted).
+    if (server == LoginServer::Game && !ReconnectManager::Instance().CanDialCachedSession())
+    {
+        return false;
+    }
+
+    const ConnectionKind kind = server == LoginServer::Game ? ConnectionKind::GameServer : ConnectionKind::ConnectServer;
+    return ConnectForLogin(address.host, address.port, kind) != FALSE;
 }
 
 void GameLoginSceneLink::SendServerListRequest()

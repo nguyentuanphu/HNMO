@@ -1,0 +1,24 @@
+@page "/monster-strength"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* Monster strength (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
+   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
+@using System.Globalization
+@using HNMO.GameLogic.PlugIns
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+<PlugInSettingsEditor PlugInType="typeof(MonsterAttributeScaler)" Id="monster-strength-settings" />
+
+@code {
+    private static string Title => L("Monster strength", "Sức mạnh quái vật");
+
+    private static string HelpText => L(
+        "Makes every monster of this season stronger by a percentage of its base damage, attack rate, defense rate, defense and health. 'Scale all' sets all five at once when it is above 0. It counts for every map; there is no setting per map. Switch it on and Save; monsters which spawn after that get the new values.",
+        "Làm mọi quái của mùa này mạnh hơn theo phần trăm của sát thương, tỉ lệ tấn công, tỉ lệ phòng thủ, phòng thủ và máu gốc. 'Tăng tất cả' đặt cả năm cùng lúc khi lớn hơn 0. Áp dụng cho mọi bản đồ; không có cài đặt riêng từng bản đồ. Bật lên rồi Lưu; quái xuất hiện sau đó nhận giá trị mới.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

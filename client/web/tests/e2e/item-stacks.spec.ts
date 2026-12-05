@@ -2,7 +2,7 @@
 // an unlock without enough coins is refused (or, with them, takes effect); a potion dropped on the same potion joins its
 // stack; Shift + click splits a stack again into a free slot. The paid unlock itself is covered by ItemStackRulesTest.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors, gridSlotPoint, BAG, BAG_GRID_ORIGIN } from './helpers.js';
+import { enterWorld, expectNoPageErrors, gridSlotPoint, moveAndLand, BAG, BAG_GRID_ORIGIN } from './helpers.js';
 
 interface StackItem { group: number; number: number; durability: number }
 interface StackGame {
@@ -18,7 +18,9 @@ test('stack kinds, the unlock, potions stacking and Shift + click splitting', as
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test300');
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  // Wait for the warp's answer: on Lorencia already it is a teleport inside the map that lands after a poll on the map
+  // number, and its answer (OnlineWorld.mapChanged) clears the characters and the talk asked for meanwhile.
+  await moveAndLand(page, 'lorencia');
   await expect.poll(() => game(page, (g) => g.mapNumber), { timeout: 60_000 }).toBe(0);
   await expect.poll(() => page.evaluate(() => {
     const g = (window as unknown as Win).__game;

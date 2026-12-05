@@ -105,6 +105,8 @@ private:
     void ApplyConfigToState();   // Apply m_Config to m_State (FOV/ViewFar/TopView)
     void InvalidateFrustumCache();
     void InitCharacterScene();
+    // The character select camera of the active Realm's scene (Season 6.3's fixed one, or Season 9's file).
+    void PlaceCharacterSceneCamera();
     void InitMainScene();
     void InitLoginScene();
 

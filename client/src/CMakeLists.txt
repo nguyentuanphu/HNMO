@@ -463,6 +463,26 @@ else()
 endif()
 target_compile_features(Main PUBLIC cxx_std_20)
 target_link_libraries(Main PRIVATE MuClient::MuClient)
+
+add_executable(hnmo_s9_import
+  "${CMAKE_CURRENT_SOURCE_DIR}/tools/S9ImportCliMain.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9InterfaceImporter.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9DdsDecoder.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9GfxParser.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/Render/Models/BmdModulusCipher.cpp"
+)
+target_compile_features(hnmo_s9_import PUBLIC cxx_std_20)
+target_include_directories(hnmo_s9_import PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/source"
+  "${CMAKE_CURRENT_SOURCE_DIR}/dependencies/include"
+  "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty"
+)
+target_link_libraries(hnmo_s9_import PRIVATE
+  MuCryptopp
+  OpenSSL::Crypto
+  SDL3_image::SDL3_image
+  SDL3::SDL3
+)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND MU_LINK_SDL_PLATFORM_BACKENDS)
   # Main never calls Vulkan itself, so a linker running with --as-needed (GCC's default on Ubuntu
   # and Debian) drops a plain Vulkan::Vulkan from DT_NEEDED; the RUNPATH stays either way.

@@ -168,6 +168,29 @@ public sealed partial class ActivityLogPlugIn :
         });
     }
 
+    /// <summary>Records that a player reached the anti-cheat strike limit (log only: the player stays connected).</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="violationType">The kind of violation.</param>
+    /// <param name="details">What was found.</param>
+    public void RecordAntiCheat(Player player, string violationType, string details)
+    {
+        if (!this.EffectiveConfig().Enabled)
+        {
+            return;
+        }
+
+        this.AppendEntry(new ActivityLogEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = player.Account?.LoginName ?? string.Empty,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            PartnerCharacter = "Anti-cheat",
+            ItemSummary = violationType,
+            Details = details,
+        });
+    }
+
     /// <summary>Records an item drop onto the floor (filtered by value when configured).</summary>
     /// <param name="player">Dropping player.</param>
     /// <param name="item">Dropped item.</param>

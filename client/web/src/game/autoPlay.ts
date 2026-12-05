@@ -115,6 +115,8 @@ export interface AutoPlayWorld {
   itemName: (item: Item) => string;
   isJewel: (item: Item) => boolean;
   message: (text: string) => void;
+  /** Quick loot filter ('all' | 'jewels' | 'zen') when set from the touch HUD. */
+  lootFilter?: () => 'all' | 'jewels' | 'zen';
 }
 
 // ComputeDistanceBetween: the distance in whole cells, rounded up.
@@ -478,6 +480,9 @@ export class AutoPlay {
 
   // HelperPickupFilter::ShouldPickUpHelperItem
   private wanted(drop: AutoPlayDrop): boolean {
+    const filter = this.world.lootFilter?.() ?? 'all';
+    if (filter === 'zen') return !drop.item && drop.zen > 0;
+    if (filter === 'jewels') return !!drop.item && (this.world.isJewel(drop.item) || drop.item.ancientSet > 0 || drop.item.excellent > 0);
     const config = this.config!;
     if (config.pickAllItems) return true;
     if (!config.pickSelectItems) return false;

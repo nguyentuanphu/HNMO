@@ -42,11 +42,24 @@ public class PublicIpResolver : IIpAddressResolver
         return this._publicIPv4!;
     }
 
+    /// <summary>
+    /// Asks the API again, also when the cached address is still young, and keeps the answer for
+    /// <see cref="ResolveIPv4Async"/>. A failed request leaves the cached address as it is.
+    /// </summary>
+    /// <returns>The public IPv4 address.</returns>
+    public async ValueTask<IPAddress> ResolveFreshIPv4Async()
+    {
+        var address = await this.InternalGetIPv4Async().ConfigureAwait(false);
+        this._publicIPv4 = address;
+        this._lastRequest = DateTime.Now;
+        return address;
+    }
+
     private async ValueTask<IPAddress> InternalGetIPv4Async()
     {
         const string url = "https://api.ipify.org/?format=text";
         this._logger.LogDebug("Start Requesting public ip from {url}", url);
-        using var client = new System.Net.Http.HttpClient();
+        using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         var response = await client.GetStringAsync(url).ConfigureAwait(false);
 
         var match = Regex.Match(response, @".*?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}).*");

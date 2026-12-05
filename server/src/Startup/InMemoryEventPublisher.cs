@@ -107,6 +107,20 @@ public class InMemoryEventPublisher : IEventPublisher
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> StopOfflineSessionAsync(byte serverId, string loginName)
+    {
+        // The game servers of this program run in this process, so the offline session is stopped directly, and the
+        // task completes after its save and log-off.
+        if (!this._gameServers.TryGetValue(serverId, out var gameServer)
+            || gameServer is not HNMO.GameLogic.IGameServerContextProvider { Context: { } context })
+        {
+            return false;
+        }
+
+        return await context.OfflinePlayerManager.StopForLoginOnOtherServerAsync(loginName).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask GameEventAsync(GameEvent gameEvent)
     {
         foreach (var listener in this._gameEventListeners)

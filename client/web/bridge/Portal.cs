@@ -38,7 +38,29 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
-    private string? ApiKey => File.Exists(this.KeyFile) ? File.ReadAllText(this.KeyFile).Trim() : null;
+    private string? ApiKey => ReadValidKey(this.KeyFile);
+
+    private static string? ReadValidKey(string path)
+    {
+        try
+        {
+            if (WebsiteKeyFile.IsLinkOrReparsePoint(path) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            var key = File.ReadAllText(path).Trim();
+            return WebsiteKeyFile.IsHeaderSafe(key) ? key : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsUpstreamKeyRejected(HttpResponseMessage response, string body) =>
+        response.StatusCode == HttpStatusCode.Unauthorized
+        && (response.Headers.WwwAuthenticate.Count > 0 || string.IsNullOrWhiteSpace(body));
 
     public static void Map(WebApplication app, Portal portal)
     {
@@ -134,6 +156,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest or HttpStatusCode.Conflict && text.StartsWith('{'))
             {
                 return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
@@ -141,9 +168,9 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return Results.Json(new { error = "server" }, statusCode: 502);
+            return Results.Json(new { error = "temporary" }, statusCode: 503);
         }
     }
 
@@ -163,9 +190,14 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         try
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/overview", new { request.LoginName, request.Password, page = 0 }), context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode == HttpStatusCode.Unauthorized) return Results.StatusCode(401);
             if (!response.IsSuccessStatusCode) return Results.Json(new { error = "server" }, statusCode: 502);
-            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             using var parsed = JsonDocument.Parse(text);
             if (parsed.RootElement.ValueKind != JsonValueKind.Object || !parsed.RootElement.TryGetProperty("loginName", out var identity)
                 || !string.Equals(identity.GetString(), request.LoginName, StringComparison.OrdinalIgnoreCase)) return Results.StatusCode(502);
@@ -190,25 +222,53 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         return request;
     }
 
-    private async Task<IResult> StatusAsync(HttpContext context) =>
-        Results.Json(new { ready = await this.IsKeyAcceptedAsync(context.RequestAborted).ConfigureAwait(false), startingCoins = this.StartingCoinsText });
-
-    // Ready means the game server accepts the saved key, not just that one is saved.
-    private async Task<bool> IsKeyAcceptedAsync(CancellationToken cancellationToken)
+    private async Task<IResult> StatusAsync(HttpContext context)
     {
-        if (string.IsNullOrEmpty(this.ApiKey))
+        HostOnly.IssueHostTokenCookie(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
+        return Results.Json(new { ready = await this.IsKeyAcceptedAsync(context.RequestAborted).ConfigureAwait(false), startingCoins = this.StartingCoinsText });
+    }
+
+    // Ready means the game server accepts the saved key with the roles the website actually needs (Operator, plus CashShop when StartingCoins > 0).
+    private async Task<bool> IsKeyAcceptedAsync(CancellationToken cancellationToken)
+        => (await this.ProbeKeyAsync(this.ApiKey, cancellationToken).ConfigureAwait(false)).Accepted;
+
+    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole)> ProbeKeyAsync(string? key, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(key))
         {
-            return false;
+            return (false, false, 401, null);
         }
 
         try
         {
-            using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/status"), cancellationToken).ConfigureAwait(false);
-            return check.IsSuccessStatusCode;
+            using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/key-check", apiKey: key), cancellationToken).ConfigureAwait(false);
+            if (!check.IsSuccessStatusCode)
+            {
+                return (false, (int)check.StatusCode >= 500, (int)check.StatusCode, null);
+            }
+
+            var body = await check.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            var roles = doc.RootElement.TryGetProperty("roles", out var rolesEl) && rolesEl.ValueKind == JsonValueKind.Array
+                ? rolesEl.EnumerateArray().Select(r => r.GetString() ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var hasOperator = roles.Contains("Operator") || roles.Contains("Administrator");
+            if (!hasOperator)
+            {
+                return (false, false, 403, "Operator");
+            }
+
+            if (options.StartingCoins > 0 && !roles.Contains("CashShop") && !roles.Contains("Administrator"))
+            {
+                return (false, false, 403, "CashShop");
+            }
+
+            return (true, false, 200, null);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return false;
+            return (false, true, 503, null);
         }
     }
 
@@ -237,9 +297,10 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private async Task<IResult> RegisterAsync(HttpContext context, RegisterRequest request)
     {
-        if (string.IsNullOrEmpty(this.ApiKey))
+        var apiKey = this.ApiKey;
+        if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -248,12 +309,31 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "Too many registrations from your address. Try again in an hour." }, statusCode: 429);
         }
 
-        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName = request.LoginName, password = request.Password, eMail = request.EMail }), context.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName.Trim();
+        var welcomeReference = $"welcome-{loginName.ToLowerInvariant()}";
+        using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
         {
             case HttpStatusCode.Created:
                 break;
             case HttpStatusCode.Conflict:
+                if (options.StartingCoins > 0)
+                {
+                    using var verify = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/overview", new { loginName, password = request.Password, page = 0 }, apiKey), context.RequestAborted).ConfigureAwait(false);
+                    if (verify.IsSuccessStatusCode)
+                    {
+                        var retryGrant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
+                        using var retried = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", retryGrant, apiKey), context.RequestAborted).ConfigureAwait(false);
+                        if (retried.IsSuccessStatusCode)
+                        {
+                            return Results.Json(new { created = true, recovered = true, coins = this.StartingCoinsText });
+                        }
+
+                        logger.LogWarning("Welcome coins retry for {Account} failed: {Status}", loginName, retried.StatusCode);
+                        return Results.Json(new { error = "Your account exists, but the welcome coins couldn't be granted right now. Try again in a moment." }, statusCode: 502);
+                    }
+                }
+
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);
             case HttpStatusCode.BadRequest:
                 return Results.Json(new { error = "The account name needs 3 to 10 characters and the password 3 to 20 (letters, digits and symbols, no spaces in the name)." }, statusCode: 400);
@@ -264,42 +344,71 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
         if (options.StartingCoins > 0)
         {
-            var grant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = $"welcome-{request.LoginName}" };
-            using var granted = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(request.LoginName)}/cash-shop/grants", grant), context.RequestAborted).ConfigureAwait(false);
+            var grant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
+            using var granted = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", grant, apiKey), context.RequestAborted).ConfigureAwait(false);
             if (!granted.IsSuccessStatusCode)
             {
-                logger.LogWarning("Welcome coins for {Account} failed: {Status}", request.LoginName, granted.StatusCode);
+                logger.LogWarning("Welcome coins for {Account} failed: {Status}", loginName, granted.StatusCode);
+                return Results.Json(new { created = true, coins = (string?)null, grantFailed = true, warning = "Account created, but the welcome coins couldn't be granted right now. Submit the form again to retry." });
             }
         }
 
-        logger.LogInformation("Registered account {Account} from {Address}.", request.LoginName, address);
+        logger.LogInformation("Registered account {Account} from {Address}.", loginName, address);
         return Results.Json(new { created = true, coins = this.StartingCoinsText });
     }
 
     // The host pastes the API key here once; only from this computer.
     private async Task<IResult> SetupAsync(HttpContext context)
     {
-        if (!HostOnly.IsHostRequest(context))
+        var expectedHostToken = Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty;
+        if (!HostOnly.HasHostToken(context, expectedHostToken))
         {
             return Results.Json(new { error = "The setup only works on the host computer (http://localhost:8080/account.html)." }, statusCode: 403);
         }
 
-        var body = await context.Request.ReadFromJsonAsync<Dictionary<string, string>>(context.RequestAborted).ConfigureAwait(false);
+        Dictionary<string, string>? body;
+        try
+        {
+            body = await context.Request.ReadFromJsonAsync<Dictionary<string, string>>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return Results.Json(new { error = "Invalid JSON." }, statusCode: 400);
+        }
+
         var key = body?.GetValueOrDefault("apiKey")?.Trim();
-        if (string.IsNullOrEmpty(key))
+        if (!WebsiteKeyFile.IsHeaderSafe(key))
         {
-            return Results.Json(new { error = "Paste the API key." }, statusCode: 400);
+            return Results.Json(new { error = "Paste a valid API key." }, statusCode: 400);
         }
 
-        // Only a key the game server accepts replaces the saved one.
-        using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/status", apiKey: key), context.RequestAborted).ConfigureAwait(false);
-        if (!check.IsSuccessStatusCode)
+        var rotate = body?.GetValueOrDefault("rotate")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+        var currentProbe = await this.ProbeKeyAsync(this.ApiKey, context.RequestAborted).ConfigureAwait(false);
+        if (currentProbe.Accepted && !rotate)
         {
-            return Results.Json(new { error = $"The game server refused this key ({(int)check.StatusCode}). Create a key with the role Administrator and paste it again." }, statusCode: 400);
+            return Results.Json(new { error = "A working website key is already configured." }, statusCode: 409);
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(this.KeyFile)!);
-        await File.WriteAllTextAsync(this.KeyFile, key, context.RequestAborted).ConfigureAwait(false);
+        // Only a key the game server accepts with required roles replaces the saved one.
+        var candidateProbe = await this.ProbeKeyAsync(key, context.RequestAborted).ConfigureAwait(false);
+        if (candidateProbe.Temporary)
+        {
+            return Results.Json(new { error = "temporary", message = "The game server is temporarily unreachable. Try again in a moment." }, statusCode: 503);
+        }
+
+        if (!candidateProbe.Accepted)
+        {
+            var reason = candidateProbe.MissingRole is not null
+                ? $"This API key is missing the required {candidateProbe.MissingRole} role."
+                : $"The game server refused this key ({candidateProbe.StatusCode}).";
+            return Results.Json(new { error = reason }, statusCode: 400);
+        }
+
+        if (!WebsiteKeyFile.TryWriteAtomic(this.KeyFile, key!))
+        {
+            return Results.Json(new { error = "Could not save the API key file safely." }, statusCode: 500);
+        }
+
         return Results.Json(new { saved = true });
     }
 
@@ -402,6 +511,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
             using var response = await http.SendAsync(apiRequest, context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -488,7 +602,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Administrator key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
         }
 
         var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
@@ -612,6 +726,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             proxyRequest.Headers.TryAddWithoutValidation("X-HNMO-Client-Address", context.Connection.RemoteIpAddress?.ToString());
             using var response = await http.SendAsync(proxyRequest, context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -662,6 +781,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/resets/{action}", request), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -714,6 +838,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account-safety/{action}", request), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -753,6 +882,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -796,6 +930,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/lucky-number/{action}", payload), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -837,6 +976,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/market/{action}", request), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -889,6 +1033,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/escrow/{action}", request), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -936,6 +1085,11 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         {
             using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/jewel-bank/{action}", request), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            if (IsUpstreamKeyRejected(response, text))
+            {
+                return Results.Json(new { error = "temporary" }, statusCode: 503);
+            }
+
             if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";

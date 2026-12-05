@@ -170,8 +170,11 @@ public sealed class ActivityLogStore
     public IReadOnlyList<ActivityLogEntry> Query(ActivityLogQuery? query = null)
     {
         query ??= new ActivityLogQuery();
-        var max = Math.Clamp(query.MaxResults <= 0 ? 200 : query.MaxResults, 1, 2000);
+        var max = query.Unlimited
+            ? int.MaxValue
+            : Math.Clamp(query.MaxResults <= 0 ? 200 : query.MaxResults, 1, 2000);
         var account = query.Account?.Trim();
+        var pairAccount = query.PairAccount?.Trim();
         var character = query.Character?.Trim();
         var item = query.Item?.Trim();
 
@@ -203,7 +206,12 @@ public sealed class ActivityLogStore
                 seq = seq.Where(e => e.TimestampUtc <= to);
             }
 
-            if (!string.IsNullOrEmpty(account))
+            if (!string.IsNullOrEmpty(account) && !string.IsNullOrEmpty(pairAccount))
+            {
+                // Exactly these two accounts, in both directions (e.g. who traded or fought with whom).
+                seq = seq.Where(e => IsPair(e, account, pairAccount) || IsPair(e, pairAccount, account));
+            }
+            else if (!string.IsNullOrEmpty(account))
             {
                 seq = seq.Where(e =>
                     e.Account.Contains(account, StringComparison.OrdinalIgnoreCase) ||
@@ -239,6 +247,10 @@ public sealed class ActivityLogStore
                 .ToList();
         }
     }
+
+    private static bool IsPair(ActivityLogEntry entry, string actor, string partner)
+        => string.Equals(entry.Account, actor, StringComparison.OrdinalIgnoreCase)
+           && string.Equals(entry.PartnerAccount, partner, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Reads the newest active rows using a bounded feature page on the production backend.</summary>
     /// <param name="fromUtc">The beginning of the current retention window.</param>

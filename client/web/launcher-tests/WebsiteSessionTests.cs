@@ -95,6 +95,37 @@ public sealed class WebsiteSessionTests
         Assert.That(missing.Response.StatusCode, Is.EqualTo(401));
     }
 
+    /// <summary>
+    /// The token is checked again after the body was read and right before the handler: a sign-out or an expiry while a
+    /// slow body was read stops the request (401) instead of acting for the old session. REBUILD of c68ab250.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SessionRevokedOrExpiredWhileTheBodyIsReadNeverReachesTheHandlerAsync()
+    {
+        var store = new WebsiteSessions(new Clock()); var token = store.Create("ann", "actual-secret")!;
+        var revoked = Context(token, "{}");
+        revoked.Request.Body = new OnFirstRead(Encoding.UTF8.GetBytes("{\"code\":\"GIFT\"}"), () => store.Remove(token));
+        await store.InvokeAsync(revoked, () => throw new AssertionException("A revoked session reached the handler."));
+        Assert.That(revoked.Response.StatusCode, Is.EqualTo(401));
+
+        var clock = new Clock(); var expiring = new WebsiteSessions(clock); var other = expiring.Create("ann", "actual-secret")!;
+        var expired = Context(other, "{}");
+        expired.Request.Body = new OnFirstRead(Encoding.UTF8.GetBytes("{}"), () => clock.Advance(TimeSpan.FromHours(2)));
+        await expiring.InvokeAsync(expired, () => throw new AssertionException("An expired session reached the handler."));
+        Assert.That(expired.Response.StatusCode, Is.EqualTo(401));
+
+        var replaced = new WebsiteSessions(new Clock()); var first = replaced.Create("ann", "actual-secret")!;
+        Assert.That(replaced.TryGet(first, out var session), Is.True);
+        Assert.That(replaced.IsStillCurrent(first, session!), Is.True);
+        replaced.Remove(first);
+        Assert.That(replaced.IsStillCurrent(first, session!), Is.False);
+
+        var reached = false; var live = Context(token = store.Create("ann", "actual-secret")!, "{}");
+        await store.InvokeAsync(live, () => { reached = true; return Task.CompletedTask; });
+        Assert.That(reached, Is.True, "a live session still reaches the handler");
+    }
+
     /// <summary>The browser receives only an opaque HttpOnly, same-site, bounded cookie.</summary>
     [Test]
     public void CookieIsNotAJavaScriptCredential()
@@ -176,6 +207,18 @@ public sealed class WebsiteSessionTests
         var context = new DefaultHttpContext(); context.Request.Path = "/portal/gift-codes/redeem"; context.Request.Headers["X-HNMO-Session"] = "1";
         context.Request.Headers.Cookie = WebsiteSessions.CookieName + "=" + token;
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body)); return context;
+    }
+
+    private sealed class OnFirstRead(byte[] content, Action onFirstRead) : MemoryStream(content)
+    {
+        private bool _read;
+
+        /// <inheritdoc/>
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!this._read) { this._read = true; onFirstRead(); }
+            return base.ReadAsync(buffer, cancellationToken);
+        }
     }
 
     private sealed class Clock : TimeProvider

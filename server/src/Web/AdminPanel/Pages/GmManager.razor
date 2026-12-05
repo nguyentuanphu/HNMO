@@ -1,5 +1,6 @@
 @page "/gm"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@implements IDisposable
 
 @using HNMO.GameLogic.PlugIns.GmManager
 @using HNMO.Web.AdminPanel.Properties
@@ -41,6 +42,23 @@
     }
 </div>
 
+@if (this._isLoading)
+{
+    <p><em>@Resources.Loading</em></p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning" role="alert">@this.L("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError)
+{
+    <div class="alert alert-danger" role="alert">
+        <span>@this._error</span>
+        <button id="gm-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.ReloadAsync">@this.L("Retry", "Thử lại")</button>
+    </div>
+}
+else
+{
 @if (!string.IsNullOrEmpty(this._error))
 {
     <div class="alert alert-danger" role="alert">@this._error</div>
@@ -254,3 +272,4 @@
         </table>
     </div>
 </div>
+}

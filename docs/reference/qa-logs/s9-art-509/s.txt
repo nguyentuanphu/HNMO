@@ -1,0 +1,1 @@
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/tmp-c.jpg","quality":70}

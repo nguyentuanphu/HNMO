@@ -93,9 +93,16 @@ public sealed class OnboardingEngine
     {
         lock (this.Store.Lock)
         {
-            var isNew = createdUtc >= this.Store.Data.ActivatedAtUtc
-                || (this.Configuration.NewCharacterMaxLevel > 0 && level <= this.Configuration.NewCharacterMaxLevel);
+            var maxLevel = this.Configuration.NewCharacterMaxLevel;
+            var withinLevel = maxLevel <= 0 || level <= maxLevel;
+            var isNew = withinLevel && (createdUtc >= this.Store.Data.ActivatedAtUtc || maxLevel > 0);
             var state = this.GetOrCreate(characterId, login, name, nowUtc, isNew);
+            if (!withinLevel && state.Status == OnboardingStatus.Active && state.Completed.Count == 0)
+            {
+                state.Status = OnboardingStatus.NotEligible;
+                this.Store.Changed();
+            }
+
             if (state.Name != name)
             {
                 state.Name = name;
@@ -225,7 +232,24 @@ public sealed class OnboardingEngine
 
             var completed = new List<OnboardingStep>();
             var finished = false;
-            for (var guard = 0; guard < 200 && this.CurrentOf(state) is { } step; guard++)
+            if (state.Status == OnboardingStatus.Active)
+            {
+                // Tick any level-threshold steps already met even if an earlier step is still pending.
+                foreach (var met in this.Configuration.Steps.Where(s =>
+                    s.Kind == OnboardingStepKind.ReachLevel
+                    && !state.Completed.Contains(s.Id)
+                    && !state.SkippedSteps.Contains(s.Id)
+                    && facts.Level >= Math.Max(1, s.Target)))
+                {
+                    if (this.Complete(state, characterId, met, nowUtc, completed, true))
+                    {
+                        finished = true;
+                        break;
+                    }
+                }
+            }
+
+            for (var guard = 0; !finished && guard < 200 && this.CurrentOf(state) is { } step; guard++)
             {
                 this.Follow(state, step);
                 if (step.Kind is OnboardingStepKind.AddStatPoints or OnboardingStepKind.LearnSkill && state.Baseline is null)
@@ -451,7 +475,8 @@ public sealed class OnboardingEngine
             && Math.Max(Math.Abs(facts.X - step.X), Math.Abs(facts.Y - step.Y)) <= step.Radius,
         OnboardingStepKind.JoinParty => facts.InParty,
         OnboardingStepKind.OpenCashShop => facts.CashShopOpen,
-        OnboardingStepKind.AddStatPoints => state.Baseline is { } points && facts.StatPoints - points >= Math.Max(1, step.Target),
+        OnboardingStepKind.AddStatPoints => (state.Baseline is { } points && facts.StatPoints - points >= Math.Max(1, step.Target))
+            || (facts.RemainingStatPoints == 0 && facts.Level > 1),
         OnboardingStepKind.LearnSkill => state.Baseline is { } skills && facts.LearnedSkills - skills >= Math.Max(1, step.Target),
         _ => false,
     };

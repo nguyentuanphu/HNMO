@@ -1,7 +1,8 @@
-﻿
+
 #include "stdafx.h"
 #include "UI/Core/UIManager.h"
 #include "UI/Inventory/InventoryCtrl.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/RmlBridge/RmlElementBox.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/Inventory/ItemMng.h"
@@ -1577,6 +1578,8 @@ void mu::ui::window::CInventoryCtrl::SetEventState(EVENT_STATE es)
 
 void mu::ui::window::CInventoryCtrl::Render3D()
 {
+    // A theme that fits each item inside its cells (the Season 9 one) keeps a model inside its w x h cells.
+    const bool fitToCells = UI::RmlBridge::S9ItemsFitTheirBoxes();
     auto li = m_vecItem.begin();
     for (; li != m_vecItem.end(); ++li)
     {
@@ -1585,6 +1588,12 @@ void mu::ui::window::CInventoryCtrl::Render3D()
 
         const UI::Items::GridRect box = m_Geometry.CellsRect(pItem->x, pItem->y, pItemAttr->Width, pItemAttr->Height);
 
+        if (fitToCells)
+        {
+            RenderItem3DInBox(box.x, box.y, box.width, box.height, pItem->Type, pItem->Level, pItem->ExcellentFlags,
+                              pItem->AncientDiscriminator);
+            continue;
+        }
         RenderItem3D(box.x, box.y, box.width, box.height, pItem->Type, pItem->Level, pItem->ExcellentFlags, pItem->AncientDiscriminator,
                      false);
     }

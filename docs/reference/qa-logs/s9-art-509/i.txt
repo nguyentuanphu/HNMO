@@ -1,0 +1,3 @@
+{"cmd":"hotkey","key":"i"}
+sleep 2000
+{"cmd":"hotkey","key":"i"}

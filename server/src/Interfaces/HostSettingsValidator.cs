@@ -67,6 +67,16 @@ public static class HostSettingsValidator
             errors.Add("PublicAddress must be a valid hostname, IP address, or HTTP(S) URL.");
         }
 
+        if (!IsValidGameAddress(settings.GameAddress))
+        {
+            errors.Add("GameAddress must be empty, \"public\", a DNS name or an IPv4 address.");
+        }
+
+        if (settings.GameAddressRefreshSeconds != 0 && settings.GameAddressRefreshSeconds is < 30 or > 86400)
+        {
+            errors.Add("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.");
+        }
+
         if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
             || !Uri.TryCreate(settings.OpenBrowserUrl, UriKind.Absolute, out var browserUri)
             || (browserUri.Scheme != Uri.UriSchemeHttp && browserUri.Scheme != Uri.UriSchemeHttps))
@@ -155,6 +165,39 @@ public static class HostSettingsValidator
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Tells whether a value can be <see cref="HostSettings.GameAddress"/>: empty (local default), <c>public</c>, an
+    /// IPv4 address or a DNS name (no URL, no port, no IPv6: the connection info carries an IPv4 text of at most 15
+    /// characters, a name is looked up by the server).
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns><c>true</c> if it can be used.</returns>
+    public static bool IsValidGameAddress(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Equals("public", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (trimmed.Length > 253)
+        {
+            return false;
+        }
+
+        return Uri.CheckHostName(trimmed) switch
+        {
+            UriHostNameType.IPv4 => System.Net.IPAddress.TryParse(trimmed, out var ip) && ip.ToString() == trimmed,
+            UriHostNameType.Dns => true,
+            _ => false,
+        };
     }
 
     private static void ValidatePort(int port, string name, List<string> errors)

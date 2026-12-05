@@ -11,6 +11,13 @@
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
+#   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
+#   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
+#   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
+#   HNMO_OFFICIAL_RELEASE=1: an official release: a release build that must be signed with the authorized key.
+#   HNMO_TRUSTED_PUBLIC_KEY: (tests, not official) the public half of a disposable test signing key.
+# The folder records which source built it: version.json and manifest.json get "buildMetadata"
+# (tools/build-metadata.py: the checked-out commit, clean/dirty, local/CI, the target).
 set -euo pipefail
 
 SERVER_SOURCE="${1:?Give the path of the server source (the server folder of HNMO)}"
@@ -20,6 +27,67 @@ CLIENT_REPO="$(cd "$WEB/.." && pwd)"
 OUT="${3:-$CLIENT_REPO/dist/HNMO-$RUNTIME}"
 WITH_DATA=1
 for arg in "$@"; do [ "$arg" = "--no-data" ] && WITH_DATA=0; done
+REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
+
+# Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
+BUILD_META_DIR="$(mktemp -d)"
+trap 'rm -rf "$BUILD_META_DIR"' EXIT
+python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
+  --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
+# An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
+# again, and that the key is the authorized one).
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ] && [ -z "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ]; then
+  echo "ERROR: HNMO_OFFICIAL_RELEASE=1 needs HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE: an official release is never unsigned." >&2
+  exit 3
+fi
+
+# SHA-512 of a file, lower-case hex (sha512sum on Linux and Git Bash, shasum on macOS).
+sha512_of() {
+  if command -v sha512sum >/dev/null 2>&1; then sha512sum "$1" | awk '{print tolower($1)}'
+  else shasum -a 512 "$1" | awk '{print tolower($1)}'; fi
+}
+
+# Downloads <url> to <file> and checks it against the SHA-512 Microsoft publishes next to it (<url>.sha512,
+# the same hash as in the release metadata). A cut connection (curl 18, 28, 56, ...) is resumed from the
+# bytes already on disk; a file whose hash doesn't match is thrown away and downloaded again. After
+# HNMO_DOWNLOAD_ATTEMPTS (default 5) tries, or without a valid published hash, the build stops: a
+# truncated or altered runtime never goes into the folder.
+download_verified() {
+  local url="$1" file="$2" expected actual attempt rc size
+  local attempts="${HNMO_DOWNLOAD_ATTEMPTS:-5}"
+  # The .sha512 file is "<hash>" or "<hash>  <file name>" (sha512sum format): the first word is the hash.
+  expected="$(curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 "$url.sha512" \
+    | tr -d '\r' | awk 'NR == 1 {print tolower($1)}')" || expected=""
+  if ! printf '%s' "$expected" | grep -Eq '^[0-9a-f]{128}$'; then
+    echo "ERROR: no published SHA-512 for $url (got '${expected:0:40}')" >&2
+    exit 1
+  fi
+  rm -f "$file"
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    rc=0
+    curl -fSL --no-progress-meter --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
+      -C - -o "$file" "$url" || rc=$?
+    size=0
+    if [ -f "$file" ]; then size="$(wc -c < "$file" | tr -d ' ')"; fi
+    if [ "$rc" = 0 ]; then
+      actual="$(sha512_of "$file")"
+      if [ "$actual" = "$expected" ]; then
+        echo "  $(basename "$file"): $size bytes, SHA-512 OK"
+        return 0
+      fi
+      echo "  attempt $attempt: SHA-512 mismatch for $url ($size bytes); downloading it again" >&2
+      rm -f "$file"
+    else
+      echo "  attempt $attempt: curl exit $rc for $url ($size bytes so far)" >&2
+      # 22: an HTTP error (e.g. 416 on a resume past the end), 33/36: the server can't resume -> start over.
+      case "$rc" in 22|33|36) rm -f "$file" ;; esac
+    fi
+    if [ "$attempt" -lt "$attempts" ]; then sleep $((attempt * 5)); fi
+  done
+  rm -f "$file"
+  echo "ERROR: $url did not download with the published SHA-512 after $attempts attempts" >&2
+  exit 1
+}
 
 echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
@@ -52,7 +120,7 @@ if [ "$RUNTIME" = portable ]; then
     ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
     url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
     mkdir -p "$OUT/runtime/$rid"
-    curl -fsSL -o "$OUT/runtime/$rid.$ext" "$url"
+    download_verified "$url" "$OUT/runtime/$rid.$ext"
     if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
     rm -f "$OUT/runtime/$rid.$ext"
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
@@ -237,16 +305,29 @@ JSON
 if [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
-  # A Season 9 data pack (HNMO_S9_DATA_DIR, never part of the repository) gets its own folder, Data_S9,
-  # served under /data/s9/ to players of Season 9 worlds only. It must never be copied into Data: files of
+  # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to
+  # players of Season 9 worlds only. It is made from the repository's Season 9 data (client/src/bin/Data_S9: the
+  # files Season 9 adds or changes over Data, and Data_S9.same-as-Data.txt) by build-s9-pack.mjs, with the
+  # allowlist of the base game, so it also holds the base files a Season 9 model needs and this folder's Data
+  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. It must never be copied into Data: files of
   # the same name would replace what Season 6 worlds show.
   S9_SOUND_DIRS=()
+  S9_REPO_DATA="$CLIENT_REPO/src/bin/Data_S9"
+  if [ -z "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$S9_REPO_DATA" ]; then
+    echo "Making the Season 9 pack from $S9_REPO_DATA"
+    S9_WORK="$(mktemp -d)"
+    node "$WEB/tools/build-allowlist.mjs" "$CLIENT_REPO/src/bin/Data" "$S9_WORK/base-allowlist.txt"
+    node "$WEB/tools/build-s9-pack-from-repo.mjs" "$CLIENT_REPO/src/bin/Data" "$S9_REPO_DATA" \
+      "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
+    HNMO_S9_DATA_DIR="$S9_WORK/pack"
+  fi
   if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
     echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
     mkdir -p "$OUT/Data_S9"
     cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
     for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
   fi
+  [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
   # Sounds and music as Opus: about 250 MB less (WAV effects shrink ~95 %). The web game asks for
   # the .opus names when Data/Audio/Opus.json is there and the browser plays Opus. Set
   # HNMO_KEEP_WAV=1 to keep the original files.
@@ -273,6 +354,9 @@ if [ "$WITH_DATA" = 1 ]; then
     echo "WARNING: ffmpeg not found: the sounds stay WAV / MP3 (about 250 MB more)."
   fi
 
+  # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
+  # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
+  python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT/Data"
   DATA_BEFORE_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_BEFORE_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
   ALLOWLIST_FILE="$(mktemp)"
@@ -328,7 +412,6 @@ chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
-REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 PROJECT_ID="$(cat "$REPO_ROOT/PROJECT_ID.txt")"
 STAMP="HNMO-$PROJECT_ID-$(date -u +%Y%m%d)"
 # 1) A hidden dot-file at a non-obvious path.
@@ -337,65 +420,13 @@ printf '%s\n' "$STAMP" > "$OUT/web/wwwroot/.hnmo-build"
 #    (an HTML comment is not rendered, so it stays out of sight but travels with the build).
 printf '\n<!-- %s -->\n' "$STAMP" >> "$OUT/web/wwwroot/index.html"
 
-# Tamper-evident integrity manifest: hash the key files and sign the manifest with the
-# private Ed25519 key (never shipped). The server re-hashes and verifies at startup against
-# the embedded public key. The private key comes from HNMO_SIGNING_KEY (PEM contents) or
-# HNMO_SIGNING_KEY_FILE (path); with neither, the build is UNSIGNED (a dev build).
-SIGN_KEY_FILE=""
-TMP_KEY=""
-if [ -n "${HNMO_SIGNING_KEY_FILE:-}" ]; then
-  SIGN_KEY_FILE="$HNMO_SIGNING_KEY_FILE"
-elif [ -n "${HNMO_SIGNING_KEY:-}" ]; then
-  TMP_KEY="$(mktemp)"
-  printf '%s' "$HNMO_SIGNING_KEY" > "$TMP_KEY"
-  SIGN_KEY_FILE="$TMP_KEY"
-fi
-
-if [ -n "$SIGN_KEY_FILE" ]; then
-  echo "Signing the integrity manifest"
-  (
-    cd "$OUT"
-    MANIFEST_FILES=()
-    # The single-file server executable (and any loose HNMO.*.dll, e.g. a non-single-file build).
-    for exe in server/HNMO.Startup server/HNMO.Startup.exe server/HNMO.Startup.dll; do
-      [ -f "$exe" ] && MANIFEST_FILES+=("$exe")
-    done
-    while IFS= read -r f; do MANIFEST_FILES+=("$f"); done < <(find server -maxdepth 1 -name 'HNMO.*.dll' | sort)
-    for launcher in web/HNMO web/HNMO.exe web/HNMO.dll; do
-      [ -f "$launcher" ] && MANIFEST_FILES+=("$launcher")
-    done
-    for bundle in web/wwwroot/js/main.min.js web/wwwroot/js/main.js; do
-      if [ -f "$bundle" ]; then MANIFEST_FILES+=("$bundle"); break; fi
-    done
-
-    {
-      printf '{\n'
-      printf '  "projectId": "%s",\n' "$PROJECT_ID"
-      printf '  "buildStamp": "%s",\n' "$STAMP"
-      printf '  "created": "%s",\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      printf '  "algorithm": "SHA-256",\n'
-      printf '  "files": [\n'
-      last=$(( ${#MANIFEST_FILES[@]} - 1 ))
-      for i in "${!MANIFEST_FILES[@]}"; do
-        f="${MANIFEST_FILES[$i]}"
-        h="$(sha256sum "$f" | cut -d' ' -f1)"
-        sep=","
-        [ "$i" -eq "$last" ] && sep=""
-        printf '    { "path": "%s", "sha256": "%s" }%s\n' "$f" "$h" "$sep"
-      done
-      printf '  ]\n'
-      printf '}\n'
-    } > server/HNMO.integrity.json
-
-    openssl pkeyutl -sign -inkey "$SIGN_KEY_FILE" -rawin -in server/HNMO.integrity.json -out /tmp/hnmo-integrity.sig.bin
-    base64 -w0 /tmp/hnmo-integrity.sig.bin > server/HNMO.integrity.sig
-    rm -f /tmp/hnmo-integrity.sig.bin
-    echo "Signed ${#MANIFEST_FILES[@]} file(s) into server/HNMO.integrity.json"
-  )
-  [ -n "$TMP_KEY" ] && rm -f "$TMP_KEY"
-else
-  echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
-fi
+# The build metadata, made once after the last step that builds from the checkout (the tree is checked again: a build
+# that changed its own sources counts as a changed checkout), and version.json with it, before the signing below lists
+# version.json. write-update-manifest.py writes the same bytes again at the end.
+HNMO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+BUILD_META="$BUILD_META_DIR/build-metadata.json"
+python3 "$WEB/tools/build-metadata.py" finalize --repo "$REPO_ROOT" --state "$BUILD_META_DIR/state.json" --out "$BUILD_META"
+python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META" --version-only
 
 # Guard: no source must ever leak into a shared folder. Fail hard if it did.
 echo "Checking that no source leaked into the folder"
@@ -405,11 +436,29 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
+# S9 leak guard on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
+# HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
+python3 "$WEB/tools/hnmo/check-s9-leak.py" "$OUT"
 
-# The version and the update manifest (every file with its size and SHA-256), for the updater: it downloads only
-# the files that changed (owner, 2026-11-21). Written last, after everything else is in place.
-HNMO_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
-python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP"
+# The update manifest (every file with its size and SHA-256), for the updater: it downloads only the files that changed
+# (owner, 2026-11-21). Written after everything else is in place.
+python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
+
+# Signing (tools/package-signing.py, Ed25519): the installed integrity manifest (server/HNMO.integrity.json + .sig, the
+# server re-hashes it while it runs) from the files that really exist (exact names: a Windows package lists
+# server/HNMO.Startup.exe, never an extensionless alias), then manifest.json again (it lists the integrity files) and its
+# detached signature manifest.json.sig, then both are verified. The private key comes from HNMO_SIGNING_KEY (PEM text) or
+# HNMO_SIGNING_KEY_FILE (a path) and never goes into the folder. HNMO_OFFICIAL_RELEASE=1: signing is required and the key
+# must be the authorized one (its public half is the embedded integrity-pub.pem). Without a key: an UNSIGNED dev build.
+if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+  echo "Signing the integrity manifest and the update manifest"
+  sign_args=(sign --folder "$OUT" --target "$RUNTIME")
+  [ -n "${HNMO_TRUSTED_PUBLIC_KEY:-}" ] && sign_args+=(--trusted-public-key "$HNMO_TRUSTED_PUBLIC_KEY")
+  python3 "$WEB/tools/package-signing.py" "${sign_args[@]}"
+else
+  echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
+fi
+python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["buildMetadata"]; print("Build %s: %s, %s, %s" % (m["buildId"], m["commitSha"] or "no commit (UNVERIFIED)", m["revisionState"], m["source"]))' "$OUT/version.json"
 
 echo ""
 echo "Package summary ($OUT):"

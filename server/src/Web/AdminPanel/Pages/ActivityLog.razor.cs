@@ -24,9 +24,11 @@ public partial class ActivityLog : ComponentBase
     private ActivityLogConfiguration? _configuration;
     private IReadOnlyList<ActivityLogEntry> _entries = [];
     private string _accountFilter = string.Empty;
+    private string _pairAccountFilter = string.Empty;
     private string _characterFilter = string.Empty;
     private string _itemFilter = string.Empty;
     private string _kindFilter = string.Empty;
+    private string _pvpFilter = string.Empty;
     private string _fromSydneyText = string.Empty;
     private string _toSydneyText = string.Empty;
     private bool _isLoading = true;
@@ -90,6 +92,43 @@ public partial class ActivityLog : ComponentBase
         ActivityKind.Loot or ActivityKind.Upgrade or ActivityKind.Consume or ActivityKind.Grant or ActivityKind.PvpKill
             => ActivityLabel($"ActivityLogKind{kind}"),
         _ => kind.ToString(),
+    };
+
+    /// <summary>The label of a PvP mode (English or Vietnamese).</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The label.</returns>
+    internal static string PvpModeLabel(ActivityPvpMode mode) => mode switch
+    {
+        ActivityPvpMode.Field => L("Field PK", "PK ngoài bãi"),
+        ActivityPvpMode.Duel => L("Duel", "Đấu tay đôi"),
+        ActivityPvpMode.Arena => L("Arena", "Đấu trường"),
+        ActivityPvpMode.Siege => L("Castle Siege", "Công thành"),
+        ActivityPvpMode.MiniGame => L("Mini-game", "Sự kiện mini-game"),
+        ActivityPvpMode.GuildWar => L("Guild war", "Chiến tranh bang hội"),
+        _ => mode.ToString(),
+    };
+
+    /// <summary>Builds the store query of the page's filters.</summary>
+    /// <param name="account">Account login (primary or partner).</param>
+    /// <param name="pairAccount">A second account login: with <paramref name="account"/>, only entries between exactly these two.</param>
+    /// <param name="character">Character name (primary or partner).</param>
+    /// <param name="item">Item text or GUID.</param>
+    /// <param name="kind">The activity type, as the select's value; empty for all.</param>
+    /// <param name="pvpMode">The PvP mode, as the select's value; empty for all.</param>
+    /// <param name="fromUtc">The start.</param>
+    /// <param name="toUtc">The end.</param>
+    /// <returns>The query.</returns>
+    internal static ActivityLogQuery BuildQuery(string account, string pairAccount, string character, string item, string kind, string pvpMode, DateTime? fromUtc, DateTime? toUtc) => new()
+    {
+        Account = account,
+        PairAccount = pairAccount,
+        Character = character,
+        Item = item,
+        Kind = Enum.TryParse<ActivityKind>(kind, out var k) ? k : null,
+        PvpMode = Enum.TryParse<ActivityPvpMode>(pvpMode, out var mode) && Enum.IsDefined(mode) ? mode : null,
+        FromUtc = fromUtc,
+        ToUtc = toUtc,
+        MaxResults = 250,
     };
 
     private static string ActivityLabel(string key)
@@ -178,7 +217,6 @@ public partial class ActivityLog : ComponentBase
             return;
         }
 
-        ActivityKind? parsedKind = Enum.TryParse<ActivityKind>(this._kindFilter, out var k) ? k : null;
         var fromUtc = ParseSydneyInput(this._fromSydneyText);
         var toUtc = ParseSydneyInput(this._toSydneyText);
         if (toUtc is { } upper && this._toSydneyText.Trim().Length == 10)
@@ -187,24 +225,18 @@ public partial class ActivityLog : ComponentBase
             toUtc = upper.AddDays(1).AddSeconds(-1);
         }
 
-        this._entries = ActivityLogStore.Open(cfg.FileName).Query(new ActivityLogQuery
-        {
-            Account = this._accountFilter,
-            Character = this._characterFilter,
-            Item = this._itemFilter,
-            Kind = parsedKind,
-            FromUtc = fromUtc,
-            ToUtc = toUtc,
-            MaxResults = 250,
-        });
+        this._entries = ActivityLogStore.Open(cfg.FileName).Query(
+            BuildQuery(this._accountFilter, this._pairAccountFilter, this._characterFilter, this._itemFilter, this._kindFilter, this._pvpFilter, fromUtc, toUtc));
     }
 
     private void ClearFilter()
     {
         this._accountFilter = string.Empty;
+        this._pairAccountFilter = string.Empty;
         this._characterFilter = string.Empty;
         this._itemFilter = string.Empty;
         this._kindFilter = string.Empty;
+        this._pvpFilter = string.Empty;
         this._fromSydneyText = string.Empty;
         this._toSydneyText = string.Empty;
         this.ApplyFilter();

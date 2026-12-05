@@ -4,17 +4,37 @@
 
 namespace HNMO.Web.AdminPanel.Components.Layout;
 
+using System.Globalization;
+using HNMO.Network.Analyzer;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.JSInterop;
 
 /// <summary>
-/// Shows the currently signed in user and allows to sign out.
+/// The admin profile menu at the top right: the signed in user, the pages of the
+/// "Admin profile &amp; money" menu group this person may open, and sign out.
 /// </summary>
 public partial class LoginDisplay : IAsyncDisposable
 {
+    /// <summary>The menu group whose pages the profile menu lists.</summary>
+    internal const string ProfileGroupId = "profile";
+
     private IJSObjectReference? _authModule;
+
+    private bool _open;
+
+    private IReadOnlyList<ProfileSection> _sections = [];
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     [Inject]
     private AdminAuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -25,9 +45,12 @@ public partial class LoginDisplay : IAsyncDisposable
     [Inject]
     private IJSRuntime JsRuntime { get; set; } = null!;
 
+    private IReadOnlyList<ProfileSection> Sections => this._sections;
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        this.NavigationManager.LocationChanged -= this.OnLocationChanged;
         if (this._authModule is { } module)
         {
             this._authModule = null;
@@ -44,6 +67,51 @@ public partial class LoginDisplay : IAsyncDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>
+    /// Groups the profile pages under their sub-headings (Brand, Money, Team &amp; permissions, Reports),
+    /// leaving out the pages <paramref name="isVisible"/> rejects.
+    /// </summary>
+    /// <param name="isVisible">Whether a page is shown to this person.</param>
+    /// <returns>The non-empty sections in menu order.</returns>
+    internal static IReadOnlyList<ProfileSection> BuildSections(Func<AdminNavEntry, bool> isVisible)
+    {
+        var group = AdminNavCatalog.Groups.First(g => g.Id == ProfileGroupId);
+        var sections = new List<ProfileSection>();
+        List<AdminNavEntry>? current = null;
+        foreach (var entry in group.Entries)
+        {
+            if (entry.LocalizedSection is { } heading || current is null)
+            {
+                current = [];
+                sections.Add(new ProfileSection(entry.LocalizedSection ?? group.LocalizedName, current));
+            }
+
+            if (isVisible(entry))
+            {
+                current.Add(entry);
+            }
+        }
+
+        return sections.Where(s => s.Entries.Count > 0).ToList();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync().ConfigureAwait(true);
+        this.NavigationManager.LocationChanged += this.OnLocationChanged;
+        var allowed = (IReadOnlySet<string>)new HashSet<string>();
+        if (this.AuthenticationStateTask is { } stateTask
+            && this.ServiceProvider.GetService(typeof(IAuthorizationService)) is IAuthorizationService authorization)
+        {
+            var state = await stateTask.ConfigureAwait(true);
+            allowed = await AdminNavAccess.AllowedPoliciesAsync(authorization, state.User).ConfigureAwait(true);
+        }
+
+        var analyzer = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
+        this._sections = BuildSections(e => AdminNavAccess.CanOpen(e.Route, allowed) && AdminNavAccess.ExistsHere(e.Route, analyzer));
+    }
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -56,9 +124,20 @@ public partial class LoginDisplay : IAsyncDisposable
         }
     }
 
-    private void OpenAccountSecurity()
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void ToggleMenu() => this._open = !this._open;
+
+    private void Close() => this._open = false;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        this.NavigationManager.NavigateTo(AdminAuthenticationDefaults.SecurityPath.TrimStart('/'));
+        if (this._open)
+        {
+            this._open = false;
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
     }
 
     /// <summary>
@@ -85,3 +164,8 @@ public partial class LoginDisplay : IAsyncDisposable
         this.NavigationManager.NavigateTo(AdminAuthenticationDefaults.LoginPath.TrimStart('/'));
     }
 }
+
+/// <summary>One sub-heading of the profile menu with its pages.</summary>
+/// <param name="Name">The localized sub-heading.</param>
+/// <param name="Entries">The pages shown under it.</param>
+internal sealed record ProfileSection(string Name, IReadOnlyList<AdminNavEntry> Entries);

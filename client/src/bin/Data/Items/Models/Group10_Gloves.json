@@ -995,25 +995,70 @@
     },
     {
       "number": 54,
-      "model": "s9Glovemale75"
+      "model": "s9Glovemale75",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 55,
       "file": "Data/s9/Item/GloveMale56.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 56,
-      "model": "s9Glovemail3003"
+      "model": "s9Glovemail3003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 57,
-      "model": "s9Glovemale4003"
+      "model": "s9Glovemale4003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 58,
       "file": "Data/s9/Item/GloveMale4005.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 62,
@@ -1157,40 +1202,112 @@
     },
     {
       "number": 74,
-      "model": "s9Glovemale75"
+      "model": "s9Glovemale75",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 75,
-      "model": "s9Glovemail3003"
+      "model": "s9Glovemail3003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 76,
-      "model": "s9Glovemale4003"
+      "model": "s9Glovemale4003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 78,
       "file": "Data/s9/Item/GloveMale02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 79,
       "file": "Data/s9/Item/GloveMale04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 80,
       "file": "Data/s9/Item/GloveElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 81,
       "file": "Data/s9/Item/GloveMale26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     },
     {
       "number": 82,
       "file": "Data/s9/Item/GloveMale41.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0038,
+        "bodyHeight": -70
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -70
+      }
     }
   ]
 }

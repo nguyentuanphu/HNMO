@@ -11,6 +11,8 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "CameraDebugLog.h"
 #include "Render/Text/CUIRenderText.h"
+#include "Scenes/SeasonNineSceneState.h"
+#include "World/MapInfra/MapManager.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -239,7 +241,17 @@ void OrbitalCamera::CalculateOrbitOriginForStaticScene(EGameScene scene, const C
     // find where on the character's Z plane to place the pivot.
 
     vec3_t staticCameraPos, staticCameraAngle;
-    if (scene == CHARACTER_SCENE)
+    if (scene == CHARACTER_SCENE && Scenes::SeasonNineScene::WantsSeasonNine(WD_74NEW_CHARACTER_SCENE))
+    {
+        // Season 9's character select scene: the camera of its Camera_Angle_Position.bmd.
+        const auto& pose = Scenes::SeasonNineScene::CharacterPose();
+        for (int i = 0; i < 3; ++i)
+        {
+            staticCameraPos[i] = pose.cameraPosition[i];
+            staticCameraAngle[i] = pose.cameraAngle[i];
+        }
+    }
+    else if (scene == CHARACTER_SCENE)
     {
         staticCameraPos[0] = CharacterSceneCamera::POSITION_X;
         staticCameraPos[1] = CharacterSceneCamera::POSITION_Y;

@@ -115,5 +115,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     /// <param name="Message">The last result.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
     /// <param name="ChangedFiles">How many files change.</param>
-    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles);
+    /// <param name="OfferProblem">Why an offered update was refused (a missing or invalid release signature), if it was.</param>
+    /// <param name="OfferSigned">Whether the offered release's signature was checked.</param>
+    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false);
 }

@@ -1,0 +1,12 @@
+{
+  "detail": "Remove \"4g\" and second level, label exp %, show ping.",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in 6fc6e7ae1 (#506, 1 Dec 22:21 AEDT); waiting for CI.",
+  "order": 67,
+  "source": "#506",
+  "status": "doing",
+  "title": "Character card fixes",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

@@ -1,0 +1,21 @@
+# CASE C (switch while Retrying) ${dir}
+{"cmd":"qa-reconnect","op":"reset"}
+http http://127.0.0.1:18099/reset
+{"cmd":"state"}
+http http://127.0.0.1:18099/drop?port=${origPort}
+mark dropped
+wait phase=retrying 20000
+expect counters.login_sends=0
+save dialsAtSwitch counters.dials
+{"cmd":"qa-reconnect","op":"switch","realm":"${newRealm}","port":${newCsPort}}
+mark switched
+http http://127.0.0.1:18099/restore?port=${origPort}
+# deadline: one RETRY_INTERVAL 5 s + frames from the switch
+wait active=false 7000
+expect phase=idle
+expect counters.login_sends=0
+expect counters.dials=${dialsAtSwitch}
+mark ended
+sleep 11000
+expect counters.dials=${dialsAtSwitch}
+expect counters.login_sends=0

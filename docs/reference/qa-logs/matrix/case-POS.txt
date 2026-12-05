@@ -1,0 +1,20 @@
+# POSITIVE CONTROL (same Realm, no switch; the standby's greeting is held, then released) ${dir}
+{"cmd":"qa-reconnect","op":"reset"}
+http http://127.0.0.1:18099/reset
+{"cmd":"state"}
+http http://127.0.0.1:18099/hold?port=${origPort}&timeoutMs=60000
+http http://127.0.0.1:18099/cut?port=${origPort}
+mark cut
+wait phase=connecting 20000
+http http://127.0.0.1:18099/held
+expect counters.login_sends=0
+sleep 1500
+http http://127.0.0.1:18099/release?port=${origPort}
+mark greeting-released
+wait active=false 30000
+expect counters.login_sends=1
+{"cmd":"scene"}
+{"cmd":"state"}
+sleep 5000
+expect counters.login_sends=1
+expect active=false

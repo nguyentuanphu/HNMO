@@ -1,0 +1,38 @@
+index,option_type,text,text_raw_hex_4_12,value_evolved_or_lv0,lv1,lv2,lv3,lv4,lv5,condition_type,condition_text,condition_value1,condition_value2
+0,2,Increase Defense +%d,0220496e63726561,38,22,26,30,34,0,3,6 ~ 12PM,18,24
+1,1,Increase Attack Power/Mana/Curse Spells +%d,0120496e63726561,8,2,4,6,0,0,1,Swamp of Peace Hunting Field,56,-1
+2,4,Increase Critical Damage +%d,0420496e63726561,6,2,4,0,0,0,2,Level 1 ~ 200,1,200
+3,1,Increase Attack Power/Mana/Curse Spells +%d,0120496e63726561,24,14,16,18,20,22,4,"Thu, Fri, Sat, Sun",71,-1
+4,3,Increase Excellent Damage +%d,0320496e63726561,10,4,6,8,0,0,3,1 ~ 12AM,1,12
+5,3,Increase Excellent Damage +%d,0320496e63726561,8,2,4,6,0,0,3,1 ~ 12PM,13,24
+6,7,Increase Maximum Attack Power/Mana/Curse Spells +%d,0720496e63726561,24,14,16,18,20,22,4,"Thu, Fri, Sat, Sun",71,-1
+7,4,Increase Critical Damage +%d,0420496e63726561,8,2,4,6,0,0,2,201~Master Level,201,750
+8,4,Increase Critical Damage +%d,0420496e63726561,8,2,4,6,0,0,2,Level 1 ~ 200,1,200
+9,3,Increase Excellent Damage +%d,0320496e63726561,21,9,12,15,18,0,4,"Mon, Tue, Wed",56,-1
+10,3,Increase Excellent Damage +%d,0320496e63726561,38,23,26,29,32,35,4,"Thu, Fri, Sat, Sun",71,-1
+11,1,Increase Attack Power/Mana/Curse Spells +%d,0120496e63726561,14,6,8,10,12,0,3,1 ~ 12PM,13,24
+12,2,Increase Defense +%d,0220496e63726561,14,2,6,10,0,0,2,Level 1 ~ 200,1,200
+13,50,Attack Skill (%dLevel),322041747461636b,10,4,6,8,0,0,3,1 ~ 12PM,13,24
+14,1,Increase Attack Power/Mana/Curse Spells +%d,0120496e63726561,24,14,16,18,20,22,4,"Thu, Fri, Sat, Sun",71,-1
+15,7,Increase Maximum Attack Power/Mana/Curse Spells +%d,0720496e63726561,8,2,4,6,0,0,2,Level 1 ~ 300,1,300
+16,50,Attack Skill (%dLevel),322041747461636b,10,4,6,8,0,0,4,"Mon, Tue, Wed",56,-1
+17,7,Increase Maximum Attack Power/Mana/Curse Spells +%d,0720496e63726561,24,14,16,18,20,22,4,"Thu, Fri, Sat, Sun",71,-1
+18,50,Attack Skill (%dLevel),322041747461636b,10,4,6,8,0,0,2,201~Master Level,201,750
+19,1,Increase Attack Power/Mana/Curse Spells +%d,0120496e63726561,8,2,4,6,0,0,4,"Mon, Tue, Wed",56,-1
+20,5,Increase Skill Attack Power +%d,0520496e63726561,19,9,11,13,15,17,4,"Thu, Fri, Sat, Sun",71,-1
+21,5,Increase Skill Attack Power +%d,0520496e63726561,8,2,4,6,0,0,4,"Mon, Tue, Wed",56,-1
+22,50,Attack Skill (%dLevel),322041747461636b,10,4,6,8,0,0,3,1 ~ 12PM,13,24
+23,10,Increases Excellent Damage +%d (non-PVP),0a20496e63726561,8,2,4,6,0,0,4,"Mon, Tue, Wed, Thu",60,-1
+24,8,Increases Attack Power/Magical Damage/Curse by +%d (non-PVP),0820496e63726561,24,14,16,18,20,22,4,"Wed, Thu, Fri, Sat, Sun",79,-1
+25,53,Attack Skill (Level %d) (non-PVP),352041747461636b,10,4,6,8,0,0,2,201~Master Level,201,750
+26,14,Increases MAX Attack Power/Magical Damage/Curse by +%d (non-PVP),0e20496e63726561,24,14,16,18,20,22,4,"Wed, Thu, Fri, Sat, Sun",79,-1
+27,14,Increases MAX Attack Power/Magical Damage/Curse by +%d (non-PVP),0e20496e63726561,8,2,4,6,0,0,3,1 ~ 12PM,13,24
+28,53,Attack Skill (Level %d) (non-PVP),352041747461636b,10,4,6,8,0,0,4,"Mon, Tue, Wed, Thu",60,-1
+29,1,Increases Attack Power/Magical Damage/Curse by +%d,0120496e63726561,22,14,16,18,20,0,4,"Mon, Tue, Wed, Thu",60,-1
+30,5,Increases Skill Damage +%d,0520496e63726561,17,9,11,13,15,0,4,"Thur, Fri, Sat, Sun",71,-1
+31,3,Increases Excellent Damage +%d,0320496e63726561,35,23,26,29,32,0,3,1 ~ 12PM,13,24
+32,12,Increases Skill Damage by +%d (non-PVP),0c20496e63726561,19,9,11,13,15,17,4,"Wed, Thu, Fri, Sat, Sun",79,-1
+33,8,Increases Attack Power/Magical Damage/Curse by +%d (non-PVP),0820496e63726561,8,2,4,6,0,0,2,201~Master Level,201,750
+34,53,Attack Skill (Level %d) (non-PVP),352041747461636b,10,4,6,8,0,0,3,1 ~ 12PM,13,24
+35,11,Increases Critical Damage Chance +%d (non-PVP),0b20496e63726561,8,2,4,6,0,0,4,"Mon, Tue, Wed, Thu",60,-1
+36,12,,0c20000000000000,8,2,4,6,0,0,3, ,13,24

@@ -50,7 +50,9 @@ public sealed class FolderSeats
 
     private DateTime _started;
 
-    private DateTime? _lastBeat;
+    private readonly Func<long> _tickMs;
+
+    private long? _lastTick;
 
     /// <summary>Initializes a new instance of the <see cref="FolderSeats"/> class.</summary>
     /// <param name="directory">The directory of the seats (<see cref="DefaultDirectory"/>; another one in tests).</param>
@@ -59,13 +61,15 @@ public sealed class FolderSeats
     /// <param name="folderPath">This folder's path, shown to the other folders' admin panels.</param>
     /// <param name="utcNow">The clock (tests).</param>
     /// <param name="processStartUtc">When this program started (UTC); none: this process's start time (tests give one).</param>
-    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null)
+    /// <param name="tickMs">The steady clock, in milliseconds (tests); none: the system's.</param>
+    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null, Func<long>? tickMs = null)
     {
         this.Directory = directory;
         this.MachineId = SafeName(machineId);
         this.FolderCode = SafeName(folderCode);
         this.FolderPath = folderPath;
         this._utcNow = utcNow ?? (() => DateTime.UtcNow);
+        this._tickMs = tickMs ?? (utcNow is null ? () => Environment.TickCount64 : () => this._utcNow().Ticks / TimeSpan.TicksPerMillisecond);
         this._processStart = processStartUtc ?? ThisProcessStart.Value;
         this._started = this._processStart;
     }
@@ -119,22 +123,26 @@ public sealed class FolderSeats
         // file removed here is never a fresh one written meanwhile. Not had within its wait: go on without (fail open).
         using var guard = this.TakeLock();
         var now = this._utcNow();
-        if (this._lastBeat is { } last && !(now - last < Expiry))
+        var tick = this._tickMs();
+        if (this._lastTick is { } last && !(tick - last < Expiry.TotalMilliseconds))
         {
-            // This program didn't beat for the expiry (it hung, or the clock jumped): the others saw it gone, so it lines
-            // up again from now instead of taking a seat back from a folder which got it meanwhile.
+            // This program didn't beat for the expiry (it hung): the others saw it gone, so it lines up again from now
+            // instead of taking a seat back from a folder which got it meanwhile. Measured on the steady clock: a clock set
+            // back or forward doesn't count as a hang.
             this._started = now;
         }
 
-        this._lastBeat = now;
-        var started = this._started < now ? this._started : now;
+        this._lastTick = tick;
+        // Not limited to "not after now": with the clock set back every start is after it, and moving the younger folders'
+        // starts to now would put them ahead of the older ones.
+        var started = this._started;
         var own = ReadSeat(this.OwnFile);
-        var since = own is { } kept && IsLive(kept, now) && kept.Since < started ? kept.Since : started;
-        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now });
+        var since = own is { } kept && IsLive(kept, now, tick) && kept.Since < started ? kept.Since : started;
+        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick });
 
-        var line = this.Live(now, removeStale: true)
+        var line = this.Live(now, tick, removeStale: true)
             .Where(s => s.Folder != this.FolderCode)
-            .Append(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now })
+            .Append(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick })
             .OrderBy(s => s.Since)
             .ThenBy(s => s.Folder, StringComparer.Ordinal)
             .ToList();
@@ -147,7 +155,7 @@ public sealed class FolderSeats
     public void Release()
     {
         // Switched on again later, the folder lines up by its start once more.
-        this._lastBeat = null;
+        this._lastTick = null;
         this._started = this._processStart;
         try
         {
@@ -189,9 +197,10 @@ public sealed class FolderSeats
 
     /// <summary>The live seat files of this computer.</summary>
     /// <param name="nowUtc">The time.</param>
+    /// <param name="tick">The steady clock (milliseconds).</param>
     /// <param name="removeStale">Whether to remove the files without a heartbeat for <see cref="Expiry"/>.</param>
     /// <returns>The seats.</returns>
-    internal List<SeatRecord> Live(DateTime nowUtc, bool removeStale)
+    internal List<SeatRecord> Live(DateTime nowUtc, long tick, bool removeStale)
     {
         var live = new List<SeatRecord>();
         if (!System.IO.Directory.Exists(this.Directory))
@@ -202,7 +211,7 @@ public sealed class FolderSeats
         foreach (var file in System.IO.Directory.EnumerateFiles(this.Directory, $"{this.MachineId}.*{Extension}"))
         {
             var seat = ReadSeat(file);
-            if (seat is not null && IsLive(seat, nowUtc) && seat.Folder is { Length: > 0 })
+            if (seat is not null && IsLive(seat, nowUtc, tick) && seat.Folder is { Length: > 0 })
             {
                 live.Add(seat);
                 continue;
@@ -239,8 +248,16 @@ public sealed class FolderSeats
         }
     }
 
-    private static bool IsLive(SeatRecord seat, DateTime nowUtc)
-        => nowUtc - seat.Beat < Expiry && seat.Beat - nowUtc < Expiry;
+    /// <summary>
+    /// Whether the seat's last heartbeat is within the expiry. Measured on the steady clock (milliseconds since the system
+    /// started, the same for every program of the computer) so that a wall clock set back or forward doesn't free a running
+    /// folder's seat or keep a dead one. Where the file has none (an earlier version) or the system restarted since (the
+    /// steady clock is lower), the wall clock decides, in both directions.
+    /// </summary>
+    private static bool IsLive(SeatRecord seat, DateTime nowUtc, long tick)
+        => seat.Tick > 0 && tick >= seat.Tick
+            ? tick - seat.Tick < Expiry.TotalMilliseconds
+            : nowUtc - seat.Beat < Expiry && seat.Beat - nowUtc < Expiry;
 
     private static bool IsOldFile(string file, DateTime nowUtc)
     {
@@ -375,5 +392,8 @@ public sealed class FolderSeats
 
         /// <summary>Gets or sets the last heartbeat (UTC).</summary>
         public DateTime Beat { get; set; }
+
+        /// <summary>Gets or sets the steady clock at the last heartbeat (milliseconds since the system started); 0: not known.</summary>
+        public long Tick { get; set; }
     }
 }

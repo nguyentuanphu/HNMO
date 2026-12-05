@@ -1,0 +1,3 @@
+{"cmd":"ping"}
+sleep 8000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/tmp-d0.jpg","quality":60}

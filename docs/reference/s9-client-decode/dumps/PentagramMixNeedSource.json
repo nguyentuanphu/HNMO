@@ -1,0 +1,1317 @@
+[
+ {
+  "mix_type": 0,
+  "index": 1,
+  "success_rate_x100": 8000,
+  "sources": [
+   {
+    "item": "12/148",
+    "name": "Mithril Fragment Bunch",
+    "count": 1
+   },
+   {
+    "item": "12/15",
+    "name": "Jewel of Chaos",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   1,
+   8000,
+   6292,
+   6159,
+   -1,
+   -1,
+   12,
+   12,
+   -1,
+   -1,
+   148,
+   15,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 2,
+  "success_rate_x100": 6000,
+  "sources": [
+   {
+    "item": "12/149",
+    "name": "Elixir Fragment Bunch",
+    "count": 1
+   },
+   {
+    "item": "12/15",
+    "name": "Jewel of Chaos",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   2,
+   6000,
+   6293,
+   6159,
+   -1,
+   -1,
+   12,
+   12,
+   -1,
+   -1,
+   149,
+   15,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 3,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/145",
+    "name": "Mithril",
+    "count": 1
+   },
+   {
+    "item": "12/147",
+    "name": "Elixir",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   3,
+   5000,
+   6289,
+   6291,
+   7181,
+   -1,
+   12,
+   12,
+   14,
+   -1,
+   145,
+   147,
+   13,
+   -1,
+   1,
+   1,
+   1,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 4,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/200",
+    "name": "Muren's Book of Magic",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   4,
+   5000,
+   6344,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   200,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 5,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/201",
+    "name": "Scroll of Etramu",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   5,
+   5000,
+   6345,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   201,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 6,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/202",
+    "name": "Lorencia Knights' Iron Shield",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   6,
+   5000,
+   6346,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   202,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 7,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/203",
+    "name": "Iron Shield of the Magic",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   7,
+   5000,
+   6347,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   203,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 8,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/204",
+    "name": "Hero Elixir",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   8,
+   5000,
+   6348,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   204,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 9,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/205",
+    "name": "Brave Hero Elixir",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   9,
+   5000,
+   6349,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   205,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 10,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/206",
+    "name": "Gladiator's Dagger",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   10,
+   5000,
+   6350,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   206,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 11,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/207",
+    "name": "Merciless Gladiator's Dagger",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   11,
+   5000,
+   6351,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   207,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 12,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/208",
+    "name": "Kundun's Madness Blade",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   12,
+   5000,
+   6352,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   208,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 13,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/209",
+    "name": "Kundun's Magic Spell Scroll",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   13,
+   5000,
+   6353,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   209,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 14,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/210",
+    "name": "Empire Guardians' Stronghold",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   14,
+   5000,
+   6354,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   210,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 15,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/211",
+    "name": "Ancient Icarus Scroll",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   15,
+   5000,
+   6355,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   211,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 16,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/212",
+    "name": "Arca's Prophecy",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   16,
+   5000,
+   6356,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   212,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 17,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/213",
+    "name": "Antonia's Sword",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   17,
+   5000,
+   6357,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   213,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 0,
+  "index": 18,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/214",
+    "name": "Kundun's Seal Scroll",
+    "count": 1
+   },
+   {
+    "item": "14/42",
+    "name": "Jewel of Harmony",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   0,
+   18,
+   5000,
+   6358,
+   7210,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   214,
+   42,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 1,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   2,
+   1,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   0,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 2,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   2,
+   2,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   100000,
+   1,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 3,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 150000,
+  "raw": [
+   2,
+   3,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   150000,
+   2,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 4,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 200000,
+  "raw": [
+   2,
+   4,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   200000,
+   3,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 5,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 250000,
+  "raw": [
+   2,
+   5,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   250000,
+   4,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 6,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 300000,
+  "raw": [
+   2,
+   6,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   300000,
+   5,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 7,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 350000,
+  "raw": [
+   2,
+   7,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   350000,
+   6,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 8,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 400000,
+  "raw": [
+   2,
+   8,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   400000,
+   7,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 9,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 450000,
+  "raw": [
+   2,
+   9,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   450000,
+   8,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 2,
+  "index": 10,
+  "success_rate_x100": 0,
+  "sources": [
+   {
+    "item": "12/150",
+    "name": "Jewel Combination Frame",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   }
+  ],
+  "zen": 500000,
+  "raw": [
+   2,
+   10,
+   0,
+   6294,
+   7181,
+   -1,
+   -1,
+   12,
+   14,
+   -1,
+   -1,
+   150,
+   13,
+   -1,
+   -1,
+   1,
+   1,
+   0,
+   0,
+   500000,
+   9,
+   0,
+   1
+  ]
+ },
+ {
+  "mix_type": 3,
+  "index": 2,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/151",
+    "name": "Spirit Powder",
+    "count": 1
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 1
+   },
+   {
+    "item": "14/14",
+    "name": "Jewel of Soul",
+    "count": 1
+   },
+   {
+    "item": "100/1",
+    "name": "",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   3,
+   2,
+   5000,
+   6295,
+   7181,
+   7182,
+   51201,
+   12,
+   14,
+   14,
+   100,
+   151,
+   13,
+   14,
+   1,
+   1,
+   1,
+   1,
+   1,
+   100000,
+   0,
+   1,
+   1
+  ]
+ },
+ {
+  "mix_type": 3,
+  "index": 3,
+  "success_rate_x100": 5000,
+  "sources": [
+   {
+    "item": "12/151",
+    "name": "Spirit Powder",
+    "count": 2
+   },
+   {
+    "item": "14/13",
+    "name": "Jewel of Bless",
+    "count": 2
+   },
+   {
+    "item": "14/14",
+    "name": "Jewel of Soul",
+    "count": 2
+   },
+   {
+    "item": "100/1",
+    "name": "",
+    "count": 1
+   }
+  ],
+  "zen": 100000,
+  "raw": [
+   3,
+   3,
+   5000,
+   6295,
+   7181,
+   7182,
+   51201,
+   12,
+   14,
+   14,
+   100,
+   151,
+   13,
+   14,
+   1,
+   2,
+   2,
+   2,
+   1,
+   100000,
+   0,
+   2,
+   1
+  ]
+ }
+]

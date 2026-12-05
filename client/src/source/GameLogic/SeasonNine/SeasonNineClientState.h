@@ -113,6 +113,7 @@ public:
     bool HandlePacket(const BYTE* data, int32_t size);
 
     bool MinimapMarkersEnabled() const { return m_minimapMarkers; }
+    bool CashShopEnabled() const { return m_cashShopEnabled; }
     bool IsSeasonNineRealm() const { return m_isSeasonNineRealm; }
     const MuunStateData& Muun() const { return m_muun; }
     const PentagramStateData& Pentagram() const { return m_pentagram; }
@@ -132,6 +133,7 @@ private:
     bool m_requested = false;
     bool m_isSeasonNineRealm = false;
     bool m_minimapMarkers = true;
+    bool m_cashShopEnabled = true;
     MuunStateData m_muun;
     PentagramStateData m_pentagram;
 };

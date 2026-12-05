@@ -129,6 +129,34 @@ internal sealed class PlayerMovement : IDisposable
     }
 
     /// <summary>
+    /// Moves the player instantly to the coordinates which its client asked for (the instant move request), unless it can't
+    /// move: a frozen (e.g. Earth Prison, Ice Arrow), stunned or asleep player keeps its position, and its client is put back
+    /// to the server position, as for a rejected walk.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <returns><c>true</c>, if the player was moved; <c>false</c>, if the request was rejected.</returns>
+    public async ValueTask<bool> MoveByClientRequestAsync(Point target)
+    {
+        if (this._player.CurrentMap is null)
+        {
+            return false;
+        }
+
+        if (this._player.Attributes is not { } attributes
+            || attributes[Stats.IsFrozen] > 0
+            || attributes[Stats.IsStunned] > 0
+            || attributes[Stats.IsAsleep] > 0)
+        {
+            this._player.Logger.LogDebug("MoveByClientRequestAsync: Player requested to move to {0} while it can't move (frozen, stunned or asleep). Keeping the server position.", target);
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        await this.MoveAsync(target).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
     /// Walks to the specified target coordinates using the specified steps.
     /// </summary>
     /// <param name="target">The target.</param>

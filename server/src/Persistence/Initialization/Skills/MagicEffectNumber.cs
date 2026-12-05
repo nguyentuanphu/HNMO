@@ -472,6 +472,21 @@ internal enum MagicEffectNumber : short
     /// </summary>
     WeakeningCurse = 186,
 
+    /// <summary>
+    /// The effect of the Iron Defense master skill (Lord Emperor): more defense and health for 10 seconds.
+    /// </summary>
+    IronDefense = 187,
+
+    /// <summary>
+    /// The effect of the Blood Howling master skill (Fist Master): attack skills can make the target bleed.
+    /// </summary>
+    BloodHowling = 188,
+
+    /// <summary>
+    /// The effect of the Bless master skill (High Elf): more of all stats. The Season 9 suite's buff index.
+    /// </summary>
+    Bless = 142,
+
     // Artificial effects which are not sent to the client, starting at 200.
 
     /// <summary>

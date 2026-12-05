@@ -1792,6 +1792,247 @@
       "maps": [63]
     },
     {
+      "name": "S9 Arca Obelisk",
+      "sounds": [
+        {"file": "Data/Sound/Arka/Acheron_obelisk_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Arka/Acheron_obelisk_hit2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Arka/Acheron_obelisk_occupy.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "pick": "rand", "sounds": ["Data/Sound/Arka/Acheron_obelisk_hit1.wav", "Data/Sound/Arka/Acheron_obelisk_hit2.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Devil Fairy",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/devilfairy_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/devilfairy_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/devilfairy_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/devilfairy_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/devilfairy_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/devilfairy_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Elemental Beast",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/ebeast_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ebeast_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ebeast_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ebeast_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ebeast_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/ebeast_move1.wav", "Data/Sound/Akeron/ebeast_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ebeast_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ebeast_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ebeast_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Elemental Knight",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/eknight_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/eknight_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/eknight_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/eknight_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/eknight_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/eknight_move1.wav", "Data/Sound/Akeron/eknight_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/eknight_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/eknight_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/eknight_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Gnome",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/gnome_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/gnome_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/gnome_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/gnome_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/gnome_death1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/gnome_skill1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/gnome_move1.wav", "Data/Sound/Akeron/gnome_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/gnome_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/gnome_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/gnome_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Hellraiser",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/hilasha_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/hilasha_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/hilasha_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/hilasha_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/hilasha_death1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/hilasha_skill1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/hilasha_move1.wav", "Data/Sound/Akeron/hilasha_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/hilasha_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/hilasha_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/hilasha_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Lord Silvester",
+      "sounds": [
+        {"file": "Data/Sound/mLordSilvester_Attack.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mLordSilvester_Hit.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mLordSilvester_Death.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mLordSilvester_WhirlWind.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mLordSilvester_CurseOfTheWind.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mLordSilvester_CallOfTheWind.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mLordSilvester_Attack.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mLordSilvester_Hit.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mLordSilvester_Death.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Salamander",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/salamander_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/salamander_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/salamander_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/salamander_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/salamander_death1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/salamander_skill1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/salamander_move1.wav", "Data/Sound/Akeron/salamander_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/salamander_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/salamander_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/salamander_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Sylphid",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/silpheed_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/silpheed_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/silpheed_death1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/silpheed_skill1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/silpheed_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/silpheed_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/silpheed_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Ubaid Devil Fairy",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/ubaiddevilfairy_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaiddevilfairy_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaiddevilfairy_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaiddevilfairy_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaiddevilfairy_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/ubaiddevilfairy_move1.wav", "Data/Sound/Akeron/ubaiddevilfairy_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaiddevilfairy_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaiddevilfairy_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaiddevilfairy_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Ubaid Elemental Beast",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/uebeast_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/uebeast_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/uebeast_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/uebeast_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/uebeast_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/uebeast_move1.wav", "Data/Sound/Akeron/uebeast_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/uebeast_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/uebeast_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/uebeast_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Ubaid Elemental Knight",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/ubaideknight_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaideknight_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaideknight_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaideknight_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/ubaideknight_death1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/ubaideknight_move1.wav", "Data/Sound/Akeron/ubaideknight_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaideknight_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaideknight_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/ubaideknight_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Undine",
+      "sounds": [
+        {"file": "Data/Sound/Akeron/undine_move1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/undine_move2.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/undine_attack1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/undine_hit1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/undine_death1.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/Akeron/undine_skill1.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["stand", "walk"], "heardAnywhere": true, "atMonster": true, "chance": {"oneIn": 16, "draw": "randFps"}, "pick": "rand", "sounds": ["Data/Sound/Akeron/undine_move1.wav", "Data/Sound/Akeron/undine_move2.wav"]},
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/undine_attack1.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/undine_hit1.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/Akeron/undine_death1.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Uruk Devil Fairy",
+      "sounds": [
+        {"file": "Data/Sound/mUrkeDevilFairy_attack.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeDevilFairy_hit.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeDevilFairy_death.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeDevilFairy_attack.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeDevilFairy_hit.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeDevilFairy_death.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Uruk Elemental Beast",
+      "sounds": [
+        {"file": "Data/Sound/mUrkeElementalBeast_attack.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeElementalBeast_hit.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeElementalBeast_death.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElementalBeast_attack.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElementalBeast_hit.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElementalBeast_death.wav"]}
+      ]
+    },
+    {
+      "name": "S9 Uruk Elemental Knight",
+      "sounds": [
+        {"file": "Data/Sound/mUrkeElemenalKnightk_attack.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeElemenalKnight_hit.wav", "channels": 2, "spatial": true},
+        {"file": "Data/Sound/mUrkeElemenalKnight_death.wav", "channels": 2, "spatial": true}
+      ],
+      "soundEvents": [
+        {"on": ["attack"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElemenalKnightk_attack.wav"]},
+        {"on": ["hit"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElemenalKnight_hit.wav"]},
+        {"on": ["death"], "heardAnywhere": true, "atMonster": true, "sounds": ["Data/Sound/mUrkeElemenalKnight_death.wav"]}
+      ]
+    },
+    {
       "name": "Sapi Queen",
       "sounds": [
         {"file": "Data/Sound/w57/Sapi-Death.wav", "id": "SOUND_SWAMPOFQUIET_SAPI_DEATH01", "channels": 1, "spatial": false},

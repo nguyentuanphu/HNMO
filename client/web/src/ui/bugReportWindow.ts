@@ -92,13 +92,22 @@ function asciiJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-function categoryName(category: string): string {
+/** The category of a report about suspected cheating: it goes to this server's admins only, without technical details. */
+export const CHEATING_CATEGORY = 'cheating';
+
+/** The technical details sent with a report of this category: none for a cheating report. */
+export function reportInfoFor(category: string, details: () => string): string {
+  return category === CHEATING_CATEGORY ? '' : details();
+}
+
+export function categoryName(category: string): string {
   switch (category) {
     case 'display': return tx('Display / graphics', 'Hiển thị / đồ họa');
     case 'skill': return tx('Skill', 'Kỹ năng');
     case 'item': return tx('Item', 'Vật phẩm');
     case 'quest': return tx('Quest / event', 'Nhiệm vụ / sự kiện');
     case 'connection': return tx('Connection / lag', 'Kết nối / giật lag');
+    case CHEATING_CATEGORY: return tx('Suspected cheating', 'Nghi gian lận');
     default: return tx('Other', 'Khác');
   }
 }
@@ -259,7 +268,7 @@ export class BugReportWindow {
       }
       this.sending = true;
       send.disabled = true;
-      const payload = asciiJson({ category: select.value, text: value, info: technicalDetails(this.options.details()) });
+      const payload = asciiJson({ category: select.value, text: value, info: reportInfoFor(select.value, () => technicalDetails(this.options.details())) });
       this.options.send('HnmoBugReportCommand', { Action: 1, Json: payload });
     });
     const row = document.createElement('div');

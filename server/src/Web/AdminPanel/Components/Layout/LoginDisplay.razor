@@ -1,18 +1,42 @@
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
 
+@* The admin profile menu at the top right (#506 Phase 2): the pages of the "Admin profile & money" group
+   (brand, money, team & permissions, reports) that this person may open (i128), then sign out. *@
 <AuthorizeView>
     <Authorized>
         @if (context.User.Identity?.IsAuthenticated is true)
         {
-            <div class="btn-group btn-group-sm" role="group">
-                <button type="button" class="btn btn-outline-secondary" title="@Resources.AccountSecurity"
-                        @onclick="@this.OpenAccountSecurity">
-                    <span class="oi oi-person" aria-hidden="true"></span> @context.User.Identity.Name
+            <div class="hn-profile@(this._open ? " is-open" : string.Empty)" id="profile-menu">
+                <button type="button" class="btn btn-sm btn-outline-secondary hn-profile__button" id="profile-menu-button"
+                        aria-haspopup="true" aria-expanded="@(this._open ? "true" : "false")" aria-controls="profile-menu-items"
+                        title="@L("Admin profile, money, team and sign out", "Hồ sơ quản trị, tiền, đội ngũ và đăng xuất")"
+                        @onclick="this.ToggleMenu">
+                    <span class="oi oi-person" aria-hidden="true"></span>
+                    <span class="hn-profile__name">@context.User.Identity.Name</span>
+                    <span class="oi @(this._open ? "oi-chevron-top" : "oi-chevron-bottom") hn-profile__chevron" aria-hidden="true"></span>
                 </button>
-                <button title="@HelpResources.PageHelpHintSignOut" type="button" class="btn btn-outline-secondary" @onclick="@this.LogoutAsync">
-                    <span class="oi oi-account-logout" aria-hidden="true"></span> @Resources.Logout
-                </button>
+                @if (this._open)
+                {
+                    <div class="hn-profile__menu" id="profile-menu-items">
+                        @foreach (var section in this.Sections)
+                        {
+                            <div class="hn-profile__section" role="presentation">@section.Name</div>
+                            @foreach (var entry in section.Entries)
+                            {
+                                <a class="hn-profile__item" href="@entry.Route" title="@entry.LocalizedDescription" @onclick="this.Close">
+                                    <span class="oi @entry.Icon" aria-hidden="true"></span> @entry.LocalizedTitle
+                                </a>
+                            }
+                        }
+
+                        <div class="hn-profile__divider" role="presentation"></div>
+                        <button type="button" class="hn-profile__item" id="profile-sign-out" title="@HelpResources.PageHelpHintSignOut" @onclick="@this.LogoutAsync">
+                            <span class="oi oi-account-logout" aria-hidden="true"></span> @Resources.Logout
+                        </button>
+                    </div>
+                }
             </div>
         }
         else

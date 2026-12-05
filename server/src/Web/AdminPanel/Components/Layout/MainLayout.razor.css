@@ -12,8 +12,23 @@ main {
     flex-direction: column;
 }
 
+.header-content {
+    gap: 0.75rem;
+}
+
 .header-search {
-    max-width: 40rem;
+    min-width: 12rem;
+    max-width: 32rem;
+}
+
+.header-tools,
+.header-actions {
+    gap: 0.75rem;
+    flex: none;
+}
+
+.header-actions {
+    margin-left: auto;
 }
 
 .main-header {
@@ -58,6 +73,19 @@ main {
     padding-bottom: 2rem !important;
 }
 
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    .header-content {
+        flex-wrap: wrap;
+        padding: 0.4rem 0;
+    }
+
+    .header-search {
+        order: 5;
+        flex-basis: 100%;
+        max-width: none;
+    }
+}
+
 @media (max-width: 767.98px) {
     .page {
         flex-direction: column;
@@ -73,15 +101,24 @@ main {
         padding: 0.5rem 0;
     }
 
-    .header-search {
-        flex-basis: 100%;
-        max-width: none;
-        order: 2;
+    .header-season {
+        order: 1;
     }
 
     .header-actions {
-        margin-left: auto !important;
-        order: 1;
+        order: 2;
+    }
+
+    .header-tools {
+        order: 3;
+        flex-basis: 100%;
+        justify-content: space-between;
+    }
+
+    .header-search {
+        flex-basis: 100%;
+        max-width: none;
+        order: 4;
     }
 
     .main-header > .container-fluid,
@@ -113,6 +150,3 @@ main {
     top: 0.5rem;
 }
 
-.hn-season-badge { flex: none; padding: .3rem .9rem; border-radius: .5rem; font-weight: 700; font-size: 1.05rem; text-decoration: none; border: 2px solid; white-space: nowrap; }
-.hn-season-s6 { color: #a87c22; border-color: #b8913f; background: rgba(184, 145, 63, .1); }
-.hn-season-s9 { color: #2a7fa6; border-color: #3b8bb0; background: rgba(59, 139, 176, .1); }

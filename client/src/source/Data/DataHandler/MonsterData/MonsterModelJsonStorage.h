@@ -16,6 +16,10 @@ namespace Data::Monsters
 // Data/Monsters/Models.json, relative to the client folder.
 std::filesystem::path GetMonsterModelsFile();
 
+// Data/Monsters/Season9/Models.json: the models of the Season 9 monsters and NPCs, in the model list's
+// format; their files are Data_S9's (Data/SeasonData/SeasonDataRoot.h).
+std::filesystem::path GetSeasonNineMonsterModelsFile();
+
 struct MonsterModelsLoadResult
 {
     std::vector<MonsterModelDefinition> models;

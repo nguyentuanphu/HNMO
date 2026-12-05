@@ -1,0 +1,72 @@
+name: Desktop Client (C++)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'client/src/**'
+      - 'client/tests/**'
+      - 'client/CMakeLists.txt'
+      - 'client/CMakePresets.json'
+      - 'client/cmake/**'
+      - '.github/workflows/desktop-client.yml'
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+      - name: Configure and build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          cd client
+          cmake --preset windows-x64 -DBUILD_TESTING=ON
+          cmake --build --preset windows-x64-release
+      - name: Run CTest ([data])
+        working-directory: client/out/build/windows-x64
+        run: ctest -C Release --output-on-failure -R "\[data\]"
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            preset: macos-arm64
+            build_preset: macos-arm64-release
+          - runner: macos-15-intel
+            preset: macos-x64
+            build_preset: macos-x64-release
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build tools
+        run: |
+          missing=()
+          for formula in cmake ninja openssl@3 curl brotli glslang spirv-cross cryptopp ccache; do
+            brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install --quiet "${missing[@]}"
+          fi
+      - name: Configure and build
+        working-directory: client
+        run: |
+          cmake --preset ${{ matrix.preset }} -DBUILD_TESTING=ON
+          cmake --build --preset ${{ matrix.build_preset }}
+      - name: Run CTest ([data])
+        working-directory: client/out/build/${{ matrix.preset }}
+        run: ctest -C Release --output-on-failure -R "\[data\]"

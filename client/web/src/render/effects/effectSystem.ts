@@ -57,6 +57,15 @@ const EFFECT_MODELS: Partial<Record<EffectType, [string, string]>> = {
   laser: ['Skill', 'Laser01.bmd'],
 };
 const MODEL_TEXTURE_DIRS = ['Skill', 'Effect', 'Item'];
+/** A Season 9 model (a directory under s9/, masterSkillEffects.ts) finds its textures in the Season 9 pack's folders. */
+const S9_MODEL_TEXTURE_DIRS = ['s9/Skill', 's9/Effect', 's9/Item'];
+
+/** The folders a model's textures are looked for in. */
+export function modelTextureDirs(modelDir: string): string[] {
+  if (modelDir.startsWith('s9/')) return S9_MODEL_TEXTURE_DIRS;
+  // A map's own model (Object47's falling stone) keeps its textures beside it.
+  return /^Object\d+$/.test(modelDir) ? [modelDir, ...MODEL_TEXTURE_DIRS] : MODEL_TEXTURE_DIRS;
+}
 
 /** The particle types' textures (o->TexType = o->Type). */
 const PARTICLE_TEXTURES: Partial<Record<ParticleType, BitmapName>> = {
@@ -147,7 +156,7 @@ async function buildEffectModel(dir: string, file: string, blendMesh: number, re
   const parts = buildGeometries(model, computeBoneMatrices(model, 0, 0));
   const materials = await Promise.all(parts.map(async (part) => {
     const blend = blendMesh <= -2 || model.meshes[part.meshIndex]?.texture === blendMesh;
-    const material = await createMaterial(MODEL_TEXTURE_DIRS, skin ?? part.textureName, { glow: blend });
+    const material = await createMaterial(modelTextureDirs(dir), skin ?? part.textureName, { glow: blend });
     if (blend && material.map) {
       // Its own texture object, so the scroll (BlendMeshTexCoordU) is this copy's. It shares the image and the
       // GPU texture with every other copy (a version, not needsUpdate, which would upload the image again).
@@ -489,6 +498,22 @@ export class EffectSystem {
           o.scale = (randInt(64) + 64) * 0.01;
           o.rotation = randInt(360);
           o.gravity = (randInt(32) + 60) * 0.1;
+        } else if (o.subType === 46) { // a water drop box's rising smoke (Kanturu's Refinery Tower, MODEL 53)
+          o.lifeTime = 60 + Math.trunc(o.scale * 10);
+          o.scale += randInt(50) * 0.01;
+          o.rotation = randInt(360);
+          o.gravity = (randInt(30) + 50) * 0.05;
+        } else if (o.subType === 60 || o.subType === 69) { // a fire smoke box's (Vulcanus) and a gas box's (Karutan) smoke
+          o.lifeTime = 60;
+          o.scale *= (randInt(64) + 64) * 0.005;
+          o.rotation = randInt(360);
+          if (o.subType === 60) {
+            o.light.set(0.4, 0.4, 0.4);
+            o.gravity = (randInt(32) + 60) * 0.1;
+          } else {
+            o.turningForce.copy(o.light); // the desktop keeps the colour in o->Angle
+            o.gravity = (randInt(16) + 30) * 0.1;
+          }
         } else if (o.subType === 11) {
           o.lifeTime = 50;
           o.position.x += randInt(64) - 32;
@@ -664,6 +689,20 @@ export class EffectSystem {
         } else if (o.subType === 59) {
           o.light.setScalar(o.lifeTime / 40 * 0.9);
           o.scale += 0.09;
+        } else if (o.subType === 46) {
+          o.light.multiplyScalar(1 / 1.02);
+          if (o.light.x <= 0.05) o.live = false;
+          o.gravity -= 0.05;
+          o.position.z += (o.scale + o.gravity) * 1.5;
+          o.scale += o.scale / 100;
+        } else if (o.subType === 60 || o.subType === 69) {
+          const luminosity = o.lifeTime / 50;
+          if (o.subType === 60) o.light.setScalar(luminosity * 0.4);
+          else o.light.copy(o.turningForce).multiplyScalar(luminosity);
+          o.gravity -= o.subType === 60 ? 0.1 : 0.04;
+          o.position.x += o.gravity * Math.sin(this.worldTime) * 0.05;
+          o.position.z += o.gravity;
+          o.scale += 0.04;
         } else if (o.subType === 3) {
           const luminosity = o.lifeTime / 8;
           o.light.set(luminosity * 0.8, luminosity * 0.8, luminosity);
@@ -1493,7 +1532,11 @@ export class EffectSystem {
    */
   async prewarm(warm: (object: THREE.Object3D) => Promise<void>, stillWanted: () => boolean = () => true): Promise<number> {
     await this.ready;
+    const { waitForUrgentUi } = await import('../../ui/rml.js');
+    await waitForUrgentUi();
+    if (!stillWanted()) return 0;
     await Promise.all(PREWARM_LOADS.map((load) => load()));
+    if (!stillWanted()) return 0;
     const files = new Map<string, [string, string, number, Effect['renderType'], string | undefined]>();
     const add = (type: EffectType, file: [string, string], skin?: string): void => {
       const blend = PREWARM_BLEND_MESH[type] ?? EXTRA_EFFECTS[type]?.prewarmBlendMesh ?? -1;
@@ -1518,6 +1561,8 @@ export class EffectSystem {
     await warm(batches);
     let count = 0;
     for (const [key, [dir, file, blend, renderType, skin]] of files) {
+      if (!stillWanted()) break;
+      await waitForUrgentUi();
       if (!stillWanted()) break;
       if ((modelPool.get(key)?.length ?? 0) > 0) continue;
       const animated = await buildEffectModel(dir, file, blend, renderType, skin);

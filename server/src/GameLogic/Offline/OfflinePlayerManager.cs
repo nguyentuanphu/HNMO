@@ -78,6 +78,28 @@ public sealed class OfflinePlayerManager
     }
 
     /// <summary>
+    /// Stops the offline session of the account, because the account logs in on another game server of this program.
+    /// Only a session which holds the account at the login server is stopped; it saves the character and then logs
+    /// the account off, and the returned task completes after that. Players which are really in the game aren't
+    /// touched.
+    /// </summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <returns><c>true</c>, when an offline session of the account was found and stopped.</returns>
+    public async ValueTask<bool> StopForLoginOnOtherServerAsync(string loginName)
+    {
+        if (!this._activePlayers.TryGetValue(loginName, out var offlinePlayer)
+            || offlinePlayer.IsTemplatePlayer
+            || !string.Equals(offlinePlayer.LoginServerRegistration, loginName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        offlinePlayer.Logger.LogInformation("Stopping the offline session of [{Username}], because the account logs in on another game server.", loginName);
+        await this.StopAsync(loginName).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
     /// Returns whether an offline player session is currently active for <paramref name="loginName"/>.
     /// </summary>
     /// <param name="loginName">The account login name.</param>
@@ -135,7 +157,7 @@ public sealed class OfflinePlayerManager
 
         try
         {
-            await this.TransitionToOfflineAsync(realPlayer).ConfigureAwait(false);
+            await this.TransitionToOfflineAsync(realPlayer, sentinel).ConfigureAwait(false);
 
             if (!await initializer(sentinel, characterName).ConfigureAwait(false))
             {
@@ -152,16 +174,35 @@ public sealed class OfflinePlayerManager
         }
     }
 
-    private async ValueTask TransitionToOfflineAsync(Player realPlayer)
+    private async ValueTask TransitionToOfflineAsync(Player realPlayer, OfflinePlayer sentinel)
     {
-        await this.LogOffFromLoginServerAsync(realPlayer).ConfigureAwait(false);
-
         // Send a close-game packet so the client exits cleanly without auto-reconnecting.
         // DisconnectAsync will then fire PlayerDisconnected, which triggers
         // RemovePlayerAsync (player list cleanup) and OnPlayerDisconnectedAsync (dispose).
         await realPlayer.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.CloseGame)).ConfigureAwait(false);
 
+        // The account stays logged in at the login server while the offline session runs: the registration moves to
+        // the offline player, so the disconnect below doesn't log it off. The offline player logs it off when its
+        // session ends, after its last save (see OfflinePlayer.InternalDisconnectAsync); a login on any game server of
+        // this program stops the session first and loads the character after that (see LoginAction). Logging it off here let a login on another game server of this
+        // program load the character while the offline session still played it, and the two loads saved over each
+        // other (e.g. the older Zen over the newer).
+        MoveLoginServerRegistration(realPlayer, sentinel);
+
         await realPlayer.DisconnectAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Moves the registration at the login server from the real player to the offline player which continues its session.
+    /// </summary>
+    /// <param name="realPlayer">The real player, which leaves the game.</param>
+    /// <param name="sentinel">The offline player.</param>
+    private static void MoveLoginServerRegistration(Player realPlayer, OfflinePlayer sentinel)
+    {
+        if (realPlayer.ReleaseLoginServerRegistration() is { } loginName)
+        {
+            sentinel.SetLoginServerRegistration(loginName);
+        }
     }
 
     /// <summary>
@@ -197,31 +238,6 @@ public sealed class OfflinePlayerManager
         var totalLevel = player.Level + (int)(player.Attributes?[Stats.MasterLevel] ?? 0);
 
         return costPerStage * totalLevel;
-    }
-
-    /// <summary>
-    /// Attempts to log the player off from the login server so the account slot is freed
-    /// for reconnection while the ghost session is running. Failures are logged and swallowed
-    /// because the offline session can still proceed without this step.
-    /// </summary>
-    /// <param name="player">The player being transitioned to offline.</param>
-    private async ValueTask LogOffFromLoginServerAsync(Player player)
-    {
-        // The registration is released here, so that the following disconnect of the player doesn't log off again.
-        if (player.GameContext is not IGameServerContext gsCtx
-            || player.ReleaseLoginServerRegistration() is not { } loginName)
-        {
-            return;
-        }
-
-        try
-        {
-            await gsCtx.LoginServer.LogOffAsync(loginName, gsCtx.Id).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "Could not log off from login server during offline player start.");
-        }
     }
 
     /// <summary>

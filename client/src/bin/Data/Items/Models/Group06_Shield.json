@@ -277,27 +277,67 @@
     {
       "number": 22,
       "file": "Data/s9/Item/CrazyWind.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "rotation": [270, 270, 0]
+      },
+      "ground": {
+        "rotation": [0, 270, 225]
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 23,
       "file": "Data/s9/Item/light_road.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "rotation": [270, 270, 0]
+      },
+      "ground": {
+        "rotation": [0, 270, 225]
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 24,
       "file": "Data/s9/Item/darkdevilS.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "rotation": [270, 270, 0]
+      },
+      "ground": {
+        "rotation": [0, 270, 225]
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 25,
       "file": "Data/s9/Item/hellnights.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "rotation": [270, 270, 0]
+      },
+      "ground": {
+        "rotation": [0, 270, 225]
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0, 2]}
     },
     {
       "number": 26,
       "file": "Data/s9/Item/AmbitionShield.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Effect"],
+      "inventory": {
+        "rotation": [270, 270, 0]
+      },
+      "ground": {
+        "rotation": [0, 270, 225]
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 27,

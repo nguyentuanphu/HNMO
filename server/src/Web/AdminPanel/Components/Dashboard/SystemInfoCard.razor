@@ -1,9 +1,15 @@
 @using System.Diagnostics
+@using System.Globalization
+@using System.Net.Http
+@using System.Net.Http.Json
 @using System.Reflection
 @using System.Runtime.InteropServices
+@using System.Text.Json
 @using System.Threading
+@using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
+@using Microsoft.JSInterop
 
 <section class="card h-100">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -18,6 +24,22 @@
             <dd class="col-7">@string.Format(Resources.DashboardMemoryValue, this._workingSetMegabytes)</dd>
             <dt class="col-5 fw-normal text-body-secondary">@Resources.DashboardVersion</dt>
             <dd class="col-7">@(string.IsNullOrEmpty(this._version) ? RuntimeInformation.FrameworkDescription : $"{this._version} · {RuntimeInformation.FrameworkDescription}")</dd>
+            @* Which source built this HNMO (version.json buildMetadata): installed now, running since the server started,
+               and the version the update hub offers (from the launcher on this computer). *@
+            <dt class="col-5 fw-normal text-body-secondary">@L("Build (installed)", "Bản dựng (đã cài)")</dt>
+            <dd class="col-7 text-break" id="system-build-installed">@BuildText(this._installed)</dd>
+            <dt class="col-5 fw-normal text-body-secondary">@L("Build (running)", "Bản dựng (đang chạy)")</dt>
+            <dd class="col-7 text-break" id="system-build-running">@BuildText(PackageBuildInfo.Running)</dd>
+            <dt class="col-5 fw-normal text-body-secondary">@L("Build (available)", "Bản dựng (bản mới)")</dt>
+            <dd class="col-7 text-break" id="system-build-available">@this.AvailableText()</dd>
+            <dt class="col-5"></dt>
+            <dd class="col-7">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="system-build-copy" title="@L("Copy the installed, running and available build to the clipboard", "Sao chép bản dựng đã cài, đang chạy và bản mới")" @onclick="this.CopyBuildAsync">@L("Copy build info", "Sao chép thông tin bản dựng")</button>
+                @if (this._copyNote is { } note)
+                {
+                    <span class="small text-body-secondary ms-2" id="system-build-copied">@note</span>
+                }
+            </dd>
             <dt class="col-5 fw-normal text-body-secondary">@Resources.DashboardDatabase</dt>
             <dd class="col-7 mb-0">
                 @switch (this._isDatabaseReachable)
@@ -46,6 +68,24 @@
 
     private bool? _isDatabaseReachable;
 
+    private static readonly HttpClient LauncherHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
+    private PackageBuildInfo _installed = new();
+
+    private LauncherBuilds? _launcher;
+
+    private bool _launcherUnreachable;
+
+    private string? _copyNote;
+
+    /// <summary>
+    /// Gets or sets the JavaScript runtime (the clipboard).
+    /// </summary>
+    [Inject]
+    public IJSRuntime JsRuntime { get; set; } = null!;
+
+    private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+
     /// <summary>
     /// Gets or sets the persistence context provider.
     /// </summary>
@@ -62,6 +102,8 @@
         }
 
         this._version = GetVersion();
+        this._installed = PackageBuildInfo.Read(PackageBuildInfo.DefaultFolder());
+        _ = this.LoadLauncherBuildsAsync();
 
         await base.OnInitializedAsync().ConfigureAwait(true);
         try
@@ -75,6 +117,62 @@
         }
     }
 
+    private static string L(string en, string vi) => IsVietnamese ? vi : en;
+
+    private static string BuildText(PackageBuildInfo build) => $"HNMO {build.Version ?? "?"} · {build.BuildLine}";
+
+    private string AvailableText()
+    {
+        if (this._launcher is null)
+        {
+            return this._launcherUnreachable ? L("— (the launcher on this computer doesn't answer)", "— (trình khởi chạy trên máy này không trả lời)") : Resources.Loading;
+        }
+
+        if (string.IsNullOrEmpty(this._launcher.Latest))
+        {
+            return L("none offered (see Updates)", "chưa có (xem trang Cập nhật)");
+        }
+
+        return this._launcher.AvailableBuild is { } build ? BuildText(build) : $"HNMO {this._launcher.Latest} · {L("the update hub does not name its build", "máy chủ cập nhật không ghi bản dựng")}";
+    }
+
+    private async Task LoadLauncherBuildsAsync()
+    {
+        try
+        {
+            var port = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
+            this._launcher = await LauncherHttp.GetFromJsonAsync<LauncherBuilds>(new Uri($"http://127.0.0.1:{port}/api/control/update"), new JsonSerializerOptions(JsonSerializerDefaults.Web)).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
+        {
+            this._launcherUnreachable = true;
+        }
+
+        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+    }
+
+    private async Task CopyBuildAsync()
+    {
+        var text = this._installed.CopyText("Installed") + PackageBuildInfo.Running.CopyText("Running");
+        text += this._launcher switch
+        {
+            { AvailableBuild: { } build } => build.CopyText("Available"),
+            { Latest: { Length: > 0 } latest } => $"Available: HNMO {latest} (build not named by the update hub)\n",
+            { } => "Available: none offered\n",
+            _ => "Available: unknown (the launcher doesn't answer)\n",
+        };
+        try
+        {
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", text).ConfigureAwait(true);
+            this._copyNote = L("Copied.", "Đã sao chép.");
+        }
+        catch (JSException)
+        {
+            // no clipboard (an insecure page): the lines are on the page to copy by hand
+            this._copyNote = L("The browser refused the clipboard: copy the lines above by hand.", "Trình duyệt chặn bộ nhớ tạm: hãy tự sao chép các dòng trên.");
+        }
+    }
+
     private static string GetVersion()
     {
         var version = typeof(SystemInfoCard).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
@@ -85,4 +183,9 @@
             ? version[..(metadataIndex + 8)]
             : version;
     }
+
+    /// <summary>The part of the launcher's update state this card shows.</summary>
+    /// <param name="Latest">The offered version.</param>
+    /// <param name="AvailableBuild">The offered build, when the hub names it.</param>
+    private sealed record LauncherBuilds(string? Latest, PackageBuildInfo? AvailableBuild);
 }

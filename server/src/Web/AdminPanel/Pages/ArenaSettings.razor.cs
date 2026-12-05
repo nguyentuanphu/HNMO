@@ -7,6 +7,8 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
@@ -29,11 +31,16 @@ public partial class ArenaSettings : ComponentBase
     private readonly List<string> _errors = new();
     private readonly List<TemplateRow> _rows = new();
     private ArenaConfiguration? _configuration;
+    private IReadOnlyList<ItemDefinition> _itemDefinitions = [];
+    private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -184,12 +191,16 @@ public partial class ArenaSettings : ComponentBase
         this._errors.Clear();
         try
         {
-            var (exists, _, saved) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
+            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
             if (!exists)
             {
                 this._configuration = null;
                 return;
             }
+
+            this._isActive = isActive;
+            var gameConfig = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            this._itemDefinitions = gameConfig?.Items.Where(i => i.IsActive).OrderBy(i => i.Group).ThenBy(i => i.Number).ToList() ?? [];
 
             // A copy, so that an unsaved edit doesn't change a cached configuration.
             var configuration = JsonSerializer.Deserialize<ArenaConfiguration>(JsonSerializer.Serialize(saved ?? new ArenaConfiguration())) ?? new ArenaConfiguration();
@@ -222,6 +233,46 @@ public partial class ArenaSettings : ComponentBase
         }
     }
 
+    private string ItemDisplayName(byte group, short number) =>
+        this._itemDefinitions.FirstOrDefault(d => d.Group == group && d.Number == number)?.Name.ToString()
+        ?? $"({group}, {number})";
+
+    private void AddGearItem(TemplateRow row, ItemDefinition def)
+    {
+        var candidateSlots = def.ItemSlot?.ItemSlots.ToList() ?? [];
+        var usedSlots = row.Template.Items.Select(i => (int)i.Slot).ToHashSet();
+        var slot = candidateSlots.Cast<int?>().FirstOrDefault(s => !usedSlots.Contains(s!.Value))
+            ?? (candidateSlots.Count > 0 ? candidateSlots[0] : 0);
+
+        row.Template.Items.Add(new ArenaTemplateItem
+        {
+            Slot = (byte)slot,
+            Group = def.Group,
+            Number = def.Number,
+            Level = 11,
+            Skill = true,
+            Luck = true,
+            OptionLevel = 4,
+            ExcellentOptions = 0,
+            Durability = (byte)Math.Clamp((int)def.Durability, 1, 255),
+        });
+        row.ItemsText = ItemsText(row.Template.Items);
+    }
+
+    private void RemoveGearItem(TemplateRow row, int index)
+    {
+        if (index >= 0 && index < row.Template.Items.Count)
+        {
+            row.Template.Items.RemoveAt(index);
+            row.ItemsText = ItemsText(row.Template.Items);
+        }
+    }
+
+    private void SyncGearText(TemplateRow row)
+    {
+        row.ItemsText = ItemsText(row.Template.Items);
+    }
+
     private async Task SaveAsync()
     {
         if (this._configuration is not { } configuration)
@@ -249,8 +300,31 @@ public partial class ArenaSettings : ComponentBase
                 await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
             }
 
+            var (_, active, _) = await PlugInSettings.ReadStoredAsync<ArenaConfiguration>(this.PersistenceContextProvider, typeof(ArenaPlugIn), default).ConfigureAwait(true);
+            if (active != this._isActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
+            }
+
+            var unknownItems = this._itemDefinitions.Count == 0
+                ? 0
+                : configuration.Templates.SelectMany(t => t.Items)
+                    .Count(i => !this._itemDefinitions.Any(d => d.Group == i.Group && d.Number == i.Number));
+            if (unknownItems > 0)
+            {
+                this.ToastService.ShowWarning(L(
+                    $"Warning: {unknownItems} gear item(s) are unknown or disabled in the item definitions.",
+                    $"Cảnh báo: có {unknownItems} trang bị không tồn tại hoặc đang tắt trong danh sách vật phẩm."));
+            }
+
             this.Logger.LogInformation("Saved the Arena configuration: {Templates} class templates.", configuration.Templates.Count);
-            this.ToastService.ShowSuccess(L("Saved. New arena characters use it from their next entry.", "Đã lưu. Nhân vật Đấu trường dùng cài đặt mới từ lần vào tiếp theo."));
+            this.ToastService.ShowSuccess(InArena
+                ? L("Saved. New arena entries, queues, and matches use the updated settings.", "Đã lưu. Lần vào, hàng chờ và trận đấu Đấu trường mới sẽ dùng cài đặt mới.")
+                : L("Saved to this server's configuration. Open the Arena admin panel to update the Arena server.", "Đã lưu vào cấu hình máy chủ này. Mở trang quản trị Đấu trường để cập nhật máy chủ Đấu trường."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)

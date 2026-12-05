@@ -7,6 +7,7 @@
 #include "TestModelSlots.h"
 #include "../render/BmdModulusTestEncryption.h"
 
+#include "Core/Text/Utf8.h"
 #include "Data/DataHandler/ItemData/ItemJsonStorage.h"
 #include "Data/DataHandler/ItemData/ItemModelLoader.h"
 #include "Data/DataHandler/LoadData.h"
@@ -19,9 +20,11 @@
 #include "Data/GameData/ItemData/ItemModelJsonFormat.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/PartModelSlots.h"
+#include "Data/GameData/ItemData/SeasonItemModelFiles.h"
 #include "Data/GameData/ItemData/ItemTextureFiles.h"
 #include "Data/GameData/ItemData/ItemType.h"
 #include "Data/GameData/LookData/LookStore.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -99,25 +102,32 @@ const ItemModelDataLoadResult& ShippedModels()
 
 bool IsPackOnlyModelFile(std::string_view file)
 {
-    constexpr std::string_view prefix = "data/s9/";
-    if (file.size() < prefix.size())
-    {
-        return false;
-    }
-    for (size_t i = 0; i < prefix.size(); ++i)
-    {
-        if (static_cast<char>(std::tolower(static_cast<unsigned char>(file[i]))) != prefix[i])
-        {
-            return false;
-        }
-    }
-    return true;
+    return SeasonModels::IsSeasonNineModelFile(file);
 }
+
+// Season 9's files (Data/SeasonData/SeasonDataRoot.h): in the repository only those Season 9 adds or changes.
+const std::filesystem::path SeasonNineDirectory = ClientDirectory / "Data_S9";
 
 bool HasS9PackAssets()
 {
     std::error_code ec;
-    return std::filesystem::is_directory(DataDirectory / "s9", ec);
+    return std::filesystem::is_directory(SeasonNineDirectory / "Item", ec);
+}
+
+// The file a Season 9 Realm reads for a Season 9 item model: Data_S9's copy of its client file, found as the game
+// finds it (in any case). Empty when Data_S9 has none.
+std::filesystem::path FindSeasonNineModelFile(const ItemModelDefinition& model)
+{
+    static const Data::SeasonData::SeasonRoot root(SeasonNineDirectory, L"Data_S9");
+    const std::optional<std::wstring> found =
+        root.Find(Core::Text::FromUtf8(SeasonModels::ToClientModelFile(model.file).c_str()));
+    if (!found)
+    {
+        return {};
+    }
+    std::wstring path = *found;
+    std::replace(path.begin(), path.end(), L'\\', L'/');
+    return ClientDirectory / path;
 }
 
 // The models need the entries of their numbers in the item files to be saved.
@@ -160,15 +170,16 @@ std::string GetStoredTextureName(const std::string& texture)
     return ToLower(GetStoredTextureFileName(texture).value_or(""));
 }
 
-// The files of a folder below Data/ in lower case, because the game finds
-// textures regardless of upper and lower case.
-const std::set<std::string>& GetFolderFiles(const std::string& folder)
+// The files of a folder in lower case, because the game finds textures regardless of upper and lower case. A
+// folder that is not there has none.
+const std::set<std::string>& GetDirectoryFiles(const std::filesystem::path& directory)
 {
-    static std::map<std::string, std::set<std::string>> cache;
-    auto [entry, inserted] = cache.try_emplace(folder);
-    if (inserted)
+    static std::map<std::filesystem::path, std::set<std::string>> cache;
+    auto [entry, inserted] = cache.try_emplace(directory);
+    std::error_code ec;
+    if (inserted && std::filesystem::is_directory(directory, ec))
     {
-        for (const auto& file : std::filesystem::directory_iterator(DataDirectory / folder))
+        for (const auto& file : std::filesystem::directory_iterator(directory))
         {
             entry->second.insert(ToLower(file.path().filename().string()));
         }
@@ -176,15 +187,37 @@ const std::set<std::string>& GetFolderFiles(const std::string& folder)
     return entry->second;
 }
 
-bool IsInFolders(const std::string& storedName, const std::vector<std::string>& folders)
+// The files of a folder below Data/.
+const std::set<std::string>& GetFolderFiles(const std::string& folder)
 {
-    return std::any_of(folders.begin(), folders.end(),
+    return GetDirectoryFiles(DataDirectory / folder);
+}
+
+// Whether a Season 9 Realm finds the file in the folder: in Data_S9, or in Data, which has the files the two
+// seasons share.
+bool IsInSeasonNineFolder(const std::string& storedName, const std::string& folder)
+{
+    return GetDirectoryFiles(SeasonNineDirectory / folder).contains(storedName) ||
+           GetFolderFiles(folder).contains(storedName);
+}
+
+bool IsInFolders(const std::string& storedName, const ItemModelDefinition& model)
+{
+    if (IsPackOnlyModelFile(model.file))
+    {
+        const std::vector<std::string> folders = SeasonModels::ToClientTextureFolders(model.textureFolders);
+        return std::any_of(folders.begin(), folders.end(),
+                           [&](const std::string& folder) { return IsInSeasonNineFolder(storedName, folder); });
+    }
+    return std::any_of(model.textureFolders.begin(), model.textureFolders.end(),
                        [&](const std::string& folder) { return GetFolderFiles(folder).contains(storedName); });
 }
 
 std::unique_ptr<BMD> OpenModelFile(const ItemModelDefinition& model)
 {
-    const std::filesystem::path path = ClientDirectory / model.file;
+    const std::filesystem::path path =
+        IsPackOnlyModelFile(model.file) ? FindSeasonNineModelFile(model) : ClientDirectory / model.file;
+    REQUIRE_FALSE(path.empty());
     const std::wstring folder = path.parent_path().wstring() + L"/";
     auto bmd = std::make_unique<BMD>();
     REQUIRE(bmd->Open2(folder.c_str(), path.filename().wstring().c_str()));
@@ -212,7 +245,7 @@ std::vector<std::string> FindTexturesOutsideFolders(const ItemModelDefinition& m
     {
         const std::string& texture = textures[mesh];
         const std::string storedName = GetStoredTextureName(texture);
-        if (!storedName.empty() && !IsInFolders(storedName, model.textureFolders))
+        if (!storedName.empty() && !IsInFolders(storedName, model))
         {
             missing.push_back("mesh " + std::to_string(mesh) + ": " + texture);
         }
@@ -932,11 +965,43 @@ TEST_CASE("Shipped item model files and texture folders exist [data][items]")
     }
 }
 
+// The 289 items whose model only Season 9 has find their files in Data_S9 (the repository's, which holds what
+// Season 9 adds), and their texture folders there or in Data.
 TEST_CASE("Season 9 pack item model files and texture folders exist [data][items]")
 {
     if (!HasS9PackAssets())
     {
-        MESSAGE("MU_TEST_SKIPPED: external Season 9 asset pack (Data/s9) is not staged");
+        MESSAGE("MU_TEST_SKIPPED: the Season 9 data (Data_S9) is not there");
+        return;
+    }
+    int seasonModels = 0;
+    for (const ItemModelDefinition& model : ShippedModels().models)
+    {
+        if (!IsPackOnlyModelFile(model.file))
+        {
+            continue;
+        }
+        ++seasonModels;
+        INFO("(" << model.group << "," << model.number << ") " << model.file);
+        const std::filesystem::path file = FindSeasonNineModelFile(model);
+        CHECK_FALSE(file.empty());
+        CHECK(std::filesystem::is_regular_file(file));
+        for (const std::string& folder : SeasonModels::ToClientTextureFolders(model.textureFolders))
+        {
+            INFO(folder);
+            CHECK((std::filesystem::is_directory(SeasonNineDirectory / folder) ||
+                   std::filesystem::is_directory(DataDirectory / folder)));
+        }
+    }
+    CHECK(seasonModels == 289);
+}
+
+// Every one of them opens, as the game opens it in a Season 9 Realm.
+TEST_CASE("Every Season 9 pack item model opens [data][items]")
+{
+    if (!HasS9PackAssets())
+    {
+        MESSAGE("MU_TEST_SKIPPED: the Season 9 data (Data_S9) is not there");
         return;
     }
     for (const ItemModelDefinition& model : ShippedModels().models)
@@ -946,12 +1011,8 @@ TEST_CASE("Season 9 pack item model files and texture folders exist [data][items
             continue;
         }
         INFO("(" << model.group << "," << model.number << ") " << model.file);
-        CHECK(std::filesystem::is_regular_file(ClientDirectory / model.file));
-        for (const std::string& folder : model.textureFolders)
-        {
-            INFO(folder);
-            CHECK(std::filesystem::is_directory(DataDirectory / folder));
-        }
+        const std::unique_ptr<BMD> bmd = OpenModelFile(model);
+        CHECK(bmd->NumMeshs > 0);
     }
 }
 
@@ -1032,7 +1093,7 @@ TEST_CASE("Every texture of a Season 9 pack item model is in one of its texture 
 {
     if (!HasS9PackAssets())
     {
-        MESSAGE("MU_TEST_SKIPPED: external Season 9 asset pack (Data/s9) is not staged");
+        MESSAGE("MU_TEST_SKIPPED: the Season 9 data (Data_S9) is not there");
         return;
     }
     for (const ItemModelDefinition& model : ShippedModels().models)
@@ -1071,7 +1132,7 @@ TEST_CASE("Every texture of a Season 9 pack item model is a .jpg or .tga texture
 {
     if (!HasS9PackAssets())
     {
-        MESSAGE("MU_TEST_SKIPPED: external Season 9 asset pack (Data/s9) is not staged");
+        MESSAGE("MU_TEST_SKIPPED: the Season 9 data (Data_S9) is not there");
         return;
     }
     for (const ItemModelDefinition& model : ShippedModels().models)

@@ -1747,6 +1747,64 @@ public class Stats
     public static AttributeDefinition MasterSkillValue { get; } = new(new Guid("24E5ED6D-EB97-41C1-B013-60B8D9EB8B9C"), "Master Skill Value (skill attribute)", string.Empty);
 
     /// <summary>
+    /// Gets the value of the extra effect of a rank 6-9 master skill (proficiency or mastery), e.g. the chance of a stun of 2 seconds.
+    /// </summary>
+    /// <remarks>
+    /// It's the target attribute of these master skills, so their value isn't added to the skill damage. The value is read
+    /// per skill from the learned master skill, e.g. when the skill hits (<c>MasterSkillProcs</c>).
+    /// </remarks>
+    public static AttributeDefinition MasterSkillEffectValue { get; } = new(new Guid("5C1F0A42-7E2B-4C8D-9A63-1B7E4D2F8C05"), "Master Skill Extra Effect Value (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the defense and health which the Iron Defense effect adds on top of its 800 (Iron Defense Strengthener).
+    /// </summary>
+    public static AttributeDefinition IronDefenseBonus { get; } = new(new Guid("CC7846BA-C2B9-4B7B-B8CC-FAD206F5E2A2"), "Iron Defense Bonus (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the stats which the Bless effect adds on top of one per 100 energy (Bless Strengthener).
+    /// </summary>
+    public static AttributeDefinition BlessBonus { get; } = new(new Guid("7FDA4201-92BA-498C-AF3C-727639F2C9D7"), "Bless Bonus (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the chance of an attack skill to make the target bleed while Blood Howling is active.
+    /// </summary>
+    public static AttributeDefinition BloodHowlingChance { get; } = new(new Guid("3E91B7C4-58A2-4D6F-9C13-A7E2F05B8D41"), "Blood Howling Bleeding Chance", string.Empty);
+
+    /// <summary>
+    /// Gets the increase of Blood Howling's chance and bleeding damage, as fraction (Blood Howling Strengthener).
+    /// </summary>
+    public static AttributeDefinition BloodHowlingBonus { get; } = new(new Guid("D6A0F2E8-91C4-4B37-8E5D-2C7B49A1F063"), "Blood Howling Bonus (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the increase of the damage of a combo hit, as fraction (Combo Strengthener).
+    /// </summary>
+    public static AttributeDefinition ComboDamageIncrease { get; } = new(new Guid("9E3B7C21-4A5D-4F86-B0C2-6D8E1F3A5B47"), "Combo Damage Increase (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the increase of the attack power of a summoned monster, as fraction (Summoned Monster Strengthener (3)).
+    /// </summary>
+    public static AttributeDefinition SummonedMonsterAttackIncrease { get; } = new(new Guid("2F6A8D13-5B7C-4E90-A1D4-8C3B6E2F7A19"), "Summoned Monster Attack Increase (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the double damage chance of the dark raven (Dark Spirit Strengthener (5)).
+    /// </summary>
+    public static AttributeDefinition RavenDoubleDamageChance { get; } = new(new Guid("7D2C9E54-1A3B-4F6E-8B07-3E5A9C1D6F82"), "Raven Double Damage Chance (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the chance of the dark raven to ignore the defense (Spirit Lord).
+    /// </summary>
+    public static AttributeDefinition RavenDefenseIgnoreChance { get; } = new(new Guid("4B8E1F37-6C2D-4A95-9E10-7F4C2B8D3A66"), "Raven Defense Ignore Chance (MST)", string.Empty);
+
+    /// <summary>
+    /// Gets the flat bonus of the Berserker effect to the minimum and maximum wizardry, curse and physical damage (Berserker Mastery).
+    /// </summary>
+    /// <remarks>
+    /// The Berserker effect of a caster with Berserker Mastery adds the mastery's value to it; the summoner classes add it to the
+    /// six Berserker damage bonuses.
+    /// </remarks>
+    public static AttributeDefinition BerserkerMasteryDamageBonus { get; } = new(new Guid("BA5BAF96-23AB-4F59-8476-12147ED2BED7"), "Berserker Mastery Damage Bonus (MST)", string.Empty);
+
+    /// <summary>
     /// Gets the skill's final damage bonus attribute definition.
     /// </summary>
     public static AttributeDefinition SkillFinalDamageBonus { get; } = new(new Guid("155D8045-5CD1-4238-BEFC-FCF8C46F94E3"), "Skill Final Damage Bonus (skill attribute)", string.Empty);

@@ -1,0 +1,12 @@
+{
+  "detail": "Six themes exist (Classic, Azure, Ember, Jade, Violet, Parchment) but the only way to pick one is Plugins > Website plug-in > Theme. Give it a page under Admin profile > Brand with a preview of each theme.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 117,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Website appearance page (choose the website theme)",
+  "updatedAt": "2026-12-01T15:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

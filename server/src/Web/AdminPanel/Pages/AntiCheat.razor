@@ -65,6 +65,10 @@ else
                         <label class="form-check-label" for="acLoopback" title="@L("Skip 127.0.0.1 / ::1 from per-IP connection limits.", "Không áp dụng giới hạn IP đối với địa chỉ 127.0.0.1 / ::1.")">@L("Exempt Loopback IP", "Miễn Trừ Loopback")</label>
                     </div>
                     <div class="form-check">
+                        <input id="acIpLogOnly" class="form-check-input" type="checkbox" @bind="this._configuration.IpLimitLogOnly" />
+                        <label class="form-check-label" for="acIpLogOnly" title="@L("Over the per-IP limit: only write it to the audit log, the player stays connected (families, internet cafes and mobile networks share addresses).", "Vượt giới hạn IP: chỉ ghi vào nhật ký, người chơi vẫn ở lại (gia đình, quán net và mạng di động dùng chung địa chỉ).")">@L("IP Limit: Log Only", "Giới Hạn IP: Chỉ Ghi Nhật Ký")</label>
+                    </div>
+                    <div class="form-check">
                         <input id="acSafe" class="form-check-input" type="checkbox" @bind="this._configuration.LogSafeZoneAttempts" />
                         <label class="form-check-label" for="acSafe" title="@L("Record blocked attack attempts inside town safe zones.", "Ghi lại các lần cố gắng đánh khi đứng trong vùng an toàn.")">@L("Log Safe-Zone Attacks", "Ghi Đánh Vùng An Toàn")</label>
                     </div>
@@ -75,8 +79,9 @@ else
                     <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Violations within window before auto-disconnect (0 = log only).", "Số lần vi phạm trong cửa sổ trước khi ngắt kết nối (0 = chỉ ghi nhận).")">@L("Strikes Before Kick", "Ngưỡng Vi Phạm Ngắt")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._configuration.StrikesBeforeDisconnect" />
+                    <label class="form-label" for="acStrikeLimit" title="@L("Violations within the window at which the player is flagged: written to the anti-cheat log and the Activity Log, and told to the GMs online. Log only: the player is never disconnected (0 = no flag).", "Số lần vi phạm trong cửa sổ để đánh dấu người chơi: ghi vào nhật ký chống gian lận và Nhật Ký Hoạt Động, và báo cho GM đang trực tuyến. Chỉ ghi lại: người chơi không bao giờ bị ngắt kết nối (0 = không đánh dấu).")">@L("Strike Limit (log only)", "Ngưỡng Vi Phạm (chỉ ghi lại)")</label>
+                    <input id="acStrikeLimit" type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._configuration.StrikesBeforeDisconnect" />
+                    <div class="form-text" id="acStrikeLimitHelp">@L("Only logs. Nobody is disconnected.", "Chỉ ghi lại. Không ai bị ngắt kết nối.")</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@L("Rolling strike window in minutes.", "Thời gian cửa sổ tính dồn vi phạm (phút).")">@L("Strike Window (min)", "Cửa Sổ (phút)")</label>

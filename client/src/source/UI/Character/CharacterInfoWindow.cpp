@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "UI/Chat/Chat.h"
 #include "UI/Character/CharacterInfoWindow.h"
+#include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
 #include "Character/CharacterManager.h"
@@ -138,6 +139,11 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
 
     c.Bind("level_text", &model.levelText);
     c.Bind("levelup_point_text", &model.levelUpPointText);
+    c.Bind("levelup_point_label", &model.levelUpPointLabel);
+    c.Bind("level_label", &model.levelLabel);
+    c.Bind("level_value", &model.levelValue);
+    c.Bind("resets_text", &model.resetsText);
+    c.Bind("levelup_point_value", &model.levelUpPointValue);
     c.Bind("exp_text", &model.expText);
     c.Bind("point_probability_text", &model.pointProbabilityText);
     c.Bind("point_text", &model.pointText);
@@ -528,6 +534,18 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
                     I18N::Game::StatPointsRemoved, 0, 0);
     }
 
+    {
+        // "Level 400 | Resets: 0": the level's label and number, and the resets part after the bar.
+        const std::string line = StringUtils::WideToNarrow(strLevel);
+        const size_t bar = line.find('|');
+        std::string levelPart = line.substr(0, bar), resetsPart = bar == std::string::npos ? std::string() : line.substr(bar + 1);
+        while (!resetsPart.empty() && resetsPart.front() == ' ')
+            resetsPart.erase(resetsPart.begin());
+        const auto split = GameLogic::SeasonNine::SplitLabelAndValue(levelPart);
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelLabel, "level_label", split.label);
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelValue, "level_value", split.number);
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::resetsText, "resets_text", std::move(resetsPart));
+    }
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelText, "level_text", StringUtils::WideToNarrow(strLevel));
 
     // Empty when there is nothing to spend, which is what the else branch used to clear it to.
@@ -538,6 +556,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
         mu_swprintf(strLevelUpPoint, I18N::Game::PointD, CharacterAttribute->LevelUpPoint);
         levelUpPointText = StringUtils::WideToNarrow(strLevelUpPoint);
     }
+    const auto split = GameLogic::SeasonNine::SplitLabelAndNumber(levelUpPointText);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointLabel, "levelup_point_label", split.label);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointValue, "levelup_point_value", split.number);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointText, "levelup_point_text",
               std::move(levelUpPointText));
 

@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Security.Claims;
 using System.Threading;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -16,7 +17,8 @@ using Microsoft.AspNetCore.Http;
 /// <param name="authentication">The circuit authentication state.</param>
 /// <param name="userAvailability">The same initial-setup gate used by panel authorization.</param>
 /// <param name="circuit">The scoped panel circuit lifecycle.</param>
-public sealed class AdminOperationContext(IHttpContextAccessor http, AuthenticationStateProvider authentication, AdminUserAvailabilityService userAvailability, AdminOperationCircuitState circuit) : IAdminOperationContext
+/// <param name="principalValidator">Optional validator rechecking the DB on every open-circuit operation.</param>
+public sealed class AdminOperationContext(IHttpContextAccessor http, AuthenticationStateProvider authentication, AdminUserAvailabilityService userAvailability, AdminOperationCircuitState circuit, AdminPrincipalValidator? principalValidator = null) : IAdminOperationContext
 {
     /// <inheritdoc />
     public async ValueTask<AdminActor> GetActorAsync(CancellationToken cancellationToken)
@@ -61,13 +63,40 @@ public sealed class AdminOperationContext(IHttpContextAccessor http, Authenticat
             throw new AdminOperationException("The caller has no stable identity.", AdminOperationErrorKind.Forbidden);
         }
 
+        IReadOnlyList<string>? freshRoles = null;
+        IReadOnlyDictionary<string, AdminPermissionLevel>? freshPermissions = null;
+        if (isPanel && principalValidator is not null)
+        {
+            var (status, user, rbacState) = await principalValidator.ValidateWithStateAsync(principal, cancellationToken).ConfigureAwait(false);
+            if (status == AdminPrincipalStatus.Invalid)
+            {
+                throw new AdminOperationException("The admin panel session is no longer valid.", AdminOperationErrorKind.Forbidden);
+            }
+
+            if (rbacState is not null)
+            {
+                freshRoles = rbacState.Roles;
+                freshPermissions = rbacState.Permissions;
+            }
+            else if (user is not null)
+            {
+                freshRoles = (user.Roles ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .SelectMany(AdminRoles.GetEffectiveRoles)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                freshPermissions = AdminPermissionRegistry.FromCsvRoles(user.Roles);
+            }
+        }
+
         return new AdminActor(
             id,
             principal.Identity.Name ?? id,
             isMcp ? "mcp" : isApi ? "api" : "panel",
-            principal.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray())
+            freshRoles ?? principal.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray())
         {
             AllowedToolGroups = principal.FindFirst(AdminToolGroups.ClaimType)?.Value ?? string.Empty,
+            Permissions = freshPermissions ?? AdminPermissionRegistry.GetPermissions(principal),
         };
     }
 }

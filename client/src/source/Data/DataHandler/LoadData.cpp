@@ -14,6 +14,7 @@
 #include "Core/Utilities/AssetLoadWorld.h"
 #endif
 #include "Data/GameData/ItemData/ItemTextureFiles.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <string>
@@ -66,7 +67,7 @@ bool CLoadData::AccessModel(int Type, const wchar_t* Dir, const wchar_t* FileNam
         // An optional slot may have no file; only one that is there and fails to load is reported.
         if (optional)
         {
-            FILE* fp = _wfopen((std::wstring(Dir) + Name).c_str(), L"rb");
+            FILE* fp = _wfopen(Data::SeasonData::Resolve(std::wstring(Dir) + Name).c_str(), L"rb");
             if (!fp)
                 return false;
             fclose(fp);

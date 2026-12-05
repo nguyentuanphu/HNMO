@@ -56,8 +56,8 @@ public sealed class AutoErrorForwardAuthorizationTests
     }
 
     /// <summary>
-    /// Before the first admin user exists the panel is in setup mode and lets everyone through (it listens on
-    /// 127.0.0.1 by default). This test documents it: forwarding is then open to whoever reaches the panel.
+    /// Before the first admin user exists the panel is locked to first-run host setup and denies anonymous
+    /// administrator requests.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -66,7 +66,7 @@ public sealed class AutoErrorForwardAuthorizationTests
         await using var services = Build(new InMemoryAdminUserRepository());
         var authorization = services.GetRequiredService<IAuthorizationService>();
         var result = await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()), AdminPolicies.Administrator).ConfigureAwait(false);
-        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.Succeeded, Is.False);
     }
 
     private static ServiceProvider Build(InMemoryAdminUserRepository repository)

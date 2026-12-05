@@ -6,7 +6,9 @@ description: Apply the configuration data updates which ship with new HNMO versi
 
 # Configuration updates
 
-**Navigation:** *System → Updates* — route `/config-updates`
+**Navigation:** *System → Updates*, tab *Game data updates* — route `/updates?tab=data`
+(the old address `/config-updates` opens this tab). The other tab, *HNMO version*, updates
+the program itself. Each season has its own game data: apply the updates on every season's panel.
 
 HNMO is under active development, and new versions regularly bring changes to
 the **game configuration data**: a corrected monster stat, a new drop item group,

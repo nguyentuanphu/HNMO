@@ -74,6 +74,8 @@ export interface QuestEvents {
   disableComplete(): void;
   /** The hero's quest list changed (SetCurQuestList). */
   questListChanged(): void;
+  /** The quests waiting to be taken (the etc list: ReceiveQuestByEtcEPList / DelQuestIndexByEtcList) changed. */
+  etcListChanged?(): void;
   /** The selected quest's requirements and rewards came (RefreshSelectedQuestReward). */
   selectedRewardChanged(): void;
   /** ReceiveQuestState / ReceiveQuestResult: show the class change quest window. */
@@ -200,6 +202,7 @@ export class QuestLog {
           const list: number[] = [];
           for (let i = 0; i < 2; i++) { const number = u16(body + i * 4), group = u16(body + i * 4 + 2); if (number || group) list.push(questIndexOf(group, number)); }
           this.etcList = list;
+          this.events.etcListChanged?.();
           return;
         }
         case 0x04: { // ReceiveQuestByItemUseEP: select it right away
@@ -251,6 +254,7 @@ export class QuestLog {
         }
         case 0x20: // ReceiveProgressQuestListReady
           this.etcList = [];
+          this.events.etcListChanged?.();
           this.send('ActiveQuestListRequest');
           this.send('EventQuestStateListRequest');
           return;
@@ -354,7 +358,7 @@ export class QuestLog {
   removeEtc(index: number): void {
     if (questNumber(index) === 0) return;
     const at = this.etcList.findIndex((i) => questGroup(i) === questGroup(index));
-    if (at >= 0) this.etcList.splice(at, 1);
+    if (at >= 0) { this.etcList.splice(at, 1); this.events.etcListChanged?.(); }
   }
 
   /** GetRequestRewardText + RewardModel::BuildRows: the lines and whether every requirement is met. */

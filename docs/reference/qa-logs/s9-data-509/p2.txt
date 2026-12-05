@@ -1,0 +1,6 @@
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 8000
+{"cmd":"logout"}
+sleep 8000
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N23-after-logout.jpg","quality":85}

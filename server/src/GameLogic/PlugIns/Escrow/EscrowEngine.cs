@@ -532,6 +532,27 @@ public sealed class EscrowEngine
         });
     }
 
+    /// <summary>
+    /// Removes a contract which was just created when the seller's save failed: the goods are still the seller's in the
+    /// database, so the contract mustn't hold them too. Only an open contract which nobody has taken is removed.
+    /// </summary>
+    /// <param name="contractId">The contract.</param>
+    /// <returns><c>true</c>, if it was removed.</returns>
+    public bool WithdrawUnsavedContract(string contractId)
+    {
+        return this._store.Mutate(data =>
+        {
+            var contract = data.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase));
+            if (contract is null || contract.Status != EscrowContractStatus.Open || !string.IsNullOrEmpty(contract.AcceptedByLogin))
+            {
+                return (false, false);
+            }
+
+            data.Contracts.Remove(contract);
+            return (true, true);
+        });
+    }
+
     /// <summary>Freezes or unfreezes a contract by admin action.</summary>
     /// <param name="contractId">Contract identifier.</param>
     /// <param name="freeze">True to freeze, false to unfreeze.</param>

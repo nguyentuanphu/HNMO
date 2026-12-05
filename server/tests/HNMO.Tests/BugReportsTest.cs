@@ -201,6 +201,54 @@ public sealed class BugReportsTest
         Assert.That(state, Does.Contain("\"left\":4").And.Contain("Twisting Slash"));
     }
 
+    /// <summary>
+    /// A "Suspected cheating" ("Nghi gian lận") report is for this server's admins only: it keeps no technical details, is
+    /// never forwarded to the developer (not even when queued by hand) and earns no bug reward. REBUILD of 8a0259fc.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ACheatingReportStaysWithTheServerAdminsAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "erin" };
+        var plugIn = new BugReportsPlugIn
+        {
+            Configuration = new BugReportsConfiguration { FileName = string.Empty, RewardConfirmedBugs = true, RewardAmount = 50 },
+        };
+
+        Assert.That(BugReportEngine.Categories, Does.Contain(BugReportEngine.CheatingCategory));
+        var (en, vi, sent) = plugIn.Submit(player, "Cheating", "Player X walks through walls at Lorencia", "browser x\ngpu y");
+        Assert.That(sent, Is.True, en);
+        Assert.That(en, Does.Contain("admins only"));
+        Assert.That(vi, Does.Contain("Ban quản trị"));
+        var saved = plugIn.All().Single();
+        Assert.That(saved.Category, Is.EqualTo(BugReportEngine.CheatingCategory));
+        Assert.That(saved.Info, Is.Empty, "no technical details");
+
+        var (ok, error) = await plugIn.ForwardAsync(saved.Id, null).ConfigureAwait(false);
+        Assert.That(ok, Is.False);
+        Assert.That(error, Does.Contain("never sent"));
+        Assert.That(plugIn.All().Single().QueuedUtc, Is.Null);
+
+        // Even a report which an older version queued is not taken by the weekly report.
+        plugIn.Store.Mutate(data =>
+        {
+            data.Reports.Single().QueuedUtc = DateTime.UtcNow;
+            return (true, true);
+        });
+        Assert.That(plugIn.QueuedForDeveloper(), Is.Empty);
+
+        Assert.That(await plugIn.SetStatusAsync([context], saved.Id, BugReportStatus.Confirmed).ConfigureAwait(false), Is.True);
+        Assert.That(plugIn.All().Single().RewardGiven, Is.Zero, "no bug reward");
+        Assert.That(BugReportEngine.EarnsBugReward(saved), Is.False);
+        Assert.That(BugReportEngine.EarnsBugReward(Report("A normal bug report text")), Is.True);
+        Assert.That(BugReportEngine.MayBeForwarded(Report("A normal bug report text")), Is.True);
+
+        var state = System.Text.Json.JsonSerializer.Serialize(plugIn.StateOf(player));
+        Assert.That(state, Does.Contain("\"cheating\""));
+    }
+
     private static BugReport Report(string text, string category = "display") => new() { Login = "alice", Text = text, Category = category };
 
     private sealed class RecordingHandler : HttpMessageHandler

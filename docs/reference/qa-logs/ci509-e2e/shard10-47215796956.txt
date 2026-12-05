@@ -1,0 +1,39 @@
+e2e (10)	UNKNOWN STEP	2026-12-03T22:23:03.4363069Z [1/36] tests/e2e/touch-login.spec.ts:11:1 › the login works on a phone held sideways; touch buttons only in the world
+e2e (10)	UNKNOWN STEP	2026-12-03T22:24:03.8262151Z [2/36] tests/e2e/touch.spec.ts:12:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+e2e (10)	UNKNOWN STEP	2026-12-03T22:25:44.1891344Z [3/36] (retries) tests/e2e/touch.spec.ts:12:1 › touch: the button bar, a tap walks, two fingers zoom and turn (retry #1)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:27:39.5574219Z [4/36] tests/e2e/touch.spec.ts:46:1 › touch: fight, more windows, home screen manifest, turn hint
+e2e (10)	UNKNOWN STEP	2026-12-03T22:28:51.5404038Z [5/36] tests/e2e/trade-vault-session.spec.ts:13:1 › trade: OK on the item-change warning of an ended trade does nothing in the next trade
+e2e (10)	UNKNOWN STEP	2026-12-03T22:31:28.9403648Z [6/36] tests/e2e/trade-vault-session.spec.ts:104:1 › vault: a zen box left open while the page changes closes, and no zen moves
+e2e (10)	UNKNOWN STEP	2026-12-03T22:33:53.1104464Z [7/36] tests/e2e/trade.spec.ts:48:1 › two players trade an item
+e2e (10)	UNKNOWN STEP	2026-12-03T22:36:24.4300578Z [8/36] tests/e2e/ui-ready-sync.spec.ts:5:1 › essential UI is mounted when __viewerReady becomes true even when RML fetches are delayed
+e2e (10)	UNKNOWN STEP	2026-12-03T22:37:00.5266381Z [9/36] tests/e2e/ultimate-hud-bar.spec.ts:7:1 › Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across refresh ticks
+e2e (10)	UNKNOWN STEP	2026-12-03T22:39:41.0723849Z [10/36] (retries) tests/e2e/ultimate-hud-bar.spec.ts:7:1 › Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across refresh ticks (retry #1)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:42:19.8622783Z [11/36] tests/e2e/vault-pages.spec.ts:14:1 › the vault window has page buttons; a page shows its own items
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:03.4888003Z [12/36] tests/e2e/vip-account-component.spec.ts:35:3 › VIP account reviews price and retries the same operation (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:07.6762208Z [13/36] tests/e2e/vip-account-component.spec.ts:80:3 › VIP account price changes and logout do not confirm a stale view (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:08.0403083Z [14/36] tests/e2e/vip-account-component.spec.ts:35:3 › VIP account reviews price and retries the same operation (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:08.5903015Z [15/36] tests/e2e/vip-account-component.spec.ts:80:3 › VIP account price changes and logout do not confirm a stale view (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:08.9687935Z [16/36] tests/e2e/vip-game-window.spec.ts:41:3 › VIP game packets preserve reviewed purchase and retry (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:09.8608548Z [17/36] tests/e2e/vip-game-window.spec.ts:41:3 › VIP game packets preserve reviewed purchase and retry (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:10.5170670Z [18/36] tests/e2e/vip-game-window.spec.ts:86:1 › VIP game disconnect rejects an outstanding purchase view and ignores its later packet
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:10.9273959Z [19/36] tests/e2e/vip-servers.spec.ts:75:1 › website shows VIP lock badge and per-server Drop/Zen rates in EN and VI
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:13.1960034Z [20/36] tests/e2e/vip-servers.spec.ts:89:1 › server picker labels VIP server and LoginRefusedError explains refusal with /account.html#vip link
+e2e (10)	UNKNOWN STEP	2026-12-03T22:44:14.4794109Z [21/36] tests/e2e/visual-check.spec.ts:29:1 › the windows
+e2e (10)	UNKNOWN STEP	2026-12-03T22:51:44.2947474Z [22/36] (retries) tests/e2e/visual-check.spec.ts:29:1 › the windows (retry #1)
+e2e (10)	UNKNOWN STEP	2026-12-03T22:57:53.8102508Z [23/36] tests/e2e/visual-check.spec.ts:74:1 › the item icons
+e2e (10)	UNKNOWN STEP	2026-12-03T22:58:07.0943048Z [24/36] tests/e2e/walk-resume.spec.ts:26:1 › a long walk goes on after the server puts the hero back a little
+e2e (10)	UNKNOWN STEP	2026-12-03T22:59:10.2893306Z [25/36] tests/e2e/walk-stall.spec.ts:25:1 › a walk catches up with the clock after the page stood still
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:16.1434374Z [26/36] tests/e2e/web-login-ticket.spec.ts:5:1 › website sign-in -> Play now opens the game with a ticket in fragment and clears it
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:18.5506052Z [27/36] tests/e2e/web-login-ticket.spec.ts:41:1 › game login shows "Log in on the website" button (EN+VI) and hides password form when requireWebsiteLogin is on
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:20.7213883Z [28/36] tests/e2e/website-class-guide.spec.ts:10:3 › live class fields, formula and skills follow the selected realm (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:21.7185659Z [29/36] tests/e2e/website-class-guide.spec.ts:10:3 › live class fields, formula and skills follow the selected realm (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:22.7466855Z [30/36] tests/e2e/website-class-guide.spec.ts:63:1 › disabled and unavailable class configuration do not show example facts
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:23.3691906Z [31/36] tests/e2e/website-combat-guide.spec.ts:30:3 › shows the server's combat and loot rules in en
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:24.0883725Z [32/36] tests/e2e/website-combat-guide.spec.ts:30:3 › shows the server's combat and loot rules in vi
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:24.8048301Z [33/36] tests/e2e/website-combat-guide.spec.ts:54:1 › hides the combat navigation and section when the host disables it
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:25.1962233Z [34/36] tests/e2e/website-details.spec.ts:31:1 › schedule, rankings and drops come from the server, in both languages
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:26.9899346Z [35/36] tests/e2e/website-details.spec.ts:53:1 › without the server nothing old is shown and the page says so
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:28.1973654Z [36/36] tests/e2e/website-details.spec.ts:62:1 › registration is reached from the account sign-in page, not a second home form
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:29.7777022Z [37/36] tests/e2e/website-event-guide.spec.ts:38:3 › event times, invasion loot, and quest rewards follow the active server (en)
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:30.6860618Z [38/36] tests/e2e/website-event-guide.spec.ts:38:3 › event times, invasion loot, and quest rewards follow the active server (vi)
+e2e (10)	UNKNOWN STEP	2026-12-03T23:00:31.6323546Z [39/36] tests/e2e/website-event-guide.spec.ts:81:1 › disabled and unavailable event guides keep the selection and rewards hidden

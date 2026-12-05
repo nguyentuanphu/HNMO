@@ -59,6 +59,20 @@ public interface IEventPublisher
     ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName);
 
     /// <summary>
+    /// Stops the offline session (offline leveling, <c>/offtrade</c>) of the account on the game server with the
+    /// given id, because the account logs in on another game server. The session saves its character and only then
+    /// logs the account off at the login server; the returned task completes after that. A player which is really in
+    /// the game is never disconnected by this.
+    /// </summary>
+    /// <param name="serverId">The id of the game server which holds the offline session.</param>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>
+    /// <c>true</c>, when the game server had an offline session of the account and stopped it; <c>false</c>, when it
+    /// had none, or when the game server can't be reached this way (the default, e.g. in a distributed installation).
+    /// </returns>
+    ValueTask<bool> StopOfflineSessionAsync(byte serverId, string loginName) => ValueTask.FromResult(false);
+
+    /// <summary>
     /// Publishes an event of the game to the whole server, e.g. to notify external systems like Discord.
     /// </summary>
     /// <param name="gameEvent">The game event.</param>

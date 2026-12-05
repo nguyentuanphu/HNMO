@@ -9,6 +9,7 @@
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/Scaling/UITransform.h"
 
 #include <RmlUi/Core/Context.h>
@@ -305,6 +306,26 @@ static bool FitRegions(Rml::ElementDocument* workspace, const UI::Scaling::Trans
     return changed;
 }
 
+// The S9 theme's box for a slot's window (its S9 frame at the canvas's screen scale), made smaller when
+// its region is not as tall, so it stays clear of the HUD below; nullopt for any other window.
+static std::optional<PlacementParticipant::Box> S9DockBox(Rml::Element* slot)
+{
+    auto box = UI::RmlBridge::S9SlotBox(slot->GetAttribute<Rml::String>("data-window", ""),
+                                        static_cast<float>(WindowWidth), static_cast<float>(WindowHeight));
+    Rml::Element* region = slot->GetParentNode();
+    if (!box || region == nullptr || box->height <= 0.f)
+        return box;
+    const float room = region->GetBox().GetSize(Rml::BoxArea::Content).y;
+    if (room > 0.f && room < box->height)
+    {
+        const float fit = room / box->height;
+        box->width *= fit;
+        box->height *= fit;
+        box->scale *= fit;
+    }
+    return box;
+}
+
 static Rml::ElementList PrepareSlots(Rml::ElementDocument* workspace, const UI::Scaling::Transform& dock)
 {
     Rml::ElementList slots;
@@ -346,6 +367,13 @@ static Rml::ElementList PrepareSlots(Rml::ElementDocument* workspace, const UI::
             const Rml::Vector2f size = PanelSize(*entry);
             SetLength(slot, Rml::PropertyId::Width, size.x * scale);
             SetLength(slot, Rml::PropertyId::Height, size.y * scale);
+            // A window the S9 theme draws from its S9 frame takes its place in the dock at the frame's
+            // own screen size, so the docked windows beside it flow around it instead of under it.
+            if (const auto s9 = S9DockBox(slot))
+            {
+                SetLength(slot, Rml::PropertyId::Width, s9->width);
+                SetLength(slot, Rml::PropertyId::Height, s9->height);
+            }
         }
     }
 
@@ -431,10 +459,17 @@ static void PlaceSlots(const Rml::ElementList& slots, const UI::Scaling::Transfo
             continue;
         }
 
-        const float scale = RegionScale(slot->GetParentNode(), dock);
-        const Rml::Vector2f offset = slot->GetAbsoluteOffset(Rml::BoxArea::Border);
+        float scale = RegionScale(slot->GetParentNode(), dock);
+        Rml::Vector2f offset = slot->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f size = slot->GetBox().GetSize(Rml::BoxArea::Border);
         entry->box = {offset.x, offset.y, size.x, size.y, scale};
+        // A window the S9 theme draws from its S9 frame keeps its slot in the dock (sized to the frame,
+        // PrepareSlots), so it never lies over a docked neighbour, and is drawn at the S9 frame's scale.
+        if (const auto s9 = S9DockBox(slot))
+        {
+            entry->box = {offset.x, offset.y, s9->width, s9->height, s9->scale};
+            scale = s9->scale;
+        }
         entry->hasBox = true;
         if (entry->participant.place)
         {

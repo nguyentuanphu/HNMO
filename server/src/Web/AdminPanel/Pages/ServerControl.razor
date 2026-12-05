@@ -8,6 +8,7 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerControlText.Title" />
 <h1>@ServerControlText.Title</h1>
 <PageHelp Text="@ServerControlText.Help" />
+<StopHnmoPanel />
 @if (new Uri(this.Navigation.Uri) is { IsLoopback: true, Scheme: "http" }
     && int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var port)
     && port is >= 1 and <= 65535)

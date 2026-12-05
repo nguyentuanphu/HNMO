@@ -75,6 +75,10 @@ internal class Level300 : AccountInitializerBase
         this.AddDarkKnightItems(character.Inventory);
         this.AddTestJewelsAndPotions(character.Inventory);
         this.AddPets(character.Inventory);
+
+        // A second stack of Small Healing Potions (the first is in slot 36): the web test of a potion dropped on the same
+        // potion joining its stack, then split again, needs two (client/web/tests/e2e/item-stacks.spec.ts). Slot 51 is free.
+        character.Inventory.Items.Add(this.ItemHelper.CreatePotion(51, 0, 3, 0));
         return character;
     }
 

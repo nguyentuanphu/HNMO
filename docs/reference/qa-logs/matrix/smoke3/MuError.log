@@ -1,0 +1,957 @@
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] ###### Log Begin ######
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] Mu online 1.03 (Eng) executed. (1.3.34.0)
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] Release 		: none (not a release download)
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] Build commit 		: d731cf663df2779d81e496c44ed834e80d697f44 (with local changes)
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] Build 			: Release NoEditor MSVC x64, built 2026-12-03 10:17:49 UTC
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] Data 			: unknown (no Data/DataVersion.txt)
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] <System information>
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] OS 			: Windows 10.0 build 26300
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] CPU 			: 11th Gen Intel(R) Core(TM) i9-11900KB @ 3.30GHz (16 threads)
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] RAM 			: 65042 MB
+[2026-12-03 21:18:08.118] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.120] [core] [info] [ErrorReport.cpp:65] ClientLibrary 		: 1.0.0+f37556834b258db320565167fb3276a1cc59c406 (HNMO packets 1.0.0)
+[2026-12-03 21:18:08.120] [core] [info] [ErrorReport.cpp:65] > To read config.ini.
+[2026-12-03 21:18:08.125] [core] [info] [ErrorReport.cpp:65] > Server = 127.0.0.1:44426, from config.ini.
+[2026-12-03 21:18:08.125] [core] [info] [ErrorReport.cpp:65] > Data language = Eng.
+[2026-12-03 21:18:08.125] [core] [info] [ErrorReport.cpp:65] > Screen size = 1024 x 768.
+[2026-12-03 21:18:08.158] [core] [info] [ErrorReport.cpp:65] > Start window success.
+[2026-12-03 21:18:08.158] [render] [info] SDL_gpu -- validation: disabled, requested backend: vulkan
+[2026-12-03 21:18:08.351] [render] [info] SDL_gpu -- device driver: vulkan
+[2026-12-03 21:18:08.578] [render] [info] SDL_gpu -- shaders loaded for driver: vulkan
+[2026-12-03 21:18:08.578] [render] [info] Anti-aliasing at start-up: off (this GPU supports up to 8x)
+[2026-12-03 21:18:08.587] [render] [info] SDL_gpu -- Enhanced lighting pipelines ready for driver vulkan
+[2026-12-03 21:18:08.590] [render] [info] SDL_gpu -- post-processing available at 1x
+[2026-12-03 21:18:08.594] [render] [info] SDL_gpu -- Enhanced lighting pipelines ready for driver vulkan
+[2026-12-03 21:18:08.594] [render] [info] SDL_gpu -- 378 HDR scene pipelines at 1x
+[2026-12-03 21:18:08.598] [render] [info] SDL_gpu -- vertex buffers resized to 67108864 bytes
+[2026-12-03 21:18:08.604] [render] [info] SDL_ttf -- bundled family='DejaVu Sans' role='normal' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/DejaVuSans.ttf'
+[2026-12-03 21:18:08.604] [render] [info] SDL_ttf -- bundled family='DejaVu Sans' role='bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/DejaVuSans-Bold.ttf'
+[2026-12-03 21:18:08.604] [render] [info] SDL_ttf -- bundled family='DejaVu Sans' role='big-bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/DejaVuSans-Bold.ttf'
+[2026-12-03 21:18:08.604] [render] [info] SDL_ttf -- bundled family='Cousine' role='fixed' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/Cousine-Regular.ttf'
+[2026-12-03 21:18:08.604] [render] [info] SDL_ttf -- bundled fallback family='DejaVu Sans' role='fixed' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/DejaVuSans.ttf'
+[2026-12-03 21:18:08.634] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans TC' role='normal' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansTC-Regular.otf'
+[2026-12-03 21:18:08.661] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans TC' role='bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansTC-Bold.otf'
+[2026-12-03 21:18:08.688] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans TC' role='big-bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansTC-Bold.otf'
+[2026-12-03 21:18:08.717] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans TC' role='fixed' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansTC-Regular.otf'
+[2026-12-03 21:18:08.717] [render] [info] SDL_ttf -- bundled fallback family='Nanum Gothic' role='normal' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NanumGothic-Regular.ttf'
+[2026-12-03 21:18:08.718] [render] [info] SDL_ttf -- bundled fallback family='Nanum Gothic' role='bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NanumGothic-Regular.ttf'
+[2026-12-03 21:18:08.718] [render] [info] SDL_ttf -- bundled fallback family='Nanum Gothic' role='big-bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NanumGothic-Regular.ttf'
+[2026-12-03 21:18:08.718] [render] [info] SDL_ttf -- bundled fallback family='Nanum Gothic' role='fixed' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NanumGothic-Regular.ttf'
+[2026-12-03 21:18:08.747] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans SC' role='normal' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansSC-Regular.otf'
+[2026-12-03 21:18:08.778] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans SC' role='bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansSC-Bold.otf'
+[2026-12-03 21:18:08.809] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans SC' role='big-bold' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansSC-Bold.otf'
+[2026-12-03 21:18:08.839] [render] [info] SDL_ttf -- bundled fallback family='Noto Sans SC' role='fixed' path='D:\WorkSpace\HNMO-desktop\client\out\build\windows-x64-in-game-tests\src\Release\fonts/NotoSansSC-Regular.otf'
+[2026-12-03 21:18:08.874] [render] [info] SDL_gpu -- Init complete
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] > SDL_gpu init success.
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] GPU 			: NVIDIA GeForce RTX 3060 Ti
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] GPU API 		: vulkan
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] GPU driver 		: 621.40.0.0
+[2026-12-03 21:18:08.884] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.885] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Liberation Sans' [regular] from 'fonts/LiberationSans-Regular.ttf'.
+[2026-12-03 21:18:08.885] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Liberation Sans' [bold] from 'fonts/LiberationSans-Bold.ttf'.
+[2026-12-03 21:18:08.886] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Liberation Sans' [italic] from 'fonts/LiberationSans-Italic.ttf'.
+[2026-12-03 21:18:08.886] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Liberation Sans' [italic, bold] from 'fonts/LiberationSans-BoldItalic.ttf'.
+[2026-12-03 21:18:08.888] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Noto Sans TC' [regular] from 'fonts/NotoSansTC-Regular.otf'.
+[2026-12-03 21:18:08.891] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Noto Sans TC' [bold] from 'fonts/NotoSansTC-Bold.otf'.
+[2026-12-03 21:18:08.892] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'NanumGothic' [regular] from 'fonts/NanumGothic-Regular.ttf'.
+[2026-12-03 21:18:08.895] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Noto Sans SC' [regular] from 'fonts/NotoSansSC-Regular.otf'.
+[2026-12-03 21:18:08.899] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Noto Sans SC' [bold] from 'fonts/NotoSansSC-Bold.otf'.
+[2026-12-03 21:18:08.899] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'DejaVu Sans' [regular] from 'fonts/DejaVuSans.ttf'.
+[2026-12-03 21:18:08.899] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'DejaVu Sans' [bold] from 'fonts/DejaVuSans-Bold.ttf'.
+[2026-12-03 21:18:08.900] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'DejaVu Sans' [italic] from 'fonts/DejaVuSans-Oblique.ttf'.
+[2026-12-03 21:18:08.900] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'DejaVu Sans' [italic, bold] from 'fonts/DejaVuSans-BoldOblique.ttf'.
+[2026-12-03 21:18:08.902] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Noto Sans JP' [regular] from 'fonts/NotoSansJP-Regular.otf'.
+[2026-12-03 21:18:08.902] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'Cousine' [regular] from 'fonts/Cousine-Regular.ttf'.
+[2026-12-03 21:18:08.902] [ui] [info] [RmlUiSystemInterface.cpp:32] [RmlUi] Loaded font face 'MU Map Name' [italic] from 'fonts/MuMapName-Italic.otf'.
+[2026-12-03 21:18:08.903] [core] [info] [ErrorReport.cpp:65] <Sound device information>
+[2026-12-03 21:18:08.908] [core] [info] [ErrorReport.cpp:65] No playback device found.
+[2026-12-03 21:18:08.908] [core] [info] [ReadingLanguageLog.cpp:48] > UI language = en, item names translated.
+[2026-12-03 21:18:08.908] [core] [info] [ErrorReport.cpp:65] <Text input information>
+[2026-12-03 21:18:08.908] [core] [info] [ErrorReport.cpp:65] Backend		: SDL3
+[2026-12-03 21:18:08.908] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.920] [render] [info] Light mood set in world -1 (off, strength 100%): base 1 figures 1 dynamic gain 1 background 1 sun 1 highlight knee 1 shadow keep 0 shade cool 0 bright 1
+[2026-12-03 21:18:08.920] [render] [info] Light mood rebuilt the static map light in 2.38 ms
+[2026-12-03 21:18:08.940] [render] [info] Enhanced lighting off
+[2026-12-03 21:18:08.940] [render] [info] Enhanced dynamic lights off
+[2026-12-03 21:18:08.940] [render] [info] Enhanced sunlight off
+[2026-12-03 21:18:08.940] [render] [info] Post-processing off
+[2026-12-03 21:18:08.940] [render] [info] Look Classic
+[2026-12-03 21:18:08.969] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:08.969] [core] [info] [ErrorReport.cpp:65] <UI font>
+[2026-12-03 21:18:08.969] [core] [info] [ErrorReport.cpp:65] Source		: Win32 GDI (system fonts)
+[2026-12-03 21:18:08.969] [core] [info] [ErrorReport.cpp:65] -------------------------------------------------------------------------------------
+[2026-12-03 21:18:09.017] [control] [info] control socket listening on D:\WorkSpace\qa-i135\ctrl-matrix.sock
+[2026-12-03 21:18:09.036] [render] [info] Anti-aliasing switched: off (this GPU supports up to 8x)
+[2026-12-03 21:18:09.081] [data] [warning] [DataIssueReport.cpp:29] Sound files warning: Data/Audio/SoundFiles.json: sounds[162].file: Data/Sound/BattleCastle/oProtectionDis.wav is not in the client folder: the sound is silent
+[2026-12-03 21:18:09.081] [data] [warning] [DataIssueReport.cpp:29] Sound files warning: Data/Audio/SoundFiles.json: sounds[167].file: Data/Sound/BattleCastle/mGMercAttack.wav is not in the client folder: the sound is silent
+[2026-12-03 21:18:09.081] [data] [warning] [DataIssueReport.cpp:29] Sound files warning: Data/Audio/SoundFiles.json: sounds[257].file: Data/Sound/BattleCastle/sDStunCancel.wav is not in the client folder: the sound is silent
+[2026-12-03 21:18:09.081] [data] [warning] [DataIssueReport.cpp:29] Sound files warning: Data/Audio/SoundFiles.json: sounds[260].file: Data/Sound/BattleCastle/sDStunCancel.wav is not in the client folder: the sound is silent
+[2026-12-03 21:18:09.081] [data] [info] [SoundFileStorage.cpp:75] Loaded 389 sound files from Data/Audio/SoundFiles.json in 3.5 ms
+[2026-12-03 21:18:09.081] [data] [info] [SoundEventStorage.cpp:64] Loaded 4 sound events from Data/Audio/SoundEvents.json
+[2026-12-03 21:18:09.109] [core] [info] [ErrorReport.cpp:65] > First Load Files OK.
+[2026-12-03 21:18:09.162] [data] [info] [LookDataHandler.cpp:40] Loaded 145 render styles from Data/Effects in 3.5 ms
+[2026-12-03 21:18:09.162] [data] [info] [LookDataHandler.cpp:40] Loaded 16 item effects from Data/Effects in 0.3 ms
+[2026-12-03 21:18:09.181] [data] [info] [ItemDataHandler.cpp:367] Loaded 1253 item models from Data\Items\Models in 19.3 ms
+[2026-12-03 21:18:09.184] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\balhalla_sword.bmd (Type=1199)
+[2026-12-03 21:18:09.184] [data] [warning] [ItemModelLoader.cpp:76] Item model (0,29): pack model file Data/s9/Item/balhalla_sword.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9BalhallaSword: all its items are affected)
+[2026-12-03 21:18:09.184] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\asura.bmd (Type=1200)
+[2026-12-03 21:18:09.184] [data] [warning] [ItemModelLoader.cpp:76] Item model (0,30): pack model file Data/s9/Item/asura.bmd is not present; skipped (Data/Items/Models/Group00_Sword.json)
+[2026-12-03 21:18:09.184] [data] [warning] [ItemModelLoader.cpp:76] Item model (0,36): pack model file Data/s9/Item/balhalla_sword.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9BalhallaSword: all its items are affected)
+[2026-12-03 21:18:09.184] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\blastbreak.bmd (Type=1207)
+[2026-12-03 21:18:09.184] [data] [warning] [ItemModelLoader.cpp:76] Item model (0,37): pack model file Data/s9/Item/blastbreak.bmd is not present; skipped (Data/Items/Models/Group00_Sword.json)
+[2026-12-03 21:18:09.184] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cokcangki.bmd (Type=1211)
+[2026-12-03 21:18:09.184] [data] [warning] [ItemModelLoader.cpp:76] Item model (0,41): pack model file Data/s9/Item/cokcangki.bmd is not present; skipped (Data/Items/Models/Group00_Sword.json)
+[2026-12-03 21:18:09.186] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\thunder_bolt.bmd (Type=2213)
+[2026-12-03 21:18:09.186] [data] [warning] [ItemModelLoader.cpp:76] Item model (2,19): pack model file Data/s9/Item/thunder_bolt.bmd is not present; skipped (Data/Items/Models/Group02_Mace.json)
+[2026-12-03 21:18:09.186] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hornofsteel.bmd (Type=2214)
+[2026-12-03 21:18:09.186] [data] [warning] [ItemModelLoader.cpp:76] Item model (2,20): pack model file Data/s9/Item/hornofsteel.bmd is not present; skipped (Data/Items/Models/Group02_Mace.json)
+[2026-12-03 21:18:09.187] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MagmaSpear.bmd (Type=2718)
+[2026-12-03 21:18:09.187] [data] [warning] [ItemModelLoader.cpp:76] Item model (3,12): pack model file Data/s9/Item/MagmaSpear.bmd is not present; skipped (Data/Items/Models/Group03_Spear.json)
+[2026-12-03 21:18:09.189] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\bow26.bmd (Type=3243)
+[2026-12-03 21:18:09.189] [data] [warning] [ItemModelLoader.cpp:76] Item model (4,25): pack model file Data/s9/Item/bow26.bmd is not present; skipped (Data/Items/Models/Group04_Bow.json)
+[2026-12-03 21:18:09.189] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\devilcrossbow.bmd (Type=3244)
+[2026-12-03 21:18:09.189] [data] [warning] [ItemModelLoader.cpp:76] Item model (4,26): pack model file Data/s9/Item/devilcrossbow.bmd is not present; skipped (Data/Items/Models/Group04_Bow.json)
+[2026-12-03 21:18:09.192] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MiracleStaff.bmd (Type=3765)
+[2026-12-03 21:18:09.192] [data] [warning] [ItemModelLoader.cpp:76] Item model (5,35): pack model file Data/s9/Item/MiracleStaff.bmd is not present; skipped (Data/Items/Models/Group05_Staff.json)
+[2026-12-03 21:18:09.192] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\kerberos_spear_dark_road.bmd (Type=3767)
+[2026-12-03 21:18:09.192] [data] [warning] [ItemModelLoader.cpp:76] Item model (5,37): pack model file Data/s9/Item/kerberos_spear_dark_road.bmd is not present; skipped (Data/Items/Models/Group05_Staff.json)
+[2026-12-03 21:18:09.194] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\CrazyWind.bmd (Type=4264)
+[2026-12-03 21:18:09.194] [data] [warning] [ItemModelLoader.cpp:76] Item model (6,22): pack model file Data/s9/Item/CrazyWind.bmd is not present; skipped (Data/Items/Models/Group06_Shield.json)
+[2026-12-03 21:18:09.194] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\light_road.bmd (Type=4265)
+[2026-12-03 21:18:09.194] [data] [warning] [ItemModelLoader.cpp:76] Item model (6,23): pack model file Data/s9/Item/light_road.bmd is not present; skipped (Data/Items/Models/Group06_Shield.json)
+[2026-12-03 21:18:09.194] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\darkdevilS.bmd (Type=4266)
+[2026-12-03 21:18:09.194] [data] [warning] [ItemModelLoader.cpp:76] Item model (6,24): pack model file Data/s9/Item/darkdevilS.bmd is not present; skipped (Data/Items/Models/Group06_Shield.json)
+[2026-12-03 21:18:09.194] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hellnights.bmd (Type=4267)
+[2026-12-03 21:18:09.194] [data] [warning] [ItemModelLoader.cpp:76] Item model (6,25): pack model file Data/s9/Item/hellnights.bmd is not present; skipped (Data/Items/Models/Group06_Shield.json)
+[2026-12-03 21:18:09.194] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\AmbitionShield.bmd (Type=4268)
+[2026-12-03 21:18:09.194] [data] [warning] [ItemModelLoader.cpp:76] Item model (6,26): pack model file Data/s9/Item/AmbitionShield.bmd is not present; skipped (Data/Items/Models/Group06_Shield.json)
+[2026-12-03 21:18:09.197] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale75.bmd (Type=4808)
+[2026-12-03 21:18:09.197] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,54): pack model file Data/s9/Item/HelmMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Helmmale75: all its items are affected)
+[2026-12-03 21:18:09.197] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale56.bmd (Type=4809)
+[2026-12-03 21:18:09.198] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,55): pack model file Data/s9/Item/HelmMale56.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.198] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMail3003.bmd (Type=4810)
+[2026-12-03 21:18:09.198] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,56): pack model file Data/s9/Item/HelmMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Helmmail3003: all its items are affected)
+[2026-12-03 21:18:09.198] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale4005.bmd (Type=4812)
+[2026-12-03 21:18:09.198] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,58): pack model file Data/s9/Item/HelmMale4005.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,74): pack model file Data/s9/Item/HelmMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Helmmale75: all its items are affected)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,75): pack model file Data/s9/Item/HelmMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Helmmail3003: all its items are affected)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale02.bmd (Type=4832)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,78): pack model file Data/s9/Item/HelmMale02.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale04.bmd (Type=4833)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,79): pack model file Data/s9/Item/HelmMale04.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmElf05.bmd (Type=4834)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,80): pack model file Data/s9/Item/HelmElf05.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale26.bmd (Type=4835)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,81): pack model file Data/s9/Item/HelmMale26.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale41.bmd (Type=4836)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,82): pack model file Data/s9/Item/HelmMale41.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.199] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\HelmMale60.bmd (Type=4837)
+[2026-12-03 21:18:09.199] [data] [warning] [ItemModelLoader.cpp:76] Item model (7,83): pack model file Data/s9/Item/HelmMale60.bmd is not present; skipped (Data/Items/Models/Group07_Helm.json)
+[2026-12-03 21:18:09.205] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale75.bmd (Type=5320)
+[2026-12-03 21:18:09.205] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,54): pack model file Data/s9/Item/ArmorMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormale75: all its items are affected)
+[2026-12-03 21:18:09.205] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale56.bmd (Type=5321)
+[2026-12-03 21:18:09.205] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,55): pack model file Data/s9/Item/ArmorMale56.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.205] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMail3003.bmd (Type=5322)
+[2026-12-03 21:18:09.205] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,56): pack model file Data/s9/Item/ArmorMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormail3003: all its items are affected)
+[2026-12-03 21:18:09.205] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale4003.bmd (Type=5323)
+[2026-12-03 21:18:09.205] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,57): pack model file Data/s9/Item/ArmorMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormale4003: all its items are affected)
+[2026-12-03 21:18:09.205] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale4005.bmd (Type=5324)
+[2026-12-03 21:18:09.205] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,58): pack model file Data/s9/Item/ArmorMale4005.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,74): pack model file Data/s9/Item/ArmorMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormale75: all its items are affected)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,75): pack model file Data/s9/Item/ArmorMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormail3003: all its items are affected)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,76): pack model file Data/s9/Item/ArmorMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Armormale4003: all its items are affected)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale02.bmd (Type=5344)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,78): pack model file Data/s9/Item/ArmorMale02.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale04.bmd (Type=5345)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,79): pack model file Data/s9/Item/ArmorMale04.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorElf05.bmd (Type=5346)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,80): pack model file Data/s9/Item/ArmorElf05.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale26.bmd (Type=5347)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,81): pack model file Data/s9/Item/ArmorMale26.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale41.bmd (Type=5348)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,82): pack model file Data/s9/Item/ArmorMale41.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.207] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ArmorMale60.bmd (Type=5349)
+[2026-12-03 21:18:09.207] [data] [warning] [ItemModelLoader.cpp:76] Item model (8,83): pack model file Data/s9/Item/ArmorMale60.bmd is not present; skipped (Data/Items/Models/Group08_Armor.json)
+[2026-12-03 21:18:09.211] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale75.bmd (Type=5832)
+[2026-12-03 21:18:09.211] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,54): pack model file Data/s9/Item/PantMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmale75: all its items are affected)
+[2026-12-03 21:18:09.211] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale56.bmd (Type=5833)
+[2026-12-03 21:18:09.211] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,55): pack model file Data/s9/Item/PantMale56.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.211] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMail3003.bmd (Type=5834)
+[2026-12-03 21:18:09.211] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,56): pack model file Data/s9/Item/PantMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmail3003: all its items are affected)
+[2026-12-03 21:18:09.211] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale4003.bmd (Type=5835)
+[2026-12-03 21:18:09.211] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,57): pack model file Data/s9/Item/PantMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmale4003: all its items are affected)
+[2026-12-03 21:18:09.211] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale4005.bmd (Type=5836)
+[2026-12-03 21:18:09.211] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,58): pack model file Data/s9/Item/PantMale4005.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,74): pack model file Data/s9/Item/PantMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmale75: all its items are affected)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,75): pack model file Data/s9/Item/PantMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmail3003: all its items are affected)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,76): pack model file Data/s9/Item/PantMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pantmale4003: all its items are affected)
+[2026-12-03 21:18:09.212] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale02.bmd (Type=5856)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,78): pack model file Data/s9/Item/PantMale02.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.212] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale04.bmd (Type=5857)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,79): pack model file Data/s9/Item/PantMale04.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.212] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantElf05.bmd (Type=5858)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,80): pack model file Data/s9/Item/PantElf05.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.212] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale26.bmd (Type=5859)
+[2026-12-03 21:18:09.212] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,81): pack model file Data/s9/Item/PantMale26.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.213] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale41.bmd (Type=5860)
+[2026-12-03 21:18:09.213] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,82): pack model file Data/s9/Item/PantMale41.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.213] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PantMale60.bmd (Type=5861)
+[2026-12-03 21:18:09.213] [data] [warning] [ItemModelLoader.cpp:76] Item model (9,83): pack model file Data/s9/Item/PantMale60.bmd is not present; skipped (Data/Items/Models/Group09_Pants.json)
+[2026-12-03 21:18:09.217] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale75.bmd (Type=6344)
+[2026-12-03 21:18:09.217] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,54): pack model file Data/s9/Item/GloveMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemale75: all its items are affected)
+[2026-12-03 21:18:09.217] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale56.bmd (Type=6345)
+[2026-12-03 21:18:09.217] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,55): pack model file Data/s9/Item/GloveMale56.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.217] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMail3003.bmd (Type=6346)
+[2026-12-03 21:18:09.217] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,56): pack model file Data/s9/Item/GloveMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemail3003: all its items are affected)
+[2026-12-03 21:18:09.217] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale4003.bmd (Type=6347)
+[2026-12-03 21:18:09.217] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,57): pack model file Data/s9/Item/GloveMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemale4003: all its items are affected)
+[2026-12-03 21:18:09.217] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale4005.bmd (Type=6348)
+[2026-12-03 21:18:09.217] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,58): pack model file Data/s9/Item/GloveMale4005.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,74): pack model file Data/s9/Item/GloveMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemale75: all its items are affected)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,75): pack model file Data/s9/Item/GloveMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemail3003: all its items are affected)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,76): pack model file Data/s9/Item/GloveMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Glovemale4003: all its items are affected)
+[2026-12-03 21:18:09.218] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale02.bmd (Type=6368)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,78): pack model file Data/s9/Item/GloveMale02.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.218] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale04.bmd (Type=6369)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,79): pack model file Data/s9/Item/GloveMale04.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.218] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveElf05.bmd (Type=6370)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,80): pack model file Data/s9/Item/GloveElf05.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.218] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale26.bmd (Type=6371)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,81): pack model file Data/s9/Item/GloveMale26.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.218] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GloveMale41.bmd (Type=6372)
+[2026-12-03 21:18:09.218] [data] [warning] [ItemModelLoader.cpp:76] Item model (10,82): pack model file Data/s9/Item/GloveMale41.bmd is not present; skipped (Data/Items/Models/Group10_Gloves.json)
+[2026-12-03 21:18:09.222] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale75.bmd (Type=6856)
+[2026-12-03 21:18:09.222] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,54): pack model file Data/s9/Item/BootMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmale75: all its items are affected)
+[2026-12-03 21:18:09.222] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale56.bmd (Type=6857)
+[2026-12-03 21:18:09.222] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,55): pack model file Data/s9/Item/BootMale56.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.222] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMail3003.bmd (Type=6858)
+[2026-12-03 21:18:09.222] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,56): pack model file Data/s9/Item/BootMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmail3003: all its items are affected)
+[2026-12-03 21:18:09.222] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale4003.bmd (Type=6859)
+[2026-12-03 21:18:09.222] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,57): pack model file Data/s9/Item/BootMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmale4003: all its items are affected)
+[2026-12-03 21:18:09.222] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale4005.bmd (Type=6860)
+[2026-12-03 21:18:09.222] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,58): pack model file Data/s9/Item/BootMale4005.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.223] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,74): pack model file Data/s9/Item/BootMale75.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmale75: all its items are affected)
+[2026-12-03 21:18:09.223] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,75): pack model file Data/s9/Item/BootMail3003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmail3003: all its items are affected)
+[2026-12-03 21:18:09.223] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,76): pack model file Data/s9/Item/BootMale4003.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Bootmale4003: all its items are affected)
+[2026-12-03 21:18:09.223] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale02.bmd (Type=6880)
+[2026-12-03 21:18:09.223] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,78): pack model file Data/s9/Item/BootMale02.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.224] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale04.bmd (Type=6881)
+[2026-12-03 21:18:09.224] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,79): pack model file Data/s9/Item/BootMale04.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.224] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootElf05.bmd (Type=6882)
+[2026-12-03 21:18:09.224] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,80): pack model file Data/s9/Item/BootElf05.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.224] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale26.bmd (Type=6883)
+[2026-12-03 21:18:09.224] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,81): pack model file Data/s9/Item/BootMale26.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.224] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale41.bmd (Type=6884)
+[2026-12-03 21:18:09.224] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,82): pack model file Data/s9/Item/BootMale41.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.224] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BootMale60.bmd (Type=6885)
+[2026-12-03 21:18:09.224] [data] [warning] [ItemModelLoader.cpp:76] Item model (11,83): pack model file Data/s9/Item/BootMale60.bmd is not present; skipped (Data/Items/Models/Group11_Boots.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\attgempiece.bmd (Type=7458)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,144): pack model file Data/s9/Item/attgempiece.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Attgempiece: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\attjewel.bmd (Type=7459)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,145): pack model file Data/s9/Item/attjewel.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ElixirPiece.bmd (Type=7460)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,146): pack model file Data/s9/Item/ElixirPiece.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Elixirpiece: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Elixir.bmd (Type=7461)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,147): pack model file Data/s9/Item/Elixir.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,148): pack model file Data/s9/Item/attgempiece.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Attgempiece: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,149): pack model file Data/s9/Item/ElixirPiece.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Elixirpiece: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\gemmix.bmd (Type=7464)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,150): pack model file Data/s9/Item/gemmix.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\SpiritDust.bmd (Type=7465)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,151): pack model file Data/s9/Item/SpiritDust.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\penta02.bmd (Type=7514)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,200): pack model file Data/s9/Item/penta02.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta02: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\penta01.bmd (Type=7515)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,201): pack model file Data/s9/Item/penta01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta01: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PentaExShi.bmd (Type=7516)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,202): pack model file Data/s9/Item/PentaExShi.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexshi: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,203): pack model file Data/s9/Item/PentaExShi.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexshi: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PentaLiquid.bmd (Type=7518)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,204): pack model file Data/s9/Item/PentaLiquid.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaliquid: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,205): pack model file Data/s9/Item/PentaLiquid.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaliquid: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PentaExDan.bmd (Type=7520)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,206): pack model file Data/s9/Item/PentaExDan.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexdan: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,207): pack model file Data/s9/Item/PentaExDan.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexdan: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,208): pack model file Data/s9/Item/PentaExDan.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexdan: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,209): pack model file Data/s9/Item/penta01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta01: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,210): pack model file Data/s9/Item/PentaExShi.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexshi: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,211): pack model file Data/s9/Item/penta02.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta02: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,212): pack model file Data/s9/Item/penta01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta01: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,213): pack model file Data/s9/Item/PentaExDan.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Pentaexdan: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,214): pack model file Data/s9/Item/penta01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Penta01: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\RageErthel.bmd (Type=7535)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,221): pack model file Data/s9/Item/RageErthel.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\blessing.bmd (Type=7545)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,231): pack model file Data/s9/Item/blessing.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\NobleErthel.bmd (Type=7555)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,241): pack model file Data/s9/Item/NobleErthel.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\holyE.bmd (Type=7565)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,251): pack model file Data/s9/Item/holyE.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ExtremeErthel.bmd (Type=7575)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,261): pack model file Data/s9/Item/ExtremeErthel.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cape_of_death.bmd (Type=7576)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,262): pack model file Data/s9/Item/cape_of_death.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\chaoswing.bmd (Type=7577)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,263): pack model file Data/s9/Item/chaoswing.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\magic_wing.bmd (Type=7578)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,264): pack model file Data/s9/Item/magic_wing.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\flamewing.bmd (Type=7579)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,265): pack model file Data/s9/Item/flamewing.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ConquerorWing.bmd (Type=7580)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,266): pack model file Data/s9/Item/ConquerorWing.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Conquerorwing: all its items are affected)
+[2026-12-03 21:18:09.228] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\angel_devil_wing.bmd (Type=7581)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,267): pack model file Data/s9/Item/angel_devil_wing.bmd is not present; skipped (Data/Items/Models/Group12_Wing.json)
+[2026-12-03 21:18:09.228] [data] [warning] [ItemModelLoader.cpp:76] Item model (12,268): pack model file Data/s9/Item/ConquerorWing.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Conquerorwing: all its items are affected)
+[2026-12-03 21:18:09.234] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PandaPetRing_brown.bmd (Type=7903)
+[2026-12-03 21:18:09.234] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,77): pack model file Data/s9/Item/PandaPetRing_brown.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.234] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PandaPetRing_pink.bmd (Type=7904)
+[2026-12-03 21:18:09.234] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,78): pack model file Data/s9/Item/PandaPetRing_pink.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\SpiritMapPiece.bmd (Type=7971)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,145): pack model file Data/s9/Item/SpiritMapPiece.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\SpiritMap.bmd (Type=7972)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,146): pack model file Data/s9/Item/SpiritMap.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\trophy.bmd (Type=7973)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,147): pack model file Data/s9/Item/trophy.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\FRpotionD.bmd (Type=7974)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,148): pack model file Data/s9/Item/FRpotionD.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\FRpotionA.bmd (Type=7975)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,149): pack model file Data/s9/Item/FRpotionA.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\FRpotionC.bmd (Type=7976)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,150): pack model file Data/s9/Item/FRpotionC.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MSIitemGreen.bmd (Type=7978)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,152): pack model file Data/s9/Item/MSIitemGreen.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemgreen: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MSIitemBlue.bmd (Type=7979)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,153): pack model file Data/s9/Item/MSIitemBlue.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemblue: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MSIitemRed.bmd (Type=7980)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,154): pack model file Data/s9/Item/MSIitemRed.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemred: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MSIitemBlack.bmd (Type=7981)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,155): pack model file Data/s9/Item/MSIitemBlack.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemblack: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,156): pack model file Data/s9/Item/MSIitemGreen.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemgreen: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,157): pack model file Data/s9/Item/MSIitemBlue.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemblue: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,158): pack model file Data/s9/Item/MSIitemRed.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemred: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,159): pack model file Data/s9/Item/MSIitemBlack.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Msiitemblack: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\suhocham01.bmd (Type=7986)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,160): pack model file Data/s9/Item/suhocham01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Suhocham01: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,161): pack model file Data/s9/Item/suhocham01.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Suhocham01: all its items are affected)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\RobotRing.bmd (Type=7989)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,163): pack model file Data/s9/Item/RobotRing.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\RobotRing_gold.bmd (Type=7990)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,164): pack model file Data/s9/Item/RobotRing_gold.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\monkyRing.bmd (Type=7991)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,165): pack model file Data/s9/Item/monkyRing.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\necklace.bmd (Type=7997)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,171): pack model file Data/s9/Item/necklace.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hardnecklace.bmd (Type=7998)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,172): pack model file Data/s9/Item/hardnecklace.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\finalgori.bmd (Type=7999)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,173): pack model file Data/s9/Item/finalgori.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.238] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ProGuardRing.bmd (Type=8001)
+[2026-12-03 21:18:09.238] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,175): pack model file Data/s9/Item/ProGuardRing.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GuardRing.bmd (Type=8002)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,176): pack model file Data/s9/Item/GuardRing.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IVmonmarkA.bmd (Type=8003)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,177): pack model file Data/s9/Item/IVmonmarkA.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarka: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,178): pack model file Data/s9/Item/IVmonmarkA.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarka: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,179): pack model file Data/s9/Item/IVmonmarkA.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarka: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IVmonmarkB.bmd (Type=8006)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,180): pack model file Data/s9/Item/IVmonmarkB.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarkb: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,181): pack model file Data/s9/Item/IVmonmarkB.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarkb: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\PetEgg.bmd (Type=8036)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,210): pack model file Data/s9/Item/PetEgg.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Petegg: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\evolutionstone.bmd (Type=8037)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,211): pack model file Data/s9/Item/evolutionstone.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\dragonpet.bmd (Type=8038)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,212): pack model file Data/s9/Item/dragonpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\dragonpet_evol.bmd (Type=8039)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,213): pack model file Data/s9/Item/dragonpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\stonepet.bmd (Type=8040)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,214): pack model file Data/s9/Item/stonepet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\stonepet_evol.bmd (Type=8041)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,215): pack model file Data/s9/Item/stonepet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\mermaidpet.bmd (Type=8042)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,216): pack model file Data/s9/Item/mermaidpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\mermaidpet_evol.bmd (Type=8043)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,217): pack model file Data/s9/Item/mermaidpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\satanpet.bmd (Type=8044)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,218): pack model file Data/s9/Item/satanpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\satanpet_evol.bmd (Type=8045)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,219): pack model file Data/s9/Item/satanpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,220): pack model file Data/s9/Item/PetEgg.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Petegg: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,221): pack model file Data/s9/Item/PetEgg.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Petegg: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,222): pack model file Data/s9/Item/PetEgg.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Petegg: all its items are affected)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\williumpet.bmd (Type=8049)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,223): pack model file Data/s9/Item/williumpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\williumpet_evol.bmd (Type=8050)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,224): pack model file Data/s9/Item/williumpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\polpet.bmd (Type=8051)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,225): pack model file Data/s9/Item/polpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\polpet_evol.bmd (Type=8052)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,226): pack model file Data/s9/Item/polpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Kironpet.bmd (Type=8053)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,227): pack model file Data/s9/Item/Kironpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Kironpet_evol.bmd (Type=8054)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,228): pack model file Data/s9/Item/Kironpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\wooparoopet.bmd (Type=8055)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,229): pack model file Data/s9/Item/wooparoopet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\wooparoopet_evol.bmd (Type=8056)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,230): pack model file Data/s9/Item/wooparoopet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\wolfpet.bmd (Type=8057)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,231): pack model file Data/s9/Item/wolfpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\wolfpet_evol.bmd (Type=8058)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,232): pack model file Data/s9/Item/wolfpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Witchpet.bmd (Type=8059)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,233): pack model file Data/s9/Item/Witchpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Witchpet_evol.bmd (Type=8060)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,234): pack model file Data/s9/Item/Witchpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Skullpet.bmd (Type=8061)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,235): pack model file Data/s9/Item/Skullpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Skullpet_evol.bmd (Type=8062)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,236): pack model file Data/s9/Item/Skullpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\pumpipet.bmd (Type=8063)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,237): pack model file Data/s9/Item/pumpipet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\pumpipet_evol.bmd (Type=8064)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,238): pack model file Data/s9/Item/pumpipet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\spellst01.bmd (Type=8065)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,239): pack model file Data/s9/Item/spellst01.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\spellst02.bmd (Type=8066)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,240): pack model file Data/s9/Item/spellst02.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\sabatpet.bmd (Type=8067)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,241): pack model file Data/s9/Item/sabatpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\sabatpet_evol.bmd (Type=8068)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,242): pack model file Data/s9/Item/sabatpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Lycanpet.bmd (Type=8069)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,243): pack model file Data/s9/Item/Lycanpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Lycanpet_evol.bmd (Type=8070)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,244): pack model file Data/s9/Item/Lycanpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tobypet.bmd (Type=8071)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,245): pack model file Data/s9/Item/tobypet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tobypet_evol.bmd (Type=8072)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,246): pack model file Data/s9/Item/tobypet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\seirenpet.bmd (Type=8078)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,252): pack model file Data/s9/Item/seirenpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\seirenpet_evol.bmd (Type=8079)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,253): pack model file Data/s9/Item/seirenpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Behemothpet.bmd (Type=8080)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,254): pack model file Data/s9/Item/Behemothpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Behemothpet_evol.bmd (Type=8081)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,255): pack model file Data/s9/Item/Behemothpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\loglepet.bmd (Type=8082)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,256): pack model file Data/s9/Item/loglepet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\loglepet_evol.bmd (Type=8083)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,257): pack model file Data/s9/Item/loglepet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\minopet.bmd (Type=8084)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,258): pack model file Data/s9/Item/minopet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\minopet_evol.bmd (Type=8085)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,259): pack model file Data/s9/Item/minopet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\houndpet.bmd (Type=8086)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,260): pack model file Data/s9/Item/houndpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\houndpet_evol.bmd (Type=8087)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,261): pack model file Data/s9/Item/houndpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tribepet.bmd (Type=8088)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,262): pack model file Data/s9/Item/tribepet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tribepet_evol.bmd (Type=8089)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,263): pack model file Data/s9/Item/tribepet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\bogeonpet.bmd (Type=8090)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,264): pack model file Data/s9/Item/bogeonpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.239] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\bogeonpet_evol.bmd (Type=8091)
+[2026-12-03 21:18:09.239] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,265): pack model file Data/s9/Item/bogeonpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cyclopspet.bmd (Type=8092)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,266): pack model file Data/s9/Item/cyclopspet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cyclopspet_evol.bmd (Type=8093)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,267): pack model file Data/s9/Item/cyclopspet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DarknessRing.bmd (Type=8094)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,268): pack model file Data/s9/Item/DarknessRing.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Bonpeupet.bmd (Type=8096)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,270): pack model file Data/s9/Item/Bonpeupet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Bonpeupet_evol.bmd (Type=8097)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,271): pack model file Data/s9/Item/Bonpeupet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hawkpet.bmd (Type=8098)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,272): pack model file Data/s9/Item/hawkpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hawkpet_evol.bmd (Type=8099)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,273): pack model file Data/s9/Item/hawkpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MuTpet.bmd (Type=8100)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,274): pack model file Data/s9/Item/MuTpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MuTpet_evol.bmd (Type=8101)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,275): pack model file Data/s9/Item/MuTpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ProofOfConqueror.bmd (Type=8102)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,276): pack model file Data/s9/Item/ProofOfConqueror.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\ProofOfOrdeal.bmd (Type=8103)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,277): pack model file Data/s9/Item/ProofOfOrdeal.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\mantispet.bmd (Type=8104)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,278): pack model file Data/s9/Item/mantispet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\mantispet_evol.bmd (Type=8105)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,279): pack model file Data/s9/Item/mantispet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\scolpipet.bmd (Type=8106)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,280): pack model file Data/s9/Item/scolpipet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\scolpipet_evol.bmd (Type=8107)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,281): pack model file Data/s9/Item/scolpipet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\chaferpet.bmd (Type=8108)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,282): pack model file Data/s9/Item/chaferpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\chaferpet_evol.bmd (Type=8109)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,283): pack model file Data/s9/Item/chaferpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cosgirlpet.bmd (Type=8116)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,290): pack model file Data/s9/Item/cosgirlpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cosgirlpet_evol.bmd (Type=8117)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,291): pack model file Data/s9/Item/cosgirlpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\taegeukgirlpet.bmd (Type=8118)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,292): pack model file Data/s9/Item/taegeukgirlpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\taegeukgirlpet_evol.bmd (Type=8119)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,293): pack model file Data/s9/Item/taegeukgirlpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\SportyGirlpet.bmd (Type=8120)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,294): pack model file Data/s9/Item/SportyGirlpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\SportyGirlpet_evol.bmd (Type=8121)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,295): pack model file Data/s9/Item/SportyGirlpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\baelpet.bmd (Type=8122)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,296): pack model file Data/s9/Item/baelpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\baelpet_evol.bmd (Type=8123)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,297): pack model file Data/s9/Item/baelpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\gapppet.bmd (Type=8124)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,298): pack model file Data/s9/Item/gapppet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\gapppet_evol.bmd (Type=8125)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,299): pack model file Data/s9/Item/gapppet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tapppet.bmd (Type=8126)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,300): pack model file Data/s9/Item/tapppet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\tapppet_evol.bmd (Type=8127)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,301): pack model file Data/s9/Item/tapppet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Frozenpet.bmd (Type=8128)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,302): pack model file Data/s9/Item/Frozenpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\Frozenpet_evol.bmd (Type=8129)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,303): pack model file Data/s9/Item/Frozenpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\lurepet.bmd (Type=8130)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,304): pack model file Data/s9/Item/lurepet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\lurepet_evol.bmd (Type=8131)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,305): pack model file Data/s9/Item/lurepet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\persilpet.bmd (Type=8132)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,306): pack model file Data/s9/Item/persilpet.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\persilpet_evol.bmd (Type=8133)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,307): pack model file Data/s9/Item/persilpet_evol.bmd is not present; skipped (Data/Items/Models/Group13_Helper.json)
+[2026-12-03 21:18:09.240] [data] [warning] [ItemModelLoader.cpp:76] Item model (13,350): pack model file Data/s9/Item/PetEgg.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Petegg: all its items are affected)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DeathKingBone.bmd (Type=8514)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,176): pack model file Data/s9/Item/DeathKingBone.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\hellmine.bmd (Type=8515)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,177): pack model file Data/s9/Item/hellmine.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DarkPhoenixBz.bmd (Type=8516)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,178): pack model file Data/s9/Item/DarkPhoenixBz.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\deathsoul.bmd (Type=8517)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,179): pack model file Data/s9/Item/deathsoul.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\icewalker.bmd (Type=8518)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,180): pack model file Data/s9/Item/icewalker.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MDfur.bmd (Type=8519)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,181): pack model file Data/s9/Item/MDfur.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\GiantIce.bmd (Type=8520)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,182): pack model file Data/s9/Item/GiantIce.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\coulposion.bmd (Type=8521)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,183): pack model file Data/s9/Item/coulposion.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\inightheart.bmd (Type=8522)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,184): pack model file Data/s9/Item/inightheart.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DMhorn.bmd (Type=8523)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,185): pack model file Data/s9/Item/DMhorn.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DarkGiantAx.bmd (Type=8524)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,186): pack model file Data/s9/Item/DarkGiantAx.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\dcoulblood.bmd (Type=8525)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,187): pack model file Data/s9/Item/dcoulblood.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\DarkIKsword.bmd (Type=8526)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,188): pack model file Data/s9/Item/DarkIKsword.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\bujuck01_blue.bmd (Type=8527)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,189): pack model file Data/s9/Item/bujuck01_blue.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\StrengamuletBlue.bmd (Type=8528)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,190): pack model file Data/s9/Item/StrengamuletBlue.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\TIstamp.bmd (Type=8547)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,209): pack model file Data/s9/Item/TIstamp.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cards01_minigame.bmd (Type=8553)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,215): pack model file Data/s9/Item/cards01_minigame.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\cards_minigame.bmd (Type=8554)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,216): pack model file Data/s9/Item/cards_minigame.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\itembox_gold.bmd (Type=8560)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,222): pack model file Data/s9/Item/itembox_gold.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9ItemboxGold: all its items are affected)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IVmonmarkC.bmd (Type=8562)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,224): pack model file Data/s9/Item/IVmonmarkC.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarkc: all its items are affected)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLdepencescroll.bmd (Type=8563)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,225): pack model file Data/s9/Item/MLdepencescroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLmagicscroll.bmd (Type=8564)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,226): pack model file Data/s9/Item/MLmagicscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLstrenthscroll.bmd (Type=8565)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,227): pack model file Data/s9/Item/MLstrenthscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLmanascroll.bmd (Type=8566)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,228): pack model file Data/s9/Item/MLmanascroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLangerscroll.bmd (Type=8567)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,229): pack model file Data/s9/Item/MLangerscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLhealingscroll.bmd (Type=8568)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,230): pack model file Data/s9/Item/MLhealingscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLbattlescroll.bmd (Type=8569)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,231): pack model file Data/s9/Item/MLbattlescroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLstrengscroll.bmd (Type=8570)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,232): pack model file Data/s9/Item/MLstrengscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,233): pack model file Data/s9/Item/itembox_gold.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9ItemboxGold: all its items are affected)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\MLquickscroll.bmd (Type=8573)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,235): pack model file Data/s9/Item/MLquickscroll.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IllusionBead_violet.bmd (Type=8574)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,236): pack model file Data/s9/Item/IllusionBead_violet.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IllusionBead_pink.bmd (Type=8575)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,237): pack model file Data/s9/Item/IllusionBead_pink.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IllusionBead_green.bmd (Type=8576)
+[2026-12-03 21:18:09.247] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,238): pack model file Data/s9/Item/IllusionBead_green.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.247] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IllusionBead_cyan.bmd (Type=8577)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,239): pack model file Data/s9/Item/IllusionBead_cyan.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\IllusionBead_blue.bmd (Type=8578)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,240): pack model file Data/s9/Item/IllusionBead_blue.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BIllusionBead.bmd (Type=8579)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,241): pack model file Data/s9/Item/BIllusionBead.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Billusionbead: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\crystal01.bmd (Type=8583)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,245): pack model file Data/s9/Item/crystal01.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\crystal02.bmd (Type=8584)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,246): pack model file Data/s9/Item/crystal02.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\crystal03.bmd (Type=8585)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,247): pack model file Data/s9/Item/crystal03.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox01.bmd (Type=8586)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,248): pack model file Data/s9/Item/rewardbox01.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox02.bmd (Type=8587)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,249): pack model file Data/s9/Item/rewardbox02.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox03.bmd (Type=8588)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,250): pack model file Data/s9/Item/rewardbox03.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox04.bmd (Type=8589)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,251): pack model file Data/s9/Item/rewardbox04.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox05.bmd (Type=8590)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,252): pack model file Data/s9/Item/rewardbox05.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\rewardbox06.bmd (Type=8591)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,253): pack model file Data/s9/Item/rewardbox06.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,258): pack model file Data/s9/Item/BIllusionBead.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Billusionbead: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,259): pack model file Data/s9/Item/BIllusionBead.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Billusionbead: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,260): pack model file Data/s9/Item/BIllusionBead.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Billusionbead: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,263): pack model file Data/s9/Item/IVmonmarkC.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarkc: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,264): pack model file Data/s9/Item/IVmonmarkC.bmd is not present; skipped (Data/Items/Models/SharedModels.json, shared model s9Ivmonmarkc: all its items are affected)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\RummyCard.bmd (Type=8615)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,277): pack model file Data/s9/Item/RummyCard.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.248] [data] [error] [LoadData.cpp:76] AccessModel failed: Data\s9\Item\BookPiece.bmd (Type=8616)
+[2026-12-03 21:18:09.248] [data] [warning] [ItemModelLoader.cpp:76] Item model (14,278): pack model file Data/s9/Item/BookPiece.bmd is not present; skipped (Data/Items/Models/Group14_Potion.json)
+[2026-12-03 21:18:09.258] [data] [info] [EffectDataHandler.cpp:39] Loaded 646 effect type names from Data/Effects in 3.9 ms
+[2026-12-03 21:18:09.948] [data] [info] [ItemDataHandler.cpp:321] Loaded 1254 items from Data\Items in 54.5 ms (item database build 6.81 ms)
+[2026-12-03 21:18:09.964] [data] [warning] [DataIssueReport.cpp:29] Monster data warning: Data/Monsters/Monsters.json: monster 252 name: the English name is empty: the game shows no name
+[2026-12-03 21:18:09.965] [data] [info] [MonsterDataHandler.cpp:143] Loaded 577 monsters from Data/Monsters/Monsters.json in 16.2 ms
+[2026-12-03 21:18:09.971] [data] [warning] [DataIssueReport.cpp:29] Monster models warning: Data/Monsters/Models.json: model MONSTER_MODEL_MOLT file: Data/Monster/Monster50.bmd is not in the client folder; the model has no body
+[2026-12-03 21:18:09.971] [data] [info] [MonsterDataHandler.cpp:161] Loaded 295 monster models from Data/Monsters/Models.json in 5.3 ms
+[2026-12-03 21:18:09.976] [data] [info] [MonsterDataHandler.cpp:183] Loaded 157 monster sound sets from Data/Monsters/Sounds.json in 5.7 ms
+[2026-12-03 21:18:09.977] [data] [info] [MapObjectSoundStorage.cpp:76] Loaded 9 map object sounds from Data/Maps/ObjectSounds.json in 0.3 ms
+[2026-12-03 21:18:09.984] [data] [info] [BuffStorage.cpp:146] Loaded 158 buffs from Data/Buffs/Buffs.json in 7.5 ms
+[2026-12-03 21:18:10.169] [render] [info] Texture load batch: 1739 files decoded on 8 threads; committing the last of them took 2 ms
+[2026-12-03 21:18:10.169] [render] [info] Texture filtering (startup): Classic, anisotropy 8; 1550 world textures (0 mipmapped), 220 screen-space; 95.2 MiB on the GPU; texture loading 330 ms, of which file reads 158 ms, mip chains 0 ms, uploads 116 ms (waiting for upload slots 2 ms)
+[2026-12-03 21:18:10.169] [render] [info] Startup data loaded 2044 ms after start; the longest frame of loading spent 380 ms on it
+[2026-12-03 21:18:10.169] [core] [info] [ErrorReport.cpp:65] > Loading ok.
+[2026-12-03 21:18:10.221] [render] [info] Texture load batch: 166 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:10.221] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1713 world textures (0 mipmapped), 210 screen-space; 115.4 MiB on the GPU; texture loading 368 ms, of which file reads 178 ms, mip chains 0 ms, uploads 128 ms (waiting for upload slots 2 ms)
+[2026-12-03 21:18:10.221] [render] [info] World 74 loaded in 52 ms, 2096 ms after start
+[2026-12-03 21:18:10.239] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:18:10.239] [dotnet] [info] NET: connect started, handle=1
+[2026-12-03 21:18:10.239] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:18:10.248] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:18:10.266] [dotnet] [info] NET: connected, handle=1
+[2026-12-03 21:18:10.357] [dotnet] [info] NET: First packet received -- handle=1 size=4 (callback path working)
+[2026-12-03 21:18:10.360] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:18:10.717] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:18:13.830] [core] [info] [ErrorReport.cpp:65] [ReceiveServerConnect]
+[2026-12-03 21:18:13.831] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:18:13.831] [dotnet] [info] NET: connect started, handle=2
+[2026-12-03 21:18:13.847] [dotnet] [info] NET: connected, handle=2
+[2026-12-03 21:18:13.942] [dotnet] [info] NET: First packet received -- handle=2 size=12 (callback path working)
+[2026-12-03 21:18:13.945] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:18:13.950] [core] [info] [ErrorReport.cpp:65] > Login Request.
+[2026-12-03 21:18:13.950] [core] [info] [ErrorReport.cpp:65] > Try to Login "test5"
+[2026-12-03 21:18:13.950] [dotnet] [info] NET: Login packet staged, handle=2, bytes=60
+[2026-12-03 21:18:14.130] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:18:14.145] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:18:14.166] [render] [info] Texture load batch: 80 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:14.166] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1631 world textures (0 mipmapped), 216 screen-space; 101.2 MiB on the GPU; texture loading 390 ms, of which file reads 189 ms, mip chains 0 ms, uploads 136 ms (waiting for upload slots 2 ms)
+[2026-12-03 21:18:14.166] [render] [info] World 75 loaded in 21 ms, 6041 ms after start
+[2026-12-03 21:18:14.206] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:18:14.209] [render] [info] SDL_gpu -- terrain heights uploaded (version 4)
+[2026-12-03 21:18:14.213] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:18:14.235] [scenes] [info] [MainScene.cpp:153] Character selected: slot 1
+[2026-12-03 21:18:14.235] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:18:14.235] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:14.275] [render] [info] Texture load batch: 83 files decoded on 8 threads; committing the last of them took 2 ms
+[2026-12-03 21:18:14.275] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1638 world textures (0 mipmapped), 224 screen-space; 97.6 MiB on the GPU; texture loading 436 ms, of which file reads 204 ms, mip chains 0 ms, uploads 150 ms (waiting for upload slots 5 ms)
+[2026-12-03 21:18:14.275] [render] [info] World 4 loaded in 31 ms, 6150 ms after start
+[2026-12-03 21:18:14.280] [render] [info] SDL_gpu -- terrain heights uploaded (version 6)
+[2026-12-03 21:18:14.280] [render] [info] Colour grading: map 3 has no table (Data\Grading\World4.png); not graded
+[2026-12-03 21:18:15.278] [dotnet] [info] NET: disconnected, handle=2
+[2026-12-03 21:18:15.282] [core] [info] [ErrorReport.cpp:65] > Connection lost in game - starting auto-reconnect. 
+[2026-12-03 21:18:15.282] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:15.297] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:18:15.297] [dotnet] [info] NET: connect started, handle=3
+[2026-12-03 21:18:15.313] [dotnet] [info] NET: connected, handle=3
+[2026-12-03 21:18:15.386] [render] [info] Texture load batch: 162 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:15.386] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1718 world textures (0 mipmapped), 254 screen-space; 120.3 MiB on the GPU; texture loading 506 ms, of which file reads 230 ms, mip chains 0 ms, uploads 177 ms (waiting for upload slots 12 ms)
+[2026-12-03 21:18:15.386] [render] [info] World 74 loaded in 56 ms, 7261 ms after start
+[2026-12-03 21:18:15.389] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:18:15.399] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:18:16.934] [dotnet] [info] NET: First packet received -- handle=3 size=12 (callback path working)
+[2026-12-03 21:18:16.945] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:18:16.946] [dotnet] [info] NET: Login packet staged, handle=3, bytes=60
+[2026-12-03 21:18:17.113] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:18:17.129] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:18:17.149] [render] [info] Texture load batch: 80 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:17.149] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1636 world textures (0 mipmapped), 254 screen-space; 104.9 MiB on the GPU; texture loading 524 ms, of which file reads 239 ms, mip chains 0 ms, uploads 183 ms (waiting for upload slots 13 ms)
+[2026-12-03 21:18:17.149] [render] [info] World 75 loaded in 20 ms, 9023 ms after start
+[2026-12-03 21:18:17.183] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:18:17.184] [render] [info] SDL_gpu -- terrain heights uploaded (version 10)
+[2026-12-03 21:18:17.184] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:18:17.188] [scenes] [info] [MainScene.cpp:153] Character selected: slot 1
+[2026-12-03 21:18:17.188] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:18:17.188] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:17.235] [render] [info] Texture load batch: 83 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:17.235] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1638 world textures (0 mipmapped), 252 screen-space; 98.5 MiB on the GPU; texture loading 562 ms, of which file reads 252 ms, mip chains 0 ms, uploads 198 ms (waiting for upload slots 18 ms)
+[2026-12-03 21:18:17.235] [render] [info] World 4 loaded in 25 ms, 9110 ms after start
+[2026-12-03 21:18:17.238] [render] [info] SDL_gpu -- terrain heights uploaded (version 12)
+[2026-12-03 21:18:17.238] [render] [info] Colour grading: map 3 has no table (Data\Grading\World4.png); not graded
+[2026-12-03 21:18:22.811] [dotnet] [info] NET: disconnected, handle=3
+[2026-12-03 21:18:22.814] [core] [info] [ErrorReport.cpp:65] > Connection lost in game - starting auto-reconnect. 
+[2026-12-03 21:18:22.814] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:22.830] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:18:22.830] [dotnet] [info] NET: connect started, handle=4
+[2026-12-03 21:18:22.845] [dotnet] [info] NET: connected, handle=4
+[2026-12-03 21:18:22.917] [render] [info] Texture load batch: 162 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:22.917] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1718 world textures (0 mipmapped), 254 screen-space; 120.3 MiB on the GPU; texture loading 620 ms, of which file reads 275 ms, mip chains 0 ms, uploads 220 ms (waiting for upload slots 25 ms)
+[2026-12-03 21:18:22.917] [render] [info] World 74 loaded in 53 ms, 14792 ms after start
+[2026-12-03 21:18:22.920] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:18:22.929] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:18:23.426] [dotnet] [info] NET: First packet received -- handle=4 size=12 (callback path working)
+[2026-12-03 21:18:23.429] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:18:23.429] [network] [info] NET: greeting of an older Realm session ignored (generation 1)
+[2026-12-03 21:18:37.849] [network] [info] NET: the login screen lost its connection; it reconnects when needed
+[2026-12-03 21:18:37.849] [network] [info] NET: reconnecting the login screen to the connect server
+[2026-12-03 21:18:37.849] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:18:37.849] [dotnet] [info] NET: connect started, handle=5
+[2026-12-03 21:18:37.864] [dotnet] [info] NET: connected, handle=5
+[2026-12-03 21:18:37.915] [render] [info] Texture load batch: 158 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:37.916] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1718 world textures (0 mipmapped), 267 screen-space; 121.5 MiB on the GPU; texture loading 660 ms, of which file reads 295 ms, mip chains 0 ms, uploads 233 ms (waiting for upload slots 25 ms)
+[2026-12-03 21:18:37.916] [render] [info] World 74 loaded in 52 ms, 29790 ms after start
+[2026-12-03 21:18:37.916] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:18:37.916] [dotnet] [info] NET: connect started, handle=6
+[2026-12-03 21:18:37.916] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:18:37.924] [dotnet] [info] NET: connected, handle=6
+[2026-12-03 21:18:38.028] [dotnet] [info] NET: First packet received -- handle=6 size=4 (callback path working)
+[2026-12-03 21:18:38.030] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:18:38.047] [network] [info] NET: reconnected to the connect server
+[2026-12-03 21:18:38.047] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:18:50.029] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:18:50.029] [dotnet] [info] NET: connect started, handle=7
+[2026-12-03 21:18:50.030] [core] [info] [ErrorReport.cpp:65] > [RmlTheme] Theme 's9' is unavailable for the active realm or has no valid bundle; falling back to 'legacy'.
+[2026-12-03 21:18:50.133] [dotnet] [info] NET: First packet received -- handle=7 size=4 (callback path working)
+[2026-12-03 21:18:50.241] [dotnet] [info] NET: connected, handle=7
+[2026-12-03 21:18:50.241] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:18:50.248] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:18:53.363] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:18:56.930] [core] [info] [ErrorReport.cpp:65] [ReceiveServerConnect]
+[2026-12-03 21:18:56.930] [dotnet] [info] NET: connecting to 127.0.0.1:49002 (encrypted=1)
+[2026-12-03 21:18:56.930] [dotnet] [info] NET: connect started, handle=8
+[2026-12-03 21:18:56.947] [dotnet] [info] NET: connected, handle=8
+[2026-12-03 21:18:57.138] [dotnet] [info] NET: First packet received -- handle=8 size=12 (callback path working)
+[2026-12-03 21:18:57.146] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:18:57.148] [core] [info] [ErrorReport.cpp:65] > Login Request.
+[2026-12-03 21:18:57.148] [core] [info] [ErrorReport.cpp:65] > Try to Login "test5"
+[2026-12-03 21:18:57.148] [dotnet] [info] NET: Login packet staged, handle=8, bytes=60
+[2026-12-03 21:18:57.831] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:18:58.061] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:18:58.082] [render] [info] Texture load batch: 78 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:18:58.082] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1636 world textures (0 mipmapped), 268 screen-space; 106.2 MiB on the GPU; texture loading 676 ms, of which file reads 304 ms, mip chains 0 ms, uploads 240 ms (waiting for upload slots 25 ms)
+[2026-12-03 21:18:58.082] [render] [info] World 75 loaded in 21 ms, 49957 ms after start
+[2026-12-03 21:18:58.117] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:18:58.119] [render] [info] SDL_gpu -- terrain heights uploaded (version 18)
+[2026-12-03 21:18:58.119] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:18:58.123] [scenes] [info] [MainScene.cpp:153] Character selected: slot 2
+[2026-12-03 21:18:58.123] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:18:58.124] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:18
+[2026-12-03 21:18:58.825] [render] [info] Texture load batch: 156 files decoded on 8 threads; committing the last of them took 2 ms
+[2026-12-03 21:18:58.825] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1715 world textures (0 mipmapped), 259 screen-space; 102.6 MiB on the GPU; texture loading 893 ms, of which file reads 861 ms, mip chains 0 ms, uploads 263 ms (waiting for upload slots 33 ms)
+[2026-12-03 21:18:58.825] [render] [info] World 1 loaded in 631 ms, 50700 ms after start
+[2026-12-03 21:18:58.827] [render] [info] SDL_gpu -- terrain heights uploaded (version 20)
+[2026-12-03 21:18:58.827] [render] [info] Colour grading: map 0 has no table (Data\Grading\World1.png); not graded
+[2026-12-03 21:19:00.313] [dotnet] [info] NET: disconnected, handle=8
+[2026-12-03 21:19:00.314] [core] [info] [ErrorReport.cpp:65] > Connection lost in game - starting auto-reconnect. 
+[2026-12-03 21:19:00.314] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:19
+[2026-12-03 21:19:00.330] [dotnet] [info] NET: connecting to 127.0.0.1:49002 (encrypted=1)
+[2026-12-03 21:19:00.330] [dotnet] [info] NET: connect started, handle=9
+[2026-12-03 21:19:00.346] [dotnet] [info] NET: connected, handle=9
+[2026-12-03 21:19:00.416] [render] [info] Texture load batch: 162 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:19:00.416] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 256 screen-space; 120.3 MiB on the GPU; texture loading 955 ms, of which file reads 902 ms, mip chains 0 ms, uploads 277 ms (waiting for upload slots 33 ms)
+[2026-12-03 21:19:00.416] [render] [info] World 74 loaded in 52 ms, 52291 ms after start
+[2026-12-03 21:19:00.424] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:19:00.433] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:19:01.098] [dotnet] [info] NET: First packet received -- handle=9 size=12 (callback path working)
+[2026-12-03 21:19:01.104] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:19:01.104] [network] [info] NET: greeting of an older Realm session ignored (generation 2)
+[2026-12-03 21:19:15.367] [network] [info] NET: the login screen lost its connection; it reconnects when needed
+[2026-12-03 21:19:15.367] [network] [info] NET: reconnecting the login screen to the connect server
+[2026-12-03 21:19:15.367] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:19:15.367] [dotnet] [info] NET: connect started, handle=10
+[2026-12-03 21:19:15.380] [dotnet] [info] NET: connected, handle=10
+[2026-12-03 21:19:15.432] [render] [info] Texture load batch: 158 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:19:15.432] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 269 screen-space; 121.5 MiB on the GPU; texture loading 999 ms, of which file reads 921 ms, mip chains 0 ms, uploads 295 ms (waiting for upload slots 38 ms)
+[2026-12-03 21:19:15.432] [render] [info] World 74 loaded in 51 ms, 67306 ms after start
+[2026-12-03 21:19:15.432] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:19:15.432] [dotnet] [info] NET: connect started, handle=11
+[2026-12-03 21:19:15.432] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:19:15.439] [dotnet] [info] NET: connected, handle=11
+[2026-12-03 21:19:15.557] [dotnet] [info] NET: First packet received -- handle=11 size=4 (callback path working)
+[2026-12-03 21:19:15.562] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:19:15.579] [network] [info] NET: reconnected to the connect server
+[2026-12-03 21:19:15.579] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:27.251] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:19:27.251] [dotnet] [info] NET: connect started, handle=12
+[2026-12-03 21:19:27.258] [dotnet] [info] NET: connected, handle=12
+[2026-12-03 21:19:27.357] [dotnet] [info] NET: First packet received -- handle=12 size=4 (callback path working)
+[2026-12-03 21:19:27.364] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:19:27.382] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:30.366] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:33.930] [core] [info] [ErrorReport.cpp:65] [ReceiveServerConnect]
+[2026-12-03 21:19:33.930] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:19:33.930] [dotnet] [info] NET: connect started, handle=13
+[2026-12-03 21:19:33.947] [dotnet] [info] NET: connected, handle=13
+[2026-12-03 21:19:34.051] [dotnet] [info] NET: First packet received -- handle=13 size=12 (callback path working)
+[2026-12-03 21:19:34.063] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:19:34.065] [core] [info] [ErrorReport.cpp:65] > Login Request.
+[2026-12-03 21:19:34.065] [core] [info] [ErrorReport.cpp:65] > Try to Login "test5"
+[2026-12-03 21:19:34.065] [dotnet] [info] NET: Login packet staged, handle=13, bytes=60
+[2026-12-03 21:19:34.247] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:19:34.263] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:19:34.283] [render] [info] Texture load batch: 78 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:19:34.283] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1638 world textures (0 mipmapped), 269 screen-space; 106.2 MiB on the GPU; texture loading 1014 ms, of which file reads 929 ms, mip chains 0 ms, uploads 300 ms (waiting for upload slots 39 ms)
+[2026-12-03 21:19:34.283] [render] [info] World 75 loaded in 20 ms, 86158 ms after start
+[2026-12-03 21:19:34.313] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:19:34.314] [render] [info] SDL_gpu -- terrain heights uploaded (version 26)
+[2026-12-03 21:19:34.315] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:19:34.322] [scenes] [info] [MainScene.cpp:153] Character selected: slot 1
+[2026-12-03 21:19:34.322] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:19:34.322] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:19
+[2026-12-03 21:19:34.356] [render] [info] Texture load batch: 83 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:19:34.356] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1640 world textures (0 mipmapped), 260 screen-space; 99.6 MiB on the GPU; texture loading 1051 ms, of which file reads 943 ms, mip chains 0 ms, uploads 312 ms (waiting for upload slots 40 ms)
+[2026-12-03 21:19:34.356] [render] [info] World 4 loaded in 28 ms, 86230 ms after start
+[2026-12-03 21:19:34.358] [render] [info] SDL_gpu -- terrain heights uploaded (version 28)
+[2026-12-03 21:19:34.359] [render] [info] Colour grading: map 3 has no table (Data\Grading\World4.png); not graded
+[2026-12-03 21:19:35.812] [dotnet] [info] NET: disconnected, handle=13
+[2026-12-03 21:19:35.815] [core] [info] [ErrorReport.cpp:65] > Connection lost in game - starting auto-reconnect. 
+[2026-12-03 21:19:35.815] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:19
+[2026-12-03 21:19:35.831] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:19:35.831] [dotnet] [info] NET: connect started, handle=14
+[2026-12-03 21:19:35.846] [dotnet] [info] NET: connected, handle=14
+[2026-12-03 21:19:35.918] [render] [info] Texture load batch: 162 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:19:35.918] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 256 screen-space; 120.3 MiB on the GPU; texture loading 1102 ms, of which file reads 967 ms, mip chains 0 ms, uploads 327 ms (waiting for upload slots 41 ms)
+[2026-12-03 21:19:35.918] [render] [info] World 74 loaded in 53 ms, 87792 ms after start
+[2026-12-03 21:19:35.925] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:19:35.934] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:19:35.943] [dotnet] [info] NET: disconnected, handle=14
+[2026-12-03 21:19:40.947] [network] [info] NET: the login screen lost its connection; it reconnects when needed
+[2026-12-03 21:19:40.947] [network] [info] NET: reconnecting the login screen to the connect server
+[2026-12-03 21:19:40.947] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:19:40.947] [dotnet] [info] NET: connect started, handle=15
+[2026-12-03 21:19:40.962] [dotnet] [info] NET: connected, handle=15
+[2026-12-03 21:19:41.018] [render] [info] Texture load batch: 158 files decoded on 8 threads; committing the last of them took 2 ms
+[2026-12-03 21:19:41.018] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 269 screen-space; 121.5 MiB on the GPU; texture loading 1150 ms, of which file reads 989 ms, mip chains 0 ms, uploads 347 ms (waiting for upload slots 46 ms)
+[2026-12-03 21:19:41.018] [render] [info] World 74 loaded in 56 ms, 92892 ms after start
+[2026-12-03 21:19:41.018] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:19:41.018] [dotnet] [info] NET: connect started, handle=16
+[2026-12-03 21:19:41.018] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:19:41.026] [dotnet] [info] NET: connected, handle=16
+[2026-12-03 21:19:41.124] [dotnet] [info] NET: First packet received -- handle=16 size=4 (callback path working)
+[2026-12-03 21:19:41.128] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:19:41.146] [network] [info] NET: reconnected to the connect server
+[2026-12-03 21:19:41.146] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:52.848] [dotnet] [info] NET: connecting to 127.0.0.1:44526 (encrypted=0)
+[2026-12-03 21:19:52.848] [dotnet] [info] NET: connect started, handle=17
+[2026-12-03 21:19:52.850] [core] [info] [ErrorReport.cpp:65] > [RmlTheme] Theme 's9' is unavailable for the active realm or has no valid bundle; falling back to 'legacy'.
+[2026-12-03 21:19:52.954] [dotnet] [info] NET: First packet received -- handle=17 size=4 (callback path working)
+[2026-12-03 21:19:53.045] [dotnet] [info] NET: connected, handle=17
+[2026-12-03 21:19:53.045] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:19:53.051] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:56.146] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:19:59.713] [core] [info] [ErrorReport.cpp:65] [ReceiveServerConnect]
+[2026-12-03 21:19:59.713] [dotnet] [info] NET: connecting to 127.0.0.1:49002 (encrypted=1)
+[2026-12-03 21:19:59.713] [dotnet] [info] NET: connect started, handle=18
+[2026-12-03 21:19:59.730] [dotnet] [info] NET: connected, handle=18
+[2026-12-03 21:19:59.834] [dotnet] [info] NET: First packet received -- handle=18 size=12 (callback path working)
+[2026-12-03 21:19:59.846] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:19:59.848] [core] [info] [ErrorReport.cpp:65] > Login Request.
+[2026-12-03 21:19:59.848] [core] [info] [ErrorReport.cpp:65] > Try to Login "test5"
+[2026-12-03 21:19:59.848] [dotnet] [info] NET: Login packet staged, handle=18, bytes=60
+[2026-12-03 21:20:00.198] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:20:00.213] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:20:00.235] [render] [info] Texture load batch: 78 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:00.235] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1638 world textures (0 mipmapped), 269 screen-space; 106.2 MiB on the GPU; texture loading 1167 ms, of which file reads 998 ms, mip chains 0 ms, uploads 353 ms (waiting for upload slots 46 ms)
+[2026-12-03 21:20:00.235] [render] [info] World 75 loaded in 21 ms, 112109 ms after start
+[2026-12-03 21:20:00.269] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:20:00.271] [render] [info] SDL_gpu -- terrain heights uploaded (version 34)
+[2026-12-03 21:20:00.271] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:20:00.275] [scenes] [info] [MainScene.cpp:153] Character selected: slot 2
+[2026-12-03 21:20:00.275] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:20:00.275] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:20
+[2026-12-03 21:20:00.338] [render] [info] Texture load batch: 156 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:00.338] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1715 world textures (0 mipmapped), 260 screen-space; 102.6 MiB on the GPU; texture loading 1219 ms, of which file reads 1018 ms, mip chains 0 ms, uploads 375 ms (waiting for upload slots 53 ms)
+[2026-12-03 21:20:00.338] [render] [info] World 1 loaded in 43 ms, 112212 ms after start
+[2026-12-03 21:20:00.340] [render] [info] SDL_gpu -- terrain heights uploaded (version 36)
+[2026-12-03 21:20:00.340] [render] [info] Colour grading: map 0 has no table (Data\Grading\World1.png); not graded
+[2026-12-03 21:20:01.712] [dotnet] [info] NET: disconnected, handle=18
+[2026-12-03 21:20:01.713] [core] [info] [ErrorReport.cpp:65] > Connection lost in game - starting auto-reconnect. 
+[2026-12-03 21:20:01.714] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:20
+[2026-12-03 21:20:01.732] [dotnet] [info] NET: connecting to 127.0.0.1:49002 (encrypted=1)
+[2026-12-03 21:20:01.732] [dotnet] [info] NET: connect started, handle=19
+[2026-12-03 21:20:01.746] [dotnet] [info] NET: connected, handle=19
+[2026-12-03 21:20:01.818] [render] [info] Texture load batch: 162 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:01.818] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 256 screen-space; 120.3 MiB on the GPU; texture loading 1265 ms, of which file reads 1039 ms, mip chains 0 ms, uploads 391 ms (waiting for upload slots 56 ms)
+[2026-12-03 21:20:01.818] [render] [info] World 74 loaded in 54 ms, 113693 ms after start
+[2026-12-03 21:20:01.822] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:20:01.831] [render] [info] Colour grading: map 73 has no table (Data\Grading\World74.png); not graded
+[2026-12-03 21:20:01.840] [dotnet] [info] NET: disconnected, handle=19
+[2026-12-03 21:20:06.847] [network] [info] NET: the login screen lost its connection; it reconnects when needed
+[2026-12-03 21:20:06.847] [network] [info] NET: reconnecting the login screen to the connect server
+[2026-12-03 21:20:06.847] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:20:06.847] [dotnet] [info] NET: connect started, handle=20
+[2026-12-03 21:20:06.862] [dotnet] [info] NET: connected, handle=20
+[2026-12-03 21:20:06.915] [render] [info] Texture load batch: 158 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:06.915] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1720 world textures (0 mipmapped), 269 screen-space; 121.5 MiB on the GPU; texture loading 1307 ms, of which file reads 1059 ms, mip chains 0 ms, uploads 406 ms (waiting for upload slots 57 ms)
+[2026-12-03 21:20:06.915] [render] [info] World 74 loaded in 52 ms, 118790 ms after start
+[2026-12-03 21:20:06.915] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:20:06.915] [dotnet] [info] NET: connect started, handle=21
+[2026-12-03 21:20:06.915] [core] [info] [ErrorReport.cpp:65] > Login Scene init success.
+[2026-12-03 21:20:06.923] [dotnet] [info] NET: connected, handle=21
+[2026-12-03 21:20:07.025] [dotnet] [info] NET: First packet received -- handle=21 size=4 (callback path working)
+[2026-12-03 21:20:07.030] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:20:07.048] [network] [info] NET: reconnected to the connect server
+[2026-12-03 21:20:07.048] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:20:19.029] [dotnet] [info] NET: connecting to 127.0.0.1:44426 (encrypted=0)
+[2026-12-03 21:20:19.029] [dotnet] [info] NET: connect started, handle=22
+[2026-12-03 21:20:19.036] [dotnet] [info] NET: connected, handle=22
+[2026-12-03 21:20:19.147] [dotnet] [info] NET: First packet received -- handle=22 size=4 (callback path working)
+[2026-12-03 21:20:19.147] [core] [info] [ErrorReport.cpp:65] Send Request Server List.
+[2026-12-03 21:20:19.163] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:20:22.146] [core] [info] [ErrorReport.cpp:65] Success Receive Server List.
+[2026-12-03 21:20:25.696] [core] [info] [ErrorReport.cpp:65] [ReceiveServerConnect]
+[2026-12-03 21:20:25.696] [dotnet] [info] NET: connecting to 127.0.0.1:48902 (encrypted=1)
+[2026-12-03 21:20:25.696] [dotnet] [info] NET: connect started, handle=23
+[2026-12-03 21:20:25.713] [dotnet] [info] NET: connected, handle=23
+[2026-12-03 21:20:25.816] [dotnet] [info] NET: First packet received -- handle=23 size=12 (callback path working)
+[2026-12-03 21:20:25.830] [network] [info] NET: Login response result=0x01
+[2026-12-03 21:20:25.832] [core] [info] [ErrorReport.cpp:65] > Login Request.
+[2026-12-03 21:20:25.832] [core] [info] [ErrorReport.cpp:65] > Try to Login "test5"
+[2026-12-03 21:20:25.832] [dotnet] [info] NET: Login packet staged, handle=23, bytes=60
+[2026-12-03 21:20:25.980] [core] [info] [ErrorReport.cpp:65] > Request Character list
+[2026-12-03 21:20:25.998] [core] [info] [ErrorReport.cpp:65] [ReceiveList Count 4 Max class 0]
+[2026-12-03 21:20:26.017] [render] [info] Texture load batch: 78 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:26.017] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1638 world textures (0 mipmapped), 269 screen-space; 106.2 MiB on the GPU; texture loading 1322 ms, of which file reads 1068 ms, mip chains 0 ms, uploads 411 ms (waiting for upload slots 57 ms)
+[2026-12-03 21:20:26.017] [render] [info] World 75 loaded in 20 ms, 137892 ms after start
+[2026-12-03 21:20:26.052] [core] [info] [ErrorReport.cpp:65] > Character scene init success.
+[2026-12-03 21:20:26.054] [render] [info] SDL_gpu -- terrain heights uploaded (version 42)
+[2026-12-03 21:20:26.054] [render] [info] Colour grading: map 74 has no table (Data\Grading\World75.png); not graded
+[2026-12-03 21:20:26.058] [scenes] [info] [MainScene.cpp:153] Character selected: slot 1
+[2026-12-03 21:20:26.058] [core] [info] [ErrorReport.cpp:65] > Main Scene init success. 
+[2026-12-03 21:20:26.058] [core] [info] [ErrorReport.cpp:65] 2026/12/03 21:20
+[2026-12-03 21:20:26.091] [render] [info] Texture load batch: 83 files decoded on 8 threads; committing the last of them took 1 ms
+[2026-12-03 21:20:26.091] [render] [info] Texture filtering (world loaded): Classic, anisotropy 8; 1640 world textures (0 mipmapped), 260 screen-space; 99.6 MiB on the GPU; texture loading 1365 ms, of which file reads 1081 ms, mip chains 0 ms, uploads 430 ms (waiting for upload slots 67 ms)
+[2026-12-03 21:20:26.091] [render] [info] World 4 loaded in 28 ms, 137966 ms after start
+[2026-12-03 21:20:26.094] [render] [info] SDL_gpu -- terrain heights uploaded (version 44)
+[2026-12-03 21:20:26.094] [render] [info] Colour grading: map 3 has no table (Data\Grading\World4.png); not graded
+[2026-12-03 21:20:27.489] [core] [info] [ErrorReport.cpp:65] Destroy
+[2026-12-03 21:20:27.678] [render] [info] SDL_gpu -- Shutdown complete

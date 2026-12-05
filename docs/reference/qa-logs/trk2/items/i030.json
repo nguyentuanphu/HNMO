@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Review #2 (2 Dec): Arena live reload nulls the managers on every Save, so a Save mid-battle loses queues/matches, warps fighters home and loses rewards. Fix sent: apply config to new matches only or swap when idle. Antigravity: STARTED in a6c1425fa.",
+  "order": 30,
+  "source": "#506",
+  "status": "doing",
+  "title": "Plug-in fixes: /mine clash, Lucky Number pays, Arena settings live, ItemStack off",
+  "updatedAt": "2026-12-02T00:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

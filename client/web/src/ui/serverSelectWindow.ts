@@ -130,7 +130,28 @@ const NARROW_CSS = `
 .narrow #group_col { width: auto; height: auto; max-height: ${rem(124)}; justify-content: flex-start; }
 .narrow #server_col { height: calc(var(--narrow-rows, 3) * ${rem(42)}); max-height: ${rem(216)}; padding: 0 ${rem(6)}; }
 .narrow #desc_panel { white-space: normal; overflow-wrap: anywhere; }
+.server-group-btn { white-space: nowrap; }
+.server-group-btn .button-label { white-space: nowrap; }
+#group_col { min-width: max-content; }
+.narrow #group_col { min-width: 0; max-width: 100%; }
+.groups-wide .server-group-btn { width: var(--group-btn-width); }
 `;
+
+/** Room left on each side of a world's text that is longer than the theme's button, in original pixels. */
+const GROUP_TEXT_PAD = 8;
+
+/**
+ * The width every group button needs (px), or null when every text fits the theme's button. With more than one season a
+ * world's text says its season ("World 1 — Origin (S6.3)"), longer than the original 108px button: on one line it would
+ * run past the frame, and wrapped its second line hid under the next button. The buttons all widen to the longest text
+ * instead, alike, and keep the theme's height.
+ */
+export function groupButtonWidth(buttons: readonly { width: number; text: number }[], pad: number): number | null {
+  let need = 0;
+  let width = 0;
+  for (const b of buttons) { need = Math.max(need, Math.ceil(b.text + 2 * pad)); width = Math.max(width, b.width); }
+  return need > width ? need : null;
+}
 
 export async function openServerSelect<T>(options: ServerSelectOptions<T>): Promise<ServerSelectWindow<T>> {
   let { groups } = options;
@@ -191,6 +212,26 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   document.root.before(narrowStyle);
   const layOut = () => document.root.classList.toggle('narrow', narrowScreen());
   layOut();
+  // A text longer than the theme's group button widens every group button to it (groupButtonWidth).
+  function fitGroupButtons(): void {
+    const root = document.root;
+    root.classList.remove('groups-wide');
+    root.style.removeProperty('--group-btn-width');
+    const one = parseFloat(getComputedStyle(root).getPropertyValue('--rml-rem')) || 1;
+    const sizes = [...root.querySelectorAll<HTMLElement>('.server-group-btn')].map((button) => {
+      const label = button.querySelector<HTMLElement>('.button-label') ?? button;
+      const range = window.document.createRange();
+      range.selectNodeContents(label);
+      // In the root's own units (offsetWidth), whatever transform the document has.
+      const scale = button.offsetWidth > 0 ? button.getBoundingClientRect().width / button.offsetWidth : 1;
+      return { width: button.offsetWidth, text: range.getBoundingClientRect().width / (scale || 1) };
+    });
+    const width = groupButtonWidth(sizes, GROUP_TEXT_PAD * one);
+    if (width === null) return;
+    root.style.setProperty('--group-btn-width', `${width}px`);
+    root.classList.add('groups-wide');
+  }
+  const fitLater = () => requestAnimationFrame(fitGroupButtons);
   function showGroup(position: number): void {
     const group = groups[position];
     if (!group) return;
@@ -205,6 +246,8 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
   }
   // The only group is open at once (owner 2026-11-28); with several, none is until one is clicked, as on the desktop.
   if (groups.length === 1) { showGroup(0); document.update(); }
+  fitLater();
+  void window.document.fonts?.ready.then(fitLater);
   // A full or overloaded server's text hides the bar's segments under it (CServerSelWin::FitLoadTexts).
   function fitLoadTexts(): void {
     const servers = model.servers as ServerRow[];
@@ -226,7 +269,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     if (changed) document.update();
   }
   // A rem is one original pixel at the window's scale (scene-window-scale): a new window size lays it out again.
-  const onResize = () => { layOut(); document.update(); requestAnimationFrame(fitLoadTexts); };
+  const onResize = () => { layOut(); document.update(); requestAnimationFrame(fitLoadTexts); fitLater(); };
   window.addEventListener('resize', onResize);
   const sizerNames = (list: ServerSelectGroup<T>[]): string[] => [...new Set(list.flatMap((g) => g.servers.map((x) => serverButtonName(x.name, !!x.vip, !!x.nonPvp, vi))))];
   function update(next: ServerSelectGroup<T>[]): void {
@@ -244,6 +287,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
       model.description_text = '';
     }
     document.update();
+    fitLater();
   }
   return {
     document,

@@ -2,7 +2,7 @@
 // accepts, both see the trade window; A puts a bag item in (a right click on it), both press OK,
 // and the item arrives in B's inventory. Two browsers, two test accounts standing in Lorencia.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { chatText, enterWorld, expectNoPageErrors } from './helpers.js';
 
 interface TradeItem { group: number; number: number; width: number; height: number }
 interface TradeGame {
@@ -63,12 +63,25 @@ test('two players trade an item', async ({ browser }) => {
   await expect(async () => {
     const at = await a.evaluate(() => ({ ...(window as unknown as Win).__game.online.hero.cell }));
     await b.evaluate((cell) => { const online = (window as unknown as Win).__game.online; const next = online.cellNextTo(cell); if (next) online.walkTo(next); }, at);
-    await expect.poll(idOfB, { timeout: 30_000 }).not.toBeNull();
+    // One wait in the page, not one page round trip per poll: on a slow runner a traced round trip took up to 55 s,
+    // and B, already in A's list, was read only after the wait was over (PR #509 shard 10).
+    await a.waitForFunction((name) => [...(window as unknown as Win).__game.online.characters.values()].some((c) => c.name === name), nameB, { timeout: 30_000, polling: 500 });
   }).toPass({ timeout: 120_000 });
 
   // A asks, B accepts: both trade windows open (with the inventory), each naming the other.
   await a.evaluate((id) => (window as unknown as Win).__game.trade.requestTrade(id), (await idOfB())!);
-  await b.click('.confirm-dialog .confirm-ok', { timeout: 60_000 }); // the in-game question
+  try {
+    await b.click('.confirm-dialog .confirm-ok', { timeout: 60_000 }); // the in-game question
+  } catch (error) {
+    // Which hop broke: what each side shows (a refusal reaches A's chat; B's dialogs; who sees whom).
+    const state = async (page: Page) => ({
+      dialogs: await page.locator('.confirm-dialog').count(),
+      visible: await page.evaluate(() => [...(window as unknown as Win).__game.online.characters.values()].map((c) => c.name)),
+      chat: (await chatText(page)).slice(-1500),
+    });
+    await test.info().attach('trade-request-state', { body: JSON.stringify({ a: await state(a), b: await state(b) }, null, 2), contentType: 'application/json' });
+    throw error;
+  }
   await expect.poll(() => tradeOpen(a), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => tradeOpen(b), { timeout: 30_000 }).toBe(true);
   await expect(a.locator('.rml-trade #panel')).toBeVisible({ timeout: 90_000 });

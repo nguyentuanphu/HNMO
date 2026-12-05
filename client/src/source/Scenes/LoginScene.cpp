@@ -23,6 +23,7 @@
 #include "UI/Windows/CreditWin.h"
 #include "Core/Input/Input.h"
 #include "Network/Server/WSclient.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Network/Reconnect/ReconnectManager.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
 #include "I18N/All.h"
@@ -37,6 +38,7 @@
 #include "Render/Text/CUIRenderText.h"
 #include "Scenes/SceneLightingSetup.h"
 #include "Scenes/ScenePostProcessing.h"
+#include "Scenes/SeasonNineSceneState.h"
 
 // External declarations
 extern int DeleteGuildIndex;
@@ -232,8 +234,25 @@ static void InterpolateCameraMovement()
 /**
  * @brief Updates login scene camera animation along predefined waypoint path.
  */
+// Season 9's login scene: the camera stands where its Camera_Angle_Position.bmd puts it (no walk, no tour).
+static void PlaceSeasonNineLoginCamera()
+{
+    const auto& pose = Scenes::SeasonNineScene::LoginPose();
+    for (int i = 0; i < 3; ++i)
+    {
+        g_Camera.Position[i] = pose.cameraPosition[i];
+        g_Camera.Angle[i] = pose.cameraAngle[i];
+    }
+    g_Camera.FOV = pose.fov;
+}
+
 void MoveCamera()
 {
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine())
+    {
+        PlaceSeasonNineLoginCamera();
+        return;
+    }
     if (CCameraMove::GetInstancePtr()->IsTourMode())
     {
         return;
@@ -253,6 +272,34 @@ void MoveCamera()
     MoveCharacterCamera(Position, g_loginCamera.currentPosition, g_loginCamera.currentAngle);
 }
 
+// The login scene's camera: Season 6.3's tour along its walk script, or Season 9's still camera.
+static void StartLoginSceneCamera()
+{
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine())
+    {
+        CCameraMove::GetInstancePtr()->SetTourMode(FALSE);
+        PlaceSeasonNineLoginCamera();
+        return;
+    }
+    // FIX: Enable tour mode with offset correction
+    // Tour mode waypoints work well for movement, but need position offset
+    // Offset is applied in CCameraMove::GetCurrentCameraPos()
+    CCameraMove::GetInstancePtr()->PlayCameraWalk(Hero->Object.Position, 1000);
+    CCameraMove::GetInstancePtr()->SetTourMode(TRUE, FALSE, 0);  // Start from waypoint 0
+}
+
+// The Realm became known on the login screen and wants the other season's scene (Scenes/SeasonNineSceneState.h):
+// the scene's world is loaded again, between frames, and its camera started again.
+static void ReloadLoginSceneForRealm()
+{
+    gMapManager.LoadWorld(WD_73NEW_LOGIN_SCENE);
+    g_loginCamera.Reset();
+    StartLoginSceneCamera();
+    g_fMULogoAlpha = 0;
+    g_ErrorReport.Write(L"> Login scene loaded again for the Realm (%ls).\r\n",
+                        Scenes::SeasonNineScene::IsLoginSceneSeasonNine() ? L"Season 9" : L"Season 6.3");
+}
+
 void CreateLogInScene()
 {
     EnableMainRender = true;
@@ -267,10 +314,35 @@ void CreateLogInScene()
     // The in-game reconnect logs in again on the game server it lost, over the connection
     // that found it back; otherwise the login starts at the connect server's list.
     ReconnectManager& reconnect = ReconnectManager::Instance();
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (reconnect.IsActive())
-        ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), reconnect.TakeStandby());
+    {
+        if (reconnect.CanDialCachedSession())
+        {
+            // A refused standby is closed and a fresh game server connection dialled; one of an older Realm session
+            // ends the reconnect instead (TakeStandby asks for that), and touches no socket.
+            auto standby = reconnect.TakeStandby();
+            if (DialFreshAfterStandby(standby.present, standby.verdict))
+            {
+                ConnectForLogin(reconnect.GetServerIp(), reconnect.GetServerPort(), ConnectionKind::GameServer,
+                                std::move(standby.connection));
+            }
+        }
+        else if (reconnect.IsCachedSessionStale())
+        {
+            reconnect.AbortWhenStale();
+        }
+    }
     else
-        ConnectForLogin(szServerIpAddress, g_ServerPort);
+    {
+        // The role of this endpoint is what config.ini declares (ServerRole) or, for a bare host and port from a
+        // launcher, the classic port range.
+        const ConnectionKind kind = ClassifyEndpointKind(g_ServerPort, g_ServerRole);
+        if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+        {
+            ConnectForLogin(szServerIpAddress, g_ServerPort, kind);
+        }
+    }
 
     GuildInputEnable = false;
     TabInputEnable = false;
@@ -289,11 +361,7 @@ void CreateLogInScene()
     InputNumber = 2;
     InputTextHide[1] = 1;
 
-    // FIX: Enable tour mode with offset correction
-    // Tour mode waypoints work well for movement, but need position offset
-    // Offset is applied in CCameraMove::GetCurrentCameraPos()
-    CCameraMove::GetInstancePtr()->PlayCameraWalk(Hero->Object.Position, 1000);
-    CCameraMove::GetInstancePtr()->SetTourMode(TRUE, FALSE, 0);  // Start from waypoint 0
+    StartLoginSceneCamera();
 
     MoveMainCamera();
 
@@ -346,6 +414,11 @@ void NewMoveLogInScene()
     // PrepareSceneBeforeFrame creates the scene, between frames.
     if (!InitLogIn)
         return;
+
+    if (Scenes::SeasonNineScene::LoginSceneNeedsReload() && CurrentProtocolState != RECEIVE_LOG_IN_SUCCESS)
+    {
+        ReloadLoginSceneForRealm();
+    }
 
     PlayLogInSceneMusic();
 
@@ -479,7 +552,9 @@ bool NewRenderLogInScene(HDC hDC)
 
     BeginBitmap();
 
-    const bool tourMode = CCameraMove::GetInstancePtr()->IsTourMode();
+    // Season 9's still login scene shows the logo too, as the tour does.
+    const bool tourMode =
+        CCameraMove::GetInstancePtr()->IsTourMode() || Scenes::SeasonNineScene::IsLoginSceneSeasonNine();
     if (tourMode)
     {
         g_fMULogoAlpha += 0.02f;

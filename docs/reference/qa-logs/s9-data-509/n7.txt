@@ -1,0 +1,6 @@
+{"cmd":"say","text":"/move testgmDk 100 34 41"}
+sleep 10000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N09-uruk-100-34-41.jpg","quality":85}
+{"cmd":"say","text":"/move testgmDk 95 30 58"}
+sleep 10000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N10-debenter-95-30-58.jpg","quality":85}

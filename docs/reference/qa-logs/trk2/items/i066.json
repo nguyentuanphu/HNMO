@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in 6fc6e7ae1 (#506, 1 Dec 22:21 AEDT); waiting for CI.",
+  "order": 66,
+  "source": "#506",
+  "status": "doing",
+  "title": "Disconnect: Reconnect button and HUD disabled",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

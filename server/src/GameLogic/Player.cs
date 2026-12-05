@@ -1045,6 +1045,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ValueTask MoveAsync(Point target) => this._movement.MoveAsync(target);
 
     /// <summary>
+    /// Moves the player to the coordinates its client asked for (instant move request), unless it is frozen, stunned or asleep;
+    /// then the client is put back to the server position.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <returns><c>true</c>, if the player was moved; <c>false</c>, if the request was rejected.</returns>
+    public ValueTask<bool> MoveByClientRequestAsync(Point target) => this._movement.MoveByClientRequestAsync(target);
+
+    /// <summary>
     /// Walks to the specified target coordinates using the specified steps.
     /// </summary>
     /// <param name="target">The target.</param>
@@ -1458,6 +1466,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         await this.HandleMoveToNextSafezoneAsync().ConfigureAwait(false);
+
+        // The summon belongs to the character, not to the connection. Leaving the map only sets it
+        // aside to follow the player onto its next map, so the next character entering the world
+        // with this player would bring it back, named after that character.
+        await this._summon.RemoveAsync().ConfigureAwait(false);
 
         await this._mapTransitions.RemoveFromCurrentMapAsync().ConfigureAwait(false);
 
@@ -2364,6 +2377,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this._storages.CreateForCharacter(selectedCharacter);
         this.ReleaseSkillList();
+        var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
+        if (refundedPoints > 0 || unlearnableSkills.Count > 0)
+        {
+            this.Logger.LogInformation("Master skills {Skills} of character {Character} are not in the master tree of its class; {Points} master points given back.", string.Join(",", unlearnableSkills), selectedCharacter.Name, refundedPoints);
+        }
+
         this.SkillList = new SkillList(this);
         this.SetReclaimableAttributesBeforeEnterGame();
         if (this.DetermineComboDefinition() is { } comboDefinition)
@@ -2604,11 +2623,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        float itemDurationIncrease = attributes[Stats.WeaponAndArmorDurationIncrease];
-        if (itemDurationIncrease == 0)
-        {
-            itemDurationIncrease = 1;
-        }
+        // Durability Reduction (1): as in the server suites, the master skill adds its value (12 to 90) to the damage which
+        // takes one durability point.
+        var extraDamagePerDurability = Math.Max(0, attributes[Stats.WeaponAndArmorDurationIncrease]);
 
         float itemDefense;
         int itemDefenseFactor;
@@ -2652,7 +2669,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         var damageToDefenseRatio = damage / (itemDefense * itemDefenseFactor);
-        var decrement = damageToDefenseRatio / (this.GameContext.Configuration.DamagePerOneItemDurability * itemDurationIncrease);
+        var decrement = damageToDefenseRatio / (this.GameContext.Configuration.DamagePerOneItemDurability + extraDamagePerDurability);
         await this.DecreaseItemDurabilityAsync(targetItem, decrement).ConfigureAwait(false);
     }
 
@@ -2754,11 +2771,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        float itemDurationIncrease = attributes[Stats.WeaponAndArmorDurationIncrease];
-        if (itemDurationIncrease == 0)
-        {
-            itemDurationIncrease = 1;
-        }
+        // Durability Reduction (1): as in the server suites, the master skill adds its value (12 to 90) to the hits which
+        // take one durability point.
+        var extraHitsPerDurability = Math.Max(0, attributes[Stats.WeaponAndArmorDurationIncrease]);
 
         bool isMagicWeapon = false;
         AttributeDefinition weaponAttribute;
@@ -2822,7 +2837,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             defenseToDamageRatio -= defenseToDamageRatio * socketInc.Value;
         }
 
-        var decrement = defenseToDamageRatio / (hitsPerOneItemDurability * itemDurationIncrease);
+        var decrement = defenseToDamageRatio / (hitsPerOneItemDurability + extraHitsPerDurability);
         await this.DecreaseItemDurabilityAsync(weapon, decrement).ConfigureAwait(false);
     }
 

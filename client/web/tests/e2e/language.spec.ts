@@ -22,18 +22,13 @@ test('the login screen switches between English and Vietnamese', async ({ page }
   await expect(page.locator('#loginForm button.primary')).toHaveText('Connect');
 });
 
-test('every language of the list can be chosen (German and Chinese)', async ({ page }) => {
+test('only English and Vietnamese are offered in the language picker', async ({ page }) => {
   await page.goto('/index.html');
-  const more = page.locator('#loginLanguage select.language-more');
-  await expect(more.locator('option')).toHaveCount(12); // "More…" and the 11 others
-  await more.selectOption('de');
-  await expect(page.locator('label[for="username"]')).toHaveText('Konto');
-  await expect(page.locator('label[for="password"]')).toHaveText('Passwort');
-  await more.selectOption('zh-TW');
-  await expect(page.locator('label[for="username"]')).toHaveText('帳戶');
-  await page.reload();
-  await expect(page.locator('#loginLanguage select.language-more')).toHaveValue('zh-TW');
-  await expect(page.locator('label[for="password"]')).toHaveText('密碼');
+  const picker = page.locator('#loginLanguage');
+  await expect(picker.locator('button[data-lang]')).toHaveCount(2);
+  await expect(picker.locator('button[data-lang="en"]')).toBeVisible();
+  await expect(picker.locator('button[data-lang="vi"]')).toBeVisible();
+  await expect(picker.locator('select.language-more')).toHaveCount(0);
 });
 
 test('game windows show Vietnamese, and players\' chat stays as typed', async ({ page }) => {

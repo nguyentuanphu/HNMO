@@ -23,6 +23,7 @@ public static class AdminAuthServiceCollectionExtensions
     {
         services.TryAddSingleton<IAdminUserRepository, AdminUserRepository>();
         services.TryAddSingleton<IApiKeyRepository, ApiKeyRepository>();
+        services.TryAddSingleton<IAdminRbacService, AdminRbacService>();
         services.AddSingleton<IAdminAuditRepository, AdminAuditRepository>();
         return services;
     }

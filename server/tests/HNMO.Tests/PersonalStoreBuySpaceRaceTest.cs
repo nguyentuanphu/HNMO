@@ -58,6 +58,48 @@ public class PersonalStoreBuySpaceRaceTest
         });
     }
 
+    /// <summary>
+    /// The slot holds another item (same kind, same price) when the buy gets the store lock: the checks (sellable,
+    /// account safety lock, currency) were made for the first item, so the buy is refused and nothing is paid. REBUILD of c0dac18c.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BuyIsRefusedWhenTheSlotHoldsAnotherItemUnderTheLockAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var seller = await PlayerTestHelper.CreatePlayerAsync(buyer.GameContext).ConfigureAwait(false);
+        buyer.Money = 1_000_000;
+        var checkedItem = await PutIntoStoreAsync(seller).ConfigureAwait(false);
+        var otherItem = CreateItem();
+        otherItem.StorePrice = Price;
+        var action = new BuyRequestAction();
+
+        Task buy;
+        using (await seller.ShopStorage!.StoreLock.LockAsync().ConfigureAwait(false))
+        {
+            // The buy checks the first item and waits for the store lock ...
+            buy = action.BuyItemAsync(buyer, seller, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+            Assert.That(buy.IsCompleted, Is.False, "the buy waits for the store lock");
+
+            // ... while the seller closes the store, puts another item with the same price into the slot and opens it again.
+            seller.ShopStorage.StoreOpen = false;
+            await seller.ShopStorage.RemoveItemAsync(checkedItem).ConfigureAwait(false);
+            Assert.That(await seller.ShopStorage.AddItemAsync(InventoryConstants.FirstStoreItemSlotIndex, otherItem).ConfigureAwait(false), Is.True);
+            seller.ShopStorage.StoreOpen = true;
+        }
+
+        await buy.ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, otherItem) || ReferenceEquals(i, checkedItem)), Is.False, "the buyer gets no item");
+            Assert.That(seller.ShopStorage.GetItem(InventoryConstants.FirstStoreItemSlotIndex), Is.SameAs(otherItem), "the other item stays in the store");
+            Assert.That(buyer.Money, Is.EqualTo(1_000_000), "nothing is paid");
+            Assert.That(seller.Money, Is.EqualTo(0), "the seller gets nothing");
+        });
+    }
+
     private static async ValueTask FillInventoryButOneSlotAsync(Player player)
     {
         Item? last = null;

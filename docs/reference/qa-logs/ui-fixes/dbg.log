@@ -1,0 +1,116 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests\e2e\zz-debug-dom.spec.ts:2:1 › dbg
+tests\e2e\zz-debug-dom.spec.ts:2:1 › dbg
+{
+ "#panel": {
+  "y": 265.25,
+  "h": 313.5,
+  "bottom": 578.75,
+  "sh": 314,
+  "ch": 314,
+  "height": "288.5px",
+  "display": "block",
+  "overflow": "visible",
+  "margin": "0px"
+ },
+ "#columns": {
+  "y": 277.75,
+  "h": 240,
+  "bottom": 517.75,
+  "sh": 240,
+  "ch": 240,
+  "height": "240px",
+  "display": "flex",
+  "overflow": "visible",
+  "margin": "0px"
+ },
+ "#group_col": {
+  "y": 277.75,
+  "h": 72.5,
+  "bottom": 350.25,
+  "sh": 73,
+  "ch": 73,
+  "height": "72.5px",
+  "display": "flex",
+  "overflow": "auto",
+  "margin": "0px"
+ },
+ "#server_col": {
+  "y": 360.25,
+  "h": 157.5,
+  "bottom": 517.75,
+  "sh": 192,
+  "ch": 158,
+  "height": "157.5px",
+  "display": "flex",
+  "overflow": "auto",
+  "margin": "0px"
+ },
+ "#server_rows": {
+  "y": 402.25,
+  "h": 73.5,
+  "bottom": 475.75,
+  "sh": 150,
+  "ch": 74,
+  "height": "73.5px",
+  "display": "flex",
+  "overflow": "visible",
+  "margin": "42px 0px"
+ },
+ ".server-row-sizer": {
+  "y": 475.75,
+  "h": 0,
+  "bottom": 475.75,
+  "sh": 20,
+  "ch": 0,
+  "height": "0px",
+  "display": "block",
+  "overflow": "hidden",
+  "margin": "-84px 0px 0px"
+ },
+ "#pvp_notice": {
+  "y": 0,
+  "h": 0,
+  "bottom": 0,
+  "sh": 0,
+  "ch": 0,
+  "height": "auto",
+  "display": "none",
+  "overflow": "visible",
+  "margin": "20px 0px 0px"
+ },
+ "#desc_panel": {
+  "y": 530.25,
+  "h": 36,
+  "bottom": 566.25,
+  "sh": 36,
+  "ch": 36,
+  "height": "36px",
+  "display": "block",
+  "overflow": "visible",
+  "margin": "12.5px 0px 0px"
+ },
+ "rows": [
+  [
+   402.25,
+   45
+  ],
+  [
+   454.75,
+   45
+  ],
+  [
+   507.25,
+   45
+  ],
+  [
+   475.75,
+   0
+  ]
+ ],
+ "rem": ""
+}
+
+  1 passed (12.9s)

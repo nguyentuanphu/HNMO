@@ -15,6 +15,7 @@ public class RelayPortsTests
     [TestCase(5432, true)]
     [TestCase(8095, true)]
     [TestCase(8096, true)]
+    [TestCase(8097, true)]
     [TestCase(8080, true)]
     [TestCase(44406, false)]
     [TestCase(44506, false)]

@@ -58,6 +58,61 @@ public class HostSettingsPageTests
     }
 
     /// <summary>
+    /// The game address and its refresh interval are shown and saved; a URL, a port, IPv6 or an interval out of range
+    /// is refused before anything is saved. Empty stays the default (this computer).
+    /// </summary>
+    [Test]
+    public void GameAddressIsShownValidatedAndSaved()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        Assert.That(cut.Find("#game-address").GetAttribute("value"), Is.Empty.Or.Null);
+        Assert.That(cut.Find("#game-address-refresh").GetAttribute("value"), Is.EqualTo("300"));
+
+        foreach (var bad in new[] { "http://play.example.com", "play.example.com:44405", "2001:db8::1", "public:1" })
+        {
+            cut.Find("#game-address").Change(bad);
+            cut.Find("#save-host-settings-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null, $"'{bad}' is refused");
+            Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain("Game address").Or.Contain("Địa chỉ game"), bad);
+        }
+
+        cut.Find("#game-address").Change(" play.example.com ");
+        foreach (var bad in new[] { "29", "86401", "-1" })
+        {
+            cut.Find("#game-address-refresh").Change(bad);
+            cut.Find("#save-host-settings-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null, $"refresh {bad} is refused");
+            Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain("30 to 86400").Or.Contain("từ 30 đến 86400"), bad);
+        }
+
+        cut.Find("#game-address-refresh").Change("600");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings?.GameAddress, Is.EqualTo("play.example.com"), "saved trimmed");
+        Assert.That(fakeService.SavedSettings?.GameAddressRefreshSeconds, Is.EqualTo(600));
+        Assert.That(cut.FindAll("#host-settings-errors"), Is.Empty);
+
+        cut.Find("#game-address").Change("public");
+        cut.Find("#game-address-refresh").Change("0");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings?.GameAddress, Is.EqualTo("public"));
+        Assert.That(fakeService.SavedSettings?.GameAddressRefreshSeconds, Is.Zero, "0 turns the refresh off");
+
+        cut.Find("#game-address").Change("203.0.113.7");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings?.GameAddress, Is.EqualTo("203.0.113.7"));
+
+        cut.Find("#game-address").Change(string.Empty);
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings?.GameAddress, Is.Empty, "empty: the local default");
+    }
+
+    /// <summary>
     /// Through the website's admin path (a forwarded request), the page shows no settings and saves nothing: only
     /// the host computer changes ports, folders and the database password (audit 2.5). The licence card is there:
     /// an admin may paste or ask for a licence from afar (owner, 2026-11-21).
@@ -78,6 +133,7 @@ public class HostSettingsPageTests
             Assert.That(cut.FindAll("#host-settings-host-only"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#save-host-settings-btn"), Is.Empty);
             Assert.That(cut.FindAll("#web-port"), Is.Empty);
+            Assert.That(cut.FindAll("#game-address"), Is.Empty);
             Assert.That(cut.FindAll("#db-password-new"), Is.Empty);
             Assert.That(cut.FindAll("#restart-hnmo-btn"), Is.Empty);
             Assert.That(cut.FindAll("#license-card"), Has.Count.EqualTo(1), "the licence from afar");

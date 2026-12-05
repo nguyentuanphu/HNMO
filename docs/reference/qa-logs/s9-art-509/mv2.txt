@@ -1,0 +1,5 @@
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"move","x":143,"y":112}
+sleep 9000
+{"cmd":"nearby"}

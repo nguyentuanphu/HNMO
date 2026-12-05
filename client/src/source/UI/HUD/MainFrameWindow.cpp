@@ -17,6 +17,7 @@
 
 #include "GameLogic/Items/CSItemOption.h"
 #include "GameLogic/Events/CSChaosCastle.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapManager.h"
 #include "Character/CharacterManager.h"
 #include "GameLogic/Skills/SkillManager.h"
@@ -461,7 +462,8 @@ bool mu::ui::window::CMainFrameWindow::Update()
 #endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
             if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)
             {
-                if (g_InGameShopSystem->GetIsRequestShopOpenning() == false)
+                if (GameLogic::SeasonNine::ClientState().CashShopEnabled()
+                    && g_InGameShopSystem->GetIsRequestShopOpenning() == false)
                 {
                     SocketClient->ToGameServer()->SendCashShopOpenState(0);
                     g_InGameShopSystem->SetIsRequestShopOpenning(true);

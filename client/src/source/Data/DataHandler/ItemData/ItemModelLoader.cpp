@@ -14,10 +14,11 @@
 #include "Data/GameData/ItemData/ItemModelJsonFormat.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "Data/GameData/ItemData/PartModelSlots.h"
+#include "Data/GameData/ItemData/SeasonItemModelFiles.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Models/ZzzBMD.h"
 
 #include <algorithm>
-#include <cctype>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -141,29 +142,31 @@ void ApplyMaterial(int itemType, const ItemModelDefinition& model)
     Models[ToModelSlot(itemType)].SpecularStrength = static_cast<float>(model.material.specular);
 }
 
-constexpr std::string_view PackOnlyModelPrefix = "data/s9/";
+using SeasonModels::IsSeasonNineModelFile;
 
-bool IsPackOnlyModelFile(std::string_view file)
+bool IsSeasonNineActive()
 {
-    if (file.size() < PackOnlyModelPrefix.size())
-    {
-        return false;
-    }
-    for (size_t i = 0; i < PackOnlyModelPrefix.size(); ++i)
-    {
-        const char ch = file[i] == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(file[i])));
-        if (ch != PackOnlyModelPrefix[i])
-        {
-            return false;
-        }
-    }
-    return true;
+    return Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
 }
 
-// Opens the .bmd file into the slot; whether it was opened.
+// A model only Season 9 has, while a Season 6.3 Realm plays: its slot stays empty, with no problem
+// (OpenSeasonNineModels opens it when a Season 9 Realm is entered).
+bool WaitsForSeasonNine(const ItemModelDefinition& model)
+{
+    return IsSeasonNineModelFile(model.file) && !IsSeasonNineActive();
+}
+
+ItemModelProblemType FileMissingType(const ItemModelDefinition& model)
+{
+    return IsSeasonNineModelFile(model.file) ? ItemModelProblemType::PackModelFileMissing
+                                             : ItemModelProblemType::ModelFileMissing;
+}
+
+// Opens the .bmd file into the slot; whether it was opened. A Season 9 model's file is read from Data_S9
+// (SeasonModels::ToClientModelFile, then CLoadData::AccessModel resolves it in the season data root).
 bool AccessModelFile(int modelType, const std::string& file)
 {
-    const std::wstring path = ToLoaderPath(file);
+    const std::wstring path = ToLoaderPath(SeasonModels::ToClientModelFile(file));
     const size_t nameStart = path.find_last_of(LoaderSeparator) + 1; // 0 when there is no folder
     const std::wstring folder = path.substr(0, nameStart);
     const std::wstring name = path.substr(nameStart, path.size() - nameStart - ModelFileExtension.size());
@@ -174,8 +177,7 @@ bool AccessModelFile(int modelType, const std::string& file)
 std::vector<std::wstring> LoaderFolders(const std::vector<std::string>& textureFolders)
 {
     std::vector<std::wstring> folders;
-    folders.reserve(textureFolders.size());
-    for (const std::string& textureFolder : textureFolders)
+    for (const std::string& textureFolder : SeasonModels::ToClientTextureFolders(textureFolders))
     {
         folders.push_back(ToLoaderPath(textureFolder) + LoaderSeparator);
     }
@@ -185,11 +187,13 @@ std::vector<std::wstring> LoaderFolders(const std::vector<std::string>& textureF
 // Whether the file was opened.
 bool OpenModel(int itemType, const ItemModelDefinition& model, const LookNames& lookNames)
 {
+    if (WaitsForSeasonNine(model))
+    {
+        return false;
+    }
     if (!AccessModelFile(ToModelSlot(itemType), model.file))
     {
-        AddProblem(MakeProblem(IsPackOnlyModelFile(model.file) ? ItemModelProblemType::PackModelFileMissing
-                                                               : ItemModelProblemType::ModelFileMissing,
-                               model));
+        AddProblem(MakeProblem(FileMissingType(model), model));
         return false;
     }
     MarkNoneBlendMeshes(itemType, model);
@@ -217,9 +221,10 @@ void OpenSharedModel(int itemType, const ItemModelDefinition& model, const LookN
     }
     if (opened->second == NotOpened)
     {
-        AddProblem(MakeProblem(IsPackOnlyModelFile(model.file) ? ItemModelProblemType::PackModelFileMissing
-                                                               : ItemModelProblemType::ModelFileMissing,
-                               model));
+        if (!WaitsForSeasonNine(model))
+        {
+            AddProblem(MakeProblem(FileMissingType(model), model));
+        }
         return;
     }
     gLoadData.ShareModel(ToModelSlot(itemType), ToModelSlot(opened->second));
@@ -274,9 +279,15 @@ template <typename TOpen> void ForEachModel(TOpen&& open)
 void OpenModels(const LookNames& lookNames)
 {
     std::map<std::string, int, std::less<>> sharedModelsOpenedBy;
+    int waiting = 0;
     ForEachModel(
         [&](int itemType, const ItemModelDefinition& model)
         {
+            if (WaitsForSeasonNine(model))
+            {
+                ++waiting;
+                return;
+            }
             if (model.model.empty())
             {
                 OpenModel(itemType, model, lookNames);
@@ -286,6 +297,45 @@ void OpenModels(const LookNames& lookNames)
                 OpenSharedModel(itemType, model, lookNames, sharedModelsOpenedBy);
             }
         });
+    if (waiting > 0)
+    {
+        mu::log::Get(LoggerName)->info("Item models: {} Season 9 items are opened when a Season 9 Realm is entered",
+                                       waiting);
+    }
+}
+
+SeasonNineModelsReport OpenSeasonNineModels(const LookNames& lookNames)
+{
+    SeasonNineModelsReport report;
+    if (Models == nullptr)
+    {
+        return report;
+    }
+    std::vector<int> itemTypes;
+    ForEachModel(
+        [&](int itemType, const ItemModelDefinition& model)
+        {
+            if (IsSeasonNineModelFile(model.file))
+            {
+                itemTypes.push_back(itemType);
+            }
+        });
+    report.items = static_cast<int>(itemTypes.size());
+    if (!IsSeasonNineActive())
+    {
+        // Season 6.3 has none of them: their slots are emptied, as at startup.
+        for (const int itemType : itemTypes)
+        {
+            Models[ToModelSlot(itemType)].Release();
+        }
+        return report;
+    }
+    report.problems = ReopenModels(itemTypes, lookNames);
+    report.opened = static_cast<int>(std::ranges::count_if(
+        itemTypes, [](int itemType) { return Models[ToModelSlot(itemType)].NumMeshs > 0; }));
+    mu::log::Get(LoggerName)->info("Item models: {} of {} Season 9 items opened from Data_S9 ({} problems logged)",
+                                   report.opened, report.items, report.problems.size());
+    return report;
 }
 
 void OpenTextures()

@@ -1,0 +1,6 @@
+{"cmd":"click-ui","x":435,"y":545}
+sleep 3000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/A10-storage.jpg","quality":88}
+{"cmd":"hover-ui","x":120,"y":630}
+sleep 700
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/A11-storage-hover-deposit.jpg","quality":88}

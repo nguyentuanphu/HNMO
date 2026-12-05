@@ -45,6 +45,7 @@
 #endif
 #include "Scenes/SceneLightingSetup.h"
 #include "Scenes/ScenePostProcessing.h"
+#include "Scenes/SeasonNineSceneState.h"
 
 // External declarations
 extern EGameScene SceneFlag;
@@ -143,6 +144,8 @@ void CreateCharacterScene()
     MouseOnWindow = false;
     ErrorMessage = 0;
 
+    // The Realm is entered: the login screen shows its scene next time, until the Realm is known again.
+    Scenes::SeasonNineScene::RealmChosen();
     gMapManager.WorldActive = WD_74NEW_CHARACTER_SCENE;
 
     gMapManager.LoadWorld(gMapManager.WorldActive);
@@ -317,7 +320,7 @@ static void PlaceCharactersForDraw()
 {
     for (int i = 0; i < MAX_CHARACTERS_PER_ACCOUNT; i++)
     {
-        CharactersClient[i].Object.Position[2] = 163.0f;
+        CharactersClient[i].Object.Position[2] = Scenes::SeasonNineScene::CharacterHeight(i);
         Vector(0.0f, 0.0f, 0.0f, CharactersClient[i].Object.Light);
     }
     if (SelectedHero == -1)

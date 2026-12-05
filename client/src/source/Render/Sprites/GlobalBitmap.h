@@ -72,6 +72,11 @@ public:
     // An image with alpha (a .tga, a model file's image) that has pixels the alpha test drops
     // (Render/Textures/AlphaTestHoles.h): a mesh drawn with it has holes.
     bool hasHoles = false;
+    // How the file was loaded, so a season change (ReloadSeasonTextures) loads the other season's copy alike.
+    GLuint loadFilter = GL_NEAREST;
+    GLuint loadWrap = GL_CLAMP_TO_EDGE;
+    bool loadPadToPowerOfTwo = true;
+    bool loadPremultiplyAlpha = false;
 };
 
 // A texture file as the loaders read it.
@@ -221,6 +226,11 @@ public:
                            bool hasAlpha, GLuint uiFilter = GL_NEAREST, GLuint uiWrapMode = GL_CLAMP_TO_EDGE);
     void UnloadImage(GLuint uiBitmapIndex, bool bForce = false);
     void UnloadAllImages();
+    // After a season change (Data/SeasonData/SeasonDataRoot.h): every loaded texture of a shared folder (Item,
+    // Player, Skill, Effect, ...) that the active season names otherwise ("Data_S9\Item\x.jpg" for
+    // "Data\Item\x.jpg", and back) is loaded again from that file at its own number, with its references, so
+    // the models and effects that use the number draw the active season's. Returns how many were loaded again.
+    int ReloadSeasonTextures();
 
     BITMAP_t* GetTexture(GLuint uiBitmapIndex);
     BITMAP_t* FindTexture(GLuint uiBitmapIndex);

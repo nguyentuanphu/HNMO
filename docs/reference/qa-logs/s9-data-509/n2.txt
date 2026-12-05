@@ -1,0 +1,6 @@
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"login","account":"testgm","password":"testgm"}
+sleep 3000
+{"cmd":"scene"}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N02-charselect.jpg","quality":85}

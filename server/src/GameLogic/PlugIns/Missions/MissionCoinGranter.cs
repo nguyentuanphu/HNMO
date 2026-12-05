@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic.PlugIns.Missions;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CashShop;
+using HNMO.Persistence;
 
 /// <summary>
 /// Gives the coins of missions and earned-coin sources as cash shop coin grants, so every grant is in the coins
@@ -31,6 +33,54 @@ public static class MissionCoinGranter
     public static ValueTask<bool> GrantRewardAsync(IGameContext gameContext, CoinGrant grant, string? grantedBy = null)
     {
         return CoinRewardsAllowed(gameContext) ? GrantAsync(gameContext, grant, grantedBy) : ValueTask.FromResult(false);
+    }
+
+    /// <summary>
+    /// Gives coins earned in the game using persistence directly (e.g. from an admin panel action when no game context is passed).
+    /// </summary>
+    /// <param name="persistence">The persistence context provider.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="grant">The grant.</param>
+    /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
+    /// <returns><c>true</c>, if it was given now; <c>false</c>, if its reference was given already or the account doesn't exist.</returns>
+    public static async ValueTask<bool> GrantRewardAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration configuration,
+        CoinGrant grant,
+        string? grantedBy = null)
+    {
+        if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType))
+        {
+            return false;
+        }
+
+        using var context = persistence.CreateNewPlayerContext(configuration);
+        if (await context.GetCashShopCoinGrantByReferenceAsync(grant.Reference).ConfigureAwait(false) is not null)
+        {
+            return false;
+        }
+
+        if (await context.GetAccountIdByLoginNameAsync(grant.LoginName).ConfigureAwait(false) is not { } accountId)
+        {
+            return false;
+        }
+
+        var entry = context.CreateNew<CashShopCoinGrant>();
+        entry.AccountId = accountId;
+        entry.CoinType = grant.CoinType;
+        entry.Amount = grant.Amount;
+        entry.Reason = grant.Reason;
+        entry.Reference = grant.Reference;
+        entry.GrantedBy = grantedBy ?? GrantedBy;
+        entry.CreatedAt = DateTime.UtcNow;
+        try
+        {
+            return await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>Whether coins earned in the game are given and shown on this season (its cash shop is on).</summary>

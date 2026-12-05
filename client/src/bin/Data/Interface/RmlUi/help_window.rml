@@ -1,4 +1,5 @@
 <rml>
+<!-- rml-contract-optional-callback: help_select_page: this help window has no page tabs; only the Season 9 theme draws them -->
 <head>
 	<title>Help</title>
 	<link type="text/rcss" href="base.rcss"/>

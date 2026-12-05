@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Data/GameData/ServerListData/LoadBar.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "UI/Core/WindowObject.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
@@ -89,6 +90,21 @@ private:
     // the login screen reconnected and the fresh list is up.
     void ResumeServerPick(int connectIndex);
 
+    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    void RmlClickSelectRealm(const Rml::String& realmKey);
+    /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
+    bool SwitchRealmByKey(std::string_view realmKey);
+    /// Queues the realm's UI theme (s9 for Season 9, the configured one otherwise) for Update().
+    void QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
+
+    struct RealmTabEntry
+    {
+        Rml::String key;
+        Rml::String label;
+        bool active = false;
+        bool disabled = false;
+    };
+
     struct GroupEntry
     {
         Rml::String label;
@@ -145,6 +161,8 @@ private:
     };
     struct ServerSelRmlModel
     {
+        std::vector<RealmTabEntry> realms;
+        Rml::String realmStatusText;
         // One merged, order-preserving list.
         std::vector<GroupEntry> groups;
         std::vector<ServerEntry> servers;
@@ -190,6 +208,10 @@ private:
     // The window size of FitLoadTexts' last pass; another size lays the rows out anew.
     unsigned int m_fitWindowWidth = 0;
     unsigned int m_fitWindowHeight = 0;
+
+    // Deferred theme switch applied in Update() outside RmlUi event dispatch.
+    std::string m_pendingThemeName;
+    uint64_t m_pendingThemeGeneration = 0;
 
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers

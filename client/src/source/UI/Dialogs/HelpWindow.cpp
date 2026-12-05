@@ -11,6 +11,7 @@
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "UI/RmlBridge/RmlWindowClose.h"
 #include "Render/Text/CUIRenderText.h"
 
 #include <RmlUi/Core/ElementDocument.h>
@@ -112,10 +113,30 @@ void mu::ui::window::CHelpWindow::BindRmlModel(Rml::DataModelConstructor& c, Hel
 
     auto line = c.RegisterStruct<HelpLineEntry>();
     line.RegisterMember("text", &HelpLineEntry::text);
+    line.RegisterMember("key", &HelpLineEntry::key);
+    line.RegisterMember("description", &HelpLineEntry::description);
     line.RegisterMember("heading", &HelpLineEntry::heading);
     line.RegisterMember("half_spacer", &HelpLineEntry::halfSpacer);
     c.RegisterArray<std::vector<HelpLineEntry>>();
     c.Bind("lines", &model.lines);
+    c.Bind("page", &model.page);
+    c.Bind("title", &model.title);
+    c.Bind("key_page_title", &model.keyPageTitle);
+    c.Bind("chat_page_title", &model.chatPageTitle);
+    c.Bind("key_heading", &model.keyHeading);
+    c.Bind("description_heading", &model.descriptionHeading);
+
+    // A theme that shows the pages as tabs (Season 9's) turns to a page with a click on its tab.
+    c.BindEventCallback("help_select_page",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+        {
+            const int page = arguments.size() == 1 ? arguments[0].Get<int>(-1) : -1;
+            if (page < 0 || page >= UI::Help::PageCount || page == m_iIndex)
+                return;
+            m_iIndex = page;
+            PlayBuffer(SOUND_CLICK01);
+        });
+    UI::RmlBridge::BindWindowClose(c, mu::ui::window::INTERFACE_HELP);
 }
 
 void mu::ui::window::CHelpWindow::OnRmlReloaded()
@@ -164,16 +185,29 @@ void mu::ui::window::CHelpWindow::RebuildPageModel()
         entry.heading = pageLine.heading;
         entry.halfSpacer = pageLine.halfSpacer;
         if (!pageLine.halfSpacer)
+        {
             entry.text = StringUtils::WideToNarrow(pageLine.text.c_str());
+            const UI::Help::KeyLine split = UI::Help::SplitKeyLine(pageLine.text);
+            entry.key = StringUtils::WideToNarrow(split.key.c_str());
+            entry.description = StringUtils::WideToNarrow(split.description.c_str());
+        }
         model.lines.push_back(std::move(entry));
     }
+    model.page = m_iIndex;
+    model.title = StringUtils::WideToNarrow(UI::Help::PageTitle(m_iIndex).c_str());
+    model.keyPageTitle = StringUtils::WideToNarrow(UI::Help::PageTitle(UI::Help::KeyFunctionPage).c_str());
+    model.chatPageTitle = StringUtils::WideToNarrow(UI::Help::PageTitle(UI::Help::ChattingPage).c_str());
+    const UI::Help::ColumnHeadings headings = UI::Help::PageColumnHeadings(m_iIndex);
+    model.keyHeading = StringUtils::WideToNarrow(headings.key.c_str());
+    model.descriptionHeading = StringUtils::WideToNarrow(headings.description.c_str());
 
     model.textPx = textPx;
     model.boldTextPx = UI::RmlBridge::NativeTextPx(UI::Scaling::FontRole::Bold);
     model.lineHeight = static_cast<float>(CUIRenderTextSDLTtf::LineHeight(UI::Scaling::FontRole::Normal));
     model.boldLineHeight = static_cast<float>(CUIRenderTextSDLTtf::LineHeight(UI::Scaling::FontRole::Bold));
 
-    for (const char* field : {"lines", "text_px", "bold_text_px", "line_height", "bold_line_height"})
+    for (const char* field : {"lines", "text_px", "bold_text_px", "line_height", "bold_line_height", "page", "title",
+                              "key_page_title", "chat_page_title", "key_heading", "description_heading"})
         m_RmlView.MarkDirty(field);
 }
 

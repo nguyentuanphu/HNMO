@@ -1,0 +1,12 @@
+{
+  "detail": "Cause confirmed in LicencePickupService.cs:57-66: with no licence file the watcher compares null with DateTime.MinValue, so every 20 s it counts as changed, re-applies and logs. Hub installs also apply twice. Core fix: track missing/present/error states, compare content, apply once, no routine log. Spec reviewed; the Licence page details and atomic install are optional extras.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Antigravity: STARTED in b47f536be (#506, 1 Dec 20:02 AEDT); waiting for CI.",
+  "order": 17,
+  "source": "#506",
+  "status": "doing",
+  "title": "Licence check runs silently",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

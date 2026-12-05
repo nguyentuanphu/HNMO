@@ -1,0 +1,4 @@
+{"cmd":"click-ui","x":371,"y":397}
+sleep 3500
+{"cmd":"scene"}
+{"cmd":"login","account":"test5","password":"test5"}

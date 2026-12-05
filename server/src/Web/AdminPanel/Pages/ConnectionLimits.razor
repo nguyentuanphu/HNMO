@@ -1,0 +1,25 @@
+@page "/connection-limits"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* Connection limits (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
+   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
+@using System.Globalization
+@using HNMO.GameLogic.PlugIns
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+<PlugInSettingsEditor PlugInType="typeof(MaximumConnectionsPerIpPlugIn)" Id="connection-limits-per-ip" TitleEn="Connections per IP address" TitleVi="Kết nối mỗi địa chỉ IP" DescriptionEn="Players with several accounts on one network (a family, an internet cafe) need a higher number." DescriptionVi="Người chơi có nhiều tài khoản trên cùng một mạng (gia đình, quán net) cần số lớn hơn." />
+<PlugInSettingsEditor PlugInType="typeof(LoginTimeoutPlugIn)" Id="connection-limits-login-timeout" TitleEn="Login timeout" TitleVi="Thời gian chờ đăng nhập" DescriptionEn="Frees connections which were opened but never logged in." DescriptionVi="Giải phóng các kết nối đã mở nhưng không bao giờ đăng nhập." />
+
+@code {
+    private static string Title => L("Connection limits", "Giới hạn kết nối");
+
+    private static string HelpText => L(
+        "Two guards of this season's game server. Connections per IP address: how many game clients one IP address may have open at once. Login timeout: a client that has not logged in this long after connecting is disconnected. Each has its own switch; Save each card.",
+        "Hai lớp bảo vệ của máy chủ game mùa này. Kết nối mỗi địa chỉ IP: một địa chỉ IP được mở cùng lúc bao nhiêu client game. Thời gian chờ đăng nhập: client kết nối mà không đăng nhập trong khoảng này sẽ bị ngắt. Mỗi mục có công tắc riêng; Lưu từng thẻ.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

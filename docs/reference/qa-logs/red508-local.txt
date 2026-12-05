@@ -1,0 +1,133 @@
+
+Running 28 tests using 1 worker
+
+  x   1 tests\e2e\arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window (2.6m)
+  ok  2 tests\e2e\auto-play-town.spec.ts:20:1 › auto play goes to town for potions and comes back to hunt (2.0m)
+  ok  3 tests\e2e\buffer-npc.spec.ts:3:1 › guide documents Buffer NPC and Elf Soldier dialog dispatches NpcBuffRequest (902) (2.4s)
+  ok  4 tests\e2e\cash-shop-switch.spec.ts:52:1 › a season whose cash shop is off keeps the SHOP button, but it and X open nothing (2.2m)
+  ok  5 tests\e2e\hud.spec.ts:35:1 › the HUD shows life, mana, SD and AG like the server says (57.1s)
+  x   6 tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting (1.2m)
+  ok  7 tests\e2e\object-message.spec.ts:48:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window (25.9s)
+  ok  8 tests\e2e\object-message.spec.ts:73:1 › two lines: the second message stacks under the first; both are in the balloon (26.9s)
+  ok  9 tests\e2e\object-message.spec.ts:93:1 › the balloon expires: gone from the list and from the page after its lifetime (32.8s)
+  ok 10 tests\e2e\object-message.spec.ts:112:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects) (33.9s)
+  x  11 tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) (1.3m)
+  ok 12 tests\e2e\onboarding.spec.ts:72:1 › the guide panel: the step, the arrow, the chat notices and the buttons (5.2s)
+  ok 13 tests\e2e\onboarding.spec.ts:187:1 › in the game, the guide is asked for, Y opens it, and the (i) guide and the touch menu have it (39.2s)
+  ok 14 tests\e2e\onboarding.spec.ts:246:1 › the website shows the starter kit and the guide steps with their rewards, in both languages (2.3s)
+  ok 15 tests\e2e\onboarding.spec.ts:293:1 › the guide opens by itself once per character, then waits as a button (2.6s)
+  ok 16 tests\e2e\onboarding.spec.ts:353:3 › on a phone › the guide card leaves the joystick and the attack button free (2.4s)
+  ok 17 tests\e2e\one-auto-play-window.spec.ts:21:1 › Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HUD bar (1.5m)
+  ok 18 tests\e2e\quest-window-buttons.spec.ts:26:1 › Quest Window closes CashShop overlay and all tabs + bottom buttons respond (56.2s)
+  ok 19 tests\e2e\skill-effects.spec.ts:248:3 › the wizard's skills draw their effects (3.4m)
+  ok 20 tests\e2e\skill-effects.spec.ts:248:3 › the knight's skills draw their effects (2.9m)
+  ok 21 tests\e2e\skill-effects.spec.ts:248:3 › the elf's skills draw their effects (2.0m)
+  ok 22 tests\e2e\skill-effects.spec.ts:248:3 › the gladiator's skills draw their effects (2.0m)
+  ok 23 tests\e2e\skill-effects.spec.ts:248:3 › the lord's skills draw their effects (3.4m)
+  x  24 tests\e2e\skill-effects.spec.ts:248:3 › the summoner's skills draw their effects (1.1m)
+  ok 25 tests\e2e\skill-effects.spec.ts:248:3 › the fighter's skills draw their effects (3.1m)
+  ok 26 tests\e2e\skill-effects.spec.ts:336:1 › debuffs colour a monster and weakness leaves its lights (1.4m)
+  ok 27 tests\e2e\skill-effects.spec.ts:394:1 › effect light reaches the characters in it (37.6s)
+  ok 28 tests\e2e\teleport-npc.spec.ts:3:1 › guide documents Teleport NPC, packet codecs encode F5 4A/4B, and TeleportNpcWindow renders warp choices cleanly (2.4s)
+
+
+  1) tests\e2e\arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window ─────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    Expected: {"x": 133, "y": 117}
+    Received: null
+
+    Call Log:
+    - Timeout 120000ms exceeded while waiting on the predicate
+
+      29 |     if (!found) await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 135, y: 121 }));
+      30 |     return found?.cell ?? null;
+    > 31 |   }, { timeout: 120_000, intervals: [3000] }).toEqual({ x: 133, y: 117 });
+         |                                               ^
+      32 |
+      33 |   await page.screenshot({ path: 'test-results/arena-herald-npc.png' });
+      34 |
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\arena-herald.spec.ts:31:47
+
+    Error Context: test-results\arena-herald-the-Arena-Her-3b371-ncia-opens-the-Arena-window\error-context.md
+
+  2) tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting 
+
+    TimeoutError: page.waitForSelector: Timeout 60000ms exceeded.
+    Call log:
+      - waiting for locator('#characters .choice') to be visible
+
+
+       at helpers.ts:35
+
+      33 |   const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
+      34 |   if (await page.isVisible(server)) await page.click(server);
+    > 35 |   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
+         |              ^
+      36 |   await page.click('#characters .choice >> nth=0');
+      37 |   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+      38 | }
+        at enterWorld (D:\WorkSpace\HNMO-c508\client\web\tests\e2e\helpers.ts:35:14)
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\item-stacks.spec.ts:20:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\item-stacks-stack-kinds-th-1b7d7-g-and-Shift-click-splitting\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\item-stacks-stack-kinds-th-1b7d7-g-and-Shift-click-splitting\error-context.md
+
+  3) tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) 
+
+    Error: expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not ""
+
+    Call Log:
+    - Timeout 45000ms exceeded while waiting on the predicate
+
+      179 |     if (!said) await clickNpc(npcId);
+      180 |     return said;
+    > 181 |   }, { timeout: 45_000, intervals: [1_000, 2_000, 3_000] }).not.toBe('');
+          |                                                                 ^
+      182 |   const text = (await bubbleOf(page, npcId))!.text;
+      183 |   await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
+      184 |   await expectNoPageErrors(errors);
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\object-message.spec.ts:181:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\object-message-a-real-clic-cb1cb-oon-the-server-s-own-reply-\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\object-message-a-real-clic-cb1cb-oon-the-server-s-own-reply-\error-context.md
+
+  4) tests\e2e\skill-effects.spec.ts:248:3 › the summoner's skills draw their effects ──────────────
+
+    Error: drain-life makes particle:lightning2
+
+    expect(received).toContain(expected) // indexOf
+
+    Expected value: "particle:lightning2"
+    Received set:   Set {"particle:lightningMega", "sprite:light", "sprite:magicGround1", "sprite:flareRed", "effect:aliceDrainLife", "particle:blood2", "particle:light3", "joint:drainLifeGhost", "joint:jointEnergy"}
+
+      303 |       if (c.buffs) await page.evaluate(() => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, []); });
+      304 |       const seen = new Set(await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]));
+    > 305 |       for (const key of c.expect) expect(seen, `${c.name} makes ${key}`).toContain(key);
+          |                                                                          ^
+      306 |       // Everything it made ends (Soul Barrier's lights last while the buff does).
+      307 |       if (c.lasting) {
+      308 |         // The summoning circle stays its ten seconds: end it before the next case.
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\skill-effects.spec.ts:305:74
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\skill-effects-the-summoner-s-skills-draw-their-effects\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\skill-effects-the-summoner-s-skills-draw-their-effects\error-context.md
+
+  4 failed
+    tests\e2e\arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window ──────
+    tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting 
+    tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) 
+    tests\e2e\skill-effects.spec.ts:248:3 › the summoner's skills draw their effects ───────────────
+  24 passed (36.0m)

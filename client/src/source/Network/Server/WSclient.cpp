@@ -68,6 +68,9 @@
 #include "UI/Inventory/InventoryContents.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Scenes/SeasonNineSceneState.h"
+#include "UI/RmlBridge/RmlTheme.h"
 #include "GameLogic/Events/Cinematic/CDirection.h"
 #include "Character/CSParts.h"
 #include "Engine/Physics/PhysicsManager.h"
@@ -87,6 +90,8 @@
 #include "GameLogic/Events/w_CursedTemple.h"
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
 
 #include "Character/CharacterManager.h"
 
@@ -127,6 +132,7 @@ using namespace mu::ui::window;
 #include "Network/Server/GuildRelationshipResult.h"
 #include "Guild/GuildRelationshipResultText.h"
 #include "Network/Server/RemoveAllianceGuildResult.h"
+#include "Network/Server/ConnectionInfoPacket.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/Skills/SkillHotkeyConfiguration.h"
@@ -390,12 +396,6 @@ static int64_t SaturatingAddToUpper(const int64_t current, const int64_t add, in
     return current + add;
 }
 
-bool IsGameServerPort(unsigned short Port)
-{
-    // todo: generally, it's a bad idea to assume a specific port number (range).
-    return Port > 0xADFF || Port < 0xAD00;
-}
-
 namespace
 {
 // Where SocketClient connects to: for the message when it can't, and for the auto-reconnect once a game server
@@ -404,7 +404,12 @@ struct ConnectAttempt
 {
     std::wstring host;
     unsigned short port = 0;
+    ConnectionKind kind = ConnectionKind::ConnectServer;
     bool serverPick = false; // a game server the connect server sent the client to
+    int serverId = -1;       // its ID in the connect server's list (a server pick only)
+    // The Realm session this attempt was made in. A greeting that comes after the Realm switched belongs to the old
+    // session: it must not cache its endpoint under the new generation or start a login.
+    std::uint64_t generation = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
 };
 ConnectAttempt s_connectAttempt;
 
@@ -433,12 +438,12 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
 }
 } // namespace
 
-BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
+BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"[Connect to Server] ip address = %ls, port = %d", IpAddr, Port);
 
-    s_connectAttempt = ConnectAttempt{IpAddr, Port};
-    SocketClient = new Connection(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket);
+    s_connectAttempt = ConnectAttempt{IpAddr, Port, kind};
+    SocketClient = new Connection(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket);
     // Only a connect that couldn't even start fails here; one the server refuses closes later (FinishFailedConnect).
     if (SocketClient->FailedToOpen())
     {
@@ -451,9 +456,9 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
     return TRUE;
 }
 
-std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port)
+std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
-    return std::make_unique<Connection>(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket,
+    return std::make_unique<Connection>(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket,
                                         /*startReceiving=*/false);
 }
 
@@ -484,7 +489,7 @@ wchar_t LogInID[MAX_USERNAME_SIZE + 1] = {
     0,
 };
 
-BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr<Connection> opened)
+BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind, std::unique_ptr<Connection> opened)
 {
     DeleteSocket();
     LogIn = 0;
@@ -495,16 +500,16 @@ BOOL ConnectForLogin(const wchar_t* IpAddr, unsigned short Port, std::unique_ptr
     g_bGameServerConnected = FALSE;
     if (opened)
     {
-        s_connectAttempt = ConnectAttempt{IpAddr, Port};
+        s_connectAttempt = ConnectAttempt{IpAddr, Port, kind};
         SocketClient = opened.release();
         SocketClient->StartReceiving();
     }
-    else if (!CreateSocket(IpAddr, Port))
+    else if (!CreateSocket(IpAddr, Port, kind))
     {
         return FALSE;
     }
 
-    g_bGameServerConnected = IsGameServerPort(Port) ? TRUE : FALSE;
+    g_bGameServerConnected = (kind == ConnectionKind::GameServer) ? TRUE : FALSE;
     return TRUE;
 }
 
@@ -608,27 +613,43 @@ void ReceiveServerList(const BYTE* ReceiveBuffer)
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0xF4 [ReceiveServerList]");
 }
-void ReceiveServerConnect(const BYTE* ReceiveBuffer)
+void ReceiveServerConnect(const BYTE* ReceiveBuffer, int Size)
 {
-    auto Data = (LPPRECEIVE_SERVER_ADDRESS)ReceiveBuffer;
-    wchar_t IP[16];
-    CMultiLanguage::ConvertFromUtf8(IP, Data->IP);
+    // Read with the length that arrived: a short packet or an address without its NUL is refused, never read past.
+    Network::ConnectServerPackets::ConnectionInfo info;
+    const auto error = Network::ConnectServerPackets::DecodeConnectionInfo(
+        ReceiveBuffer, Size > 0 ? static_cast<std::size_t>(Size) : 0, info);
+    if (error != Network::ConnectServerPackets::ConnectionInfoError::None)
+    {
+        g_ErrorReport.Write(L"[ReceiveServerConnect] malformed ConnectionInfo refused (%hs, %d bytes)\r\n",
+                            Network::ConnectServerPackets::DescribeConnectionInfoError(error), Size);
+        return;
+    }
+    const wchar_t* IP = info.host.c_str();
+    const unsigned short port = info.port;
 
     g_ErrorReport.Write(L"[ReceiveServerConnect]");
+    int serverId = -1;
+    if (!GameLogic::SeasonNine::RealmSessionCache::Instance().ConsumeValidPendingServerChoice(&serverId))
+    {
+        g_ErrorReport.Write(L"[ReceiveServerConnect] blocked stale/unvalidated server choice");
+        return;
+    }
     DeleteSocket();
 
-    if (!CreateSocket(IP, Data->Port))
+    if (!CreateSocket(IP, port, ConnectionKind::GameServer))
     {
         // The connect server still lists a game server that is down.
         LoginSceneReconnect::Instance().OnServerUnreachable(LoginServer::Game);
         return;
     }
     s_connectAttempt.serverPick = true;
+    s_connectAttempt.serverId = serverId; // the reconnect asks the connect server for it again if the address moves
 
     g_bGameServerConnected = TRUE;
 
     wchar_t Text[100];
-    mu_swprintf(Text, I18N::Game::YouAreConnectedToTheServer, IP, Data->Port);
+    mu_swprintf(Text, I18N::Game::YouAreConnectedToTheServer, IP, port);
     UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
 }
 
@@ -643,12 +664,22 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
     auto Data2 = (LPPRECEIVE_JOIN_SERVER)ReceiveBuffer;
     mu::log::Get("network")->info("NET: Login response result=0x{:02X}", Data2->Result);
 
+    // A greeting from an attempt of an older Realm session is dropped before it changes anything.
+    if (s_connectAttempt.kind == ConnectionKind::GameServer &&
+        !GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(s_connectAttempt.generation))
+    {
+        mu::log::Get("network")->info("NET: greeting of an older Realm session ignored (generation {})",
+                                      s_connectAttempt.generation);
+        return;
+    }
+
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
     // login/character/join sequence, which the connect server can't answer. Cached on its greeting,
     // not when connecting, so a server that couldn't be reached never replaces the last good one.
-    if (IsGameServerPort(s_connectAttempt.port))
+    if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port);
+        ReconnectManager::Instance().CacheServer(s_connectAttempt.host.c_str(), s_connectAttempt.port,
+                                                 s_connectAttempt.generation, s_connectAttempt.serverId);
     }
 
     // A login may follow: the server let the client in, and the client is new enough.
@@ -817,36 +848,10 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
         auto iClass = gCharacterManager.ChangeServerClassTypeToClientClassType(Data2->Class);
         float fPos[2], fAngle = 0.0f;
 
-        switch (Data2->Index)
-        {
-        case 0:
-            fPos[0] = 8008.0f;
-            fPos[1] = 18885.0f;
-            fAngle = 115.0f;
-            break;
-        case 1:
-            fPos[0] = 7986.0f;
-            fPos[1] = 19145.0f;
-            fAngle = 90.0f;
-            break;
-        case 2:
-            fPos[0] = 8046.0f;
-            fPos[1] = 19400.0f;
-            fAngle = 75.0f;
-            break;
-        case 3:
-            fPos[0] = 8133.0f;
-            fPos[1] = 19645.0f;
-            fAngle = 60.0f;
-            break;
-        case 4:
-            fPos[0] = 8282.0f;
-            fPos[1] = 19845.0f;
-            fAngle = 35.0f;
-            break;
-        default:
+        if (Data2->Index >= MAX_CHARACTERS_PER_ACCOUNT)
             return;
-        }
+        // The character select scene's place of the slot (Season 6.3's or Season 9's scene).
+        Scenes::SeasonNineScene::CharacterPlace(Data2->Index, fPos[0], fPos[1], fAngle);
 
         CHARACTER* c = CreateHero(Data2->Index, iClass, 0, fPos[0], fPos[1], fAngle);
 
@@ -898,34 +903,8 @@ void ReceiveCreateCharacter(const BYTE* ReceiveBuffer)
     {
         float fPos[2] = {0.0f, 0.0f}, fAngle = 0.0f;
 
-        switch (Data->Index)
-        {
-        case 0:
-            fPos[0] = 8008.0f;
-            fPos[1] = 18885.0f;
-            fAngle = 115.0f;
-            break;
-        case 1:
-            fPos[0] = 7986.0f;
-            fPos[1] = 19145.0f;
-            fAngle = 90.0f;
-            break;
-        case 2:
-            fPos[0] = 8046.0f;
-            fPos[1] = 19400.0f;
-            fAngle = 75.0f;
-            break;
-        case 3:
-            fPos[0] = 8133.0f;
-            fPos[1] = 19645.0f;
-            fAngle = 60.0f;
-            break;
-        case 4:
-            fPos[0] = 8282.0f;
-            fPos[1] = 19845.0f;
-            fAngle = 35.0f;
-            break;
-        }
+        if (Data->Index < MAX_CHARACTERS_PER_ACCOUNT)
+            Scenes::SeasonNineScene::CharacterPlace(Data->Index, fPos[0], fPos[1], fAngle);
 
         INT iCharacterKey;
         iCharacterKey = Data->Index;
@@ -1371,7 +1350,10 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::SeasonNine::ClientState().Reset();
-    GameLogic::SeasonNine::ClientState().RequestAllOnce();
+    if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
+    {
+        GameLogic::SeasonNine::ClientState().RequestAllOnce();
+    }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x03 [ReceiveJoinMapServer]");
 
@@ -4184,6 +4166,15 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         sc->SkillSuccess = (Success != 0);
         sc->Skill = MagicNumber;
     }
+
+    // The rank 6-9 active master skills: the caster's action and the skill's effect.
+    if (GameLogic::Skills::MasterActives::IsMasterActive(MagicNumber))
+    {
+        GameLogic::Combat::ShowMasterActiveSkill(sc, tc, MagicNumber, sc->PositionX, sc->PositionY);
+        sc->AttackTime = 1;
+        return (TRUE);
+    }
+
     switch (MagicNumber)
     {
     case AT_SKILL_MONSTER_SUMMON:
@@ -5186,7 +5177,12 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
 
     so->Angle[2] = (Data->Angle / 255.f) * 360.f;
 
-    if (so->Type == MODEL_PLAYER)
+    if (GameLogic::Skills::MasterActives::IsMasterActive(MagicNumber))
+    {
+        // The rank 6-9 active master skills: the caster's action and the effect at the aimed cell.
+        GameLogic::Combat::ShowMasterActiveSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
+    }
+    else if (so->Type == MODEL_PLAYER)
     {
         if (sc != Hero)
         {
@@ -9994,16 +9990,18 @@ void ReceiveOption(const BYTE* ReceiveBuffer)
 
         // Zeros (HNMO's default) would bind the hotkey to the first empty skill slot, which then shows
         // the next learned skill.
-        if (Hotkeys::IsAssigned(static_cast<uint16_t>(iHotKey)))
-        {
-            for (int j = 0; j < MAX_SKILLS; ++j)
+        // A hotkey saved on a base skill follows the strengthener (proficiency, mastery) which took its slot since.
+        const int slot = Hotkeys::SlotForSavedSkill(
+            static_cast<uint16_t>(iHotKey), MAX_SKILLS, [](int j) { return static_cast<int>(CharacterAttribute->Skill[j]); },
+            [](int skill)
             {
-                if (iHotKey == CharacterAttribute->Skill[j])
-                {
-                    UI::Hud::SetSkillHotkey(i, j);
-                    break;
-                }
-            }
+                if (skill <= 0 || skill >= MAX_SKILLS || SkillAttribute[skill].SkillUseType != SKILL_USE_TYPE_MASTERACTIVE)
+                    return 0;
+                return static_cast<int>(SkillAttribute[skill].SkillBrand);
+            });
+        if (slot >= 0)
+        {
+            UI::Hud::SetSkillHotkey(i, slot);
         }
     }
 
@@ -13495,7 +13493,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             ReceiveServerList(ReceiveBuffer);
             break;
         case 0x03:
-            ReceiveServerConnect(ReceiveBuffer);
+            ReceiveServerConnect(ReceiveBuffer, Size);
             break;
         case 0x05:
             ReceiveServerConnectBusy(ReceiveBuffer);
@@ -13922,9 +13920,19 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
         }
-        else if (!GameLogic::SeasonNine::ClientState().HandlePacket(ReceiveBuffer, Size))
+        else
         {
-            g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
+            const bool wasS9 = GameLogic::SeasonNine::ClientState().IsSeasonNineRealm();
+            if (!GameLogic::SeasonNine::ClientState().HandlePacket(ReceiveBuffer, Size))
+            {
+                g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
+            }
+            else if (!wasS9 && GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() != "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName("s9");
+                UI::RmlBridge::ReloadAllThemedDocuments();
+            }
         }
     }
     break;
@@ -14761,6 +14769,14 @@ void ProcessPacketCallback(const PacketInfo* Packet)
     if (Packet->Event != Network::ConnectionEvent::None)
     {
         Connection::ApplyQueuedEvent(Packet->ConnectionHandle, Packet->Event);
+        return;
+    }
+
+    // The reconnect's own connect server connection (rediscovery of a game server that moved) is never SocketClient;
+    // its packets go to the reconnect only.
+    if (ReconnectManager::Instance().HandleRediscoveryPacket(Packet->ConnectionHandle, Packet->ReceiveBuffer.get(),
+                                                             Packet->Size))
+    {
         return;
     }
 

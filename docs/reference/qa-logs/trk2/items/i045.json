@@ -1,0 +1,12 @@
+{
+  "detail": "Host into Dashboard; control page copies; Discord in 4 places; manual top-up crediting x2; rates x2; logs; updates; old Merchants.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 45,
+  "source": "#506",
+  "status": "todo",
+  "title": "Merge duplicate pages and settings",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

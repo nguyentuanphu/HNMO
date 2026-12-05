@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Phase 1: broken features",
+  "note": "Owner 2 Dec: keep 44405 so the Season 6.3 Windows client (1.04.03) can connect. Antigravity removed it in b1eff8321; revert requested on #506.",
+  "order": 28,
+  "source": "#506",
+  "status": "todo",
+  "title": "Keep the classic connect server on port 44405 (undo i028)",
+  "updatedAt": "2026-12-02T02:30:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

@@ -90,6 +90,23 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   [[...range(69, 74)], [79, 80, 82, 83, 84, 85, 86, 129, 130, 131, 132]], // Imperial Guardian, the new scenes
   [[79], [54, 55, 56, 57, 58, 67]],          // Loren Market
   [[80, 81], [113, 114, 115, 116, 118]],     // Karutan
+  // The Season 9 maps (Data_S9; the desktop source here has no case for them): the same kind of markers, each a bare
+  // 50-unit cube on a plain texture (BosBB.jpg, runeword_r.jpg, br001.jpg) named for the effect it stands for:
+  // 안개박스 fog box, 연기박스 smoke box, 불박스 fire box, 유령박스 ghost box, 물보라 spray, 불기운 heat, 반짝솟음
+  // rising sparkles. Drawn, they were the translucent blue cubes of Debenter and the dark boxes over Uruk's portals
+  // (2026-12-04). Chaos Castle's and Illusion Temple's own boxes are the rows above. What they give off is drawn by
+  // game/markerEffects.ts.
+  [[91, 92], [38, 54, 55, 56, 57, 69, 80]], // Acheron
+  [[95, 96], range(56, 67)],                 // Debenter
+  [[97], range(6, 12)],                      // Chaos Castle Survival (Chaos Castle's files: its cloud boxes)
+  [[98, 99], range(70, 79)],                 // Illusion Temple League
+  [[100, 101], [27, ...range(87, 94), 105, 106]], // Uruk Mountain
+  // The two Season 9 scene folders no game map loads (maps 93 and 94 would: filesFolder): Object94 is the new
+  // character scene (cha01-cha05, 13-17: the five places, 50x50x200 boxes; 별똥별 shooting stars 39 and 40; smoke
+  // boxes 54-56), Object95 the new login scene (안개박스 fog box 38, 연기박스01 smoke box 54). Hidden in case one is
+  // ever shown, as the same kind of markers.
+  [[93], [...range(13, 17), 39, 40, ...range(54, 56)]],
+  [[94], [38, 54]],
 ]);
 
 /** The numbers from `first` to `last`. */
@@ -206,6 +223,14 @@ export function mapName(mapNumber: number): string {
   return EVENT_MAP_NAMES.find((entry) => entry.maps.includes(mapNumber))?.name ?? MAP_NAMES[mapNumber] ?? `Map ${mapNumber}`;
 }
 
+export const ALL_MAP_NUMBERS = [
+  ...new Set([
+    ...KNOWN_MAPS,
+    ...SHARED_FOLDERS.flatMap((entry) => entry.maps),
+    ...EVENT_MAP_NAMES.flatMap((entry) => entry.maps),
+  ]),
+].sort((a, b) => a - b);
+
 export async function loadWorldData(mapNumber: number): Promise<WorldData> {
   const worldNumber = filesFolder(mapNumber);
   const dir = `World${worldNumber}`;
@@ -285,9 +310,19 @@ export function drawnObjects(data: Pick<WorldData, 'worldNumber' | 'mapNumber' |
   return byType;
 }
 
+/** Illusion Temple's maps (45-50) and Season 9's Illusion Temple League (98, 99): their floors float over the void. */
+export const ILLUSION_TEMPLE_MAPS: readonly number[] = [45, 46, 47, 48, 49, 50, 98, 99];
+
+/** The terrain tile drawn as a hole on a map (createTerrain's holeTile), or -1: Illusion Temple's tile 4. */
+export function terrainHoleTile(mapNumber: number): number {
+  return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
+}
+
 export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?: (progress: number) => void): Promise<World> {
   const group = new THREE.Group();
-  const terrain = await createTerrain({ worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog });
+  const terrain = await createTerrain({
+    worldDir: data.dir, heights: data.heights, mapping: data.mapping, light: data.light, fog, holeTile: terrainHoleTile(data.mapNumber),
+  });
   group.add(terrain);
 
   const files = worldModelFiles(data.worldNumber);

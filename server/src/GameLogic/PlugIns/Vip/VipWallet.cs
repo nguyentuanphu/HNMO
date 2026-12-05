@@ -302,6 +302,19 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
 
                 var name = account.LoginName.Trim().ToUpperInvariant();
                 var owned = store.Data.OwnedGrants.TryGetValue(name, out var ids) ? ids.ToList() : [];
+                if (store.Data.Memberships.TryGetValue(name, out var legacyMembership) && legacyMembership.UntilUtc > nowUtc)
+                {
+                    var verifiedLegacy = account.AttributeGrants
+                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.ValidUntil == legacyMembership.UntilUtc && (int)grant.Value == legacyMembership.LevelId)
+                        .Select(grant => grant.GetId())
+                        .ToList();
+                    if (verifiedLegacy.Count > 0)
+                    {
+                        owned.AddRange(verifiedLegacy);
+                        store.Data.OwnedGrants[name] = owned;
+                    }
+                }
+
                 if (account.AttributeGrants.Any(grant => grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()))
                     || account.Attributes.Any(attribute => attribute.Definition?.Id == Stats.IsVip.Id && attribute.Value > 0)
                     || account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc)
