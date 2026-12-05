@@ -10,6 +10,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -39,6 +40,9 @@ public partial class WebsiteAppearance : ComponentBase
 
     [Inject]
     private ILogger<WebsiteAppearance> Logger { get; set; } = null!;
+
+    [Inject]
+    private WebsiteThemePictures Pictures { get; set; } = null!;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()

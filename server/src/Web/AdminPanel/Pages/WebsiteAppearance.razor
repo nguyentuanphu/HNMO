@@ -6,7 +6,7 @@
 <PageTitle>HNMO: @L("Website appearance", "Giao diện website")</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Website appearance", "Giao diện website")" />
 <h1>@L("Website appearance", "Giao diện website")</h1>
-<PageHelp Text="@L("Pick the look of your public website. One theme counts for every page of the website, the account and top-up pages too, and for every season; players can't choose their own. The pictures are small previews of the colours and corners. After saving, players see the new theme when they open or reload the website.", "Chọn giao diện cho website công khai. Một giao diện áp dụng cho mọi trang của website, cả trang tài khoản và trang nạp, và cho mọi mùa; người chơi không tự chọn được. Các hình là bản xem nhỏ về màu sắc và góc bo. Sau khi lưu, người chơi thấy giao diện mới khi mở hoặc tải lại website.")" />
+<PageHelp Text="@L("Pick the look of your public website. One theme counts for every page of the website, the account and top-up pages too, and for every season; players can't choose their own. The pictures are the ones the website shows for each theme (Classic uses the Ember picture, as on the website); where a picture is missing, a small preview of the colours and corners is shown instead. After saving, players see the new theme when they open or reload the website.", "Chọn giao diện cho website công khai. Một giao diện áp dụng cho mọi trang của website, cả trang tài khoản và trang nạp, và cho mọi mùa; người chơi không tự chọn được. Các hình là hình website dùng cho từng giao diện (Cổ điển dùng hình của Lửa hồng, như trên website); thiếu hình thì hiện bản xem nhỏ về màu sắc và góc bo. Sau khi lưu, người chơi thấy giao diện mới khi mở hoặc tải lại website.")" />
 
 @if (this._isLoading)
 {
@@ -30,6 +30,11 @@ else
                         <span class="wa-preview__button">@L("Play", "Chơi")</span>
                     </div>
                     <div class="wa-preview__cards"><span class="wa-preview__card"></span><span class="wa-preview__card"></span><span class="wa-preview__card"></span></div>
+                    @if (this.Pictures.UrlFor(theme) is { } picture)
+                    {
+                        @* The website's own picture of the theme; if it can't be loaded it hides itself and the colour preview under it shows. *@
+                        <img class="wa-preview__picture" src="@picture" alt="" width="1440" height="960" loading="lazy" decoding="async" onerror="this.hidden=true" />
+                    }
                 </div>
                 <div class="card-body py-2">
                     <div class="form-check mb-1">

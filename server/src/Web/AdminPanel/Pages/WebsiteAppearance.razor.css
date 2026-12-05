@@ -26,6 +26,21 @@
     display: grid;
     gap: 0.45rem;
     font-family: 'Noto Serif', Georgia, serif;
+    position: relative;
+}
+
+/* The website's own picture of the theme, over the colour preview; hidden (so the colour preview shows) when it can't load. */
+.wa-preview__picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 40%;
+}
+
+.wa-preview__picture[hidden] {
+    display: none;
 }
 
 .wa-preview__header {

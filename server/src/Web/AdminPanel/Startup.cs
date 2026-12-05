@@ -88,6 +88,7 @@ public class Startup
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddAdminPanelAuth(this.Configuration);
     }
 
@@ -113,6 +114,7 @@ public class Startup
 
         app.UseHttpsRedirection();
         app.UseStaticFiles();
+        app.UseWebsiteThemePictures();
 
         app.UseRouting();
         app.UseAdminPanelAuth();

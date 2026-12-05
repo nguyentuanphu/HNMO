@@ -251,6 +251,7 @@ public class EveryAdminPageHelpTests
         services.AddSingleton<IHostSettingsService, HostSettingsService>();
         services.AddHttpClient();
         services.AddSingleton<HostOverviewService>();
+        services.AddSingleton(new WebsiteThemePictures(null));
 
         var adminUsers = new Mock<IAdminUserRepository>();
         adminUsers.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<AdminUser>());

@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Bunit;
+using Microsoft.AspNetCore.Hosting;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
@@ -39,6 +40,8 @@ public sealed class WebsiteAppearancePageTests
     private BunitContext _context = null!;
     private CultureInfo _oldCulture = null!;
     private InMemoryPersistenceContextProvider _provider = null!;
+    private string _pictureFolder = null!;
+    private WebsiteThemePictures _pictures = null!;
 
     /// <summary>The page with a Website plug-in row (Azure, a secret admin path and a Google client id).</summary>
     /// <returns>The task.</returns>
@@ -76,6 +79,14 @@ public sealed class WebsiteAppearancePageTests
         this._context.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
         this._context.Services.AddSingleton(writes);
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
+
+        // A picture folder with only two of the website's pictures: the other themes fall back to the colour preview.
+        this._pictureFolder = Path.Combine(Path.GetTempPath(), "hnmo-theme-pictures-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(this._pictureFolder);
+        File.WriteAllBytes(Path.Combine(this._pictureFolder, "azure.webp"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(this._pictureFolder, "ember.webp"), [1, 2, 3]);
+        this._pictures = new WebsiteThemePictures(this._pictureFolder);
+        this._context.Services.AddSingleton(_ => this._pictures);
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
 
@@ -85,6 +96,7 @@ public sealed class WebsiteAppearancePageTests
     {
         this._context.Dispose();
         CultureInfo.CurrentUICulture = this._oldCulture;
+        Directory.Delete(this._pictureFolder, true);
     }
 
     /// <summary>All six themes are shown with a preview and their names; the saved one is chosen and marked.</summary>
@@ -108,6 +120,119 @@ public sealed class WebsiteAppearancePageTests
         Assert.That(page.Find(".wa-option[data-theme=jade] .form-check-label").TextContent, Is.EqualTo(language == "vi" ? "Ngọc bích" : "Jade"));
         Assert.That(page.Find("#wa-save").HasAttribute("disabled"), Is.True, "nothing to save yet");
         Assert.That(page.FindAll("label.wa-option").All(o => !string.IsNullOrWhiteSpace(o.GetAttribute("title"))), Is.True);
+    }
+
+    /// <summary>
+    /// Each card shows the website's own picture of its theme (Classic uses Ember's, as on the website); a theme
+    /// whose picture is missing keeps the colour preview, and a picture that can't load hides itself.
+    /// </summary>
+    [Test]
+    public void ShowsTheWebsitePicturesAndFallsBackToTheColourPreview()
+    {
+        var page = this._context.Render<WebsiteAppearance>();
+        page.WaitForState(() => page.FindAll(".wa-option").Count == 6, Timeout);
+
+        Assert.That(page.Find(".wa-option[data-theme=azure] .wa-preview__picture").GetAttribute("src"), Is.EqualTo("images/portal-themes/azure.webp"));
+        Assert.That(page.Find(".wa-option[data-theme=ember] .wa-preview__picture").GetAttribute("src"), Is.EqualTo("images/portal-themes/ember.webp"));
+        Assert.That(page.Find(".wa-option[data-theme=classic] .wa-preview__picture").GetAttribute("src"), Is.EqualTo("images/portal-themes/ember.webp"));
+        Assert.That(page.FindAll(".wa-preview__picture"), Has.Count.EqualTo(3));
+        foreach (var missing in new[] { "jade", "violet", "parchment" })
+        {
+            Assert.That(page.FindAll($".wa-option[data-theme={missing}] .wa-preview__picture"), Is.Empty, missing);
+            Assert.That(page.Find($".wa-option[data-theme={missing}] .wa-preview__title").TextContent, Is.EqualTo("Henry Realm"), missing);
+        }
+
+        foreach (var picture in page.FindAll(".wa-preview__picture"))
+        {
+            Assert.That(picture.GetAttribute("onerror"), Is.EqualTo("this.hidden=true"), "a picture that can't load shows the colour preview");
+            Assert.That(picture.GetAttribute("alt"), Is.Empty);
+            Assert.That(picture.ParentElement!.ClassList, Does.Contain("wa-preview"));
+        }
+    }
+
+    /// <summary>Without the website's picture folder every card keeps its colour preview, and the page still saves.</summary>
+    [Test]
+    public void WithoutThePictureFolderOnlyTheColourPreviewsAreShown()
+    {
+        this._pictures = new WebsiteThemePictures(null);
+        var page = this._context.Render<WebsiteAppearance>();
+        page.WaitForState(() => page.FindAll(".wa-option").Count == 6, Timeout);
+
+        Assert.That(page.FindAll(".wa-preview__picture"), Is.Empty);
+        Assert.That(page.FindAll(".wa-preview .wa-preview__hero"), Has.Count.EqualTo(6));
+        page.Find("#wa-theme-jade").Change(true);
+        Assert.That(page.Find("#wa-save").HasAttribute("disabled"), Is.False);
+    }
+
+    /// <summary>
+    /// The picture of every theme is the website's own (<c>--theme-art</c> of <c>website-themes.css</c>) and is in the
+    /// website's folder, which the admin host finds when run from the sources.
+    /// </summary>
+    [Test]
+    public void PicturesAreThoseOfTheWebsite()
+    {
+        var css = File.ReadAllText(FindRepositoryFile(Path.Combine("client", "web", "public", "website-themes.css")));
+        var folder = WebsiteThemePictures.FindDirectory(NUnit.Framework.TestContext.CurrentContext.TestDirectory, NUnit.Framework.TestContext.CurrentContext.TestDirectory, null);
+        Assert.That(folder, Is.EqualTo(Path.GetDirectoryName(FindRepositoryFile(Path.Combine("client", "web", "public", "images", "portal-themes", "azure.webp")))));
+        var pictures = new WebsiteThemePictures(folder);
+        foreach (var theme in Enum.GetValues<WebsiteTheme>())
+        {
+            var id = theme.ToString().ToLowerInvariant();
+            var rule = Regex.Match(css, ":root\\[data-website-theme=\"" + id + "\"\\]\\s*\\{([^}]*)\\}").Groups[1].Value;
+            var art = Regex.Match(rule, "--theme-art:url\\('/images/portal-themes/([^']+)'\\)").Groups[1].Value;
+            Assert.That(WebsiteThemePictures.FileName(theme), Is.EqualTo(art), id);
+            Assert.That(pictures.UrlFor(theme), Is.EqualTo("images/portal-themes/" + art), id);
+        }
+    }
+
+    /// <summary>In a package the pictures are in <c>web/&lt;WebRoot&gt;</c> next to the server folder.</summary>
+    /// <param name="webRoot">The web root of the host settings.</param>
+    [TestCase(null)]
+    [TestCase("site")]
+    public void FindsThePackagedPictureFolder(string? webRoot)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-package-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var server = Directory.CreateDirectory(Path.Combine(root, "server")).FullName;
+            var folder = Directory.CreateDirectory(Path.Combine(root, "web", webRoot ?? "wwwroot", "images", "portal-themes")).FullName;
+            Assert.That(WebsiteThemePictures.FindDirectory(server, server, webRoot), Is.EqualTo(folder));
+            Assert.That(WebsiteThemePictures.FindDirectory(server, server, webRoot == null ? "other" : null), Is.Null, "another web root has no pictures");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>The admin host serves the picture folder at the website's path, and nothing else of the website.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheAdminHostServesOnlyThePictureFolderAsync()
+    {
+        File.WriteAllText(Path.Combine(this._pictureFolder, "..", Path.GetFileName(this._pictureFolder) + "-secret.txt"), "not served");
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSingleton(this._pictures);
+        await using var app = builder.Build();
+        app.UseWebsiteThemePictures();
+        await app.StartAsync().ConfigureAwait(false);
+        try
+        {
+            using var client = new System.Net.Http.HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+            using var picture = await client.GetAsync(new Uri("images/portal-themes/azure.webp", UriKind.Relative)).ConfigureAwait(false);
+            Assert.That(picture.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.OK));
+            Assert.That(picture.Content.Headers.ContentType?.MediaType, Is.EqualTo("image/webp"));
+            using var missing = await client.GetAsync(new Uri("images/portal-themes/jade.webp", UriKind.Relative)).ConfigureAwait(false);
+            Assert.That(missing.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.NotFound));
+            using var outside = await client.GetAsync(new Uri("images/portal-themes/..%2F" + Path.GetFileName(this._pictureFolder) + "-secret.txt", UriKind.Relative)).ConfigureAwait(false);
+            Assert.That(outside.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.NotFound));
+        }
+        finally
+        {
+            await app.StopAsync().ConfigureAwait(false);
+            File.Delete(Path.Combine(this._pictureFolder, "..", Path.GetFileName(this._pictureFolder) + "-secret.txt"));
+        }
     }
 
     /// <summary>Saving changes the theme and keeps every other website setting, including the secret admin path.</summary>

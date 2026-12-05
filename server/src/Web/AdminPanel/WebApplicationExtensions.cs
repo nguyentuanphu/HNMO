@@ -101,6 +101,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
         services.AddSingleton(provider => new DiscordConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"), provider.GetRequiredService<IConfiguration>()));
         services.AddScoped<DataUpdateService>();
@@ -160,6 +161,7 @@ public static class WebApplicationExtensions
 
         app.UseResponseCompression();
         app.UseStaticFiles();
+        app.UseWebsiteThemePictures();
 
         app.UseRouting();
         app.UseAdminPanelAuth();
