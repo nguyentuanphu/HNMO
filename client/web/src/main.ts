@@ -4167,9 +4167,10 @@ function initLogin() {
   onLanguageChange(() => { updateWebsiteLoginButtonLanguage(); renderSavedAccounts(); });
   mountLoginNewsPanel(document.getElementById('loginNewsPanel'));
 
-  const websiteSettingsPromise = fetch('/website/settings', { cache: 'no-cache', signal: AbortSignal.timeout(3000) })
+  const fetchWebsiteSettings = (timeoutMs: number) => fetch('/website/settings', { cache: 'no-cache', signal: AbortSignal.timeout(timeoutMs) })
     .then((r) => (r.ok ? (r.json() as Promise<{ requireWebsiteLogin?: boolean; connectServerPort?: number }>) : null))
     .catch(() => null);
+  const websiteSettingsPromise = fetchWebsiteSettings(3000);
 
   void websiteSettingsPromise.then((d) => {
     if (d?.requireWebsiteLogin) {
@@ -4184,7 +4185,10 @@ function initLogin() {
 
   const resolveConnectPort = async (form: LoginSettings, forceWebsitePort = false): Promise<LoginSettings> => {
     if (forceWebsitePort || (!saved.port && form.port === '44406')) {
-      const d = await websiteSettingsPromise;
+      // The 3 s answer above only fills the form early. Connecting needs the real port: a server whose connect server
+      // isn't on 44406 was otherwise dialled on 44406 whenever /website/settings came late (a busy computer, another
+      // game tab entering the world), and the relay refused it ("Couldn't reach the relay").
+      const d = (await websiteSettingsPromise) ?? (await fetchWebsiteSettings(15_000));
       if (d?.connectServerPort && d.connectServerPort > 0) {
         return { ...form, port: String(d.connectServerPort) };
       }

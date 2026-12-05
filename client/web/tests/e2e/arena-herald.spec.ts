@@ -1,7 +1,7 @@
 // The Arena Herald: an NPC next to where players appear in Lorencia (and Devias, Noria, Elbeland). It shows with its
 // name, and talking to it opens the Arena window, as Alt+A does.
 import { test, expect } from '@playwright/test';
-import { enterWorld } from './helpers.js';
+import { enterWorld, moveAndLand } from './helpers.js';
 
 interface Npc { id: number; name: string; kind: string; cell: { x: number; y: number } }
 interface HeraldGame {
@@ -15,18 +15,22 @@ test('the Arena Herald in Lorencia opens the Arena window', async ({ page }) => 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test9');
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
+  // The warp's answer first: on Lorencia already it is a teleport that comes after the poll on mapNumber passed, drops
+  // the walk below and clears the characters seen (CI: the Herald found, then gone when talked to).
+  await moveAndLand(page, 'lorencia');
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.mapNumber), { timeout: 120_000 }).toBe(0);
 
-  // Walk over to where it stands (next to the town's spawn area).
-  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 135, y: 121 }));
+  // Walk over to where it stands (next to the town's spawn area). (135, 119): two cells from it. The cell asked for
+  // before, (135, 121), is a NOMOVE cell of Lorencia's terrain: walkTo found no path and returned false on every try, so
+  // the Herald was only seen from spawn cells near enough to it (CI: from 134,133 it never came into view in 120 s).
+  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 135, y: 119 }));
 
   // The Herald is there, with its own name, at (133, 117).
   const herald = () => page.evaluate(() => [...(window as unknown as Win).__game.online.characters.values()]
     .find((c) => c.name === 'Arena Herald') ?? null);
   await expect.poll(async () => {
     const found = await herald();
-    if (!found) await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 135, y: 121 }));
+    if (!found) await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 135, y: 119 }));
     return found?.cell ?? null;
   }, { timeout: 120_000, intervals: [3000] }).toEqual({ x: 133, y: 117 });
 

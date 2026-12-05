@@ -32,6 +32,54 @@ trap 'rm -rf "$BUILD_META_DIR"' EXIT
 python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 
+# SHA-512 of a file, lower-case hex (sha512sum on Linux and Git Bash, shasum on macOS).
+sha512_of() {
+  if command -v sha512sum >/dev/null 2>&1; then sha512sum "$1" | awk '{print tolower($1)}'
+  else shasum -a 512 "$1" | awk '{print tolower($1)}'; fi
+}
+
+# Downloads <url> to <file> and checks it against the SHA-512 Microsoft publishes next to it (<url>.sha512,
+# the same hash as in the release metadata). A cut connection (curl 18, 28, 56, ...) is resumed from the
+# bytes already on disk; a file whose hash doesn't match is thrown away and downloaded again. After
+# HNMO_DOWNLOAD_ATTEMPTS (default 5) tries, or without a valid published hash, the build stops: a
+# truncated or altered runtime never goes into the folder.
+download_verified() {
+  local url="$1" file="$2" expected actual attempt rc size
+  local attempts="${HNMO_DOWNLOAD_ATTEMPTS:-5}"
+  # The .sha512 file is "<hash>" or "<hash>  <file name>" (sha512sum format): the first word is the hash.
+  expected="$(curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 "$url.sha512" \
+    | tr -d '\r' | awk 'NR == 1 {print tolower($1)}')" || expected=""
+  if ! printf '%s' "$expected" | grep -Eq '^[0-9a-f]{128}$'; then
+    echo "ERROR: no published SHA-512 for $url (got '${expected:0:40}')" >&2
+    exit 1
+  fi
+  rm -f "$file"
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    rc=0
+    curl -fSL --no-progress-meter --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
+      -C - -o "$file" "$url" || rc=$?
+    size=0
+    if [ -f "$file" ]; then size="$(wc -c < "$file" | tr -d ' ')"; fi
+    if [ "$rc" = 0 ]; then
+      actual="$(sha512_of "$file")"
+      if [ "$actual" = "$expected" ]; then
+        echo "  $(basename "$file"): $size bytes, SHA-512 OK"
+        return 0
+      fi
+      echo "  attempt $attempt: SHA-512 mismatch for $url ($size bytes); downloading it again" >&2
+      rm -f "$file"
+    else
+      echo "  attempt $attempt: curl exit $rc for $url ($size bytes so far)" >&2
+      # 22: an HTTP error (e.g. 416 on a resume past the end), 33/36: the server can't resume -> start over.
+      case "$rc" in 22|33|36) rm -f "$file" ;; esac
+    fi
+    if [ "$attempt" -lt "$attempts" ]; then sleep $((attempt * 5)); fi
+  done
+  rm -f "$file"
+  echo "ERROR: $url did not download with the published SHA-512 after $attempts attempts" >&2
+  exit 1
+}
+
 echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -63,7 +111,7 @@ if [ "$RUNTIME" = portable ]; then
     ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
     url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
     mkdir -p "$OUT/runtime/$rid"
-    curl -fsSL -o "$OUT/runtime/$rid.$ext" "$url"
+    download_verified "$url" "$OUT/runtime/$rid.$ext"
     if [ "$ext" = zip ]; then unzip -q "$OUT/runtime/$rid.$ext" -d "$OUT/runtime/$rid"; else tar -xzf "$OUT/runtime/$rid.$ext" -C "$OUT/runtime/$rid"; fi
     rm -f "$OUT/runtime/$rid.$ext"
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).

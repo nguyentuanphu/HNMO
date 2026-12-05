@@ -86,7 +86,8 @@ async function openVault(page: Page): Promise<void> {
   if (await g<number | null>(page, 'g.mapNumber') !== 0) await page.evaluate(() => (window as G).__game.online.say('/move lorencia'));
   await expect.poll(() => g<number>(page, 'g.mapNumber'), { timeout: 60_000 }).toBe(0);
   await expect.poll(() => g<boolean>(page, '!g.online.changingMap'), { timeout: 60_000 }).toBe(true);
-  await expect.poll(() => g<boolean>(page, 'g.online.walkTo({ x: 144, y: 113 })'), { timeout: 60_000 }).toBe(true);
+  // walkTo is false when the hero already stands there (an earlier run on test300 ended at the keeper): that counts too.
+  await expect.poll(() => g<boolean>(page, 'g.online.walkTo({ x: 144, y: 113 }) || (g.online.hero.cell.x === 144 && g.online.hero.cell.y === 113)'), { timeout: 60_000 }).toBe(true);
   await expect.poll(() => page.evaluate(() => {
     const game = (window as G).__game;
     const keeper = [...game.online.characters.values()].find((c: G) => /Safety Guardian|Vault Keeper|Storage/i.test(c.name));

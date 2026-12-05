@@ -64,6 +64,31 @@ export async function ensureLorenciaSafeZone(page: Page): Promise<void> {
   await expect.poll(isSafe, { timeout: 90_000 }).toBe(true);
 }
 
+/**
+ * `/move <map>` and waits for the server's answer to have landed. On the same map the move is a teleport inside it:
+ * `mapNumber` is already right, so a poll on it passes before the answer, and the answer (OnlineWorld.mapChanged) then
+ * drops a walk or talk asked for meanwhile and clears the characters seen. Waits for that answer itself (watched in the
+ * page) and for the client to be ready on the map again.
+ */
+export async function moveAndLand(page: Page, map: string, timeout = 90_000): Promise<void> {
+  await page.evaluate((map) => {
+    type Online = { say(text: string): void; mapChanged(packet: unknown): Promise<void>; __landed?: number };
+    const online = (window as unknown as { __game: { online: Online } }).__game.online;
+    if (!Object.prototype.hasOwnProperty.call(online, 'mapChanged')) {
+      const original = online.mapChanged;
+      online.mapChanged = async function (this: Online, packet: unknown) {
+        try { await original.call(this, packet); } finally { this.__landed = (this.__landed ?? 0) + 1; }
+      };
+    }
+    online.__landed = 0;
+    online.say(`/move ${map}`);
+  }, map);
+  await expect.poll(() => page.evaluate(() => {
+    const online = (window as unknown as { __game: { online: { __landed?: number; changingMap: boolean } } }).__game.online;
+    return (online.__landed ?? 0) > 0 && !online.changingMap;
+  }), { timeout }).toBe(true);
+}
+
 export async function openInventory(page: Page): Promise<void> {
   await page.keyboard.press('i');
   await page.waitForFunction(() => document.querySelector('.rml-my_inventory'), null, { timeout: 90_000 });
