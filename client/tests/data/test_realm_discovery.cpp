@@ -9,6 +9,16 @@ using namespace GameLogic::SeasonNine;
 
 namespace
 {
+// The loopback dev endpoint (WebScheme=http on 127.0.0.1:8080): the fetchers below are fakes, nothing is requested.
+MetadataEndpoint LoopbackDevEndpoint()
+{
+    MetadataEndpointSettings settings;
+    settings.host = "127.0.0.1";
+    settings.scheme = "http";
+    settings.port = 8080;
+    return ResolveMetadataEndpoint(settings);
+}
+
 constexpr const char* kValidSeasons = R"({
     "s6": true,
     "s9": true,
@@ -325,7 +335,7 @@ TEST_CASE("RefreshRealmMetadataWithFetcher revokes dial permission on HTTP/parse
     };
 
     cache.SwitchRealm(RealmKey::SeasonNine, 44506);
-    CHECK(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, goodFetcher));
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
     CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
 
     const struct { RealmFailureKind kind; long status; std::string body; } failures[] = {
@@ -346,12 +356,12 @@ TEST_CASE("RefreshRealmMetadataWithFetcher revokes dial permission on HTTP/parse
             return {f.status == 200, f.status, f.kind, f.body};
         };
         RealmFailureKind outKind = RealmFailureKind::None;
-        CHECK_FALSE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, failWeb, 0, &outKind));
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, failWeb, 0, &outKind));
         CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
         CHECK_FALSE(cache.CanDialGameServer(0));
     }
 
-    CHECK(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, goodFetcher));
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
     CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
 }
 
@@ -393,7 +403,7 @@ TEST_CASE("Fake dialer gates ConnectServer, GameServer, Reconnect, and late Rece
     };
 
     cache.SwitchRealm(RealmKey::SeasonNine, 44506);
-    CHECK(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, goodFetcher));
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
     const uint64_t s9Gen = cache.Generation();
     CHECK(dialer.DialConnect(cache, RealmKey::SeasonNine, 44506));
     CHECK(dialer.RequestAndDialGame(cache, 0, 46001));
@@ -411,7 +421,7 @@ TEST_CASE("Fake dialer gates ConnectServer, GameServer, Reconnect, and late Rece
     };
     const int prevConnects = dialer.connectDials;
     const int prevGames = dialer.gameDials;
-    CHECK_FALSE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonSix, failAll));
+    CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, failAll));
     CHECK_FALSE(dialer.DialConnect(cache, RealmKey::SeasonSix, 44406));
     CHECK_FALSE(dialer.RequestAndDialGame(cache, 0, 45901));
     CHECK(dialer.connectDials == prevConnects);
@@ -477,14 +487,14 @@ TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disab
         return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
     };
     cache.SwitchRealm(RealmKey::SeasonNine, 44506);
-    REQUIRE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::SeasonNine, countingFetcher));
+    REQUIRE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, countingFetcher));
     const int requestsBefore = requests;
     const uint64_t generation = cache.Generation();
     for (int i = 0; i < 3; ++i)
     {
         RealmFailureKind kind = RealmFailureKind::None;
         std::string path;
-        CHECK_FALSE(RefreshRealmMetadataWithFetcher("127.0.0.1", 8080, RealmKey::Arena, countingFetcher, 0, &kind, &path));
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Arena, countingFetcher, 0, &kind, &path));
         CHECK(kind == RealmFailureKind::Unsupported);
         CHECK(path == "targetRealm");
     }

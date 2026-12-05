@@ -6,6 +6,7 @@
 #include "json.hpp"
 #include <curl/curl.h>
 
+#include <cctype>
 #include <limits>
 #include <memory>
 #include <set>
@@ -184,6 +185,13 @@ bool ReadRequiredServerId(const json& obj, int& outId, std::string_view path, st
     return true;
 }
 
+struct BoundedBody
+{
+    std::string* out = nullptr;
+    size_t limit = 0;
+    bool overflowed = false;
+};
+
 size_t CurlWriteToString(void* ptr, size_t size, size_t nmemb, void* userdata) noexcept
 {
     try
@@ -192,14 +200,62 @@ size_t CurlWriteToString(void* ptr, size_t size, size_t nmemb, void* userdata) n
         {
             return 0;
         }
+        auto* body = static_cast<BoundedBody*>(userdata);
+        if (nmemb > std::numeric_limits<size_t>::max() / size)
+        {
+            body->overflowed = true;
+            return 0;
+        }
         const size_t bytes = size * nmemb;
-        auto* out = static_cast<std::string*>(userdata);
-        out->append(static_cast<const char*>(ptr), bytes);
+        if (bytes > body->limit || body->out->size() > body->limit - bytes)
+        {
+            // Returning less than `bytes` aborts the transfer (CURLE_WRITE_ERROR): nothing past the limit is kept.
+            body->overflowed = true;
+            return 0;
+        }
+        body->out->append(static_cast<const char*>(ptr), bytes);
         return bytes;
     }
     catch (...)
     {
         return 0;
+    }
+}
+
+bool UrlHasScheme(const std::string& url, std::string_view scheme)
+{
+    const std::string prefix = std::string(scheme) + "://";
+    if (url.size() < prefix.size())
+    {
+        return false;
+    }
+    for (size_t i = 0; i < prefix.size(); ++i)
+    {
+        if (std::tolower(static_cast<unsigned char>(url[i])) != prefix[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsTlsFailure(CURLcode code)
+{
+    switch (code)
+    {
+    case CURLE_SSL_CONNECT_ERROR:
+    case CURLE_PEER_FAILED_VERIFICATION:
+    case CURLE_SSL_CERTPROBLEM:
+    case CURLE_SSL_CIPHER:
+    case CURLE_SSL_CACERT_BADFILE:
+    case CURLE_SSL_ISSUER_ERROR:
+    case CURLE_SSL_INVALIDCERTSTATUS:
+    case CURLE_SSL_PINNEDPUBKEYNOTMATCH:
+    case CURLE_SSL_CRL_BADFILE:
+    case CURLE_USE_SSL_FAILED:
+        return true;
+    default:
+        return false;
     }
 }
 
@@ -235,6 +291,12 @@ const RealmObservation& SeasonsDiscoveryResult::For(RealmKey key) const
 SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effectiveS6Port)
 {
     SeasonsDiscoveryResult result;
+    if (jsonText.size() > kMaxMetadataBodyBytes)
+    {
+        result.errorPath = "$";
+        MarkAllUnknown(result, RealmFailureKind::TooLarge);
+        return result;
+    }
     try
     {
         const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
@@ -396,6 +458,10 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
         return err;
     };
 
+    if (jsonText.size() > kMaxMetadataBodyBytes)
+    {
+        return fail(RealmFailureKind::TooLarge, "$");
+    }
     try
     {
         const json parsed = json::parse(jsonText.begin(), jsonText.end(), nullptr, false);
@@ -582,13 +648,6 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
     }
 }
 
-std::string BuildWebBaseUrl(std::string_view host, int webPort)
-{
-    const std::string_view cleanHost = host.empty() ? std::string_view("localhost") : host;
-    const int validPort = (webPort >= 1 && webPort <= 65535) ? webPort : 8080;
-    return "http://" + std::string(cleanHost) + ":" + std::to_string(validPort);
-}
-
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
 {
     if (!discovery.ok)
@@ -651,12 +710,13 @@ std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot&
     return std::nullopt;
 }
 
-bool RefreshRealmMetadata(const std::string& host, int webPort, RealmKey targetRealm)
+bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm, RealmFailureKind* outErrorKind)
 {
-    return RefreshRealmMetadataWithFetcher(host, webPort, targetRealm, &FetchHttpJson, 0, nullptr, nullptr);
+    return RefreshRealmMetadataWithFetcher(endpoint, targetRealm, MakeMetadataFetcher(endpoint), 0, outErrorKind,
+                                           nullptr);
 }
 
-bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, RealmKey targetRealm,
+bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey targetRealm,
                                      const HttpGetFn& fetcher, uint16_t effectiveS6Port,
                                      RealmFailureKind* outErrorKind, std::string* outErrorPath)
 {
@@ -682,7 +742,15 @@ bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, Realm
     auto& cache = RealmSessionCache::Instance();
     const uint64_t expectedGen = cache.Generation();
     const uint64_t order = cache.BeginRefresh(targetRealm);
-    const std::string base = BuildWebBaseUrl(host, webPort);
+    if (!endpoint.ok)
+    {
+        // Refused settings (http to a remote host, a bad host or port, a missing CA file): nothing is requested, and
+        // the realm can't be dialled until the settings are fixed.
+        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr);
+        setErr(RealmFailureKind::BadConfig, "endpoint");
+        return false;
+    }
+    const std::string base = endpoint.BaseUrl();
 
     const HttpFetchResult seasonsResp = fetcher(base + "/data/seasons.json", 2500);
     if (!seasonsResp.ok)
@@ -747,9 +815,16 @@ bool RefreshRealmMetadataWithFetcher(const std::string& host, int webPort, Realm
     return true;
 }
 
-HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs)
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy)
 {
     HttpFetchResult res;
+    if (policy.allowedProtocol.empty() || !UrlHasScheme(url, policy.allowedProtocol))
+    {
+        // An https endpoint never sends an http request, and the reverse: refused before any connection.
+        res.failureKind = RealmFailureKind::SchemeRefused;
+        return res;
+    }
+
     EnsureCurlGlobalInit();
     CurlHandle curl(curl_easy_init());
     if (!curl)
@@ -758,24 +833,80 @@ HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs)
         return res;
     }
 
-    if (curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str()) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, &CurlWriteToString) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &res.body) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT_MS, timeoutMs) != CURLE_OK
-        || curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, timeoutMs) != CURLE_OK)
+    BoundedBody body{&res.body, policy.maxBodyBytes, false};
+    char errorBuffer[CURL_ERROR_SIZE] = {};
+    CURL* h = curl.get();
+    const bool isHttp = policy.allowedProtocol == "http";
+    bool optionsOk =
+        curl_easy_setopt(h, CURLOPT_URL, url.c_str()) == CURLE_OK
+#if LIBCURL_VERSION_NUM >= 0x075500
+        && curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, policy.allowedProtocol.c_str()) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_REDIR_PROTOCOLS_STR, policy.allowedProtocol.c_str()) == CURLE_OK
+#else
+        && curl_easy_setopt(h, CURLOPT_PROTOCOLS, isHttp ? CURLPROTO_HTTP : CURLPROTO_HTTPS) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_REDIR_PROTOCOLS, isHttp ? CURLPROTO_HTTP : CURLPROTO_HTTPS) == CURLE_OK
+#endif
+        && curl_easy_setopt(h, CURLOPT_SSL_VERIFYPEER, policy.verifyPeer ? 1L : 0L) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_SSL_VERIFYHOST, policy.verifyHost) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2)) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, policy.followRedirects ? 1L : 0L) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_MAXREDIRS, policy.maxRedirects) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT_MS, policy.connectTimeoutMs) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_TIMEOUT_MS, policy.totalTimeoutMs) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(policy.maxBodyBytes)) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, &CurlWriteToString) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_WRITEDATA, &body) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L) == CURLE_OK
+        && curl_easy_setopt(h, CURLOPT_ERRORBUFFER, errorBuffer) == CURLE_OK;
+    if (optionsOk && !policy.caFile.empty())
     {
-        res.failureKind = RealmFailureKind::Network;
+        optionsOk = curl_easy_setopt(h, CURLOPT_CAINFO, policy.caFile.c_str()) == CURLE_OK;
+#ifdef CURLSSLOPT_REVOKE_BEST_EFFORT
+        if (optionsOk && policy.revocationBestEffort)
+        {
+            optionsOk = curl_easy_setopt(h, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT))
+                        == CURLE_OK;
+        }
+#endif
+    }
+    if (optionsOk && isHttp)
+    {
+        // Loopback dev mode: the request never goes through a proxy, so plain HTTP never leaves this computer.
+        optionsOk = curl_easy_setopt(h, CURLOPT_PROXY, "") == CURLE_OK;
+    }
+    if (!optionsOk)
+    {
+        // An option this libcurl refuses (an old build without TLS 1.2, say) is a failure, never a weaker request.
+        res.failureKind = RealmFailureKind::Tls;
         return res;
     }
 
-    const CURLcode code = curl_easy_perform(curl.get());
-    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &res.httpStatus);
+    const CURLcode code = curl_easy_perform(h);
+    curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &res.httpStatus);
+    if (code != CURLE_OK)
+    {
+        res.detail = errorBuffer[0] != '\0' ? std::string(errorBuffer) : std::string(curl_easy_strerror(code));
+    }
 
+    if (body.overflowed || code == CURLE_FILESIZE_EXCEEDED)
+    {
+        res.body.clear();
+        res.failureKind = RealmFailureKind::TooLarge;
+        return res;
+    }
     if (code == CURLE_OPERATION_TIMEDOUT)
     {
         res.failureKind = RealmFailureKind::Timeout;
+        return res;
+    }
+    if (code == CURLE_UNSUPPORTED_PROTOCOL)
+    {
+        res.failureKind = RealmFailureKind::SchemeRefused;
+        return res;
+    }
+    if (IsTlsFailure(code))
+    {
+        res.failureKind = RealmFailureKind::Tls;
         return res;
     }
     if (code != CURLE_OK)
@@ -785,17 +916,65 @@ HttpFetchResult FetchHttpJson(const std::string& url, long timeoutMs)
     }
     if (res.httpStatus >= 300 && res.httpStatus < 400)
     {
+        res.body.clear();
         res.failureKind = RealmFailureKind::Redirect;
         return res;
     }
     if (res.httpStatus < 200 || res.httpStatus >= 300)
     {
+        res.body.clear();
         res.failureKind = RealmFailureKind::Http;
         return res;
     }
 
     res.ok = true;
     return res;
+}
+
+HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint)
+{
+    return [endpoint](const std::string& url, long timeoutMs) -> HttpFetchResult {
+        if (!endpoint.ok)
+        {
+            HttpFetchResult refused;
+            refused.failureKind = RealmFailureKind::BadConfig;
+            return refused;
+        }
+        return FetchMetadataJson(url, BuildMetadataTransportPolicy(endpoint, timeoutMs));
+    };
+}
+
+std::string DescribeMetadataFailure(RealmFailureKind kind)
+{
+    switch (kind)
+    {
+    case RealmFailureKind::None:
+        return {};
+    case RealmFailureKind::Tls:
+        return "HTTPS to the server failed: the certificate is not trusted, has another name, or TLS is older than 1.2. "
+               "Nothing was sent over plain HTTP. / Kết nối HTTPS tới máy chủ thất bại: chứng chỉ không được tin cậy, "
+               "sai tên, hoặc TLS cũ hơn 1.2. Không có gì được gửi qua HTTP thường.";
+    case RealmFailureKind::SchemeRefused:
+        return "The server's address uses a scheme this client refuses (only https). / Địa chỉ máy chủ dùng giao thức "
+               "mà máy khách từ chối (chỉ chấp nhận https).";
+    case RealmFailureKind::BadConfig:
+        return "config.ini WebScheme, WebPort, WebCaFile or the server address is refused. / WebScheme, WebPort, "
+               "WebCaFile hoặc địa chỉ máy chủ trong config.ini bị từ chối.";
+    case RealmFailureKind::TooLarge:
+        return "The server sent more data than a server list can be; it was refused. / Máy chủ gửi dữ liệu lớn hơn "
+               "mức cho phép của danh sách máy chủ; dữ liệu bị từ chối.";
+    case RealmFailureKind::Timeout:
+        return "The server did not answer in time. / Máy chủ không trả lời kịp.";
+    case RealmFailureKind::Redirect:
+        return "The server answered with a redirect, which this client never follows. / Máy chủ trả về chuyển hướng, "
+               "máy khách không bao giờ đi theo.";
+    case RealmFailureKind::Network:
+    case RealmFailureKind::Http:
+        return "The server's realm list could not be read. / Không đọc được danh sách realm của máy chủ.";
+    default:
+        return "The server's realm list is invalid and was refused. / Danh sách realm của máy chủ không hợp lệ và bị "
+               "từ chối.";
+    }
 }
 
 RealmSessionCache& RealmSessionCache::Instance()

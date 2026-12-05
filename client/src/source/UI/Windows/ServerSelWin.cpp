@@ -11,6 +11,8 @@
 #include "Network/Server/WSclient.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "Core/Utilities/Log/ErrorReport.h"
 #include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
 
@@ -36,6 +38,37 @@
 
 namespace
 {
+// Where the host's metadata is read (i173): the connect server's host, config.ini WebScheme / LocalWebHttp / WebPort /
+// WebCaFile.
+// A refused setting is logged once per distinct reason; nothing is requested then, and never over plain HTTP.
+GameLogic::SeasonNine::MetadataEndpoint CurrentMetadataEndpoint()
+{
+    const auto& config = GameConfig::GetInstance();
+    GameLogic::SeasonNine::MetadataEndpointSettings settings;
+    settings.host = StringUtils::WideToNarrow(szServerIpAddress);
+    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.localWebHttp = config.GetLocalWebHttp();
+    settings.port = config.GetWebPort();
+    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+    auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+    static GameLogic::SeasonNine::MetadataEndpointError lastLogged = GameLogic::SeasonNine::MetadataEndpointError::None;
+    if (!endpoint.ok && endpoint.error != lastLogged)
+    {
+        g_ErrorReport.Write(L"> Realm metadata settings refused: %hs\r\n",
+                            GameLogic::SeasonNine::DescribeMetadataEndpointError(endpoint.error).c_str());
+    }
+    lastLogged = endpoint.error;
+    return endpoint;
+}
+
+void LogMetadataFailure(GameLogic::SeasonNine::RealmFailureKind kind, const std::string& baseUrl)
+{
+    if (kind == GameLogic::SeasonNine::RealmFailureKind::None)
+        return;
+    g_ErrorReport.Write(L"> Realm metadata from %hs failed: %hs\r\n", baseUrl.c_str(),
+                        GameLogic::SeasonNine::DescribeMetadataFailure(kind).c_str());
+}
+
 // Caps how many groups a server can grow this window's data to.
 constexpr std::size_t kMaxGroups = 20;
 constexpr float kPercent = 100.0f;
@@ -202,9 +235,12 @@ void CServerSelWin::Show(bool bShow)
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
         if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
         {
-            const std::string base = GameLogic::SeasonNine::BuildWebBaseUrl(
-                StringUtils::WideToNarrow(szServerIpAddress), GameConfig::GetInstance().GetWebPort());
-            const auto resp = GameLogic::SeasonNine::FetchHttpJson(base + "/data/seasons.json", 500);
+            const auto endpoint = CurrentMetadataEndpoint();
+            const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
+            const auto resp = endpoint.ok ? fetch(endpoint.BaseUrl() + "/data/seasons.json", 500)
+                                          : GameLogic::SeasonNine::HttpFetchResult{};
+            if (endpoint.ok && !resp.ok)
+                LogMetadataFailure(resp.failureKind, endpoint.BaseUrl());
             if (resp.ok)
             {
                 const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
@@ -221,10 +257,9 @@ void CServerSelWin::Show(bool bShow)
                         cache.SetDiscovery(discovery);
                         QueueThemeForRealm(*portRealm);
                     }
-                    GameLogic::SeasonNine::RefreshRealmMetadata(
-                        StringUtils::WideToNarrow(szServerIpAddress),
-                        GameConfig::GetInstance().GetWebPort(),
-                        cache.ActiveRealm());
+                    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
+                    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, cache.ActiveRealm(), &refreshFailure))
+                        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
                 }
             }
             UpdateDisplay();
@@ -587,11 +622,24 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     }
 
     auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-    const std::string hostUtf8 = StringUtils::WideToNarrow(szServerIpAddress);
-    const int webPort = GameConfig::GetInstance().GetWebPort();
+    const auto endpoint = CurrentMetadataEndpoint();
+    if (!endpoint.ok)
+    {
+        // Refused settings: no request at all (no HTTPS attempt, and never plain HTTP).
+        m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataEndpointError(endpoint.error);
+        UpdateDisplay();
+        return false;
+    }
 
-    if (!GameLogic::SeasonNine::RefreshRealmMetadata(hostUtf8, webPort, targetRealm) ||
-        !GameLogic::SeasonNine::CanDialRealm(cache.Discovery(), targetRealm))
+    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
+    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, targetRealm, &refreshFailure))
+    {
+        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
+        m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataFailure(refreshFailure);
+        UpdateDisplay();
+        return false;
+    }
+    if (!GameLogic::SeasonNine::CanDialRealm(cache.Discovery(), targetRealm))
     {
         m_RmlView.GetModel().realmStatusText = "Realm is unavailable or disabled.";
         UpdateDisplay();
