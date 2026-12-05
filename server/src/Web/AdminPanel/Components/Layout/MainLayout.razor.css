@@ -17,7 +17,7 @@ main {
 }
 
 .header-search {
-    min-width: 12rem;
+    min-width: 0;
     max-width: 32rem;
 }
 
@@ -73,7 +73,9 @@ main {
     padding-bottom: 2rem !important;
 }
 
-@media (min-width: 768px) and (max-width: 1199.98px) {
+/* Below 1440 px the season switcher, EN/VI, clock and profile take the first row and the search its own full row,
+   so nothing overlaps (with the sidebar open, a 1280 px screen leaves about 1030 px for the header). */
+@media (min-width: 768px) and (max-width: 1439.98px) {
     .header-content {
         flex-wrap: wrap;
         padding: 0.4rem 0;

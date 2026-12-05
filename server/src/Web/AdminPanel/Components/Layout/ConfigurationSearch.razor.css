@@ -1,7 +1,7 @@
 .configuration-search {
     position: relative;
     width: min(100%, 48rem);
-    min-width: 16rem;
+    min-width: 0;
     z-index: 90;
 }
 
@@ -46,6 +46,13 @@
 .configuration-search__result:hover .configuration-search__result-path,
 .configuration-search__result:focus .configuration-search__result-path {
     color: var(--omu-text);
+}
+
+/* The Ctrl+K hint only from tablet width up; on phones the box is too narrow. */
+@media (min-width: 768px) {
+    .configuration-search__hint {
+        display: inline-flex !important;
+    }
 }
 
 @media (max-width: 767.98px) {
