@@ -135,10 +135,21 @@ public class BuyRequestAction
                 return;
             }
 
+            var checkedItem = item;
             item = requestedPlayer.ShopStorage.GetItem(slot);
             if (item is null)
             {
                 await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.InvalidShopSlot, null)).ConfigureAwait(false);
+                return;
+            }
+
+            if (!ReferenceEquals(item, checkedItem))
+            {
+                // The checks above (sellable, account safety lock, currency) were made for the item which was in the
+                // slot then. The slot holds another item now (the store was closed and opened again meanwhile), so the
+                // buy is refused instead of selling an item which wasn't checked.
+                player.Logger.LogDebug("The item in store slot {0} changed during the buy request.", slot);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
                 return;
             }
 
