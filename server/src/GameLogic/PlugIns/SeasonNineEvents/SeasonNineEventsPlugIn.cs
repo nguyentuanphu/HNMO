@@ -15,6 +15,7 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.Timetable;
@@ -22,6 +23,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
@@ -44,6 +46,9 @@ public sealed class SeasonNineEventsPlugIn :
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
 {
+    /// <summary>The kind of the waiting item/Zen reward rows of this plugin (see <see cref="EventRewardLedger"/>).</summary>
+    internal const string WaitingRewardKind = "s9-event-reward";
+
     /// <summary>GrantedBy identifier recorded on coin grant rows.</summary>
     public const string GrantedBy = "HNMO S9 Events";
 
@@ -318,18 +323,7 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
-        var store = this.GetStore(cfg);
-        foreach (var owed in store.GetOwedRewardsFor(login, player.SelectedCharacter?.Name))
-        {
-            if (await SeasonNineEventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
-            {
-                store.RemoveOwedReward(owed.RewardId);
-                await this.SendLocalizedBlueAsync(
-                    player,
-                    $"Delivered queued Season 9 reward: {owed.ReasonEn}.",
-                    $"Đã phát phần thưởng Season 9 chờ nhận: {owed.ReasonVi}.").ConfigureAwait(false);
-            }
-        }
+        await this.DeliverWaitingGoodsAsync(player, cfg, announce: true).ConfigureAwait(false);
     }
 
     /// <summary>Handles player command queries/entry for Season 9 events (<c>/acheron</c>, <c>/arcabattle</c>, <c>/ccs</c>, <c>/tsquare</c>).</summary>
@@ -730,7 +724,7 @@ public sealed class SeasonNineEventsPlugIn :
         }
     }
 
-    private async ValueTask DeliverRewardAsync(
+    internal async ValueTask DeliverRewardAsync(
         IGameContext gameContext,
         Player? player,
         string loginName,
@@ -770,11 +764,99 @@ public sealed class SeasonNineEventsPlugIn :
                 ItemCount = itemCount,
             };
 
-            if (player is null || !await SeasonNineEventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
+            await this.QueueAndDeliverGoodsAsync(gameContext, player, owed, cfg, reference).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Queues an item/Zen reward as a waiting row in the database (its id follows from the grant's reference, so a retried
+    /// grant doesn't queue it twice), then gives it to the player's bag if the player is online, saved in one transaction
+    /// with the row's "delivered" mark. A full bag or capped Zen leaves it waiting for the next login. If the database
+    /// can't take the row now, the state file keeps the reward (same id, same payload) until the next login.
+    /// </summary>
+    private async ValueTask QueueAndDeliverGoodsAsync(IGameContext gameContext, Player? player, S9EventOwedReward owed, SeasonNineEventsConfiguration cfg, string reference)
+    {
+        if (player?.Account?.LoginName is not { } playerLogin || !string.Equals(playerLogin, owed.LoginName, StringComparison.OrdinalIgnoreCase))
+        {
+            player = null;
+        }
+
+        var accountId = player?.Account is { } account ? account.GetId() : await EventRewardLedger.AccountIdOfAsync(gameContext, owed.LoginName).ConfigureAwait(false);
+        var rewardId = EventRewardLedger.RewardIdFor(WaitingRewardKind, reference, owed.LoginName, owed.CharacterName);
+        owed.RewardId = rewardId.ToString("N");
+        var logger = gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>();
+        if (!await EventRewardLedger.QueueAsync(gameContext, accountId, WaitingRewardKind, rewardId, owed.CharacterName, System.Text.Json.JsonSerializer.Serialize(owed), logger).ConfigureAwait(false))
+        {
+            // The database can't take the row (or the account has no id): as before, the reward goes straight into the
+            // bag, or the state file keeps it (same id, same payload) until the next login moves it into the database.
+            if (player is not null && await SeasonNineEventsEngine.TryDeliverGoodsAsync(player, owed).ConfigureAwait(false))
             {
-                this.GetStore(cfg).QueueOwedReward(owed);
+                return;
+            }
+
+            this.GetStore(cfg).QueueOwedReward(owed);
+            if (player is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your Season 9 reward is waiting and will be delivered when there is room.", "Túi đầy hoặc kịch Zen — phần thưởng Season 9 đang chờ và sẽ được phát khi còn chỗ.").ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (player is null)
+        {
+            return;
+        }
+
+        var delivered = await this.DeliverWaitingGoodsAsync(player, cfg, announce: false).ConfigureAwait(false);
+        if (!delivered.Contains(rewardId))
+        {
+            await this.SendLocalizedBlueAsync(player, "Bag full or Zen capped — your Season 9 reward is waiting and will be delivered when there is room.", "Túi đầy hoặc kịch Zen — phần thưởng Season 9 đang chờ và sẽ được phát khi còn chỗ.").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Moves the rewards which the state file keeps into the database (same id, same payload; taken from the file only
+    /// once written), then gives every waiting reward of the character which fits.
+    /// </summary>
+    private async ValueTask<HashSet<Guid>> DeliverWaitingGoodsAsync(Player player, SeasonNineEventsConfiguration cfg, bool announce)
+    {
+        var login = player.Account?.LoginName;
+        if (string.IsNullOrWhiteSpace(login) || player.Account is not { } account || account.GetId() == Guid.Empty)
+        {
+            return [];
+        }
+
+        var store = this.GetStore(cfg);
+        var logger = player.GameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>();
+        foreach (var stored in store.GetOwedRewardsFor(login, player.SelectedCharacter?.Name))
+        {
+            var storedId = stored.RewardId;
+            var id = EventRewardLedger.IdOfStoredReward(WaitingRewardKind, storedId);
+            stored.RewardId = id.ToString("N");
+            if (await EventRewardLedger.QueueAsync(player.GameContext, account.GetId(), WaitingRewardKind, id, stored.CharacterName, System.Text.Json.JsonSerializer.Serialize(stored), logger).ConfigureAwait(false))
+            {
+                store.RemoveOwedReward(storedId);
             }
         }
+
+        var delivered = await EventRewardLedger.DeliverPendingAsync(
+            player,
+            WaitingRewardKind,
+            async payload => System.Text.Json.JsonSerializer.Deserialize<S9EventOwedReward>(payload) is { } reward
+                && await SeasonNineEventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false)).ConfigureAwait(false);
+        if (announce)
+        {
+            foreach (var (_, payload) in delivered)
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<S9EventOwedReward>(payload) is { } reward)
+                {
+                    await this.SendLocalizedBlueAsync(player, $"Delivered queued Season 9 reward: {reward.ReasonEn}.", $"Đã phát phần thưởng Season 9 chờ nhận: {reward.ReasonVi}.").ConfigureAwait(false);
+                }
+            }
+        }
+
+        return delivered.Select(d => d.Id).ToHashSet();
     }
 
     private async ValueTask WarpPlayerToMapAsync(Player player, short mapNumber, byte x, byte y)
