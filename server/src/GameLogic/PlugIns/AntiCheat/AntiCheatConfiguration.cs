@@ -56,7 +56,11 @@ public sealed class AntiCheatConfiguration
     [Range(1000, 65535)]
     public int HitHackMaxAgility { get; set; } = 32767;
 
-    /// <summary>Gets or sets number of violations within <see cref="StrikeWindowMinutes"/> before disconnecting the player (0 = log only).</summary>
+    /// <summary>
+    /// Gets or sets the number of violations within <see cref="StrikeWindowMinutes"/> at which the player is flagged as over
+    /// the strike limit: written to the anti-cheat log, the Activity Log and told to online GMs. It only logs; the player is
+    /// never disconnected (owner decision 5 Dec 2026). 0 = no over-limit flag. The name is kept for saved configurations.
+    /// </summary>
     [Range(0, 1000)]
     public int StrikesBeforeDisconnect { get; set; } = 10;
 

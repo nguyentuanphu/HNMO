@@ -173,7 +173,8 @@ public sealed class AntiCheatPlugIn :
         var agility = player.Attributes[Stats.TotalAgility];
 
         double? elapsedMs = null;
-        (bool IsViolation, string ViolationType, string Reason, bool ShouldDisconnect) eval;
+        (bool IsViolation, string ViolationType, string Reason, bool OverThreshold) eval;
+        var strikeCount = 0;
         lock (tracker.Lock)
         {
             if (tracker.LastAttackTimestamp != 0)
@@ -183,6 +184,7 @@ public sealed class AntiCheatPlugIn :
 
             tracker.LastAttackTimestamp = nowTimestamp;
             eval = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs, attackSpeed, agility, tracker.StrikesUtc, nowUtc);
+            strikeCount = tracker.StrikesUtc.Count;
         }
 
         if (!eval.IsViolation)
@@ -190,7 +192,8 @@ public sealed class AntiCheatPlugIn :
             return;
         }
 
-        eventArgs.Severity = eval.ShouldDisconnect ? SpeedHackViolationSeverity.Reject : SpeedHackViolationSeverity.Soft;
+        // The too-fast attack itself is dropped (as every violation); the strike limit only logs (owner decision 5 Dec 2026).
+        eventArgs.Severity = SpeedHackViolationSeverity.Soft;
         this.GetStore(cfg).Append(
             new AntiCheatViolationEntry
             {
@@ -200,18 +203,36 @@ public sealed class AntiCheatPlugIn :
                 IpAddress = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress),
                 ViolationType = eval.ViolationType,
                 Details = skill is null ? eval.Reason : $"Skill #{skill.Number}: {eval.Reason}",
-                ActionTaken = eval.ShouldDisconnect ? "Disconnected" : "Logged",
+                ActionTaken = eval.OverThreshold ? AntiCheatEngine.OverThresholdAction : AntiCheatEngine.LoggedOnlyAction,
             },
             cfg.MaxAuditEntries);
 
-        if (eval.ShouldDisconnect)
+        if (eval.OverThreshold && strikeCount == cfg.StrikesBeforeDisconnect)
         {
-            var isVi = player.Culture.TwoLetterISOLanguageName == "vi";
-            await player.ShowBlueMessageAsync(
-                isVi
-                    ? "Phát hiện tốc độ tấn công bất thường. Máy chủ đã ngắt kết nối."
-                    : "Abnormal attack rate detected. You have been disconnected.").ConfigureAwait(false);
-            await player.DisconnectAsync().ConfigureAwait(false);
+            // Reaching the limit is recorded once per crossing (the anti-cheat log keeps every strike): in the Activity Log
+            // and as a message to the GMs online. The player stays connected.
+            var character = player.SelectedCharacter?.Name ?? string.Empty;
+            var account = player.Account?.LoginName ?? string.Empty;
+            var window = Math.Max(1, cfg.StrikeWindowMinutes);
+            ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordAntiCheat(player, eval.ViolationType, $"{strikeCount} violations in {window} min (limit {cfg.StrikesBeforeDisconnect}); logged only, not disconnected. {eval.Reason}");
+            await NotifyGameMastersAsync(
+                player.GameContext,
+                $"[Anti-cheat] {character} ({account}): {strikeCount} {eval.ViolationType} violations in {window} min. Logged only, not disconnected.",
+                $"[Chống gian lận] {character} ({account}): {strikeCount} lần vi phạm {eval.ViolationType} trong {window} phút. Chỉ ghi lại, không ngắt kết nối.").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Tells the game masters who are online (each in their language).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="english">The English text.</param>
+    /// <param name="vietnamese">The Vietnamese text.</param>
+    /// <returns>A task.</returns>
+    internal static async ValueTask NotifyGameMastersAsync(IGameContext gameContext, string english, string vietnamese)
+    {
+        foreach (var gm in (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Where(p => p.SelectedCharacter?.CharacterStatus == CharacterStatus.GameMaster))
+        {
+            var isVi = gm.Culture.TwoLetterISOLanguageName == "vi";
+            await gm.ShowBlueMessageAsync(isVi ? vietnamese : english).ConfigureAwait(false);
         }
     }
 

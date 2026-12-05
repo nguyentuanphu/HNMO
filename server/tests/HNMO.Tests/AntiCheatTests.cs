@@ -115,13 +115,13 @@ public class AntiCheatTests
         var ok = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 350, attackSpeedStat: 40, agilityStat: 500, strikes, t0);
         Assert.That(ok.IsViolation, Is.False);
 
-        // Too fast attacks -> 3 strikes trigger disconnect
+        // Too fast attacks -> the 3rd strike reaches the strike limit (log only)
         var s1 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(1));
         var s2 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(2));
         var s3 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(3));
-        Assert.That(s1.IsViolation && !s1.ShouldDisconnect, Is.True);
-        Assert.That(s2.IsViolation && !s2.ShouldDisconnect, Is.True);
-        Assert.That(s3.IsViolation && s3.ShouldDisconnect, Is.True);
+        Assert.That(s1.IsViolation && !s1.OverThreshold, Is.True);
+        Assert.That(s2.IsViolation && !s2.OverThreshold, Is.True);
+        Assert.That(s3.IsViolation && s3.OverThreshold, Is.True);
 
         // Agility above cap -> flagged
         var agiStrikes = new List<DateTime>();

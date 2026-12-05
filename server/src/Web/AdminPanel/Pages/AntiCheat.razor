@@ -79,8 +79,9 @@ else
                     <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.MaxConnectionsPerIp" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@L("Violations within window before auto-disconnect (0 = log only).", "Số lần vi phạm trong cửa sổ trước khi ngắt kết nối (0 = chỉ ghi nhận).")">@L("Strikes Before Kick", "Ngưỡng Vi Phạm Ngắt")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._configuration.StrikesBeforeDisconnect" />
+                    <label class="form-label" for="acStrikeLimit" title="@L("Violations within the window at which the player is flagged: written to the anti-cheat log and the Activity Log, and told to the GMs online. Log only: the player is never disconnected (0 = no flag).", "Số lần vi phạm trong cửa sổ để đánh dấu người chơi: ghi vào nhật ký chống gian lận và Nhật Ký Hoạt Động, và báo cho GM đang trực tuyến. Chỉ ghi lại: người chơi không bao giờ bị ngắt kết nối (0 = không đánh dấu).")">@L("Strike Limit (log only)", "Ngưỡng Vi Phạm (chỉ ghi lại)")</label>
+                    <input id="acStrikeLimit" type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._configuration.StrikesBeforeDisconnect" />
+                    <div class="form-text" id="acStrikeLimitHelp">@L("Only logs. Nobody is disconnected.", "Chỉ ghi lại. Không ai bị ngắt kết nối.")</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@L("Rolling strike window in minutes.", "Thời gian cửa sổ tính dồn vi phạm (phút).")">@L("Strike Window (min)", "Cửa Sổ (phút)")</label>
