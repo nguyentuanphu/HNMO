@@ -1,0 +1,26 @@
+@page "/stripe"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* Stripe card payments (#506 Phase 2, i046 "Stripe -> Admin profile -> Money"). The Stripe settings used to sit inside
+   the test coin packages panel at the top of Top-up milestones. *@
+@using System.Globalization
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+
+<section class="card p-3 mb-3" id="stripe-settings">
+    <TestStripeSettingsPanel />
+</section>
+
+@code {
+    private static string Title => L("Stripe card payments", "Thanh toán thẻ Stripe");
+
+    private static string HelpText => L(
+        "Card payments through Stripe Checkout for the website's coin packages. HNMO takes Stripe test cards only: no real card is charged. Leave a key blank to keep the saved one.",
+        "Thanh toán thẻ qua Stripe Checkout cho các gói coin trên website. HNMO chỉ nhận thẻ thử nghiệm của Stripe: không thẻ thật nào bị trừ tiền. Để trống khóa để giữ khóa đã lưu.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

@@ -1,0 +1,79 @@
+@* "Stop HNMO" on the Server control page (#506 Phase 2, i046: Stop from the Logs page and Stop launcher from the
+   launcher's Updates card moved here). It asks the launcher of this computer to stop the game, the database and
+   itself, like closing the old console window; it works from any address, because the panel calls the launcher
+   on this computer. *@
+@using System.Globalization
+@using System.Net.Http
+@using HNMO.Interfaces
+@inject IToastService ToastService
+
+<section class="card mb-3" id="server-control-stop">
+    <div class="card-body">
+        <h2 class="h5">@L("Stop HNMO", "Tắt HNMO")</h2>
+        <p class="mb-2">@L("Stops the game, the database and the launcher of this computer, like closing the old window. Everyone is disconnected. Start HNMO again from its folder.", "Tắt game, cơ sở dữ liệu và chương trình khởi động trên máy này, như đóng cửa sổ cũ. Mọi người bị ngắt kết nối. Mở lại HNMO từ thư mục của nó.")</p>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            @if (this._stopped)
+            {
+                <span class="text-muted" id="server-control-stopped" role="status">@L("HNMO is stopping. Start it again from its folder.", "HNMO đang tắt. Mở lại từ thư mục của nó.")</span>
+            }
+            else if (this._confirmStop)
+            {
+                <span>@L("Stop the game for everyone?", "Tắt game cho mọi người?")</span>
+                <button type="button" class="btn btn-sm btn-danger" id="server-control-stop-yes" title="@L("Yes, stop HNMO", "Có, tắt HNMO")" @onclick="this.StopHnmoAsync">@L("Stop", "Tắt")</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="server-control-stop-cancel" title="@L("Keep HNMO running", "Giữ HNMO chạy")" @onclick="() => this._confirmStop = false">@L("Cancel", "Huỷ")</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" id="server-control-stop-button" title="@L("Stop the game, the database and the launcher", "Tắt game, cơ sở dữ liệu và chương trình khởi động")" @onclick="() => this._confirmStop = true">@L("Stop HNMO", "Tắt HNMO")</button>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private bool _confirmStop;
+    private bool _stopped;
+
+    /// <summary>Gets or sets the address of the launcher's stop request; <c>null</c> for the launcher of this computer.</summary>
+    [Parameter]
+    public Uri? ShutdownAddress { get; set; }
+
+    /// <summary>Gets the launcher's stop request on this computer, at the web port of the host settings.</summary>
+    internal static Uri LocalShutdownAddress
+    {
+        get
+        {
+            var port = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
+            return new Uri($"http://127.0.0.1:{port}/api/control/shutdown");
+        }
+    }
+
+    /// <summary>Gets or sets the client which sends the stop request (tests only).</summary>
+    [Parameter]
+    public HttpClient? Client { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private async Task StopHnmoAsync()
+    {
+        this._confirmStop = false;
+        try
+        {
+            using var response = await (this.Client ?? Http).PostAsync(this.ShutdownAddress ?? LocalShutdownAddress, null).ConfigureAwait(true);
+            if (response.IsSuccessStatusCode)
+            {
+                this._stopped = true;
+                this.ToastService.ShowSuccess(L("HNMO is stopping: the game, the database and the launcher.", "HNMO đang tắt: game, cơ sở dữ liệu và chương trình khởi động."));
+                return;
+            }
+
+            this.ToastService.ShowError(L($"The launcher answered {(int)response.StatusCode}.", $"Chương trình khởi động trả lời {(int)response.StatusCode}."));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            this.ToastService.ShowError(L("The launcher didn't answer (is HNMO started from its folder?).", "Chương trình khởi động không trả lời (HNMO có được mở từ thư mục của nó không?)."));
+        }
+    }
+}

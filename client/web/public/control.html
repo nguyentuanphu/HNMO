@@ -92,6 +92,8 @@
         <button type="button" id="btnStart" class="primary" data-i18n="btnStart">Start</button>
         <button type="button" id="btnStop" class="danger" data-i18n="btnStop">Stop</button>
         <button type="button" id="btnRestart" data-i18n="btnRestart">Restart</button>
+        <!-- Stop launcher sits with the service buttons (#506 i046); inside the admin panel's Server control page that page has its own Stop HNMO, so it is hidden there. -->
+        <button type="button" id="btnShutdown" class="danger">Stop launcher</button>
         <a id="openGame" href="/" target="_blank"><button type="button" data-i18n="btnOpenGame">Open game</button></a>
         <a id="openAdmin" href="http://127.0.0.1:8095/" target="_blank"><button type="button" data-i18n="btnOpenAdmin">Open admin panel</button></a>
       </div>
@@ -168,7 +170,6 @@
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnUpdates" data-i18n="btnCheckUpdates">Check for updates</button>
         <button type="button" id="btnApplyUpdate" hidden>Apply update</button>
-        <button type="button" id="btnShutdown">Stop launcher</button>
         <button type="button" id="btnCheckPorts">Check ports</button>
       </div>
       <pre id="portInfo" aria-live="polite"></pre>
@@ -795,6 +796,7 @@
         showMsg(error.message, true);
       }
     };
+    if (window.self !== window.top) document.getElementById('btnShutdown').hidden = true;
     for (const [id, action] of [['btnApplyUpdate', 'update'], ['btnShutdown', 'shutdown']]) {
       document.getElementById(id).onclick = async () => {
         if (!window.confirm(consoleCopy[lang][3])) return;

@@ -6,33 +6,25 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.IO;
-using System.Net.Http;
 using System.Threading;
 using HNMO.Interfaces;
-using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
 /// The Live log tab of the Logs page (owner's choice, 2026-11-21: no console window): the launcher's, the game server's and the
-/// database's logs from <c>save/logs</c>, refreshed every few seconds, and "Stop HNMO", which stops the whole folder
-/// (game, database and launcher) the way closing the console window did.
+/// database's logs from <c>save/logs</c>, refreshed every few seconds. Its "Stop HNMO" button moved to the Server control
+/// page (<see cref="Components.StopHnmoPanel"/>, i046).
 /// </summary>
 public partial class ServerLog : ComponentBase, IDisposable
 {
     /// <summary>The lines shown at most.</summary>
     internal const int MaxLines = 400;
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly CancellationTokenSource _stop = new();
     private IReadOnlyList<LogFileEntry> _files = [];
     private string _file = "launcher.log";
     private IReadOnlyList<string> _lines = [];
     private bool _live = true;
-    private bool _confirmStop;
-    private bool _stopped;
-
-    [Inject]
-    private IToastService ToastService { get; set; } = null!;
 
     private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
 
@@ -133,27 +125,5 @@ public partial class ServerLog : ComponentBase, IDisposable
     {
         this._file = file;
         this.Read();
-    }
-
-    private async Task StopHnmoAsync()
-    {
-        this._confirmStop = false;
-        var port = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
-        try
-        {
-            using var response = await Http.PostAsync(new Uri($"http://127.0.0.1:{port}/api/control/shutdown"), null).ConfigureAwait(true);
-            if (response.IsSuccessStatusCode)
-            {
-                this._stopped = true;
-                this.ToastService.ShowSuccess(L("HNMO is stopping: the game, the database and the launcher.", "HNMO đang tắt: game, cơ sở dữ liệu và chương trình khởi động."));
-                return;
-            }
-
-            this.ToastService.ShowError(L($"The launcher answered {(int)response.StatusCode}.", $"Chương trình khởi động trả lời {(int)response.StatusCode}."));
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            this.ToastService.ShowError(L("The launcher didn't answer (is HNMO started from its folder?).", "Chương trình khởi động không trả lời (HNMO có được mở từ thư mục của nó không?)."));
-        }
     }
 }

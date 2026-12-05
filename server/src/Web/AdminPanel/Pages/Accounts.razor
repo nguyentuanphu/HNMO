@@ -19,11 +19,6 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@title" />
 <h1>@title</h1>
 <PageHelp Text="@HelpResources.PageHelpTextAccounts" />
-<AuthorizeView Policy="@AdminPolicies.Operator">
-    <NavLink title="@HelpResources.PageHelpHintNavigate" href="email-settings" class="btn btn-outline-secondary mb-3">@Resources.WebsiteMailTitle</NavLink>
-    <NavLink title="@HelpResources.PageHelpHintNavigate" href="vip" class="btn btn-outline-secondary mb-3">@Resources.VipManagerTitle</NavLink>
-</AuthorizeView>
-
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     @if (this._selectedLogins.Count > 0)
     {
