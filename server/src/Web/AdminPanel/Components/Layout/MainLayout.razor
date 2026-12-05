@@ -206,6 +206,25 @@
     }
   });
 })();
+(() => {
+  // i051: the browser remembers per page whether the help section is open.
+  if (window.__hnmoPageHelpBound) return;
+  window.__hnmoPageHelpBound = true;
+  const key = () => 'hnmo-help:' + location.pathname;
+  const restore = (el) => {
+    if (el.dataset.helpRestored === key()) return;
+    el.dataset.helpRestored = key();
+    try { el.open = localStorage.getItem(key()) === 'open'; } catch { }
+  };
+  document.addEventListener('toggle', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLDetailsElement) || !el.classList.contains('page-help') || el.dataset.helpRestored !== key()) return;
+    try { localStorage.setItem(key(), el.open ? 'open' : 'closed'); } catch { }
+  }, true);
+  const scan = () => document.querySelectorAll('details.page-help').forEach(restore);
+  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  scan();
+})();
 </script>
 
 <div id="blazor-error-ui" data-nosnippet>

@@ -94,8 +94,7 @@ public class BanManagerPageTests
         var page = this._context.Render<BanManager>();
         page.WaitForAssertion(() => Assert.That(page.Find("h1").TextContent, Is.EqualTo(language == "vi" ? "Quản lý Khóa & Cấm chat" : "Bans & Mutes Manager")));
 
-        page.Find(".page-help button").Click();
-        Assert.That(page.Find(".alert-info").TextContent, Does.Contain("Sydney"));
+        Assert.That(page.Find("details.page-help").TextContent, Does.Contain("Sydney"));
         Assert.That(page.FindAll("input,button,select").All(c => !string.IsNullOrWhiteSpace(c.GetAttribute("title"))), Is.True);
 
         page.Find("#ban-target").Change("ann");

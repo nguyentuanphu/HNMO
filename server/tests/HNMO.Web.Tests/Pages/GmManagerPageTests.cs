@@ -75,8 +75,7 @@ public sealed class GmManagerPageTests
             ui.Services.AddSingleton(ops);
 
             var cut = ui.Render<GmManager>();
-            cut.Find(".page-help button").Click();
-            Assert.That(cut.Find(".page-help .alert-info").TextContent, Does.Contain("Announce"));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Announce"));
             Assert.That(cut.Markup, Does.Contain("WebGM"));
             Assert.That(cut.FindAll("button").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 

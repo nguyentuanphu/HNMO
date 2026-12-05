@@ -76,8 +76,7 @@ public sealed class CharacterToolsPageTests
             ui.Services.AddSingleton(new CharacterToolsOperations(provider, cfgSource.Object, login.Object, servers.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false }));
 
             var cut = ui.Render<CharacterTools>();
-            cut.Find(".page-help button").Click();
-            Assert.That(cut.Find(".page-help .alert-info").TextContent, Does.Contain("offline"));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("offline"));
 
             cut.Find("#charToolsLookupName").Change("AnnWiz");
             cut.FindAll("button").First(b => b.TextContent.Contains("Load character", StringComparison.Ordinal)).Click();

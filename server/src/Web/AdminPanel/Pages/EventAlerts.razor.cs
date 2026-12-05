@@ -26,7 +26,6 @@ public partial class EventAlerts : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isSendingTest;
-    private bool _showHelp;
     private bool _isVi;
     private int _subscriberCount;
     private IReadOnlyList<EventAlertSentLog> _logs = [];

@@ -10,14 +10,15 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
         <h1 class="mb-0">@this.L("Buffer NPC Settings", "Cài đặt NPC Hỗ trợ (Buffer)")</h1>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBufferNpc" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBufferNpc">
+    <ul class="mb-0 mt-1">
+        <li>@this.L("Turn on 'Enable Buffer NPC' to replace the default single Elf Soldier buff with all checked buffs below.", "Bật 'Bật NPC Buffer' để thay bùa Elf Soldier đơn lẻ mặc định bằng toàn bộ các bùa được chọn bên dưới.")</li>
+        <li>@this.L("Set 'Max level' (inclusive) and optional 'Max resets' (-1 ignores resets) plus optional Zen cost.", "Đặt 'Cấp tối đa' (tính cả cấp này), 'Số lần Reset tối đa' (-1 bỏ qua Reset) và phí Zen tùy chọn.")</li>
+        <li>@this.L("NPC 257 is Elf Soldier (Lorencia/Noria/Devias/Elbeland). Add comma-separated NPC numbers if you also place another Buffer NPC.", "NPC 257 là Elf Soldier. Có thể thêm các mã NPC khác cách nhau bằng dấu phẩy.")</li>
+        <li>@this.L("Duration overrides how long each buff lasts (seconds); set 0 to use each effect's built-in duration.", "Thời lượng ghi đè thời gian hiệu lực của từng bùa (giây); nhập 0 để dùng thời lượng mặc định của mỗi hiệu ứng.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -39,19 +40,6 @@
         "Grant a customizable set of buffs from the Buffer NPC (Elf Soldier by default) to help new characters up to a configured level. Disabled until turned on.",
         "Ban tặng gói bùa hỗ trợ tùy chỉnh từ NPC Buffer (mặc định là Elf Soldier) để giúp nhân vật mới đến mốc cấp cấu hình. Mặc định TẮT cho tới khi bật.")
 </p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" id="buffer-npc-help">
-        <strong>@this.L("How to use this page:", "Cách sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.L("Turn on 'Enable Buffer NPC' to replace the default single Elf Soldier buff with all checked buffs below.", "Bật 'Bật NPC Buffer' để thay bùa Elf Soldier đơn lẻ mặc định bằng toàn bộ các bùa được chọn bên dưới.")</li>
-            <li>@this.L("Set 'Max level' (inclusive) and optional 'Max resets' (-1 ignores resets) plus optional Zen cost.", "Đặt 'Cấp tối đa' (tính cả cấp này), 'Số lần Reset tối đa' (-1 bỏ qua Reset) và phí Zen tùy chọn.")</li>
-            <li>@this.L("NPC 257 is Elf Soldier (Lorencia/Noria/Devias/Elbeland). Add comma-separated NPC numbers if you also place another Buffer NPC.", "NPC 257 là Elf Soldier. Có thể thêm các mã NPC khác cách nhau bằng dấu phẩy.")</li>
-            <li>@this.L("Duration overrides how long each buff lasts (seconds); set 0 to use each effect's built-in duration.", "Thời lượng ghi đè thời gian hiệu lực của từng bùa (giây); nhập 0 để dùng thời lượng mặc định của mỗi hiệu ứng.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

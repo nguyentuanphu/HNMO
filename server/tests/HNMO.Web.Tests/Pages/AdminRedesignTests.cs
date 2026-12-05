@@ -176,8 +176,7 @@ public class AdminRedesignTests
             var cut = ctx.Render<AdminGuide>();
             Assert.That(cut.FindAll("article[data-guide-id]").Count, Is.EqualTo(AdminGuideCatalog.Articles.Count));
 
-            cut.Find("#admin-guide-help-toggle").Click();
-            Assert.That(cut.FindAll("#admin-guide-help").Count, Is.EqualTo(1));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Ctrl+K"));
 
             cut.Find("#admin-guide-search").Input("Weekend 2x");
             Assert.That(cut.FindAll("article[data-guide-id]").Count, Is.GreaterThanOrEqualTo(1));

@@ -26,7 +26,6 @@ public partial class Leftovers : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private int _seasonCap;
 
     [Inject]

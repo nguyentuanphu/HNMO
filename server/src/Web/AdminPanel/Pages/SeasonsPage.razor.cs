@@ -23,7 +23,6 @@ public partial class SeasonsPage
     private IReadOnlyList<SeasonPanel> _panels = [];
     private List<string> _errors = [];
     private string? _statusMessage;
-    private bool _showHelp;
     private bool _initialSeasonNine;
     private bool _initialArena;
     private bool _needsRestart;
@@ -56,7 +55,6 @@ public partial class SeasonsPage
         this.RefreshPanels();
     }
 
-    private void ToggleHelp() => this._showHelp = !this._showHelp;
 
     private string FormatPorts(int connectPort, int adminPort) =>
         string.Format(CultureInfo.CurrentUICulture, Resources.SeasonsPortsSummary, connectPort, adminPort);

@@ -25,7 +25,6 @@ public partial class S9Systems : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private string _lang = "en";
     private string? _statusMessage;
     private string _muunCostsText = string.Empty;

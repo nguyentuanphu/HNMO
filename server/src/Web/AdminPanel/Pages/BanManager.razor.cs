@@ -24,7 +24,6 @@ public partial class BanManager
     private string _auditReason = string.Empty;
     private string _search = string.Empty;
     private bool _activeOnly = true;
-    private bool _showHelp;
     private bool _busy;
     private bool _isLoading = true;
     private bool _accessDenied;

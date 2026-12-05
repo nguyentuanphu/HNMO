@@ -11,30 +11,17 @@
 
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Top-up milestones", "Thưởng mốc nạp", "Aufladestufen", "充值里程碑")</h1>
-    <button type="button"
-            class="btn btn-sm btn-outline-info"
-            id="topup-milestones-help-toggle"
-            title="@L("Show or hide help for this page", "Hiện hoặc ẩn hướng dẫn trang này", "Hilfe zu dieser Seite ein- oder ausblenden", "显示或隐藏此页帮助")"
-            @onclick="() => this._showHelp = !this._showHelp">
-        ?
-    </button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTopUpMilestones" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTopUpMilestones">
+    @L(
+    "Turn Active on to enable top-up milestone claims in the game and on the website. Add or edit VND steps below, then Save. Confirmed Casso/SePay bank transfers credit VND totals automatically; you can also confirm a manual transfer below using a unique transfer reference.",
+    "Bật Hoạt động để mở nhận thưởng mốc nạp trong game và trên web. Thêm hoặc sửa các mốc VND rồi Lưu. Chuyển khoản Casso/SePay tự động cộng tổng VND; bạn cũng có thể xác nhận chuyển khoản thủ công bên dưới bằng mã giao dịch riêng.",
+    "Aktivieren Sie die Aufladestufen, um Belohnungen im Spiel und auf der Website freizugeben. Legen Sie die VND-Stufen fest und speichern Sie sie. Bestätigte Casso-/SePay-Überweisungen werden automatisch angerechnet. Manuelle Überweisungen können Sie unten mit ihrer eindeutigen Referenz bestätigen.",
+    "启用后即可在游戏内和网站领取充值奖励。添加或编辑 VND 等级后保存。经 Casso 或 SePay 确认的银行转账会自动计入总额，也可在下方使用唯一转账编号确认手动转账。")
+</PageHelp>
 <p class="text-muted">@L("Reward accounts once when their confirmed cumulative VND top-up reaches each threshold.", "Thưởng một lần cho tài khoản khi tổng tiền nạp VND tích lũy đạt từng mốc.", "Konten erhalten einmalig eine Belohnung, wenn ihre bestätigten VND-Aufladungen die jeweilige Stufe erreichen.", "账户累计确认充值金额达到每个越南盾门槛时可获得一次奖励。")</p>
 
 <TestTopUpSettingsPanel />
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" id="topup-milestones-help">
-        <strong>@L("How to use this page", "Cách dùng trang này", "Hilfe zu dieser Seite", "如何使用此页"):</strong>
-        @L(
-            "Turn Active on to enable top-up milestone claims in the game and on the website. Add or edit VND steps below, then Save. Confirmed Casso/SePay bank transfers credit VND totals automatically; you can also confirm a manual transfer below using a unique transfer reference.",
-            "Bật Hoạt động để mở nhận thưởng mốc nạp trong game và trên web. Thêm hoặc sửa các mốc VND rồi Lưu. Chuyển khoản Casso/SePay tự động cộng tổng VND; bạn cũng có thể xác nhận chuyển khoản thủ công bên dưới bằng mã giao dịch riêng.",
-            "Aktivieren Sie die Aufladestufen, um Belohnungen im Spiel und auf der Website freizugeben. Legen Sie die VND-Stufen fest und speichern Sie sie. Bestätigte Casso-/SePay-Überweisungen werden automatisch angerechnet. Manuelle Überweisungen können Sie unten mit ihrer eindeutigen Referenz bestätigen.",
-            "启用后即可在游戏内和网站领取充值奖励。添加或编辑 VND 等级后保存。经 Casso 或 SePay 确认的银行转账会自动计入总额，也可在下方使用唯一转账编号确认手动转账。")
-    </div>
-}
 
 @if (this._isLoading)
 {

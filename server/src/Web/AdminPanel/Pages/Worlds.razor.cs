@@ -36,7 +36,6 @@ public partial class Worlds
     private string _transferCharacter = string.Empty;
     private string _statusMessage = string.Empty;
     private bool _statusIsError;
-    private bool _showHelp;
     private bool _isVi;
 
     /// <summary>Gets or sets the world operations service.</summary>

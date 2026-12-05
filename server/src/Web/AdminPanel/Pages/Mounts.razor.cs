@@ -25,7 +25,6 @@ public partial class Mounts : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;

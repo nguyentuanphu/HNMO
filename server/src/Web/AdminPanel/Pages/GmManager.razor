@@ -26,20 +26,8 @@
     </div>
 </div>
 
-<div class="mb-3 page-help">
-    <button type="button"
-            class="btn btn-sm btn-outline-info"
-            title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-            aria-expanded="@(this._showHelp ? "true" : "false")"
-            @onclick="() => this._showHelp = !this._showHelp">
-        <span class="oi oi-question-mark" aria-hidden="true"></span> @this.L("How to use this page", "Cách dùng trang này")
-    </button>
-    @if (this._showHelp)
-    {
-        <div class="alert alert-info mt-2 mb-0" role="region">
-            @Resources.PageHelpTextGmManager
-        </div>
-    }
+<div class="mb-3">
+<PageHelp Text="@Resources.PageHelpTextGmManager" />
 </div>
 
 @if (this._isLoading)

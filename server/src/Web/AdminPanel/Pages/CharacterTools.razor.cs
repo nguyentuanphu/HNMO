@@ -27,7 +27,6 @@ public partial class CharacterTools
     private string _selectedClassIdText = string.Empty;
     private CharacterEditRequest _edit = new();
     private CharacterToolSnapshot? _snapshot;
-    private bool _showHelp;
     private bool _isVi;
     private bool _busy;
     private bool _isLoading = true;

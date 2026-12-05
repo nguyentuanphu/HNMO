@@ -339,21 +339,19 @@ public sealed class ShopEditorTests
         Assert.That(this._merchant.MerchantStore!.Items.Count, Is.EqualTo(1));
     }
 
-    /// <summary>The help toggle and main controls have English and Vietnamese resources.</summary>
+    /// <summary>The help is the page's one collapsible section (i051), in English and Vietnamese.</summary>
     /// <param name="language">The interface language.</param>
-    /// <param name="help">The expected button.</param>
-    /// <returns>The task.</returns>
-    [TestCase("en", "How to use this page")]
-    [TestCase("vi", "Hướng dẫn sử dụng trang này")]
-    public async Task HelpIsLocalizedAsync(string language, string help)
+    /// <param name="label">The expected help label.</param>
+    [TestCase("en", "Help")]
+    [TestCase("vi", "Trợ giúp")]
+    public void HelpIsLocalized(string language, string label)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var cut = this._ui.Render<MerchantShops>();
-        cut.WaitForState(() => cut.FindAll(".shop-help").Count == 1);
-        Assert.That(cut.Find(".shop-help").TextContent, Does.Contain(help));
-        await cut.Find(".shop-help").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#shop-help-box").TextContent.Length, Is.GreaterThan(100)));
-        Assert.That(cut.Find(".shop-help").GetAttribute("title"), Is.EqualTo(help));
+        cut.WaitForState(() => cut.FindAll("details.page-help").Count == 1);
+        Assert.That(cut.FindAll(".shop-help"), Is.Empty);
+        Assert.That(cut.Find("details.page-help .page-help__label").TextContent, Is.EqualTo(label));
+        Assert.That(cut.Find("details.page-help .page-help__body").TextContent.Length, Is.GreaterThan(100));
     }
 
     private IRenderedComponent<ShopWorkspace> Workspace(ShopDraft draft) => this._ui.Render<ShopWorkspace>(p => p.Add(c => c.Draft, draft).Add(c => c.Definitions, this._definitions).Add(c => c.Classes, this._classes).Add(c => c.LookupContext, this._context));

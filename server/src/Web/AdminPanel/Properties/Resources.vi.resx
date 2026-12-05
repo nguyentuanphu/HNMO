@@ -4722,8 +4722,8 @@
   <data name="PageHelpTextError" xml:space="preserve"><value>Trang được yêu cầu chưa thực hiện xong thao tác. Ghi lại việc đang làm, quay về trang an toàn rồi kiểm tra nhật ký máy chủ. Không bật chi tiết lỗi phát triển công khai hoặc lặp lại thao tác đổi tiền khi chưa biết lần trước đã hoàn tất hay chưa.</value></data>
   <data name="PageHelpTextNotFound" xml:space="preserve"><value>Địa chỉ này không khớp với trang quản trị hiện có. Quay về trang chủ hoặc dùng liên kết trong menu hiện tại. Không đổi cài đặt máy chủ chỉ để sửa một dấu trang cũ; hãy kiểm tra địa chỉ trang trước.</value></data>
   <data name="PageHelpTextAccessDenied" xml:space="preserve"><value>Quyền quản trị hiện tại không cho phép mở trang hoặc thực hiện thao tác này. Nhờ quản trị viên xem xét quyền cần cho công việc của bạn. Không dùng chung thông tin đăng nhập của người khác hoặc xin quyền vượt quá công việc đó.</value></data>
-  <data name="PageHelpTitle" xml:space="preserve"><value>Cách dùng trang này</value></data>
-  <data name="PageHelpToggleHint" xml:space="preserve"><value>Hiện hoặc ẩn mục đích, hướng dẫn chỉnh sửa và lưu ý của trang này.</value></data>
+  <data name="PageHelpTitle" xml:space="preserve"><value>Trợ giúp</value></data>
+  <data name="PageHelpToggleHint" xml:space="preserve"><value>Hiện hoặc ẩn trợ giúp của trang này.</value></data>
   <data name="PageHelpHintSave" xml:space="preserve"><value>Lưu các thay đổi đang hiển thị trong trình sửa này.</value></data>
   <data name="PageHelpHintCreate" xml:space="preserve"><value>Bắt đầu tạo một mục mới trên trang này.</value></data>
   <data name="PageHelpHintDelete" xml:space="preserve"><value>Xóa mục đã chọn sau khi kiểm tra đúng mục cần xóa.</value></data>

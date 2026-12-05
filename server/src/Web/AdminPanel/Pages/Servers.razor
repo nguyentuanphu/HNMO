@@ -13,23 +13,18 @@
 
 <PageTitle>HNMO: @Resources.Servers</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Servers"/>
-<div class="page-help">
+<div>
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@Resources.Servers</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="servers-help-toggle" title="@L("Show or hide help for this page", "Hiện hoặc ẩn hướng dẫn trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
 
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="servers-help">
-        <strong>@L("Plain Server Settings Guide:", "Hướng dẫn cấu hình máy chủ:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Enable 'VIP only' to require an active VIP grant (Stats.IsVip from #39 VIP Manager / Account VIP) before entering that server.", "Bật 'Chỉ VIP' để yêu cầu tài khoản có VIP còn hạn khi vào máy chủ này.")</li>
-            <li>@L("Set EXP, Drop, and Zen multipliers individually per server without editing raw database schemas.", "Điều chỉnh riêng hệ số EXP, Drop và Zen cho từng máy chủ con.")</li>
-            <li>@L("Use the server control table below to start, stop, inspect maps, or reload configurations.", "Dùng bảng điều khiển bên dưới để bật/tắt, mở bản đồ hoặc tải lại cấu hình máy chủ.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@Resources.PageHelpTextServers">
+    <ul class="mb-0 mt-1">
+        <li>@L("Enable 'VIP only' to require an active VIP grant (Stats.IsVip from #39 VIP Manager / Account VIP) before entering that server.", "Bật 'Chỉ VIP' để yêu cầu tài khoản có VIP còn hạn khi vào máy chủ này.")</li>
+        <li>@L("Set EXP, Drop, and Zen multipliers individually per server without editing raw database schemas.", "Điều chỉnh riêng hệ số EXP, Drop và Zen cho từng máy chủ con.")</li>
+        <li>@L("Use the server control table below to start, stop, inspect maps, or reload configurations.", "Dùng bảng điều khiển bên dưới để bật/tắt, mở bản đồ hoặc tải lại cấu hình máy chủ.")</li>
+    </ul>
+</PageHelp>
 </div>
 
 @if (_servers == null)
@@ -199,7 +194,6 @@ else if (this._plainServers.Count > 0)
     private List<ServerSettingsModel> _plainServers = [];
     private bool _isRestarting;
     private bool _isSavingPlain;
-    private bool _showHelp;
 
     /// <summary>Gets or sets the <see cref="IServerProvider"/>.</summary>
     [Inject]

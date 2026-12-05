@@ -8,22 +8,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Party options", "Tổ đội & Bãi săn")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Party options", "Tổ đội & Bãi săn")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextPartyOptions" />
-<p class="text-muted">@L("Configure /partypass party-by-password join and the Auto-Party hunting spot finder shown alongside the P Party window.", "Cấu hình tính năng vào nhóm bằng mật khẩu (/partypass) và Tự động tìm nhóm bãi săn trong bảng P.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="party-options-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Feature is OFF by default. Enable to activate /partypass PASS and the hunting spot panel in P.", "Mặc định TẮT. Khi bật, người chơi có thể dùng /partypass và tìm bãi săn trong bảng Tổ đội (P).")</li>
-            <li>@L("Password parties let friends join directly without an invite when party size < 5.", "Mật khẩu nhóm giúp bạn bè tự động vào thẳng nhóm khi chưa đủ 5 người.")</li>
-            <li>@L("Open spot listings (without raw passwords) are also shown publicly on home.html#party-spots.", "Danh sách nhóm mở bãi săn (không lộ mật khẩu) hiển thị công khai tại trang chủ.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextPartyOptions">
+    <ul class="mb-0 mt-1">
+        <li>@L("Feature is OFF by default. Enable to activate /partypass PASS and the hunting spot panel in P.", "Mặc định TẮT. Khi bật, người chơi có thể dùng /partypass và tìm bãi săn trong bảng Tổ đội (P).")</li>
+        <li>@L("Password parties let friends join directly without an invite when party size < 5.", "Mật khẩu nhóm giúp bạn bè tự động vào thẳng nhóm khi chưa đủ 5 người.")</li>
+        <li>@L("Open spot listings (without raw passwords) are also shown publicly on home.html#party-spots.", "Danh sách nhóm mở bãi săn (không lộ mật khẩu) hiển thị công khai tại trang chủ.")</li>
+    </ul>
+</PageHelp>
 
 @if (this._isLoading)
 {

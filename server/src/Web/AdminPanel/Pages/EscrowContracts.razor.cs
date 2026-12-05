@@ -43,7 +43,6 @@ public partial class EscrowContracts : ComponentBase
     private bool _banLosingAccount;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;

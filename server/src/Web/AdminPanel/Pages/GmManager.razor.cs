@@ -34,7 +34,6 @@ public partial class GmManager
     private string _assignReason = string.Empty;
     private bool _promoteOffline = true;
     private GmPermission _selectedPermissions = GmPermission.Announce | GmPermission.MoveSummonGoto | GmPermission.InspectInventory;
-    private bool _showHelp;
     private bool _isVi;
     private bool _busy;
     private bool _isLoading = true;

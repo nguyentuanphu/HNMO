@@ -10,23 +10,12 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.BanManagerPageTitle" />
 
 <div class="ban-manager-page">
-    <div class="page-help mb-2">
+    <div class="mb-2">
         <div class="d-flex align-items-center justify-content-between mb-2">
             <h1 class="mb-0">@Resources.BanManagerPageTitle</h1>
-            <button type="button"
-                    class="btn btn-sm btn-outline-info"
-                    title="@L("Show or hide help for Bans & Mutes", "Hiện hoặc ẩn hướng dẫn")"
-                    @onclick="() => this._showHelp = !this._showHelp">
-                @L("How to use this page", "Hướng dẫn")
-            </button>
         </div>
 
-        @if (this._showHelp)
-        {
-            <div class="alert alert-info py-2 mb-3" role="note">
-                @Resources.BanManagerPageHelp
-            </div>
-        }
+<PageHelp Text="@Resources.BanManagerPageHelp" />
     </div>
 
     @if (this._isLoading)

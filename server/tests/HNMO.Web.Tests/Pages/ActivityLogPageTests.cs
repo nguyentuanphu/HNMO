@@ -137,8 +137,7 @@ public sealed class ActivityLogPageTests
         Assert.That(cut.Markup, Contains.Substring("2026-11-16 12:30:00"));
         Assert.That(cut.Markup, Contains.Substring("Excellent Bone Blade +9"));
 
-        cut.Find("#al-help-btn").Click();
-        Assert.That(cut.Find("#activity-log-help").TextContent, Contains.Substring("Sydney date/time"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("Sydney date/time"));
 
         cut.Find("#al-item").Change("item-guid-111");
         cut.Find("#al-search").Click();

@@ -33,7 +33,6 @@ public partial class ActivityLog : ComponentBase
     private string _toSydneyText = string.Empty;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
 
     /// <summary>Gets or sets optional account query parameter from URL (e.g., linked from Economy Dashboard).</summary>
     [SupplyParameterFromQuery(Name = "account")]

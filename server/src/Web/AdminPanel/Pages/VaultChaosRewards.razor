@@ -12,22 +12,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Chaos rates, Multi-vault & Event rewards", "Tỉ lệ Chaos, Nhiều rương & Thưởng sự kiện")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Chaos rates, Multi-vault & Event rewards", "Tỉ lệ Chaos, Nhiều rương & Thưởng sự kiện")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="vcr-help-btn" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextVaultChaosRewards" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextVaultChaosRewards">
+    <ul class="mb-0 mt-1">
+        <li>@L("Chaos Machine Rates (14.4) and Multi-Vault (14.5) are OFF until Enabled is checked and saved.", "Tỉ lệ Chaos (14.4) và Nhiều rương (14.5) mặc định TẮT cho tới khi bạn tick Bật và Lưu.")</li>
+        <li>@L("Players can switch vaults in-game with /vault <index> (vault must be closed first) or buy an extra slot with /vault buy.", "Trong game người chơi gõ /vault <số> (khi đang đóng rương) để đổi rương hoặc /vault buy để mua thêm rương.")</li>
+        <li>@L("Event Rewards (14.7) edit MiniGameDefinition rewards per event level directly with audit logging.", "Thưởng sự kiện (14.7) sửa trực tiếp từng phần thưởng theo cấp sự kiện và có ghi nhật ký kiểm toán.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Configure Chaos Machine success rates (shown live to players), multi-vault counts & coin unlock costs, and mini-game rewards per event level (Blood Castle, Devil Square, Chaos Castle, Illusion Temple).", "Chỉnh tỉ lệ xoay Chaos (hiện trực tiếp cho người chơi), giới hạn nhiều rương & giá mở bằng xu, và phần thưởng từng cấp của Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu, Bạch Long Điện.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="vcr-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Chaos Machine Rates (14.4) and Multi-Vault (14.5) are OFF until Enabled is checked and saved.", "Tỉ lệ Chaos (14.4) và Nhiều rương (14.5) mặc định TẮT cho tới khi bạn tick Bật và Lưu.")</li>
-            <li>@L("Players can switch vaults in-game with /vault <index> (vault must be closed first) or buy an extra slot with /vault buy.", "Trong game người chơi gõ /vault <số> (khi đang đóng rương) để đổi rương hoặc /vault buy để mua thêm rương.")</li>
-            <li>@L("Event Rewards (14.7) edit MiniGameDefinition rewards per event level directly with audit logging.", "Thưởng sự kiện (14.7) sửa trực tiếp từng phần thưởng theo cấp sự kiện và có ghi nhật ký kiểm toán.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

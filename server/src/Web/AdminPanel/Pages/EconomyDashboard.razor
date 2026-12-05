@@ -9,22 +9,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Economy dashboard", "Bảng điều khiển Kinh tế")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Economy dashboard", "Bảng điều khiển Kinh tế")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="ed-help-btn" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEconomyDashboard" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEconomyDashboard">
+    <ul class="mb-0 mt-1">
+        <li>@L("Click Capture today's snapshot to scan all accounts (inventories, vaults, and external hooks like Jewel Bank / Item Market) plus today's activity log drop and sink totals.", "Nhấn Chụp thống kê hôm nay để quét toàn bộ tài khoản (túi đồ, rương, ngân hàng ngọc / chợ đồ nếu có) và tổng hợp lượng rơi/tiêu thụ trong ngày.")</li>
+        <li>@L("Anomalies trigger automatically whenever Global or per-account Zen, Coins, or Jewels jump above your configured % and minimum delta thresholds compared to the prior day.", "Cảnh báo tự động kích hoạt khi Zen, Xu hoặc Ngọc toàn máy chủ hoặc từng tài khoản tăng vượt ngưỡng % và mức tối thiểu so với hôm trước.")</li>
+        <li>@L("Click any flagged account or top holder name to jump straight into /activity-log filtered for that account.", "Nhấn vào tên tài khoản để mở ngay trang Nhật ký hoạt động (/activity-log) đã lọc sẵn tài khoản đó.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Track daily server totals of Zen, Coins, Jewels, and valuable items, daily drop vs. sink rates, top holders, and sudden jump anomalies linked to the Player Activity Log.", "Theo dõi tổng Zen, Xu, Ngọc, đồ giá trị theo ngày, tỷ lệ rơi/tiêu thụ, người giữ nhiều nhất và cảnh báo tăng đột biến liên kết trực tiếp sang Nhật ký hoạt động.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="economy-dashboard-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Click Capture today's snapshot to scan all accounts (inventories, vaults, and external hooks like Jewel Bank / Item Market) plus today's activity log drop and sink totals.", "Nhấn Chụp thống kê hôm nay để quét toàn bộ tài khoản (túi đồ, rương, ngân hàng ngọc / chợ đồ nếu có) và tổng hợp lượng rơi/tiêu thụ trong ngày.")</li>
-            <li>@L("Anomalies trigger automatically whenever Global or per-account Zen, Coins, or Jewels jump above your configured % and minimum delta thresholds compared to the prior day.", "Cảnh báo tự động kích hoạt khi Zen, Xu hoặc Ngọc toàn máy chủ hoặc từng tài khoản tăng vượt ngưỡng % và mức tối thiểu so với hôm trước.")</li>
-            <li>@L("Click any flagged account or top holder name to jump straight into /activity-log filtered for that account.", "Nhấn vào tên tài khoản để mở ngay trang Nhật ký hoạt động (/activity-log) đã lọc sẵn tài khoản đó.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

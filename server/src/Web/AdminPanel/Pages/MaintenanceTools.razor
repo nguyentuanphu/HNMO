@@ -8,22 +8,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Maintenance tools", "Công cụ bảo trì")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Maintenance tools", "Công cụ bảo trì")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="mt-help-btn" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMaintenanceTools" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMaintenanceTools">
+    <ul class="mb-0 mt-1">
+        <li>@L("Dry-run first: Click Preview on each tool to inspect exact rows that would change before clicking Apply.", "Xem trước trước: Nhấn Xem trước để kiểm tra chính xác các dòng sẽ thay đổi trước khi Áp dụng.")</li>
+        <li>@L("Every Apply action executes through the admin audit trail and honors ReadOnly safety settings.", "Mọi thao tác Áp dụng đều đi qua hệ thống kiểm toán quản trị và tuân thủ chế độ Chỉ đọc.")</li>
+        <li>@L("Timestamps are displayed in Sydney time. For full backup/restore schedules, use the Server Control page.", "Thời gian hiển thị theo giờ Sydney. Để sao lưu/khôi phục toàn phần, vào trang Điều khiển máy chủ.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Inspect inactive or empty accounts, duplicated item GUIDs, experience anomalies, and database backups. Always run a dry-run preview before applying changes; every apply writes an admin audit entry.", "Kiểm tra tài khoản không hoạt động/trống, vật phẩm trùng mã GUID, lỗi kinh nghiệm và sao lưu dữ liệu. Luôn chạy xem trước trước khi áp dụng; mọi thao tác đều ghi nhật ký kiểm toán.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="maintenance-tools-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Dry-run first: Click Preview on each tool to inspect exact rows that would change before clicking Apply.", "Xem trước trước: Nhấn Xem trước để kiểm tra chính xác các dòng sẽ thay đổi trước khi Áp dụng.")</li>
-            <li>@L("Every Apply action executes through the admin audit trail and honors ReadOnly safety settings.", "Mọi thao tác Áp dụng đều đi qua hệ thống kiểm toán quản trị và tuân thủ chế độ Chỉ đọc.")</li>
-            <li>@L("Timestamps are displayed in Sydney time. For full backup/restore schedules, use the Server Control page.", "Thời gian hiển thị theo giờ Sydney. Để sao lưu/khôi phục toàn phần, vào trang Điều khiển máy chủ.")</li>
-        </ul>
-    </div>
-}
 
 <section class="card mb-3" id="mt-backup-card">
     <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">

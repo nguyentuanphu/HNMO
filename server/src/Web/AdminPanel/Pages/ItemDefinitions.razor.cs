@@ -31,7 +31,6 @@ public partial class ItemDefinitions : ComponentBase
     private bool _isNewItem;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _isVi;
     private bool _onlyCustomized;
     private bool _autoSyncDataOnSave;

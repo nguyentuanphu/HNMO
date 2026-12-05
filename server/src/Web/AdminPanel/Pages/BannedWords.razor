@@ -10,14 +10,15 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
         <h1 class="mb-0">@this.L("Banned Words Filter", "Bộ lọc từ ngữ bị cấm")</h1>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBannedWords" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBannedWords">
+    <ul class="mb-0 mt-1">
+        <li>@this.L("Turn on 'Enable Banned Words Filter' to enforce the English and Vietnamese lists on live servers immediately.", "Bật 'Bật bộ lọc từ cấm' để áp dụng ngay danh sách tiếng Anh và tiếng Việt trên máy chủ.")</li>
+        <li>@this.L("Choose 'Censor with ***' to mask bad words inside messages, or 'Block message' to stop the message and warn the player.", "Chọn 'Che bằng ***' để ẩn từ xấu trong câu, hoặc 'Chặn cả tin nhắn' để từ chối gửi và nhắc người chơi.")</li>
+        <li>@this.L("Leave 'Ignore Vietnamese diacritics' OFF to protect everyday words like 'các' or 'lớn'; add any unaccented slang directly to the Vietnamese list.", "Nên TẮT 'Bỏ dấu tiếng Việt' để không nhầm từ thường như 'các' hay 'lớn'; thêm trực tiếp từ lóng không dấu vào danh sách tiếng Việt.")</li>
+        <li>@this.L("Put one word or multi-word phrase per line (or comma-separated). Lines starting with # are ignored.", "Mỗi dòng một từ hoặc cụm từ (hoặc cách nhau bằng dấu phẩy). Dòng bắt đầu bằng # sẽ bị bỏ qua.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -39,19 +40,6 @@
         "Filter English and Vietnamese profanity or restricted words in game chat (/post, /world, whisper, party, guild) and character or guild names. Disabled until turned on.",
         "Lọc từ ngữ thô tục hoặc bị cấm bằng tiếng Anh và tiếng Việt trong trò chuyện (/post, /world, mật, nhóm, hội) và tên nhân vật/hội. Mặc định TẮT cho tới khi bật.")
 </p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" id="banned-words-help">
-        <strong>@this.L("How to use this page:", "Cách sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.L("Turn on 'Enable Banned Words Filter' to enforce the English and Vietnamese lists on live servers immediately.", "Bật 'Bật bộ lọc từ cấm' để áp dụng ngay danh sách tiếng Anh và tiếng Việt trên máy chủ.")</li>
-            <li>@this.L("Choose 'Censor with ***' to mask bad words inside messages, or 'Block message' to stop the message and warn the player.", "Chọn 'Che bằng ***' để ẩn từ xấu trong câu, hoặc 'Chặn cả tin nhắn' để từ chối gửi và nhắc người chơi.")</li>
-            <li>@this.L("Leave 'Ignore Vietnamese diacritics' OFF to protect everyday words like 'các' or 'lớn'; add any unaccented slang directly to the Vietnamese list.", "Nên TẮT 'Bỏ dấu tiếng Việt' để không nhầm từ thường như 'các' hay 'lớn'; thêm trực tiếp từ lóng không dấu vào danh sách tiếng Việt.")</li>
-            <li>@this.L("Put one word or multi-word phrase per line (or comma-separated). Lines starting with # are ignored.", "Mỗi dòng một từ hoặc cụm từ (hoặc cách nhau bằng dấu phẩy). Dòng bắt đầu bằng # sẽ bị bỏ qua.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

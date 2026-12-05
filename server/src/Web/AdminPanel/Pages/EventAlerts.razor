@@ -5,31 +5,19 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Event Alerts (Web Push & Discord)", "Thông Báo Sự Kiện (Web Push & Discord)")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEventAlerts" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEventAlerts">
+    <ul class="mb-0 mt-1">
+        <li>@L("Web Push sends real-time browser notifications to opted-in players (on mobile or desktop, no app install required) using the host-generated ECDSA P-256 VAPID keypair.", "Web Push gửi thông báo trình duyệt trực tiếp tới người chơi đã bật đăng ký bằng khóa VAPID P-256 tự sinh trên máy chủ.")</li>
+        <li>@L("Optionally enter a Discord Webhook URL to also post upcoming/opening event and boss reminders (Sydney time) to a Discord channel.", "Có thể nhập thêm Discord Webhook URL để tự động đăng nhắc nhở sự kiện/Boss (giờ Sydney) vào kênh Discord.")</li>
+        <li>@L("EventAlertsPlugIn is OFF by default until you turn it ON and save.", "EventAlertsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Web Push sends real-time browser notifications to opted-in players (on mobile or desktop, no app install required) using the host-generated ECDSA P-256 VAPID keypair.", "Web Push gửi thông báo trình duyệt trực tiếp tới người chơi đã bật đăng ký bằng khóa VAPID P-256 tự sinh trên máy chủ.")</li>
-            <li>@L("Optionally enter a Discord Webhook URL to also post upcoming/opening event and boss reminders (Sydney time) to a Discord channel.", "Có thể nhập thêm Discord Webhook URL để tự động đăng nhắc nhở sự kiện/Boss (giờ Sydney) vào kênh Discord.")</li>
-            <li>@L("EventAlertsPlugIn is OFF by default until you turn it ON and save.", "EventAlertsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

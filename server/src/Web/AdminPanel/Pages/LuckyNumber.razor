@@ -9,24 +9,12 @@
 
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Daily Lucky Number", "Con số may mắn")</h1>
-    <button type="button"
-            class="btn btn-sm btn-outline-info rounded-circle"
-            title="@L("Show or hide setup instructions", "Hiện hoặc ẩn hướng dẫn")"
-            @onclick="() => this._showHelp = !this._showHelp">
-        ?
-    </button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLuckyNumber" />
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn"):</strong>
-        @L(
-            "Configure the daily lucky number draw: range, draw time (Sydney time), daily pick limit, coins and jewel prizes, and winning odds. Players pick in the game (L key) or on the website; winning coins arrive immediately and jewels wait until claimed in-game if bags are full.",
-            "Cấu hình quay số may mắn hàng ngày: khoảng số, giờ quay (giờ Sydney), số lượt chọn mỗi ngày, phần thưởng xu/ngọc và tỷ lệ trúng. Người chơi chọn số trong game (phím L) hoặc trên website; xu được cộng ngay và ngọc chờ nhận trong game nếu túi đồ đầy.")
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLuckyNumber">
+    @L(
+    "Configure the daily lucky number draw: range, draw time (Sydney time), daily pick limit, coins and jewel prizes, and winning odds. Players pick in the game (L key) or on the website; winning coins arrive immediately and jewels wait until claimed in-game if bags are full.",
+    "Cấu hình quay số may mắn hàng ngày: khoảng số, giờ quay (giờ Sydney), số lượt chọn mỗi ngày, phần thưởng xu/ngọc và tỷ lệ trúng. Người chơi chọn số trong game (phím L) hoặc trên website; xu được cộng ngay và ngọc chờ nhận trong game nếu túi đồ đầy.")
+</PageHelp>
 
 @if (this._isLoading)
 {

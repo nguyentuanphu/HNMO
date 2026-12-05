@@ -9,20 +9,10 @@
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
     <h1 class="mb-0">@Resources.SeasonsPageTitle</h1>
-    <button type="button"
-            id="seasons-help-btn"
-            class="btn btn-sm btn-outline-secondary"
-            title="@Resources.SeasonsPageTitle"
-            @onclick="this.ToggleHelp">?</button>
 </div>
 <PageHelp Text="@Resources.SeasonsPageHelp" />
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
-
-@if (this._showHelp)
-{
-    <div id="seasons-help" class="alert alert-info" role="region">@Resources.SeasonsPageHelp</div>
-}
 
 @if (this._errors.Count > 0)
 {

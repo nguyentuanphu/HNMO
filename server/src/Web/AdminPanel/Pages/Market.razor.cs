@@ -25,7 +25,6 @@ public partial class Market : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private string _bannedText = string.Empty;
     private List<MarketListing> _listings = [];
     private List<MarketAuditEntry> _audit = [];

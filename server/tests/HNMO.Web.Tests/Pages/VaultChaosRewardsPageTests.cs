@@ -121,8 +121,7 @@ public sealed class VaultChaosRewardsPageTests
         var cut = this._context.Render<VaultChaosRewards>();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-rewards-table tbody tr"), Has.Count.EqualTo(1)), LoadTimeout);
 
-        cut.Find("#vcr-help-btn").Click();
-        Assert.That(cut.Find("#vcr-help").TextContent, Contains.Substring("/vault"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("/vault"));
 
         cut.Find("#vcr-chaos-enabled").Change(true);
         cut.Find("#vcr-chaos-mult").Change("1.5");

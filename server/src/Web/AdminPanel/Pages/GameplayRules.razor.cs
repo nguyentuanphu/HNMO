@@ -28,7 +28,6 @@ public partial class GameplayRules : ComponentBase
     private bool _monsterAiActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;

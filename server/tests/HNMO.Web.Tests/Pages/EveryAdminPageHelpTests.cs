@@ -44,7 +44,7 @@ using AdminResources = HNMO.Web.AdminPanel.Properties.Resources;
 using Guild = HNMO.DataModel.Entities.Guild;
 using SharedResources = HNMO.Web.Shared.Properties.Resources;
 
-/// <summary>Renders every real AdminPanel @page route in both EN and VI and verifies PageHelp disclosure and button hints.</summary>
+/// <summary>Renders every real AdminPanel @page route in both EN and VI and verifies the single collapsible help section (i051) and button hints.</summary>
 [TestFixture]
 [NonParallelizable]
 public class EveryAdminPageHelpTests
@@ -63,7 +63,7 @@ public class EveryAdminPageHelpTests
                 && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 
-    /// <summary>Renders the real page component, clicks PageHelp to reveal its alert-info box, and verifies button hover hints.</summary>
+    /// <summary>Renders the real page component, checks its single closed help section, that no "?" help button is left, and verifies button hover hints.</summary>
     /// <param name="pageType">The routable page component type.</param>
     /// <param name="language">The culture ("en" or "vi").</param>
     /// <returns>The async test task.</returns>
@@ -94,18 +94,26 @@ public class EveryAdminPageHelpTests
                 builder.CloseComponent();
             });
 
-            cut.WaitForState(() => cut.FindAll(".page-help button").Count > 0, TimeSpan.FromSeconds(5));
-            var helpButtons = cut.FindAll(".page-help button");
-            Assert.That(helpButtons, Is.Not.Empty, $"{pageType.Name} did not render .page-help button");
-            foreach (var helpButton in helpButtons)
-            {
-                Assert.That(helpButton.GetAttribute("title"), Is.Not.Null.And.Not.Empty, $"{pageType.Name} help button lacks title hint");
-            }
+            cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
 
-            helpButtons[0].Click();
-            cut.WaitForState(() => cut.FindAll(".page-help .alert-info").Count > 0, TimeSpan.FromSeconds(3));
-            var helpText = cut.Find(".page-help .alert-info").TextContent.Trim();
-            Assert.That(helpText, Is.Not.Empty, $"{pageType.Name} rendered empty PageHelp alert in {language}");
+            // i051: one help place per page; a collapsible section, closed by default, with a one-line summary.
+            var sections = cut.FindAll(".page-help");
+            Assert.That(sections, Has.Count.EqualTo(1), $"{pageType.Name} ({language}) must have exactly one help section");
+            var help = sections[0];
+            Assert.That(help.TagName, Is.EqualTo("DETAILS"), $"{pageType.Name} help is not a collapsible section");
+            Assert.That(help.HasAttribute("open"), Is.False, $"{pageType.Name} help must be closed by default");
+            var summary = help.QuerySelector("summary")!;
+            Assert.That(summary.GetAttribute("title"), Is.Not.Null.And.Not.Empty, $"{pageType.Name} help summary lacks title hint");
+            Assert.That(summary.QuerySelector(".page-help__label")!.TextContent, Is.EqualTo(language == "vi" ? "Trợ giúp" : "Help"));
+            Assert.That(help.QuerySelector(".page-help__body")!.TextContent.Trim(), Is.Not.Empty, $"{pageType.Name} rendered empty help in {language}");
+
+            // i051: the old "?" / "How to use this page" toggles are gone.
+            var questionButtons = cut.FindAll("button")
+                .Where(b => b.TextContent.Trim() == "?" || b.QuerySelector(".oi-question-mark") is not null)
+                .Select(b => b.OuterHtml)
+                .ToList();
+            Assert.That(questionButtons, Is.Empty, $"{pageType.Name} ({language}) still renders a '?' help button: {string.Join(" | ", questionButtons.Take(3))}");
+            Assert.That(cut.Markup, Does.Not.Contain("How to use this page").And.Not.Contain("Cách dùng trang này"), $"{pageType.Name} ({language}) still names the old help button");
 
             // Third-party QuickGrid column-sort buttons carry class "col-title" and expose no Title parameter.
             var untitledButtons = cut.FindAll("button")

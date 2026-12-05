@@ -9,22 +9,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Player activity log", "Nhật ký hoạt động")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Player activity log", "Nhật ký hoạt động")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="al-help-btn" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextActivityLog" />
-<p class="text-muted">@L("Inspect player trades, valuable item drops and pickups, Chaos mixes, NPC shop buys/sells, personal store sales, and Item Market transfers stored in PostgreSQL rows.", "Tra cứu giao dịch, nhặt/rớt đồ giá trị, xoay Chaos, mua bán shop NPC, cửa hàng cá nhân và Chợ Đồ theo dòng PostgreSQL.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="activity-log-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Filter by account login (or two accounts: exactly the entries between them, both ways), character name, item name or GUID, activity type, PvP mode, and Sydney date/time range.", "Lọc theo tên tài khoản (hoặc hai tài khoản: đúng các dòng giữa hai tài khoản đó, cả hai chiều), nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động, chế độ PvP và khoảng thời gian giờ Sydney.")</li>
-            <li>@L("Drops and pickups log valuable items (Excellent, Ancient, Socket, Jewels, Wings, boxes, or upgraded items >= Min Level) unless you disable the valuable-only filter.", "Rớt và nhặt đồ mặc định chỉ ghi đồ giá trị (Hoàn hảo, Thần, Khảm, Ngọc, Cánh, Hộp hoặc đồ cộng cao) để tránh đầy nhật ký.")</li>
-            <li>@L("Rows older than Retention Days are archived automatically into hnmo.archived_feature_state.", "Các dòng cũ hơn số ngày lưu trữ sẽ tự động chuyển sang bảng lưu trữ hnmo.archived_feature_state.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextActivityLog">
+    <ul class="mb-0 mt-1">
+        <li>@L("Filter by account login (or two accounts: exactly the entries between them, both ways), character name, item name or GUID, activity type, PvP mode, and Sydney date/time range.", "Lọc theo tên tài khoản (hoặc hai tài khoản: đúng các dòng giữa hai tài khoản đó, cả hai chiều), nhân vật, tên hoặc mã GUID vật phẩm, loại hoạt động, chế độ PvP và khoảng thời gian giờ Sydney.")</li>
+        <li>@L("Drops and pickups log valuable items (Excellent, Ancient, Socket, Jewels, Wings, boxes, or upgraded items >= Min Level) unless you disable the valuable-only filter.", "Rớt và nhặt đồ mặc định chỉ ghi đồ giá trị (Hoàn hảo, Thần, Khảm, Ngọc, Cánh, Hộp hoặc đồ cộng cao) để tránh đầy nhật ký.")</li>
+        <li>@L("Rows older than Retention Days are archived automatically into hnmo.archived_feature_state.", "Các dòng cũ hơn số ngày lưu trữ sẽ tự động chuyển sang bảng lưu trữ hnmo.archived_feature_state.")</li>
+    </ul>
+</PageHelp>
 
 @if (this._isLoading)
 {

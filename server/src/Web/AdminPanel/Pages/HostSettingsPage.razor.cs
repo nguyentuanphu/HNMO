@@ -28,7 +28,6 @@ public partial class HostSettingsPage
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
     private string? _statusMessage;
-    private bool _showHelp;
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
     private string _licenseText = string.Empty;
@@ -97,7 +96,6 @@ public partial class HostSettingsPage
         return errors;
     }
 
-    private void ToggleHelp() => this._showHelp = !this._showHelp;
 
     private async Task SaveAsync()
     {

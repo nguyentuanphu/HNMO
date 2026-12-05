@@ -31,7 +31,6 @@ public partial class VaultChaosRewards : ComponentBase
     private Guid _selectedDefinitionId;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _accessDenied;
     private bool _loadError;
     private bool _disposed;

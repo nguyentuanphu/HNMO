@@ -25,7 +25,6 @@ public partial class CustomRanks : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _isVi;
     private IReadOnlyList<CustomRankCharacterRecord> _holders = [];
     private string _grantCharacter = string.Empty;

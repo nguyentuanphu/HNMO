@@ -6,22 +6,11 @@
 
 <div class="d-flex align-items-center gap-2 mb-3">
     <h1 class="mb-0">@Resources.HostSettingsPage</h1>
-    <button type="button"
-            id="host-settings-help-btn"
-            class="btn btn-sm btn-outline-secondary"
-            title="@Resources.HostSettingsHelpTitle"
-            @onclick="this.ToggleHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextHostSettings" />
-
-@if (this._showHelp)
-{
-    <div id="host-settings-help" class="alert alert-info" role="region">
-        <strong>@Resources.HostSettingsHelpTitle</strong>
-        <p class="mb-1">@Resources.HostSettingsHelpBody</p>
-        <small>@Resources.HostSettingsRestartNote</small>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextHostSettings">
+    <p class="mb-1">@Resources.HostSettingsHelpBody</p>
+    <small>@Resources.HostSettingsRestartNote</small>
+</PageHelp>
 
 @if (this._errors.Count > 0)
 {

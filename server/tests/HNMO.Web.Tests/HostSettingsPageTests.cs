@@ -40,10 +40,9 @@ public class HostSettingsPageTests
         Assert.That(cut.Markup, Does.Not.Contain("super-secret-db-pw"));
         Assert.That(cut.Find("#db-password-masked").GetAttribute("value"), Is.EqualTo("••••••••"));
 
-        // Help box toggles on ? click
-        Assert.That(cut.FindAll("#host-settings-help"), Is.Empty);
-        cut.Find("#host-settings-help-btn").Click();
-        Assert.That(cut.FindAll("#host-settings-help"), Has.Count.EqualTo(1));
+        // The one help section (i051) holds the longer explanation
+        Assert.That(cut.FindAll("#host-settings-help-btn"), Is.Empty);
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain(HNMO.Web.AdminPanel.Properties.Resources.HostSettingsHelpBody));
 
         // Update WebPort and save
         cut.Find("#web-port").Change("8088");

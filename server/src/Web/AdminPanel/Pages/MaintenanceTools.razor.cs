@@ -25,7 +25,6 @@ public partial class MaintenanceTools : ComponentBase
     private bool _dupePreviewed;
     private bool _expPreviewed;
     private bool _isBusy;
-    private bool _showHelp;
 
     [Inject]
     private MaintenanceToolsOperations Operations { get; set; } = null!;

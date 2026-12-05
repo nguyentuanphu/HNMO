@@ -15,28 +15,14 @@
 
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("3D World Editor", "Trình chỉnh sửa thế giới 3D")</h1>
-    <button type="button"
-            class="btn btn-sm btn-outline-info"
-            id="world-editor-help-btn"
-            title="@L("How to use the 3D World Editor", "Hướng dẫn sử dụng Trình chỉnh sửa thế giới 3D")"
-            @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorldEditor" />
-<p class="text-muted">
-    @L("Inspect maps in the web game's Three.js 3D renderer, paint safe/blocked/no-ground/water zones, place monster spawns and gates, and save to server configuration and web client data together.", "Xem bản đồ trực tiếp trên trình kết xuất Three.js 3D của game web, tô vùng an toàn/cấm đi/nước, đặt bãi quái và cổng dịch chuyển, rồi lưu đồng bộ giữa cấu hình máy chủ và dữ liệu client web.")
-</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="world-editor-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Select Inspect to orbit, zoom, and pan freely with the mouse. Select any Brush or Placement tool and left-click/drag directly on the 3D terrain.", "Chọn Kiểm tra để xoay/thu phóng camera tự do bằng chuột. Chọn cọ địa hình hoặc công cụ đặt để nhấp/kéo trực tiếp trên nền đất 3D.")</li>
-            <li>@L("Toggle Player View vs Orbit 3D to verify sightlines at the exact isometric chase angle used by players in-game.", "Chuyển đổi giữa Góc nhìn người chơi và Xoay 3D tự do để kiểm tra tầm nhìn giống hệt trong game.")</li>
-            <li>@L("Clicking Save All updates GameConfiguration in PostgreSQL AND writes encrypted EncTerrainN.att files into the web and server Data folders together.", "Nhấn Lưu tất cả sẽ cập nhật GameConfiguration trong PostgreSQL VÀ ghi đồng bộ tệp mã hóa EncTerrainN.att cho web và máy chủ.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorldEditor">
+    <ul class="mb-0 mt-1">
+        <li>@L("Select Inspect to orbit, zoom, and pan freely with the mouse. Select any Brush or Placement tool and left-click/drag directly on the 3D terrain.", "Chọn Kiểm tra để xoay/thu phóng camera tự do bằng chuột. Chọn cọ địa hình hoặc công cụ đặt để nhấp/kéo trực tiếp trên nền đất 3D.")</li>
+        <li>@L("Toggle Player View vs Orbit 3D to verify sightlines at the exact isometric chase angle used by players in-game.", "Chuyển đổi giữa Góc nhìn người chơi và Xoay 3D tự do để kiểm tra tầm nhìn giống hệt trong game.")</li>
+        <li>@L("Clicking Save All updates GameConfiguration in PostgreSQL AND writes encrypted EncTerrainN.att files into the web and server Data folders together.", "Nhấn Lưu tất cả sẽ cập nhật GameConfiguration trong PostgreSQL VÀ ghi đồng bộ tệp mã hóa EncTerrainN.att cho web và máy chủ.")</li>
+    </ul>
+</PageHelp>
 
 @if (this._isLoading)
 {

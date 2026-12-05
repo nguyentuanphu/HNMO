@@ -11,26 +11,15 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@HNMO.Web.AdminPanel.Properties.Resources.S9EventsTitle</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.T("Show or hide setup instructions.", "Hiện hoặc ẩn hướng dẫn.", "Hilfe anzeigen oder ausblenden.", "显示或隐藏说明。")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-    <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Events" />
+    <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Events">
+    @HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Events
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button" class="btn @(this._lang == "en" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in English.", "Hiện trang này bằng tiếng Anh.", "Diese Seite auf Englisch anzeigen.", "以英文显示此页面。")" @onclick='() => this.SetLanguage("en")'>EN</button>
         <button type="button" class="btn @(this._lang == "vi" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in Vietnamese.", "Hiện trang này bằng tiếng Việt.", "Diese Seite auf Vietnamesisch anzeigen.", "以越南文显示此页面。")" @onclick='() => this.SetLanguage("vi")'>VI</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        @HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Events
-    </div>
-}
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {

@@ -10,14 +10,14 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@this.T("Worlds & Multi-Realm Databases", "Quản lý Thế giới & Đa máy chủ")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info rounded-circle"
-                title="@this.T("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorlds" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorlds">
+    <ul class="mb-0 mt-1">
+        <li>@this.T("Each World represents a separate database with its own rates, event schedule, server list, and online player counter.", "Mỗi Thế giới đại diện cho một cơ sở dữ liệu riêng với tỷ lệ EXP/Rớt đồ, lịch sự kiện, danh sách sub-server và số người chơi riêng.")</li>
+        <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney.")</li>
+        <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -33,18 +33,6 @@
         </button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" aria-label="How to use this page">
-        <strong>@this.T("How to use this page:", "Hướng dẫn sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.T("Each World represents a separate database with its own rates, event schedule, server list, and online player counter.", "Mỗi Thế giới đại diện cho một cơ sở dữ liệu riêng với tỷ lệ EXP/Rớt đồ, lịch sự kiện, danh sách sub-server và số người chơi riêng.")</li>
-            <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney.")</li>
-            <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển.")</li>
-        </ul>
-    </div>
-}
 
 @if (!string.IsNullOrEmpty(this._statusMessage))
 {

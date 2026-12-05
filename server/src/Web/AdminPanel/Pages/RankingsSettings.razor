@@ -9,14 +9,14 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
         <h1 class="mb-0">@this.L("In-Game Rankings & Add Stats", "Bảng Xếp Hạng & Cộng Điểm")</h1>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRankingsSettings" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRankingsSettings">
+    <ul class="mb-0 mt-1">
+        <li>@this.L("Players press Shift+R or type /rank to browse Top Characters (Resets/Level), Top Online, Top Guilds, and Mini-Game Events.", "Người chơi nhấn Shift+R hoặc gõ /rank để xem Top Nhân vật (Reset/Cấp), Top Online, Top Hội và BXH Sự kiện.")</li>
+        <li>@this.L("Players press Shift+A or click 'Add Stats' inside the Character window (C) to distribute large amounts of level-up points at once.", "Nhấn Shift+A hoặc nút 'Cộng điểm' trong cửa sổ Nhân vật (C) để cộng nhanh hàng trăm/nghìn điểm tiềm năng cùng lúc.")</li>
+        <li>@this.L("Cache duration keeps database queries light when many players open the leaderboard simultaneously.", "Thời gian lưu đệm giúp giảm tải truy vấn cơ sở dữ liệu khi nhiều người mở bảng xếp hạng cùng lúc.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -33,23 +33,6 @@
     </div>
 </div>
 
-<p class="text-muted">
-    @this.L(
-        "Configure the in-game Player Rankings panel (Shift+R / /rank) and bulk Add Stats window (Shift+A / Add Stats button on Character screen).",
-        "Cấu hình bảng Xếp hạng nhân vật trong game (Shift+R / /rank) và cửa sổ Cộng điểm nhanh (Shift+A / nút trong cửa sổ Nhân vật).")
-</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" id="rankings-settings-help">
-        <strong>@this.L("How to use this page:", "Cách sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.L("Players press Shift+R or type /rank to browse Top Characters (Resets/Level), Top Online, Top Guilds, and Mini-Game Events.", "Người chơi nhấn Shift+R hoặc gõ /rank để xem Top Nhân vật (Reset/Cấp), Top Online, Top Hội và BXH Sự kiện.")</li>
-            <li>@this.L("Players press Shift+A or click 'Add Stats' inside the Character window (C) to distribute large amounts of level-up points at once.", "Nhấn Shift+A hoặc nút 'Cộng điểm' trong cửa sổ Nhân vật (C) để cộng nhanh hàng trăm/nghìn điểm tiềm năng cùng lúc.")</li>
-            <li>@this.L("Cache duration keeps database queries light when many players open the leaderboard simultaneously.", "Thời gian lưu đệm giúp giảm tải truy vấn cơ sở dữ liệu khi nhiều người mở bảng xếp hạng cùng lúc.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

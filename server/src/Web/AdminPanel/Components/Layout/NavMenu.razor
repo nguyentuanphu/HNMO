@@ -72,6 +72,7 @@
                     <button type="button"
                             class="hn-nav-group__toggle"
                             id="nav-group-@group.Id"
+                            title="@AdminNavGroupIntros.For(group.Id)"
                             aria-expanded="@(open ? "true" : "false")"
                             aria-controls="nav-group-items-@group.Id"
                             @onclick="() => this.ToggleGroup(groupId)">

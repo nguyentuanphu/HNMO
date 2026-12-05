@@ -26,7 +26,6 @@ public partial class LuckyNumber
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
-    private bool _showHelp;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;

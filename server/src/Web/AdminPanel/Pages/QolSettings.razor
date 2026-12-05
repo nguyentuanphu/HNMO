@@ -10,32 +10,20 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("QoL Commands & Mining Settings", "Cài Đặt Lệnh Tiện Ích & Đào Khoáng")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextQolSettings" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextQolSettings">
+    <ul class="mb-0 mt-1">
+        <li>@L("Disabled by default until both Plug-in Active and Feature Enabled are turned on.", "Mặc định tắt cho tới khi bật cả Kích Hoạt Plug-in và Bật Tính Năng QoL.")</li>
+        <li>@L("/requests on|off lets players auto-refuse incoming trade, party, and duel requests.", "/requests on|off cho phép người chơi tự động từ chối lời mời giao dịch, tổ đội và thách đấu.")</li>
+        <li>@L("/srvinfo displays live EXP, Drop, Zen multipliers, Life cap, and account coin balances.", "/srvinfo hiển thị nhanh tỉ lệ EXP, Drop, Zen, giới hạn Life và số dư coin.")</li>
+        <li>@L("/mine lets players excavate minerals for Zen or jewels on allowed maps with an optional Mining Pick item requirement.", "/mine cho phép đào khoáng nhận Zen/ngọc theo thời gian hồi và bản đồ chỉ định.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Disabled by default until both Plug-in Active and Feature Enabled are turned on.", "Mặc định tắt cho tới khi bật cả Kích Hoạt Plug-in và Bật Tính Năng QoL.")</li>
-            <li>@L("/requests on|off lets players auto-refuse incoming trade, party, and duel requests.", "/requests on|off cho phép người chơi tự động từ chối lời mời giao dịch, tổ đội và thách đấu.")</li>
-            <li>@L("/srvinfo displays live EXP, Drop, Zen multipliers, Life cap, and account coin balances.", "/srvinfo hiển thị nhanh tỉ lệ EXP, Drop, Zen, giới hạn Life và số dư coin.")</li>
-            <li>@L("/mine lets players excavate minerals for Zen or jewels on allowed maps with an optional Mining Pick item requirement.", "/mine cho phép đào khoáng nhận Zen/ngọc theo thời gian hồi và bản đồ chỉ định.")</li>
-        </ul>
-    </div>
-}
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {

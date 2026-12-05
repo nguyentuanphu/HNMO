@@ -8,22 +8,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Player state & archival", "Lưu trữ & Dọn dữ liệu")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Player state & archival", "Lưu trữ & Dọn dữ liệu")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextStateRetention" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextStateRetention">
+    <ul class="mb-0 mt-1">
+        <li>@L("Large per-player dictionaries from save/hnmo-state.json are migrated automatically into PostgreSQL rows on first start.", "Các dữ liệu lớn trong save/hnmo-state.json tự động di chuyển sang từng dòng PostgreSQL ở lần khởi động đầu tiên.")</li>
+        <li>@L("Only small server-wide counters remain in save/hnmo-state.json.", "Chỉ giữ các thông số toàn máy chủ nhỏ gọn trong save/hnmo-state.json.")</li>
+        <li>@L("Set how many days finished seasons, races, and expired gift-code claims stay active before moving to the archive table.", "Chọn số ngày giữ lại dữ liệu đã kết thúc trước khi chuyển sang bảng lưu trữ.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Per-account and per-character plug-in state is stored in PostgreSQL rows (hnmo.player_feature_state) and updated individually. Finished race/season rows and expired gift-code claims are archived automatically after N days.", "Dữ liệu tài khoản/nhân vật của các tính năng được lưu từng dòng riêng trong PostgreSQL (hnmo.player_feature_state). Dữ liệu mùa/đua top đã kết thúc và giftcode hết hạn sẽ tự động chuyển lưu trữ sau N ngày.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="state-retention-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Large per-player dictionaries from save/hnmo-state.json are migrated automatically into PostgreSQL rows on first start.", "Các dữ liệu lớn trong save/hnmo-state.json tự động di chuyển sang từng dòng PostgreSQL ở lần khởi động đầu tiên.")</li>
-            <li>@L("Only small server-wide counters remain in save/hnmo-state.json.", "Chỉ giữ các thông số toàn máy chủ nhỏ gọn trong save/hnmo-state.json.")</li>
-            <li>@L("Set how many days finished seasons, races, and expired gift-code claims stay active before moving to the archive table.", "Chọn số ngày giữ lại dữ liệu đã kết thúc trước khi chuyển sang bảng lưu trữ.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

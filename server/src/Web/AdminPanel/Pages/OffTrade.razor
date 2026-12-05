@@ -9,14 +9,15 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
         <h1 class="mb-0">@this.L("Offline Trade (/offtrade)", "Treo Cửa Hàng Offline (/offtrade)")</h1>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextOffTrade" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextOffTrade">
+    <ul class="mb-0 mt-1">
+        <li>@this.L("Enable 'Allow Offline Trade' so characters with an open personal store can run /offtrade without losing their shop.", "Bật 'Cho phép Treo Offline' để nhân vật đang mở cửa hàng cá nhân có thể gõ /offtrade giữ quầy hàng.")</li>
+        <li>@this.L("Personal stores support Zen or configured server currencies (WCoinC, WCoinP, GoblinPoints, Jewels via /shopprice) when 'Allow coins & jewels' is enabled.", "Hỗ trợ bán bằng Zen hoặc các loại tiền tệ đã bật trên máy chủ (WCoinC, WCoinP, GoblinPoints, Ngọc qua /shopprice) khi bật 'Cho phép bán bằng Coin/Ngọc'.")</li>
+        <li>@this.L("When the real account logs back in, the offline shop stops safely and credits all remaining proceeds automatically.", "Khi tài khoản đăng nhập lại, phiên treo offline tự động dừng an toàn và bảo toàn toàn bộ Zen/Coin đã bán.")</li>
+        <li>@this.L("All timestamps below are shown in Sydney time.", "Mọi mốc thời gian bên dưới hiển thị theo giờ Sydney.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -38,19 +39,6 @@
         "Allows players to leave their personal shop open in town while offline using /offtrade or the Personal Store button, selling for Zen or coins. Disabled until turned on.",
         "Cho phép người chơi treo Cửa Hàng Cá Nhân trong thành khi thoát game bằng /offtrade hoặc nút Treo Offline, bán bằng Zen hoặc Coin. Mặc định TẮT cho tới khi bật.")
 </p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" id="offtrade-help">
-        <strong>@this.L("How to use this page:", "Cách sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.L("Enable 'Allow Offline Trade' so characters with an open personal store can run /offtrade without losing their shop.", "Bật 'Cho phép Treo Offline' để nhân vật đang mở cửa hàng cá nhân có thể gõ /offtrade giữ quầy hàng.")</li>
-            <li>@this.L("Personal stores support Zen or configured server currencies (WCoinC, WCoinP, GoblinPoints, Jewels via /shopprice) when 'Allow coins & jewels' is enabled.", "Hỗ trợ bán bằng Zen hoặc các loại tiền tệ đã bật trên máy chủ (WCoinC, WCoinP, GoblinPoints, Ngọc qua /shopprice) khi bật 'Cho phép bán bằng Coin/Ngọc'.")</li>
-            <li>@this.L("When the real account logs back in, the offline shop stops safely and credits all remaining proceeds automatically.", "Khi tài khoản đăng nhập lại, phiên treo offline tự động dừng an toàn và bảo toàn toàn bộ Zen/Coin đã bán.")</li>
-            <li>@this.L("All timestamps below are shown in Sydney time.", "Mọi mốc thời gian bên dưới hiển thị theo giờ Sydney.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

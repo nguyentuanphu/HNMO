@@ -9,22 +9,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Combining leftovers", "Đổi đồ dư & Nâng hộp")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Combining leftovers", "Đổi đồ dư & Nâng hộp")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLeftovers" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLeftovers">
+    <ul class="mb-0 mt-1">
+        <li>@L("Feature is OFF by default. Enable to activate hotkey F10 and the Exchange NPC dialog in-game.", "Mặc định TẮT. Khi bật, người chơi có thể bấm F10 hoặc nói chuyện với NPC Đổi đồ dư.")</li>
+        <li>@L("Combine recipes are additionally capped by any lower MaxBoxLevel unlocked on the active Season Plan.", "Công thức nâng hộp tự động tuân theo giới hạn cấp Hộp đang mở của Lộ trình mùa giải.")</li>
+        <li>@L("Account Safety locked items in the player's bag are never consumed.", "Vật phẩm đang khóa bảo vệ tài khoản sẽ không bao giờ bị trừ.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Configure Chaos-style bag combine recipes (e.g. 2 × Box +2 + JoL + JoC -> Box +3) capped by Season Plan stages, plus surplus event/boss material exchanges for Goblin Points, Zen, or rewards.", "Cấu hình công thức ghép vật phẩm dư trong túi đồ (vd 2 Hộp +2 + Sinh Mệnh + Sáng Tạo -> Hộp +3) theo mốc Lộ trình mùa, cùng gói đổi nguyên liệu dư lấy Coin/Zen.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="leftovers-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Feature is OFF by default. Enable to activate hotkey F10 and the Exchange NPC dialog in-game.", "Mặc định TẮT. Khi bật, người chơi có thể bấm F10 hoặc nói chuyện với NPC Đổi đồ dư.")</li>
-            <li>@L("Combine recipes are additionally capped by any lower MaxBoxLevel unlocked on the active Season Plan.", "Công thức nâng hộp tự động tuân theo giới hạn cấp Hộp đang mở của Lộ trình mùa giải.")</li>
-            <li>@L("Account Safety locked items in the player's bag are never consumed.", "Vật phẩm đang khóa bảo vệ tài khoản sẽ không bao giờ bị trừ.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

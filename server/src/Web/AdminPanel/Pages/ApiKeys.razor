@@ -8,26 +8,19 @@
 }
 <PageTitle>HNMO: @title</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@title" />
-<div class="page-help mb-3">
+<div class="mb-3">
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@title</h1>
     <a class="btn btn-sm btn-outline-primary" href="/team">Team &amp; permissions</a>
-    <button type="button" id="api-keys-help-toggle" class="btn btn-sm btn-outline-info" title="@Resources.ApiKeysHintHelp"
-            aria-controls="api-keys-help" aria-expanded="@(this._showHelp ? "true" : "false")" @onclick="@(() => this._showHelp = !this._showHelp)">
-        <span class="oi oi-question-mark" aria-hidden="true"></span> @Resources.ApiKeysHelpTitle
-    </button>
 </div>
 
-@if (this._showHelp)
-{
-    <div id="api-keys-help" class="alert alert-info" role="note" aria-labelledby="api-keys-help-toggle">
-        <p>@Resources.ApiKeysHelpWhat</p>
-        <p>@Resources.ApiKeysHelpWhen</p>
-        <p>@Resources.ApiKeysHelpCreate</p>
-        <p>@Resources.ApiKeysHelpButtons</p>
-        <p class="mb-0">@Resources.ApiKeysHelpSafety</p>
-    </div>
-}
+<PageHelp Text="@Resources.PageHelpTextApiKeys">
+    <p>@Resources.ApiKeysHelpWhat</p>
+    <p>@Resources.ApiKeysHelpWhen</p>
+    <p>@Resources.ApiKeysHelpCreate</p>
+    <p>@Resources.ApiKeysHelpButtons</p>
+    <p class="mb-0">@Resources.ApiKeysHelpSafety</p>
+</PageHelp>
 </div>
 
 <p class="text-muted">@Resources.ApiKeysDescription</p>

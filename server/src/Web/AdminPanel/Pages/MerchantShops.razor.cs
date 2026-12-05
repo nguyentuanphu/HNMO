@@ -29,7 +29,6 @@ public partial class MerchantShops : IDisposable
     private MerchantShopRow? _copySource;
     private Guid _copyTarget;
     private ShopDraft? _draft;
-    private bool _help;
     private bool _loading = true;
     private bool _busy;
     private string _search = string.Empty;

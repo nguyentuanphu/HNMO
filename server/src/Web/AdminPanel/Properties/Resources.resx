@@ -4682,8 +4682,8 @@
   <data name="PageHelpTextError" xml:space="preserve"><value>The requested page could not complete its work. Note what you were doing, return to a safe page and check the server logs. Do not turn on public development error details or repeat a money-changing action until you know whether it completed.</value></data>
   <data name="PageHelpTextNotFound" xml:space="preserve"><value>This address does not match an available admin page. Return home or use a current navigation link. Do not change server settings to fix an old bookmark; check the page address first.</value></data>
   <data name="PageHelpTextAccessDenied" xml:space="preserve"><value>Your current admin role cannot open this page or perform this action. Ask an administrator to review the access you need for your task. Do not share another person's credentials or increase permissions beyond that task.</value></data>
-  <data name="PageHelpTitle" xml:space="preserve"><value>How to use this page</value></data>
-  <data name="PageHelpToggleHint" xml:space="preserve"><value>Show or hide the purpose, recommended changes and cautions for this page.</value></data>
+  <data name="PageHelpTitle" xml:space="preserve"><value>Help</value></data>
+  <data name="PageHelpToggleHint" xml:space="preserve"><value>Show or hide the help for this page.</value></data>
   <data name="PageHelpHintSave" xml:space="preserve"><value>Save the changes currently shown in this editor.</value></data>
   <data name="PageHelpHintCreate" xml:space="preserve"><value>Start creating a new entry on this page.</value></data>
   <data name="PageHelpHintDelete" xml:space="preserve"><value>Remove the selected entry after checking that it is the correct one.</value></data>

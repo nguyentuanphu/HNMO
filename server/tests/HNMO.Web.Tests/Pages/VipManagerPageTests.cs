@@ -108,8 +108,7 @@ public class VipManagerPageTests
         Resources.Culture = CultureInfo.CurrentUICulture;
         var page = this._context.Render<VipManager>();
         page.WaitForAssertion(() => Assert.That(page.Find("h1").TextContent, Is.EqualTo(language == "vi" ? "Quản lý VIP" : "VIP memberships")));
-        page.Find(".page-help button").Click();
-        Assert.That(page.Find(".alert-info").TextContent, Does.Contain("Sydney"));
+        Assert.That(page.Find("details.page-help").TextContent, Does.Contain("Sydney"));
         Assert.That(page.FindAll("input,button,textarea,select").All(control => !string.IsNullOrWhiteSpace(control.GetAttribute("title"))), Is.True);
         page.Find("#vip-enabled").Change(true);
         page.FindAll("input").First(input => input.GetAttribute("title") == Resources.VipManagerPriceHint).Change("150");
