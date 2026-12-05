@@ -4,7 +4,7 @@
 // Needs a running server for the windows (test400: a master character); the item sheets need only the web client.
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 const SHOTS = process.env.SHOTS ?? 'test-results/visual';
 const TAG = process.env.TAG ?? 'shot';
@@ -19,8 +19,11 @@ const WINDOWS: [string, string][] = [
 ];
 
 interface Npc { id: number; monsterNumber: number | null; cell: { x: number; y: number } }
-interface Win { __game: { online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number } }; talkTo(npc: unknown): void; say(text: string): void } } }
+interface Win { __game: { online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number }; isWalking: boolean }; talkTo(npc: unknown): void; say(text: string): void; walkTo(cell: { x: number; y: number }): boolean } } }
 const ELF_SOLDIER = 257;
+// A walkable cell of the town four cells from the Elf Soldier at (130, 128). /move lorencia lands anywhere in 133..151 x
+// 118..135, and from that rectangle's east side (150, 119 and 151, 127, checked) no Elf Soldier is in view.
+const NEAR_ELF_SOLDIER = { x: 134, y: 128 };
 
 async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/${TAG}-${name}.png` });
@@ -31,8 +34,7 @@ test('the windows', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, process.env.ACCOUNT ?? 'test400');
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await page.waitForTimeout(6_000);
+  await moveAndLand(page, 'lorencia');
   for (const [key, doc] of WINDOWS) {
     await page.keyboard.press(key);
     const window = page.locator(`.rml-${doc}`);
@@ -60,9 +62,27 @@ test('the windows', async ({ page }) => {
     npcs.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
     return npcs[0]?.id ?? null;
   }, ELF_SOLDIER);
-  await expect.poll(nearest, OPEN).not.toBeNull();
-  await page.evaluate((id) => { const g = (window as unknown as Win).__game; g.online.talkTo(g.online.characters.get(id)); }, (await nearest())!);
-  await expect(page.locator('.rml-npc_dialogue')).toHaveCount(1, OPEN);
+  const where = () => page.evaluate(() => {
+    const g = (window as unknown as { __game: { mapNumber: number; online: { hero: { cell: { x: number; y: number }; isWalking: boolean }; characters: Map<number, { name: string; kind: string; cell: { x: number; y: number } }> } } }).__game;
+    const npcs = [...g.online.characters.values()].filter((c) => c.kind === 'npc').map((c) => `${c.name}@${c.cell.x},${c.cell.y}`);
+    return JSON.stringify({ map: g.mapNumber, hero: g.online.hero.cell, walking: g.online.hero.isWalking, npcs });
+  });
+  await test.step('walk near the Elf Soldier', async () => {
+    await expect.poll(() => page.evaluate((cell) => {
+      const { online } = (window as unknown as Win).__game;
+      if (online.hero.cell.x === cell.x && online.hero.cell.y === cell.y) return !online.hero.isWalking;
+      if (!online.hero.isWalking) online.walkTo(cell);
+      return false;
+    }, NEAR_ELF_SOLDIER), OPEN).toBe(true);
+  });
+  await test.step('see the Elf Soldier', async () => {
+    console.log('VISUAL_NPC_BEFORE', await where());
+    try { await expect.poll(nearest, OPEN).not.toBeNull(); } finally { console.log('VISUAL_NPC_AFTER', await where()); }
+  });
+  await test.step('open its dialogue', async () => {
+    await page.evaluate((id) => { const g = (window as unknown as Win).__game; g.online.talkTo(g.online.characters.get(id)); }, (await nearest())!);
+    await expect(page.locator('.rml-npc_dialogue')).toHaveCount(1, OPEN);
+  });
   await page.waitForTimeout(4_000);
   await shoot(page, 'npc_dialogue');
   await page.keyboard.press('Escape');
