@@ -50,11 +50,9 @@ public static class AdminNavCatalog
             [
                 new("accounts", "shared", "oi-person", "Accounts", "Tài khoản", "Search accounts, edit passwords, states, and characters.", "Tìm tài khoản, đổi mật khẩu, trạng thái và nhân vật.", "logged-in", "account-safety", "activity-log"),
                 new("bans", "shared", "oi-ban", "Bans & Mutes", "Khóa & Cấm chat", "Ban accounts/characters/IPs, mute chat, and inspect expiry.", "Khóa tài khoản, nhân vật, IP và cấm chat.", "accounts", "anti-cheat", "gm"),
-                new("banned-words", "shared", "oi-ban", "Banned Words", "Lọc từ cấm", "EN/VI profanity filter for chat, names, and guilds.", "Lọc từ nhạy cảm EN/VI khi chat và đặt tên.", "chat-log", "anti-cheat", "accounts"),
                 new("news", "shared", "oi-document", "News & Announcements", "Tin tức & Thông báo", "Publish bilingual EN/VI announcements and login panel news.", "Đăng tin tức song ngữ Anh/Việt cho website và màn hình đăng nhập.", "community", "event-alerts", "discord"),
                 new("email-settings", "shared", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", "host-settings", "account/security", "users"),
                 new("discord", "shared", "oi-chat", "Discord Bridge", "Kết nối Discord", "Connect Discord bot webhook and channel announcements.", "Kết nối bot Discord để đồng bộ chat và thông báo.", "community", "event-alerts", "plugins"),
-                new("event-alerts", "shared", "oi-bell", "Event Alerts", "Thông báo sự kiện", "Manage Web Push VAPID notifications and Discord event posts.", "Quản lý thông báo đẩy Web Push và Discord cho sự kiện.", "timetable", "discord", "world-bosses-rankings"),
             ]),
         new(
             "players",
@@ -66,6 +64,7 @@ public static class AdminNavCatalog
                 new("guilds", "players", "oi-flag", "Guilds", "Bang hội", "Inspect guilds, alliances, and membership.", "Xem bang hội, liên minh và thành viên.", "guilds-levels-ladder", "castle-siege", "leaderboards"),
                 new("leaderboards", "players", "oi-badge", "Leaderboards", "Bảng xếp hạng", "View live character levels, resets, and guilds.", "Xem bảng xếp hạng cấp, reset và bang hội.", "rankings-settings", "resets-relife", "top-races"),
                 new("chat-log", "players", "oi-chat", "Chat Log", "Nhật ký chat", "Live realm chat history with search and filters.", "Lịch sử chat trong game theo thời gian thực.", "banned-words", "logged-in", "accounts"),
+                new("banned-words", "players", "oi-ban", "Banned Words", "Lọc từ cấm", "EN/VI profanity filter for chat, names, and guilds.", "Lọc từ nhạy cảm EN/VI khi chat và đặt tên.", "chat-log", "anti-cheat", "accounts"),
                 new("activity-log", "players", "oi-list", "Activity Log", "Nhật ký hoạt động", "Per-player trades, coins, drops, mixes, and resets timeline.", "Nhật ký giao dịch, coin, rớt đồ, quay đồ và reset.", "economy-dashboard", "account-safety", "audit"),
                 new("account-safety", "players", "oi-lock-locked", "Account Safety", "Bảo mật tài khoản", "Second password (vault PIN), item lock, and login/trade audit.", "Mật khẩu cấp 2, khóa đồ và lịch sử đăng nhập/giao dịch.", "accounts", "market", "activity-log"),
                 new("anti-cheat", "players", "oi-warning", "Anti-Cheat", "Chống gian lận", "Configure attack speed, movement speed, and packet guard thresholds.", "Thiết lập ngưỡng kiểm tra tốc độ đánh, di chuyển và gói tin.", "banned-words", "crash-watch", "accounts"),
@@ -92,6 +91,7 @@ public static class AdminNavCatalog
             "Sự kiện & phần thưởng",
             [
                 new("timetable", "events", "oi-calendar", "Timetable", "Lịch sự kiện", "Configure H event calendar, invasions, and alerts in Sydney time.", "Cấu hình lịch sự kiện phím H và xâm lăng theo giờ Sydney.", "event-alerts", "s6-events", "world-bosses-rankings"),
+                new("event-alerts", "events", "oi-bell", "Event Alerts", "Thông báo sự kiện", "Manage Web Push VAPID notifications and Discord event posts.", "Quản lý thông báo đẩy Web Push và Discord cho sự kiện.", "timetable", "discord", "world-bosses-rankings"),
                 new("castle-siege", "events", "oi-shield", "Castle Siege", "Công Thành Chiến", "Schedule Castle Siege stages, guilds, and siege rewards.", "Lịch trình Công Thành Chiến, bang đăng ký và thưởng.", "guilds-levels-ladder", "s6-events", "timetable"),
                 new("s6-events", "events", "oi-timer", "S6 Events & Chaos Castle", "Sự kiện S6 & Boss", "Tune Blood Castle, Devil Square, Chaos Castle, and Illusions.", "Tùy chỉnh BC, DV, CC, Huyết Lâu và phần thưởng.", "timetable", "world-bosses-rankings", "rate-tuning"),
                 new("s9-events", "events", "oi-fire", "S9 Events & Uruk", "Sự kiện S9 & Núi Uruk", "Configure Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasions, and Uruk Mountain.", "Cấu hình Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, Xâm Lăng và Núi Uruk.", "s6-events", "timetable", "world-bosses-rankings"),
@@ -213,8 +213,6 @@ public static class AdminNavCatalog
         ["crash-watch"] = AdminNavScope.Shared,
         ["server-logs"] = AdminNavScope.Shared,
         ["logging-configuration"] = AdminNavScope.Shared,
-        ["banned-words"] = AdminNavScope.ThisSeason,
-        ["event-alerts"] = AdminNavScope.ThisSeason,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
     };
 
