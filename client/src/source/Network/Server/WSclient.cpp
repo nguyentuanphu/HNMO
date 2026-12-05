@@ -91,6 +91,7 @@
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/SkillDataRange.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
 
 #include "Character/CharacterManager.h"
@@ -1539,6 +1540,19 @@ void ReceiveRevival(const BYTE* ReceiveBuffer)
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x04 [ReceiveRevival]");
 }
 
+namespace
+{
+// A skill number from the server as the skill list keeps it: one with no client data (SkillDataRange.h) is left out.
+ActionSkillType SkillWithClientData(int skillNumber)
+{
+    if (GameLogic::Skills::HasClientSkillData(skillNumber, MAX_SKILLS))
+        return static_cast<ActionSkillType>(skillNumber);
+    g_ErrorReport.Write(L"> Skill %d has no client skill data (%d skills); it is left out of the skill list.\r\n",
+                        skillNumber, MAX_SKILLS);
+    return AT_SKILL_UNDEFINED;
+}
+} // namespace
+
 void ReceiveMagicList(const BYTE* ReceiveBuffer)
 {
     int Master_Skill_Bool = -1;
@@ -1555,8 +1569,9 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
     else if (Data->Value == 0xFE)
     {
         auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
-        CharacterAttribute->Skill[Data2->Index] = (ActionSkillType)Data2->Type;
-        CharacterAttribute->SkillLevel[Data2->Index] = Data2->Level;
+        const ActionSkillType skill = SkillWithClientData(Data2->Type);
+        CharacterAttribute->Skill[Data2->Index] = skill;
+        CharacterAttribute->SkillLevel[Data2->Index] = skill == AT_SKILL_UNDEFINED ? 0 : Data2->Level;
     }
     else if (Data->ListType == 0x02)
     {
@@ -1577,8 +1592,9 @@ void ReceiveMagicList(const BYTE* ReceiveBuffer)
         for (int i = 0; i < Data->Value; i++)
         {
             auto Data2 = (LPPRECEIVE_MAGIC_LIST)(ReceiveBuffer + Offset);
-            CharacterAttribute->Skill[Data2->Index] = (ActionSkillType)Data2->Type;
-            CharacterAttribute->SkillLevel[Data2->Index] = Data2->Level;
+            const ActionSkillType skill = SkillWithClientData(Data2->Type);
+            CharacterAttribute->Skill[Data2->Index] = skill;
+            CharacterAttribute->SkillLevel[Data2->Index] = skill == AT_SKILL_UNDEFINED ? 0 : Data2->Level;
             Offset += sizeof(PRECEIVE_MAGIC_LIST);
         }
 
@@ -8216,7 +8232,7 @@ void Receive_Master_LevelGetSkill(const BYTE* ReceiveBuffer)
             }
         }
 
-        if (!isSkillUpdated)
+        if (!isSkillUpdated && GameLogic::Skills::HasClientSkillData(Data->SkillNumber, MAX_SKILLS))
         {
             // then we need to add it to the next free index
             for (int i = 0; i < MAX_MAGIC; ++i)
