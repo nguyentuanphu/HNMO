@@ -9990,16 +9990,18 @@ void ReceiveOption(const BYTE* ReceiveBuffer)
 
         // Zeros (HNMO's default) would bind the hotkey to the first empty skill slot, which then shows
         // the next learned skill.
-        if (Hotkeys::IsAssigned(static_cast<uint16_t>(iHotKey)))
-        {
-            for (int j = 0; j < MAX_SKILLS; ++j)
+        // A hotkey saved on a base skill follows the strengthener (proficiency, mastery) which took its slot since.
+        const int slot = Hotkeys::SlotForSavedSkill(
+            static_cast<uint16_t>(iHotKey), MAX_SKILLS, [](int j) { return static_cast<int>(CharacterAttribute->Skill[j]); },
+            [](int skill)
             {
-                if (iHotKey == CharacterAttribute->Skill[j])
-                {
-                    UI::Hud::SetSkillHotkey(i, j);
-                    break;
-                }
-            }
+                if (skill <= 0 || skill >= MAX_SKILLS || SkillAttribute[skill].SkillUseType != SKILL_USE_TYPE_MASTERACTIVE)
+                    return 0;
+                return static_cast<int>(SkillAttribute[skill].SkillBrand);
+            });
+        if (slot >= 0)
+        {
+            UI::Hud::SetSkillHotkey(i, slot);
         }
     }
 

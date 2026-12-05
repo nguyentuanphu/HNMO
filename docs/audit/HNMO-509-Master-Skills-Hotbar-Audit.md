@@ -144,17 +144,12 @@ for 10 skills in i165.
   touch the slot's timer, so a rebind neither resets nor skips a cooldown.
 - **Data against the server** (VERIFIED, and pinned by the new test): the data's Delay equals the server's
   `SkillDelays` for all 18 (Summon Satyros has none on either side).
-- **One gap (owner decision, no change made):** the server also gives Cure a 20-second cooldown of its own
-  (`CureSkillPlugIn.Cooldown`), on top of the 3-second skill delay.
-  - The desktop's sweep and tooltip show 3 s.
-  - A second Cure within 20 s is refused by the server, with the client looking ready.
-  - The other plug-in cooldowns match the data: Blind 10 s, Blood Howling 2 min, Iron Defense 1 min, Party Healing
-    10 s, Poison Arrow 10 s.
-  - Options:
-    - (a) change the client's Cure Delay to 20 s;
-    - (b) drop Cure's plug-in cooldown to the 3 s delay;
-    - (c) leave it.
-  - This audit does not change server rules.
+- **One gap, fixed:** the server also gave Cure a 20-second cooldown of its own (`CureSkillPlugIn.Cooldown`), on top of
+  the 3-second skill delay.
+  - The desktop's sweep and tooltip show 3 s, so a second Cure within 20 s was refused while the client looked ready.
+  - **Owner decision (5 Dec 2026): 3 s.** `CureSkillPlugIn.Cooldown` is now 3 s.
+  - A new server test (`EveryCoolTimePlugInMatchesTheSkillDelay`) checks that every cool-time plug-in equals the skill
+    delay: Blind 10 s, Blood Howling 2 min, Cure 3 s, Iron Defense 1 min, Party Healing 10 s, Poison Arrow 10 s.
 - NOT RUN live: the cooldown sweep of 463, 524 and 567. NOT RUN: after a reconnect and after a Realm switch. Whether
   `SkillDelay` is cleared on those paths was not traced in this pass.
 
@@ -171,10 +166,13 @@ for 10 skills in i165.
   never skill numbers. This is VERIFIED and was not changed.
 - **Upgrade to a strengthener:** the server puts the strengthener in the base skill's slot. A bound hotkey follows it
   at once, because it holds the slot.
-  - If the options were saved before the upgrade, the saved number is the base skill's. After a relog that number is
-    no longer learned, so that hotkey comes back empty.
-  - This is the original client's behaviour. Whether a relog should carry the hotkey to the strengthener is an
-    **owner decision**. Nothing was changed.
+  - Before this audit: if the options were saved before the upgrade, the saved number was the base skill's, and after a
+    relog that hotkey came back empty (the original client's behaviour).
+  - **Owner decision (5 Dec 2026): keep the hotkey.** The load path (`WSclient.cpp`) now uses
+    `HotkeyConfiguration::SlotForSavedSkill()`. It takes the exact skill first, else the slot whose master skill
+    replaced the saved one, following SkillBrand up to 8 steps: base, strengthener, proficiency, mastery.
+  - A strengthener never binds to its base skill.
+  - Tests are in `test_skill_hotkey_configuration.cpp`.
 - NOT RUN live: binding, rebinding and clearing each of the 18, relog, reconnect, character switch, Realm switch.
 
 ## 8. Patch and automated tests
@@ -182,6 +180,9 @@ for 10 skills in i165.
 **Patch** (this audit's commit):
 
 - `SkillTooltip.cpp`: the slot bounds check (section 5).
+- `SkillHotkeyConfiguration.h` and `WSclient.cpp`: a saved hotkey follows the skill's strengthener (section 7), with
+  four new test cases in `test_skill_hotkey_configuration.cpp`.
+- Server `CureSkillPlugIn`: cool time 3 s, with the parity test above (section 6).
 - `client/tests/ui/test_skill_icon_atlas.cpp`, two new test cases:
   - "the 18 rank 6-9 active skills: skill data, base skill, cooldown and hotkey number agree". It is table-driven over
     all 18 and checks:
@@ -237,9 +238,8 @@ There is no "before" screenshot of the numbers in this pass. The QA report in #5
 1. **NOT RUN:** a live pass of the rest of section 9 on Windows for both Realms. It needs about 1.5-2 hours with the
    in-game-tests build and the QA package. Characters for every class are needed; the QA DB has them.
 2. **BLOCKED:** macOS Intel and Apple Silicon. They need a Mac; the CI only builds.
-3. **Owner decisions:**
-   - the Cure cooldown (section 6);
-   - whether a relog should carry a hotkey from the base skill to its strengthener (section 7).
+3. **Owner decisions:** both are taken and done: Cure to 3 s (section 6); hotkeys follow the strengthener after a relog
+   (section 7).
 
 ## 12. Recommendation
 

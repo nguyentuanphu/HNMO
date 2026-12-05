@@ -129,7 +129,7 @@ internal partial class SkillsInitializer
 
     /// <summary>
     /// Cure (425, High Elf, rank 6 after Defense Increase Mastery): takes the debuffs off a player; range 6, 72 mana, 10 AG, cool
-    /// time 20 seconds (<c>CureSkillPlugIn</c>). Party Healing (426, rank 7): heals the target and up to 3 party members around it,
+    /// time 3 seconds (<c>CureSkillPlugIn</c>). Party Healing (426, rank 7): heals the target and up to 3 party members around it,
     /// each 20 % less; range 6, 66 mana, 12 AG, 100 energy, cool time 10 seconds (<c>PartyHealingSkillPlugIn</c>). Party Healing
     /// Strengthener (429, rank 8) heals 5.02 % to 44.08 % more (STID 22).
     /// </summary>

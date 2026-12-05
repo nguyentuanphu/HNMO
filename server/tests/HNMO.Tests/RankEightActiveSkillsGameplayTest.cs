@@ -44,6 +44,28 @@ public class RankEightActiveSkillsGameplayTest
         CooldownSkillPlugInBase.UtcNow = () => DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// Each cool-time plug-in holds its skill back exactly as long as the skill data's <c>Delay</c> (<see cref="SkillDelays"/>),
+    /// which both clients show as the cooldown: a skill the client shows as ready is never refused for cooling down. Cure's
+    /// plug-in held it back for 20 s while the data says 3 s (owner decision, 5 Dec 2026: 3 s).
+    /// </summary>
+    [Test]
+    public void EveryCoolTimePlugInMatchesTheSkillDelay()
+    {
+        var plugIns = typeof(CooldownSkillPlugInBase).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(CooldownSkillPlugInBase)) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null)
+            .Select(t => (CooldownSkillPlugInBase)Activator.CreateInstance(t)!)
+            .ToList();
+
+        Assert.That(plugIns.Select(p => p.Key), Is.SupersetOf(new short[] { 425, 426, 427, 461, 521, 565 }));
+        foreach (var plugIn in plugIns)
+        {
+            Assert.That(plugIn.CoolTime, Is.EqualTo(SkillDelays.GetDelay(plugIn.Key)), $"skill {plugIn.Key} ({plugIn.GetType().Name})");
+        }
+
+        Assert.That(new CureSkillPlugIn().CoolTime, Is.EqualTo(TimeSpan.FromSeconds(3)));
+    }
+
     /// <summary>Iron Defense adds 800 defense and health plus the strengthener's bonus, and can't be cast again for a minute.</summary>
     /// <returns>A task.</returns>
     [Test]

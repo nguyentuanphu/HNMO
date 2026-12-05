@@ -28,6 +28,11 @@ public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
     protected abstract TimeSpan Cooldown { get; }
 
     /// <summary>
+    /// Gets the cool time (tests compare it with the skill data's <c>Delay</c>, <see cref="SkillDelays"/>).
+    /// </summary>
+    internal TimeSpan CoolTime => this.Cooldown;
+
+    /// <summary>
     /// Determines whether the skill of the plug-in is cooling down for the player.
     /// </summary>
     /// <param name="player">The player.</param>

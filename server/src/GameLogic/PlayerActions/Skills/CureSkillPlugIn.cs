@@ -9,11 +9,11 @@ using HNMO.GameLogic.Views.World;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Cure (425, High Elf master skill): takes the debuffs off a player (the caster or another one), cool time 20 seconds
-/// (the Season 9 client's tooltip; the suites' <c>Delay</c> is 3 seconds).
+/// Cure (425, High Elf master skill): takes the debuffs off a player (the caster or another one), cool time 3 seconds, the
+/// skill data's <c>Delay</c> which both clients show (owner decision, 5 Dec 2026; the Season 9 tooltip said 20 seconds).
 /// </summary>
 [PlugIn]
-[Display(Name = "Cure skill", Description = "Cure (master skill of the High Elf): removes the debuffs of a player, cool time 20 seconds.")]
+[Display(Name = "Cure skill", Description = "Cure (master skill of the High Elf): removes the debuffs of a player, cool time 3 seconds.")]
 [Guid("9B466CD8-A5FC-406E-990B-0C188C0CF77F")]
 public class CureSkillPlugIn : CooldownSkillPlugInBase
 {
@@ -27,7 +27,7 @@ public class CureSkillPlugIn : CooldownSkillPlugInBase
     public override short Key => 425;
 
     /// <inheritdoc />
-    protected override TimeSpan Cooldown => TimeSpan.FromSeconds(20);
+    protected override TimeSpan Cooldown => TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Takes the debuffs off the target.
