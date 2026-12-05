@@ -123,6 +123,17 @@ main {
         order: 4;
     }
 
+    /* The breadcrumb gets its own full row under the back/forward buttons and the scope badge. */
+    .breadcrumb-main {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .breadcrumb-bar ::deep .breadcrumb-nav {
+        order: 10;
+        flex: 1 1 100%;
+    }
+
     .main-header > .container-fluid,
     .breadcrumb-bar,
     .content {

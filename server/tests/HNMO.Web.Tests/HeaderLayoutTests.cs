@@ -41,6 +41,16 @@ public sealed class HeaderLayoutTests
         Assert.That(Media(Read("ConfigurationSearch.razor.css"), "@media (min-width: 768px)"), Does.Contain(".configuration-search__hint"));
     }
 
+    /// <summary>On phones the breadcrumb takes its own full row.</summary>
+    [Test]
+    public void PhoneBreadcrumbTakesAFullRow()
+    {
+        Assert.That(Read("MainLayout.razor"), Does.Contain("class=\"breadcrumb-main "));
+        var phone = Media(Read("MainLayout.razor.css"), "@media (max-width: 767.98px)");
+        Assert.That(Block(phone, ".breadcrumb-bar ::deep .breadcrumb-nav {"), Does.Contain("flex: 1 1 100%;"));
+        Assert.That(Block(phone, ".breadcrumb-main {"), Does.Contain("min-width: 0;"));
+    }
+
     private static string Read(string name) => File.ReadAllText(FindRepositoryFile(LayoutFolder + name)).ReplaceLineEndings("\n");
 
     /// <summary>The text of a rule from its selector line to its closing brace.</summary>
