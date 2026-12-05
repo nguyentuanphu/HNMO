@@ -264,3 +264,31 @@ TEST_CASE("The shipped item effects are used by items [looks][checks]")
     INFO(Describe(issues));
     CHECK(issues.empty());
 }
+
+TEST_CASE("Season 9 items draw their glow planes added, not as solid planes [looks][checks]")
+{
+    // The Season 9 pack's items had no render style, so a glow plane on a black JPG (Miracle Staff's MSeffects.jpg and
+    // flareRed.jpg, meshes 1 and 2) was drawn as a dark, solid plane. seasonNineGlowPlanes draws the item's solid
+    // meshes as they are and its glow meshes added (RENDER_BRIGHT).
+    const std::filesystem::path data = MU_TEST_DATA_DIR;
+    const RenderStylesLoadResult shipped = LoadRenderStyleFile(data / "Effects");
+    REQUIRE_FALSE(Data::Items::HasFatal(shipped.issues));
+    const auto look = std::ranges::find(shipped.looks, std::string("seasonNineGlowPlanes"), &LookDefinition::name);
+    REQUIRE(look != shipped.looks.end());
+    REQUIRE(look->layers.size() == 2);
+    CHECK(look->layers[0].blend == Blend::Normal);
+    CHECK(look->layers[0].eachItem.at("meshes") == "solidMeshes");
+    CHECK(look->layers[1].blend == Blend::Glow);
+    CHECK(look->layers[1].eachItem.at("meshes") == "glowMeshes");
+
+    const Data::Items::ItemModelDataLoadResult models =
+        Data::Items::LoadItemModelDataDirectory(data / "Items" / "Models");
+    REQUIRE_FALSE(Data::Items::HasFatal(models.issues));
+    const auto staff = std::ranges::find_if(models.models, [](const ItemModelDefinition& model)
+                                            { return model.group == 5 && model.number == 35; });
+    REQUIRE(staff != models.models.end());
+    CHECK(staff->file == "Data/s9/Item/MiracleStaff.bmd");
+    CHECK(staff->renderStyle == "seasonNineGlowPlanes");
+    CHECK(staff->renderStyleValues.at("solidMeshes") == "[0]");
+    CHECK(staff->renderStyleValues.at("glowMeshes") == "[1,2]");
+}

@@ -293,7 +293,9 @@
       },
       "ground": {
         "rotation": [0, 270, -45]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 20,

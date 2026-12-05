@@ -17,6 +17,8 @@
 			     data-event-click="help_select_page(0)">{{key_page_title}}</div>
 			<div id="help_tab_chat" class="help-s9-tab" data-class-on="page == 1"
 			     data-event-click="help_select_page(1)">{{chat_page_title}}</div>
+			<span id="help_head_key">{{key_heading}}</span>
+			<span id="help_head_description">{{description_heading}}</span>
 			<div id="help_rows">
 				<div data-for="line : lines">
 					<div class="help-s9-row" data-if="!line.heading &amp;&amp; !line.half_spacer"><span

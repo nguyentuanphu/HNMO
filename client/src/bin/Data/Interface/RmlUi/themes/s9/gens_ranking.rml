@@ -18,11 +18,14 @@
 		<span id="gr_gens_name" class="gr-s9-line">{{gens_name.text}}</span>
 		<span id="gr_level_label" class="gr-s9-line gr-s9-label">{{level_label.text}}</span>
 		<span id="gr_title_name" class="gr-s9-line">{{title_name.text}}</span>
-		<span id="gr_rank_label" class="gr-s9-line gr-s9-label">{{rank_label.text}}</span>
+		<!-- The two long labels and the description's heading hold their words in an inner span, so the S9 layout does not
+		     shrink them to their narrow fields (FitS9Texts fits only plain text): the labels wrap onto two lines in their
+		     row, the heading runs on into the empty strip after it (s9_frames.rcss). -->
+		<span id="gr_rank_label" class="gr-s9-line gr-s9-label gr-s9-wrap"><span class="gr-s9-words">{{rank_label.text}}</span></span>
 		<span id="gr_rank_value" class="gr-s9-line">{{rank_value.text}}</span>
-		<span id="gr_contrib_label" class="gr-s9-line gr-s9-label">{{contrib_label.text}}</span>
+		<span id="gr_contrib_label" class="gr-s9-line gr-s9-label gr-s9-wrap"><span class="gr-s9-words">{{contrib_label.text}}</span></span>
 		<span id="gr_contrib_value" class="gr-s9-line">{{contrib_value.text}}</span>
-		<span id="gr_desc_label" class="gr-s9-line gr-s9-label">{{desc_label.text}}</span>
+		<span id="gr_desc_label" class="gr-s9-line gr-s9-label gr-s9-overflow"><span class="gr-s9-words">{{desc_label.text}}</span></span>
 
 		<!-- The promotion note, present only while there is a next rank, in S9's guide text box. -->
 		<div id="gr_promo" class="gr-s9-block">

@@ -3,6 +3,15 @@
 #include "Core/Platform/WinCompat.h" // BYTE, used by _enum.h
 #include "Core/Globals/_enum.h"
 #include "UI/HUD/Skills/SkillIconAtlas.h"
+#include "UI/HUD/Skills/MasterSkillTreeLayout.h"
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 
 using namespace UI::Skills::Icon;
 
@@ -98,4 +107,61 @@ TEST_CASE("skills from Spiral Slash on use the second atlas eight per row [ui][s
 {
     CheckCell(ResolveSkillIcon(Plain(AT_SKILL_SPIRAL_SLASH)), Atlas::Skill2, 0, 0);
     CheckCell(ResolveSkillIcon(Plain(AT_SKILL_SPIRAL_SLASH + 10)), Atlas::Skill2, 2, 1);
+}
+
+namespace
+{
+std::string ReadText(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+// SKILL_ATTRIBUTE::Magic_Icon of a skill in Data/Local/Eng/skill_eng.bmd: 650 records of 108 bytes, each XORed with
+// the 3-byte BuxConvert key restarting at the record, the icon a 16-bit value at byte 92 (SkillStructs.h).
+int MagicIconInSkillData(const std::string& data, int skill)
+{
+    constexpr int kRecord = 108;
+    constexpr unsigned char kKey[3] = {0xFC, 0xCF, 0xAB};
+    const auto at = [&](int offset)
+    { return static_cast<unsigned char>(data[skill * kRecord + offset]) ^ kKey[offset % 3]; };
+    return at(92) | (at(93) << 8);
+}
+} // namespace
+
+TEST_CASE("every rank 6-9 active skill names a sprite with art in both bundled themes [ui][skills]")
+{
+    // The Season 6.3 atlas prints "463", "524", "565" and "567" in these skills' cells instead of an icon; their
+    // sprites come from the Season 9 atlas.
+    const std::string skillData = ReadText(std::filesystem::path(MU_BIN_DIR) / "Data/Local/Eng/skill_eng.bmd");
+    REQUIRE(skillData.size() == 650u * 108u + 4u);
+
+    const std::filesystem::path rmlui(MU_RMLUI_DIR);
+    const std::array<std::string, 2> sheets = {ReadText(rmlui / "themes/legacy/master_skill_icons.rcss"),
+                                               ReadText(rmlui / "themes/modern/master_skill_icons.rcss")};
+    // The sheets' src paths are relative to the theme folder.
+    CHECK(std::filesystem::exists(std::filesystem::path(MU_BIN_DIR) / "Data_S9/Interface/new_Master_Icon.OZJ"));
+    CHECK(std::filesystem::exists(std::filesystem::path(MU_BIN_DIR) / "Data_S9/Interface/new_Master_non_Icon.OZJ"));
+
+    constexpr int skills[] = {344, 346, 495, 497, 521, 524, 425, 426, 429, 430, 433, 427, 434, 432, 461, 463, 565, 567};
+    for (const int skill : skills)
+    {
+        CAPTURE(skill);
+        const int magicIcon = MagicIconInSkillData(skillData, skill);
+        for (const bool usable : {true, false})
+        {
+            const std::string sprite = IconSpriteName(ResolveSkillIcon(
+                {.skillType = skill, .skillUseType = SKILL_USE_TYPE_MASTERACTIVE, .magicIcon = magicIcon, .usable = usable}));
+            CAPTURE(sprite);
+            for (const std::string& sheet : sheets)
+            {
+                CHECK(sheet.find("\t" + sprite + ":") != std::string::npos);
+            }
+        }
+    }
+
+    CHECK(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 463)));
+    CHECK(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 524)));
+    CHECK(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 567)));
+    CHECK_FALSE(UI::Skills::MasterTree::IsSeasonNineOnlyIconCell(MagicIconInSkillData(skillData, 344)));
 }

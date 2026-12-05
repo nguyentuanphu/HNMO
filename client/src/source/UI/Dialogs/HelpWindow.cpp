@@ -123,6 +123,8 @@ void mu::ui::window::CHelpWindow::BindRmlModel(Rml::DataModelConstructor& c, Hel
     c.Bind("title", &model.title);
     c.Bind("key_page_title", &model.keyPageTitle);
     c.Bind("chat_page_title", &model.chatPageTitle);
+    c.Bind("key_heading", &model.keyHeading);
+    c.Bind("description_heading", &model.descriptionHeading);
 
     // A theme that shows the pages as tabs (Season 9's) turns to a page with a click on its tab.
     c.BindEventCallback("help_select_page",
@@ -195,6 +197,9 @@ void mu::ui::window::CHelpWindow::RebuildPageModel()
     model.title = StringUtils::WideToNarrow(UI::Help::PageTitle(m_iIndex).c_str());
     model.keyPageTitle = StringUtils::WideToNarrow(UI::Help::PageTitle(UI::Help::KeyFunctionPage).c_str());
     model.chatPageTitle = StringUtils::WideToNarrow(UI::Help::PageTitle(UI::Help::ChattingPage).c_str());
+    const UI::Help::ColumnHeadings headings = UI::Help::PageColumnHeadings(m_iIndex);
+    model.keyHeading = StringUtils::WideToNarrow(headings.key.c_str());
+    model.descriptionHeading = StringUtils::WideToNarrow(headings.description.c_str());
 
     model.textPx = textPx;
     model.boldTextPx = UI::RmlBridge::NativeTextPx(UI::Scaling::FontRole::Bold);
@@ -202,7 +207,7 @@ void mu::ui::window::CHelpWindow::RebuildPageModel()
     model.boldLineHeight = static_cast<float>(CUIRenderTextSDLTtf::LineHeight(UI::Scaling::FontRole::Bold));
 
     for (const char* field : {"lines", "text_px", "bold_text_px", "line_height", "bold_line_height", "page", "title",
-                              "key_page_title", "chat_page_title"})
+                              "key_page_title", "chat_page_title", "key_heading", "description_heading"})
         m_RmlView.MarkDirty(field);
 }
 

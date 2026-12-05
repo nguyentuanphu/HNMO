@@ -239,6 +239,11 @@ mu_add_test(
     LINK_LIBS
         mu_test_master_skill_tree_layout
 )
+# The rank 6-9 skills' icons have to name sprites the bundled themes define, Season 9 cells included.
+target_compile_definitions(skill_icon_atlas_tests PRIVATE
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)
 
 mu_add_test(
     NAME rml_draggable_tests

@@ -35,5 +35,8 @@ struct HelpWindowRmlModel
     Rml::String title;
     Rml::String keyPageTitle;
     Rml::String chatPageTitle;
+    // The open page's column headings (UI::Help::PageColumnHeadings), for a theme with a header bar over the rows.
+    Rml::String keyHeading;
+    Rml::String descriptionHeading;
 };
 } // namespace mu::ui::window

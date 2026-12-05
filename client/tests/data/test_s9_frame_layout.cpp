@@ -702,3 +702,79 @@ TEST_CASE("The S9 theme lays help, gens and the message box out on their S9 fram
     CHECK(caution->dp);
     CHECK(caution->scale == doctest::Approx(0.625f));
 }
+
+TEST_CASE("The S9 message box has an opaque backing and keeps its item preview inside the frame [ui][season]")
+{
+    std::ifstream file(std::filesystem::path(MU_TEST_DATA_DIR) / "Interface/RmlUi/themes/s9/s9_frames.rcss");
+    REQUIRE(file);
+    std::string rules;
+    for (std::string line; std::getline(file, line);)
+        rules += line + "\n";
+
+    // The Caution sheet's box has alpha in its art: without a backing the world shows through the text.
+    const std::string backing = "#panel.s9-frame[data-model=\"generic_confirm_dialog\"] { background-color: rgba(";
+    const size_t at = rules.find(backing);
+    REQUIRE(at != std::string::npos);
+    const int alpha = std::stoi(rules.substr(rules.find_last_of(',', rules.find(')', at)) + 1));
+    CHECK(alpha >= 230);
+
+    // The model's image reaches 25 dp past its 25 dp slot at most, so it stays inside the box (modern's 50 dp went
+    // past its top).
+    CHECK(rules.find(".s9-frame #gcd_item3d { left: -25dp; top: -25dp; width: 75dp; height: 75dp; }") !=
+          std::string::npos);
+}
+
+namespace
+{
+std::string ReadShippedText(const char* relative)
+{
+    std::ifstream file(std::filesystem::path(MU_TEST_DATA_DIR) / relative);
+    REQUIRE(file);
+    std::string text;
+    for (std::string line; std::getline(file, line);)
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        text += line + "\n";
+    }
+    return text;
+}
+} // namespace
+
+TEST_CASE("The S9 help names its columns on the header bar and scrolls with S9's scroll bar art [ui][season]")
+{
+    const std::string rml = ReadShippedText("Interface/RmlUi/themes/s9/help_window.rml");
+    CHECK(rml.find("<span id=\"help_head_key\">{{key_heading}}</span>") != std::string::npos);
+    CHECK(rml.find("<span id=\"help_head_description\">{{description_heading}}</span>") != std::string::npos);
+
+    const std::string ini = ReadShippedText("Interface/RmlUi/themes/s9/theme.ini");
+    CHECK(ini.find("help_head_key=mcHelpWindow/mcHotKey/tfFunction\n") != std::string::npos);
+    CHECK(ini.find("help_head_description=mcHelpWindow/mcHotKey/tfFunctionMent\n") != std::string::npos);
+
+    // The list's own scroll bar wears the frame's scroll bar pieces (sbHotKey: 22 x 14 arrows, the 16 x 41 thumb),
+    // so the thumb moves with the list.
+    const std::string rcss = ReadShippedText("Interface/RmlUi/themes/s9/s9_frames.rcss");
+    CHECK(rcss.find(".s9-frame #help_rows scrollbarvertical { width: 22px;") != std::string::npos);
+    CHECK(rcss.find("decorator: image(s9tex://scroll01.png fill)") != std::string::npos);
+    CHECK(rcss.find("decorator: image(s9tex://scroll_btn01.png)") != std::string::npos);
+    CHECK(rcss.find("decorator: image(s9tex://scroll_btn05.png)") != std::string::npos);
+    CHECK(rcss.find("decorator: image(s9tex://scroll_bg02.png fill)") != std::string::npos);
+}
+
+TEST_CASE("The S9 gens window keeps its long labels at a readable size [ui][season]")
+{
+    // FitS9Texts shrinks a field's plain text to the field (down to 7 units); "Gens Ranking" and "Gain Contribution"
+    // are wider than their 70-unit fields, so they hold their words in an inner span and wrap instead.
+    const std::string rml = ReadShippedText("Interface/RmlUi/themes/s9/gens_ranking.rml");
+    for (const char* label : {"gr_rank_label", "gr_contrib_label", "gr_desc_label"})
+    {
+        CAPTURE(label);
+        const size_t at = rml.find(std::string("<span id=\"") + label + "\"");
+        REQUIRE(at != std::string::npos);
+        const std::string element = rml.substr(at, rml.find('\n', at) - at);
+        CHECK(element.find("<span class=\"gr-s9-words\">{{") != std::string::npos);
+    }
+    const std::string rcss = ReadShippedText("Interface/RmlUi/themes/s9/s9_frames.rcss");
+    CHECK(rcss.find(".s9-frame .gr-s9-wrap .gr-s9-words { display: block; white-space: normal; font-size: 11px;") !=
+          std::string::npos);
+}

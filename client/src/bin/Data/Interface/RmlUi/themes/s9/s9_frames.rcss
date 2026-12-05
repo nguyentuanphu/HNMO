@@ -282,6 +282,11 @@ body { --item-cell: 26px; }
 .s9-frame .gr-s9-block { position: absolute; font-family: "token(font-body)"; color: #c8c0b0; font-size: 12px; line-height: 15px; }
 .s9-frame .gr-s9-row { display: block; white-space: nowrap; }
 .s9-frame .gr-s9-scroll { overflow: hidden auto; pointer-events: auto; }
+/* The long labels at their field's size, not shrunk to its 70-unit width: two lines centred on the row (the rows are
+   29 units apart), and the description's heading on one line after its bullet, running into the empty strip. */
+.s9-frame .gr-s9-wrap { display: flex; flex-direction: column; justify-content: center; }
+.s9-frame .gr-s9-wrap .gr-s9-words { display: block; white-space: normal; font-size: 11px; line-height: 11px; margin-top: -2px; }
+.s9-frame .gr-s9-overflow .gr-s9-words { display: block; white-space: nowrap; text-align: left; margin-left: 10px; width: 200px; }
 .s9-frame #btn_exit { background-color: transparent; decorator: none; border-width: 0px; box-shadow: none; pointer-events: auto; }
 
 /* The F1 help (help_window.rml, themes/s9/help_window.rml): S9's 1024 x 768 screen at the S9 windows' scale
@@ -311,12 +316,26 @@ body { --item-cell: 26px; }
 .s9-frame .help-s9-key { display: block; flex: 0 0 112px; width: 112px; font-family: "token(font-body)"; font-size: 12px; line-height: 15px; text-align: center; color: #e8b850; white-space: normal; }
 .s9-frame .help-s9-description { display: block; flex: 0 0 120px; width: 120px; margin-left: 4px; font-family: "token(font-body)"; font-size: 12px; line-height: 15px; white-space: normal; }
 .s9-frame #help_close { position: absolute; }
+/* The header bar over the list: the column names on the frame's two header fields, gold like the keys. */
+.s9-frame #help_head_key,
+.s9-frame #help_head_description { position: absolute; font-family: "token(font-body)"; color: #ffe0a0; font-weight: bold; white-space: nowrap; }
+/* The list's scroll bar, drawn with S9's own scroll bar art (HelpWindow's sbHotKey, hidden in theme.ini so its
+   thumb does not stand still) on its place at the list's right edge: the arrows 22 x 14, the track down the
+   middle, the 16 x 41 thumb. */
+.s9-frame #help_rows scrollbarvertical { width: 22px; pointer-events: auto; }
+.s9-frame #help_rows scrollbarvertical slidertrack { margin-left: 3.5px; width: 15px; decorator: image(s9tex://scroll_bg02.png fill); }
+.s9-frame #help_rows scrollbarvertical sliderbar { margin-left: 3px; width: 16px; min-height: 41px; max-height: 41px; decorator: image(s9tex://scroll01.png fill); }
+.s9-frame #help_rows scrollbarvertical sliderarrowdec { width: 22px; height: 14px; decorator: image(s9tex://scroll_btn01.png); }
+.s9-frame #help_rows scrollbarvertical sliderarrowinc { width: 22px; height: 14px; decorator: image(s9tex://scroll_btn05.png); }
 
 /* The message box (generic_confirm_dialog.rml) on the plain box of S9's Caution sheet: the title on its title field,
    the lines in its text area, the buttons on its three (btnCaution1 left, btnCaution2 right, btnCaution3 between
    them, 40 canvas units, 25 dp, right of the first). The anchors set the margins, so a lone button and a third
    one move by a transform: a lone OK to the middle, three buttons spread one button's step apart. Modern's well,
    banner and footer go. */
+/* The Caution sheet's plain box is see-through where its art has alpha, so the world showed through the text. A dark
+   backing in the S9 panels' colour lies under the art. */
+#panel.s9-frame[data-model="generic_confirm_dialog"] { background-color: rgba(14, 10, 8, 236); }
 .s9-frame .gcd-well, .s9-frame .gcd-footer, .s9-frame .gcd-header-joint, .s9-frame .gcd-header-accent,
 .s9-frame .gcd-header-cap {
 	display: none;
@@ -341,7 +360,9 @@ body { --item-cell: 26px; }
 /* Modern's item preview and portrait at the box's scale (canvasdp: 0.625 of modern's dp): the item's 40-unit slot
    beside the text, its model reaching past it as modern's does. */
 .s9-frame .gcd-item3d { width: 25dp; height: 25dp; margin-right: 5dp; }
-.s9-frame #gcd_item3d { left: -50dp; top: -50dp; width: 125dp; height: 125dp; }
+/* Modern's 5x image would reach past the box's top: the S9 box is far shorter than modern's panel. Three times the
+   slot keeps the model inside the frame. */
+.s9-frame #gcd_item3d { left: -25dp; top: -25dp; width: 75dp; height: 75dp; }
 .s9-frame .gcd-portrait2d { width: 62.5dp; height: 58dp; margin-bottom: 2.5dp; }
 .s9-frame .btn.gcd-btn-primary, .s9-frame .btn.gcd-btn-secondary, .s9-frame .btn.gcd-btn-cancel,
 .s9-frame .btn.gcd-btn-primary:hover, .s9-frame .btn.gcd-btn-secondary:hover, .s9-frame .btn.gcd-btn-cancel:hover {

@@ -34,4 +34,13 @@
   <data name="Tormented Square" xml:space="preserve">
     <value>Quảng Trường Thống Khổ</value>
   </data>
+  <data name="Help Key Column" xml:space="preserve">
+    <value>Phím</value>
+  </data>
+  <data name="Help Command Column" xml:space="preserve">
+    <value>Lệnh</value>
+  </data>
+  <data name="Help Function Column" xml:space="preserve">
+    <value>Chức năng</value>
+  </data>
 </root>
