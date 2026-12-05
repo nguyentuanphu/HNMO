@@ -127,7 +127,7 @@ for 10 skills in i165.
 - **Live** (PASS, Windows, Season 6.3): Blind Strengthener's tooltip is "Blind Strengthener / Wizardry Dmg 329~656 /
   Range 3 / Mana 126 / A G use 27 / Cooldown 10.0 sec / Energy Requirement 201". Mana and AG match the data above
   (`3-tooltip-463-s6-1600.jpg`, `3-tooltips-crop.png`).
-- NOT RUN live: the tooltips of the other 17 skills, including 524 and 567.
+- Live tooltips of the other skills: see section 9.
 - **Languages:** the skill names come from the skill data of the selected language. The labels (Mana, Range, Cooldown)
   come from GlobalText, in English and Vietnamese. The Vietnamese tooltip is NOT RUN live.
 - **Seen in passing, not in scope:** Plasma Storm's red line prints "50%%" (a doubled percent in a text shown without
@@ -150,8 +150,8 @@ for 10 skills in i165.
   - **Owner decision (5 Dec 2026): 3 s.** `CureSkillPlugIn.Cooldown` is now 3 s.
   - A new server test (`EveryCoolTimePlugInMatchesTheSkillDelay`) checks that every cool-time plug-in equals the skill
     delay: Blind 10 s, Blood Howling 2 min, Cure 3 s, Iron Defense 1 min, Party Healing 10 s, Poison Arrow 10 s.
-- NOT RUN live: the cooldown sweep of 463, 524 and 567. NOT RUN: after a reconnect and after a Realm switch. Whether
-  `SkillDelay` is cleared on those paths was not traced in this pass.
+- Live sweeps: see section 9. NOT RUN: after a reconnect and after a Realm switch. Whether `SkillDelay` is cleared on
+  those paths was not traced.
 
 ## 7. Hotkeys (VERIFIED in code)
 
@@ -173,7 +173,7 @@ for 10 skills in i165.
     replaced the saved one, following SkillBrand up to 8 steps: base, strengthener, proficiency, mastery.
   - A strengthener never binds to its base skill.
   - Tests are in `test_skill_hotkey_configuration.cpp`.
-- NOT RUN live: binding, rebinding and clearing each of the 18, relog, reconnect, character switch, Realm switch.
+- Live binding, rebinding and relog: see section 9. NOT RUN: reconnect and Realm switch.
 
 ## 8. Patch and automated tests
 
@@ -210,18 +210,97 @@ for 10 skills in i165.
 
 ## 9. Live matrix
 
-These live results are from group A's run on `eb9c4c9e5`, Windows, Season 6.3.
+**Run:** 5 Dec 2026, about 18:55-19:45 AEDT, on Windows 11 x64. The build is in section 10, `4b541df16`. It ran against
+the QA package `qa-i129-pkg`: Season 6.3 on 44416, Season 9 on 44516. The window was 1024x768 with the legacy theme in
+both Realms. Screenshots are in `D:\WorkSpace\qa-i135\hotbar-live\` and are not in the repo.
 
-| Skill | Icon lit | Icon grey | Selected | Tooltip | Cooldown | Hotkey | Cast regression | Relog / reconnect | Realm switch |
-|---|---|---|---|---|---|---|---|---|---|
-| 463 | PASS (`3-icon-463-s6-1600.jpg`) | NOT RUN | NOT RUN | PASS (`3-tooltip-463-s6-1600.jpg`) | NOT RUN | NOT RUN | PASS (cast in i165) | NOT RUN | NOT RUN |
-| 524 | PASS (`3-icon-524-s6-1024.jpg`) | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PASS (i165) | NOT RUN | NOT RUN |
-| 567 | PASS (`3-icon-567-s6-1600.jpg`) | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PASS (i165) | NOT RUN | NOT RUN |
-| other 15 | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PASS for the 10 cast in i165 (497 and Satyros in group A) | NOT RUN | NOT RUN |
+**Characters** (QA DB): the test400 account has DK, DW, Elf, DL and MG; testgm2 has Sum and RF. No DB value was changed
+in this pass; a backup was taken first.
+
+**How each column was checked:**
+
+- **Icon lit:** the icon in the skill list and on the hotbar shows its art, not a printed number.
+- **Selected:** the skill is set as the current skill, and the current-skill box shows its icon.
+- **Tooltip:** name, mana, AG and cooldown are compared with the section 4 table.
+- **Cooldown:** screenshots at about 0.8 s, half of the cooldown, cooldown minus 0.7 s, and cooldown plus 1.5 s. The
+  sweep must cover the icon right after the cast, shrink, and be gone at the end.
+- **Hotkey:**
+  - Ctrl+digit binds the hovered skill.
+  - Binding the same skill to another digit is the rebind, and the old digit must become empty.
+  - There is no separate "clear" action in the UI. Rebinding empties the old key, and that was seen every time.
+- **Relog:** log out to character select, choose the same character again, and look at the hotbar.
+- **Cast regression:** one cast that the server accepts, with mana or AG going down.
+
+Season 6.3 Realm:
+
+| Skill | Class | Icon lit | Icon grey | Selected | Tooltip | Cooldown | Hotkey bind / rebind | Cast | Relog | Files |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 344 | DK | PASS | NOT RUN (a) | PASS | PASS 87 / 29 / 10 s | PASS 10 s | PASS 1 -> 2 | PASS | PASS | `s6-344-*` |
+| 346 | MG | PASS | NOT RUN (a) | PASS | PASS 95 / 31 / 10 s | PASS 10 s | PASS -> 2 | PASS (b) | PASS | `s6-346-*`, `s6-497-346-*` |
+| 495 | DW | PASS | NOT RUN (a) | PASS | PASS 180 / 15 / 10 s (c) | PASS 10 s | PASS 1 -> 4 | PASS | PASS | `s6-495-*` |
+| 497 | MG | PASS | NOT RUN (a) | PASS | PASS 198 / 17 / 10 s | PASS 10 s | PASS 1 -> 3 | PASS | PASS | `s6-497-*` |
+| 521 | DL | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 524 | DL | PASS | NOT RUN (a) | PASS | PASS 70 / 31 / 60 s | PASS 60 s | PASS 1 -> 5 | PASS | PASS | `s6-524-*` |
+| 425 | Elf | PASS | NOT RUN (a) | PASS | PASS 72 / 10 / 3 s | PASS 3 s (e) | PASS 6 -> 1 | PASS | PASS | `elf-tip-*`, `s6-425-*`, `s6-elf-*` |
+| 426 | Elf | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 429 | Elf | PASS | NOT RUN (a) | PASS | PASS 72 / 13 / 10 s | PASS 10 s | PASS -> 2 | PASS | PASS | `elf-tip-*`, `s6-429-*`, `s6-elf-*` |
+| 430 | Elf | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 433 | Elf | PASS | NOT RUN (a) | PASS | PASS 118 / 20 / 3 s | PASS 3 s | PASS -> 3 | PASS | PASS | `elf-tip-*`, `s6-433-*`, `s6-elf-*` |
+| 427 | Elf | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 434 | Elf | PASS | NOT RUN (a) | PASS | PASS 24 / 29 / 10 s | PASS 10 s | PASS -> 4 | PASS | PASS | `elf-tip-*`, `s6-434-*`, `s6-elf-*` |
+| 432 | Elf | PASS | NOT RUN (a) | PASS | PASS 525 / 52 / no cooldown | PASS: no sweep | PASS -> 5 | PASS | PASS | `elf-tip-*`, `s6-432-*`, `s6-elf-*` |
+| 461 | Sum | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 463 | Sum | PASS | NOT RUN (a) | PASS | PASS 126 / 27 / 10 s | PASS 10 s | PASS 1 -> 2 | PASS | PASS | `s6-463-*` |
+| 565 | RF | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | N/A (d) | |
+| 567 | RF | PASS | NOT RUN (a) | PASS | PASS 110 / 220 / 120 s | PASS 120 s | PASS 1 -> 3 | PASS | PASS | `s6-567-*` |
+
+Season 9 Realm (separate Season 9 characters of the same accounts; their hotbar started empty):
+
+| Skill | Class | Icon lit | Icon grey | Selected | Tooltip | Cooldown | Hotkey bind / rebind | Cast | Relog | Files |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 463 | Sum | PASS | NOT RUN (a) | PASS | PASS 126 / 27 / 10 s | PASS 10 s | PASS 1 -> 2 | PASS: mana -144, AG -27 | PASS | `s9-463-*` |
+| 524 | DL | PASS | NOT RUN (a) | PASS | PASS 70 / 31 / 60 s | PASS 60 s (f) | PASS 1 -> 2 | PASS | PASS | `s9-524-*` |
+| 567 | RF | PASS | NOT RUN (a) | PASS | PASS 110 / 220 / 120 s | PASS 120 s (f) | PASS 1 -> 3 | PASS: AG -220 (g) | PASS (h) | `s9-567-*` |
+
+Tooltip and cooldown visible together: `s6-463-tooltip-cooldown-1024.jpg`, `s6-524-tooltip-cooldown-1024.jpg`,
+`s6-567-tooltip-cooldown-1024.jpg`, `s9-463-tooltip-cooldown-1024.jpg`, `s9-524-tooltip-cooldown-1024.jpg` and
+`s9-567-tooltip-cooldown-1024.jpg`.
+
+**Notes:**
+
+- (a) **Grey: NOT RUN.** On these characters the grey state comes only from stat requirements (energy: 461/463 201,
+  495/497 127, 432 280) and the Monk rules. Mana is not a grey condition (`IsHudSkillUsable`). The run rules allow
+  raising level and energy in the QA DB but not lowering them, so no grey condition was reachable.
+- (b) Blood Storm (344, 346): the server charged 29 AG for 346, while the tooltip says 31. The server source gives 346
+  87 mana and 29 AG (`SkillsInitializer.cs` line 698); the client data gives 95 and 31. The client mana bar did not
+  drop on 344 or 346 casts. This is a data difference between client and server, not a hotbar fault. It is reported and
+  not fixed.
+- (c) While the 495 tooltip was open, system notices were drawn over its cooldown line. The same happened over the
+  name line of 524 and 567 in Season 9. This is z-order: the notices draw above the tooltip.
+- (d) **N/A:** the base skills 521, 426, 427, 430, 461 and 565 are not on any of these characters' hotbars. The
+  learned strengthener (524, 429, 434, 433, 463 and 567) replaces the base skill in its slot (section 6), so the base
+  skill cannot be drawn, bound or cast. Their data rows are pinned by the test in section 8.
+- (e) **Cure:** a second Cure 4.3 s after the first was refused by the server (no mana or AG spent) while the client
+  showed it ready. This is expected. The package server is built from `7f060f58b`, which does not have the 3 s Cure
+  cool time (section 6), so it still uses 20 s. The 3 s server change is NOT RUN live.
+- (f) At half of the cooldown about 40% of the icon was clear, not 50%. The sweep was gone at cooldown minus 0.7 s and
+  at cooldown plus 1.5 s. `ComputeSkillCooldownFraction` is linear. The likely cause is the overlay's size against the
+  Season 9 cell; it was not traced.
+- (g) In Season 9 the mana bar dropped more than the tooltip says. 567 dropped 126 on two casts, where the tooltip and
+  the server source say 110. 463 dropped 144, where the tooltip says 126. AG matched both times. Not traced.
+- (h) After the 567 relog in Season 9 the key 3 icon was still under its sweep, so the cooldown survived the relog.
+- **Reconnect** (a lost connection, not a logout) and **Realm switch** with the same character: NOT RUN. The two Realms
+  have separate characters, so a hotkey cannot carry from one Realm to the other.
+- **Seen, out of scope:**
+  - The Sum and RF skill lists (and others) have cells that are plain white or a grey statue, with no tooltip. These are
+    likely skills with no Season 6.3 skill data. They are not among the 18.
+  - In the Season 9 theme, the skill tooltip is drawn far to the right of the hovered cell. For example, a cell at
+    x 527 had its tooltip at x 705-910.
+  - In the Season 9 tray, the small hotkey digit is drawn up and to the left of its cell.
 
 | Platform | Season 6.3 | Season 9 |
 |---|---|---|
-| Windows x64 | partial (above) | NOT RUN |
+| Windows x64 | PASS for the 12 visible skills; grey NOT RUN; 6 base skills N/A | PASS for 463, 524 and 567; grey NOT RUN |
 | macOS Intel x64 | BLOCKED: no Mac here | BLOCKED |
 | macOS Apple Silicon | BLOCKED: no Mac here | BLOCKED |
 
@@ -229,14 +308,18 @@ There is no "before" screenshot of the numbers in this pass. The QA report in #5
 
 ## 10. Build identity
 
-- Live: `Main.exe` from the `windows-x64-in-game-tests` Release build of `eb9c4c9e5`, built 5 Dec 14:03 AEDT,
-  SHA-256 `12F76834…1912`.
+- Live (section 9): `Main.exe` from the `windows-x64-in-game-tests` Release build of `4b541df16`. It was built in its
+  own worktree on 5 Dec 2026 at 18:51:57 AEDT. It is 37,210,624 bytes, SHA-256
+  `50c48245ede3b4e11ac7709e4528133edeea976da8b5134bab93efe6aa1cff30`.
+- Server: the QA package `qa-i129-pkg`, built from `7f060f58b`. It does not have this audit's Cure change.
+- The earlier group A evidence (section 5, the first 463 tooltip) came from the build of `eb9c4c9e5`, built
+  5 Dec 14:03 AEDT, SHA-256 `12F76834…1912`.
 - Unit tests: `windows-x64` Release build of this audit's commit.
 
 ## 11. Remaining work and blockers
 
-1. **NOT RUN:** a live pass of the rest of section 9 on Windows for both Realms. It needs about 1.5-2 hours with the
-   in-game-tests build and the QA package. Characters for every class are needed; the QA DB has them.
+1. **NOT RUN** (section 9): the grey icon state, a reconnect, the Realm switch with one character, and Cure's 3 s
+   cool time on a server that has it. The rest of the Windows live pass ran on `4b541df16`.
 2. **BLOCKED:** macOS Intel and Apple Silicon. They need a Mac; the CI only builds.
 3. **Owner decisions:** both are taken and done: Cure to 3 s (section 6); hotkeys follow the strengthener after a relog
    (section 7).
