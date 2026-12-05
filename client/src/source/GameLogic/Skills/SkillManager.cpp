@@ -7,6 +7,7 @@
 #include "World/MapInfra/MapManager.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/SkillManaCost.h"
 
 CSkillManager gSkillManager;
 
@@ -149,7 +150,16 @@ void CSkillManager::GetSkillInformation(int iType, int iLevel, wchar_t* lpszName
     }
     if (piMana)
     {
-        *piMana = p->Mana;
+        // A master skill the hero learned costs more mana per level, as the server charges it (the server sends the
+        // level in the skill list); the tooltip and the mana checks before a cast use this, not the data's base.
+        int level = 0;
+        if (CharacterAttribute != nullptr && iType > 0)
+        {
+            const int slot = FindSkillIndex(iType);
+            if (slot >= 0)
+                level = CharacterAttribute->SkillLevel[slot];
+        }
+        *piMana = GameLogic::Skills::MasterSkillManaCost(p->Mana, level);
     }
     if (piDistance)
     {
