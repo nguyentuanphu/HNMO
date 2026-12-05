@@ -52,7 +52,6 @@ internal static class ControlEndpoints
                 return Results.NotFound();
             }
 
-            HostOnly.IssueHostTokenCookie(ctx, options.HostSetupToken);
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.ContentType = "text/html; charset=utf-8";
             await ctx.Response.SendFileAsync(path, ctx.RequestAborted).ConfigureAwait(false);
@@ -68,6 +67,21 @@ internal static class ControlEndpoints
 
             ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
             return await SendControlAsync(ctx, options.Enabled && File.Exists(setupMarker) ? "control-recovery.html" : "control.html").ConfigureAwait(false);
+        });
+
+        // The host's way in (i072). HNMO's own window, tray and start scripts open /control#host=<secret> (the part after
+        // # never reaches a server or a log); the page sends the secret here and gets it back as a cookie. A page load never
+        // hands the secret out, so a reverse proxy on this computer, through which every visitor looks local, gives nothing away.
+        app.MapPost("/api/control/claim", (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx)
+                || !HostSetupSecret.Matches(ctx.Request.Headers[HostSetupSecret.HeaderName].ToString(), options.HostSetupToken))
+            {
+                return Forbidden();
+            }
+
+            HostOnly.IssueHostTokenCookie(ctx, options.HostSetupToken);
+            return Results.Ok(new { ok = true });
         });
 
         app.MapGet("/control/console", async (HttpContext ctx) =>
@@ -270,7 +284,7 @@ internal static class ControlEndpoints
         // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): stops the game, the database and this program.
         app.MapPost("/api/control/shutdown", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -340,7 +354,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/logs", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -363,7 +377,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/logs/download", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }

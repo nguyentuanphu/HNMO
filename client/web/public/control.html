@@ -181,6 +181,20 @@
   </div>
 
   <script>
+    // The host's way in (i072): HNMO's window, tray and start scripts open this page with the host secret after the #
+    // (it never reaches a server or a log). It is traded for the host cookie and removed from the address and the history;
+    // requests of this page wait for that, so the first ones already count as the host's.
+    (function () {
+      if (typeof window === 'undefined' || !window.location || typeof window.fetch !== 'function') return;
+      const found = /(?:^#|&)host=([0-9a-fA-F]{16,128})(?:&|$)/.exec(window.location.hash);
+      if (!found) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      const realFetch = window.fetch.bind(window);
+      const claimed = realFetch('/api/control/claim', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'X-HNMO-Host-Token': found[1] },
+      }).catch(function () { return null; });
+      window.fetch = function (input, init) { return claimed.then(function () { return realFetch(input, init); }); };
+    })();
     const i18n = {
       en: {
         title: 'HNMO Control',
@@ -565,6 +579,20 @@
     // Texts from files, releases and the server never go into the page as HTML.
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+    // Shown when this browser isn't signed in as the host (i072): typing the address by hand, or after HNMO started again.
+    function showHostSignIn() {
+      if (document.getElementById('hostSignIn')) return;
+      const vi = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('vi');
+      const box = document.createElement('div');
+      box.id = 'hostSignIn';
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'position:sticky;top:0;z-index:1000;padding:10px 14px;background:#5a1d1d;color:#fff;border-bottom:1px solid #a33;';
+      box.textContent = vi
+        ? 'Trình duyệt này chưa được đăng nhập vào trang điều khiển. Hãy mở trang từ HNMO: Windows: bấm chuột phải biểu tượng HNMO cạnh đồng hồ > Mở trang điều khiển; macOS/Linux: chạy lại Start HNMO.'
+        : 'This browser is not signed in to the control page. Open it from HNMO: on Windows, right-click the HNMO icon next to the clock > Open the control page; on macOS/Linux, run Start HNMO again.';
+      document.body.prepend(box);
+    }
+
     async function api(url, method = 'GET', body = null) {
       const res = await fetch(url, {
         method,
@@ -572,6 +600,7 @@
         body: body ? JSON.stringify(body) : undefined,
       }).catch(() => { throw new Error(copy('networkFailed')); });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 403) showHostSignIn();
       if (!res.ok) {
         const key = /^\w+$/.test(data.messageKey ?? '') && Object.hasOwn(dynamicCopy, data.messageKey)
           ? data.messageKey : 'requestFailed';

@@ -43,6 +43,8 @@ START
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
   Control page: http://localhost:8080/control (this computer only: Start/Stop/Restart, logs, backups, updates).
+  HNMO signs your browser in to it: open it from HNMO (Windows: right-click the HNMO icon next to the clock >
+  Open the control page; macOS/Linux: run Start HNMO again). Typing the address alone shows how to get in.
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run

@@ -364,9 +364,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return;
         }
 
-        var url = $"http://localhost:{options.WebPort}{StartingPage.PagePath}";
+        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
         this._earlyOpen = Task.Run(() => OpenBrowser(url, logger));
     }
+
+    // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
+    // the page trades it for the host cookie (/api/control/claim), then removes it from the address and the history.
+    // Nothing else hands the secret out, so a reverse proxy on this computer gives a visitor no way into the control page.
+    private string? WithHostSecret(string? url)
+        => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
 
     private async Task<bool> EarlyOpenSucceededAsync()
     {
@@ -624,7 +630,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
-            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(target, logger);
+            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(firstRun ? this.WithHostSecret(target) : target, logger);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
             foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
             {
@@ -653,7 +659,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 // (The starting page, when it opened, shows the same error with a link to the control page.)
                 if (!await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
                 {
-                    OpenBrowser($"http://localhost:{options.WebPort}/control");
+                    OpenBrowser(this.WithHostSecret($"http://localhost:{options.WebPort}/control"));
                 }
             }
         }

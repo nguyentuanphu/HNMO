@@ -23,8 +23,11 @@ pid_alive() {
 }
 
 port="$(read_port)"
+# The control API needs the host secret HNMO writes to the save folder at each start.
+token=""
+if [ -r save/host-setup.token ]; then token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
 stopped=0
-if command -v curl >/dev/null 2>&1 && curl -fsS --noproxy "*" --max-time 8 -X POST "http://127.0.0.1:$port/api/control/shutdown" >/dev/null 2>&1; then
+if command -v curl >/dev/null 2>&1 && curl -fsS --noproxy "*" --max-time 8 -X POST -H "X-HNMO-Host-Token: $token" "http://127.0.0.1:$port/api/control/shutdown" >/dev/null 2>&1; then
   stopped=1
   for _ in $(seq 1 20); do
     if ! pid_alive save/hnmo.pid && ! pid_alive save/server.pid; then break; fi
