@@ -6,35 +6,32 @@ namespace HNMO.Tests;
 
 using System;
 using HNMO.GameLogic.PlugIns;
-using HNMO.Interfaces;
 
 /// <summary>
-/// Regression tests for i178: host timezone resolution via <see cref="HostSettings"/>.
+/// Regression tests for i178: host timezone resolution keeps Sydney when unset/unknown.
 /// </summary>
 [TestFixture]
 public class HostTimeZoneTests
 {
     /// <summary>
-    /// Null or whitespace delegates to <see cref="HostSettings.CurrentTimeZone"/> rather than hardcoding Sydney.
+    /// Null, whitespace, or unknown timezone IDs keep Sydney (existing server schedules do not shift on upgrade).
     /// </summary>
     [Test]
-    public void ResolveTimeZone_NullOrEmpty_UsesHostCurrentTimeZone()
+    public void ResolveTimeZone_UnsetOrUnknown_KeepsSydney()
     {
-        var expected = HostSettings.CurrentTimeZone();
-        Assert.That(HnmoStateStore.ResolveTimeZone(null).Id, Is.EqualTo(expected.Id));
-        Assert.That(HnmoStateStore.ResolveTimeZone("   ").Id, Is.EqualTo(expected.Id));
+        var sydney = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+        Assert.That(HnmoStateStore.ResolveTimeZone(null).Id, Is.EqualTo(sydney.Id));
+        Assert.That(HnmoStateStore.ResolveTimeZone("   ").Id, Is.EqualTo(sydney.Id));
+        Assert.That(HnmoStateStore.ResolveTimeZone("NoSuch/TimeZone_Test").Id, Is.EqualTo(sydney.Id));
     }
 
     /// <summary>
-    /// Explicit timezone IDs resolve directly, and unknown IDs fall back to local timezone.
+    /// An explicit valid timezone ID resolves directly.
     /// </summary>
     [Test]
-    public void ResolveTimeZone_ExplicitAndFallback_MatchHostSettings()
+    public void ResolveTimeZone_ExplicitValid_ResolvesDirect()
     {
         var utc = HnmoStateStore.ResolveTimeZone("UTC");
         Assert.That(utc.Id, Is.EqualTo(TimeZoneInfo.Utc.Id));
-
-        var fallback = HnmoStateStore.ResolveTimeZone("NoSuch/TimeZone_Test");
-        Assert.That(fallback.Id, Is.EqualTo(TimeZoneInfo.Local.Id));
     }
 }

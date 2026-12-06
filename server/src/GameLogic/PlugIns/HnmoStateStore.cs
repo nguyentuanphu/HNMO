@@ -197,9 +197,28 @@ public sealed class HnmoStateStore
     /// <returns>The resolved time zone.</returns>
     public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
     {
-        return string.IsNullOrWhiteSpace(timeZoneId)
-            ? HostSettings.CurrentTimeZone()
-            : HostSettings.ResolveTimeZone(timeZoneId);
+        var configured = string.IsNullOrWhiteSpace(timeZoneId)
+            ? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.TimeZoneId
+            : timeZoneId;
+        var candidates = string.IsNullOrWhiteSpace(configured)
+            ? new[] { "Australia/Sydney", "AUS Eastern Standard Time" }
+            : new[] { configured.Trim(), "Australia/Sydney", "AUS Eastern Standard Time" };
+
+        foreach (var id in candidates)
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
+            }
+        }
+
+        return TimeZoneInfo.Utc;
     }
 
     /// <summary>
