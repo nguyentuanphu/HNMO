@@ -178,6 +178,10 @@ internal static class WebsiteKeyFile
         }
     }
 
+    // The admin panel's one-time sign-in tokens are 43 base64url characters; anything else isn't passed on.
+    private static bool IsSignInToken(string? token)
+        => token is { Length: > 0 and <= 128 } && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
     /// <summary>Takes the key out of the admin panel's answer (it never goes on to the browser) and saves it.</summary>
     public static (string Body, Outcome? Outcome) Handle(string path, string responseText, int statusCode, Func<string, bool>? isKeyAccepted = null)
     {
@@ -200,7 +204,19 @@ internal static class WebsiteKeyFile
             {
                 var key = hasKey && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
                 var outcome = SaveIfMissing(path, key, isKeyAccepted);
-                return (JsonSerializer.Serialize(new { status = "Done", websiteConnection = outcome.ToString().ToLowerInvariant() }), outcome);
+                var websiteConnection = outcome.ToString().ToLowerInvariant();
+
+                // The admin panel's one-time sign-in token goes on, so the control page signs the owner in
+                // (/api/host-setup/auto-signin); the website key never does.
+                var signInToken = root.TryGetProperty("signInToken", out var token) && token.ValueKind == JsonValueKind.String
+                    ? token.GetString()
+                    : null;
+                if (IsSignInToken(signInToken) && !string.Equals(signInToken, key, StringComparison.Ordinal))
+                {
+                    return (JsonSerializer.Serialize(new { status = "Done", websiteConnection, signInToken }), outcome);
+                }
+
+                return (JsonSerializer.Serialize(new { status = "Done", websiteConnection }), outcome);
             }
 
             if (hasKey)
