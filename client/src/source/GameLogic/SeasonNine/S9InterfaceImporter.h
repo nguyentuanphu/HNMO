@@ -19,7 +19,7 @@ inline constexpr std::uint32_t kS9ImportConverterVersion = 6;
 inline constexpr std::size_t kMaxS9OzgFileBytes = 8u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9OzdFileBytes = 16u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9RecipeBytes = 256u * 1024u;
-inline constexpr std::size_t kMaxS9OutputCount = 512u;
+inline constexpr std::size_t kMaxS9OutputCount = 2048u;
 
 struct S9RecipeFrame
 {

@@ -481,6 +481,18 @@ S9ImportRecipe DefaultS9Recipe()
         {"GensFrame", "GensFrame.ozg"},
         {"HelpWindow", "HelpWindow.ozg"},
         {"Caution", "Caution.ozg"},
+        {"CommandWindow", "CommandWindow.ozg"},
+        {"Duel", "Duel.ozg"},
+        {"Option", "Option.ozg"},
+        {"PartyFrame", "PartyFrame.ozg"},
+        {"MoveCommand", "MoveCommand.ozg"},
+        {"SystemMenu", "SystemMenu.ozg"},
+        {"MyQuestInfo", "MyQuestInfo.ozg"},
+        {"NpcDialogue", "NpcDialogue.ozg"},
+        {"NpcQuestProgress", "NpcQuestProgress.ozg"},
+        {"GuildCreateFrame", "GuildCreateFrame.ozg"},
+        {"GuildInfoFrame", "GuildInfoFrame.ozg"},
+        {"ExtensionBagFrame", "ExtensionBagFrame.ozg"},
     };
     return recipe;
 }
