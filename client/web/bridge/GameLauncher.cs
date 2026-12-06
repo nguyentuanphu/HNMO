@@ -66,6 +66,9 @@ internal sealed class LauncherOptions
 
 internal sealed class GameLauncher(LauncherOptions options, string contentRoot, IHostApplicationLifetime lifetime, ILogger<GameLauncher> logger) : IHostedService
 {
+    // Season 6.3's database in the launcher's save game database (Season 9 and the Arena add _s9 / _arena).
+    private const string MainDatabaseName = "hnmo";
+
     private static readonly TimeSpan DatabaseStartTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient CrashWebhookClient = new() { Timeout = TimeSpan.FromSeconds(10) };
@@ -730,7 +733,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
             this._databaseStarted = true;
-            await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
+            await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -754,8 +757,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken)).ConfigureAwait(false);
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
-        await this.EnsureDatabaseExistsAsync("hnmo", cancellationToken).ConfigureAwait(false);
+        await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>The database a season's program uses in the launcher's save game database: hnmo, hnmo_s9 or hnmo_arena.</summary>
+    /// <param name="season">The season key (HnmoSeasonInstance).</param>
+    /// <returns>The database name.</returns>
+    internal static string SeasonDatabaseName(string season) => HnmoSeasonInstance.DatabaseNameFor(season, MainDatabaseName);
 
     // The launcher creates the empty database through the maintenance database, so the game server's first probes
     // find it (no 'FATAL: database "hnmo" does not exist' lines in PostgreSQL's log). The server keeps the empty
@@ -942,6 +950,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 logger.LogWarning("{Name} isn't started: another program uses port {Port}.", secondary.Name, port);
                 return;
+            }
+
+            if (this._databaseStarted)
+            {
+                // A fresh save folder has only Season 6.3's database: make the season's own (hnmo_s9, hnmo_arena) too,
+                // so its first probes find it. The server would create it as well (PostgresBootstrap).
+                await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), cancellationToken).ConfigureAwait(false);
             }
 
             var (program, arguments) = this.ServerCommand();
