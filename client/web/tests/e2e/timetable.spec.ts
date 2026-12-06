@@ -29,8 +29,9 @@ async function feed(page: Page, value: unknown): Promise<void> {
 }
 
 function gameServerUp(): Promise<boolean> {
+  const port = Number(process.env.HNMO_CONNECT_PORT ?? 44406);
   return new Promise((resolve) => {
-    const socket = connect({ host: '127.0.0.1', port: 44406 }, () => { socket.destroy(); resolve(true); });
+    const socket = connect({ host: '127.0.0.1', port }, () => { socket.destroy(); resolve(true); });
     socket.on('error', () => resolve(false));
     socket.setTimeout(2000, () => { socket.destroy(); resolve(false); });
   });
@@ -44,13 +45,25 @@ test('in the game: H key and (i) guide open the timetable with Sydney time, maps
 
   await enterWorld(page, 'test7');
   await page.evaluate(() => {
-    const w = window as unknown as Win;
+    const w = window as unknown as Win & { __ttPending?: number };
     w.__sent = w.__sent ?? [];
+    w.__ttPending = 0;
     const orig = w.__game.connection.send.bind(w.__game.connection);
     w.__game.connection.send = (group, name, fields) => {
       w.__sent.push({ name, fields: fields ?? {} });
+      if (name === 'HnmoTimetableCommand') w.__ttPending = (w.__ttPending ?? 0) + 1;
       return orig(group, name, fields);
     };
+    const tt = w.__game.timetable;
+    if (tt) {
+      const origHandle = tt.handle.bind(tt);
+      tt.handle = (bytes: Uint8Array) => {
+        if (bytes[0] === 0xc2 && bytes[3] === 0xf5 && bytes[4] === 0x33 && (w.__ttPending ?? 0) > 0) {
+          w.__ttPending!--;
+        }
+        return origHandle(bytes);
+      };
+    }
   });
 
   const payload = {
@@ -94,10 +107,11 @@ test('in the game: H key and (i) guide open the timetable with Sydney time, maps
   };
 
   await page.keyboard.press('h');
-  // The window asks the real server, which answers "off" (the plug-in is off by default). Feed the test's state only after
-  // that answer, or a slow page shows the real answer on top of it.
+  // The window asks the real server, which answers "off" (the plug-in is off by default). Wait for all in-flight
+  // timetable requests to settle before feeding the test's state, so a late server answer cannot overwrite it.
   await expect(page.locator('#hnmoTimetable')).toBeVisible({ timeout: 90_000 });
   await expect(page.locator('#hnmoTimetable')).not.toContainText('Loading timetable', { timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ttPending?: number }).__ttPending ?? 0), { timeout: 30_000 }).toBe(0);
   await feed(page, payload);
 
   const modal = page.locator('#hnmoTimetable');
@@ -119,6 +133,7 @@ test('in the game: H key and (i) guide open the timetable with Sydney time, maps
   await page.locator('#hudToolsToggle').click();
   await page.locator('#guideButton').click();
   await page.locator('#guideTimetable').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __ttPending?: number }).__ttPending ?? 0), { timeout: 30_000 }).toBe(0);
   await feed(page, payload);
   await expect(modal).toBeVisible();
 
