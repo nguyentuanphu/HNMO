@@ -675,6 +675,24 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
         },
     });
 });
+app.MapGet("/data/s9/Interface/GFx/{fileName}", async (HttpContext context, string fileName) =>
+{
+    if (s9Files is null
+        || string.IsNullOrEmpty(fileName)
+        || fileName.Contains("..", StringComparison.Ordinal)
+        || fileName.IndexOfAny(['/', '\\']) >= 0
+        || !(fileName.EndsWith(".ozg", StringComparison.OrdinalIgnoreCase)
+             || fileName.EndsWith(".ozd", StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    if (!await s9Files.TryServeAsync(context, "Interface/GFx/" + fileName).ConfigureAwait(false))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+});
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
     // The season's own file first; then HNMO's own web data and the base game, as for every world.

@@ -88,4 +88,14 @@ std::optional<std::filesystem::path> FindActiveS9BundleDir(const std::filesystem
 // Resolves a normalized PNG relative path (e.g. "MainFrame_I1.png" or "tex/MainFrame_I1.png") inside an active bundle.
 std::optional<std::filesystem::path> ResolveS9BundleTexture(const std::filesystem::path& bundleDir,
                                                             const std::string& relativePng);
+
+struct MetadataEndpoint;
+
+// Ensures an up-to-date S9 bundle is available in cacheRoot:
+// 1. Reuses the active bundle if valid and containing all frames in DefaultS9Recipe().
+// 2. Otherwise imports from localDataS9Dir if it contains Interface/GFx.
+// 3. Otherwise fetches the recipe's .ozg/.ozd files from endpoint (/data/s9/Interface/GFx/...) and imports them.
+S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
+                                             const std::filesystem::path& localDataS9Dir = {},
+                                             const std::filesystem::path& cacheRoot = {});
 } // namespace GameLogic::SeasonNine

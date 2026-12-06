@@ -1,5 +1,7 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9DdsDecoder.h"
 #include "GameLogic/SeasonNine/S9GfxParser.h"
 #include "Render/Models/BmdModulusCipher.h"
@@ -468,6 +470,17 @@ S9ImportRecipe DefaultS9Recipe()
         {"MainFrame", "MainFrame.ozg"},
         {"InventoryFrame", "InventoryFrame.ozg"},
         {"CharacterFrame", "CharacterFrame.ozg"},
+        {"NpcShop", "NpcShop.ozg"},
+        {"StorageInven", "StorageInven.ozg"},
+        {"ChatWindow", "ChatWindow.ozg"},
+        {"Trade", "Trade.ozg"},
+        {"PrivateStoreFrame", "PrivateStoreFrame.ozg"},
+        {"PurchaseInven", "PurchaseInven.ozg"},
+        {"MixInventoryFrame", "MixInventoryFrame.ozg"},
+        {"PetInfo", "PetInfo.ozg"},
+        {"GensFrame", "GensFrame.ozg"},
+        {"HelpWindow", "HelpWindow.ozg"},
+        {"Caution", "Caution.ozg"},
     };
     return recipe;
 }
@@ -1013,5 +1026,154 @@ std::optional<std::filesystem::path> ResolveS9BundleTexture(const std::filesyste
         normalized = "tex/" + normalized;
     }
     return ResolveContainedAssetPath(bundleDir, normalized, nullptr);
+}
+
+namespace
+{
+bool BundleHasAllRecipeFrames(const std::filesystem::path& bundleDir, const S9ImportRecipe& recipe)
+{
+    std::error_code ec;
+    for (const auto& frame : recipe.frames)
+    {
+        if (!std::filesystem::is_regular_file(bundleDir / "gfx" / (frame.id + ".json"), ec))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsSafeSingleFileName(const std::string& name)
+{
+    return !name.empty() && name.find("..") == std::string::npos &&
+           name.find('/') == std::string::npos && name.find('\\') == std::string::npos;
+}
+
+bool WriteRawBytes(const std::filesystem::path& targetPath, const std::string& bytes)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(targetPath.parent_path(), ec);
+    if (ec)
+    {
+        return false;
+    }
+    std::ofstream out(targetPath, std::ios::binary | std::ios::trunc);
+    if (!out)
+    {
+        return false;
+    }
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return out.good();
+}
+} // namespace
+
+S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
+                                             const std::filesystem::path& localDataS9Dir,
+                                             const std::filesystem::path& cacheRoot)
+{
+    const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
+    const S9ImportRecipe recipe = DefaultS9Recipe();
+    if (auto existing = FindActiveS9BundleDir(root, "s9");
+        existing && BundleHasAllRecipeFrames(*existing, recipe))
+    {
+        S9ImportResult hit;
+        hit.ok = true;
+        hit.cacheHit = true;
+        hit.bundleDir = *existing;
+        hit.manifestPath = *existing / "manifest.json";
+        return hit;
+    }
+
+    std::error_code ec;
+    if (!localDataS9Dir.empty() &&
+        std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec))
+    {
+        S9ImportOptions opts;
+        opts.sourceRoot = localDataS9Dir;
+        opts.cacheRoot = root;
+        opts.realmId = "s9";
+        auto localResult = ImportS9InterfaceAssets(opts);
+        if (localResult.ok)
+        {
+            return localResult;
+        }
+    }
+
+    S9ImportResult res;
+    if (!endpoint || !endpoint->ok)
+    {
+        res.errorCode = "no_s9_source";
+        return res;
+    }
+
+    const auto fetcher = MakeAssetFetcher(*endpoint, kMaxS9OzdFileBytes);
+    const std::string base = endpoint->BaseUrl() + "/data/s9/Interface/GFx/";
+    const std::filesystem::path stageGfx = root / "host_pack" / "Interface" / "GFx";
+
+    std::set<std::string> ozdFiles;
+    for (const auto& frame : recipe.frames)
+    {
+        if (!IsSafeSingleFileName(frame.ozgFile))
+        {
+            res.errorCode = "unsafe_ozg_name";
+            return res;
+        }
+        const HttpFetchResult ozgResp = fetcher(base + frame.ozgFile, 10000);
+        if (!ozgResp.ok || ozgResp.body.size() <= 34u || ozgResp.body.size() > kMaxS9OzgFileBytes)
+        {
+            res.errorCode = "host_ozg_fetch_failed:" + frame.ozgFile;
+            return res;
+        }
+        if (!WriteRawBytes(stageGfx / frame.ozgFile, ozgResp.body))
+        {
+            res.errorCode = "host_ozg_write_failed";
+            return res;
+        }
+        std::vector<std::uint8_t> decrypted(ozgResp.body.begin(), ozgResp.body.end());
+        if (!Render::Models::BmdModulusCipher::DecryptRawInPlace(decrypted.data(), decrypted.size()) ||
+            decrypted.size() <= 34u)
+        {
+            res.errorCode = "ozg_decrypt_failed";
+            return res;
+        }
+        decrypted.erase(decrypted.begin(), decrypted.begin() + 34);
+        const ParsedGfxLayout layout = ParseGfxLayout(decrypted);
+        if (!layout.ok)
+        {
+            res.errorCode = layout.errorCode.empty() ? "gfx_parse_failed" : layout.errorCode;
+            return res;
+        }
+        for (const auto& ext : layout.externalImages)
+        {
+            const std::string ozdName = ReplaceExtensionLower(ext.fileName, ".ozd");
+            if (!IsSafeSingleFileName(ozdName))
+            {
+                res.errorCode = "unsafe_ozd_name";
+                return res;
+            }
+            ozdFiles.insert(ozdName);
+        }
+    }
+
+    for (const auto& ozdName : ozdFiles)
+    {
+        const HttpFetchResult ozdResp = fetcher(base + ozdName, 10000);
+        if (!ozdResp.ok || ozdResp.body.empty() || ozdResp.body.size() > kMaxS9OzdFileBytes)
+        {
+            res.errorCode = "host_ozd_fetch_failed:" + ozdName;
+            return res;
+        }
+        if (!WriteRawBytes(stageGfx / ozdName, ozdResp.body))
+        {
+            res.errorCode = "host_ozd_write_failed";
+            return res;
+        }
+    }
+
+    S9ImportOptions opts;
+    opts.sourceRoot = root / "host_pack";
+    opts.cacheRoot = root;
+    opts.realmId = "s9";
+    return ImportS9InterfaceAssets(opts);
 }
 } // namespace GameLogic::SeasonNine
