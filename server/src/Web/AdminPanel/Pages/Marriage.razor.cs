@@ -50,24 +50,7 @@ public partial class Marriage
 
     private static string FormatSydney(DateTime utc)
     {
-        TimeZoneInfo tz;
-        try
-        {
-            tz = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                tz = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                tz = TimeZoneInfo.Utc;
-            }
-        }
-
-        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), tz)
+        return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), HNMO.Interfaces.HostSettings.CurrentTimeZone())
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentUICulture);
     }
 

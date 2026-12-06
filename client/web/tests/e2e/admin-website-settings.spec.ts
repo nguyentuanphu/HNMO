@@ -69,10 +69,15 @@ for (const [locale, width] of [['en', 1440], ['vi', 390], ['de', 1440], ['zh-CN'
       for (const panel of panels) {
         const query = new URLSearchParams({ id: panel.id, culture: locale, 'ui-culture': locale });
         await page.goto(`/plugins?${query}`);
+        await expect(page.locator('[data-circuit="1"]')).toBeVisible();
         const dialog = page.getByRole('dialog');
         const row = page.locator('tr').filter({ has: page.locator(`td[title="${panel.id}" i]`) });
         await expect(row).toBeVisible();
-        if (!await dialog.isVisible()) await row.locator('button.btn-secondary').click();
+        try {
+          await expect(dialog).toBeVisible({ timeout: 3_000 });
+        } catch {
+          if (!await dialog.isVisible()) await row.locator('button.btn-secondary').click();
+        }
         await expect(dialog).toBeVisible();
         const form = dialog.locator('form');
         for (const [file, fields] of Object.entries(panel.fields)) {
