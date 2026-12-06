@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "Data/DataHandler/SkillData/SkillDataLoader.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/GameData/SkillData/SkillStructs.h"
 #include "Core/Globals/_struct.h"
@@ -35,7 +36,7 @@ bool SkillDataLoader::Load(wchar_t* fileName)
     fseek(fp, 0, SEEK_SET);
 
     const int LegacySize = sizeof(SKILL_ATTRIBUTE_FILE_LEGACY);
-    const long expectedLegacySize = LegacySize * MAX_SKILLS + sizeof(DWORD);
+    const long expectedLegacySize = LegacySize * MAX_BMD_SKILLS + sizeof(DWORD);
 
     bool isLegacyFormat = (fileSize == expectedLegacySize);
     bool success = false;
@@ -63,7 +64,7 @@ bool SkillDataLoader::Load(wchar_t* fileName)
     {
         // Count non-empty skills (skills with names)
         int skillCount = 0;
-        for (int i = 0; i < MAX_SKILLS; i++)
+        for (int i = 0; i < MAX_BMD_SKILLS; i++)
         {
             if (SkillAttribute[i].Name[0] != L'\0')
             {
@@ -77,6 +78,10 @@ bool SkillDataLoader::Load(wchar_t* fileName)
     }
 #endif
 
+    if (success)
+    {
+        GameLogic::Skills::Hnmo::PopulateGlobalSkillAttributes();
+    }
     return success;
 }
 
@@ -88,7 +93,7 @@ bool SkillDataLoader::LoadFormat(FILE* fp, const wchar_t* formatName)
     // Configure I/O
     DataFileIO::IOConfig config;
     config.itemSize = Size;
-    config.itemCount = MAX_SKILLS;
+    config.itemCount = MAX_BMD_SKILLS;
     config.checksumKey = 0x5A18;
     config.decryptRecord = [](BYTE* data, int size) { BuxConvert(data, size); };
 
@@ -119,7 +124,7 @@ bool SkillDataLoader::LoadFormat(FILE* fp, const wchar_t* formatName)
 
     // Copy skills
     BYTE* pSeek = buffer.get();
-    for (int i = 0; i < MAX_SKILLS; i++)
+    for (int i = 0; i < MAX_BMD_SKILLS; i++)
     {
         TFileFormat source;
         memcpy(&source, pSeek, sizeof(source));

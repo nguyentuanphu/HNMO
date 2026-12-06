@@ -394,7 +394,8 @@ constexpr int ITEM_GROUP_ETC = 15;
 
 #define MAX_MONSTER			1024
 
-#define MAX_SKILLS			650
+#define MAX_BMD_SKILLS		650
+#define MAX_SKILLS			750
 
 #define MAX_DUTY_CLASS		3
 

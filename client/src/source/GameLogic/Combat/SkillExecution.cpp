@@ -4,7 +4,9 @@
 #include "GameLogic/Combat/CombatTarget.h"
 #include "GameLogic/Combat/SkillCast.h" // per-class executors this dispatches to
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Combat/HnmoSkillCast.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "Character/CharacterManager.h"   // gCharacterManager
 
 // Includes mirror ZzzInterface.cpp, the unit this was extracted from.
@@ -330,6 +332,12 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
     if (GameLogic::Skills::MasterActives::IsMasterActive(Skill))
     {
         CastMasterActiveSkill(c, Skill, Distance);
+        return (int) ExecuteSkillComplete(c);
+    }
+
+    if (GameLogic::Skills::Hnmo::IsHnmoSkill(Skill))
+    {
+        CastHnmoSkill(c, Skill, Distance);
         return (int) ExecuteSkillComplete(c);
     }
 

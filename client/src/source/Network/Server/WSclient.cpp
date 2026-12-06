@@ -91,9 +91,11 @@
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Combat/HnmoSkillCast.h"
 
 #include "Character/CharacterManager.h"
 
@@ -4207,6 +4209,13 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
+    if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, tc, MagicNumber, sc->PositionX, sc->PositionY);
+        sc->AttackTime = 1;
+        return (TRUE);
+    }
+
     switch (MagicNumber)
     {
     case AT_SKILL_MONSTER_SUMMON:
@@ -5213,6 +5222,10 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         // The rank 6-9 active master skills: the caster's action and the effect at the aimed cell.
         GameLogic::Combat::ShowMasterActiveSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
+    }
+    else if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
     }
     else if (so->Type == MODEL_PLAYER)
     {
