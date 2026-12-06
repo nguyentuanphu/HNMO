@@ -9,6 +9,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Single atomic JSON state store (<c>save/hnmo-state.json</c> of the HNMO folder, see <see cref="HnmoSaveFolder"/>) shared by all plug-ins that keep
@@ -196,25 +197,9 @@ public sealed class HnmoStateStore
     /// <returns>The resolved time zone.</returns>
     public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
     {
-        var candidates = string.IsNullOrWhiteSpace(timeZoneId)
-            ? new[] { "Australia/Sydney", "AUS Eastern Standard Time" }
-            : new[] { timeZoneId.Trim(), "Australia/Sydney", "AUS Eastern Standard Time" };
-
-        foreach (var id in candidates)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
+        return string.IsNullOrWhiteSpace(timeZoneId)
+            ? HostSettings.CurrentTimeZone()
+            : HostSettings.ResolveTimeZone(timeZoneId);
     }
 
     /// <summary>
