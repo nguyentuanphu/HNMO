@@ -62,18 +62,37 @@ async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: strin
       if (p.z <= 1 && Math.abs(p.x) <= 0.8 && p.y >= -0.8 && top <= 0.4) best = { id: c.id, name: c.name, d };
     }
     if (best) return { id: best.id, name: best.name };
-    // None with room for its label: stand 3 cells off the nearest NPC, trying the four diagonals in turn.
+    // None with room for its label: stand a few cells off the nearest NPC. Each poll starts at the next spot and walks
+    // to the first one with a path (walkTo is false for a blocked cell or no path, e.g. an NPC beside a wall or a house:
+    // trying only fixed diagonals left the hero standing where it was until the poll ran out).
     const target = g.online.characters.get(near);
     if (target) {
+      const spots = [[3, 3], [-3, -3], [3, -3], [-3, 3], [0, 3], [3, 0], [0, -3], [-3, 0],
+        [2, 2], [-2, -2], [2, -2], [-2, 2], [4, 4], [-4, -4], [4, -4], [-4, 4], [0, 4], [4, 0], [0, -4], [-4, 0]];
       const w = window as unknown as { __balloonWalks?: number };
-      const turn = w.__balloonWalks = (w.__balloonWalks ?? 0) + 1;
-      const [dx, dy] = [[1, 1], [-1, -1], [1, -1], [-1, 1]][turn % 4];
-      g.online.walkTo({ x: target.cell.x + 3 * dx, y: target.cell.y + 3 * dy });
+      const start = w.__balloonWalks ?? 0;
+      for (let i = 0; i < spots.length; i++) {
+        const [dx, dy] = spots[(start + i) % spots.length];
+        const goal = { x: target.cell.x + dx, y: target.cell.y + dy };
+        const walked = g.online.walkTo(goal);
+        const log = (window as unknown as { __balloonWalkLog?: string[] }).__balloonWalkLog ??= [];
+        log.push(`hero ${hero.cell.x},${hero.cell.y} -> ${goal.x},${goal.y} (${target.name} ${target.cell.x},${target.cell.y}): ${walked ? 'walking' : 'no path'}`);
+        if (walked) {
+          w.__balloonWalks = start + i + 1;
+          break;
+        }
+      }
     }
     return null;
   }, { range: LABEL_RANGE, near: nearest.id });
   let found: { id: number; name: string } | null = null;
-  await expect.poll(async () => (found = await pick()) !== null, { message: 'an NPC on the screen near the standing hero', timeout: 90_000, intervals: [1_000, 2_000] }).toBe(true);
+  try {
+    await expect.poll(async () => (found = await pick()) !== null, { message: 'an NPC on the screen near the standing hero', timeout: 90_000, intervals: [1_000, 2_000] }).toBe(true);
+  } catch (error) {
+    // Where the hero stood and every walk it tried, so a failure says why no NPC came into view.
+    const log: string[] = await page.evaluate(() => (window as unknown as { __balloonWalkLog?: string[] }).__balloonWalkLog ?? []).catch(() => []);
+    throw new Error(`${(error as Error).message}\nwalks tried (last 12 of ${log.length}):\n${log.slice(-12).join('\n')}`);
+  }
   return found!;
 }
 
