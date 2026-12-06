@@ -165,6 +165,39 @@ internal class EscrowPostgreSqlTests
         Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty, "the delivery left the escrow store");
     }
 
+    /// <summary>100 concurrent loads claiming the same owed delivery against PostgreSQL grant Zen and record a receipt once.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HundredConcurrentClaimsDeliverExactlyOnceAsync()
+    {
+        const string login = "test2";
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        var plugIn = this.CreatePlugIn();
+        PutDelivery(plugIn, login, "c-pg-100x", null);
+
+        var players = new Player[100];
+        for (var i = 0; i < players.Length; i++)
+        {
+            players[i] = await this.LoadAsync(login).ConfigureAwait(false);
+        }
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var claims = players.Select(async p =>
+        {
+            await gate.Task.ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(p, 4, "{}").ConfigureAwait(false);
+            return p.Money;
+        }).ToArray();
+
+        gate.SetResult();
+        var monies = await Task.WhenAll(claims).ConfigureAwait(false);
+
+        Assert.That(monies.Sum(m => m - moneyBefore), Is.EqualTo(DeliveryZen), "only one of 100 concurrent claims keeps the Zen");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "given exactly once in DB");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.EqualTo(1), "one receipt in DB");
+        Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty, "the delivery left the escrow store");
+    }
+
     // Puts the delivery into the escrow store (again, with the same id, when it is given).
     private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
     {
