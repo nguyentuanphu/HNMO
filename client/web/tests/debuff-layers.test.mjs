@@ -35,13 +35,17 @@ test('MagicEffectStatus packets drive BuffTracker and debuffTint across Poison, 
   assert.deepEqual(tracker.of(id), [55]);
   assert.deepEqual(tints.at(-1), [0.3, 1, 0.5]);
 
-  // Freeze (56) ON -> blue tint takes precedence
+  // Freeze (56) ON alongside Poison (55) -> blended Poison+Freeze tint; Poison OFF -> pure Freeze [0.3, 0.5, 1]
   conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x01, hi, lo, 56]));
   assert.deepEqual(tracker.of(id), [55, 56]);
+  assert.deepEqual(tints.at(-1), [0.3, 1, 0.8]);
+
+  // Poison OFF -> pure Freeze [0.3, 0.5, 1]
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 55]));
+  assert.deepEqual(tracker.of(id), [56]);
   assert.deepEqual(tints.at(-1), [0.3, 0.5, 1]);
 
-  // Poison & Freeze OFF, Weakness (76) ON -> no body tint (Weakness uses lights/particles)
-  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 55]));
+  // Freeze OFF, Weakness (76) ON -> no body tint (Weakness uses lights/particles)
   conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 56]));
   conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x01, hi, lo, 76]));
   assert.deepEqual(tracker.of(id), [76]);
