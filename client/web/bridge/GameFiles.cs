@@ -303,6 +303,32 @@ internal sealed class GameFiles : IDisposable
         return (0, ContentTypes.GetValueOrDefault(extension, "application/octet-stream"));
     }
 
+    /// <summary>Gets the uncompressed size in bytes of an existing asset, if present.</summary>
+    public bool TryGetSize(string relativePath, out long size)
+    {
+        if (this._packs is not null)
+        {
+            if (NormalizeRelativePath(relativePath) is { } normalized && TryResolveInPack(this._packs, normalized, out var entry))
+            {
+                size = entry.Length;
+                return true;
+            }
+
+            size = 0;
+            return false;
+        }
+
+        var file = this.Resolve(relativePath);
+        if (file is null)
+        {
+            size = 0;
+            return false;
+        }
+
+        size = new FileInfo(file).Length;
+        return true;
+    }
+
     private string? Resolve(string relativePath)
     {
         var direct = this.ResolveIgnoringCase(relativePath);
