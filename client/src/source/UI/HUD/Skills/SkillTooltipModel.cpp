@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "UI/HUD/Skills/SkillTooltipModel.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 
 #include "Character/CharacterManager.h"
 #include "Core/Globals/_enum.h"
@@ -214,6 +215,7 @@ DamageContext BuildDamageContext(int skillType)
 // Wizard/Summoner: Soul Barrier specifics + regular magical damage.
 void EmitMagicalDamage(Model& m, int skillType, const DamageContext& ctx)
 {
+    if (const auto* hnmo = GameLogic::Skills::Hnmo::FindHnmoSkill(skillType); hnmo && hnmo->damage == 0) return;
     if (ctx.heroClass != CLASS_WIZARD && ctx.heroClass != CLASS_SUMMONER) return;
 
     if (skillType == AT_SKILL_SOUL_BARRIER
@@ -261,6 +263,7 @@ void EmitMagicalDamage(Model& m, int skillType, const DamageContext& ctx)
 // Knight/Dark/Elf/Dark Lord/Rage Fighter: physical skill damage.
 void EmitPhysicalDamage(Model& m, int skillType, const DamageContext& ctx)
 {
+    if (const auto* hnmo = GameLogic::Skills::Hnmo::FindHnmoSkill(skillType); hnmo && hnmo->damage == 0) return;
     if (ctx.heroClass != CLASS_KNIGHT && ctx.heroClass != CLASS_DARK
         && ctx.heroClass != CLASS_ELF && ctx.heroClass != CLASS_DARK_LORD
         && ctx.heroClass != CLASS_RAGEFIGHTER) return;
