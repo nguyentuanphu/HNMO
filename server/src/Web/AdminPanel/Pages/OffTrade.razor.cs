@@ -55,24 +55,7 @@ public partial class OffTrade : ComponentBase
         return this.LoadAsync();
     }
 
-    private static TimeZoneInfo ResolveSydneyTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyTimeZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private static string FormatSydney(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
