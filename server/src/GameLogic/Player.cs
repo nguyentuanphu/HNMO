@@ -53,9 +53,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     private static readonly TimeSpan HeroStateDuration = TimeSpan.FromHours(1);
 
-    private readonly MoveItemAction _moveAction = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IGameContext, System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<short, DateTime>>> SkillLastUsesByContext = new();
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<short, DateTime>> _skillLastUsesByCharacter = new();
+    private readonly MoveItemAction _moveAction = new();
 
     private readonly PlayerExperience _experience;
 
@@ -652,11 +652,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     /// <summary>
     /// Gets the times when the skills with a delay (<see cref="SkillDelays"/>) were used last by the selected character,
-    /// by skill number. They are kept by character, so another character of the account, chosen on the same
-    /// connection, doesn't wait for this one's delays; this character still waits for its own after a relog.
+    /// by skill number, stored in memory at the Realm level (<see cref="IGameContext"/>). They survive relog, disconnect,
+    /// full logout/login, and device switches, and never pass to another character or Realm.
     /// </summary>
     internal System.Collections.Concurrent.ConcurrentDictionary<short, DateTime> SkillLastUses
-        => this._skillLastUsesByCharacter.GetOrAdd(this.SelectedCharacter?.Id ?? Guid.Empty, _ => new());
+        => SkillLastUsesByContext.GetOrCreateValue(this.GameContext).GetOrAdd(this.SelectedCharacter?.Id ?? Guid.Empty, _ => new());
 
     /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.

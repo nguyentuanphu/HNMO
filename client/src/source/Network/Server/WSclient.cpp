@@ -677,10 +677,15 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         return;
     }
 
-    // A new game-server connection: the server keeps the skills' cool times with the connection, so they start over.
+    // Cooldowns belong to the character in its Realm (surviving relog/disconnect/logout); clear only when switching Realm.
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        GameLogic::Skills::CooldownMemory().Clear();
+        static std::uint64_t s_lastCooldownGeneration = s_connectAttempt.generation;
+        if (s_lastCooldownGeneration != s_connectAttempt.generation)
+        {
+            GameLogic::Skills::CooldownMemory().Clear();
+            s_lastCooldownGeneration = s_connectAttempt.generation;
+        }
     }
 
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
