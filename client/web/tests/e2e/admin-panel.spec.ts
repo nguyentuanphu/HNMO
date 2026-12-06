@@ -190,7 +190,12 @@ test('phone layout: the menu opens from the top bar', async ({ browser }) => {
     await page.locator('.sidebar button.navbar-toggler').click();
     await expect(menu).toBeVisible();
     await page.screenshot({ path: `${shots}/admin-phone-menu.png` });
-    await menu.locator('a.nav-link[href="accounts"]').click();
+    // Accounts sits in the "Shared (all seasons)" group, which starts closed (its links are rendered only when open).
+    const accounts = menu.locator('a.nav-link[href="accounts"]');
+    if (await accounts.count() === 0) {
+      await menu.locator('[data-nav-group="shared"] .hn-nav-group__toggle').click();
+    }
+    await accounts.click();
     await expect(page.locator('h1')).toHaveText(/Accounts/);
     await expect(menu).toBeHidden();
     await expectHealthy(page, errors);
