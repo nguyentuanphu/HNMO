@@ -163,7 +163,8 @@ public sealed class HostSettings
     public string TimeZoneId { get; set; } = string.Empty;
 
     /// <summary>
-    /// Resolves <paramref name="timeZoneId"/>, falling back to <see cref="TimeZoneInfo.Local"/> when empty or unknown.
+    /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
+    /// keep Sydney schedules until the host picks another zone.
     /// </summary>
     /// <param name="timeZoneId">The configured timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
@@ -183,12 +184,23 @@ public sealed class HostSettings
             }
         }
 
-        return TimeZoneInfo.Local;
+        foreach (var fallbackId in new[] { "Australia/Sydney", "AUS Eastern Standard Time" })
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(fallbackId);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+        }
+
+        return TimeZoneInfo.Utc;
     }
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,
-    /// defaulting to <see cref="TimeZoneInfo.Local"/> when not set.
+    /// defaulting to Sydney when not set.
     /// </summary>
     /// <returns>The active <see cref="TimeZoneInfo"/>.</returns>
     public static TimeZoneInfo CurrentTimeZone()
