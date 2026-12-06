@@ -86,3 +86,19 @@ test('a monster taken out of view and added again under the same id is a server 
   const jumps = recorder.stop().events.positionJumps.filter((j) => j.kind === 'monster' && j.distance > 100);
   assert.ok(jumps.length >= 1 && jumps.every((j) => j.serverCorrection), JSON.stringify(jumps));
 });
+
+test('a rendered group.position snap is caught even when logical position is unchanged, while smooth easing is not', () => {
+  const recorder = new MovementRecorder();
+  recorder.start();
+  const hero = character(1, 'player', 0, 0, 0);
+  const monster = { ...character(2, 'monster', 1000, 0, 1, 0), group: { position: { x: 1000, y: 0 } } };
+  for (let i = 0; i < 4; i++) {
+    monster.group.position.x = 1000 + i * 5;
+    recorder.recordFrame(1 / 60, hero, [monster]);
+  }
+  // Visual snap of 250 units in group.position in a single frame
+  monster.group.position.x = 1265;
+  recorder.recordFrame(1 / 60, hero, [monster]);
+  const jumps = recorder.stop().events.positionJumps.filter((j) => j.kind === 'monster');
+  assert.ok(jumps.some((j) => j.distance >= 250), JSON.stringify(jumps));
+});
