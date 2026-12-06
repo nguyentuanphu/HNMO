@@ -198,6 +198,92 @@ internal class EscrowPostgreSqlTests
         Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty, "the delivery left the escrow store");
     }
 
+    /// <summary>
+    /// Retrying a Jewel Bank accept with the same clientRequestId after a rolled-back attempt must not accept the
+    /// contract unpaid on the AlreadyCommitted debit receipt (i014).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RetryAcceptWithSameRequestIdAfterRollbackIsRefusedAsync()
+    {
+        const string buyerLogin = "test3";
+        const string sellerLogin = "test4";
+        var buyer = await this.LoadAsync(buyerLogin).ConfigureAwait(false);
+        var buyerAccountId = buyer.Account!.GetId();
+
+        var seedOp = new AssetOperationRequest(
+            Guid.NewGuid(),
+            buyerAccountId,
+            "jewel-deposit",
+            "seed-bless-100",
+            "test",
+            null,
+            [new JewelBankDelta("JewelBless", 100, int.MaxValue)]);
+        Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedOp).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+        var plugIn = new EscrowContractsPlugIn
+        {
+            Configuration = new EscrowConfiguration
+            {
+                Enabled = true,
+                FileName = this._stateFile,
+                MinAccountAgeDays = 0,
+                RequireSecondPassword = false,
+                HighValueThresholdJewels = 10,
+            },
+        };
+
+        var engine = plugIn.GetEngine();
+        var (createErr, created) = engine.CreateContract(
+            sellerLogin,
+            "Seller4",
+            buyerLogin,
+            [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Kris" }],
+            0,
+            null,
+            EscrowCurrency.JewelBless,
+            20,
+            24,
+            true,
+            DateTime.UtcNow);
+        Assert.That(createErr, Is.EqualTo("Ok"));
+        var contractId = created!.ContractId;
+
+        using (var firstDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = false, clientRequestId = "req-retry-1" })))
+        {
+            await plugIn.AcceptContractFromPlayerAsync(buyer, firstDoc.RootElement).ConfigureAwait(false);
+        }
+
+        Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open));
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(100), "rolled-back accept restores balance");
+
+        using (var replayDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-retry-1" })))
+        {
+            await plugIn.AcceptContractFromPlayerAsync(buyer, replayDoc.RootElement).ConfigureAwait(false);
+        }
+
+        Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open), "retrying rolled-back clientRequestId must not accept unpaid");
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(100));
+
+        using (var freshDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-retry-2" })))
+        {
+            await plugIn.AcceptContractFromPlayerAsync(buyer, freshDoc.RootElement).ConfigureAwait(false);
+        }
+
+        Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Completed), "fresh request id pays and completes");
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(80));
+    }
+
+    private async Task<int> ReadJewelBalanceAsync(Guid accountId, string jewelKey)
+    {
+        using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        return (await context.GetAsync<JewelBankBalance>().ConfigureAwait(false))
+            .SingleOrDefault(b => b.AccountId == accountId && b.JewelKey == jewelKey)?.Count ?? 0;
+    }
+
     // Puts the delivery into the escrow store (again, with the same id, when it is given).
     private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
     {
