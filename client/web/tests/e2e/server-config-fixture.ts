@@ -55,7 +55,8 @@ export async function openAdmin(page: Page, path: string, ready: string): Promis
   const password = process.env.ADMIN_PASSWORD;
   await expect(async () => {
     const control = page.locator(ready);
-    if (await control.isVisible()) return;
+    const interactive = page.locator('[data-circuit="1"]');
+    if (await interactive.isVisible() && await control.isVisible()) return;
     if (user && password && await page.locator('#login-name').isVisible()) {
       // The prerendered login form can appear before its interactive circuit starts.
       await page.locator('#login-name').fill(user);
@@ -64,6 +65,7 @@ export async function openAdmin(page: Page, path: string, ready: string): Promis
       await page.locator('#login-name').waitFor({ state: 'hidden', timeout: 5_000 });
       if (!await control.isVisible()) await page.goto(url, { waitUntil: 'networkidle', timeout: 15_000 });
     }
+    await expect(interactive).toBeVisible({ timeout: 5_000 });
     await expect(control).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: adminReadyTimeout });
 }

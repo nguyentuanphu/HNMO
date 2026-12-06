@@ -30,7 +30,9 @@ async function nearestNpc(page: Page): Promise<{ id: number; name: string }> {
       const d = Math.hypot(c.cell.x - hero.cell.x, c.cell.y - hero.cell.y);
       if (d <= range && (!best || d < best.d)) best = { id: c.id, name: c.name, d };
     }
-    return best ? { id: best.id, name: best.name } : null;
+    if (best) return { id: best.id, name: best.name };
+    if (!hero.isWalking && g.mapNumber === 0) g.online.walkTo({ x: 134, y: 128 });
+    return null;
   }, LABEL_RANGE, { timeout: 90_000 }).then((h) => h.jsonValue()) as { id: number; name: string };
 }
 
@@ -67,8 +69,14 @@ async function nearestNpcOnScreen(page: Page): Promise<{ id: number; name: strin
     if (target) {
       const w = window as unknown as { __balloonWalks?: number };
       const turn = w.__balloonWalks = (w.__balloonWalks ?? 0) + 1;
-      const [dx, dy] = [[1, 1], [-1, -1], [1, -1], [-1, 1]][turn % 4];
-      g.online.walkTo({ x: target.cell.x + 3 * dx, y: target.cell.y + 3 * dy });
+      if (turn > 4) {
+        g.online.walkTo({ x: 134, y: 128 });
+      } else {
+        const [dx, dy] = [[1, 1], [-1, -1], [1, -1], [-1, 1]][turn % 4];
+        if (!g.online.walkTo({ x: target.cell.x + 3 * dx, y: target.cell.y + 3 * dy })) {
+          g.online.walkTo({ x: 134, y: 128 });
+        }
+      }
     }
     return null;
   }, { range: LABEL_RANGE, near: nearest.id });
