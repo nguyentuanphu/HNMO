@@ -2119,6 +2119,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
   });
   const online = state.online;
+  online.onMovementPacket = (event) => { if (movementRecorder.enabled) movementRecorder.recordPacket(event); };
   // A monster or player is drawn first with its textures uploaded and programs ready (no stall the frame it shows).
   online.prepare = (character) => warmObject(warmer, character.group);
   const initialMap = state.mapNumber;
