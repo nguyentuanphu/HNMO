@@ -114,7 +114,7 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 - Item descriptions need every UI locale. Vietnamese texts of shared lines live in `Data/Items/Tooltips/Tooltip.json` (keys such as `reinforcementJewel`).
 
 ## S9 interface extract (2 Dec 2026)
-`s9-interface-extract/`: the 981 Season 9 interface textures as PNG and the 96 Scaleform window files decrypted. The `.ozd`/`.ozg` files use the same ModulusCipher as S9 `.bmd`/`.map`/`.att` (`client/web/src/modulusCipher.ts`); `.ozd` -> DDS (DXT3), `.ozg` -> `GFX`. See its README.
+`s9-interface-extract/`: the tools that turn the 981 Season 9 interface textures into PNG (made locally, not committed) and the 96 Scaleform window files decrypted. The `.ozd`/`.ozg` files use the same ModulusCipher as S9 `.bmd`/`.map`/`.att` (`client/web/src/modulusCipher.ts`); `.ozd` -> DDS (DXT3), `.ozg` -> `GFX`. See its README.
 
 ## Facts checked 4 Dec 2026 (read before re-checking any of these)
 
