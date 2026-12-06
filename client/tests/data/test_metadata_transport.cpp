@@ -318,9 +318,12 @@ CertPtr MakeCert(EVP_PKEY* key, EVP_PKEY* issuerKey, X509* issuer, const char* c
     X509_gmtime_adj(X509_getm_notBefore(cert), validFromDays * 86400L);
     X509_gmtime_adj(X509_getm_notAfter(cert), validToDays * 86400L);
     X509_set_pubkey(cert, key);
-    X509_NAME* name = X509_get_subject_name(cert);
+    // A name of our own: newer OpenSSL (3.6+, macOS arm64 runners) returns the subject name as const.
+    X509_NAME* name = X509_NAME_new();
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>(commonName), -1, -1, 0);
+    X509_set_subject_name(cert, name);
     X509_set_issuer_name(cert, issuer != nullptr ? X509_get_subject_name(issuer) : name);
+    X509_NAME_free(name);
     X509* signer = issuer != nullptr ? issuer : cert;
     AddExtension(cert, signer, NID_subject_key_identifier, "hash");
     if (issuer == nullptr)
