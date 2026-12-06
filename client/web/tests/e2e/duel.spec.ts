@@ -3,7 +3,7 @@
 // (duel_window: both names and scores), A ends it (DuelStopRequest) and both are told the duel is over.
 // Both characters are sent back to Lorencia at the end.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors, chatText } from './helpers.js';
+import { enterWorld, expectNoPageErrors, chatText, walkIntoView } from './helpers.js';
 const OPEN_CHAT = { timeout: 30_000 };
 
 interface DuelGame {
@@ -32,6 +32,7 @@ test('a duel of two: challenge, the question, the score window, the end', async 
     await enterWorld(b, 'test8');
     for (const page of [a, b]) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
     await a.waitForTimeout(10_000);
+    await walkIntoView(a, b);
     const aName = await heroName(a), bName = await heroName(b);
 
     // A sees B and challenges it.
