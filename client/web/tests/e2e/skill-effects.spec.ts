@@ -4,7 +4,7 @@
 // Screenshots of each skill mid-effect go to SHOTS_DIR (default test-results/skill-shots).
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { enterWorld } from './helpers.js';
+import { enterWorld, moveAndLand } from './helpers.js';
 
 interface Fighter { id: number; kind: string; dead: boolean; cell: { x: number; y: number } }
 interface EffectsGame {
@@ -340,7 +340,10 @@ for (const [group, cases] of Object.entries(CASES)) {
 }
 
 // The buffs' and debuffs' looks on a character (InsertBuffPhysicalEffect, the body colours of RenderObject): the
-// nearest monster is poisoned, then frozen, then weakened, as the server's magic-effect state would show it.
+// monster the test shows next to the hero is poisoned, then frozen, then weakened, as the server's magic-effect state
+// would show it. The monster is the test's own (a Bull Fighter added to the view as the server adds one, AddNpcsToScope
+// C2 13, with an id the server doesn't give out so soon): the server places the field's monsters at random when it starts,
+// and on some starts none stood within reach of the hunting spot (CI run 47501986054, both attempts).
 test('debuffs colour a monster and weakness leaves its lights', async ({ page }) => {
   if (groups && !groups.includes('buffs')) test.skip();
   test.setTimeout(5 * 60_000);
@@ -349,28 +352,38 @@ test('debuffs colour a monster and weakness leaves its lights', async ({ page })
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test400');
   await page.evaluate(() => (window as unknown as Win).__game.effects.ready);
-  await goHunting(page);
+  // In town, out of the field monsters' reach (the skill cases leave the account at the hunting spot), and after the
+  // warp's answer: that answer clears the characters in view, the test's monster too.
+  await moveAndLand(page, 'lorencia');
   type Tinted = { id: number; kind: string; dead: boolean; cell: { x: number; y: number }; bodyTint: { r: number; g: number; b: number } | null; bodyGlow: unknown[] | null };
-  const setDebuffs = (list: number[]) => page.evaluate((list) => {
-    const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { hero: { cell: { x: number; y: number } }; characters: Map<number, Tinted> } } }).__game;
-    const hero = g.online.hero;
-    // The same monster each time while it lives (the nearest one moves about).
-    const held = (window as unknown as { __debuffTarget?: number }).__debuffTarget;
-    let best: Tinted | null = held !== undefined ? g.online.characters.get(held) ?? null : null;
-    if (best?.dead) best = null;
-    let bestDistance = 12;
-    for (const c of best ? [] : g.online.characters.values()) {
-      if (c.kind !== 'monster' || c.dead) continue;
-      const d = Math.hypot(c.cell.x - hero.cell.x, c.cell.y - hero.cell.y);
-      if (d < bestDistance) { best = c; bestDistance = d; }
+  type DebuffGame = { buffs: { replace(id: number, b: number[]): void }; connection: { dispatch(bytes: Uint8Array): void }; online: { hero: { cell: { x: number; y: number } }; characters: Map<number, Tinted> } };
+  const TARGET = 0x7ff0; // object ids count up from 0x201 per map
+  const BULL_FIGHTER = 0;
+  // Shows the test's monster two cells from the hero (again, should a late map answer have cleared it) and waits for it.
+  const showTarget = () => expect.poll(() => page.evaluate(({ id, type }) => {
+    const g = (window as unknown as { __game: DebuffGame }).__game;
+    if (g.online.characters.has(id)) return true;
+    const w = window as unknown as { __targetAddedAt?: number };
+    if (w.__targetAddedAt === undefined || performance.now() - w.__targetAddedAt > 20_000) {
+      const x = g.online.hero.cell.x + 2, y = g.online.hero.cell.y;
+      // C2, length 15, AddNpcsToScope, one NPC: id, type (big endian), position, target (= position), rotation, no effects.
+      g.connection.dispatch(new Uint8Array([0xc2, 0, 15, 0x13, 1, id >> 8, id & 0xff, type >> 8, type & 0xff, x, y, x, y, 0, 0]));
+      w.__targetAddedAt = performance.now();
     }
-    if (!best) return null;
-    (window as unknown as { __debuffTarget?: number }).__debuffTarget = best.id;
-    g.buffs.replace(best.id, list);
-    return { id: best.id, tint: best.bodyTint ? [best.bodyTint.r, best.bodyTint.g, best.bodyTint.b] : null, glow: best.bodyGlow?.length ?? 0 };
-  }, list);
+    return false;
+  }, { id: TARGET, type: BULL_FIGHTER }), { message: 'the test monster shows next to the hero', timeout: 120_000 }).toBe(true);
+  const setDebuffs = async (list: number[]) => {
+    await showTarget();
+    return page.evaluate(({ list, id }) => {
+      const g = (window as unknown as { __game: DebuffGame }).__game;
+      const target = g.online.characters.get(id);
+      if (!target) return null;
+      g.buffs.replace(id, list);
+      return { id, tint: target.bodyTint ? [target.bodyTint.r, target.bodyTint.g, target.bodyTint.b] : null, glow: target.bodyGlow?.length ?? 0 };
+    }, { list, id: TARGET });
+  };
   const poisoned = await setDebuffs([55]);
-  expect(poisoned, 'a monster close by').not.toBeNull();
+  expect(poisoned, 'the test monster').not.toBeNull();
   expect(poisoned!.tint).toEqual([0.3, 1, 0.5]); // eDeBuff_Poison
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SHOTS_DIR}/buffs-poison.png` });
@@ -394,6 +407,9 @@ test('debuffs colour a monster and weakness leaves its lights', async ({ page })
   const cleared = await setDebuffs([]);
   expect(cleared!.tint).toBeNull();
   await expect.poll(() => game(page, (g) => (g.effects.census()['effect:shiny5'] ?? 0) + (g.effects.census()['effect:pinLight'] ?? 0)), { timeout: 10_000 }).toBe(0);
+  // The test's monster leaves the view again (MapObjectOutOfScope, C1 14).
+  await page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.connection.dispatch(new Uint8Array([0xc1, 6, 0x14, 1, id >> 8, id & 0xff])), TARGET);
+  await expect.poll(() => page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.online.characters.has(id), TARGET)).toBe(false);
   expect(errors).toEqual([]);
 });
 
