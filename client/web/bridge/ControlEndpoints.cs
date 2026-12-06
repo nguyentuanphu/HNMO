@@ -259,6 +259,10 @@ internal static class ControlEndpoints
             }
 
             var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+            if (readiness is not null)
+            {
+                await readiness.ProbeAllAsync(ctx.RequestAborted).ConfigureAwait(false);
+            }
 
             // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
             // "starting" and isn't offered to web players until its probe passes).

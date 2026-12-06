@@ -851,6 +851,10 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
 #endif
 
     CharacterAttribute->IsVaultExtended = Data->IsVaultExtended;
+    for (int slot = 0; slot < MAX_CHARACTERS_PER_ACCOUNT; slot++)
+    {
+        DeleteCharacter(slot);
+    }
     for (int i = 0; i < Data->CharacterCount; i++)
     {
         auto Data2 = (LPPRECEIVE_CHARACTER_LIST_EXTENDED)(ReceiveBuffer + Offset);
