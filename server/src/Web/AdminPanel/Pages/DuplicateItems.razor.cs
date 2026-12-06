@@ -64,17 +64,7 @@ public partial class DuplicateItems : ComponentBase
         _ => L("held (market, escrow or another vault page)", "đang giữ (chợ, ký gửi hoặc trang rương khác)"),
     };
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private async Task LoadAsync()
     {
