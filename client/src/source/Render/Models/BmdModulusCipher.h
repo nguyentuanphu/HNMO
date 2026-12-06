@@ -21,4 +21,7 @@ constexpr std::size_t ModelHeaderSize = 32 + 3 * 2;
 
 // Decrypts a version 14 payload in place. False when it is too short to hold a model (the keys and a model header).
 bool DecryptInPlace(std::uint8_t* payload, std::size_t size);
+
+// Decrypts a raw ModulusCipher payload (.ozd/.ozg) in place. False when shorter than BodyOffset (34 bytes).
+bool DecryptRawInPlace(std::uint8_t* payload, std::size_t size);
 } // namespace Render::Models::BmdModulusCipher

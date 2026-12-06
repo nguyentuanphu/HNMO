@@ -1,0 +1,197 @@
+@* One plug-in's settings on its own page (#506 Phase 2, i047: features which only had a switch on the Plugins
+   list). It is the same editor as the Plugins page's settings dialog (the generic form fields with the plug-in's
+   own captions), shown in the page, with the plug-in's on/off switch next to it. It reads the plug-in's row from
+   the database and saves through the same checked plug-in operations as the Plugins page, so the game server picks
+   the change up the same way. *@
+@using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence
+@using HNMO.PlugIns
+@using HNMO.Web.AdminPanel.Operations
+@using Microsoft.Extensions.Logging
+
+<section class="card mb-3 hn-plugin-settings" id="@this.Id">
+    <div class="card-body">
+        @if (this.TitleEn is not null)
+        {
+            <h2 class="h5">@L(this.TitleEn, this.TitleVi ?? this.TitleEn)</h2>
+        }
+
+        @if (this.DescriptionEn is not null)
+        {
+            <p class="text-muted">@L(this.DescriptionEn, this.DescriptionVi ?? this.DescriptionEn)</p>
+        }
+
+        @if (this._loading)
+        {
+            <p role="status">@L("Loading...", "Đang tải...")</p>
+        }
+        else if (this._configuration is null)
+        {
+            <div class="alert alert-warning mb-0" role="status" id="@($"{this.Id}-missing")">
+                @L("This feature is not in this season's game data yet. Restart the season's game server once (it adds every feature, switched off), then open this page again.", "Tính năng này chưa có trong dữ liệu game của mùa này. Khởi động lại máy chủ game của mùa một lần (nó thêm mọi tính năng, ở trạng thái tắt), rồi mở lại trang này.")
+            </div>
+        }
+        else
+        {
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="@($"{this.Id}-active")" @bind="this._isActive"
+                       title="@L("Switch the feature on or off; it counts after Save.", "Bật hoặc tắt tính năng; có hiệu lực sau khi Lưu.")" />
+                <label class="form-check-label" for="@($"{this.Id}-active")">@L("Feature on", "Bật tính năng")</label>
+                <span class="badge ms-2 @(this._savedActive ? "text-bg-success" : "text-bg-secondary")" id="@($"{this.Id}-state")">@(this._savedActive ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))</span>
+            </div>
+            <EditForm Model="@this._configuration" OnValidSubmit="@this.SaveAsync">
+                <CascadingValue Value="@this._context">
+                    <DataAnnotationsValidator />
+                    <AutoFields />
+                    <ValidationSummary />
+                </CascadingValue>
+                <button type="submit" class="btn btn-primary" id="@($"{this.Id}-save")" disabled="@this._saving"
+                        title="@L("Save the settings and the on/off switch", "Lưu cài đặt và công tắc bật/tắt")">@L("Save", "Lưu")</button>
+            </EditForm>
+        }
+    </div>
+</section>
+
+@code {
+    private object? _configuration;
+    private IContext? _context;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _isActive;
+    private bool _savedActive;
+
+    /// <summary>Gets or sets the plug-in whose settings are edited.</summary>
+    [Parameter]
+    [EditorRequired]
+    public Type PlugInType { get; set; } = null!;
+
+    /// <summary>Gets or sets the element id of the card; the switch, the save button and the notes use it as prefix.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the English heading of the card, or <c>null</c> for none.</summary>
+    [Parameter]
+    public string? TitleEn { get; set; }
+
+    /// <summary>Gets or sets the Vietnamese heading of the card.</summary>
+    [Parameter]
+    public string? TitleVi { get; set; }
+
+    /// <summary>Gets or sets the English line under the heading, or <c>null</c> for none.</summary>
+    [Parameter]
+    public string? DescriptionEn { get; set; }
+
+    /// <summary>Gets or sets the Vietnamese line under the heading.</summary>
+    [Parameter]
+    public string? DescriptionVi { get; set; }
+
+    [Inject]
+    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
+
+    [Inject]
+    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private PluginWriteOperations PluginOperations { get; set; } = null!;
+
+    [Inject]
+    private IToastService ToastService { get; set; } = null!;
+
+    [Inject]
+    private ILogger<PlugInSettingsEditor> Logger { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private async Task LoadAsync()
+    {
+        this._loading = true;
+        try
+        {
+            var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == this.PlugInType.GUID);
+            if (row is null || this.PlugInType.GetCustomConfigurationType() is not { } configurationType)
+            {
+                this._configuration = null;
+                return;
+            }
+
+            // The saved row, not the panel's cached one: the game server may have changed it since the panel loaded.
+            var persisted = row;
+            using (var context = this.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+            {
+                if (await context.GetByIdAsync<PlugInConfiguration>(row.GetId()).ConfigureAwait(true) is { } stored)
+                {
+                    persisted = stored;
+                }
+            }
+
+            this._configuration = persisted.GetConfiguration(configurationType, new ByDataSourceReferenceHandler(this.GameConfigurationSource))
+                ?? Activator.CreateInstance(configurationType);
+            this._isActive = this._savedActive = persisted.IsActive;
+            this._context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this.Logger.LogError(ex, "Could not load the settings of {PlugIn}.", this.PlugInType.Name);
+            this.ToastService.ShowError(ex.Message);
+            this._configuration = null;
+        }
+        finally
+        {
+            this._loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (this._configuration is not { } configuration)
+        {
+            return;
+        }
+
+        this._saving = true;
+        try
+        {
+            var serialized = new PlugInConfiguration();
+            serialized.SetConfiguration(configuration, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
+            var json = serialized.CustomConfiguration ?? "{}";
+            var id = this.PlugInType.GUID;
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
+            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+            {
+                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
+            }
+
+            if (this._isActive != this._savedActive)
+            {
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
+            }
+
+            this.ToastService.ShowSuccess(L("Saved.", "Đã lưu."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this.Logger.LogError(ex, "Could not save the settings of {PlugIn}.", this.PlugInType.Name);
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._saving = false;
+        }
+    }
+}

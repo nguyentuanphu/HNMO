@@ -39,6 +39,9 @@ namespace mu::ui::window
 
         // The buttons' hints, in the button row's order.
         std::array<Rml::String, 10> buttonHints;
+        // Short names of the row's first seven buttons (normal, party, guild, gens, whisper, system,
+        // chat), for a theme whose buttons carry words (the Season 9 one).
+        std::array<Rml::String, 7> buttonLabels;
     };
 
     class CChatInputBox : public CObject

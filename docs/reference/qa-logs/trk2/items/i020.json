@@ -1,0 +1,12 @@
+{
+  "detail": "Restart from their panel currently stops them for good.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 51542ab2c (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 20,
+  "source": "#506",
+  "status": "doing",
+  "title": "Season 9 / Arena restart after a crash or Restart",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

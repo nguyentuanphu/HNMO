@@ -5,30 +5,18 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Crash Watch & Auto-Restart", "Giám Sát Sự Cố & Tự Khởi Động")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextCrashWatch" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextCrashWatch">
+    <ul class="mb-0 mt-1">
+        <li>@L("When HNMO runs via /control (Start HNMO), any unexpected exit of the game server process is recorded with its Sydney timestamp, exit code, and trailing server.log lines.", "Khi chạy HNMO qua /control (Start HNMO), mọi lần máy chủ game thoát bất thường sẽ được ghi lại cùng thời gian Sydney, mã thoát và các dòng cuối của server.log.")</li>
+        <li>@L("Auto-restart uses escalating backoff up to the hourly restart limit to avoid crash loops, and optionally notifies a Discord webhook URL.", "Chế độ tự khởi động lại dùng độ trễ tăng dần theo giới hạn mỗi giờ để tránh vòng lặp lỗi, và có thể gửi cảnh báo qua Discord webhook.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("When HNMO runs via /control (Start HNMO), any unexpected exit of the game server process is recorded with its Sydney timestamp, exit code, and trailing server.log lines.", "Khi chạy HNMO qua /control (Start HNMO), mọi lần máy chủ game thoát bất thường sẽ được ghi lại cùng thời gian Sydney, mã thoát và các dòng cuối của server.log.")</li>
-            <li>@L("Auto-restart uses escalating backoff up to the hourly restart limit to avoid crash loops, and optionally notifies a Discord webhook URL.", "Chế độ tự khởi động lại dùng độ trễ tăng dần theo giới hạn mỗi giờ để tránh vòng lặp lỗi, và có thể gửi cảnh báo qua Discord webhook.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._unacknowledgedCount > 0)
 {

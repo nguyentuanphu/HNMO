@@ -1,0 +1,12 @@
+{
+  "detail": "Desktop reconnect before Phase 1 acceptance (#509). Checked with git grep: five production ConnectForLogin call sites. At bbcfe4c9a: ReconnectManager:404 already passes GameServer; GameLoginSceneLink:72 still uses the default ConnectServer (login after a socket drop on the login screen goes out unencrypted); LoginScene:285 infers the kind from IsGameServerPort (44288-44543 = connect server), which fails for custom or proxied ports. Claude's local patch (worktree D:\\WorkSpace\\HNMO-claude-desktop, based on bc2c747a9): kind is a required parameter (ConnectForLogin(host, port, kind, opened), CreateSocket, OpenConnectionForLater have no default), new header Network/Server/ConnectionKind.h with ClassifyEndpointKind, GameLoginSceneLink maps Game to GameServer and checks CanDialCachedSession, optional [CONNECTION SETTINGS] ServerRole=connect|game in config.ini (a launcher command line stays automatic), unit test 'a declared server role beats the port range'. Still open: standby takeover checks (state, role, generation, one StartReceiving), generation checks at greeting and before SendLogin, a .NET loopback test through the real serializer and outbound pipeline (60-byte C3 F1 01 login, 58 not a multiple of 11), and live dual-Realm QA on the fixed build.",
+  "group": "Features and gaps",
+  "note": "Done on bf28da3d3 (pushed to antigravity/desktop-client): standby + generation checks (8277464d0), login_wire loopback test (bf28da3d3). Verified locally: 841/841 [data][network][season], 7+12+32 doctest cases, login_wire. Live dual-Realm QA S6.3->S9->S6.3 with TCP drop at all 3 stages, same PID: all 12 game dials encrypted=1. CI on bf28da3d3 not read yet. Evidence in #506 comment 7365388142. Open: video/HTTP captures, RL-03 rerun, s9 theme (no bundle), macOS BLOCKED.",
+  "order": 135,
+  "source": "Owner 3 Dec",
+  "status": "review",
+  "title": "Desktop reconnect: explicit ConnectionKind everywhere (login sent unencrypted)",
+  "updatedAt": "2026-12-03T13:35:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/509",
+  "who": "Claude"
+}

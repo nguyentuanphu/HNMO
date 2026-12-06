@@ -95,9 +95,7 @@ public sealed class TopUpMilestonesPageTests
         var cut = this._context.Render<TopUpMilestones>();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#topup-milestones-steps tbody tr"), Has.Count.EqualTo(5)), LoadTimeout);
 
-        Assert.That(cut.FindAll("#topup-milestones-help"), Is.Empty);
-        cut.Find("#topup-milestones-help-toggle").Click();
-        Assert.That(cut.FindAll("#topup-milestones-help"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("details.page-help"), Has.Count.EqualTo(1));
 
         cut.Find("#manual-login").Change("alice");
         cut.Find("#manual-vnd").Change("250000");
@@ -120,8 +118,7 @@ public sealed class TopUpMilestonesPageTests
         cut.WaitForElement("#topup-milestones-settings", LoadTimeout);
 
         Assert.That(cut.Find("h1").TextContent, Is.EqualTo(title));
-        cut.Find(".page-help button").Click();
-        Assert.That(cut.Find(".page-help [role=note]").TextContent, Does.Contain(help));
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain(help));
         cut.Find("#manual-record-btn").Click();
         Assert.That(cut.Find("#topup-milestones-errors").TextContent, Does.Contain(invalidTransfer));
 

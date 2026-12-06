@@ -1,13 +1,15 @@
+@page "/server-plan"
 @page "/licence"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
 @using HNMO.GameLogic
+@using HNMO.Web.AdminPanel.Services
 
-<PageTitle>HNMO: @L("Licence", "Giấy phép")</PageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Licence", "Giấy phép")" />
-<h1>@L("Licence", "Giấy phép")</h1>
-<PageHelp Text="@L("Buy, renew or try a licence for this server. Pick a package and pay by card or bank transfer; the licence arrives here by itself and is used at once, without a restart. Every package gets every HNMO update.", "Mua, gia hạn hoặc dùng thử giấy phép cho server này. Chọn gói rồi trả bằng thẻ hoặc chuyển khoản; giấy phép tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO.")" />
+<PageTitle>HNMO: @ServerPlanText.Name(IsVi)</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@ServerPlanText.Name(IsVi)" />
+<h1>@ServerPlanText.Name(IsVi)</h1>
+<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Free plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, in every season, with every HNMO update. If you ever need more players, a paid plan raises the limit; it arrives here by itself and is used at once, without a restart.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Miễn phí cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, mọi season, nhận mọi bản cập nhật HNMO. Khi cần thêm người chơi, gói trả phí nâng giới hạn; gói tự về đây và được dùng ngay, không cần khởi động lại.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
 
 @if (this._message is { Length: > 0 })
 {
@@ -16,19 +18,36 @@
 
 <section class="card mb-3" id="licence-current">
     <div class="card-body">
-        <h2 class="h5">@L("In use now", "Đang dùng")</h2>
         @if (this._status is { IsValid: true } status)
         {
-            <p class="mb-1"><strong>@status.Licensee</strong>: @L($"up to {status.MaximumPlayers} players at once", $"tối đa {status.MaximumPlayers} người chơi cùng lúc")</p>
-            <p class="mb-1">@L("Seasons", "Season"): @(status.Seasons is { Count: > 0 } seasons ? string.Join(", ", seasons.Select(SeasonText)) : L("all", "tất cả"))</p>
-            <p class="mb-1">@L("Valid until", "Hiệu lực đến"): @(status.Expires is { } end ? end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : L("for good", "vĩnh viễn"))</p>
+            <h2 class="h5" id="server-plan-name">@L("Current plan: Paid", "Gói hiện tại: Trả phí")</h2>
+            <ul class="mb-2" id="server-plan-limits">
+                @if (status.Licensee is { Length: > 0 } holder)
+                {
+                    <li>@L("For", "Cho"): <strong>@holder</strong></li>
+                }
+                <li>@L($"Up to {status.MaximumPlayers} players at once", $"Tối đa {status.MaximumPlayers} người chơi cùng lúc")</li>
+                <li>@L("Seasons", "Season"): @(status.Seasons is { Count: > 0 } seasons ? string.Join(", ", seasons.Select(SeasonText)) : L("all", "tất cả"))</li>
+                <li>@(status.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</li>
+                <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>
+            </ul>
         }
         else
         {
-            <p class="mb-1">@L($"No licence: up to {LicensedPlayerLimit.DefaultMaximum} players at once (free).", $"Chưa có giấy phép: tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc (miễn phí).")</p>
-            @if (this._status is { Message.Length: > 0 } info)
+            <h2 class="h5" id="server-plan-name">@L("Current plan: Free", "Gói hiện tại: Miễn phí")</h2>
+            <ul class="mb-2" id="server-plan-limits">
+                <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
+                <li>@L("Seasons: all", "Season: tất cả")</li>
+                @if (this.FolderLimitOn)
+                {
+                    <li>@L("One HNMO folder at a time on this computer", "Một thư mục HNMO cùng lúc trên máy này")</li>
+                }
+                <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>
+            </ul>
+            @if (this._status is { Exists: true } broken)
             {
-                <p class="small text-muted mb-1">@info.Message</p>
+                var (problemEn, problemVi) = ServerPlanText.Problem(broken);
+                <p class="small text-muted mb-1" id="server-plan-problem">@L(problemEn, problemVi)</p>
             }
         }
 
@@ -36,12 +55,24 @@
         {
             <p class="small text-muted mb-0">@L("Last contact with the HNMO hub", "Lần cuối liên lạc hub HNMO"): @BugReportsPlugInTime(reached) (Sydney)</p>
         }
+
+        @if (!this.ShowPlans)
+        {
+            <div class="text-end mt-2">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="server-plan-upgrade" title="@L("See the paid plans and what they raise", "Xem các gói trả phí và giới hạn được nâng")" @onclick="() => this._showPlans = true">@L("Upgrade", "Nâng cấp")</button>
+            </div>
+        }
     </div>
 </section>
 
+@if (!this.ShowPlans)
+{
+    return;
+}
+
 @if (HubOff)
 {
-    <div class="alert alert-secondary" id="licence-hub-off">@L("This server doesn't talk to the HNMO developer's hub (it is turned off), so licences can't be bought here. Ask the HNMO developer for a licence file and add it under Host settings.", "Server này không liên lạc với hub của nhà phát triển HNMO (đã tắt), nên không mua giấy phép ở đây được. Hãy xin nhà phát triển HNMO tệp giấy phép rồi thêm ở Host settings.")</div>
+    <div class="alert alert-secondary" id="licence-hub-off">@L("This server doesn't talk to the HNMO developer's hub (it is turned off), so plans can't be bought here. Ask the HNMO developer for a plan file and add it under Host settings.", "Server này không liên lạc với hub của nhà phát triển HNMO (đã tắt), nên không mua gói ở đây được. Hãy xin nhà phát triển HNMO tệp gói rồi thêm ở Host settings.")</div>
 }
 else
 {
@@ -66,13 +97,13 @@ else
                                 <dt>@L("Transfer note", "Nội dung chuyển khoản")</dt>
                                 <dd><code id="bank-note">@bank.Note</code> <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Copy the transfer note", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Copy")</button></dd>
                             </dl>
-                            <p class="small mb-0">@L("Scan the QR code with your banking app, or type these in. The licence arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Quét mã QR bằng app ngân hàng, hoặc nhập các thông tin trên. Giấy phép sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).")</p>
+                            <p class="small mb-0">@L("Scan the QR code with your banking app, or type these in. The plan arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Quét mã QR bằng app ngân hàng, hoặc nhập các thông tin trên. Gói sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).")</p>
                         </div>
                     </div>
                 }
                 else
                 {
-                    <p>@L("Finish the payment in the tab that opened. The licence arrives here by itself, usually within a minute.", "Hãy hoàn tất thanh toán ở tab vừa mở. Giấy phép sẽ tự về đây, thường trong vòng một phút.")</p>
+                    <p>@L("Finish the payment in the tab that opened. The plan arrives here by itself, usually within a minute.", "Hãy hoàn tất thanh toán ở tab vừa mở. Gói sẽ tự về đây, thường trong vòng một phút.")</p>
                     @if (this._payUrl is { } url)
                     {
                         <p><a href="@url" target="_blank" rel="noopener" id="licence-pay-link">@L("Open the payment page again", "Mở lại trang thanh toán")</a></p>
@@ -80,7 +111,7 @@ else
                 }
 
                 <div class="d-flex gap-2 mt-2">
-                    <button type="button" class="btn btn-primary btn-sm" id="licence-check" title="@L("Ask the HNMO hub now whether the licence is ready (once in 30 seconds)", "Hỏi hub HNMO ngay xem giấy phép đã có chưa (30 giây một lần)")" @onclick="() => this.CheckNowAsync(fromButton: true)">@L("I've paid — check now", "Tôi đã trả — kiểm tra ngay")</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="licence-check" title="@L("Ask the HNMO hub now whether the plan is ready (once in 30 seconds)", "Hỏi hub HNMO ngay xem gói đã có chưa (30 giây một lần)")" @onclick="() => this.CheckNowAsync(fromButton: true)">@L("I've paid — check now", "Tôi đã trả — kiểm tra ngay")</button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="licence-cancel" title="@L("Stop waiting for this payment", "Thôi chờ khoản thanh toán này")" @onclick="this.CancelWait">@L("Cancel", "Huỷ")</button>
                 </div>
             </div>
@@ -97,6 +128,7 @@ else
     }
     else
     {
+        <h2 class="h5" id="server-plan-shop-title">@(this.IsFree ? L("Paid plans", "Các gói trả phí") : L("Renew or change your plan", "Gia hạn hoặc đổi gói"))</h2>
         <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
             <div class="btn-group" role="group" id="licence-billing">
                 @foreach (var (billing, en, vi) in new[] { ("month", "Monthly", "Theo tháng"), ("year", "Yearly", "Theo năm"), ("lifetime", "For good", "Vĩnh viễn") })
@@ -116,9 +148,10 @@ else
 
         @if (this.Trial() is { } trial)
         {
+            var days = trial.DurationDays ?? 14;
             <div class="alert alert-success d-flex align-items-center gap-2" id="licence-trial">
-                <span>@Localized(trial.NameEn, trial.NameVi): @Localized(trial.DescriptionEn, trial.DescriptionVi)</span>
-                <button type="button" class="btn btn-success btn-sm ms-auto" id="licence-trial-start" disabled="@this._busy" title="@L("Get the free trial licence now (once per computer)", "Nhận giấy phép dùng thử miễn phí ngay (mỗi máy một lần)")" @onclick="this.StartTrialAsync">@L("Start the 14-day trial", "Dùng thử 14 ngày")</button>
+                <span>@L($"Try a paid plan free for {days} days: up to {trial.MaxPlayers} players at once, once per computer. Afterwards the server goes back to the Free plan by itself.", $"Trải nghiệm gói trả phí miễn phí {days} ngày: tối đa {trial.MaxPlayers} người chơi cùng lúc, mỗi máy một lần. Sau đó server tự quay về gói Miễn phí.")</span>
+                <button type="button" class="btn btn-success btn-sm ms-auto" id="licence-trial-start" disabled="@this._busy" title="@L($"Start the {days} free days now (once per computer)", $"Bắt đầu {days} ngày miễn phí ngay (mỗi máy một lần)")" @onclick="this.StartTrialAsync">@L($"Try it free for {days} days", $"Trải nghiệm miễn phí {days} ngày")</button>
             </div>
         }
 
@@ -151,7 +184,7 @@ else
 
                                 @if (this._catalogue.Bank && p.Prices.ContainsKey("vnd"))
                                 {
-                                    <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@this._busy" title="@L("Transfer to the HNMO developer's bank account; the licence comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; giấy phép về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@this._busy" title="@L("Transfer to the HNMO developer's bank account; the plan comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; gói về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
                                 }
                             </div>
                         </div>
@@ -162,7 +195,7 @@ else
 
         @if (this.AddOns().Any() && this._status is not { IsValid: true })
         {
-            <p class="small text-muted" id="licence-addons-need">@L("Add-ons (more players, upgrade, moving or a second computer) are for servers with a licence.", "Gói thêm (thêm người chơi, nâng cấp, chuyển máy, máy thứ hai) dành cho server đã có giấy phép.")</p>
+            <p class="small text-muted" id="licence-addons-need">@L("Add-ons (more players, a bigger plan, moving or a second computer) are for servers on a paid plan.", "Gói thêm (thêm người chơi, gói lớn hơn, chuyển máy, máy thứ hai) dành cho server đang dùng gói trả phí.")</p>
         }
         else if (this.AddOns().Any())
         {
@@ -179,7 +212,7 @@ else
                                 <p class="small">@Localized(a.DescriptionEn, a.DescriptionVi)</p>
                                 @if (a.Addon == "folders")
                                 {
-                                    <p class="small licence-folders-left @(this.ExceedsFolders(a) ? "text-danger" : "text-muted")" data-remaining="@this.RemainingFolders">@L($"This licence can add {this.RemainingFolders} more folder(s) (limit {DeveloperHub.MaximumFolders}).", $"Giấy phép này thêm được {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}).")</p>
+                                    <p class="small licence-folders-left @(this.ExceedsFolders(a) ? "text-danger" : "text-muted")" data-remaining="@this.RemainingFolders">@L($"This plan can add {this.RemainingFolders} more folder(s) (limit {DeveloperHub.MaximumFolders}).", $"Gói này thêm được {this.RemainingFolders} folder nữa (giới hạn {DeveloperHub.MaximumFolders}).")</p>
                                 }
 
                                 @if (a.Addon == "upgrade")
@@ -205,7 +238,7 @@ else
 
                                     @if (this._catalogue.Bank && a.Prices.ContainsKey("vnd"))
                                     {
-                                        <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@(this._busy || this.ExceedsFolders(package))" title="@L("Transfer to the HNMO developer's bank account; the licence comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; giấy phép về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm licence-buy-bank" disabled="@(this._busy || this.ExceedsFolders(package))" title="@L("Transfer to the HNMO developer's bank account; the plan comes once the transfer is confirmed", "Chuyển khoản tới tài khoản của nhà phát triển HNMO; gói về khi chuyển khoản được xác nhận")" @onclick='() => this.BuyAsync(package, "bank")'>@L("Bank transfer (VietQR)", "Chuyển khoản ngân hàng (VietQR)")</button>
                                     }
                                 </div>
                             </div>

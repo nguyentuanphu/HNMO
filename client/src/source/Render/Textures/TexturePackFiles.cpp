@@ -32,7 +32,7 @@ std::string GenericUtf8(const std::filesystem::path& path)
 bool IsTextureFile(const std::filesystem::path& path)
 {
     const std::string extension = MakeKey(GenericUtf8(path.extension()));
-    return extension == ".ozj" || extension == ".ozt";
+    return extension == ".ozj" || extension == ".ozt" || extension == ".ozp";
 }
 } // namespace
 

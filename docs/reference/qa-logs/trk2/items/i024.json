@@ -1,0 +1,12 @@
+{
+  "detail": "Today EXP is clamped to 1000 and Drop/Zen to 50 in three places. Current values stay the defaults.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in cd5afa1d3 (#506, 1 Dec 20:28 AEDT); waiting for CI.",
+  "order": 24,
+  "source": "#506",
+  "status": "doing",
+  "title": "Rates: no upper limit, warning above 1000x",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

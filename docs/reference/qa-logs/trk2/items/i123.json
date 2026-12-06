@@ -1,0 +1,12 @@
+{
+  "detail": "The allowlist only packs KNOWN_MAPS, so the Doppelganger and Varka/Imperial Guardian sub-map folders are left out and will likely fail to load like the stage did. Build the required-asset list from code. Sent to Antigravity 1 Dec 23:10.",
+  "group": "Phase 0: blocks players or data",
+  "note": "",
+  "order": 123,
+  "source": "Review 1 Dec",
+  "status": "todo",
+  "title": "More worlds missing from the package (World67-69, 71-73)",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

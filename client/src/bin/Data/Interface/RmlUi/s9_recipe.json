@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "recipeVersion": 1,
+  "gfxSubdir": "Interface/GFx",
+  "frames": [
+    {
+      "id": "MainFrame",
+      "ozgFile": "MainFrame.ozg"
+    },
+    {
+      "id": "InventoryFrame",
+      "ozgFile": "InventoryFrame.ozg"
+    },
+    {
+      "id": "CharacterFrame",
+      "ozgFile": "CharacterFrame.ozg"
+    },
+    {
+      "id": "NpcShop",
+      "ozgFile": "NpcShop.ozg"
+    },
+    {
+      "id": "StorageInven",
+      "ozgFile": "StorageInven.ozg"
+    },
+    {
+      "id": "ChatWindow",
+      "ozgFile": "ChatWindow.ozg"
+    },
+    {
+      "id": "Trade",
+      "ozgFile": "Trade.ozg"
+    },
+    {
+      "id": "PrivateStoreFrame",
+      "ozgFile": "PrivateStoreFrame.ozg"
+    },
+    {
+      "id": "PurchaseInven",
+      "ozgFile": "PurchaseInven.ozg"
+    },
+    {
+      "id": "MixInventoryFrame",
+      "ozgFile": "MixInventoryFrame.ozg"
+    },
+    {
+      "id": "PetInfo",
+      "ozgFile": "PetInfo.ozg"
+    },
+    {
+      "id": "GensFrame",
+      "ozgFile": "GensFrame.ozg"
+    },
+    {
+      "id": "Caution",
+      "ozgFile": "Caution.ozg"
+    },
+    {
+      "id": "HelpWindow",
+      "ozgFile": "HelpWindow.ozg"
+    }
+  ]
+}

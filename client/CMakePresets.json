@@ -187,6 +187,18 @@
       "displayName": "macOS arm64 In-game tests",
       "description": "Native macOS Apple Silicon developer build without the editor: the control socket and the in-game tester (docs/in-game-tests.md)",
       "inherits": ["in-game-tests-base", "macos-arm64"]
+    },
+    {
+      "name": "macos-x64",
+      "displayName": "macOS x64 (Intel)",
+      "description": "Native macOS Intel player build (no editor, no control socket)",
+      "inherits": "macos-base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/macos-x64.cmake",
+      "cacheVariables": {
+        "ENABLE_EDITOR": "OFF",
+        "ENABLE_CONTROL_SOCKET": "OFF",
+        "ENABLE_IN_GAME_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -321,6 +333,18 @@
       "configurePreset": "macos-arm64-in-game-tests",
       "configuration": "Release",
       "targets": ["InGameTestsGui"]
+    },
+    {
+      "name": "macos-x64-debug",
+      "displayName": "macOS x64 Debug",
+      "configurePreset": "macos-x64",
+      "configuration": "Debug"
+    },
+    {
+      "name": "macos-x64-release",
+      "displayName": "macOS x64 Release",
+      "configurePreset": "macos-x64",
+      "configuration": "Release"
     }
   ]
 }

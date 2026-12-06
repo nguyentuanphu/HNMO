@@ -14,6 +14,7 @@ using HNMO.Telemetry;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Mcp;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -47,6 +48,7 @@ builder.AddOpenTelemetryMetrics(metricsRegistry);
 
 var app = builder.BuildAndConfigure(false);
 app.UseStaticFiles();
+app.UseWebsiteThemePictures();
 app.UseRouting();
 app.UseAdminMcpProtection();
 app.UseAdminPanelAuth();

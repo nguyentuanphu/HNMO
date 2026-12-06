@@ -40,8 +40,11 @@ if [ -z "$foreground" ]; then
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       port="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
       port="${port:-8080}"
-      if command -v open >/dev/null 2>&1; then open "http://localhost:$port/control" >/dev/null 2>&1 || true
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "http://localhost:$port/control" >/dev/null 2>&1 || true; fi
+      # The control page signs this browser in with the host secret after the # (never sent to a server or a log).
+      control="http://localhost:$port/control"
+      if [ -r save/host-setup.token ]; then control="$control#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
+      if command -v open >/dev/null 2>&1; then open "$control" >/dev/null 2>&1 || true
+      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$control" >/dev/null 2>&1 || true; fi
       exit 0
     fi
   fi

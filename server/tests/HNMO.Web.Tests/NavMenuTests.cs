@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests;
 
 using HNMO.Web.Tests.AdminAuth;
+using System.Globalization;
 using System.Threading;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,15 +18,52 @@ using HNMO.Persistence.Initialization.Updates;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components.Layout;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.NetworkAnalyzer;
 
 /// <summary>
-/// Tests for the <see cref="NavMenu"/>.
+/// Tests for the <see cref="NavMenu"/>: the grouped menu of #506 Phase 2 (i043).
 /// </summary>
 [TestFixture]
 public class NavMenuTests
 {
+    /// <summary>The menu groups in the order the owner decided (#506 Phase 2, "Menu order").</summary>
+    private static readonly string[] MenuOrder =
+    [
+        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+        "items", "skills", "world", "system", "help",
+    ];
+
+    /// <summary>The pages of the former Advanced group and the group each one is in now (owner decision, 6 Dec).</summary>
+    private static readonly (string Route, string Group)[] MovedPages =
+    [
+        ("setup", "system"), ("logging-configuration", "system"), ("network-analyzer", "system"),
+        ("config-captions", "system"), ("create-game-server", "system"), ("create-connect-server", "system"),
+    ];
+
+    private static readonly string[] AllPolicies =
+    [
+        AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.CashShop, AdminPolicies.Viewer,
+    ];
+
+    private CultureInfo? _previousCulture;
+
+    /// <summary>Runs every test in English, so that the captions are known.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+    }
+
+    /// <summary>Restores the culture.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture!;
+    }
+
     /// <summary>
     /// Tests that the menu can render after the services of its connection are disposed.
     /// The menu renders again when its background loading completes, which can happen after
@@ -34,8 +72,10 @@ public class NavMenuTests
     [Test]
     public void RendersAfterServicesAreDisposed()
     {
-        using var context = CreateContext(AdminPolicies.Administrator);
+        using var context = CreateContext(loaded: false, AdminPolicies.Administrator);
         var menu = context.Render<NavMenu>();
+
+        // Without a database the short menu (Setup and the pages that need none) shows every group open.
         Assert.That(menu.FindAll("a[href='network-analyzer']"), Has.Count.EqualTo(1));
 
         context.Services.Dispose();
@@ -47,34 +87,247 @@ public class NavMenuTests
     }
 
     /// <summary>
-    /// Tests that the system and inspect pages are grouped into collapsible groups,
-    /// which are collapsed at first and expand with a click on their header.
+    /// The groups come in the decided order, every catalog group is used, and the Skills &amp; classes group
+    /// links the skill editors once the configuration is loaded.
+    /// </summary>
+    [Test]
+    public void GroupsFollowTheDecidedMenuOrder()
+    {
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(MenuOrder));
+
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+
+        var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
+        Assert.That(shown, Is.EqualTo(MenuOrder));
+        Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Admin profile & money"));
+        Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced']"), Is.Empty);
+        Assert.That(menu.FindAll(".hn-nav-group__name").Select(n => n.TextContent.Trim()), Has.None.EqualTo("Advanced"));
+    }
+
+    /// <summary>
+    /// There is no Advanced group (owner decision, 6 Dec): its pages are in the groups they belong to, and every raw
+    /// data editor is listed in the group of what it edits, the player data under Players (this season).
+    /// </summary>
+    [Test]
+    public void FormerAdvancedPagesAndRawEditorsAreInTheirGroups()
+    {
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Has.None.EqualTo("advanced"));
+        foreach (var (route, group) in MovedPages)
+        {
+            Assert.That(AdminNavCatalog.FindGroupOf(route)?.Id, Is.EqualTo(group), route);
+        }
+
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        // Logging Levels only exists inside the HNMO host, which the test host is not.
+        foreach (var (route, group) in MovedPages.Where(p => AdminNavAccess.ExistsHere(p.Route, networkAnalyzerAvailable: true)))
+        {
+            Assert.That(menu.Find($"#nav-group-items-{group}").QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var expectedEditors = new Dictionary<string, string[]>
+        {
+            ["players"] = ["HNMO.DataModel.Entities.Character", "HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
+            ["shops"] = ["HNMO.DataModel.Configuration.CashShopConfiguration"],
+            ["events"] = ["HNMO.DataModel.Configuration.MiniGameDefinition", "HNMO.DataModel.Configuration.CastleSiegeConfiguration"],
+            ["rules"] = ["/hide-collections", "HNMO.DataModel.Configuration.DuelConfiguration"],
+            ["items"] = ["HNMO.DataModel.Configuration.Items.ItemDefinition/", "HNMO.DataModel.Configuration.DropItemGroup"],
+            ["world"] = ["HNMO.DataModel.Configuration.GameMapDefinition", "HNMO.DataModel.Configuration.MonsterDefinition"],
+            ["system"] = ["HNMO.DataModel.Configuration.SystemConfiguration", "HNMO.DataModel.Configuration.GameClientDefinition"],
+        };
+        foreach (var (group, hrefs) in expectedEditors)
+        {
+            var editors = menu.Find($"#nav-group-items-{group}").QuerySelectorAll(".hn-nav-raw a[href^='edit-config']")
+                .Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+            foreach (var href in hrefs)
+            {
+                Assert.That(editors.Any(e => e.Contains(href, StringComparison.Ordinal)), Is.True, $"{group}: {href}");
+            }
+        }
+
+        Assert.That(menu.Find("#nav-raw-editors-players").TextContent, Does.Contain("More player data"));
+        Assert.That(menu.Find("#nav-raw-editors-system").TextContent, Does.Contain("Raw data editors"));
+
+        // Each raw data editor is listed once in the whole menu.
+        var allEditors = menu.FindAll(".hn-nav-raw a[href]").Select(a => a.GetAttribute("href")).ToList();
+        Assert.That(allEditors, Is.Unique);
+        Assert.That(allEditors, Has.Count.EqualTo(AdminNavCatalog.Groups.Sum(g => ConfigNavMenu.EntriesFor(g.Id, Guid.Empty).Count)));
+    }
+
+    /// <summary>A raw data editor (or an item opened from its grid) opens the group which lists it.</summary>
+    [Test]
+    public void ARawEditorOpensItsGroup()
+    {
+        var groups = AdminNavCatalog.Groups.Select(g => g.Id).ToList();
+        var id = Guid.NewGuid();
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.items.itemdefinition/" + Guid.NewGuid(), groups, id), Is.EqualTo("items"));
+        Assert.That(ConfigNavMenu.GroupOf($"edit-config/hnmo.datamodel.configuration.gameconfiguration/{id}/hide-collections", groups, id), Is.EqualTo("rules"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.gameconfiguration", groups, id), Is.EqualTo("system"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.configuration.skill", groups, id), Is.EqualTo("skills"));
+        Assert.That(ConfigNavMenu.GroupOf("accounts", groups, id), Is.Null);
+    }
+
+    /// <summary>
+    /// The Recent list, the Basic/All switch and the System and Inspect dropdowns are gone (#506 Phase 2, "Remove").
+    /// Their pages are in the groups: team and API keys under Admin profile, the developer pages under System.
+    /// </summary>
+    [Test]
+    public void RecentBasicAllAndTheSystemAndInspectDropdownsAreGone()
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
+
+        Assert.That(menu.FindAll("#nav-mode-basic, #nav-mode-advanced, .hn-nav-mode, #nav-recent"), Is.Empty);
+        Assert.That(menu.Markup, Does.Not.Contain(">Recent<").And.Not.Contain("All pages"));
+
+        // No dropdown at all: the raw data editors are plain links in the groups.
+        OpenAllGroups(menu);
+        Assert.That(menu.FindAll("li.dropdown, .dropdown-item"), Is.Empty);
+
+        var profile = menu.Find("#nav-group-items-profile");
+        foreach (var route in new[] { "team", "users", "api-keys", "account/security", "audit", "bank-topups", "topup-milestones" })
+        {
+            Assert.That(profile.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var system = menu.Find("#nav-group-items-system");
+        foreach (var route in new[] { "setup", "network-analyzer", "config-captions", "create-game-server" })
+        {
+            Assert.That(system.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
+        }
+
+        var skills = menu.Find("#nav-group-items-skills");
+        Assert.That(skills.QuerySelectorAll("a[href^='edit-config-grid/']"), Has.Length.EqualTo(ConfigNavMenu.SkillAndClassEntries.Count));
+
+        // Every page is linked once in the groups.
+        var links = menu.FindAll(".hn-nav-group__items a.nav-link[href]")
+            .Select(a => a.GetAttribute("href"))
+            .Where(h => h is not null && !h.StartsWith("edit-", StringComparison.Ordinal))
+            .ToList();
+        Assert.That(links, Is.Unique);
+    }
+
+    /// <summary>
+    /// The Dashboard group is open at first, the others open and close with a click on their heading.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
-    public async Task SystemAndInspectPagesAreGrouped()
+    public async Task GroupsOpenAndCloseAsync()
     {
-        using var context = CreateContext(AdminPolicies.Administrator);
-        var menu = context.Render<NavMenu>();
-        menu.WaitForState(() => menu.FindAll("a.nav-link[href='setup']").Count == 1, TimeSpan.FromSeconds(30));
+        using var context = CreateContext(loaded: true, AllPolicies);
+        var menu = RenderLoaded(context);
 
-        var groups = menu.FindAll("li.dropdown");
-        var system = groups[0];
-        var inspect = groups[1];
-        Assert.That(system.QuerySelectorAll("a[href='users']"), Has.Length.EqualTo(1));
-        Assert.That(system.QuerySelectorAll("a[href='api-keys']"), Has.Length.EqualTo(1));
-        Assert.That(inspect.QuerySelectorAll("a[href='network-analyzer']"), Has.Length.EqualTo(1));
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Is.Empty);
+        Assert.That(menu.Find("#nav-group-dashboard").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(menu.FindAll("a[href='logged-in']"), Has.Count.EqualTo(1));
+        Assert.That(menu.Find("#nav-group-players").GetAttribute("aria-expanded"), Is.EqualTo("false"));
+        Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
 
-        // The clicks are awaited, because they may be queued behind the end of the background loading.
-        await menu.FindAll("li.dropdown > a.dropdown-toggle")[0].ClickAsync().ConfigureAwait(false);
+        await Click(menu, "#nav-group-players").ConfigureAwait(false);
+        Assert.That(menu.Find("#nav-group-players").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+        Assert.That(menu.FindAll("a[href='guilds']"), Has.Count.EqualTo(1));
 
-        Assert.That(menu.FindAll("li.dropdown")[0].ClassList, Does.Contain("expanded"));
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Has.Count.EqualTo(1));
+        await Click(menu, "#nav-group-players").ConfigureAwait(false);
+        Assert.That(menu.FindAll("a[href='guilds']"), Is.Empty);
 
-        await menu.FindAll("li.dropdown > a.dropdown-toggle")[1].ClickAsync().ConfigureAwait(false);
+        await Click(menu, "#nav-group-dashboard").ConfigureAwait(false);
+        Assert.That(menu.FindAll("a[href='logged-in']"), Is.Empty);
+    }
 
-        Assert.That(menu.FindAll("li.dropdown > div.show"), Has.Count.EqualTo(2));
+    /// <summary>
+    /// i128: the menu hides what a person can't use. Someone with only the Operator policy sees no
+    /// Administrator page, but still the pages without a policy (their own 2FA page).
+    /// </summary>
+    [Test]
+    public void PagesSomeoneCannotOpenAreHidden()
+    {
+        using var context = CreateContext(loaded: true, AdminPolicies.Operator);
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        Assert.That(routes, Does.Contain("account/security"));
+        Assert.That(routes, Does.Not.Contain("users").And.Not.Contain("team").And.Not.Contain("setup"));
+        foreach (var route in routes)
+        {
+            Assert.That(AdminNavAccess.PolicyFor(route), Is.Null.Or.EqualTo(AdminPolicies.Operator), route);
+        }
+
+        // The pages moved out of the former Advanced group stay hidden: they need the Administrator policy.
+        foreach (var (route, _) in MovedPages)
+        {
+            Assert.That(AdminNavAccess.PolicyFor(route), Is.EqualTo(AdminPolicies.Administrator), route);
+            Assert.That(routes, Does.Not.Contain(route), route);
+        }
+
+        // No raw data editors (nor the player data) either: they need the Administrator policy.
+        Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw, [id^='nav-raw-editors']"), Is.Empty);
+        Assert.That(menu.FindAll("li[data-nav-group='skills'], li[data-nav-group='advanced']"), Is.Empty);
+    }
+
+    /// <summary>
+    /// i043: every menu entry carries its scope dot (shared, this season, or one season), and the legend under the
+    /// menu explains the dots.
+    /// </summary>
+    [Test]
+    public void EveryEntryHasAScopeDotAndTheMenuALegend()
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        context.Services.AddSingleton(new AdminPanelSeason(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix));
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var links = menu.FindAll(".hn-nav-group__items li.nav-item:not(.hn-nav-raw) > a.nav-link");
+        Assert.That(links, Is.Not.Empty);
+        foreach (var link in links)
+        {
+            var route = link.GetAttribute("href") ?? string.Empty;
+            if (route.StartsWith("/grafana", StringComparison.Ordinal))
+            {
+                continue; // the log explorer link, not a page of the panel
+            }
+
+            var entry = AdminNavCatalog.FindByRoute(route);
+            Assert.That(entry, Is.Not.Null, route);
+            var dot = link.QuerySelector(".hn-scope-dot");
+            Assert.That(dot, Is.Not.Null, route);
+            Assert.That(dot!.GetAttribute("data-scope"), Is.EqualTo(AdminNavScopeBadge.For(entry!).Kind), route);
+        }
+
+        Assert.That(menu.Find("a.nav-link[href='accounts'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("shared"));
+        Assert.That(menu.Find("a.nav-link[href='guilds'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("season"));
+        Assert.That(menu.Find("a.nav-link[href='s9-events'] .hn-scope-dot").GetAttribute("data-scope"), Is.EqualTo("s9"));
+        var legend = menu.Find("#nav-scope-legend").TextContent;
+        Assert.That(legend, Does.Contain("Shared · all seasons").And.Contain("This season only").And.Contain("Season 9 only"));
+    }
+
+    /// <summary>
+    /// i043: a page whose game feature runs in some seasons only is left out of the other seasons' menus
+    /// (Arena only in the Arena, Season 9 systems only in Season 9, Mount Chain never in the Arena); the Season 9
+    /// events, which a switch can let run elsewhere, stay with their "Season 9 only" badge.
+    /// </summary>
+    /// <param name="season">The season of the panel.</param>
+    /// <param name="shown">The season pages the menu shows.</param>
+    /// <param name="hidden">The season pages the menu leaves out.</param>
+    [TestCase("s6", new[] { "s9-events", "mounts" }, new[] { "arena", "s9-systems" })]
+    [TestCase("s9", new[] { "s9-events", "mounts", "s9-systems" }, new[] { "arena" })]
+    [TestCase("arena", new[] { "s9-events", "arena" }, new[] { "mounts", "s9-systems" })]
+    public void PagesForOtherSeasonsAreHidden(string season, string[] shown, string[] hidden)
+    {
+        using var context = CreateContext(loaded: true, AllPolicies);
+        context.Services.AddSingleton(new AdminPanelSeason(season));
+        var menu = RenderLoaded(context);
+        OpenAllGroups(menu);
+
+        var routes = menu.FindAll(".hn-nav-group__items a.nav-link[href]").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        Assert.That(routes, Is.SupersetOf(shown));
+        foreach (var route in hidden)
+        {
+            Assert.That(routes, Does.Not.Contain(route), route);
+        }
     }
 
     /// <summary>
@@ -87,7 +340,7 @@ public class NavMenuTests
     {
         var canConnect = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var canConnectStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var context = CreateContext(AdminPolicies.Administrator);
+        using var context = CreateContext(loaded: false, AdminPolicies.Administrator);
         Mock.Get(context.Services.GetRequiredService<IMigratableDatabaseContextProvider>())
             .Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>()))
             .Returns(() =>
@@ -106,7 +359,44 @@ public class NavMenuTests
         Assert.DoesNotThrowAsync(() => menu.Find("button.navbar-toggler").ClickAsync());
     }
 
-    private static BunitContext CreateContext(params string[] policies)
+    private static IRenderedComponent<NavMenu> RenderLoaded(BunitContext context)
+    {
+        var menu = context.Render<NavMenu>();
+        // Loaded: the full menu (Players only shows with a game configuration), no Loading or Setup link.
+        menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+        return menu;
+    }
+
+    /// <summary>
+    /// Clicks an element. The background update check of the menu may render it between finding the element
+    /// and clicking it; the click is then tried again on the new render.
+    /// </summary>
+    private static async Task Click(IRenderedComponent<NavMenu> menu, string selector)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await menu.Find(selector).ClickAsync().ConfigureAwait(false);
+                return;
+            }
+            catch (Bunit.Rendering.UnknownEventHandlerIdException) when (attempt < 10)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void OpenAllGroups(IRenderedComponent<NavMenu> menu)
+    {
+        const string closed = ".hn-nav-group__toggle[aria-expanded='false']";
+        while (menu.FindAll(closed).Count > 0)
+        {
+            Click(menu, closed).GetAwaiter().GetResult();
+        }
+    }
+
+    private static BunitContext CreateContext(bool loaded, params string[] policies)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -116,7 +406,16 @@ public class NavMenuTests
         authorization.SetPolicies(policies);
 
         var contextProvider = new Mock<IMigratableDatabaseContextProvider>();
-        contextProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        contextProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(loaded);
+        if (loaded)
+        {
+            var configurationContext = new Mock<IConfigurationContext>();
+            configurationContext.Setup(c => c.GetDefaultGameConfigurationIdAsync(It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<Guid?>(Guid.NewGuid()));
+            contextProvider.Setup(p => p.DatabaseExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            contextProvider.Setup(p => p.CreateNewConfigurationContext()).Returns(configurationContext.Object);
+        }
+
         var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
 
         context.Services.AddSingleton(contextProvider.Object);

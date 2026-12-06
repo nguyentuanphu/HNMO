@@ -51,23 +51,34 @@ public sealed class PoisonMagicEffect : MagicEffect
         this._damageTimer.Dispose();
     }
 
+    /// <summary>
+    /// Applies the damage of one tick of the poison, as the damage timer does every 3 seconds; nothing once the effect ended
+    /// or the owner died.
+    /// </summary>
+    /// <returns>The applied damage; 0, if none was applied.</returns>
+    internal async ValueTask<uint> ApplyDamageTickAsync()
+    {
+        if (!this.Owner.IsAlive || this.IsDisposed || this.IsDisposing)
+        {
+            return 0;
+        }
+
+        var damage = this.Owner.Attributes[Stats.CurrentHealth] * this.Attacker.Attributes[Stats.PoisonDamageMultiplier];
+        if (damage <= 0)
+        {
+            return 0;
+        }
+
+        await this.Owner.ApplyPoisonDamageAsync(this.Attacker, (uint)damage).ConfigureAwait(false);
+        return (uint)damage;
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
     private async void OnDamageTimerElapsed(object? sender, ElapsedEventArgs e)
     {
         try
         {
-            if (!this.Owner.IsAlive || this.IsDisposed || this.IsDisposing)
-            {
-                return;
-            }
-
-            var damage = this.Owner.Attributes[Stats.CurrentHealth] * this.Attacker.Attributes[Stats.PoisonDamageMultiplier];
-            if (damage <= 0)
-            {
-                return;
-            }
-
-            await this.Owner.ApplyPoisonDamageAsync(this.Attacker, (uint)damage).ConfigureAwait(false);
+            await this.ApplyDamageTickAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

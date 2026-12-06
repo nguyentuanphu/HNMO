@@ -1,0 +1,2 @@
+pair,slot,variant,phase,startedAt,ok,failReason,adapter,readyMs,altzDelayMs,altzPanelMs,monsterMs,monsterBuiltMs,skillMs,skillCreatedMs,glowMs,glowBuiltMs,longTasks10s,longTaskMs10s,longTaskMax10s,glowMeshes,loginRetries,errors
+0,0,B,cold,2026-12-03T16:07:39.451Z,0,panel never visible,"ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)",6656.5,,,255.2,215.4,522,543.3,286.1,265.1,1,201,201,40,0,

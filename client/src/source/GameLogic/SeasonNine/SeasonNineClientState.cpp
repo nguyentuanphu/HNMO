@@ -95,6 +95,7 @@ void SeasonNineClientState::Reset()
     m_requested = false;
     m_isSeasonNineRealm = false;
     m_minimapMarkers = true;
+    m_cashShopEnabled = true;
     m_muun = {};
     m_pentagram = {};
 }
@@ -109,7 +110,7 @@ void SeasonNineClientState::RequestAllOnce()
     m_requested = true;
     SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
     SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
-    SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0);
+    SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
 }
 
 bool SeasonNineClientState::HandlePacket(const BYTE* data, int32_t size)
@@ -206,6 +207,7 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
 
     m_isSeasonNineRealm = true;
     m_minimapMarkers = parsed.value("minimap", true);
+    m_cashShopEnabled = parsed.value("cashShop", true);
 }
 
 void SeasonNineClientState::HandleMuunJson(const std::string& jsonText)

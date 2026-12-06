@@ -20,12 +20,6 @@
 
     private bool _isTwoFactorSetupPending;
 
-    private string SeasonName => HNMO.Interfaces.HnmoSeasonInstance.Current switch
-    {
-        HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
-        HNMO.Interfaces.HnmoSeasonInstance.Arena => Resources.ArenaButton,
-        _ => Resources.SeasonSixButton,
-    };
     private AdminNavigationPreferences? _prefs;
 
     private AdminNavigationPreferences Preferences =>
@@ -46,7 +40,6 @@
     {
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
-        this.Preferences.RecordVisit(this.CurrentRouteKey);
     }
 
     private static string L(string en, string vi) =>
@@ -90,17 +83,20 @@
     <main>
         <header class="main-header navbar navbar-expand border-bottom">
             <div class="container-fluid px-4">
+                @* The header (#506 Phase 2): season switcher, search, EN/VI and the host clock; the admin profile menu
+                   at the top right. The season switcher replaces the old season badge (each season has its own panel). *@
                 <div class="header-content d-flex align-items-center w-100">
-                    @* Which season this panel sets up: each season has its own admin panel (seasons plan, step 2). *@
-                    <a href="/" class="hn-season-badge hn-season-@HNMO.Interfaces.HnmoSeasonInstance.Current me-3" id="season-badge"
-                       title="@string.Format(Resources.SeasonBadgeTitle, this.SeasonName)">@this.SeasonName</a>
-                    <AdminWebsiteBrand />
+                    <div class="header-season"><SeasonSwitcher /></div>
                     <div class="header-search flex-grow-1">
                         <ConfigurationSearch />
                     </div>
-                    <div class="header-actions ms-3 d-flex align-items-center">
+                    <div class="header-tools d-flex align-items-center">
+                        <LanguageSwitch />
+                        <HostClock />
+                    </div>
+                    <div class="header-actions d-flex align-items-center">
                         <ThemeSelector IsDark="@this.IsDarkTheme" />
-                        <div class="ms-3"><LoginDisplay /></div>
+                        <LoginDisplay />
                     </div>
                 </div>
             </div>
@@ -108,7 +104,13 @@
 
         <div class="breadcrumb-bar px-4 py-3">
             <div class="d-flex align-items-center justify-content-between gap-2 w-100">
-                <BreadcrumbNavigation />
+                <div class="breadcrumb-main d-flex align-items-center flex-wrap gap-2">
+                    <BreadcrumbNavigation />
+                    @if (this.CurrentNavEntry is { } scopedEntry)
+                    {
+                        <ScopeBadge Badge="@AdminNavScopeBadge.For(scopedEntry)" Id="page-scope-badge" />
+                    }
+                </div>
                 <div class="d-flex align-items-center gap-2">
                     <button type="button"
                             id="toggle-favourite-page"
@@ -131,7 +133,7 @@
             {
                 var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
                 <div class="alert alert-danger" role="alert" id="folder-seat-banner">
-                    @L($"No player can log in to this HNMO folder: the licence lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or get a licence for more folders from the HNMO developer; this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: giấy phép chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc xin nhà phát triển HNMO giấy phép cho nhiều thư mục hơn; sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                 </div>
             }
 
@@ -144,13 +146,13 @@
                 <div class="alert @(graceOver ? "alert-danger" : "alert-warning")" role="alert" id="licence-grace-banner">
                     @if (graceOver)
                     {
-                        @L($"More than {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players were in the game at once ({startedText}); the week of grace ended {endsText}, so at most {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players can play at once now. Get a licence from the HNMO developer to raise it.", $"Đã có hơn {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc ({startedText}); tuần ân hạn đã hết lúc {endsText}, nên bây giờ chỉ tối đa {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc. Hãy xin giấy phép từ nhà phát triển HNMO để nâng giới hạn.")
+                        @L($"More than {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players were in the game at once ({startedText}); the week of grace ended {endsText}, so at most {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players can play at once now. A paid plan raises it (Server plan page).", $"Đã có hơn {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc ({startedText}); tuần ân hạn đã hết lúc {endsText}, nên bây giờ chỉ tối đa {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc. Gói trả phí nâng giới hạn này (trang Gói máy chủ).")
                     }
                     else
                     {
-                        @L($"More than {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players were in the game at once ({startedText}). They may keep playing until {endsText}; then the server goes back to {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players at once unless a licence is in place. Pay for a licence from the HNMO developer to keep them.", $"Đã có hơn {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc ({startedText}). Họ vẫn chơi được đến {endsText}; sau đó server quay về tối đa {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người cùng lúc nếu chưa có giấy phép. Hãy thanh toán giấy phép với nhà phát triển HNMO để giữ họ.")
+                        @L($"More than {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players were in the game at once ({startedText}). They may keep playing until {endsText}; then the server goes back to {HNMO.GameLogic.LicensedPlayerLimit.Maximum} players at once unless a paid plan is in place. A paid plan keeps them.", $"Đã có hơn {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người chơi cùng lúc ({startedText}). Họ vẫn chơi được đến {endsText}; sau đó server quay về tối đa {HNMO.GameLogic.LicensedPlayerLimit.Maximum} người cùng lúc nếu chưa có gói trả phí. Gói trả phí giữ được họ.")
                     }
-                    <a class="btn btn-sm btn-light ms-2" href="host-settings#license-card">@L("Licence", "Giấy phép")</a>
+                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }
             @if (this._isTwoFactorSetupPending)
@@ -203,6 +205,25 @@
       }
     }
   });
+})();
+(() => {
+  // i051: the browser remembers per page whether the help section is open.
+  if (window.__hnmoPageHelpBound) return;
+  window.__hnmoPageHelpBound = true;
+  const key = () => 'hnmo-help:' + location.pathname;
+  const restore = (el) => {
+    if (el.dataset.helpRestored === key()) return;
+    el.dataset.helpRestored = key();
+    try { el.open = localStorage.getItem(key()) === 'open'; } catch { }
+  };
+  document.addEventListener('toggle', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLDetailsElement) || !el.classList.contains('page-help') || el.dataset.helpRestored !== key()) return;
+    try { localStorage.setItem(key(), el.open ? 'open' : 'closed'); } catch { }
+  }, true);
+  const scan = () => document.querySelectorAll('details.page-help').forEach(restore);
+  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  scan();
 })();
 </script>
 

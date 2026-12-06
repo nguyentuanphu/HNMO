@@ -1,0 +1,12 @@
+{
+  "detail": "Owner 2 Dec decisions: the desktop client updates from the HOST's server (not from the developer's hub), brand (name, logo, colours) is read from the host at run time with one build for all hosts (icon and exe name stay generic), and the executable is replaced by a small launcher that swaps files and restarts (Windows) or a full new app bundle (macOS). Data, themes, shaders and config update per file by SHA-256. Flow: developer releases -> host presses Update in the admin panel (existing updater: downloads changed files, backs up the save, rolls back on failure) -> the host's folder now holds the new desktop client files and a client manifest -> each player's client asks its own host for the minimum version and the changed files, verifies hashes and applies them; a client below the minimum version cannot join. Admin panel (Control page, Update section): a Desktop client card with the version the hub offers, the version the host serves, how many players are on the current version (clients report their version), a minimum-version setting with a force-update switch, a message shown to players, per-OS file sizes, and the update log with rollback. macOS signing and notarization are POSTPONED (no Apple Developer budget): the app stays ad-hoc signed and still runs; Mac players open it the first time with right-click > Open or xattr -d com.apple.quarantine; the updater clears the quarantine flag on bundles it verified by SHA-256 and re-applies the ad-hoc signature. Later, owner-only: Apple Developer Program, Developer ID certificate, notarization; game data (Data, S9 pack) distribution rules inside the friend group.",
+  "group": "Platforms and packaging",
+  "note": "Owner 3 Dec chose option 2: Tier 1 core (signed envelope, versions, anti-downgrade, journal, health ACK, rollback, host data and branding allowlists) plus Windows x64 only; macOS keeps only the interface contract until Phase 1 passes on real Intel and Apple Silicon Macs; Tier 2 later. No right to push, merge, publish or deploy. Antigravity is nearly out of usage: Claude takes this over after #509 Phase 1 is accepted (Design Note v2, test matrix and source map are on #506).",
+  "order": 130,
+  "source": "Owner 2 Dec",
+  "status": "todo",
+  "title": "Desktop client updates from the host, with the host's brand",
+  "updatedAt": "2026-12-03T08:30:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

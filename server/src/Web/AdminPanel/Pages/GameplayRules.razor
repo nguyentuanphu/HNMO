@@ -8,22 +8,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Gameplay rules & happy hours", "Luật bản đồ, Giờ vàng & Giới hạn chiến đấu")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Gameplay rules & happy hours", "Luật bản đồ, Giờ vàng & Giới hạn chiến đấu")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="gr-help-btn" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextGameplayRules" />
-<p class="text-muted">@L("Configure per-map PvP/PK/rate overrides, Sydney-scheduled Happy Hour bonus events (with chat notices and timetable integration), and hit damage / PvP / Castle Siege combat limits.", "Cấu hình PvP/PK/tỉ lệ EXP-Rớt đồ theo từng bản đồ, Giờ vàng theo giờ Sydney (tự thông báo chat và hiện lịch sự kiện), cùng giới hạn sát thương PvP / Công Thành.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="gameplay-rules-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Each feature is OFF by default until you check Enabled and click its Save button.", "Mỗi tính năng mặc định TẮT cho tới khi bạn tick Bật và nhấn Lưu.")</li>
-            <li>@L("Bonus event start times use Sydney local time (Australia/Sydney) and combine cleanly with per-map EXP and drop modifiers.", "Thời gian Giờ vàng tính theo giờ địa phương Sydney và tự động cộng dồn với thưởng EXP / Rớt đồ của từng bản đồ.")</li>
-            <li>@L("Set Max Damage Per Hit to 0 for unlimited damage, or configure a cap plus PvP and Valley of Loren (Castle Siege) reductions.", "Đặt Sát thương tối đa = 0 để không giới hạn, hoặc thiết lập trần sát thương cùng % giảm PvP / Công Thành.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextGameplayRules">
+    <ul class="mb-0 mt-1">
+        <li>@L("Each feature is OFF by default until you check Enabled and click its Save button.", "Mỗi tính năng mặc định TẮT cho tới khi bạn tick Bật và nhấn Lưu.")</li>
+        <li>@L("Bonus event start times use Sydney local time (Australia/Sydney) and combine cleanly with per-map EXP and drop modifiers.", "Thời gian Giờ vàng tính theo giờ địa phương Sydney và tự động cộng dồn với thưởng EXP / Rớt đồ của từng bản đồ.")</li>
+        <li>@L("Set Max Damage Per Hit to 0 for unlimited damage, or configure a cap plus PvP and Valley of Loren (Castle Siege) reductions.", "Đặt Sát thương tối đa = 0 để không giới hạn, hoặc thiết lập trần sát thương cùng % giảm PvP / Công Thành.")</li>
+    </ul>
+</PageHelp>
 
 @if (this._isLoading)
 {
@@ -179,7 +171,13 @@ else
 
     <section class="card mt-3" id="gr-monster-ai-card">
         <div class="card-body">
-            <h2 class="h5 mb-2">@L("4. Monster chase, leash & heal", "4. Quái đuổi theo, quay về bãi & hồi máu")</h2>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">@L("4. Monster chase, leash & heal", "4. Quái đuổi theo, quay về bãi & hồi máu")</h2>
+                <div class="form-check">
+                    <input class="form-check-input" id="gr-mob-active" type="checkbox" @bind="this._monsterAiActive" />
+                    <label class="form-check-label" for="gr-mob-active">@L("Enabled", "Bật")</label>
+                </div>
+            </div>
             <div class="row g-2 mb-3">
                 <div class="col-md-3 d-flex align-items-center">
                     <div class="form-check">

@@ -30,6 +30,16 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         { 36, 151 }, // Soldier
         { 711, 351 }, // Spirit Wolf (HNMO skill): Splinter Wolf
         { 721, 37 }, // Little Demon (HNMO skill): Devil
+        { 432, 597 }, // Summon Satyros (master skill): Summoned Satyros of the Season 9 suite
+    };
+
+    /// <summary>
+    /// The monster which a summon skill summons where the realm has no monster of <see cref="SummonSkillToMonsterMapping"/>:
+    /// Summon Satyros summons Kanturu's Satyros in the Season 6.3 realm.
+    /// </summary>
+    private static readonly Dictionary<short, short> SummonFallbackMapping = new()
+    {
+        { 432, 353 },
     };
 
     /// <inheritdoc/>
@@ -128,7 +138,8 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         if (skill.SkillType == SkillType.SummonMonster)
         {
             if (SummonSkillToMonsterMapping.TryGetValue(skill.Number, out var monsterNumber)
-                && player.GameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == monsterNumber) is { } monsterDefinition)
+                && (player.GameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == monsterNumber)
+                    ?? (SummonFallbackMapping.TryGetValue(skill.Number, out var fallbackNumber) ? player.GameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == fallbackNumber) : null)) is { } monsterDefinition)
             {
                 await player.CreateSummonedMonsterAsync(monsterDefinition).ConfigureAwait(false);
             }

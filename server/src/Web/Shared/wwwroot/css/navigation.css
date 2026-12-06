@@ -183,71 +183,6 @@
   margin-left: auto;
 }
 
-/* Collapsible groups */
-.sidebar li.dropdown > div {
-  display: none;
-}
-
-.sidebar li.dropdown > div.show {
-  display: block;
-  position: relative;
-  margin: 0.15rem 0 0.35rem 1.35rem;
-  width: calc(100% - 1.35rem);
-  padding: 0.15rem 0 0.15rem 0.6rem;
-  background: transparent;
-  border: none;
-  border-left: 1px solid var(--hn-sidebar-border);
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.sidebar li.dropdown > a::after {
-  margin-left: auto;
-  border: none;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  opacity: 0.6;
-  transition: transform 0.2s ease;
-}
-
-.sidebar li.dropdown.expanded > a::after {
-  transform: rotate(45deg);
-}
-
-.sidebar .dropdown-item {
-  display: flex;
-  align-items: center;
-  color: var(--hn-sidebar-text);
-  font-size: 0.83rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 6px;
-  white-space: normal;
-  line-height: 1.25;
-  text-decoration: none;
-}
-
-.sidebar .dropdown-item:hover,
-.sidebar .dropdown-item:focus {
-  background-color: var(--hn-sidebar-hover);
-  color: var(--hn-sidebar-text-strong);
-}
-
-.sidebar .dropdown-item.active {
-  background-color: var(--hn-sidebar-active);
-  color: var(--hn-sidebar-text-strong);
-}
-
-.sidebar .dropdown-item .badge {
-  margin-left: auto;
-}
-
-.sidebar hr.dropdown-divider {
-  border-color: var(--hn-sidebar-border);
-}
-
 /* Footer with language and about */
 .nav-footer {
   margin-top: auto;
@@ -322,39 +257,287 @@
   }
 }
 
-/* Basic / All pages: both choices visible, the one in use filled in. */
-.sidebar .hn-nav-mode {
-  display: flex;
-  gap: 2px;
-  margin: 0.5rem 0.75rem 0.25rem;
-  padding: 3px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06);
+/* Menu groups (#506 Phase 2): each group heading opens and closes its pages. */
+.sidebar .hn-nav-group {
+  padding: 0.2rem 0.5rem;
 }
 
-.sidebar .hn-nav-mode__option {
-  flex: 1;
+.sidebar .hn-nav-group:not(:first-child) {
+  margin-top: 0.15rem;
+}
+
+.sidebar .hn-nav-group__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.6rem;
   border: 0;
-  border-radius: 7px;
-  padding: 0.3rem 0.5rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--hn-sidebar-text);
+  border-radius: 8px;
   background: transparent;
+  color: var(--hn-sidebar-text-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
   cursor: pointer;
 }
 
-.sidebar .hn-nav-mode__option:hover {
-  color: var(--hn-sidebar-text-strong);
+.sidebar .hn-nav-group__toggle:hover {
+  background: var(--hn-sidebar-hover);
 }
 
-.sidebar .hn-nav-mode__option.is-on {
-  background: var(--hn-sidebar-active);
-  color: var(--hn-sidebar-text-strong);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-.sidebar .hn-nav-mode__option:focus-visible {
+.sidebar .hn-nav-group__toggle:focus-visible {
   outline: 2px solid var(--hn-sidebar-active-bar);
   outline-offset: 1px;
+}
+
+.sidebar .hn-nav-group__name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sidebar .hn-nav-group__count {
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--hn-sidebar-section);
+}
+
+.sidebar .hn-nav-group__chevron {
+  font-size: 0.65rem;
+  color: var(--hn-sidebar-section);
+}
+
+.sidebar .hn-nav-group.is-open .hn-nav-group__toggle {
+  color: var(--hn-accent);
+}
+
+.sidebar .hn-nav-group__items {
+  list-style: none;
+}
+
+.sidebar .hn-nav-group__items > .nav {
+  padding: 0.1rem 0 0.25rem;
+}
+
+.sidebar .nav-subsection {
+  list-style: none;
+  padding: 0.55rem 1.5rem 0.15rem 2.25rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--hn-sidebar-section);
+}
+
+/* Header (#506 Phase 2): season switcher, EN/VI, host clock and the admin profile menu. */
+.hn-season-switch,
+.hn-lang-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--hn-border);
+  border-radius: 10px;
+  background: var(--hn-surface-2);
+}
+
+.hn-season-switch__option,
+.hn-lang-switch__option {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.7rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hn-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hn-season-switch__option:hover,
+.hn-lang-switch__option:hover {
+  background: var(--hn-surface-hover);
+  color: var(--hn-text);
+}
+
+.hn-season-switch__option.is-current,
+.hn-lang-switch__option.is-on {
+  background: var(--hn-accent);
+  color: #1a1408;
+}
+
+.hn-season-switch__option.is-off {
+  color: var(--hn-text-faint);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.hn-season-switch__option.is-off:hover {
+  background: transparent;
+  color: var(--hn-text-faint);
+}
+
+.hn-season-switch__option:focus-visible,
+.hn-lang-switch__option:focus-visible,
+.hn-profile__item:focus-visible {
+  outline: 2px solid var(--hn-brand);
+  outline-offset: 1px;
+}
+
+.hn-host-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--hn-border);
+  border-radius: 10px;
+  color: var(--hn-text-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.hn-host-clock__zone {
+  color: var(--hn-text-faint);
+}
+
+.hn-profile {
+  position: relative;
+}
+
+.hn-profile__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  max-width: 16rem;
+}
+
+.hn-profile__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hn-profile__chevron {
+  font-size: 0.65rem;
+}
+
+.hn-profile__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 1050;
+  width: 18rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  padding: 0.4rem;
+  border: 1px solid var(--hn-border);
+  border-radius: 12px;
+  background: var(--hn-surface);
+  box-shadow: var(--hn-shadow-lg);
+}
+
+.hn-profile__section {
+  padding: 0.55rem 0.6rem 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hn-text-faint);
+}
+
+.hn-profile__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hn-text);
+  font-size: 0.875rem;
+  text-align: left;
+  text-decoration: none;
+}
+
+.hn-profile__item:hover {
+  background: var(--hn-surface-hover);
+  color: var(--hn-text);
+}
+
+.hn-profile__divider {
+  margin: 0.35rem 0.25rem;
+  border-top: 1px solid var(--hn-border);
+}
+
+/* Scope badges (#506 Phase 2): what a page applies to. A dot on each menu entry, a pill next to the page title,
+   and a legend under the menu. Colours follow the owner-reviewed mock. */
+.hn-scope-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  margin-top: 0.45rem;
+  margin-left: 0.4rem;
+}
+
+.hn-scope-dot--shared { background: #6aa7ff; }
+.hn-scope-dot--season { background: #7cc58a; }
+.hn-scope-dot--s6 { background: #e0b45a; }
+.hn-scope-dot--s9 { background: #5fc4d8; }
+.hn-scope-dot--arena { background: #e08a5a; }
+
+.hn-scope-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hn-scope-badge--shared { background: #dbe8ff; color: #123a73; }
+.hn-scope-badge--season { background: #dcf1e0; color: #1d4d27; }
+.hn-scope-badge--s6 { background: #f8ebcc; color: #5c4210; }
+.hn-scope-badge--s9 { background: #d3f0f5; color: #0f4b56; }
+.hn-scope-badge--arena { background: #fbe1d2; color: #6a2f10; }
+
+[data-bs-theme=dark] .hn-scope-badge--shared { background: #1d2d4a; color: #a9c9ff; }
+[data-bs-theme=dark] .hn-scope-badge--season { background: #1e3324; color: #a9e0b4; }
+[data-bs-theme=dark] .hn-scope-badge--s6 { background: #3a2e14; color: #f3cf86; }
+[data-bs-theme=dark] .hn-scope-badge--s9 { background: #163a42; color: #a7e6f2; }
+[data-bs-theme=dark] .hn-scope-badge--arena { background: #3d2516; color: #f2b996; }
+
+.sidebar .hn-scope-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 1.5rem 0;
+  border-top: 1px solid var(--hn-sidebar-border);
+  font-size: 0.72rem;
+  color: var(--hn-sidebar-desc, #8f99ad);
+}
+
+.sidebar .hn-scope-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sidebar .hn-scope-legend .hn-scope-dot {
+  margin: 0;
 }

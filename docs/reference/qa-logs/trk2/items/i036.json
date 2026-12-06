@@ -1,0 +1,12 @@
+{
+  "detail": "Backup Restore, delete admin user, reset 2FA, remove account link, World Editor delete.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in 0264461e4 (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 36,
+  "source": "#506",
+  "status": "doing",
+  "title": "Confirm before destructive buttons",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

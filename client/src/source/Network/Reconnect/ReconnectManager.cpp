@@ -4,6 +4,11 @@
 #include <cmath>
 #include <cwchar>
 
+#include "Core/Utilities/Log/MuLogger.h"
+#include "Network/EndpointForLog.h"
+#include "Network/Reconnect/Rediscovery.h"
+#include "Network/Reconnect/StandbyCheck.h"
+#include "Network/Server/ConnectionInfoPacket.h"
 #include "Network/Server/WSclient.h"   // SocketClient, ConnectForLogin, DeleteSocket,
                                        // ResetClientToLoginScene, protocol states
 #include "Scenes/SceneCore.h"          // SceneFlag
@@ -14,6 +19,7 @@
 #include "MUHelper/MuHelper.h"         // MUHelper::g_MuHelper
 #include "UI/Chat/ChatMessages.h"
 #include "I18N/All.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 // Timing (milliseconds). WorldTime is the wall-clock ms timer the rest of the
 // client uses for timeouts (see ZzzAI.cpp).
@@ -42,12 +48,42 @@ ReconnectManager& ReconnectManager::Instance()
 ReconnectManager::ReconnectManager() = default;
 ReconnectManager::~ReconnectManager() = default;
 
-std::unique_ptr<Connection> ReconnectManager::TakeStandby()
+ReconnectManager::StandbyTake ReconnectManager::TakeStandby()
 {
-    return std::move(m_standby);
+    StandbyTake take;
+    if (!m_standby)
+    {
+        return take;
+    }
+    take.present = true;
+
+    // Log in over the standby only while it still is what it was opened for; otherwise drop it and let the login
+    // scene dial a fresh game server connection (ownership moves out of the manager exactly once either way).
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    StandbyFacts facts;
+    facts.state = m_standby->State();
+    facts.handle = m_standby->GetHandle();
+    facts.kind = m_standbyKind;
+    facts.endpointMatchesCache =
+        m_standbyPort == m_serverPort && wcscmp(m_standbyIp, m_serverIp) == 0;
+    facts.generationCurrent = m_standbyGeneration == m_realmGeneration &&
+                              (m_realmGeneration == 0 || cache.IsCurrentGeneration(m_realmGeneration));
+    take.verdict = CheckStandby(facts);
+    if (take.verdict != StandbyVerdict::Usable)
+    {
+        m_standby.reset();
+        if (take.verdict == StandbyVerdict::StaleGeneration)
+        {
+            m_abortStale = true;
+        }
+        return take;
+    }
+
+    take.connection = std::move(m_standby);
+    return take;
 }
 
-void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port)
+void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port, uint64_t generation, int serverId)
 {
     if (ip == nullptr)
     {
@@ -61,6 +97,18 @@ void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port)
         wcscpy_s(m_serverIp, _countof(m_serverIp), ip);
     }
     m_serverPort = port;
+
+    // A server pick names the server; a reconnect's own dial or a map server change keeps the ID known for this
+    // Realm session, and a greeting of another Realm session forgets it (an ID of the old list means nothing there).
+    if (serverId >= 0)
+    {
+        m_serverId = serverId;
+    }
+    else if (generation != m_realmGeneration)
+    {
+        m_serverId = -1;
+    }
+    m_realmGeneration = generation;
 }
 
 void ReconnectManager::CacheCredentials(const wchar_t* username, const wchar_t* password)
@@ -91,6 +139,8 @@ void ReconnectManager::CacheCharacter(const wchar_t* characterName)
 void ReconnectManager::ClearSession()
 {
     m_hasSession = false;
+    m_realmGeneration = 0;
+    m_serverId = -1;
     m_serverIp[0] = L'\0';
     m_username[0] = L'\0';
     m_password[0] = L'\0';
@@ -113,6 +163,7 @@ void ReconnectManager::RequestBegin()
     // that connection opens do we tear down and re-login over it. This just sets state, so it's safe
     // to call from the render path.
     m_active = true;
+    m_budget.Reset();
     EnterPhase(Phase::Probing);
     // Connect straight away instead of waiting out the first interval, so a brief
     // blip recovers quickly.
@@ -171,12 +222,14 @@ void ReconnectManager::Update()
         m_cancelRequested = false;
         if (m_active)
         {
-            if (m_phase == Phase::Probing && SceneFlag == MAIN_SCENE)
+            if ((m_phase == Phase::Probing || m_phase == Phase::Rediscovering) && SceneFlag == MAIN_SCENE)
             {
                 // The game world is still loaded; its teardown must run between
                 // frames (not mid-render), after which we land on the login
                 // screen. m_beginPending defers it: the main loop calls Begin()
                 // each frame and it fires once the flag is set.
+                m_rediscovery.reset();
+                m_phase = Phase::Probing; // Begin() runs the teardown, then Abort()
                 m_abortAfterTeardown = true;
                 m_beginPending = true;
             }
@@ -184,6 +237,16 @@ void ReconnectManager::Update()
             {
                 Abort();
             }
+        }
+        return;
+    }
+
+    if (m_abortStale)
+    {
+        m_abortStale = false;
+        if (m_active)
+        {
+            Abort();
         }
         return;
     }
@@ -201,6 +264,7 @@ void ReconnectManager::Update()
     case Phase::SelectingChar:  UpdateSelectingChar(); break;
     case Phase::Joining:        UpdateJoining();       break;
     case Phase::Retrying:       UpdateRetrying();      break;
+    case Phase::Rediscovering:  UpdateRediscovering(); break;
     default:                                           break;
     }
 }
@@ -225,32 +289,73 @@ void ReconnectManager::UpdateProbing()
     PollStandby();
 }
 
+bool ReconnectManager::IsCachedSessionStale() const
+{
+    return IsStaleRealmSession(
+        m_realmGeneration,
+        GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(m_realmGeneration));
+}
+
+bool ReconnectManager::CanDialCachedSession() const
+{
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (m_realmGeneration != 0 && !cache.IsCurrentGeneration(m_realmGeneration))
+    {
+        return false;
+    }
+    return cache.CanDialConnectEndpoint(cache.ActiveRealm());
+}
+
 void ReconnectManager::StartStandby()
 {
+    if (IsCachedSessionStale())
+    {
+        m_abortStale = true;
+        return;
+    }
+    if (!CanDialCachedSession())
+    {
+        m_standby.reset();
+        m_phaseStartTime = WorldTime;
+        return;
+    }
     // The cached address works both as an IP literal and as a host name.
-    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort);
+    m_standbyKind = ConnectionKind::GameServer;
+    m_standbyPort = m_serverPort;
+    m_standbyGeneration = m_realmGeneration;
+    wcscpy_s(m_standbyIp, _countof(m_standbyIp), m_serverIp);
+    m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, m_standbyKind);
     m_phaseStartTime = WorldTime;
 }
 
 void ReconnectManager::PollStandby()
 {
+    if (!m_standby)
+    {
+        if (ElapsedMs() > PROBE_TIMEOUT_MS)
+        {
+            EnterPhase(Phase::Probing);
+        }
+        return;
+    }
     switch (m_standby->State())
     {
     case Network::ConnectionState::Connecting:
         if (ElapsedMs() > PROBE_TIMEOUT_MS)
         {
             m_standby.reset();
-            EnterPhase(Phase::Probing); // no answer in time; try again later
+            OnFailedDial(Phase::Probing); // no answer in time; try again later (or ask where it went)
         }
         return;
     case Network::ConnectionState::Open:
         // Server is up - defer to Begin() (called by the main loop each
         // frame) to tear down and re-login between frames, over this connection.
+        m_budget.OnServerAnswered();
         m_beginPending = true;
         return;
     case Network::ConnectionState::Closed:
         m_standby.reset();
-        EnterPhase(Phase::Probing);
+        OnFailedDial(Phase::Probing);
         return;
     }
 }
@@ -259,7 +364,7 @@ void ReconnectManager::UpdateConnecting()
 {
     if (!IsSocketAlive())
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedDial(Phase::Retrying); // closed before the greeting: the game server did not answer
         return;
     }
 
@@ -268,6 +373,28 @@ void ReconnectManager::UpdateConnecting()
     // to 0 by the teardown, so it takes the login branch).
     if (CurrentProtocolState == RECEIVE_JOIN_SERVER_SUCCESS)
     {
+        m_budget.OnServerAnswered();
+        // The greeting arrived over a connection dialled for a Realm session: if that session is no longer the
+        // current one, the credentials stay home and the connection is dialled again (or not, see UpdateRetrying).
+        if (IsCachedSessionStale())
+        {
+            m_abortStale = true;
+            return;
+        }
+        if (!CanDialCachedSession())
+        {
+            EnterPhase(Phase::Retrying);
+            return;
+        }
+
+        // One login per attempt, only over the connection that was greeted and is still open.
+        if (SocketClient == nullptr ||
+            !CanSendReconnectLogin(SocketClient->State(), SocketClient->GetHandle(), m_loginSent))
+        {
+            return;
+        }
+        m_loginSent = true;
+
         g_LoginWin.Show(false);
 
         LogIn = 1;
@@ -281,7 +408,7 @@ void ReconnectManager::UpdateConnecting()
 
     if (ElapsedMs() > CONNECT_TIMEOUT_MS)
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedDial(Phase::Retrying); // no greeting in time
     }
 }
 
@@ -365,16 +492,235 @@ void ReconnectManager::UpdateRetrying()
         return;
     }
 
+    if (IsCachedSessionStale())
+    {
+        Abort();
+        return;
+    }
+
+    if (!CanDialCachedSession())
+    {
+        EnterPhase(Phase::Retrying);
+        return;
+    }
+
     // Already torn down (Begin ran once); just re-open the socket and let the
     // Connecting phase re-drive the login. ConnectForLogin resets the protocol
     // state so the server hello is treated as a fresh login rather than a map change.
-    if (ConnectForLogin(m_serverIp, m_serverPort))
+    if (ConnectForLogin(m_serverIp, m_serverPort, ConnectionKind::GameServer))
     {
         EnterPhase(Phase::Connecting);
         return;
     }
 
-    EnterPhase(Phase::Retrying);  // server not reachable this time; wait and retry
+    OnFailedDial(Phase::Retrying);  // server not reachable this time; wait and retry (or ask where it went)
+}
+
+void ReconnectManager::OnFailedDial(Phase returnPhase)
+{
+    switch (m_budget.OnFailedDial())
+    {
+    case AfterFailedDial::DialAgain:
+        EnterPhase(returnPhase);
+        return;
+    case AfterFailedDial::Rediscover:
+        StartRediscovery(returnPhase);
+        return;
+    case AfterFailedDial::GiveUp:
+        GiveUp();
+        return;
+    }
+}
+
+void ReconnectManager::ResumeDialling(Phase phase)
+{
+    EnterPhase(phase);
+    // The next dial is due now, not one interval later: the rediscovery already took its time.
+    m_phaseStartTime = WorldTime - (phase == Phase::Probing ? PROBE_INTERVAL_MS : RETRY_INTERVAL_MS);
+}
+
+void ReconnectManager::StartRediscovery(Phase returnPhase)
+{
+    m_rediscoveryReturn = returnPhase;
+    const int round = m_budget.Rediscoveries();
+
+    if (IsCachedSessionStale())
+    {
+        m_abortStale = true;
+        return;
+    }
+
+    const bool haveHost = szServerIpAddress != nullptr && szServerIpAddress[0] != L'\0';
+    const bool connectIsGame = ClassifyEndpointKind(g_ServerPort, g_ServerRole) == ConnectionKind::GameServer;
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (!CanRediscover(m_serverId, haveHost, g_ServerPort, connectIsGame) ||
+        !cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+    {
+        mu::log::Get("network")->info(
+            "NET: reconnect rediscovery {}/{} skipped (server id {}, no connect server to ask); dialling {} again",
+            round, MaxRediscoveries, m_serverId,
+            Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort));
+        ResumeDialling(returnPhase);
+        return;
+    }
+
+    m_rediscoveryGeneration = m_realmGeneration;
+    m_rediscoveryAsked = false;
+    m_rediscoveryAnswered = false;
+    m_rediscoveryDecoded = false;
+    m_rediscoveredHost.clear();
+    m_rediscoveredPort = 0;
+
+    // By the connect server's original host (config.ini or the launcher's /u), so the OS resolves a name again.
+    // A connect server connection is not encrypted, and it never carries a login.
+    m_rediscovery = OpenConnectionForLater(szServerIpAddress, g_ServerPort, ConnectionKind::ConnectServer);
+    m_rediscovery->StartReceiving();
+    mu::log::Get("network")->info(
+        "NET: reconnect rediscovery {}/{}: {} did not answer {} times; asking the connect server {} for server {}",
+        round, MaxRediscoveries, Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort),
+        RediscoveryDialsBefore, Network::DescribeEndpointForLog(mu_wchar_to_utf8(szServerIpAddress), g_ServerPort),
+        m_serverId);
+    EnterPhase(Phase::Rediscovering);
+}
+
+bool ReconnectManager::HandleRediscoveryPacket(int32_t connectionId, const unsigned char* data, int32_t size)
+{
+    if (!m_rediscovery || m_rediscovery->GetId() != connectionId)
+    {
+        return false;
+    }
+
+    using namespace Network::ConnectServerPackets;
+    const std::size_t length = size > 0 ? static_cast<std::size_t>(size) : 0;
+    switch (ClassifyConnectServerReply(data, length))
+    {
+    case ConnectServerReply::Hello:
+        // The connect server greets on connect and again after each answer: ask once.
+        if (!m_rediscoveryAsked && !m_rediscoveryAnswered)
+        {
+            m_rediscoveryAsked = true;
+            m_rediscovery->ToConnectServer()->SendConnectionInfoRequest(static_cast<uint16_t>(m_serverId));
+        }
+        break;
+    case ConnectServerReply::ConnectionInfo:
+        if (m_rediscoveryAsked && !m_rediscoveryAnswered)
+        {
+            ConnectionInfo info;
+            const auto error = DecodeConnectionInfo(data, length, info);
+            m_rediscoveryAnswered = true;
+            m_rediscoveryDecoded = error == ConnectionInfoError::None;
+            if (m_rediscoveryDecoded)
+            {
+                m_rediscoveredHost = info.host;
+                m_rediscoveredPort = info.port;
+            }
+            else
+            {
+                mu::log::Get("network")->info("NET: reconnect rediscovery: malformed ConnectionInfo ({}, {} bytes)",
+                                              DescribeConnectionInfoError(error), size);
+            }
+        }
+        break;
+    case ConnectServerReply::ServerList:
+    case ConnectServerReply::Busy:
+        // The server ID is not listed (down, or gone) or the server is full: nothing to dial from here.
+        if (m_rediscoveryAsked && !m_rediscoveryAnswered)
+        {
+            m_rediscoveryAnswered = true;
+            m_rediscoveryDecoded = false;
+            mu::log::Get("network")->info("NET: reconnect rediscovery: server {} is not available on the connect server",
+                                          m_serverId);
+        }
+        break;
+    case ConnectServerReply::Other:
+        break;
+    }
+    return true;
+}
+
+void ReconnectManager::UpdateRediscovering()
+{
+    if (IsCachedSessionStale())
+    {
+        m_rediscovery.reset();
+        m_abortStale = true;
+        return;
+    }
+
+    if (!m_rediscoveryAnswered)
+    {
+        const bool closed = !m_rediscovery || m_rediscovery->State() == Network::ConnectionState::Closed;
+        if (closed || ElapsedMs() > RediscoveryTimeoutMs)
+        {
+            mu::log::Get("network")->info("NET: reconnect rediscovery: the connect server {} did not answer ({})",
+                                          Network::DescribeEndpointForLog(mu_wchar_to_utf8(szServerIpAddress),
+                                                                          g_ServerPort),
+                                          closed ? "closed" : "timeout");
+            FinishRediscovery();
+        }
+        return;
+    }
+
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    RediscoveryFacts facts;
+    facts.decoded = m_rediscoveryDecoded;
+    facts.reconnectActive = m_active && !m_cancelRequested;
+    facts.generationCurrent = m_rediscoveryGeneration == m_realmGeneration &&
+                              !IsStaleRealmSession(m_rediscoveryGeneration,
+                                                   cache.IsCurrentGeneration(m_rediscoveryGeneration));
+    facts.sameEndpoint = m_rediscoveredPort == m_serverPort && m_rediscoveredHost == m_serverIp;
+
+    switch (CheckRediscovery(facts))
+    {
+    case RediscoveryVerdict::Apply:
+        mu::log::Get("network")->info(
+            "NET: reconnect rediscovery: server {} moved from {} to {}", m_serverId,
+            Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort),
+            Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_rediscoveredHost.c_str()), m_rediscoveredPort));
+        // Same server ID, same Realm generation: only the address changes.
+        CacheServer(m_rediscoveredHost.c_str(), m_rediscoveredPort, m_realmGeneration, m_serverId);
+        FinishRediscovery();
+        return;
+    case RediscoveryVerdict::Unchanged:
+        mu::log::Get("network")->info("NET: reconnect rediscovery: server {} is still at {}", m_serverId,
+                                      Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort));
+        FinishRediscovery();
+        return;
+    case RediscoveryVerdict::Malformed:
+        FinishRediscovery();
+        return;
+    case RediscoveryVerdict::Inactive:
+        m_rediscovery.reset();
+        return;
+    case RediscoveryVerdict::StaleGeneration:
+        m_rediscovery.reset();
+        m_abortStale = true;
+        return;
+    }
+}
+
+void ReconnectManager::FinishRediscovery()
+{
+    m_rediscovery.reset();
+    ResumeDialling(m_rediscoveryReturn);
+}
+
+void ReconnectManager::GiveUp()
+{
+    mu::log::Get("network")->info(
+        "NET: reconnect gave up: {} did not answer after {} rediscoveries; back to the login screen",
+        Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort), m_budget.Rediscoveries());
+    m_rediscovery.reset();
+    m_standby.reset();
+    if (SceneFlag == MAIN_SCENE)
+    {
+        // Still in the world: the teardown runs between frames (Begin), then Abort, as for Cancel.
+        m_phase = Phase::Probing;
+        m_abortAfterTeardown = true;
+        m_beginPending = true;
+        return;
+    }
+    Abort();
 }
 
 bool ReconnectManager::TrySelectCachedCharacter()
@@ -405,6 +751,7 @@ void ReconnectManager::Abort()
     m_abortAfterTeardown = false;
     m_phase = Phase::Idle;
     m_standby.reset();
+    m_rediscovery.reset();
 
     // Begin() already released the in-game data, so this only needs to land on a
     // usable login screen and reconnect to the server for a manual login. It
@@ -418,6 +765,10 @@ void ReconnectManager::Abort()
 
 void ReconnectManager::EnterPhase(Phase phase)
 {
+    if (phase == Phase::Connecting || phase == Phase::Retrying || phase == Phase::Probing)
+    {
+        m_loginSent = false; // a new attempt
+    }
     m_phase = phase;
     m_phaseStartTime = WorldTime;
 }
@@ -446,6 +797,7 @@ int ReconnectManager::GetStepIndex() const
     case Phase::Probing:        return 1;
     case Phase::Retrying:       return 1;
     case Phase::Connecting:     return 1;
+    case Phase::Rediscovering:  return 1;
     case Phase::LoggingIn:      return 2;
     case Phase::SelectingChar:  return 3;
     case Phase::Joining:        return 4;

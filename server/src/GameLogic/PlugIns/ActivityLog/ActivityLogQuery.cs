@@ -12,6 +12,12 @@ public sealed class ActivityLogQuery
     /// <summary>Gets or sets optional account substring filter (matches Account or PartnerAccount).</summary>
     public string? Account { get; set; }
 
+    /// <summary>
+    /// Gets or sets a second account: together with <see cref="Account"/>, only entries between exactly these two accounts
+    /// (either one as the actor, the other as the partner) match. Without <see cref="Account"/> it is ignored.
+    /// </summary>
+    public string? PairAccount { get; set; }
+
     /// <summary>Gets or sets optional character substring filter (matches Character or PartnerCharacter).</summary>
     public string? Character { get; set; }
 
@@ -33,6 +39,9 @@ public sealed class ActivityLogQuery
     /// <summary>Gets or sets optional inclusive upper bound (UTC).</summary>
     public DateTime? ToUtc { get; set; }
 
-    /// <summary>Gets or sets maximum entries to return (1..2000).</summary>
+    /// <summary>Gets or sets maximum entries to return (1..2000 unless <see cref="Unlimited"/> is true).</summary>
     public int MaxResults { get; set; } = 200;
+
+    /// <summary>Gets or sets a value indicating whether all matching entries should be returned without the 2,000-row cap.</summary>
+    public bool Unlimited { get; set; }
 }

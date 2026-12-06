@@ -21,6 +21,12 @@ export interface TerrainOptions {
   /** The light map: r, g, b per cell (see loadLightMap). */
   light: Float32Array;
   fog: TerrainFog;
+  /**
+   * A tile drawn as a hole (nothing): Illusion Temple's tile 4, which the desktop loads from AlphaTileGround03.Tga, a
+   * fully transparent texture, so the void shows between its floating floors (MapManager.cpp, IsCursedTemple). The
+   * maps' TileGround03 is plain white.
+   */
+  holeTile?: number;
 }
 
 export type TerrainMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -184,6 +190,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 dynamicLightColor[${MAX_DYNAMIC_LIGHTS}];
   uniform int dynamicLightCount;
   uniform float brightness;
+  uniform float holeTile;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
@@ -204,10 +211,13 @@ const fragmentShader = /* glsl */ `
     float layer1 = floor(texture2D(layer1Map, cellUv).r * 255.0 + 0.5);
     float layer2 = floor(texture2D(layer2Map, cellUv).r * 255.0 + 0.5);
     vec3 color = tileColor(min(layer1, ${MAX_TILES - 1}.0), vCell);
+    float cover = layer1 == holeTile ? 0.0 : 1.0;
     if (layer2 < ${NO_LAYER}.0) {
       float alpha = texture2D(alphaMap, vertexUv).r;
       color = mix(color, tileColor(min(layer2, ${MAX_TILES - 1}.0), vCell), alpha);
+      cover = mix(cover, layer2 == holeTile ? 0.0 : 1.0, alpha);
     }
+    if (cover < 0.5) discard;
     vec3 light = texture2D(lightMap, vertexUv).rgb;
     // AddTerrainLight: the effects' lights, (range - distance) / range of their colour, in cells.
     for (int i = 0; i < ${MAX_DYNAMIC_LIGHTS}; i++) {
@@ -229,7 +239,7 @@ function usedTileIndices(mapping: TerrainMapping): Set<number> {
   return used;
 }
 
-export async function createTerrain({ worldDir, heights, mapping, light, fog }: TerrainOptions): Promise<TerrainMesh> {
+export async function createTerrain({ worldDir, heights, mapping, light, fog, holeTile = -1 }: TerrainOptions): Promise<TerrainMesh> {
   const { texture, scales } = await buildAtlas(tileFileNames(worldDir), usedTileIndices(mapping));
   const material = new THREE.ShaderMaterial({
     vertexShader,
@@ -245,6 +255,7 @@ export async function createTerrain({ worldDir, heights, mapping, light, fog }: 
       dynamicLightColor: { value: Array.from({ length: MAX_DYNAMIC_LIGHTS }, () => new THREE.Vector3()) },
       dynamicLightCount: { value: 0 },
       brightness: { value: 1.0 },
+      holeTile: { value: holeTile },
       fogColor: { value: fog.color },
       fogNear: { value: fog.near },
       fogFar: { value: fog.far },

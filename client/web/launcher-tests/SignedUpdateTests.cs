@@ -1,0 +1,822 @@
+// Signed updates (release signing, i172; bridge/UpdateTrust.cs and Updater.cs): an offer carrying the signed manifest is
+// checked (signature, key, version, target, paths, hub list and build metadata) before Update can start; the signed bytes
+// are installed unchanged; files are checked on disk, staged files again before anything is replaced; redirects, wrong
+// sizes, invalid TLS and unsafe paths are refused; an interrupted installation is undone. Every key is made here.
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+public class SignedUpdateTests
+{
+    private const string Sha40 = "0123456789abcdef0123456789abcdef01234567";
+    private string? _previousHub;
+    private string _root = string.Empty;
+    private string _save = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.example");
+        this._root = Path.Combine(Path.GetTempPath(), "hnmo-signed-" + Guid.NewGuid().ToString("N"));
+        this._save = Path.Combine(this._root, "save");
+        Directory.CreateDirectory(this._save);
+        UpdateApplier.LockedFileRetryDelay = TimeSpan.FromMilliseconds(20);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._previousHub);
+        UpdateApplier.LockedFileRetryDelay = TimeSpan.FromSeconds(1);
+        try
+        {
+            Directory.Delete(this._root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    // ---- offers ---------------------------------------------------------------------------------------------------
+
+    [Test]
+    public async Task ANewerSignedReleaseIsOfferedWithItsSignedBuildAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True, status.OfferProblem);
+        Assert.That(status.OfferSigned, Is.True);
+        Assert.That(status.OfferProblem, Is.Null);
+        Assert.That(status.AvailableBuild!.CommitSha, Is.EqualTo(Sha40));
+        Assert.That(status.AvailableBuild.Version, Is.EqualTo("1.0.3"));
+    }
+
+    [TestCase("1.0.2", Description = "same version, another build id and commit (V01, V02)")]
+    [TestCase("1.0.1", Description = "an older signed release: downgrade or replay (V04, U15)")]
+    public async Task ASignedReleaseThatIsNotNewerIsRefusedAsync(string offered)
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make(offered, Changed(BaseFiles(), "server/app.dll", "other build"), key, commit: "f" + Sha40[1..]);
+        var updater = this.Updater(new Hub(release), key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.False);
+        Assert.That(status.OfferProblem, Does.Contain("not newer"));
+        Assert.That(updater.Start(() => Task.CompletedTask).Ok, Is.False);
+    }
+
+    [Test]
+    public async Task AnUnknownOrWithdrawnKeyIsRefusedAndARotatedKeyIsAcceptedAsync()
+    {
+        var oldKey = TestKey.Create();
+        var newKey = TestKey.Create();
+        var stranger = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), oldKey);
+        var files = Changed(BaseFiles(), "server/app.dll", "dll v2");
+
+        var both = new UpdateTrust([oldKey.PublicPem, newKey.PublicPem]);
+        var rotated = await this.Updater(new Hub(Release.Make("1.0.3", files, newKey)), both).StatusAsync(true, CancellationToken.None);
+        Assert.That(rotated.Available, Is.True, "a release signed with the next key built into the launcher (S11)");
+
+        var unknown = await this.Updater(new Hub(Release.Make("1.0.3", files, stranger)), both).StatusAsync(true, CancellationToken.None);
+        Assert.That(unknown.Available, Is.False);
+        Assert.That(unknown.OfferProblem, Does.Contain("unknown key"), "S03");
+
+        var revoked = new UpdateTrust([oldKey.PublicPem, newKey.PublicPem], [newKey.KeyId]);
+        var withdrawn = await this.Updater(new Hub(Release.Make("1.0.3", files, newKey)), revoked).StatusAsync(true, CancellationToken.None);
+        Assert.That(withdrawn.Available, Is.False);
+        Assert.That(withdrawn.OfferProblem, Does.Contain("withdrawn key"));
+    }
+
+    [Test]
+    public async Task AModifiedSignedManifestOrSignatureIsRefusedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+
+        var changedBytes = release with { Manifest = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(release.Manifest).Replace("\"clean\"", "\"dirty\"", StringComparison.Ordinal)) };
+        var s04 = await this.Updater(new Hub(changedBytes), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(s04.Available, Is.False);
+        Assert.That(s04.OfferProblem, Does.Contain("signature is invalid"), "S04/S08");
+
+        var noSignature = await this.Updater(new Hub(release) { SendSignature = false }, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(noSignature.Available, Is.False, "S05: a signed manifest without its signature is not taken as unsigned");
+        Assert.That(noSignature.OfferProblem, Does.Contain("no signature"));
+    }
+
+    [Test]
+    public async Task ASignedInstallationRefusesAnUnsignedOfferAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release) { SendSigned = false }, key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(updater.RequiresSignedUpdates, Is.True);
+        Assert.That(status.Available, Is.False, "S05");
+        Assert.That(status.OfferProblem, Does.Contain("not signed"));
+    }
+
+    [Test]
+    public async Task ALegacyInstallationStillTakesUnsignedOffersAndVerifiesSignedOnesAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), signer: null);
+        var updater = this.Updater(new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { SendSigned = false, SendMetadata = false }, key);
+        Assert.That(updater.RequiresSignedUpdates, Is.False);
+        var legacy = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(legacy.Available, Is.True, "U01: an unsigned legacy folder keeps working");
+        Assert.That(legacy.OfferSigned, Is.False);
+        Assert.That(legacy.AvailableBuild, Is.Null, "H02: a hub without buildMetadata shows no build");
+
+        var migrated = await this.Updater(new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(migrated.OfferSigned, Is.True, "the migration path: a signed offer to a legacy folder is verified");
+        var forged = TestKey.Create();
+        var refused = await this.Updater(new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), forged)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(refused.Available, Is.False, "a bad signature is never accepted, not even by a legacy folder");
+    }
+
+    [Test]
+    public async Task HubDataThatDiffersFromTheSignedManifestIsRefusedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+
+        var otherList = await this.Updater(new Hub(release) { ChangeHubFiles = files => files[0]!["sha256"] = new string('a', 64) }, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(otherList.OfferProblem, Does.Contain("file list differs"));
+
+        var otherMeta = await this.Updater(new Hub(release) { ChangeHubMetadata = meta => meta["commitSha"] = "e" + Sha40[1..] }, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(otherMeta.Available, Is.False, "H03");
+        Assert.That(otherMeta.OfferProblem, Does.Contain("build information differs"));
+
+        var otherVersion = await this.Updater(new Hub(release) { OfferedVersion = "1.0.4" }, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(otherVersion.OfferProblem, Does.Contain("signed manifest is for 1.0.3"));
+    }
+
+    [Test]
+    public async Task APlatformOrTargetMismatchIsRefusedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key, target: "portable");
+        var otherTarget = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
+        var target = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: otherTarget)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(target.OfferProblem, Does.Contain("this folder is portable"), "U19");
+
+        this.Install("1.0.2", BaseFiles(), key, target: null);
+        var foreign = OperatingSystem.IsMacOS() ? "linux-x64" : "osx-arm64";
+        var platform = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: foreign)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(platform.OfferProblem, Does.Contain("not this computer"), "U19");
+    }
+
+    [Test]
+    public async Task AWithdrawnOfferClearsTheAvailableBuildAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key));
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).AvailableBuild, Is.Not.Null);
+        hub.Withdrawn = true;
+        var after = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(after.Latest, Is.Null, "H04");
+        Assert.That(after.AvailableBuild, Is.Null);
+        Assert.That(after.Available, Is.False);
+    }
+
+    [Test]
+    public async Task AnHttpDownloadAddressIsRefusedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { DownloadBase = "http://updates.example/api/update-file" };
+        var status = await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(status.OfferProblem, Does.Contain("not HTTPS"));
+        Assert.That(HnmoUpdater.IsAllowedDownloadBase("https://hub.example/api/update-file"), Is.True);
+        Assert.That(HnmoUpdater.IsAllowedDownloadBase("http://127.0.0.1:9/x"), Is.True, "a local test hub");
+        Assert.That(HnmoUpdater.IsAllowedDownloadBase("https://user:pw@hub.example/"), Is.False);
+    }
+
+    // ---- paths ----------------------------------------------------------------------------------------------------
+
+    [TestCase("../outside.txt")]
+    [TestCase("server/../../outside.txt")]
+    [TestCase("/etc/passwd")]
+    [TestCase("C:/Windows/win.ini")]
+    [TestCase("//server/share/x")]
+    [TestCase("server\\app.dll")]
+    [TestCase("server/app.dll:stream")]
+    [TestCase("save/hnmo-settings.json")]
+    [TestCase("Save/hnmo-settings.json")]
+    [TestCase("web/CON")]
+    [TestCase("web/aux.txt")]
+    [TestCase("web/name.")]
+    [TestCase("web/name ")]
+    [TestCase("web//x")]
+    [TestCase("./x")]
+    [TestCase("manifest.json")]
+    [TestCase("manifest.json.sig")]
+    [TestCase("web/a\u0001b")]
+    public void UnsafePathsAreRefused(string path)
+    {
+        Assert.That(UpdatePaths.Problem(path), Is.Not.Null);
+        Assert.That(HnmoUpdater.SafePath(this._root, path), Is.Null);
+    }
+
+    [Test]
+    public void DuplicatesCaseCollisionsBadHashesAndNegativeSizesAreRefused()
+    {
+        var sha = new string('a', 64);
+        Assert.That(UpdatePaths.CheckFiles([new("web/a.js", 1, sha), new("web/b.js", 1, sha)]), Is.Null);
+        Assert.That(UpdatePaths.CheckFiles([new("web/a.js", 1, sha), new("web/a.js", 1, sha)]), Does.Contain("twice"));
+        Assert.That(UpdatePaths.CheckFiles([new("web/A.js", 1, sha), new("web/a.js", 1, sha)]), Does.Contain("twice"));
+        Assert.That(UpdatePaths.CheckFiles([new("web/a.js", -1, sha)]), Does.Contain("negative"));
+        Assert.That(UpdatePaths.CheckFiles([new("web/a.js", 1, "xyz")]), Does.Contain("SHA-256"));
+    }
+
+    [Test]
+    public void APathThroughALinkIsDetected()
+    {
+        var outside = Path.Combine(this._root, "..", "hnmo-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        var link = Path.Combine(this._root, "web");
+        try
+        {
+            Directory.CreateSymbolicLink(link, outside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Directory.Delete(outside);
+            Assert.Ignore("This computer doesn't allow symbolic links for this user: " + ex.Message);
+        }
+
+        try
+        {
+            Assert.That(UpdatePaths.GoesThroughLink(this._root, Path.Combine(link, "HNMO.dll")), Is.True, "U08");
+            Assert.That(UpdatePaths.GoesThroughLink(this._root, Path.Combine(this._root, "server", "x.dll")), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(link);
+            Directory.Delete(outside);
+        }
+    }
+
+    // ---- staging and installing -----------------------------------------------------------------------------------
+
+    [Test]
+    public async Task ASignedUpdateIsInstalledWithItsExactManifestAndKeepsHostDataAsync()
+    {
+        var key = TestKey.Create();
+        var installedFiles = BaseFiles();
+        this.Install("1.0.2", installedFiles, key);
+        var runningAtStart = PackageBuildInfo.Running; // captured once per process (the first test that asks)
+        File.WriteAllText(Path.Combine(this._root, "server", "appsettings.json"), """{"host":"edited"}""");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), """{"host":"settings"}""");
+        Directory.CreateDirectory(Path.Combine(this._save, "database"));
+        File.WriteAllText(Path.Combine(this._save, "database", "PG_VERSION"), "16");
+
+        var next = Changed(installedFiles, "server/app.dll", "dll v2");
+        next["start-hnmo.sh"] = next["start-hnmo.sh"] with { Exec = !installedFiles["start-hnmo.sh"].Exec }; // U06: flag only
+        next.Remove("web/old.js");
+        var release = Release.Make("1.0.3", next, key);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        Assert.That(hub.Downloads, Is.EquivalentTo(new[] { "server/app.dll", "version.json" }), "U04: only new content is downloaded; a flag-only change is copied locally");
+        Assert.That(plan.Copies.Select(c => c.Path), Is.EquivalentTo(new[] { "server/app.dll", "version.json", "start-hnmo.sh" }));
+        Assert.That(plan.Removes, Is.EqualTo(new[] { "web/old.js" }));
+        Assert.That(File.ReadAllBytes(plan.NewManifest!), Is.EqualTo(release.Manifest), "U03: the signed bytes are kept");
+        Assert.That(File.ReadAllBytes(plan.NewManifestSignature!), Is.EqualTo(release.Signature));
+
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "manifest.json")), Is.EqualTo(release.Manifest), "U03: installed byte for byte");
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, HnmoUpdater.SignatureFileName)), Is.EqualTo(release.Signature));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+        Assert.That(File.Exists(Path.Combine(this._root, "web", "old.js")), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "appsettings.json")), Is.EqualTo("""{"host":"edited"}"""), "U13: host settings stay");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "hnmo-settings.json")), Is.EqualTo("""{"host":"settings"}"""), "U14");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "database", "PG_VERSION")), Is.EqualTo("16"), "U14");
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(Path.Combine(this._root, "start-hnmo.sh"));
+            Assert.That(mode.HasFlag(UnixFileMode.UserExecute), Is.EqualTo(next["start-hnmo.sh"].Exec), "U06");
+        }
+
+        var status = await updater.StatusAsync(false, CancellationToken.None);
+        Assert.That(status.Installed!.Version, Is.EqualTo("1.0.3"), "H05: installed is the new version");
+        Assert.That(status.Running, Is.SameAs(runningAtStart), "H05: running stays what this process started with until the restart");
+        Assert.That(status.Running!.Version, Is.Not.EqualTo("1.0.3"));
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.3"), "H06: what the restarted launcher captures");
+        Assert.That(Directory.EnumerateFiles(this._save, "journal.jsonl", SearchOption.AllDirectories), Is.Empty);
+    }
+
+    [Test]
+    public async Task ACorruptedUnchangedFileIsRepairedAsync()
+    {
+        var key = TestKey.Create();
+        var files = BaseFiles();
+        this.Install("1.0.2", files, key);
+        File.WriteAllText(Path.Combine(this._root, "web", "HNMO.dll"), "corrupted");
+        File.Delete(Path.Combine(this._root, "web", "old.js"));
+        var release = Release.Make("1.0.3", Changed(files, "server/app.dll", "dll v2"), key);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        await updater.StatusAsync(true, CancellationToken.None);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        Assert.That(plan.Copies.Select(c => c.Path), Does.Contain("web/HNMO.dll").And.Contain("web/old.js"), "U05: a changed or missing file the manifest still lists");
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "web", "HNMO.dll")), Is.EqualTo("bytes of web/HNMO.dll"));
+        Assert.That(File.Exists(Path.Combine(this._root, "web", "old.js")), Is.True);
+    }
+
+    [Test]
+    public async Task AStagedFileChangedBeforeInstallingStopsTheUpdateAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key));
+        var updater = this.Updater(hub, key);
+        await updater.StatusAsync(true, CancellationToken.None);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var staged = Path.Combine(plan.StagingFolder, plan.Copies.First(c => c.Path == "server/app.dll").Sha256);
+        File.WriteAllText(staged, "tampered");
+        var before = this.Snapshot();
+        Assert.Throws<UpdateRefusedException>(() => UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }), "U07");
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "nothing was replaced");
+
+        File.WriteAllText(Path.Combine(plan.StagingFolder, Sha("tampered")), "tampered");
+        var forged = plan with { Copies = [.. plan.Copies.Select(c => c.Path == "server/app.dll" ? c with { Sha256 = Sha("tampered"), Size = 8 } : c)] };
+        Assert.Throws<UpdateRefusedException>(() => UpdateApplier.ApplyFiles(forged, new UpdateTrust([key.PublicPem]), _ => { }), "a plan changed on disk is not in the signed manifest");
+        Assert.That(this.Snapshot(), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task AFailedDownloadLeavesTheInstalledBuildAsItWasAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { FailDownloads = true };
+        var updater = this.Updater(hub, key);
+        await updater.StatusAsync(true, CancellationToken.None);
+        var before = this.Snapshot();
+        Assert.ThrowsAsync<HttpRequestException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None), "U09");
+        Assert.That(this.Snapshot(), Is.EqualTo(before));
+        Assert.That(HnmoUpdater.ReadVersion(this._root), Is.EqualTo("1.0.2"));
+    }
+
+    [Test]
+    public async Task ARedirectedDownloadIsRefusedAndTheTokenStaysHomeAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { Redirect = "https://evil.example/steal" };
+        var updater = this.Updater(hub, key);
+        await updater.StatusAsync(true, CancellationToken.None);
+        var ex = Assert.ThrowsAsync<UpdateRefusedException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None));
+        Assert.That(ex!.Message, Does.Contain("redirect"), "U16");
+        Assert.That(hub.Hosts, Does.Not.Contain("evil.example"));
+        Assert.That(hub.Requests, Is.EqualTo(2), "one check, one download attempt: a refused redirect is not retried");
+    }
+
+    [Test]
+    public async Task AWrongSizeIsRefusedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var files = Changed(BaseFiles(), "server/app.dll", "dll v2");
+        files["server/app.dll"] = files["server/app.dll"] with { SizeOverride = 999 };
+        var hub = new Hub(Release.Make("1.0.3", files, key));
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var ex = Assert.ThrowsAsync<InvalidDataException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None));
+        Assert.That(ex!.Message, Does.Contain("wrong size"), "U18");
+    }
+
+    [Test]
+    public async Task AnInvalidTlsCertificateIsRefusedAsync()
+    {
+        using var server = new SelfSignedHttps();
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key)) { DownloadBase = $"https://127.0.0.1:{server.Port}/api/update-file" };
+        var factory = new RealDownloadsFactory(hub);
+        var updater = new HnmoUpdater(this._root, this._save, 8080, 8095, factory, NullLogger.Instance, () => "m1", () => "m2", new UpdateTrust([key.PublicPem]));
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var ex = Assert.ThrowsAsync<HttpRequestException>(() => updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None));
+        Assert.That(ex!.InnerException, Is.InstanceOf<System.Security.Authentication.AuthenticationException>(), "U17: the normal certificate check refuses it");
+        Assert.That(server.Handshakes, Is.GreaterThan(0), "the download really reached the TLS server");
+        Assert.That(HnmoUpdater.ReadVersion(this._root), Is.EqualTo("1.0.2"));
+    }
+
+    [Test]
+    public async Task ALockedFileStopsTheInstallationAndPutsEverythingBackAsync()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Only Windows keeps a file in use from being moved.");
+        }
+
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", Changed(Changed(BaseFiles(), "server/app.dll", "dll v2"), "web/HNMO.dll", "web v2"), key));
+        var updater = this.Updater(hub, key);
+        await updater.StatusAsync(true, CancellationToken.None);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var before = this.Snapshot();
+        using (new FileStream(Path.Combine(this._root, "web", "HNMO.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Catch<IOException>(() => UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }), "U11");
+        }
+
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "every file that was replaced is back");
+        Assert.That(Directory.EnumerateFiles(this._save, "journal.jsonl", SearchOption.AllDirectories), Is.Empty);
+    }
+
+    [Test]
+    public void AnInterruptedInstallationIsUndoneAtTheNextStart()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var before = this.Snapshot();
+        // What the installer leaves when it is killed half-way: one file replaced (old copy in backup), one added, the
+        // journal written before each step, and a last step that never happened.
+        var folder = Path.Combine(this._save, "updates", "1.0.3");
+        var backup = Path.Combine(folder, "backup", "server", "app.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        var app = Path.Combine(this._root, "server", "app.dll");
+        File.Move(app, backup);
+        File.WriteAllText(app, "half-installed v2");
+        var added = Path.Combine(this._root, "web", "new.js");
+        File.WriteAllText(added, "new");
+        var neverMoved = Path.Combine(folder, "backup", "web", "HNMO.dll");
+        File.WriteAllLines(Path.Combine(folder, "journal.jsonl"), [
+            JsonSerializer.Serialize(new { Target = app, Backup = backup }),
+            JsonSerializer.Serialize(new { Target = added, Backup = (string?)null }),
+            JsonSerializer.Serialize(new { Target = Path.Combine(this._root, "web", "HNMO.dll"), Backup = neverMoved }),
+            """{"Target":"cut off""",
+        ]);
+
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.True, "U10");
+        Assert.That(this.Snapshot(), Is.EqualTo(before));
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("rolled-back"));
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False, "nothing left to undo");
+    }
+
+    [Test]
+    public void AJournalNeverMovesFilesOutsideTheFolder()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "hnmo-outside-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(outside, "keep");
+        try
+        {
+            var folder = Path.Combine(this._save, "updates", "1.0.3");
+            Directory.CreateDirectory(folder);
+            File.WriteAllLines(Path.Combine(folder, "journal.jsonl"), [JsonSerializer.Serialize(new { Target = outside, Backup = (string?)null })]);
+            UpdateApplier.RecoverInterrupted(this._root);
+            Assert.That(File.Exists(outside), Is.True);
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Test]
+    public void TheEmbeddedTrustHasTheShippedKeyAndNoTestKey()
+    {
+        var shipped = File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", "tools", "hnmo", "integrity-pub.pem"));
+        Assert.That(UpdateTrust.Embedded.Keys.Keys, Is.EquivalentTo(new[] { UpdateTrust.KeyIdOf(shipped) }));
+        Assert.That(UpdateTrust.Embedded.Revoked, Is.Empty);
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------------
+
+    private static Dictionary<string, FileSpec> BaseFiles() => new(StringComparer.Ordinal)
+    {
+        ["server/app.dll"] = new("dll v1"),
+        ["web/HNMO.dll"] = new("bytes of web/HNMO.dll"),
+        ["web/old.js"] = new("old"),
+        ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
+        ["server/appsettings.json"] = new("""{"package":"default"}"""),
+    };
+
+    private static Dictionary<string, FileSpec> Changed(Dictionary<string, FileSpec> files, string path, string text)
+    {
+        var copy = new Dictionary<string, FileSpec>(files, StringComparer.Ordinal) { [path] = new(text, files.TryGetValue(path, out var old) && old.Exec) };
+        return copy;
+    }
+
+    private static string Sha(string text) => Sha(Encoding.UTF8.GetBytes(text));
+
+    private static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private void Install(string version, Dictionary<string, FileSpec> files, TestKey? signer, string? target = "portable")
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(this._root).Where(e => Path.GetFileName(e) != "save"))
+        {
+            if (Directory.Exists(entry))
+            {
+                Directory.Delete(entry, true);
+            }
+            else
+            {
+                File.Delete(entry);
+            }
+        }
+
+        var release = Release.Make(version, files, signer ?? TestKey.Create(), target: target ?? "portable", withMetadata: target is not null, channel: signer is null ? null : "official");
+        foreach (var (path, bytes) in release.Contents)
+        {
+            var full = Path.Combine(this._root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllBytes(full, bytes);
+        }
+
+        File.WriteAllBytes(Path.Combine(this._root, "manifest.json"), release.Manifest);
+        if (signer is not null)
+        {
+            File.WriteAllBytes(Path.Combine(this._root, HnmoUpdater.SignatureFileName), release.Signature);
+        }
+    }
+
+    private SortedDictionary<string, string> Snapshot()
+    {
+        var map = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(this._root, file).Replace('\\', '/');
+            if (!rel.StartsWith("save/updates/", StringComparison.Ordinal) && !rel.StartsWith("save/logs/", StringComparison.Ordinal))
+            {
+                map[rel] = Sha(File.ReadAllBytes(file));
+            }
+        }
+
+        return map;
+    }
+
+    private HnmoUpdater Updater(Hub hub, TestKey key) => this.Updater(hub, new UpdateTrust([key.PublicPem]));
+
+    private HnmoUpdater Updater(Hub hub, UpdateTrust trust) =>
+        new(this._root, this._save, 8080, 8095, new StubFactory(hub), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444", trust);
+
+    private sealed record FileSpec(string Text, bool Exec = false, long? SizeOverride = null);
+
+    private sealed class TestKey
+    {
+        private Ed25519PrivateKeyParameters _private = null!;
+
+        public byte[] PublicPem { get; private set; } = [];
+
+        public string KeyId => UpdateTrust.KeyIdOf(this.PublicPem)!;
+
+        public static TestKey Create()
+        {
+            var generator = new Ed25519KeyPairGenerator();
+            generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var pair = generator.GenerateKeyPair();
+            using var text = new StringWriter();
+            var writer = new PemWriter(text);
+            writer.WriteObject(pair.Public);
+            writer.Writer.Flush();
+            return new TestKey { _private = (Ed25519PrivateKeyParameters)pair.Private, PublicPem = Encoding.ASCII.GetBytes(text.ToString()) };
+        }
+
+        public byte[] SignatureFile(byte[] data)
+        {
+            var signer = new Ed25519Signer();
+            signer.Init(true, this._private);
+            signer.BlockUpdate(data, 0, data.Length);
+            var signature = Convert.ToBase64String(signer.GenerateSignature());
+            return Encoding.UTF8.GetBytes($$"""{"schemaVersion":1,"algorithm":"Ed25519","keyId":"{{this.KeyId}}","signature":"{{signature}}"}""" + "\n");
+        }
+    }
+
+    private sealed record Release(string Version, Dictionary<string, byte[]> Contents, List<JsonObject> Files, JsonObject? Metadata, byte[] Manifest, byte[] Signature)
+    {
+        public static Release Make(string version, Dictionary<string, FileSpec> specs, TestKey key, string target = "portable", string commit = Sha40, bool withMetadata = true, string? channel = "official")
+        {
+            var (platform, arch) = target switch
+            {
+                "portable" => ("portable", "multi"),
+                _ => (target.Split('-')[0] switch { "win" => "windows", "osx" => "macos", var s => s }, target.Split('-')[1]),
+            };
+            var metadata = withMetadata ? new JsonObject
+            {
+                ["schemaVersion"] = 1, ["buildId"] = $"20261205T010203Z-{commit[..12]}-1a2b3c4d", ["commitSha"] = commit, ["shortSha"] = commit[..12],
+                ["builtAtUtc"] = "2026-12-05T01:02:03Z", ["dirty"] = false, ["revisionState"] = "clean", ["source"] = "ci",
+                ["packageTarget"] = target, ["platform"] = platform, ["architecture"] = arch, ["ciRunId"] = "1", ["ciRunAttempt"] = "1",
+            } : null;
+            var versionJson = new JsonObject { ["version"] = version, ["build"] = "HNMO-x-20261205" };
+            if (metadata is not null)
+            {
+                versionJson["buildMetadata"] = metadata.DeepClone();
+            }
+
+            var contents = specs.ToDictionary(s => s.Key, s => Encoding.UTF8.GetBytes(s.Value.Text), StringComparer.Ordinal);
+            contents["version.json"] = Encoding.UTF8.GetBytes(versionJson.ToJsonString());
+            var files = contents.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => new JsonObject
+            {
+                ["path"] = c.Key,
+                ["size"] = specs.TryGetValue(c.Key, out var spec) && spec.SizeOverride is { } size ? size : c.Value.Length,
+                ["sha256"] = Sha(c.Value),
+                ["exec"] = specs.TryGetValue(c.Key, out var s) && s.Exec,
+            }).ToList();
+            var manifest = new JsonObject { ["version"] = version, ["build"] = "HNMO-x-20261205", ["files"] = new JsonArray([.. files.Select(f => f.DeepClone())]) };
+            if (metadata is not null)
+            {
+                manifest["buildMetadata"] = metadata.DeepClone();
+            }
+
+            if (channel is not null)
+            {
+                manifest["channel"] = channel;
+            }
+
+            var bytes = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+            return new Release(version, contents, files, metadata, bytes, key.SignatureFile(bytes));
+        }
+    }
+
+    /// <summary>A stub of the hub's /api/update-check and /api/update-file.</summary>
+    private sealed class Hub(Release release)
+    {
+        public List<string> Downloads { get; } = [];
+
+        public List<string> Hosts { get; } = [];
+
+        public int Requests { get; private set; }
+
+        public bool SendSigned { get; init; } = true;
+
+        public bool SendSignature { get; init; } = true;
+
+        public bool SendMetadata { get; init; } = true;
+
+        public bool Withdrawn { get; set; }
+
+        public bool FailDownloads { get; init; }
+
+        public string? Redirect { get; init; }
+
+        public string? OfferedVersion { get; init; }
+
+        public string DownloadBase { get; init; } = "https://hub.example/api/update-file";
+
+        public Action<JsonArray>? ChangeHubFiles { get; init; }
+
+        public Action<JsonObject>? ChangeHubMetadata { get; init; }
+
+        public HttpResponseMessage Answer(HttpRequestMessage request)
+        {
+            this.Requests++;
+            this.Hosts.Add(request.RequestUri!.Host);
+            if (request.RequestUri.AbsolutePath == "/api/update-check")
+            {
+                if (this.Withdrawn)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"error":"none"}""") };
+                }
+
+                var files = new JsonArray([.. release.Files.Select(f => f.DeepClone())]);
+                this.ChangeHubFiles?.Invoke(files);
+                var answer = new JsonObject
+                {
+                    ["manifestVersion"] = this.OfferedVersion ?? release.Version,
+                    ["downloadBase"] = this.DownloadBase,
+                    ["token"] = "short-lived-token",
+                    ["files"] = files,
+                };
+                if (this.SendMetadata && release.Metadata is not null)
+                {
+                    var meta = (JsonObject)release.Metadata.DeepClone();
+                    this.ChangeHubMetadata?.Invoke(meta);
+                    answer["buildMetadata"] = meta;
+                }
+
+                if (this.SendSigned)
+                {
+                    answer["signedManifest"] = Convert.ToBase64String(release.Manifest);
+                    if (this.SendSignature)
+                    {
+                        answer["manifestSignature"] = Convert.ToBase64String(release.Signature);
+                    }
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString()) };
+            }
+
+            if (this.Redirect is not null)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri(this.Redirect);
+                return redirect;
+            }
+
+            if (this.FailDownloads)
+            {
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }
+
+            var path = Uri.UnescapeDataString(request.RequestUri.Query.Replace("?path=", string.Empty, StringComparison.Ordinal));
+            Assert.That(request.Headers.Authorization?.ToString(), Is.EqualTo("Bearer short-lived-token"));
+            this.Downloads.Add(path);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(release.Contents[path]) };
+        }
+    }
+
+    private sealed class StubFactory(Hub hub) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new Handler(hub), disposeHandler: true);
+    }
+
+    /// <summary>The hub check from the stub; downloads through a real HTTP client with the normal certificate check.</summary>
+    private sealed class RealDownloadsFactory(Hub hub) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => name == HnmoUpdater.DownloadClientName
+            ? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+            : new HttpClient(new Handler(hub), disposeHandler: true);
+    }
+
+    private sealed class Handler(Hub hub) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = hub.Answer(request);
+            response.RequestMessage = request;
+            return Task.FromResult(response);
+        }
+    }
+
+    /// <summary>A TLS server on this computer with a self-signed certificate no client trusts.</summary>
+    private sealed class SelfSignedHttps : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly X509Certificate2 _certificate;
+        private readonly CancellationTokenSource _stop = new();
+        private int _handshakes;
+
+        public SelfSignedHttps()
+        {
+            using var keyPair = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=127.0.0.1", keyPair, HashAlgorithmName.SHA256);
+            using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            this._certificate = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pfx), null);
+            this._listener.Start();
+            _ = Task.Run(this.AcceptAsync);
+        }
+
+        public int Port => ((IPEndPoint)this._listener.LocalEndpoint).Port;
+
+        public int Handshakes => Volatile.Read(ref this._handshakes);
+
+        public void Dispose()
+        {
+            this._stop.Cancel();
+            this._listener.Stop();
+            this._certificate.Dispose();
+        }
+
+        private async Task AcceptAsync()
+        {
+            while (!this._stop.IsCancellationRequested)
+            {
+                try
+                {
+                    using var client = await this._listener.AcceptTcpClientAsync(this._stop.Token);
+                    Interlocked.Increment(ref this._handshakes);
+                    using var ssl = new SslStream(client.GetStream());
+                    await ssl.AuthenticateAsServerAsync(this._certificate);
+                }
+                catch (Exception)
+                {
+                    // the client refuses the certificate: expected
+                }
+            }
+        }
+    }
+}

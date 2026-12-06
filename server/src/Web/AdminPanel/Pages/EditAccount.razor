@@ -6,6 +6,11 @@
 @using HNMO.Web.Shared.Components.ItemEdit
 
 <EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
+    @if (this.Type == typeof(Account) && this.Model is Account vipAccount)
+    {
+        <AccountVipStatus LoginName="@vipAccount.LoginName" />
+    }
+
     @if (this.Type == typeof(Item))
     {
         <ItemEdit Item="@((Item)this.Model!)" OnValidSubmit="this.SaveChangesAsync" />

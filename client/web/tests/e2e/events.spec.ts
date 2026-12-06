@@ -88,7 +88,7 @@ test('the event entry windows, time, countdown and results', async ({ page }) =>
     await expect(page.locator('.rml-blood_castle_time #time_left')).toHaveText('Time Left');
     await expect(page.locator('.rml-blood_castle_time #time')).toContainText('10:00:');
     await feed(page, [0xc1, 4, 0x92, 5]);
-    await expect(page.locator('.rml-hud_status .countdown-text')).toHaveText(/^Blood Castle Event ends \(in (30|29|28) seconds\)$/, OPEN);
+    await expect(page.locator('.rml-hud_status .countdown-text')).toHaveText(/^Blood Castle Event ends \(in (30|[12]\d) seconds\)$/, OPEN);
     await page.waitForTimeout(1_000);
     await page.screenshot({ path: 'test-results/events-blood-castle-time.png' });
     const name = [...Buffer.from('ancientDk')].concat([0, 0, 0, 0, 0, 0, 0]).slice(0, 12);

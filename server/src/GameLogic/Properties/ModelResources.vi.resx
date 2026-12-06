@@ -394,31 +394,31 @@
     <value>Các vật phẩm có thể dùng để trả giá, ví dụ ngọc.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Caption" xml:space="preserve">
-    <value>Cho phép WCoin (C)</value>
+    <value>Cho phép giá bằng WCoin (C)</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng WCoin (C).</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Caption" xml:space="preserve">
-    <value>Cho phép WCoin (P)</value>
+    <value>Cho phép giá bằng WCoin (P)</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng WCoin (P).</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Caption" xml:space="preserve">
-    <value>Cho phép Goblin Point</value>
+    <value>Cho phép giá bằng Goblin Point</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Description" xml:space="preserve">
     <value>Cho phép giá bằng Goblin Point.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Caption" xml:space="preserve">
-    <value>Số vật phẩm tối đa</value>
+    <value>Số vật phẩm tối đa trong một giá</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Description" xml:space="preserve">
     <value>Số vật phẩm tối đa của một mức giá; tối đa 65535.</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Caption" xml:space="preserve">
-    <value>Số coin tối đa</value>
+    <value>Số coin tối đa trong một giá</value>
   </data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Description" xml:space="preserve">
     <value>Số coin tài khoản tối đa của một mức giá.</value>
@@ -427,4 +427,34 @@
   <data name="DoppelgangerPathArea_Y1_Caption" xml:space="preserve"><value>Y1</value></data>
   <data name="DoppelgangerPathArea_X2_Caption" xml:space="preserve"><value>X2</value></data>
   <data name="DoppelgangerPathArea_Y2_Caption" xml:space="preserve"><value>Y2</value></data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Thời gian chơi mỗi lần thưởng</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Points_Caption" xml:space="preserve">
+    <value>Goblin Point mỗi lần thưởng</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Cấp tối thiểu</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
+    <value>Tính cả khi treo máy offline</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Caption" xml:space="preserve">
+    <value>Sức mạnh theo bản đồ</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Description" xml:space="preserve">
+    <value>Các bản đồ có sức mạnh riêng. Trên các bản đồ này, cả năm chỉ số dùng phần trăm của bản đồ thay cho các giá trị ở trên.</value>
+  </data>
+  <data name="MonsterMapStrength_Map_Caption" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Caption" xml:space="preserve">
+    <value>Tăng tất cả chỉ số (%)</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Description" xml:space="preserve">
+    <value>Máu, sát thương, phòng thủ, tỉ lệ tấn công và tỉ lệ phòng thủ của quái trên bản đồ này; 0 giữ giá trị gốc.</value>
+  </data>
+  <data name="MonsterMapStrength_TypeCaption" xml:space="preserve">
+    <value>Sức mạnh bản đồ</value>
+  </data>
 </root>

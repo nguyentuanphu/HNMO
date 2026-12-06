@@ -1,5 +1,6 @@
 @page "/vip"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@implements IDisposable
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.Vip
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
@@ -10,16 +11,70 @@
 <h1>@Resources.VipManagerTitle</h1>
 <PageHelp Text="@Resources.VipManagerHelp" />
 @if (this._message is { } message) { <p class="alert alert-info" role="status">@message</p> }
-<div class="row g-2 mb-3">
-    <div class="col"><label for="vip-filter">@Resources.VipManagerFilter</label><input id="vip-filter" class="form-control" maxlength="10" title="@Resources.VipManagerFilterHint" @bind="this._filter" /></div>
-    <div class="col-auto align-self-end"><button class="btn btn-secondary" title="@Resources.VipManagerReloadHint" disabled="@this._busy" @onclick="() => this.LoadAsync(false)">@Resources.VipManagerReload</button></div>
-</div>
-@if (this._snapshot is { } snapshot)
+@if (this._loading && this._snapshot is null)
 {
+    <p><em>@Resources.Loading</em></p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning" role="alert">@this.Name("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError && this._snapshot is null)
+{
+    <div class="alert alert-danger" role="alert">
+        <span>@Resources.VipManagerUnavailable</span>
+        <button id="vip-load-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@Resources.PageHelpHintRefresh" disabled="@this._busy" @onclick="() => this.LoadAsync(true)">@Resources.VipManagerRetry</button>
+    </div>
+}
+else if (this._snapshot is { } snapshot)
+{
+    <h2>@Resources.VipManagerSettings</h2>
+    <fieldset disabled="@this._busy">
+    <div class="form-check"><input id="vip-enabled" class="form-check-input" type="checkbox" title="@Resources.VipManagerEnabledHint" @bind="this._configuration.Enabled" /><label class="form-check-label" for="vip-enabled">@Resources.VipManagerEnabled</label></div>
+    <div class="form-check mb-3"><input id="vip-badge" class="form-check-input" type="checkbox" title="@Resources.VipManagerChatBadgeHint" @bind="this._configuration.ShowChatBadge" /><label class="form-check-label" for="vip-badge">@Resources.VipManagerChatBadge</label></div>
+    @foreach (var level in this._configuration.Levels)
+    {
+        <div class="card card-body mb-3">
+            <div class="row g-2">
+                <div class="col"><label>@Resources.VipManagerLevelId<input class="form-control" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label></div>
+                <div class="col"><label>@Resources.VipManagerNameEn<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label></div>
+                <div class="col"><label>@Resources.VipManagerNameVi<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label></div>
+            </div>
+            <div class="row g-2 mt-1">
+                <div class="col"><label>@Resources.VipManagerExperience<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label></div>
+                <div class="col"><label>@Resources.VipManagerZen<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label></div>
+                <div class="col"><label>@Resources.VipManagerDaily<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label></div>
+                <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
+            </div>
+            <h3 class="h6 mt-3">@Resources.VipManagerOffers</h3>
+            @for (var index = 0; index < level.Offers.Count; index++)
+            {
+                var offerIndex = index;
+                var offer = level.Offers[offerIndex];
+                <div class="row g-2 mb-2">
+                    <div class="col"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@offer.Days" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
+                    <div class="col"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerPriceHint" value="@offer.Price" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
+                    <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" value="@offer.CoinType" @onchange="e => this.OfferCoin(level, offerIndex, e)">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
+                    <div class="col-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => level.Offers.RemoveAt(offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
+                </div>
+            }
+            <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this._configuration.Levels.Remove(level)">@Resources.VipManagerRemoveLevel</button></div>
+        </div>
+    }
+    <button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddLevelHint" disabled="@(this._configuration.Levels.Count >= 12)" @onclick="this.AddLevel">@Resources.VipManagerAddLevel</button>
+    <button id="vip-save" class="btn btn-primary" title="@Resources.VipManagerSaveHint" @onclick="this.SaveAsync">@Resources.VipManagerSave</button>
+    </fieldset>
+    <hr />
+
+    <div class="row g-2 mb-3">
+        <div class="col"><label for="vip-filter">@Resources.VipManagerFilter</label><input id="vip-filter" class="form-control" maxlength="10" title="@Resources.VipManagerFilterHint" @bind="this._filter" @bind:event="oninput" @bind:after="() => this.LoadAsync(false)" /></div>
+        <div class="col-auto align-self-end"><button class="btn btn-secondary" title="@Resources.VipManagerReloadHint" disabled="@this._busy" @onclick="() => this.LoadAsync(false)">@Resources.VipManagerReload</button></div>
+    </div>
+
     <div class="table-responsive"><table class="table"><thead><tr><th>@Resources.VipManagerAccount</th><th>@Resources.VipManagerLevel</th><th>@Resources.VipManagerUntil</th><th>@Resources.VipManagerActivity</th></tr></thead><tbody>
     @foreach (var row in snapshot.Accounts)
     {
-        <tr><td>@row.LoginName</td><td>@this.Name(row.NameEn, row.NameVi)</td><td>@this.Sydney(row.UntilUtc)</td><td><a href="@($"/activity-log?account={Uri.EscapeDataString(row.LoginName)}")" title="@Resources.VipManagerActivityHint">@Resources.VipManagerActivity</a></td></tr>
+        <tr><td>@row.LoginName</td><td>@this.Name(row.NameEn, row.NameVi)</td><td>@this.Sydney(row.UntilUtc)</td><td><a href="@($"activity-log?account={Uri.EscapeDataString(row.LoginName)}")" title="@Resources.VipManagerActivityHint">@Resources.VipManagerActivity</a></td></tr>
     }
     </tbody></table></div>
     @if (snapshot.Accounts.Count == 0) { <p>@Resources.VipManagerNoAccounts</p> }
@@ -56,42 +111,5 @@
             }
         </div>
     }
-
-    <hr /><h2>@Resources.VipManagerSettings</h2>
-    <fieldset disabled="@this._busy">
-    <div class="form-check"><input id="vip-enabled" class="form-check-input" type="checkbox" title="@Resources.VipManagerEnabledHint" @bind="this._configuration.Enabled" /><label class="form-check-label" for="vip-enabled">@Resources.VipManagerEnabled</label></div>
-    <div class="form-check mb-3"><input id="vip-badge" class="form-check-input" type="checkbox" title="@Resources.VipManagerChatBadgeHint" @bind="this._configuration.ShowChatBadge" /><label class="form-check-label" for="vip-badge">@Resources.VipManagerChatBadge</label></div>
-    @foreach (var level in this._configuration.Levels)
-    {
-        <div class="card card-body mb-3">
-            <div class="row g-2">
-                <div class="col"><label>@Resources.VipManagerLevelId<input class="form-control" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label></div>
-                <div class="col"><label>@Resources.VipManagerNameEn<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label></div>
-                <div class="col"><label>@Resources.VipManagerNameVi<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label></div>
-            </div>
-            <div class="row g-2 mt-1">
-                <div class="col"><label>@Resources.VipManagerExperience<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label></div>
-                <div class="col"><label>@Resources.VipManagerZen<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label></div>
-                <div class="col"><label>@Resources.VipManagerDaily<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label></div>
-                <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
-            </div>
-            <h3 class="h6 mt-3">@Resources.VipManagerOffers</h3>
-            @for (var index = 0; index < level.Offers.Count; index++)
-            {
-                var offerIndex = index;
-                var offer = level.Offers[offerIndex];
-                <div class="row g-2 mb-2">
-                    <div class="col"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@offer.Days" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
-                    <div class="col"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerPriceHint" value="@offer.Price" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
-                    <div class="col"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" value="@offer.CoinType" @onchange="e => this.OfferCoin(level, offerIndex, e)">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
-                    <div class="col-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => level.Offers.RemoveAt(offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
-                </div>
-            }
-            <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this._configuration.Levels.Remove(level)">@Resources.VipManagerRemoveLevel</button></div>
-        </div>
-    }
-    <button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddLevelHint" disabled="@(this._configuration.Levels.Count >= 12)" @onclick="this.AddLevel">@Resources.VipManagerAddLevel</button>
-    <button id="vip-save" class="btn btn-primary" title="@Resources.VipManagerSaveHint" @onclick="this.SaveAsync">@Resources.VipManagerSave</button>
-    </fieldset>
 }
 </div>

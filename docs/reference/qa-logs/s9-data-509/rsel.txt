@@ -1,0 +1,10 @@
+{"cmd":"select-char","slot":1}
+sleep 12000
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"hotkey","key":"Escape"}
+{"cmd":"say","text":"/move testgmDk 0 135 125"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/${p}-lorencia-dk.jpg","quality":90}
+{"cmd":"skill","skill":41}
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/${p}-skill.jpg","quality":90}

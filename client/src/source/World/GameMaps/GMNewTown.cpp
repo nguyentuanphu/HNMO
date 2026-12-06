@@ -21,6 +21,7 @@
 
 #include "World/MapInfra/w_BaseMap.h"
 #include "World/MapInfra/w_MapHeaders.h"
+#include "Scenes/SeasonNineSceneState.h"
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
@@ -35,10 +36,15 @@ GMNewTown::~GMNewTown()
 
 bool GMNewTown::IsCurrentMap()
 {
+    // Season 9's scenes have their own objects, none of them one of these scenes' (their birds and leaves).
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine() || Scenes::SeasonNineScene::IsCharacterSceneSeasonNine())
+        return false;
     return (gMapManager.WorldActive == WD_51HOME_6TH_CHAR || gMapManager.WorldActive == WD_73NEW_LOGIN_SCENE || gMapManager.WorldActive == WD_74NEW_CHARACTER_SCENE );
 }
 bool GMNewTown::IsNewMap73_74()
 {
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine() || Scenes::SeasonNineScene::IsCharacterSceneSeasonNine())
+        return false;
     return (gMapManager.WorldActive == WD_73NEW_LOGIN_SCENE || gMapManager.WorldActive == WD_74NEW_CHARACTER_SCENE);
 }
 

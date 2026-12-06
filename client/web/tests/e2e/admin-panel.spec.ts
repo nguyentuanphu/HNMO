@@ -43,10 +43,58 @@ test('home shows the dashboard with servers, players, accounts and shortcuts', a
   await expect(page.locator('.dashboard-statistics .card')).toHaveCount(4);
   await expect(page.locator('.list-group-item').first()).toBeVisible();
   await expect(page.locator('.quick-link')).not.toHaveCount(0);
-  for (const section of ['Overview', 'Players', 'Game', 'Administration']) {
+  // The menu groups of #506 Phase 2 (i043), a few of them.
+  for (const section of ['Dashboard', 'Admin profile', 'Players', 'Game rules', 'System', 'Help']) {
     await expect(page.locator('.sidebar .nav-section', { hasText: section })).toBeVisible();
   }
+  // There is no Advanced group any more (owner decision, 6 Dec): its pages are in the groups they belong to.
+  await expect(page.locator('.sidebar .hn-nav-group__name', { hasText: /^Advanced$/ })).toHaveCount(0);
   await page.screenshot({ path: `${shots}/admin-home.png` });
+  await expectHealthy(page, errors);
+});
+
+test('the old addresses of merged pages open the merged page (i045)', async ({ page }) => {
+  const errors = watchErrors(page);
+  const moved: [string, RegExp, string][] = [
+    ['/server-log', /\/server-logs\?tab=live$/, '#logs-tab-live'],
+    ['/logfiles', /\/server-logs\?tab=files$/, '#logs-tab-files'],
+    ['/hnmo-update', /\/updates\?tab=hnmo$/, '#updates-tab-hnmo'],
+    ['/config-updates', /\/updates\?tab=data$/, '#updates-tab-data'],
+    ['/merchants/legacy', /\/merchants$/, 'article.content h1'],
+    ['/host', /\/#host-overview$/, 'article.content h1'],
+  ];
+  for (const [old, now, shown] of moved) {
+    await open(page, old);
+    await expect(page).toHaveURL(now);
+    await expect(page.locator(shown).first()).toBeVisible();
+  }
+  // The scope badge of a page (i043).
+  await expect(page.locator('#page-scope-badge')).toBeVisible();
+  await expectHealthy(page, errors);
+});
+
+test('own pages of the plug-in features and the moved buttons (i046, i047)', async ({ page }) => {
+  const errors = watchErrors(page);
+  const pages: [string, string][] = [
+    ['/coins-currencies', '#coins-goblin-points'],
+    ['/stat-reset', '#stat-reset-settings'],
+    ['/monster-strength', '#monster-strength-settings'],
+    ['/server-announcements', '#server-announcements-settings'],
+    ['/connection-limits', '#connection-limits-per-ip'],
+    ['/payments', '#payments-totals'],
+  ];
+  for (const [path, card] of pages) {
+    await open(page, path);
+    await expect(page.locator(card)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#page-scope-badge')).toBeVisible();
+  }
+  // Stop HNMO is on Server control; the Logs page links there; Accounts has no Email or VIP button.
+  await open(page, '/server-control');
+  await expect(page.locator('#server-control-stop-button')).toBeVisible();
+  await open(page, '/server-logs');
+  await expect(page.locator('#server-log-stop-moved')).toHaveAttribute('href', 'server-control');
+  await open(page, '/accounts');
+  await expect(page.locator('article.content a[href="email-settings"], article.content a[href="vip"]')).toHaveCount(0);
   await expectHealthy(page, errors);
 });
 
@@ -91,12 +139,15 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
   test.setTimeout(15 * 60_000);
   const errors = watchErrors(page);
   await open(page, '/');
-  // Open all collapsed groups and collect their links.
-  const toggles = page.locator('.sidebar li.dropdown:not(.expanded) > a.dropdown-toggle');
-  while (await toggles.count() > 0) {
-    await toggles.first().click();
+  // Open every menu group first (the raw data editors are listed in the group of what they edit), one click per render.
+  const groups = page.locator('.sidebar .hn-nav-group__toggle[aria-expanded="false"]');
+  for (let closed = await groups.count(); closed > 0; closed = await groups.count()) {
+    await groups.first().click();
+    await expect(groups).toHaveCount(closed - 1);
   }
-  const links = await page.locator('.sidebar li.dropdown .dropdown-item').evaluateAll(
+  // Collect the raw data editor links of all groups. A click above opens its group only when the circuit's
+  // render comes back, hence the count check after each click.
+  const links = await page.locator('.sidebar li.hn-nav-raw a.nav-link').evaluateAll(
     (items) => items.map((item) => [item.textContent?.trim() ?? '', item.getAttribute('href') ?? '']));
   expect(links.length).toBeGreaterThan(30);
   const failures: string[] = [];
@@ -127,22 +178,30 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
 
 test('phone layout: the menu opens from the top bar', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: adminUrl, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const page = await context.newPage();
-  const errors = watchErrors(page);
-  await open(page, '/');
-  const menu = page.locator('.sidebar .nav-scrollable');
-  await expect(menu).toBeHidden();
-  const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(width).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: `${shots}/admin-phone-home.png` });
-  await page.locator('.sidebar button.navbar-toggler').click();
-  await expect(menu).toBeVisible();
-  await page.screenshot({ path: `${shots}/admin-phone-menu.png` });
-  await menu.locator('a.nav-link[href="accounts"]').click();
-  await expect(page.locator('h1')).toHaveText(/Accounts/);
-  await expect(menu).toBeHidden();
-  await expectHealthy(page, errors);
-  await context.close();
+  try {
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await open(page, '/');
+    const menu = page.locator('.sidebar .nav-scrollable');
+    await expect(menu).toBeHidden();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: `${shots}/admin-phone-home.png` });
+    await page.locator('.sidebar button.navbar-toggler').click();
+    await expect(menu).toBeVisible();
+    await page.screenshot({ path: `${shots}/admin-phone-menu.png` });
+    // Accounts sits in the "Shared (all seasons)" group, which starts closed (its links are rendered only when open).
+    const accounts = menu.locator('a.nav-link[href="accounts"]');
+    if (await accounts.count() === 0) {
+      await menu.locator('[data-nav-group="shared"] .hn-nav-group__toggle').click();
+    }
+    await accounts.click();
+    await expect(page.locator('h1')).toHaveText(/Accounts/);
+    await expect(menu).toBeHidden();
+    await expectHealthy(page, errors);
+  } finally {
+    await context.close();
+  }
 });
 
 test('dark mode switches with the theme button', async ({ page }) => {

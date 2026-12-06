@@ -34,6 +34,10 @@
             <td title=@item.PlugInPointDescription>@item.PlugInPointName</td>
             <td title=@item.PlugInDescription>
                 <MarkedText Marked=@this.PlugInController.NameFilter Text=@item.PlugInName />
+                @if (HNMO.Web.AdminPanel.Services.PlugInPages.For(item.TypeId) is { } ownPage)
+                {
+                    <a href="@ownPage" class="small ms-2 hn-plugin-own-page" title="@OwnPageHint">@OwnPageText</a>
+                }
                 @if (!string.IsNullOrWhiteSpace(item.PlugInDescription))
                 {
                     <details class="small mt-1">

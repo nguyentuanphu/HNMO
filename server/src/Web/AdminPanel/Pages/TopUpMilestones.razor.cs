@@ -31,7 +31,6 @@ public partial class TopUpMilestones : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private string _manualLogin = string.Empty;
     private long _manualVnd = 100_000;
     private string _manualReference = string.Empty;

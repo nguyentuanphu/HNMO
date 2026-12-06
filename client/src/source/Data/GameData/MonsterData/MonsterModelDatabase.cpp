@@ -44,14 +44,47 @@ void MonsterModelDatabase::Build(std::span<const MonsterModelDefinition> models)
     ++m_version;
 }
 
+void MonsterModelDatabase::SetSeasonModels(std::span<const MonsterModelDefinition> models)
+{
+    m_seasonModels.assign(static_cast<size_t>(SlotCount), std::nullopt);
+    for (const MonsterModelDefinition& model : models)
+    {
+        const std::optional<int> slot = FindMonsterModelSlot(model.slot);
+        const std::optional<size_t> index = slot ? IndexOf(*slot) : std::nullopt;
+        if (index)
+        {
+            m_seasonModels[*index] = model;
+        }
+    }
+    ++m_version;
+}
+
+void MonsterModelDatabase::SetSeasonModelsActive(bool active)
+{
+    if (m_seasonActive == active)
+    {
+        return;
+    }
+    m_seasonActive = active;
+    ++m_version;
+}
+
 const MonsterModelDefinition* MonsterModelDatabase::Find(int slot) const
 {
     const std::optional<size_t> index = IndexOf(slot);
-    if (!index || *index >= m_models.size() || !m_models[*index])
+    if (!index)
     {
         return nullptr;
     }
-    return &*m_models[*index];
+    if (*index < m_models.size() && m_models[*index])
+    {
+        return &*m_models[*index];
+    }
+    if (m_seasonActive && *index < m_seasonModels.size() && m_seasonModels[*index])
+    {
+        return &*m_seasonModels[*index];
+    }
+    return nullptr;
 }
 
 std::vector<const MonsterModelDefinition*> MonsterModelDatabase::GetAll() const
@@ -62,6 +95,19 @@ std::vector<const MonsterModelDefinition*> MonsterModelDatabase::GetAll() const
         if (model)
         {
             models.push_back(&*model);
+        }
+    }
+    return models;
+}
+
+std::vector<const MonsterModelDefinition*> MonsterModelDatabase::GetSeasonModels() const
+{
+    std::vector<const MonsterModelDefinition*> models;
+    for (size_t index = 0; index < m_seasonModels.size(); ++index)
+    {
+        if (m_seasonModels[index] && !(index < m_models.size() && m_models[index]))
+        {
+            models.push_back(&*m_seasonModels[index]);
         }
     }
     return models;

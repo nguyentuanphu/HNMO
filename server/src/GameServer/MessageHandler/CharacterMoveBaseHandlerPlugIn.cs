@@ -31,7 +31,8 @@ internal abstract class CharacterMoveBaseHandlerPlugIn : IPacketHandlerPlugIn
         // However, it adds way for cheaters to move through the map.
         // So, we just allow it for developers when the debugger is attached.
         // When handling a skill which moves to the target, we'll handle the move on server-side, instead.
+        // A player who can't move (frozen, stunned or asleep) keeps its position and its client is put back.
         InstantMoveRequest moveRequest = packet;
-        await player.MoveAsync(new Point(moveRequest.TargetX, moveRequest.TargetY)).ConfigureAwait(false);
+        await player.MoveByClientRequestAsync(new Point(moveRequest.TargetX, moveRequest.TargetY)).ConfigureAwait(false);
     }
 }

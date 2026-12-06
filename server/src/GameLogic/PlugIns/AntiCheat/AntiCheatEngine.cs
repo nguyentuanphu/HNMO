@@ -14,6 +14,12 @@ using System.Net;
 /// </summary>
 public static class AntiCheatEngine
 {
+    /// <summary>The audit log's action of a violation which was only written down (no kick, ban or block).</summary>
+    public const string LoggedOnlyAction = "Logged";
+
+    /// <summary>The audit action of a violation at or over the strike limit: logged only, the player stays connected.</summary>
+    public const string OverThresholdAction = "Logged (over strike limit)";
+
     /// <summary>
     /// Normalizes a raw IP address or endpoint string cleanly.
     /// </summary>
@@ -100,8 +106,8 @@ public static class AntiCheatEngine
     /// <param name="agilityStat">Player total agility attribute.</param>
     /// <param name="strikeTimestampsUtc">Mutable list of recent violation timestamps for this player.</param>
     /// <param name="nowUtc">Current UTC timestamp.</param>
-    /// <returns>Evaluation outcome indicating violation type and whether disconnect threshold was reached.</returns>
-    public static (bool IsViolation, string ViolationType, string Reason, bool ShouldDisconnect) EvaluateAttack(
+    /// <returns>Evaluation outcome indicating violation type and whether the strike limit is reached (log only).</returns>
+    public static (bool IsViolation, string ViolationType, string Reason, bool OverThreshold) EvaluateAttack(
         AntiCheatConfiguration config,
         double? elapsedMs,
         double attackSpeedStat,
@@ -144,7 +150,7 @@ public static class AntiCheatEngine
         }
 
         strikeTimestampsUtc.Add(nowUtc);
-        var disconnect = config.StrikesBeforeDisconnect > 0 && strikeTimestampsUtc.Count >= config.StrikesBeforeDisconnect;
-        return (true, violationType, reason, disconnect);
+        var overThreshold = config.StrikesBeforeDisconnect > 0 && strikeTimestampsUtc.Count >= config.StrikesBeforeDisconnect;
+        return (true, violationType, reason, overThreshold);
     }
 }

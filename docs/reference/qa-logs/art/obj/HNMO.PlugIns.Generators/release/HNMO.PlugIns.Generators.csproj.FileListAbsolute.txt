@@ -1,0 +1,12 @@
+D:\WorkSpace\qa-i135\art\bin\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.deps.json
+D:\WorkSpace\qa-i135\art\bin\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.dll
+D:\WorkSpace\qa-i135\art\bin\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.pdb
+D:\WorkSpace\qa-i135\art\bin\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.xml
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.csproj.AssemblyReference.cache
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.GeneratedMSBuildEditorConfig.editorconfig
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.csproj.CoreCompileInputs.cache
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HnmoVersion.g.cs
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.sourcelink.json
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.dll
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.xml
+D:\WorkSpace\qa-i135\art\obj\HNMO.PlugIns.Generators\release\HNMO.PlugIns.Generators.pdb

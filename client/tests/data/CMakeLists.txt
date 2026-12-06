@@ -222,6 +222,7 @@ mu_add_test(
         test_item_texts.cpp
         test_item_tooltips.cpp
         test_item_value_formulas.cpp
+        test_season_item_models.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS
         MuClient
@@ -352,4 +353,58 @@ mu_add_test(
 target_compile_definitions(render_style_tests PRIVATE
     MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
     MU_RENDER_STYLE_BASELINE="${CMAKE_CURRENT_SOURCE_DIR}/baseline/RenderStyleDraws.txt"
+)
+
+mu_add_test(
+    NAME realm_discovery_tests
+    SOURCES
+        test_realm_discovery.cpp
+        test_metadata_endpoint.cpp
+        test_ozp_file.cpp
+        test_s9_interface_pipeline.cpp
+        test_s9_frame_layout.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+        MuCryptopp
+)
+# The S9 theme's theme.ini, whose [S9Documents] the frame layout tests read.
+target_compile_definitions(realm_discovery_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
+# Tracker i173: real metadata requests through libcurl against loopback servers the cases start, plain HTTP and an
+# OpenSSL TLS server whose certificates are made in memory at run time (no key or certificate is stored in the tree).
+find_package(OpenSSL COMPONENTS SSL Crypto)
+if(TARGET OpenSSL::SSL)
+    mu_add_test(
+        NAME metadata_transport_tests
+        SOURCES
+            test_metadata_transport.cpp
+            ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+        LINK_LIBS
+            MuClient
+            OpenSSL::SSL
+            OpenSSL::Crypto
+    )
+else()
+    message(STATUS "metadata_transport_tests: OpenSSL's SSL library was not found, the live TLS cases are not built")
+endif()
+
+# The Season 9 data root (Data_S9): which file a Season 9 Realm reads instead of Data's, its terrain files and maps.
+mu_add_test(
+    NAME season_data_root_tests
+    SOURCES
+        test_season_data_root.cpp
+        test_season_nine_scenes.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/SeasonData/SeasonDataRoot.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineScenes.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Terrain/ModulusTerrainFile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Models/BmdModulusCipher.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/SeasonNineMaps.cpp
+    LINK_LIBS
+        MuCryptopp
+)
+target_compile_definitions(season_data_root_tests PRIVATE
+    MU_TEST_S9_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data_S9"
 )

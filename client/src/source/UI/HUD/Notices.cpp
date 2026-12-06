@@ -52,8 +52,9 @@ namespace
         c.Bind("lines", &model.lines);
     }
 
-    // The notices in RmlUi (notices.rml): one main-context document above every other document but
-    // the tooltip (the original drew the notices after every window). Render() fills it; Move(),
+    // The notices in RmlUi (notices.rml): one main-context document above every window, under the
+    // tooltip and the message boxes (RmlStackingOrder.cpp; the original drew the notices after every
+    // window). Render() fills it; Move(),
     // which runs once per frame before the scene draws, hides it when the scene stopped calling
     // Render() (the loading scene draws no notices).
     UI::RmlBridge::ThemedView<UI::Notices::NoticesRmlModel> s_view{"notices", BindModel, {{"Data/Interface/RmlUi/notices.rml"}}};

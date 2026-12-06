@@ -866,6 +866,13 @@
       ]
     },
     {
+      "name": "seasonNineGlowPlanes",
+      "layers": [
+        {"kind": "texture", "meshes": {"eachItem": "solidMeshes"}},
+        {"kind": "texture", "blend": "glow", "meshes": {"eachItem": "glowMeshes"}, "glowMesh": "none"}
+      ]
+    },
+    {
       "name": "siegePotion",
       "layers": [
         {"kind": "texture", "meshes": [0], "onlyWhen": {"hiddenMesh": 1}, "opacity": 1, "light": [1, 1, 1]},

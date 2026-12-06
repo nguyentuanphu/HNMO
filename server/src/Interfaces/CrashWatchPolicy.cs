@@ -27,7 +27,7 @@ public static class CrashWatchPolicy
         IReadOnlyList<DateTimeOffset> priorCrashTimesUtc,
         DateTimeOffset utcNow)
     {
-        if (intentionalStop || exitCode == HostSettingsStore.RestartExitCode)
+        if (intentionalStop || exitCode == 0 || exitCode == HostSettingsStore.RestartExitCode)
         {
             return new CrashWatchDecision(
                 IsCrash: false,

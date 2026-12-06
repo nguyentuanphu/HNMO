@@ -134,8 +134,7 @@ public sealed class StateRetentionPageTests
         cut.WaitForState(() => cut.FindAll("#sr-save").Count == 1, LoadTimeout);
         Assert.That(cut.Find("h1").TextContent, Does.Contain(heading));
 
-        cut.Find("button.btn-outline-info").Click();
-        Assert.That(cut.FindAll("#state-retention-help").Count, Is.EqualTo(1));
+        Assert.That(cut.FindAll("details.page-help"), Has.Count.EqualTo(1));
     }
 
     private HnmoStateRetentionConfiguration? Saved() =>

@@ -42,6 +42,11 @@ build-linux/
 # tools/MapNameFont/ornament.py.
 !src/bin/Data/Interface/MapNameOrnament/
 !src/bin/Data/Interface/MapNameOrnament/**
+# Season 9 data: the files Season 9 adds or changes over Data, and the list of the ones it shares with Data
+# (client/web/tools/build-s9-pack-from-repo.mjs).
+!src/bin/Data_S9/
+!src/bin/Data_S9/**
+!src/bin/Data_S9.same-as-Data.txt
 # RmlUi UI content (RML/RCSS documents and themes) is authored source, not build output.
 !src/bin/Data/
 !src/bin/Data/Interface/

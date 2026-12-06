@@ -15,6 +15,7 @@ extern int  ErrorMessage;
 extern bool InitServerList;
 extern const wchar_t* szServerIpAddress;
 extern unsigned short g_ServerPort;
+extern int g_ServerRole; // what the connect server endpoint is declared to be: 0 not declared, 1 connect server, 2 game server
 extern int g_iLengthAuthorityCode;
 
 extern bool CheckRenderNextFrame();

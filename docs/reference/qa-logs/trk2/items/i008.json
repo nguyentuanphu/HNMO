@@ -1,0 +1,12 @@
+{
+  "detail": "Merge main into the working branch with -s ours; the tree does not change and CI runs.",
+  "group": "Needs you: release 1.0.2",
+  "note": "Antigravity replaced the -s ours step with a normal merge (3aedb221d): resolve conflicts hunk by hunk, run tests on the merged tree, never -s ours or force-push. Claude checked the CLAUDE.md diff (2 Dec). On the PR branch, not on main yet.",
+  "order": 8,
+  "source": "Backlog A",
+  "status": "review",
+  "title": "Add \"release PR conflicts with main\" step to the CLAUDE.md release checklist",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

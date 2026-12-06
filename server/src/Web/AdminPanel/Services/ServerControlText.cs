@@ -11,16 +11,10 @@ internal static class ServerControlText
     public static string Title => Translate("Server control", "Điều khiển máy chủ", "Serversteuerung", "服务器控制");
 
     public static string Help => Translate(
-        "Manage local services, logs, updates, ports and database backups. Review the confirmation before stopping a service or applying an update.",
-        "Quản lý dịch vụ cục bộ, nhật ký, bản cập nhật, cổng và sao lưu cơ sở dữ liệu. Đọc xác nhận trước khi dừng dịch vụ hoặc cập nhật.",
-        "Verwalten Sie lokale Dienste, Protokolle, Updates, Ports und Datenbanksicherungen. Prüfen Sie die Bestätigung vor dem Beenden eines Dienstes oder vor einem Update.",
-        "管理本地服务、日志、更新、端口和数据库备份。停止服务或应用更新前，请检查确认信息。");
-
-    public static string Unavailable => Translate(
-        "Open the primary admin panel from the launcher on the host computer to manage these services.",
-        "Mở bảng quản trị chính từ trình khởi chạy trên máy host để quản lý các dịch vụ.",
-        "Öffnen Sie das primäre Admin-Panel über das Startprogramm auf dem Hostcomputer, um diese Dienste zu verwalten.",
-        "请在主机上通过启动器打开主管理面板，以管理这些服务。");
+        "Stop HNMO from the card below. Opened from the launcher on the host computer, this page also shows the service console: start, stop and restart the local services, read their logs, and manage updates, ports and database backups. Opened anywhere else, only Stop HNMO is shown. Read the confirmation before stopping a service or applying an update.",
+        "Tắt HNMO bằng thẻ bên dưới. Khi mở từ trình khởi chạy trên máy host, trang này còn hiện bảng điều khiển dịch vụ: bật, tắt, khởi động lại các dịch vụ trên máy, xem nhật ký, quản lý cập nhật, cổng và sao lưu cơ sở dữ liệu. Mở từ nơi khác thì chỉ có Tắt HNMO. Đọc xác nhận trước khi dừng dịch vụ hoặc cập nhật.",
+        "Beenden Sie HNMO über die Karte unten. Über das Startprogramm auf dem Hostcomputer geöffnet, zeigt diese Seite auch die Dienstkonsole: lokale Dienste starten, stoppen und neu starten, Protokolle lesen sowie Updates, Ports und Datenbanksicherungen verwalten. Anderswo geöffnet, wird nur HNMO beenden angezeigt.",
+        "通过下方卡片关闭 HNMO。从主机上的启动器打开时，此页还会显示服务控制台：启动、停止和重启本地服务，查看日志，并管理更新、端口和数据库备份。从其他位置打开时，只显示关闭 HNMO。");
 
     private static string Translate(string en, string vi, string de, string zh) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch

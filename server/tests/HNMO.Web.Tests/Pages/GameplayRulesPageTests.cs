@@ -108,8 +108,7 @@ public sealed class GameplayRulesPageTests
         var cut = this._context.Render<GameplayRules>();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-map-card"), Is.Not.Null), LoadTimeout);
 
-        cut.Find("#gr-help-btn").Click();
-        Assert.That(cut.Find("#gameplay-rules-help").TextContent, Contains.Substring("Sydney local time"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("Sydney local time"));
 
         cut.Find("#gr-map-enabled").Change(true);
         cut.Find("#gr-map-add").Click();

@@ -1,0 +1,40 @@
+info: HNMO[0]
+      Web client: D:\WorkSpace\qa-i129-pkg\web\wwwroot. Game data: D:\WorkSpace\qa-i129-pkg\Data (50 packs, 14503 entries).
+HNMO is starting. Please wait; the first start can take several minutes.
+[--------------------]   0%  Preparing
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://127.0.0.1:18081
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: D:\WorkSpace\qa-i129-pkg\web
+Browser opened with shell (default browser): http://localhost:18081/starting
+[####----------------]  20%  Starting the database
+Starting the database on port 55442...
+PostgreSQL: D:\WorkSpace\qa-i129-pkg\postgres\bin
+The database is running.
+[#####---------------]  25%  Setting up the game server (0:02 so far)
+The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.
+[######--------------]  30%  Setting up the game server (0:03 so far)
+[#########-----------]  45%  Setting up the game server (0:04 so far)
+[##########----------]  50%  Setting up the game server (0:08 so far)
+Still starting the game server (the first start takes a few minutes)... (15 s)
+[############--------]  60%  Setting up the game server (0:21 so far)
+[#################---]  87%  Setting up the game server (0:21 so far)
+[##################--]  94%  Setting up the game server (0:24 so far)
+[###################-]  95%  Opening the connect server and the other ports
+Season 9 is starting (connect server 44516, admin panel http://127.0.0.1:18096). Its first start sets up its save and takes a few minutes.
+[####################] 100%  HNMO is ready
+HNMO is ready. Play: http://localhost:8080/  Control: http://localhost:18081/control  Admin panel: http://127.0.0.1:18095 (this computer only)
+Open http://localhost:18081/control to finish the setup
+(first run: the page asks for the owner account and the game name; the game opens after that)
+Play: http://localhost:8080/   Admin panel: http://127.0.0.1:18095 (this computer only)
+info: HNMO[0]
+      Stopping HNMO (asked from ).
+Stopping the game server...
+Stopping the Season 9 game server...
+Stopping the database...
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...

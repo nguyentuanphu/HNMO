@@ -1901,7 +1901,9 @@
     {
       "number": 215,
       "file": "Data/s9/Item/stonepet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
     {
       "number": 216,
@@ -2003,7 +2005,9 @@
     {
       "number": 236,
       "file": "Data/s9/Item/Skullpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [0], "solidMeshes": [1, 2]}
     },
     {
       "number": 237,
@@ -2128,12 +2132,16 @@
     {
       "number": 266,
       "file": "Data/s9/Item/cyclopspet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 267,
       "file": "Data/s9/Item/cyclopspet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [0], "solidMeshes": [1, 2]}
     },
     {
       "number": 268,
@@ -2163,12 +2171,16 @@
     {
       "number": 274,
       "file": "Data/s9/Item/MuTpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 275,
       "file": "Data/s9/Item/MuTpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 276,
@@ -2253,22 +2265,30 @@
     {
       "number": 298,
       "file": "Data/s9/Item/gapppet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
     {
       "number": 299,
       "file": "Data/s9/Item/gapppet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [3], "solidMeshes": [0, 1, 2]}
     },
     {
       "number": 300,
       "file": "Data/s9/Item/tapppet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
     {
       "number": 301,
       "file": "Data/s9/Item/tapppet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [3], "solidMeshes": [0, 1, 2]}
     },
     {
       "number": 302,

@@ -5,31 +5,19 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Custom Ranks & Titles", "Danh Hiệu Tùy Chỉnh")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextCustomRanks" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextCustomRanks">
+    <ul class="mb-0 mt-1">
+        <li>@L("Define rank/title tiers earned by character Level, Master Level, Resets, VIP Level, claimed Achievements/Missions, or special granted keys.", "Thiết lập các cấp danh hiệu mở khóa theo Cấp độ, Cấp Master, Reset, cấp VIP, số Thành tựu/Nhiệm vụ đã nhận hoặc mã đặc biệt.")</li>
+        <li>@L("The highest Priority unlocked tier shows beside the character's name and/or in chat unless the player picks another unlocked title with /title <id|auto>.", "Cấp có Độ ưu tiên cao nhất đã mở khóa sẽ hiển thị cạnh tên và/hoặc trong chat trừ khi người chơi đổi bằng lệnh /title <id|auto>.")</li>
+        <li>@L("CustomRanksPlugIn is OFF by default until you turn it ON and save.", "CustomRanksPlugIn mặc định TẮT cho tới khi bạn bật và lưu ở đây.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Define rank/title tiers earned by character Level, Master Level, Resets, VIP Level, claimed Achievements/Missions, or special granted keys.", "Thiết lập các cấp danh hiệu mở khóa theo Cấp độ, Cấp Master, Reset, cấp VIP, số Thành tựu/Nhiệm vụ đã nhận hoặc mã đặc biệt.")</li>
-            <li>@L("The highest Priority unlocked tier shows beside the character's name and/or in chat unless the player picks another unlocked title with /title <id|auto>.", "Cấp có Độ ưu tiên cao nhất đã mở khóa sẽ hiển thị cạnh tên và/hoặc trong chat trừ khi người chơi đổi bằng lệnh /title <id|auto>.")</li>
-            <li>@L("CustomRanksPlugIn is OFF by default until you turn it ON and save.", "CustomRanksPlugIn mặc định TẮT cho tới khi bạn bật và lưu ở đây.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

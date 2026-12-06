@@ -44,7 +44,6 @@ public partial class WorldEditor : IAsyncDisposable
 
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _needsMapPush = true;
     private bool _canUndo;
     private bool _canRedo;

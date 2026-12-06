@@ -54,6 +54,12 @@ const wchar_t* GetButtonHint(size_t index)
         return L"";
     return *kButtonHints[index];
 }
+
+// The short names of the row's first buttons (ChatInputRmlModel::buttonLabels order).
+const wchar_t* const* const kButtonLabels[] = {
+    &I18N::Game::Normal, &I18N::Game::Party,  &I18N::Game::Guild, &I18N::Game::Gens,
+    &I18N::Game::Whisper, &I18N::Game::System, &I18N::Game::Chat,
+};
 } // namespace
 
 mu::ui::window::CChatInputBox::CChatInputBox()
@@ -502,6 +508,8 @@ void mu::ui::window::CChatInputBox::BindRmlModel(Rml::DataModelConstructor& c, C
     c.Bind("whisper_send", &model.whisperSend);
     for (size_t i = 0; i < model.buttonHints.size(); ++i)
         c.Bind("hint_" + std::to_string(i), &model.buttonHints[i]);
+    for (size_t i = 0; i < model.buttonLabels.size(); ++i)
+        c.Bind("label_" + std::to_string(i), &model.buttonLabels[i]);
 
     c.BindEventCallback("chat_set_type",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -619,6 +627,15 @@ void mu::ui::window::CChatInputBox::SyncRmlModel()
         {
             model.buttonHints[i] = std::move(hint);
             m_RmlView.MarkDirty("hint_" + std::to_string(i));
+        }
+    }
+    for (size_t i = 0; i < model.buttonLabels.size() && i < std::size(kButtonLabels); ++i)
+    {
+        Rml::String label = StringUtils::WideToNarrow(*kButtonLabels[i]);
+        if (model.buttonLabels[i] != label)
+        {
+            model.buttonLabels[i] = std::move(label);
+            m_RmlView.MarkDirty("label_" + std::to_string(i));
         }
     }
 }

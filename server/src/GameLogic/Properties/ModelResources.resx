@@ -129,16 +129,46 @@
   <data name="KanturuState_Tower_Caption" xml:space="preserve"><value>Tower</value></data>
   <data name="KanturuState_End_Caption" xml:space="preserve"><value>End</value></data>
   <data name="PlayerShopCurrenciesConfiguration_TypeCaption" xml:space="preserve"><value>Player Shop Currencies Configuration</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_PriceItems_Caption" xml:space="preserve"><value>Price Items</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_PriceItems_Caption" xml:space="preserve"><value>Items accepted as price</value></data>
   <data name="PlayerShopCurrenciesConfiguration_PriceItems_Description" xml:space="preserve"><value>The items with which prices can be paid, e.g. jewels.</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Caption" xml:space="preserve"><value>Is WCoin (C) Allowed</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Caption" xml:space="preserve"><value>Allow prices in WCoin (C)</value></data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinCAllowed_Description" xml:space="preserve"><value>Prices in WCoin (C) are allowed.</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Caption" xml:space="preserve"><value>Is WCoin (P) Allowed</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Caption" xml:space="preserve"><value>Allow prices in WCoin (P)</value></data>
   <data name="PlayerShopCurrenciesConfiguration_IsWCoinPAllowed_Description" xml:space="preserve"><value>Prices in WCoin (P) are allowed.</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Caption" xml:space="preserve"><value>Is Goblin Points Allowed</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Caption" xml:space="preserve"><value>Allow prices in Goblin Points</value></data>
   <data name="PlayerShopCurrenciesConfiguration_IsGoblinPointsAllowed_Description" xml:space="preserve"><value>Prices in Goblin Points are allowed.</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Caption" xml:space="preserve"><value>Maximum Item Amount</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Caption" xml:space="preserve"><value>Most items in one price</value></data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumItemAmount_Description" xml:space="preserve"><value>The maximum number of item pieces of a price; at most 65535.</value></data>
-  <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Caption" xml:space="preserve"><value>Maximum Coin Amount</value></data>
+  <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Caption" xml:space="preserve"><value>Most coins in one price</value></data>
   <data name="PlayerShopCurrenciesConfiguration_MaximumCoinAmount_Description" xml:space="preserve"><value>The maximum amount of account coins of a price.</value></data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Play time per reward</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_Points_Caption" xml:space="preserve">
+    <value>Goblin Points per reward</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_MinimumLevel_Caption" xml:space="preserve">
+    <value>Minimum level</value>
+  </data>
+  <data name="GoblinPointsForPlayTimeConfiguration_IncludeOfflineLeveling_Caption" xml:space="preserve">
+    <value>Also for offline leveling</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Caption" xml:space="preserve">
+    <value>Strength per map</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_PerMap_Description" xml:space="preserve">
+    <value>Maps with their own strength. On these maps all five stats use the map's percentage instead of the values above.</value>
+  </data>
+  <data name="MonsterMapStrength_Map_Caption" xml:space="preserve">
+    <value>Map</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Caption" xml:space="preserve">
+    <value>Extra strength, all stats (%)</value>
+  </data>
+  <data name="MonsterMapStrength_Percentage_Description" xml:space="preserve">
+    <value>Health, damage, defense, attack rate and defense rate of the monsters on this map; 0 keeps their base values.</value>
+  </data>
+  <data name="MonsterMapStrength_TypeCaption" xml:space="preserve">
+    <value>Map strength</value>
+  </data>
 </root>

@@ -30,6 +30,8 @@
 #include "Render/Renderer/MuRenderer.h"
 #include "Render/Renderer/RenderUtils.h"
 #include "Render/Terrain/TerrainHeightGrid.h"
+#include "Render/Terrain/ModulusTerrainFile.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FrameProfiler.h"
 #include "Render/Lighting/DynamicLightHistory.h"
 #include "Render/Lighting/DynamicLightList.h"
@@ -161,7 +163,7 @@ void ExitProgram()
 
 int OpenTerrainAttribute(wchar_t* FileName)
 {
-    Core::Utilities::FileHandle file(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
     if (!file)
     {
         wchar_t Text[256];
@@ -182,11 +184,24 @@ int OpenTerrainAttribute(wchar_t* FileName)
     }
     const int file_size = static_cast<int>(file_data->size());
 
-    // Decrypt file data
-    int iSize = MapFileDecrypt(NULL, file_data->data(), file_size);
-    std::vector<unsigned char> decrypted(static_cast<std::size_t>(iSize));
+    // Decrypt file data: a later season's file (Data_S9) is a ModulusCipher payload behind "ATT".
+    std::optional<std::vector<unsigned char>> seasonData =
+        Render::Terrain::ModulusTerrainFile::Decode(*file_data, Render::Terrain::ModulusTerrainFile::AttributeMagic);
+    const bool seasonFile = seasonData.has_value();
+    std::vector<unsigned char> decrypted;
+    int iSize = 0;
+    if (seasonFile)
+    {
+        decrypted = std::move(*seasonData);
+        iSize = static_cast<int>(decrypted.size());
+    }
+    else
+    {
+        iSize = MapFileDecrypt(NULL, file_data->data(), file_size);
+        decrypted.resize(static_cast<std::size_t>(iSize));
+        MapFileDecrypt(decrypted.data(), file_data->data(), file_size);
+    }
     unsigned char* decrypted_data = decrypted.data();
-    MapFileDecrypt(decrypted_data, file_data->data(), file_size);
 
     // Check file size
     bool extAtt = false;
@@ -231,8 +246,8 @@ int OpenTerrainAttribute(wchar_t* FileName)
         Error = true;
     }
 
-    // Check active world
-    switch (gMapManager.WorldActive)
+    // Check active world: marks of the Season 6.3 files, which a later season's file need not have.
+    switch (seasonFile ? -1 : gMapManager.WorldActive)
     {
     case WD_0LORENCIA:
         if (TerrainWall[123 * TERRAIN_SIZE + 135] != 5) Error = true;
@@ -358,7 +373,7 @@ void SetTerrainWaterState(std::list<int>& terrainIndex, int state)
 
 int OpenTerrainMapping(wchar_t* FileName) {
     InitTerrainMappingLayer();
-    Core::Utilities::FileHandle file(_wfopen(FileName, L"rb"));
+    Core::Utilities::FileHandle file(_wfopen(Data::SeasonData::Resolve(FileName).c_str(), L"rb"));
     if (!file)
     {
         return -1;
@@ -372,10 +387,25 @@ int OpenTerrainMapping(wchar_t* FileName) {
     }
     const int EncBytes = static_cast<int>(EncData->size());
 
-    int DataBytes = MapFileDecrypt(NULL, EncData->data(), EncBytes);
-    std::vector<unsigned char> Decrypted(static_cast<std::size_t>(DataBytes));
+    // A later season's file (Data_S9) is a ModulusCipher payload behind "MAP".
+    std::optional<std::vector<unsigned char>> SeasonData =
+        Render::Terrain::ModulusTerrainFile::Decode(*EncData, Render::Terrain::ModulusTerrainFile::MapMagic);
+    std::vector<unsigned char> Decrypted;
+    if (SeasonData)
+    {
+        if (SeasonData->size() < 2 + 3 * TERRAIN_SIZE * TERRAIN_SIZE)
+        {
+            return -1;
+        }
+        Decrypted = std::move(*SeasonData);
+    }
+    else
+    {
+        int DataBytes = MapFileDecrypt(NULL, EncData->data(), EncBytes);
+        Decrypted.resize(static_cast<std::size_t>(DataBytes));
+        MapFileDecrypt(Decrypted.data(), EncData->data(), EncBytes);
+    }
     unsigned char* Data = Decrypted.data();
-    MapFileDecrypt(Data, EncData->data(), EncBytes);
 
     int DataPtr = 0;
     DataPtr += 1;
@@ -710,10 +740,33 @@ void SaveTerrainLight(wchar_t* FileName)
     delete[] Buffer;
 }
 
+namespace
+{
+// A later season's height file (Data_S9) of the 24-bit kind OpenTerrainHeightNew reads (Season 9's Uruk
+// Mountain, World101), whatever IsTerrainHeightExtMap says of the map. Season 6.3 files are never asked.
+bool IsSeasonExtendedHeightFile(const wchar_t* FileName)
+{
+    std::wstring name = FileName;
+    const auto dot = name.find(L'.');
+    if (dot != std::wstring::npos)
+    {
+        name.resize(dot + 1);
+    }
+    const std::wstring path = Data::SeasonData::Resolve(L"Data\\" + name + L"OZB");
+    if (!Data::SeasonData::IsSeasonPath(path))
+    {
+        return false;
+    }
+    constexpr std::uintmax_t ExtendedSize = 4 + 14 + 40 + TERRAIN_SIZE * TERRAIN_SIZE * 3;
+    std::error_code error;
+    return std::filesystem::file_size(std::filesystem::path(path), error) == ExtendedSize && !error;
+}
+} // namespace
+
 void CreateTerrain(wchar_t* FileName, bool bNew)
 {
     ActiveTerrain = true;
-    if (bNew)
+    if (bNew || IsSeasonExtendedHeightFile(FileName))
     {
         OpenTerrainHeightNew(FileName);
     }
@@ -757,6 +810,7 @@ bool OpenTerrainHeight(wchar_t* filename)
     wcscpy_s(FileName, L"Data\\");
     wcscat_s(FileName, NewFileName);
     wcscat_s(FileName, L"OZB");
+    wcscpy_s(FileName, Data::SeasonData::Resolve(FileName).c_str());
 
     FILE* fp;
     errno_t err = _wfopen_s(&fp, FileName, L"rb");
@@ -918,6 +972,7 @@ bool OpenTerrainHeightNew(const wchar_t* strFilename)
     wcscpy(FileName, L"Data\\");
     wcscat(FileName, NewFileName);
     wcscat(FileName, L"OZB");
+    wcscpy_s(FileName, Data::SeasonData::Resolve(FileName).c_str());
 
     Core::Utilities::FileHandle file(_wfopen(FileName, L"rb"));
     if (!file)

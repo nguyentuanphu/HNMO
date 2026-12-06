@@ -105,6 +105,34 @@ public class IndexPageTests
         });
     }
 
+    /// <summary>The host section (the former Host page, i045) is on the Dashboard for administrators only.</summary>
+    /// <param name="isAdministrator">Whether the person is an Administrator.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ShowsTheHostSectionToAdministratorsOnly(bool isAdministrator)
+    {
+        using var context = CreateContext(isAdministrator);
+        context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>("<p id=\"host-overview-stub\"></p>");
+
+        var page = context.Render<Index>();
+
+        Assert.That(page.FindAll("#host-overview-stub"), Has.Count.EqualTo(isAdministrator ? 1 : 0));
+    }
+
+    /// <summary>The old Host page's address (/host) opens the Dashboard at its host section (i045).</summary>
+    [Test]
+    public void OldHostAddressOpensTheHostSection()
+    {
+        using var context = CreateContext(isAdministrator: true);
+        context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>();
+        var navigation = context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("host");
+
+        context.Render<Index>();
+
+        Assert.That(navigation.ToBaseRelativePath(navigation.Uri), Is.EqualTo("#host-overview"));
+    }
+
     private static BunitContext CreateContext(bool isAdministrator)
     {
         var context = new BunitContext();

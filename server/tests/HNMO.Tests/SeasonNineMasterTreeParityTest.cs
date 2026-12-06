@@ -33,7 +33,7 @@ public class SeasonNineMasterTreeParityTest
     };
 
     // Skills the web tree draws which aren't master skills of the server yet (docs/audit/s9c-evidence-2026-11-27.md).
-    private const int MissingSkillCount = 54; // 108 before the rank 6-9 passives (#411) reached the working branch
+    private const int MissingSkillCount = 0; // 108 before the rank 6-9 passives (#411), 54 before the rank 6-9 class nodes; the rest are the new active skills
 
     private GameConfiguration _configuration = null!;
 
@@ -46,6 +46,9 @@ public class SeasonNineMasterTreeParityTest
         await new Persistence.Initialization.VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
         using var context = contextProvider.CreateNewContext();
         this._configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        // The Season 9 realm's database also gets the nodes which only the Season 9 tree has.
+        await new Persistence.Initialization.Updates.SeasonNine.SeasonNineMasterTreeUpdatePlugIn(() => true).ApplyUpdateAsync(context, this._configuration).ConfigureAwait(false);
     }
 
     /// <summary>Every row of the web's Season 9 tree matches a server master skill.</summary>

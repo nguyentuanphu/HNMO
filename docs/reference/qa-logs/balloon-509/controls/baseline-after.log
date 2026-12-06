@@ -1,0 +1,9 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s6","ttlExpected":8400,"domUpper":8804.2,"warmupMs":2294.7,"snapshotRemainingMs":8399.8,"dispatchMs":0.3,"firstDomVisible":21.1,"state":{"lastPresent":8391.6,"firstAbsent":8402.7,"back":null},"dom":{"lastPresent":8441.8,"firstAbsent":8449.7,"back":null},"maxSampleGap":19.5,"edgeGap":{"state":11.1,"dom":7.9},"frames":{"count":64,"maxGap":361.7,"medianGap":154.2,"long":[[384.2,361.7],[921.1,356.7],[1466.6,331.7],[1784.6,318],[3717,317.6],[5695.4,234.5],[6155.3,210.6],[6487.3,220.1],[6728.3,241],[7201.3,305.5],[7489.7,220.9],[8298.4,302.6],[9324.4,230.6]]},"samples":1106,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+  1 passed (59.1s)
+exit=0

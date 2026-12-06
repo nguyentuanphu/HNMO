@@ -1,0 +1,20 @@
+# CASE C (switch while Retrying) S6.3-to-S9
+[21:12:12.681] {"cmd":"qa-reconnect","op":"reset"} -> {"ok":true,"result":{"active":true,"active_connect_port":44406,"active_realm":"s6","armed":null,"cached_generation":1,"cached_session_stale":false,"counters":{"attempts":0,"dials":0,"login_sends":0,"phase_changes":0},"fired":[],"generation":1,"phase":"retrying","socket":"closed"}}
+[21:12:12.696] {"cmd":"state"} -> {"ok":true,"result":{"account":"test5","scene":"login"}}
+[21:12:12.696] http http://127.0.0.1:18099/drop?port=47902 -> {"dropped":true,"targetPort":47902,"listenPort":48902}
+[21:12:12.739] MARK dropped
+[21:12:22.764] WAIT phase=probing -> TIMEOUT got=retrying after 10024 ms
+[21:12:22.764] STATUS {"active":true,"active_connect_port":44406,"active_realm":"s6","armed":null,"cached_generation":1,"cached_session_stale":false,"counters":{"attempts":2,"dials":2,"login_sends":0,"phase_changes":4},"fired":[],"generation":1,"phase":"retrying","socket":"closed"}
+RESULT FAIL
+# Manual login on the new Realm with the real selector, same PID
+[21:12:23.115] MARK manual-login
+[21:12:23.132] {"cmd":"scene"} -> {"ok":true,"result":{"scene":"login"}}
+[21:12:23.248] {"cmd":"click-ui","x":427,"y":231} -> {"ok":true,"result":{"button":"left","x":427.0,"y":231.0}}
+[21:12:26.366] {"cmd":"click-ui","x":371,"y":397} -> {"ok":true,"result":{"button":"left","x":371.0,"y":397.0}}
+[21:12:29.896] {"cmd":"scene"} -> {"ok":true,"result":{"scene":"login"}}
+[21:13:29.929] {login request} -> {"error":"timeout","message":"`login` did not finish in time","ok":false,"result":{"scene":"login","stage":"joining_server"}}
+[21:13:29.946] {"cmd":"select-char","slot":2} -> {"error":"wrong_scene","message":"no character list yet: log in first","ok":false}
+[21:13:29.963] {"cmd":"state"} -> {"ok":true,"result":{"account":"test5","scene":"login"}}
+[21:13:29.985] EXPECT active=false -> FAIL got=true
+[21:13:29.985] STATUS {"active":true,"active_connect_port":44406,"active_realm":"s6","armed":null,"cached_generation":1,"cached_session_stale":false,"counters":{"attempts":15,"dials":15,"login_sends":0,"phase_changes":30},"fired":[],"generation":1,"phase":"retrying","socket":"closed"}
+RESULT FAIL

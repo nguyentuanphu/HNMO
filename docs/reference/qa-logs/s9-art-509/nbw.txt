@@ -1,0 +1,5 @@
+{"cmd":"hotkey","key":"c"}
+sleep 300
+{"cmd":"hotkey","key":"i"}
+sleep 500
+{"cmd":"nearby"}

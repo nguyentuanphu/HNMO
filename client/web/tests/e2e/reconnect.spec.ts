@@ -94,9 +94,16 @@ test('a dropped connection shows the reconnect box and comes back to the same se
   page.on('pageerror', (error) => errors.push(error.message));
   const relay = await routeRelay(page);
   let tickets = 0;
-  await page.route('**/portal/login-ticket', (route) => {
+  // The come-back ticket is answered only once the box has been looked at: with the ticket the page reloads at once, and
+  // a screenshot taken while it reloaded never returned (CI run 47275730566 and locally: "page.screenshot: Test ended"
+  // after the 8 minutes, both attempts; the trace ends at the ticket's answer, right after the screenshot began).
+  let boxSeen!: () => void;
+  const afterBox = new Promise<void>((resolve) => { boxSeen = resolve; });
+  let holdTicket = false;
+  await page.route('**/portal/login-ticket', async (route) => {
     tickets++;
     expect(route.request().headers()['x-hnmo-session']).toBe('1');
+    if (holdTicket) await afterBox;
     return route.fulfill({ json: { loginName: 'test2', ticket: 'reconnect-fixture-ticket', expiresInSeconds: 60 } });
   });
   await enterWorld(page, 'test2');
@@ -105,11 +112,16 @@ test('a dropped connection shows the reconnect box and comes back to the same se
 
   // The network drops the game connection (the relay closes both ends).
   await page.evaluate(() => { (window as unknown as Win).__beforeDrop = true; });
+  holdTicket = true;
   relay.drop();
   const box = page.locator('.reconnect-dialog');
-  await expect(box.locator('#panel')).toBeVisible({ timeout: 15_000 });
-  await expect(box.locator('#rc_title')).toHaveText('Connection lost');
-  await page.screenshot({ path: `${shots}/reconnect-box.png` });
+  try {
+    await expect(box.locator('#panel')).toBeVisible({ timeout: 15_000 });
+    await expect(box.locator('#rc_title')).toHaveText('Connection lost');
+    await page.screenshot({ path: `${shots}/reconnect-box.png` });
+  } finally {
+    boxSeen();
+  }
 
   // Back in the world after the reload: the same character, the line in the chat, no box.
   await page.waitForFunction((name) => {

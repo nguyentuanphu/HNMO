@@ -42,8 +42,7 @@ public class EmailSettingsPageTests
             var page = context.Render<EmailSettings>();
             Assert.That(page.Find("h1").TextContent, Is.EqualTo(language == "vi" ? "Gửi email" : "Email delivery"));
             Assert.That(page.FindAll(".alert-info"), Is.Empty);
-            page.Find(".page-help button").Click();
-            Assert.That(page.Find(".alert-info").TextContent, Does.Contain("STARTTLS").And.Contain("587"));
+            Assert.That(page.Find("details.page-help").TextContent, Does.Contain("STARTTLS").And.Contain("587"));
             Assert.That(page.FindAll("input,button").All(c => !string.IsNullOrWhiteSpace(c.GetAttribute("title"))), Is.True);
             page.Find("#mail-enabled").Change(true);
             page.Find("#mail-host").Change("smtp.example.test");

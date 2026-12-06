@@ -1,0 +1,2 @@
+# Withdrawn update-signing key ids (package-signing.py key-id <public key pem>), one per line, 16 hex digits.
+# A key listed here is never trusted by the launcher's updater, even when its public half is still built in.

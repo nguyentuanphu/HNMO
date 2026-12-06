@@ -10,22 +10,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Jewel bank", "Ngân hàng ngọc")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Jewel bank & master skill clearing", "Ngân hàng ngọc & tẩy điểm master")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextJewelBank" />
-<p class="text-muted">@L("Configure account-wide jewel storage limits, withdrawal/deposit Zen fees, allowed jewels, and master skill point reset fees.", "Cấu hình giới hạn lưu trữ ngọc theo tài khoản, phí gửi/rút Zen, các loại ngọc cho phép và phí tẩy điểm kỹ năng master.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="jewel-bank-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Enable the plug-in when ready (OFF by default). Players press F7 in-game to deposit or withdraw jewels.", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F7 trong game để gửi hoặc rút ngọc.")</li>
-            <li>@L("Withdrawals on the website queue items for automatic delivery when the player next enters the world (or presses F7).", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm F7).")</li>
-            <li>@L("Clearing master skill points refunds spent points back to MasterLevelUpPoints, both via F7 / /clearmaster and offline via Resets & relife.", "Tẩy điểm master hoàn trả toàn bộ điểm đã cộng qua phím F7 / lệnh /clearmaster hoặc ngoại tuyến trên website.")</li>
-        </ul>
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextJewelBank">
+    <ul class="mb-0 mt-1">
+        <li>@L("Enable the plug-in when ready (OFF by default). Players press F7 in-game to deposit or withdraw jewels.", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F7 trong game để gửi hoặc rút ngọc.")</li>
+        <li>@L("Withdrawals on the website queue items for automatic delivery when the player next enters the world (or presses F7).", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm F7).")</li>
+        <li>@L("Clearing master skill points refunds spent points back to MasterLevelUpPoints, both via F7 / /clearmaster and offline via Resets & relife.", "Tẩy điểm master hoàn trả toàn bộ điểm đã cộng qua phím F7 / lệnh /clearmaster hoặc ngoại tuyến trên website.")</li>
+    </ul>
+</PageHelp>
 
 @if (this._isLoading)
 {

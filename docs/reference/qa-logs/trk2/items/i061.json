@@ -1,0 +1,12 @@
+{
+  "detail": "Remove the two bottom rows, one labelled tile per feature, hide features that are off.",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in 853223cf3 (#506, 1 Dec 22:21 (reported as i059) AEDT); waiting for CI.",
+  "order": 61,
+  "source": "#506",
+  "status": "doing",
+  "title": "Quick menu redesign",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

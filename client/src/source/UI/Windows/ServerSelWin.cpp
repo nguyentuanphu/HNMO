@@ -8,6 +8,12 @@
 
 #include "Network/Server/ServerListManager.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
+#include "Network/Server/WSclient.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "Core/Utilities/Log/ErrorReport.h"
+#include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
 
 #include "Render/RmlUi/RmlUiRuntime.h"
@@ -32,6 +38,37 @@
 
 namespace
 {
+// Where the host's metadata is read (i173): the connect server's host, config.ini WebScheme / LocalWebHttp / WebPort /
+// WebCaFile.
+// A refused setting is logged once per distinct reason; nothing is requested then, and never over plain HTTP.
+GameLogic::SeasonNine::MetadataEndpoint CurrentMetadataEndpoint()
+{
+    const auto& config = GameConfig::GetInstance();
+    GameLogic::SeasonNine::MetadataEndpointSettings settings;
+    settings.host = StringUtils::WideToNarrow(szServerIpAddress);
+    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.localWebHttp = config.GetLocalWebHttp();
+    settings.port = config.GetWebPort();
+    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+    auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+    static GameLogic::SeasonNine::MetadataEndpointError lastLogged = GameLogic::SeasonNine::MetadataEndpointError::None;
+    if (!endpoint.ok && endpoint.error != lastLogged)
+    {
+        g_ErrorReport.Write(L"> Realm metadata settings refused: %hs\r\n",
+                            GameLogic::SeasonNine::DescribeMetadataEndpointError(endpoint.error).c_str());
+    }
+    lastLogged = endpoint.error;
+    return endpoint;
+}
+
+void LogMetadataFailure(GameLogic::SeasonNine::RealmFailureKind kind, const std::string& baseUrl)
+{
+    if (kind == GameLogic::SeasonNine::RealmFailureKind::None)
+        return;
+    g_ErrorReport.Write(L"> Realm metadata from %hs failed: %hs\r\n", baseUrl.c_str(),
+                        GameLogic::SeasonNine::DescribeMetadataFailure(kind).c_str());
+}
+
 // Caps how many groups a server can grow this window's data to.
 constexpr std::size_t kMaxGroups = 20;
 constexpr float kPercent = 100.0f;
@@ -100,6 +137,13 @@ void CServerSelWin::Create()
 
 void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel& model)
 {
+    auto realmTab = c.RegisterStruct<RealmTabEntry>();
+    realmTab.RegisterMember("key", &RealmTabEntry::key);
+    realmTab.RegisterMember("label", &RealmTabEntry::label);
+    realmTab.RegisterMember("active", &RealmTabEntry::active);
+    realmTab.RegisterMember("disabled", &RealmTabEntry::disabled);
+    c.RegisterArray<std::vector<RealmTabEntry>>();
+
     auto group = c.RegisterStruct<GroupEntry>();
     group.RegisterMember("label", &GroupEntry::label);
     group.RegisterMember("btn_pos", &GroupEntry::btnPos);
@@ -139,6 +183,8 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
     c.RegisterArray<std::vector<LoadSizerEntry>>();
     c.RegisterArray<std::vector<Rml::String>>();
 
+    c.Bind("realms", &model.realms);
+    c.Bind("realm_status_text", &model.realmStatusText);
     c.Bind("groups", &model.groups);
     c.Bind("servers", &model.servers);
     c.Bind("sizer_names", &model.sizerNames);
@@ -164,6 +210,12 @@ void CServerSelWin::BindRmlModel(Rml::DataModelConstructor& c, ServerSelRmlModel
             if (arguments.size() == 1)
                 RmlClickSelectServer(arguments[0].Get<int>(-1));
         });
+    c.BindEventCallback("serversel_select_realm",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+        {
+            if (arguments.size() == 1)
+                RmlClickSelectRealm(arguments[0].Get<Rml::String>());
+        });
     model.pvpNoticeLine0 = StringUtils::WideToNarrow(I18N::Game::SinceHelheimServer);
     model.pvpNoticeLine1 = StringUtils::WideToNarrow(I18N::Game::TendsToBeCrowded);
     model.pvpNoticeLine2 = StringUtils::WideToNarrow(I18N::Game::WeRecommendThatYouUseOtherServers);
@@ -178,6 +230,42 @@ void CServerSelWin::Show(bool bShow)
 {
     mu::ui::window::CObject::Show(bShow);
 
+    if (bShow)
+    {
+        auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
+        {
+            const auto endpoint = CurrentMetadataEndpoint();
+            const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
+            const auto resp = endpoint.ok ? fetch(endpoint.BaseUrl() + "/data/seasons.json", 500)
+                                          : GameLogic::SeasonNine::HttpFetchResult{};
+            if (endpoint.ok && !resp.ok)
+                LogMetadataFailure(resp.failureKind, endpoint.BaseUrl());
+            if (resp.ok)
+            {
+                const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
+                if (discovery.ok)
+                {
+                    cache.SetDiscovery(discovery);
+                    // A client started on another realm's connect port (config.ini, a launcher) is in that
+                    // realm without a tab click: the Season 9 port is the Season 9 Realm, with its map files.
+                    const auto portRealm =
+                        GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort));
+                    if (portRealm && *portRealm != cache.ActiveRealm())
+                    {
+                        cache.SwitchRealm(*portRealm, static_cast<uint16_t>(g_ServerPort));
+                        cache.SetDiscovery(discovery);
+                        QueueThemeForRealm(*portRealm);
+                    }
+                    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
+                    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, cache.ActiveRealm(), &refreshFailure))
+                        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
+                }
+            }
+            UpdateDisplay();
+        }
+    }
+
     if (m_RmlView.Document())
     {
         if (bShow) { SyncRmlModel(); m_RmlView.Document()->Show(); }
@@ -191,6 +279,32 @@ void CServerSelWin::Show(bool bShow)
 void CServerSelWin::UpdateDisplay()
 {
     auto& model = m_RmlView.GetModel();
+
+    model.realms.clear();
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (cache.Discovery().ok)
+    {
+        struct RealmMeta { GameLogic::SeasonNine::RealmKey realm; const char* key; const char* label; };
+        constexpr std::array<RealmMeta, 3> kRealms{{
+            {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
+            {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
+            {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
+        }};
+        // Only the realms this client can enter: no Arena tab in this release, also when the server runs one.
+        const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());
+        for (const auto& meta : kRealms)
+        {
+            if (std::find(shownRealms.begin(), shownRealms.end(), meta.realm) == shownRealms.end())
+                continue;
+            const auto& obs = cache.Discovery().For(meta.realm);
+            RealmTabEntry tab;
+            tab.key = meta.key;
+            tab.label = meta.label;
+            tab.active = (meta.realm == cache.ActiveRealm());
+            tab.disabled = (obs.state != GameLogic::SeasonNine::RealmState::Active);
+            model.realms.push_back(std::move(tab));
+        }
+    }
 
     model.groups.clear();
     std::vector<const CServerGroup*> shownGroups;
@@ -262,6 +376,8 @@ void CServerSelWin::UpdateDisplay()
     }
 
     // Unconditional: this is a genuine rebuild (clear + repopulate), not a per-frame poll.
+    m_RmlView.MarkDirty("realms");
+    m_RmlView.MarkDirty("realm_status_text");
     m_RmlView.MarkDirty("groups");
     m_RmlView.MarkDirty("servers");
     m_RmlView.MarkDirty("sizer_names");
@@ -439,6 +555,14 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     if (pServerInfo == nullptr || m_pSelectServerGroup == nullptr || RefuseOfflinePreview(*pServerInfo))
         return false;
 
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(pServerInfo->m_iConnectIndex))
+    {
+        g_pSystemLogBox->AddText(L"Selected server is not validated for the active realm.",
+                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        return false;
+    }
+
     Show(false);
 
     // The connect server drops a list left open too long; pick the same server
@@ -457,6 +581,134 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
                                              pServerInfo->m_iIndex, pServerInfo->m_channel);
 
     return true;
+}
+
+void CServerSelWin::RmlClickSelectRealm(const Rml::String& realmKey)
+{
+    SwitchRealmByKey(realmKey);
+}
+
+bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
+{
+    using GameLogic::SeasonNine::RealmKey;
+    RealmKey targetRealm = RealmKey::SeasonSix;
+    uint16_t fallbackPort = 44406;
+    if (realmKey == "s6")
+    {
+        targetRealm = RealmKey::SeasonSix;
+        fallbackPort = 44406;
+    }
+    else if (realmKey == "s9")
+    {
+        targetRealm = RealmKey::SeasonNine;
+        fallbackPort = 44506;
+    }
+    else if (realmKey == "arena")
+    {
+        targetRealm = RealmKey::Arena;
+        fallbackPort = 44606;
+    }
+    else
+    {
+        return false;
+    }
+
+    if (!GameLogic::SeasonNine::IsRealmSupportedOnDesktop(targetRealm))
+    {
+        // No request and no reconnect: the realm stays as it is.
+        m_RmlView.GetModel().realmStatusText = "This realm is not available in this client.";
+        UpdateDisplay();
+        return false;
+    }
+
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    const auto endpoint = CurrentMetadataEndpoint();
+    if (!endpoint.ok)
+    {
+        // Refused settings: no request at all (no HTTPS attempt, and never plain HTTP).
+        m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataEndpointError(endpoint.error);
+        UpdateDisplay();
+        return false;
+    }
+
+    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
+    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, targetRealm, &refreshFailure))
+    {
+        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
+        m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataFailure(refreshFailure);
+        UpdateDisplay();
+        return false;
+    }
+    if (!GameLogic::SeasonNine::CanDialRealm(cache.Discovery(), targetRealm))
+    {
+        m_RmlView.GetModel().realmStatusText = "Realm is unavailable or disabled.";
+        UpdateDisplay();
+        return false;
+    }
+
+    const auto& obs = cache.Discovery().For(targetRealm);
+    const uint16_t connectPort = (obs.port != 0) ? obs.port : fallbackPort;
+    const auto validatedDiscovery = cache.Discovery();
+    const auto validatedSnapshot = cache.GetWebsiteData(targetRealm);
+
+    m_RmlView.GetModel().realmStatusText.clear();
+    cache.SwitchRealm(targetRealm, connectPort);
+    cache.SetDiscovery(validatedDiscovery);
+    if (validatedSnapshot.has_value() && validatedSnapshot->ok)
+    {
+        cache.ApplyWebsiteDataIfCurrent(cache.Generation(), targetRealm, *validatedSnapshot);
+    }
+    if (!cache.CanDialConnectEndpoint(targetRealm))
+    {
+        m_RmlView.GetModel().realmStatusText = "Realm validation failed.";
+        UpdateDisplay();
+        return false;
+    }
+
+    g_ServerPort = connectPort;
+    if (SocketClient != nullptr)
+    {
+        DeleteSocket();
+    }
+    g_ServerListManager->Release();
+    m_iSelectServerBtnIndex = -1;
+    m_pSelectServerGroup = nullptr;
+    UpdateDisplay();
+
+    if (ConnectForLogin(szServerIpAddress, connectPort, ConnectionKind::ConnectServer) == FALSE)
+    {
+        m_RmlView.GetModel().realmStatusText = "Failed to connect to the selected realm.";
+        UpdateDisplay();
+        return false;
+    }
+
+    QueueThemeForRealm(targetRealm);
+    return true;
+}
+
+void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
+{
+    using GameLogic::SeasonNine::RealmKey;
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    // Defer theme reload to Update() outside RmlUi click dispatch, bound to this generation.
+    if (realm == RealmKey::SeasonNine)
+    {
+        if (UI::RmlBridge::GetActiveThemeName() != "s9")
+        {
+            m_pendingThemeName = "s9";
+            m_pendingThemeGeneration = cache.Generation();
+        }
+    }
+    else if (UI::RmlBridge::GetActiveThemeName() == "s9")
+    {
+        std::string restored = StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str());
+        if (restored.empty() || restored == "s9")
+        {
+            restored = "legacy";
+        }
+        m_pendingThemeName = std::move(restored);
+        m_pendingThemeGeneration = cache.Generation();
+    }
 }
 
 void CServerSelWin::ResumeServerPick(int connectIndex)
@@ -543,6 +795,21 @@ bool CServerSelWin::UpdateMouseEvent()
 
 bool CServerSelWin::Update()
 {
+    if (!m_pendingThemeName.empty())
+    {
+        const std::string targetTheme = std::move(m_pendingThemeName);
+        const uint64_t targetGen = m_pendingThemeGeneration;
+        m_pendingThemeName.clear();
+        m_pendingThemeGeneration = 0;
+
+        if (GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(targetGen) &&
+            UI::RmlBridge::GetActiveThemeName() != targetTheme)
+        {
+            UI::RmlBridge::SetActiveThemeName(targetTheme);
+            UI::RmlBridge::ReloadAllThemedDocuments();
+        }
+    }
+
     if (m_fitPending || WindowWidth != m_fitWindowWidth || WindowHeight != m_fitWindowHeight)
         FitLoadTexts();
     return true;

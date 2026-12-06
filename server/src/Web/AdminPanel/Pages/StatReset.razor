@@ -1,0 +1,24 @@
+@page "/stat-reset"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* Stat reset (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
+   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
+@using System.Globalization
+@using HNMO.GameLogic.Resets
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+<PlugInSettingsEditor PlugInType="typeof(StatResetFeaturePlugIn)" Id="stat-reset-settings" />
+
+@code {
+    private static string Title => L("Stat reset", "Tẩy điểm");
+
+    private static string HelpText => L(
+        "Lets players take back the stat points they spent and spend them again, with the chat command /resetstats in a safe zone. Set the level, the Zen and the item it costs, whether the chat command works, and whether the character is sent home or back to character selection afterwards. Switch it on and Save.",
+        "Cho người chơi lấy lại điểm chỉ số đã cộng để cộng lại, bằng lệnh chat /resetstats trong vùng an toàn. Đặt cấp, Zen và vật phẩm cần có, lệnh chat có dùng được không, và sau đó nhân vật về thành hay về màn chọn nhân vật. Bật lên rồi Lưu.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

@@ -1,0 +1,12 @@
+{
+  "detail": "For hosts who download a new version by hand into a new folder. Offered at first run, on the control page and as HNMO.exe --import <old folder>. Copies the old save folder (database, settings, state, worlds, website key, install id, licence, s9/arena) plus the legacy server/hnmo-state.json and server/save files. Refuses while either HNMO runs, never touches the old folder, backs up first, logs to save/logs/import.log. Same PostgreSQL major: copy; different: dump and restore. Runs the update scripts, refuses newer-into-older, shows a before/after summary. The in-app updater stays the recommended way.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 121,
+  "source": "Owner 1 Dec",
+  "status": "todo",
+  "title": "Import data from an older HNMO folder",
+  "updatedAt": "2026-12-01T16:05:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

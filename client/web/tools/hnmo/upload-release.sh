@@ -10,8 +10,15 @@
 # job with "version_conflict" before anything is written (raise VERSION for a new release). Rerunning after a stop in the
 # middle finishes the job: objects already there and identical are skipped. Needs R2_BUCKET, AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY and R2_ACCOUNT_ID (or R2_ENDPOINT); names only are printed when one is missing, never values.
-# AWS_BIN names the aws program (the test uses a fake one). Exit codes: 0 done, 2 usage or secrets, 3 version_conflict,
-# 4 the build and its manifest disagree, 1 any other failure.
+# AWS_BIN names the aws program (the test uses a fake one).
+#
+# Signed releases: when the folder holds manifest.json.sig, the whole folder is verified first (package-signing.py verify:
+# both signatures against the keys the launcher embeds, every hash, the complete file set) and the signature is stored
+# as releases/<version>/manifest.json.sig (and builds/<run>/) just before manifest.json, under the same write-once rule.
+# HNMO_REQUIRE_SIGNED_RELEASE=1 makes an unsigned or badly signed folder fail (exit 5) before anything is written.
+#
+# Exit codes: 0 done, 2 usage or secrets, 3 version_conflict, 4 the build and its manifest disagree, 5 signature missing
+# or invalid, 1 any other failure.
 set -euo pipefail
 
 version="${1:-}"; folder="${2:-}"; downloads="${3:-}"; run="${4:-}"
@@ -67,12 +74,25 @@ for f in m['files']:
     if h.hexdigest() != sha:
         print(f"::error::{path} does not match its hash in the manifest."); sys.exit(1)
     seen.setdefault(sha, (path, os.path.getsize(full)))
-with open(out, 'w') as fh:
+with open(out, 'w', newline='\n') as fh:  # LF on every system: the shell reads these lines
     for sha, (path, size) in seen.items():
         fh.write(f"{sha}\t{size}\t{path}\n")
 print(f"manifest ok: {len(m['files'])} files, {len(seen)} distinct")
 PY
 for name in "${archives[@]}"; do [ -s "$downloads/$name" ] || fail "$downloads/$name is missing or empty."; done
+
+# 1b. The signature: verified when present, required when HNMO_REQUIRE_SIGNED_RELEASE=1.
+signed=0
+if [ -f "$folder/manifest.json.sig" ]; then
+  target="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); print((m.get("buildMetadata") or {}).get("packageTarget") or "")' "$folder/manifest.json")"
+  if [ -z "$target" ]; then echo "::error::The signed manifest names no packageTarget: the signature cannot be checked."; exit 5; fi
+  python3 "$(dirname "$0")/../package-signing.py" verify --folder "$folder" --target "$target" || { echo "::error::The release signature does not verify. Nothing was written."; exit 5; }
+  signed=1
+elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
+  echo "::error::HNMO_REQUIRE_SIGNED_RELEASE=1 and the folder has no manifest.json.sig: an unsigned build is not released. Nothing was written."; exit 5
+else
+  echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
+fi
 
 # 2. Compare what is already stored for this version with this build, before anything is written.
 declare -A state
@@ -106,6 +126,16 @@ case "$rc" in
     r2 s3 cp "s3://$bucket/releases/$version/manifest.json" "$work/remote-manifest.json" --only-show-errors || fail "Could not read the stored manifest."
     if cmp -s "$work/remote-manifest.json" "$folder/manifest.json"; then state[manifest.json]=same; else conflicts+=("manifest.json (differs)"); fi ;;
 esac
+if [ "$signed" = 1 ]; then
+  rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
+  case "$rc" in
+    1) state[manifest.json.sig]=write ;;
+    2) fail "The storage did not answer for releases/$version/manifest.json.sig (not treated as missing)." ;;
+    0)
+      r2 s3 cp "s3://$bucket/releases/$version/manifest.json.sig" "$work/remote-manifest.json.sig" --only-show-errors || fail "Could not read the stored signature."
+      if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
+  esac
+fi
 if [ "${#conflicts[@]}" -gt 0 ]; then
   echo "::error::version_conflict: HNMO $version is already stored with different bytes: ${conflicts[*]}. Nothing was written. Raise VERSION for a new release."
   exit 3
@@ -128,7 +158,7 @@ python3 - "$work/files.tsv" "$work/have.tsv" "$work/upload.tsv" <<'PY'
 import sys
 want, have, out = sys.argv[1:4]
 got = dict(line.rstrip('\n').split('\t') for line in open(have) if line.strip())
-with open(out, 'w') as fh:
+with open(out, 'w', newline='\n') as fh:
     for line in open(want):
         sha, size, path = line.rstrip('\n').split('\t', 2)
         if got.get(sha) != size:  # absent, or another size (a cut-off earlier upload): written again
@@ -154,6 +184,18 @@ if bad:
     print(f"missing or wrong size: {len(bad)} (first: {bad[0]})"); sys.exit(1)
 PY
 
+# The signature goes up before the manifest: a stored manifest of a signed release always has its signature next to it.
+if [ "$signed" = 1 ]; then
+  if [ -n "$run" ]; then
+    r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/builds/$run/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json.sig failed."
+  fi
+  if [ "${state[manifest.json.sig]}" = write ]; then
+    r2 s3 cp "$folder/manifest.json.sig" "s3://$bucket/releases/$version/manifest.json.sig" --content-type application/json --only-show-errors || fail "Upload of the signature failed."
+    echo "Uploaded releases/$version/manifest.json.sig"
+  else
+    echo "releases/$version/manifest.json.sig is already there with the same bytes."
+  fi
+fi
 if [ -n "$run" ]; then
   r2 s3 cp "$folder/manifest.json" "s3://$bucket/builds/$run/manifest.json" --content-type application/json --only-show-errors || fail "Upload of builds/$run/manifest.json failed."
 fi
@@ -171,4 +213,8 @@ for name in "${archives[@]}"; do
 done
 rc=0; head_object "releases/$version/manifest.json" || rc=$?
 [ "$rc" = 0 ] || fail "releases/$version/manifest.json is not on the storage after the upload."
+if [ "$signed" = 1 ]; then
+  rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
+  [ "$rc" = 0 ] || fail "releases/$version/manifest.json.sig is not on the storage after the upload."
+fi
 echo "HNMO $version is complete on the update storage."

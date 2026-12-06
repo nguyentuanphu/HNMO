@@ -10,13 +10,15 @@ internal static class RelayPorts
     /// <summary>Whether the relay refuses a port.</summary>
     /// <param name="port">The requested port.</param>
     /// <param name="databasePort">HNMO's database port.</param>
-    /// <param name="adminPort">Season 6.3's admin panel port (Season 9's is the next one).</param>
+    /// <param name="adminPort">Season 6.3's admin panel port (Season 9's is the next one, the Arena's the one after).</param>
     /// <param name="webPort">This web server's port.</param>
     /// <returns><c>true</c> if the port is refused.</returns>
+    /// <remarks>RelayRouting checks the requested port and again the port it really dials (after the bridge offset).</remarks>
     public static bool IsRefused(int port, int databasePort, int adminPort, int webPort) =>
         port == PostgresDefaultPort
         || port == databasePort
         || port == adminPort
         || port == adminPort + 1
+        || port == adminPort + 2
         || port == webPort;
 }

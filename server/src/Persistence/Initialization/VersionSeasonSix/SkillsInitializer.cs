@@ -17,7 +17,7 @@ using HNMO.Persistence.Initialization.Skills;
 /// <summary>
 /// Initialization logic for <see cref="Skill"/>s.
 /// </summary>
-internal class SkillsInitializer : SkillsInitializerBase
+internal partial class SkillsInitializer : SkillsInitializerBase
 {
 #pragma warning disable SA1600 // formula constants are documented by their name and inline skill number comment
     internal const string Formula1204 = "(1 + (((((((level - 30) ^ 3) + 25000) / 499) / 6)))) * 10"; // 17
@@ -61,14 +61,12 @@ internal class SkillsInitializer : SkillsInitializerBase
 
     private static readonly (SkillNumber Number, Expression<Func<string>> NameResource, CharacterClasses Classes, byte SkillId)[] SeasonSixRankSixToNinePassiveSkills =
     [
-        (SkillNumber.CastInvincibility, () => SkillNames.CastInvincibility, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.ArmorSetBonusInc, () => SkillNames.ArmorSetBonusIncrease, CharacterClasses.AllMastersExceptFistMaster, 3),
         (SkillNumber.Vengeance, () => SkillNames.Vengeance, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.EnergyIncrease, () => SkillNames.EnergyIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.StaminaIncrease, () => SkillNames.StaminaIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.AgilityIncrease, () => SkillNames.AgilityIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
         (SkillNumber.StrengthIncrease, () => SkillNames.StrengthIncrease, CharacterClasses.AllMastersExceptFistMaster, 17),
-        (SkillNumber.WingofStormAbsPowUp, () => SkillNames.WingOfStormAbsPowUp, CharacterClasses.BladeMaster, 38),
         (SkillNumber.WingofStormDefPowUp, () => SkillNames.WingOfStormDefPowUp, CharacterClasses.BladeMaster, 17),
         (SkillNumber.WingofStormAttPowUp, () => SkillNames.WingOfStormAttPowUp, CharacterClasses.BladeMaster, 17),
         (SkillNumber.MaximumAgIncrease, () => SkillNames.MaximumAgIncrease, CharacterClasses.AllMastersExceptFistMaster, 8),
@@ -80,11 +78,9 @@ internal class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.Incdoubledamagerate, () => SkillNames.IncreaseDoubleDamageRate, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.IncchanceofignoreDef, () => SkillNames.IncreaseChanceOfIgnoreDef, CharacterClasses.AllMastersExceptFistMaster, 38),
         (SkillNumber.RestoresallSd, () => SkillNames.RestoresAllSd, CharacterClasses.AllMastersExceptFistMaster, 38),
-        (SkillNumber.EternalWingsAbsPowUp, () => SkillNames.EternalWingsAbsPowUp, CharacterClasses.GrandMaster, 38),
         (SkillNumber.EternalWingsDefPowUp, () => SkillNames.EternalWingsDefPowUp, CharacterClasses.GrandMaster, 17),
         (SkillNumber.EternalWingsAttPowUp, () => SkillNames.EternalWingsAttPowUp, CharacterClasses.GrandMaster, 17),
         (SkillNumber.MaximumWizardryInc, () => SkillNames.MaximumWizardryIncrease, CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, 3),
-        (SkillNumber.IllusionWingsAbsPowUp, () => SkillNames.IllusionWingsAbsPowUp, CharacterClasses.HighElf, 38),
         (SkillNumber.IllusionWingsDefPowUp, () => SkillNames.IllusionWingsDefPowUp, CharacterClasses.HighElf, 17),
         (SkillNumber.IllusionWingsAttPowUp, () => SkillNames.IllusionWingsAttPowUp, CharacterClasses.HighElf, 17),
         (SkillNumber.MaximumAttPowerInc, () => SkillNames.MaximumAttackPowerIncrease, CharacterClasses.HighElf, 3),
@@ -119,20 +115,16 @@ internal class SkillsInitializer : SkillsInitializerBase
 
     private static readonly (SkillNumber Number, AttributeDefinition TargetAttribute, string ValueFormula, string DisplayFormula, byte Rank, byte Root, SkillNumber RequiredSkill)[] SeasonSixRankSixToNineMasterDefinitions =
     [
-        (SkillNumber.CastInvincibility, Stats.CastInvincibilityChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.DefenseSuccessRateInc),
         (SkillNumber.ArmorSetBonusInc, Stats.ArmorSetDefenseBonus, Formula632, Formula632, 6, 1, SkillNumber.Undefined),
         (SkillNumber.Vengeance, Stats.FullyReflectDamageAfterHitChance, FormulaRate6Value, FormulaRate6, 6, 1, SkillNumber.ArmorSetBonusInc),
         (SkillNumber.EnergyIncrease, Stats.TotalEnergy, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.StaminaIncrease, Stats.TotalVitality, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.AgilityIncrease, Stats.TotalAgility, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
         (SkillNumber.StrengthIncrease, Stats.TotalStrength, Formula1204, Formula1204, 7, 1, SkillNumber.Undefined),
-        (SkillNumber.WingofStormAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.WingofStormDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.WingofStormAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.WingofStormDefPowUp),
-        (SkillNumber.EternalWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.EternalWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.EternalWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.EternalWingsDefPowUp),
-        (SkillNumber.IllusionWingsAbsPowUp, Stats.MasterWingAbsorbBonus, FormulaRate6Value, FormulaRate6, 8, 1, SkillNumber.Undefined),
         (SkillNumber.IllusionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
         (SkillNumber.IllusionWingsAttPowUp, Stats.MasterWingAttackBonus, Formula1204, Formula1204, 9, 1, SkillNumber.IllusionWingsDefPowUp),
         (SkillNumber.DimensionWingsDefPowUp, Stats.MasterWingDefenseBonus, Formula1204, Formula1204, 8, 1, SkillNumber.Undefined),
@@ -173,6 +165,20 @@ internal class SkillsInitializer : SkillsInitializerBase
         (SkillNumber.IncreaseDoubleDamageChance, Stats.DoubleDamageChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.Undefined),
         (SkillNumber.IncreaseIgnoreDefChance, Stats.DefenseIgnoreChance, FormulaRate6Value, FormulaRate6, 9, 3, SkillNumber.IncreaseDoubleDamageChance),
         (SkillNumber.RecoversSdFully, Stats.FullyRecoverShieldAfterHitChance, FormulaRate6Value, FormulaRate6, 8, 3, SkillNumber.RecoversHpFully),
+    ];
+
+    /// <summary>
+    /// The master passives of the Season 9 server suite's tree (<c>IGC_MasterSkillTree.xml</c>) which the Season 6 suite
+    /// doesn't have: Cast Invincibility for the Blade Master, Grand Master and High Elf (neither suite gives it to the
+    /// Dimension Master, Duel Master or Lord Emperor), and the third wings' absorption nodes. They are added only to the
+    /// Season 9 realm's database (<see cref="AddSeasonNineMasterPassives"/>).
+    /// </summary>
+    private static readonly (SkillNumber Number, Expression<Func<string>> NameResource, CharacterClasses Classes, AttributeDefinition TargetAttribute, byte Rank, SkillNumber RequiredSkill)[] SeasonNineOnlyMasterPassives =
+    [
+        (SkillNumber.CastInvincibility, () => SkillNames.CastInvincibility, CharacterClasses.BladeMaster | CharacterClasses.GrandMaster | CharacterClasses.HighElf, Stats.CastInvincibilityChance, 6, SkillNumber.DefenseSuccessRateInc),
+        (SkillNumber.WingofStormAbsPowUp, () => SkillNames.WingOfStormAbsPowUp, CharacterClasses.BladeMaster, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
+        (SkillNumber.EternalWingsAbsPowUp, () => SkillNames.EternalWingsAbsPowUp, CharacterClasses.GrandMaster, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
+        (SkillNumber.IllusionWingsAbsPowUp, () => SkillNames.IllusionWingsAbsPowUp, CharacterClasses.HighElf, Stats.MasterWingAbsorbBonus, 8, SkillNumber.Undefined),
     ];
 
     private static readonly IDictionary<SkillNumber, MagicEffectNumber> EffectsOfSkills = new Dictionary<SkillNumber, MagicEffectNumber>
@@ -589,6 +595,62 @@ internal class SkillsInitializer : SkillsInitializerBase
     /// </summary>
     internal void AddMissingSeasonSixRankSixToNinePassives()
     {
+        this.UseExistingMasterSkillRoots();
+        this.CreateSeasonSixRankSixToNinePassiveSkills();
+        this.InitializeSeasonSixRankSixToNineMasterData();
+        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
+    }
+
+    /// <summary>
+    /// Gets the skill numbers of the master passives which only the Season 9 realm has.
+    /// </summary>
+    internal static IReadOnlyList<SkillNumber> SeasonNineOnlyMasterPassiveNumbers { get; } = SeasonNineOnlyMasterPassives.Select(p => p.Number).ToList();
+
+    /// <summary>
+    /// Adds the master passives which only the Season 9 tree has (<see cref="SeasonNineOnlyMasterPassives"/>), their target
+    /// attributes and passive power-ups, and gives each of them exactly the classes of the Season 9 suite. Safe to repeat.
+    /// </summary>
+    internal void AddSeasonNineMasterPassives()
+    {
+        this.UseExistingMasterSkillRoots();
+        foreach (var (number, nameResource, classes, targetAttribute, rank, requiredSkill) in SeasonNineOnlyMasterPassives)
+        {
+            if (this.GameConfiguration.Attributes.All(a => a.Id != targetAttribute.Id))
+            {
+                var persistent = this.Context.CreateNew<AttributeDefinition>(targetAttribute.Id, targetAttribute.Designation, targetAttribute.Description);
+                persistent.MaximumValue = targetAttribute.MaximumValue;
+                this.GameConfiguration.Attributes.Add(persistent);
+            }
+
+            var skill = this.GameConfiguration.Skills.FirstOrDefault(s => s.Number == (short)number);
+            if (skill is null)
+            {
+                this.CreateSkill(number, LocalizedString.FromResource(nameResource), classes, damage: 38, skillType: SkillType.PassiveBoost);
+                skill = this.GameConfiguration.Skills.First(s => s.Number == (short)number);
+            }
+
+            var qualified = this.GameConfiguration.DetermineCharacterClasses(classes).ToList();
+            foreach (var notQualified in skill.QualifiedCharacters.Where(c => !qualified.Contains(c)).ToList())
+            {
+                skill.QualifiedCharacters.Remove(notQualified);
+            }
+
+            foreach (var characterClass in qualified.Where(c => !skill.QualifiedCharacters.Contains(c)))
+            {
+                skill.QualifiedCharacters.Add(characterClass);
+            }
+
+            if (skill.MasterDefinition is null && this._masterSkillRoots.ContainsKey(1))
+            {
+                this.AddPassiveMasterSkillDefinition(number, targetAttribute, AggregateType.AddRaw, FormulaRate6Value, FormulaRate6, rank, 1, requiredSkill);
+            }
+        }
+
+        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
+    }
+
+    private void UseExistingMasterSkillRoots()
+    {
         if (this._masterSkillRoots.Count == 0 && this.GameConfiguration.MasterSkillRoots.Count >= 3)
         {
             var roots = this.GameConfiguration.MasterSkillRoots.ToList();
@@ -597,10 +659,6 @@ internal class SkillsInitializer : SkillsInitializerBase
                 this._masterSkillRoots[(byte)(i + 1)] = roots[i];
             }
         }
-
-        this.CreateSeasonSixRankSixToNinePassiveSkills();
-        this.InitializeSeasonSixRankSixToNineMasterData();
-        MasterSkillPassivePowerUps.AddMissing(this.Context, this.GameConfiguration);
     }
 
     // ReSharper disable once UnusedMember.Local
@@ -934,12 +992,12 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.GameConfiguration.MasterSkillRoots.Add(rightRoot);
 
         // Universal
-        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction1, Stats.WeaponAndArmorDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 1, 1);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction1, Stats.WeaponAndArmorDurationIncrease, AggregateType.AddRaw, Formula1204, 1, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.PvPDefenceRateInc, Stats.DefenseRatePvp, AggregateType.AddRaw, Formula61408, 1, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.MaximumSDincrease, Stats.MaximumShield, AggregateType.AddRaw, Formula51173, 2, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.AutomaticManaRecInc, Stats.ManaRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease181, Formula181, 2, 1, SkillNumber.Undefined, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.PoisonResistanceInc, Stats.PoisonResistance, AggregateType.AddRaw, Formula120, Formula120, 2, 1);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 3, 1, SkillNumber.DurabilityReduction1);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, Formula1204, 3, 1, SkillNumber.DurabilityReduction1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.SdRecoverySpeedInc, Stats.ShieldRecoveryMultiplier, AggregateType.Multiplicate, $"1 + {FormulaRecoveryIncrease120}", Formula120, 3, 1, SkillNumber.MaximumSDincrease, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.AutomaticHpRecInc, Stats.HealthRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 3, 1, SkillNumber.AutomaticManaRecInc, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.LightningResistanceInc, Stats.LightningResistance, AggregateType.AddRaw, Formula120, Formula120, 3, 1, requiredSkill1: SkillNumber.PoisonResistanceInc);
@@ -951,11 +1009,11 @@ internal class SkillsInitializer : SkillsInitializerBase
 
         // DK
         this.AddPassiveMasterSkillDefinition(SkillNumber.AttackSuccRateInc, Stats.AttackRatePvm, AggregateType.AddRaw, Formula51173, 1, 2);
-        this.AddMasterSkillDefinition(SkillNumber.CycloneStrengthener, SkillNumber.Cyclone, SkillNumber.Undefined, 2, 2, SkillNumber.Cyclone, 20, Formula502);
-        this.AddMasterSkillDefinition(SkillNumber.SlashStrengthener, SkillNumber.Slash, SkillNumber.Undefined, 2, 2, SkillNumber.Slash, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.FallingSlashStreng, SkillNumber.FallingSlash, SkillNumber.Undefined, 2, 2, SkillNumber.FallingSlash, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.LungeStrengthener, SkillNumber.Lunge, SkillNumber.Undefined, 2, 2, SkillNumber.Lunge, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.TwistingSlashStreng, SkillNumber.TwistingSlash, SkillNumber.Undefined, 2, 3, SkillNumber.TwistingSlash, 20, Formula632);
+        this.AddMasterSkillDefinition(SkillNumber.CycloneStrengthener, SkillNumber.Cyclone, SkillNumber.Undefined, 2, 2, SkillNumber.Cyclone, 20, Formula632);
+        this.AddMasterSkillDefinition(SkillNumber.SlashStrengthener, SkillNumber.Slash, SkillNumber.Undefined, 2, 2, SkillNumber.Slash, 20, Formula883);
+        this.AddMasterSkillDefinition(SkillNumber.FallingSlashStreng, SkillNumber.FallingSlash, SkillNumber.Undefined, 2, 2, SkillNumber.FallingSlash, 20, Formula883);
+        this.AddMasterSkillDefinition(SkillNumber.LungeStrengthener, SkillNumber.Lunge, SkillNumber.Undefined, 2, 2, SkillNumber.Lunge, 20, Formula883);
+        this.AddMasterSkillDefinition(SkillNumber.TwistingSlashStreng, SkillNumber.TwistingSlash, SkillNumber.Undefined, 2, 3, SkillNumber.TwistingSlash, 20, Formula883);
         this.AddMasterSkillDefinition(SkillNumber.RagefulBlowStreng, SkillNumber.RagefulBlow, SkillNumber.Undefined, 2, 3, SkillNumber.RagefulBlow, 20, Formula502);
         this.AddMasterSkillDefinition(SkillNumber.TwistingSlashMastery, SkillNumber.TwistingSlashStreng, SkillNumber.Undefined, 2, 4, SkillNumber.TwistingSlashStreng, 20, $"{Formula120} / 100", Formula120, Stats.MasteryMoveTargetChance, AggregateType.AddRaw);
         this.AddMasterSkillDefinition(SkillNumber.RagefulBlowMastery, SkillNumber.RagefulBlowStreng, SkillNumber.Undefined, 2, 4, SkillNumber.RagefulBlowStreng, 20, $"{Formula120} / 100", Formula120, Stats.RagefulBlowMasteryDurabilityDecChance, AggregateType.AddRaw);
@@ -982,14 +1040,14 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.MonsterAttackManaInc, Stats.ManaAfterMonsterKillMultiplier, AggregateType.AddFinal, Formula4319, 5, 3, SkillNumber.MonsterAttackLifeInc);
 
         // DW
-        this.AddMasterSkillDefinition(SkillNumber.FlameStrengthener, SkillNumber.Flame, SkillNumber.Undefined, 2, 2, SkillNumber.Flame, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.LightningStrengthener, SkillNumber.Lightning, SkillNumber.Undefined, 2, 2, SkillNumber.Lightning, 20, Formula632);
+        this.AddMasterSkillDefinition(SkillNumber.FlameStrengthener, SkillNumber.Flame, SkillNumber.Undefined, 2, 2, SkillNumber.Flame, 20, Formula883);
+        this.AddMasterSkillDefinition(SkillNumber.LightningStrengthener, SkillNumber.Lightning, SkillNumber.Undefined, 2, 2, SkillNumber.Lightning, 20, Formula883);
         this.AddMasterSkillDefinition(SkillNumber.ExpansionofWizStreng, SkillNumber.ExpansionofWizardry, SkillNumber.Undefined, 2, 2, SkillNumber.ExpansionofWizardry, 20, Formula120Value, Formula120, Stats.MaximumWizBaseDmg, AggregateType.Multiplicate);
         this.AddMasterSkillDefinition(SkillNumber.InfernoStrengthener, SkillNumber.Inferno, SkillNumber.FlameStrengthener, 2, 3, SkillNumber.Inferno, 20, Formula502);
-        this.AddMasterSkillDefinition(SkillNumber.BlastStrengthener, SkillNumber.Cometfall, SkillNumber.LightningStrengthener, 2, 3, SkillNumber.Cometfall, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.BlastStrengthener, SkillNumber.Cometfall, SkillNumber.LightningStrengthener, 2, 3, SkillNumber.Cometfall, 20, Formula883);
         this.AddMasterSkillDefinition(SkillNumber.ExpansionofWizMas, SkillNumber.ExpansionofWizStreng, SkillNumber.Undefined, 2, 3, SkillNumber.ExpansionofWizStreng, 20, Formula120Value, Formula120, Stats.CriticalDamageChance, AggregateType.AddRaw);
         this.AddMasterSkillDefinition(SkillNumber.PoisonStrengthener, SkillNumber.Poison, SkillNumber.Undefined, 2, 3, SkillNumber.Poison, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.EvilSpiritStreng, SkillNumber.EvilSpirit, SkillNumber.Undefined, 2, 4, SkillNumber.EvilSpirit, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.EvilSpiritStreng, SkillNumber.EvilSpirit, SkillNumber.Undefined, 2, 4, SkillNumber.EvilSpirit, 20, Formula632);
         this.AddPassiveMasterSkillDefinition(SkillNumber.MagicMasteryGrandMaster, Stats.WizardryBaseDmg, AggregateType.AddRaw, Formula502, 4, 2, SkillNumber.EvilSpiritStreng);
         this.AddMasterSkillDefinition(SkillNumber.DecayStrengthener, SkillNumber.Decay, SkillNumber.PoisonStrengthener, 2, 4, SkillNumber.Decay, 20, Formula502);
         this.AddMasterSkillDefinition(SkillNumber.HellfireStrengthener, SkillNumber.Hellfire, SkillNumber.Undefined, 2, 5, SkillNumber.Hellfire, 20, Formula632);
@@ -1006,9 +1064,9 @@ internal class SkillsInitializer : SkillsInitializerBase
 
         // ELF
         this.AddMasterSkillDefinition(SkillNumber.HealStrengthener, SkillNumber.Heal, SkillNumber.Undefined, 2, 2, SkillNumber.Heal, 20, Formula502);
-        this.AddMasterSkillDefinition(SkillNumber.TripleShotStrengthener, SkillNumber.TripleShot, SkillNumber.Undefined, 2, 2, SkillNumber.TripleShot, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.TripleShotStrengthener, SkillNumber.TripleShot, SkillNumber.Undefined, 2, 2, SkillNumber.TripleShot, 20, Formula632);
         this.AddPassiveMasterSkillDefinition(SkillNumber.SummonedMonsterStr1, Stats.SummonedMonsterHealthIncrease, AggregateType.AddRaw, Formula6020Value, 2, 2, SkillNumber.SummonGoblin);
-        this.AddMasterSkillDefinition(SkillNumber.PenetrationStrengthener, SkillNumber.Penetration, SkillNumber.Undefined, 2, 3, SkillNumber.Penetration, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.PenetrationStrengthener, SkillNumber.Penetration, SkillNumber.Undefined, 2, 3, SkillNumber.Penetration, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.DefenseIncreaseStr, SkillNumber.GreaterDefense, SkillNumber.Undefined, 2, 3, SkillNumber.GreaterDefense, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDefenseBonus, AggregateType.Multiplicate);
         this.AddMasterSkillDefinition(SkillNumber.TripleShotMastery, SkillNumber.TripleShotStrengthener, SkillNumber.Undefined, 2, 3, SkillNumber.TripleShotStrengthener, 10, Formula1WhenComplete, Formula1WhenComplete, Stats.TripleShotExtraProjectiles, AggregateType.AddRaw);
         this.AddPassiveMasterSkillDefinition(SkillNumber.SummonedMonsterStr2, Stats.SummonedMonsterDefenseIncrease, AggregateType.AddRaw, Formula6020Value, 3, 2, SkillNumber.SummonedMonsterStr1);
@@ -1017,7 +1075,7 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddMasterSkillDefinition(SkillNumber.AttackIncreaseMastery, SkillNumber.AttackIncreaseStr, SkillNumber.Undefined, 2, 5, SkillNumber.AttackIncreaseStr, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDamageBonus, AggregateType.Multiplicate, true);
         this.AddMasterSkillDefinition(SkillNumber.DefenseIncreaseMastery, SkillNumber.DefenseIncreaseStr, SkillNumber.Undefined, 2, 5, SkillNumber.DefenseIncreaseStr, 20, $"{Formula502} / 100", Formula502, Stats.GreaterDefenseBonus, AggregateType.Multiplicate, true);
         this.AddMasterSkillDefinition(SkillNumber.IceArrowStrengthener, SkillNumber.IceArrow, SkillNumber.Undefined, 2, 5, SkillNumber.IceArrow, 20, Formula502);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.BowStrengthener, Stats.BowStrBonusDamage, AggregateType.AddRaw, Formula502, 2, 3);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.BowStrengthener, Stats.BowStrBonusDamage, AggregateType.AddRaw, Formula632, 2, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.CrossbowStrengthener, Stats.CrossBowStrBonusDamage, AggregateType.AddRaw, Formula632, 2, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.ShieldStrengthenerHighElf, Stats.BonusDefenseWithShield, AggregateType.AddRaw, Formula803, 2, 3);
         this.AddPassiveMasterSkillDefinition(SkillNumber.BowMastery, Stats.WeaponMasteryAttackSpeed, AggregateType.AddRaw, Formula1, 3, 3, SkillNumber.BowStrengthener, SkillNumber.Undefined, 10);
@@ -1047,22 +1105,22 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.MinimumWizCurseInc, Stats.MinWizardryAndCurseDmgBonus, AggregateType.AddRaw, Formula502, 5, 3);
 
         // MG
-        this.AddMasterSkillDefinition(SkillNumber.CycloneStrengthenerDuelMaster, SkillNumber.Cyclone, SkillNumber.Undefined, 2, 2, SkillNumber.Cyclone, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.CycloneStrengthenerDuelMaster, SkillNumber.Cyclone, SkillNumber.Undefined, 2, 2, SkillNumber.Cyclone, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.LightningStrengthenerDuelMaster, SkillNumber.Lightning, SkillNumber.Undefined, 2, 2, SkillNumber.Lightning, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.TwistingSlashStrengthenerDuelMaster, SkillNumber.TwistingSlash, SkillNumber.Undefined, 2, 2, SkillNumber.TwistingSlash, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.PowerSlashStreng, SkillNumber.PowerSlash, SkillNumber.Undefined, 2, 2, SkillNumber.PowerSlash, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.FlameStrengthenerDuelMaster, SkillNumber.Flame, SkillNumber.Undefined, 2, 3, SkillNumber.Flame, 20, Formula632);
-        this.AddMasterSkillDefinition(SkillNumber.BlastStrengthenerDuelMaster, SkillNumber.Cometfall, SkillNumber.LightningStrengthenerDuelMaster, 2, 3, SkillNumber.Cometfall, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.BlastStrengthenerDuelMaster, SkillNumber.Cometfall, SkillNumber.LightningStrengthenerDuelMaster, 2, 3, SkillNumber.Cometfall, 20, Formula632);
         this.AddPassiveMasterSkillDefinition(SkillNumber.WeaponMasteryDuelMaster, Stats.MasterSkillPhysBonusDmg, AggregateType.AddRaw, Formula502, 3, 2, SkillNumber.TwistingSlashStrengthenerDuelMaster, SkillNumber.PowerSlashStreng);
         this.AddMasterSkillDefinition(SkillNumber.InfernoStrengthenerDuelMaster, SkillNumber.Inferno, SkillNumber.FlameStrengthenerDuelMaster, 2, 4, SkillNumber.Inferno, 20, Formula502);
-        this.AddMasterSkillDefinition(SkillNumber.EvilSpiritStrengthenerDuelMaster, SkillNumber.EvilSpirit, SkillNumber.Undefined, 2, 4, SkillNumber.EvilSpirit, 20, Formula502);
+        this.AddMasterSkillDefinition(SkillNumber.EvilSpiritStrengthenerDuelMaster, SkillNumber.EvilSpirit, SkillNumber.Undefined, 2, 4, SkillNumber.EvilSpirit, 20, Formula632);
         this.AddPassiveMasterSkillDefinition(SkillNumber.MagicMasteryDuelMaster, Stats.WizardryBaseDmg, AggregateType.AddRaw, Formula502, 4, 2, SkillNumber.EvilSpiritStrengthenerDuelMaster);
         this.AddMasterSkillDefinition(SkillNumber.IceStrengthenerDuelMaster, SkillNumber.Ice, SkillNumber.Undefined, 2, 5, SkillNumber.Ice, 20, Formula632);
         this.AddMasterSkillDefinition(SkillNumber.BloodAttackStrengthen, SkillNumber.FireSlash, SkillNumber.Undefined, 2, 5, SkillNumber.FireSlash, 20, Formula502);
 
         // DL
-        this.AddMasterSkillDefinition(SkillNumber.FireBurstStreng, SkillNumber.FireBurst, SkillNumber.Undefined, 2, 2, SkillNumber.FireBurst, 20, Formula502);
-        this.AddMasterSkillDefinition(SkillNumber.ForceWaveStreng, SkillNumber.Force, SkillNumber.Undefined, 2, 2, SkillNumber.ForceWave, 20, Formula632);
+        this.AddMasterSkillDefinition(SkillNumber.FireBurstStreng, SkillNumber.FireBurst, SkillNumber.Undefined, 2, 2, SkillNumber.FireBurst, 20, Formula632);
+        this.AddMasterSkillDefinition(SkillNumber.ForceWaveStreng, SkillNumber.Force, SkillNumber.Undefined, 2, 2, SkillNumber.ForceWave, 20, Formula883);
         this.AddPassiveMasterSkillDefinition(SkillNumber.DarkHorseStreng1, Stats.BonusDefenseWithHorse, AggregateType.AddRaw, Formula1204, 2, 2);
         this.AddMasterSkillDefinition(SkillNumber.CriticalDmgIncPowUp, SkillNumber.IncreaseCriticalDamage, SkillNumber.Undefined, 2, 3, SkillNumber.IncreaseCriticalDamage, 20, Formula632, Formula632, Stats.CriticalDamageBonus, AggregateType.AddRaw);
         this.AddMasterSkillDefinition(SkillNumber.EarthshakeStreng, SkillNumber.Earthshake, SkillNumber.DarkHorseStreng1, 2, 3, SkillNumber.Earthshake, 20, Formula502);
@@ -1084,12 +1142,12 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.PetDurabilityStr, Stats.TrainablePetDurationIncrease, AggregateType.AddRaw, Formula1204, 5, 3);
 
         // RF
-        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction1FistMaster, Stats.WeaponAndArmorDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 1, 1);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction1FistMaster, Stats.WeaponAndArmorDurationIncrease, AggregateType.AddRaw, Formula1204, 1, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePvPDefenseRate, Stats.DefenseRatePvp, AggregateType.AddRaw, Formula25587, 1, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseMaximumSd, Stats.MaximumShield, AggregateType.AddRaw, Formula30704, 2, 1);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseManaRecoveryRate, Stats.ManaRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease181, Formula181, 2, 1, SkillNumber.Undefined, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreasePoisonResistance, Stats.PoisonResistance, AggregateType.AddRaw, Formula120, Formula120, 2, 1);
-        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2FistMaster, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, $"{Formula1204} / 100", 3, 1, SkillNumber.DurabilityReduction1FistMaster);
+        this.AddPassiveMasterSkillDefinition(SkillNumber.DurabilityReduction2FistMaster, Stats.JewelryAndWingsDurationIncrease, AggregateType.AddRaw, Formula1204, 3, 1, SkillNumber.DurabilityReduction1FistMaster);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseSdRecoveryRate, Stats.ShieldRecoveryMultiplier, AggregateType.Multiplicate, $"1 + {FormulaRecoveryIncrease120}", Formula120, 3, 1, SkillNumber.IncreaseMaximumSd, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseHpRecoveryRate, Stats.HealthRecoveryMultiplier, AggregateType.AddRaw, FormulaRecoveryIncrease120, Formula120, 3, 1, SkillNumber.IncreaseManaRecoveryRate, SkillNumber.Undefined, 20);
         this.AddPassiveMasterSkillDefinition(SkillNumber.IncreaseLightningResistance, Stats.LightningResistance, AggregateType.AddRaw, Formula120, Formula120, 3, 1, requiredSkill1: SkillNumber.IncreasePoisonResistance);
@@ -1122,6 +1180,9 @@ internal class SkillsInitializer : SkillsInitializerBase
         this.AddPassiveMasterSkillDefinition(SkillNumber.RecoverManaMonsterKills, Stats.ManaAfterMonsterKillMultiplier, AggregateType.AddFinal, Formula4319, 5, 3, SkillNumber.RecoverHPfromMonsterKills);
 
         this.InitializeSeasonSixRankSixToNineMasterData();
+        this.AddRankSixToNineClassNodes();
+        this.AddRankSixToNineActiveSkills();
+        RankSixToNineNodeEffects.Apply(this.Context, this.GameConfiguration);
     }
 
     private void CreateSeasonSixRankSixToNinePassiveSkills()

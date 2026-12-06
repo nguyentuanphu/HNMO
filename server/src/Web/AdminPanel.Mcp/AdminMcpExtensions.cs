@@ -60,7 +60,10 @@ public static class AdminMcpExtensions
         services.AddAuthorizationBuilder().AddPolicy(AdminPolicies.McpAccess, policy => policy
             .AddAuthenticationSchemes(ApiKeyAuthenticationDefaults.AuthenticationScheme)
             .RequireAuthenticatedUser()
-            .RequireAssertion(context => context.User.IsInRole(AdminRoles.Viewer) || context.User.IsInRole(AdminRoles.CashShop)));
+            .RequireAssertion(context =>
+                context.User.IsInRole(AdminRoles.Viewer)
+                || context.User.IsInRole(AdminRoles.CashShop)
+                || AdminPermissionRegistry.GetPermissions(context.User).Values.Any(l => l >= AdminPermissionLevel.View)));
         services.AddRateLimiter(rateLimiter =>
         {
             rateLimiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -96,7 +99,12 @@ public static class AdminMcpExtensions
             {
                 var result = await next(context, cancellationToken).ConfigureAwait(false);
                 var groups = context.User?.FindFirst(AdminToolGroups.ClaimType)?.Value;
-                return new ListToolsResult { Tools = result.Tools.Where(t => AdminToolGroups.Allows(groups, t.Name)).ToArray(), NextCursor = result.NextCursor };
+                var perms = AdminPermissionRegistry.GetPermissions(context.User);
+                return new ListToolsResult
+                {
+                    Tools = result.Tools.Where(t => AdminToolGroups.Allows(groups, t.Name) && IsToolPermittedByRbac(perms, t.Name, t.Annotations?.ReadOnlyHint == true)).ToArray(),
+                    NextCursor = result.NextCursor,
+                };
             });
             filters.AddCallToolFilter(next => async (context, cancellationToken) =>
             {
@@ -125,6 +133,27 @@ public static class AdminMcpExtensions
         });
         server.AddAuthorizationFilters();
         return services;
+    }
+
+    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
+    {
+        if (permissions.Count == 0)
+        {
+            return false;
+        }
+
+        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
+        var category = toolName switch
+        {
+            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
+            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
+            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
+            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
+            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
+            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
+            _ => AdminPermissionRegistry.Server,
+        };
+        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
     }
 
     /// <summary>Checks MCP transport security and request size before admin authentication.</summary>

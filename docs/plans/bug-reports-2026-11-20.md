@@ -13,7 +13,7 @@
 ## How it works
 
 - Player: Alt+B (phones: 🐞 in the ⋯ menu) opens the window (`client/web/src/ui/bugReportWindow.ts`): kind (display,
-  skill, item, quest/event, connection, other), text (10-1000 characters), up to 5 a Sydney day per account. The game
+  skill, item, quest/event, connection, suspected cheating, other), text (10-1000 characters), up to 5 a Sydney day per account. The game
   adds the page, browser, screen, touch, language, GPU, map, server and the last 10 page errors; never the address's
   hash (it can hold a login ticket). Lines naming a password or ticket are dropped by the server too.
 - Packets: F5 54 `HnmoBugReportCommand` (C2; Action 0 state, 1 send with ASCII JSON) and F5 55 `HnmoBugReportState`
@@ -25,6 +25,11 @@
   answer, "Send to the HNMO developer". A confirmed or fixed bug gives the reward once (coins history: "HNMO bug
   reports"). The player sees the status and answer in the window, and as a chat line at once (online) or when entering
   the game.
+- **Suspected cheating** ("Nghi gian lận", category `cheating`, added 5 Dec 2026): a report about another player. It is
+  for this server's admins only: the game sends no technical details (the server drops them too), it earns no bug
+  reward, and it is never sent to the HNMO developer (the button is disabled, the forward is refused, and the weekly
+  report skips it even if it was queued). The admins decide what to do; nothing happens to the reported player
+  automatically.
 - What the developer receives: id, kind, text, game server, map and position, status, the technical details, the
   owner's answer and the server's license name ("unlicensed" without one). No login, e-mail or IP; the character only
   if the owner ticks "Share character names".

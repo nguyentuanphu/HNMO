@@ -28,7 +28,6 @@ public partial class HostSettingsPage
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
     private string? _statusMessage;
-    private bool _showHelp;
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
     private string _licenseText = string.Empty;
@@ -71,7 +70,32 @@ public partial class HostSettingsPage
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private void ToggleHelp() => this._showHelp = !this._showHelp;
+    /// <summary>
+    /// Checks the game address and its refresh interval with the same rules as <see cref="HostSettingsValidator"/>,
+    /// with the messages in the admin panel's language.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <returns>The errors; empty when both are good.</returns>
+    private static List<string> ValidateGameAddress(HostSettings settings)
+    {
+        var errors = new List<string>();
+        if (!HostSettingsValidator.IsValidGameAddress(settings.GameAddress))
+        {
+            errors.Add(L(
+                "Game address: leave it empty, or write public, a DNS name or an IPv4 address (no URL, port or IPv6).",
+                "Địa chỉ game: để trống, hoặc ghi public, một tên miền hay một địa chỉ IPv4 (không ghi URL, cổng hay IPv6)."));
+        }
+
+        if (settings.GameAddressRefreshSeconds != 0 && settings.GameAddressRefreshSeconds is < 30 or > 86400)
+        {
+            errors.Add(L(
+                "Look up again every: 0 (off) or 30 to 86400 seconds.",
+                "Tra lại mỗi: 0 (tắt) hoặc từ 30 đến 86400 giây."));
+        }
+
+        return errors;
+    }
+
 
     private async Task SaveAsync()
     {
@@ -84,6 +108,14 @@ public partial class HostSettingsPage
         this._statusMessage = null;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
+
+        var gameAddressErrors = ValidateGameAddress(this._settings);
+        if (gameAddressErrors.Count > 0)
+        {
+            this._errors.AddRange(gameAddressErrors);
+            return;
+        }
 
         var validationErrors = this.SettingsService.Validate(this._settings, this._initialPorts);
         if (validationErrors.Count > 0)
@@ -147,7 +179,8 @@ public partial class HostSettingsPage
         var check = this.SettingsService.CheckLicense(content);
         if (!check.IsValid)
         {
-            this._errors.Add(L($"This license can't be used: {check.Message} Nothing was changed.", $"Không dùng được giấy phép này: {check.Message} Chưa thay đổi gì."));
+            var (problemEn, problemVi) = ServerPlanText.Problem(check, freeLimitsNow: false);
+            this._errors.Add(L($"This plan file can't be used: {problemEn} Nothing was changed.", $"Không dùng được tệp gói này: {problemVi} Chưa thay đổi gì."));
             return;
         }
 
@@ -155,7 +188,7 @@ public partial class HostSettingsPage
         {
             await this.SettingsService.SaveLicenseFileAsync(this._settings!.LicenseFilePath, content).ConfigureAwait(true);
             this._licenseStatus = this.SettingsService.ApplyLicense(this._settings.LicenseFilePath);
-            this._statusMessage = L($"License saved and in use: up to {this._licenseStatus.MaximumPlayers} players at once.", $"Đã lưu và đang dùng giấy phép: tối đa {this._licenseStatus.MaximumPlayers} người chơi cùng lúc.");
+            this._statusMessage = L($"Plan saved and in use: up to {this._licenseStatus.MaximumPlayers} players at once.", $"Đã lưu và đang dùng gói: tối đa {this._licenseStatus.MaximumPlayers} người chơi cùng lúc.");
         }
         catch (Exception ex)
         {
@@ -223,7 +256,7 @@ public partial class HostSettingsPage
                 this._statusMessage = status switch
                 {
                     "declined" => L("The HNMO developer declined the request.", "Nhà phát triển HNMO đã từ chối yêu cầu."),
-                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong giấy phép sẽ tự về đây."),
+                    "open" => L("Not issued yet; it comes here by itself once it is.", "Chưa được cấp; khi cấp xong gói sẽ tự về đây."),
                     _ => L("The hub couldn't be asked now; try later.", "Chưa hỏi được hub lúc này; hãy thử lại sau."),
                 };
             }

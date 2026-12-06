@@ -35,7 +35,7 @@ The GitHub workflow "HNMO package" builds the Windows folder as a download.
 `version.json` and `manifest.json` (every file with its size and SHA-256; `tools/write-update-manifest.py`, called at
 the end of `package-hnmo.sh`; `save/` is never listed).
 
-A host updates from the admin panel ("HNMO update", `/hnmo-update`); the launcher does the work
+A host updates from the admin panel (*System → Updates*, tab "HNMO version", `/updates?tab=hnmo`; the old `/hnmo-update` opens it); the launcher does the work
 (`bridge/Updater.cs`, `/api/control/update`):
 
 1. The hub's `/api/latest` names the newest version and its `manifest_url` and `files_url` (Cloudflare R2:

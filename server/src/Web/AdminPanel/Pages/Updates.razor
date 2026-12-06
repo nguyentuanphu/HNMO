@@ -1,15 +1,9 @@
-﻿@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
-@page "/config-updates"
-@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+﻿@* The "Game data updates" tab of the Updates page (updates): the built-in configuration updates of this season's
+   database. It was the page /config-updates, which now opens this tab. *@
+@using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.DataModel
 @using HNMO.DataModel.Configuration
 @using HNMO.Web.AdminPanel.Properties
-
-<PageTitle>HNMO: @typeof(ConfigurationUpdate).GetPluralizedTypeCaption()</PageTitle>
-<PageHelp Text="@HelpResources.PageHelpTextUpdates" />
-
-<Breadcrumb IsFirstFromRoot="true" Caption="@typeof(ConfigurationUpdate).GetPluralizedTypeCaption()" />
-<h3>@typeof(ConfigurationUpdate).GetPluralizedTypeCaption()</h3>
 
 @if (!this.SetupService.IsInstalled || this.SetupService.IsUpdateRequired)
 {

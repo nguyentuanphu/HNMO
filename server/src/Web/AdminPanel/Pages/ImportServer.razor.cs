@@ -48,7 +48,6 @@ public partial class ImportServer : ComponentBase
     private LegacyImportPreview? _preview;
     private List<LegacyImportBackupSnapshot> _backups = [];
     private string _backupDirectory = string.Empty;
-    private bool _showHelp;
     private bool _isVi;
     private bool _isBusy;
     private string? _statusMessage;

@@ -6,17 +6,21 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Header search for configuration properties.
+/// Header search for pages, guide articles, items, accounts and configuration properties. It offers only what the
+/// signed-in person may open, with the same check as the menu (<see cref="AdminNavAccess"/>, i128).
 /// </summary>
 public partial class ConfigurationSearch : IDisposable
 {
@@ -29,6 +33,11 @@ public partial class ConfigurationSearch : IDisposable
     private bool _isLoading;
     private string _searchText = string.Empty;
     private IReadOnlyList<ConfigurationSearchEntry> _searchEntries = Array.Empty<ConfigurationSearchEntry>();
+    private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
+    private bool _networkAnalyzerAvailable;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     [Inject]
     private ConfigurationSearchIndexCache SearchIndexCache { get; set; } = null!;
@@ -59,13 +68,20 @@ public partial class ConfigurationSearch : IDisposable
     }
 
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
+        this._networkAnalyzerAvailable = this.ServiceProvider.GetService<IPacketCaptureService>() is not null;
+        if (this.AuthenticationStateTask is { } stateTask
+            && this.ServiceProvider.GetService<IAuthorizationService>() is { } authorization)
+        {
+            var state = await stateTask.ConfigureAwait(true);
+            this._allowedPolicies = await AdminNavAccess.AllowedPoliciesAsync(authorization, state.User).ConfigureAwait(true);
+        }
 
         if (!this.RendererInfo.IsInteractive)
         {
-            return base.OnInitializedAsync();
+            return;
         }
 
         if (this.SearchIndexCache.IsLoaded)
@@ -96,8 +112,6 @@ public partial class ConfigurationSearch : IDisposable
                 }
             });
         }
-
-        return base.OnInitializedAsync();
     }
 
     private static int CalculateScore(ConfigurationSearchEntry entry, string normalizedQuery, IReadOnlyList<string> queryParts)
@@ -203,9 +217,10 @@ public partial class ConfigurationSearch : IDisposable
             return;
         }
 
-        // 1. Admin Panel Pages (EN & VI titles + one-line descriptions)
+        // 1. Admin Panel Pages (EN & VI titles + one-line descriptions): only those the menu shows this person.
         var pageTag = L("Page", "Trang");
-        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5))
+        var season = AdminPanelSeason.Of(this.ServiceProvider);
+        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season)))
         {
             var url = string.IsNullOrEmpty(page.Route) ? "/" : page.Route;
             this._searchResults.Add(new ConfigurationSearchEntry(
@@ -218,7 +233,7 @@ public partial class ConfigurationSearch : IDisposable
 
         // 2. Admin Guide & Recipes
         var guideTag = L("Guide", "Hướng dẫn");
-        foreach (var article in AdminGuideCatalog.Search(normalizedQuery).Take(3))
+        foreach (var article in this.CanOpen("admin-guide") ? AdminGuideCatalog.Search(normalizedQuery).Take(3) : [])
         {
             this._searchResults.Add(new ConfigurationSearchEntry(
                 $"[{guideTag}] {article.LocalizedTitle}",
@@ -238,7 +253,7 @@ public partial class ConfigurationSearch : IDisposable
             var remaining = Math.Max(4, MaximumResults - this._searchResults.Count);
             var configResults = this._searchEntries
                 .Select(entry => (Entry: entry, Score: CalculateScore(entry, normalizedQuery, queryParts)))
-                .Where(result => result.Score < int.MaxValue)
+                .Where(result => result.Score < int.MaxValue && this.CanOpen(result.Entry.Url))
                 .OrderBy(result => result.Score)
                 .ThenBy(result => result.Entry.Path, StringComparer.Ordinal)
                 .Take(remaining)
@@ -252,7 +267,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         try
         {
-            if (this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
+            if (this.CanOpen("item-definitions") && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
             {
                 var config = await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
                 var itemTag = L("Item", "Vật phẩm");
@@ -272,7 +287,8 @@ public partial class ConfigurationSearch : IDisposable
                 }
             }
 
-            if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence
+            if (this.CanOpen("accounts")
+                && this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence
                 && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } configSource)
             {
                 var config = await configSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
@@ -295,6 +311,8 @@ public partial class ConfigurationSearch : IDisposable
             // Optional entity quick-search degrades silently during setup or uninitialized DB.
         }
     }
+
+    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies);
 
     private void NavigateToResult(ConfigurationSearchEntry entry)
     {

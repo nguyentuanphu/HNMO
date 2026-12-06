@@ -53,8 +53,16 @@ test('auto play goes to town for potions and comes back to hunt', async ({ page 
   // It buys healing potions from the potion seller, walks back and starts hunting again.
   await expect.poll(() => potions(page), { timeout: 180_000 }).toBeGreaterThan(before);
   await page.screenshot({ path: 'test-results/auto-play-town.png' });
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.autoPlayExtras.onTrip), { timeout: 180_000 }).toBe(false);
-  const back = await page.evaluate(() => ({ ...(window as unknown as Win).__game.online.hero.cell }));
-  expect(Math.hypot(back.x - spot.x, back.y - spot.y)).toBeLessThanOrEqual(2);
+  // Where the hero is when the trip ends, read in the page at that moment: auto play hunts again at once, and the
+  // hero walks to a monster within 100 ms (a local trace: back at 155,88, then at 149,87 two seconds later), so a
+  // page round trip later it can already be a few cells away.
+  const back = await page.evaluate(async () => {
+    const g = (window as unknown as Win).__game;
+    const end = performance.now() + 180_000;
+    while (g.autoPlayExtras.onTrip && performance.now() < end) await new Promise((resolve) => setTimeout(resolve, 20));
+    return g.autoPlayExtras.onTrip ? null : { ...g.online.hero.cell };
+  });
+  expect(back, 'the trip ended').not.toBeNull();
+  expect(Math.hypot(back!.x - spot.x, back!.y - spot.y)).toBeLessThanOrEqual(2);
   await expectNoPageErrors(errors);
 });

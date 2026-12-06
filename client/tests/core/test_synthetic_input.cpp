@@ -669,17 +669,20 @@ TEST_CASE("Consumer teardown cancels a held click without releasing it [core][sy
     CHECK(FailureFor(CurrentGeneration()) == DeliveryFailure::None);
 }
 
-TEST_CASE("A consumed synthetic key does not enter legacy polling [core][synthetic-input]")
+TEST_CASE("A synthetic key the UI consumed still reaches legacy polling, as a physical one does [core][synthetic-input]")
 {
+    // A focused chat line consumes Return and Esc in RmlUi; the chat window submits and closes from the game's key
+    // polling. Left out of it, a scripted Return never sent the line and a scripted Esc never closed it, so every later
+    // hotkey (I, V, ...) was typed into the field (CManager routes keys only to the field's window while it has focus).
     ResetInjector guard;
     consume = true;
-    CHECK(PressKey(VK_HOME));
+    CHECK(PressKey(VK_RETURN));
     BeginFrame();
     CHECK(delivered == std::vector<SDL_EventType>{SDL_EVENT_KEY_DOWN});
-    CHECK_FALSE(IsKeyHeld(VK_HOME));
+    CHECK(IsKeyHeld(VK_RETURN));
     BeginFrame();
     CHECK(delivered == std::vector<SDL_EventType>{SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP});
-    CHECK_FALSE(IsKeyHeld(VK_HOME));
+    CHECK_FALSE(IsKeyHeld(VK_RETURN));
 }
 
 TEST_CASE("Cancelling a synthetic right press preserves physical primary ownership [core][synthetic-input]")

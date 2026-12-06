@@ -48,7 +48,25 @@ void ValidateLinks(std::span<const MonsterSoundSet> sets, std::vector<Items::Ite
             monsters.push_back(monster);
         }
     }
-    ValidateMonsterSoundLinks(monsters, g_MonsterModelDatabase.GetAll(), sets, GetMonstersFile().generic_string(),
+    // The Season 9 monsters play sets of the same file, on the Season 9 models.
+    const std::vector<const MonsterDefinition*> seasonMonsters = g_MonsterDatabase.GetSeasonEntries();
+    for (const MonsterDefinition* monster : seasonMonsters)
+    {
+        if (std::find(monsters.begin(), monsters.end(), monster) == monsters.end())
+        {
+            monsters.push_back(monster);
+        }
+    }
+    std::vector<const MonsterModelDefinition*> models = g_MonsterModelDatabase.GetAll();
+    const std::vector<const MonsterModelDefinition*> seasonModels = g_MonsterModelDatabase.GetSeasonModels();
+    for (const MonsterModelDefinition* model : seasonModels)
+    {
+        if (std::find(models.begin(), models.end(), model) == models.end())
+        {
+            models.push_back(model);
+        }
+    }
+    ValidateMonsterSoundLinks(monsters, models, sets, GetMonstersFile().generic_string(),
                               GetMonsterSoundsFile().generic_string(), issues);
 }
 
@@ -134,6 +152,7 @@ bool MonsterDataHandler::Load(std::string& errorMessage)
 
     g_MonsterDatabase.Build(result.monsters, I18N::GetCurrentLocale());
     g_MonsterDatabase.SetUnknownLook(result.unknown);
+    LoadSeasonNineMonsters();
 #ifdef _EDITOR
     SetGroups(result.groups);
 #endif
@@ -159,7 +178,37 @@ bool MonsterDataHandler::LoadModels(std::string& errorMessage)
     const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - loadStart;
     MU_LOG_INFO(mu::log::Get("data"), "Loaded {} monster models from {} in {:.1f} ms", result.models.size(),
                 GetMonsterModelsFile().generic_string(), elapsed.count());
+    LoadSeasonNineModels();
     return true;
+}
+
+void MonsterDataHandler::LoadSeasonNineMonsters()
+{
+    // A client without it plays Season 9's monsters with the unknown monsters' look; its problems are
+    // only logged, the game goes on.
+    MonsterDataLoadResult result = LoadMonstersFile(GetSeasonNineMonstersFile());
+    ValidateLocales(result.monsters, result.issues);
+    LogDataIssues(MonsterDataLabel, result.issues);
+    if (Items::HasFatal(result.issues))
+    {
+        return;
+    }
+    g_MonsterDatabase.SetSeasonEntries(result.monsters);
+    MU_LOG_INFO(mu::log::Get("data"), "Loaded {} Season 9 monsters from {}", result.monsters.size(),
+                GetSeasonNineMonstersFile().generic_string());
+}
+
+void MonsterDataHandler::LoadSeasonNineModels()
+{
+    const MonsterModelsLoadResult result = LoadMonsterModelsFile(GetSeasonNineMonsterModelsFile());
+    LogDataIssues(MonsterModelsLabel, result.issues);
+    if (Items::HasFatal(result.issues))
+    {
+        return;
+    }
+    g_MonsterModelDatabase.SetSeasonModels(result.models);
+    MU_LOG_INFO(mu::log::Get("data"), "Loaded {} Season 9 monster models from {}", result.models.size(),
+                GetSeasonNineMonsterModelsFile().generic_string());
 }
 
 bool MonsterDataHandler::LoadSounds(std::string& errorMessage)

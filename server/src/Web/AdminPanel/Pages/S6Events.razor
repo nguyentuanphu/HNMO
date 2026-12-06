@@ -11,31 +11,19 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Season 6 Events & Exchanges", "Sự Kiện & Đổi Thưởng Season 6")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS6Events" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS6Events">
+    <ul class="mb-0 mt-1">
+        <li>@L("Disabled by default. Turn on both Plug-in Active and Enabled, then click Save.", "Mặc định tắt. Bật cả Kích Hoạt Plug-in và Bật Sự Kiện, sau đó nhấn Lưu.")</li>
+        <li>@L("Last Man Standing (/lms) opens on daily Sydney schedule or immediately via Start LMS Now, integrates into Timetable + Event Alerts, and grants coins via MissionCoinGranter + queued owed rewards.", "Chiến Trường Sinh Tử (/lms) mở theo lịch giờ Sydney hoặc chạy ngay với Bắt Đầu LMS Ngay, tự đồng bộ Bảng Giờ + Cảnh Báo Sự Kiện và trả coin qua MissionCoinGranter + hàng đợi phần thưởng.")</li>
+        <li>@L("Cherry Blossom Spirit (NPC #450 / /blossom) and Delgado Lucky Coin (NPC #478 / /luckycoin) consume stacked event tokens for weighted rewards.", "Tinh Linh Hoa Đào (NPC #450 / /blossom) và Delgado Xu May Mắn (NPC #478 / /luckycoin) trừ số lượng xếp chồng và trả quà ngẫu nhiên theo trọng số.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Disabled by default. Turn on both Plug-in Active and Enabled, then click Save.", "Mặc định tắt. Bật cả Kích Hoạt Plug-in và Bật Sự Kiện, sau đó nhấn Lưu.")</li>
-            <li>@L("Last Man Standing (/lms) opens on daily Sydney schedule or immediately via Start LMS Now, integrates into Timetable + Event Alerts, and grants coins via MissionCoinGranter + queued owed rewards.", "Chiến Trường Sinh Tử (/lms) mở theo lịch giờ Sydney hoặc chạy ngay với Bắt Đầu LMS Ngay, tự đồng bộ Bảng Giờ + Cảnh Báo Sự Kiện và trả coin qua MissionCoinGranter + hàng đợi phần thưởng.")</li>
-            <li>@L("Cherry Blossom Spirit (NPC #450 / /blossom) and Delgado Lucky Coin (NPC #478 / /luckycoin) consume stacked event tokens for weighted rewards.", "Tinh Linh Hoa Đào (NPC #450 / /blossom) và Delgado Xu May Mắn (NPC #478 / /luckycoin) trừ số lượng xếp chồng và trả quà ngẫu nhiên theo trọng số.")</li>
-        </ul>
-    </div>
-}
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {

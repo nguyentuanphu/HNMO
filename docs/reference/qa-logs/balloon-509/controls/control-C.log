@@ -1,0 +1,44 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s6","ttlExpected":8400,"domUpper":8810,"warmupMs":2035.8,"snapshotRemainingMs":8399.6,"dispatchMs":0.6,"firstDomVisible":172.7,"state":{"lastPresent":8392.4,"firstAbsent":8402,"back":null},"dom":{"lastPresent":9901.9,"firstAbsent":null,"back":null},"maxSampleGap":24.1,"edgeGap":{"state":9.6,"dom":null},"frames":{"count":61,"maxGap":336.1,"medianGap":160,"long":[[378.8,204.9],[886.9,336.1],[1223,336.1],[2080.1,294.1],[3896.1,305.6],[7227.8,261.3],[9392,235.7]]},"samples":1100,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+  1) tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most) 
+
+    Error: DOM label gone by 8810 ms (last present 9901.9, first absent Infinity)
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 8810
+    Received:    Infinity
+
+      382 |     expect.soft(last, `${what} still present at TTL - ${EDGE_MS} = ${lower} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeGreaterThanOrEqual(lower);
+      383 |     expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around ${round(upper)} ms`, `${what} upper edge observed`).toBe('decided');
+    > 384 |     expect.soft(gone, `${what} gone by ${round(upper)} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
+          |                                                                                                                        ^
+      385 |   };
+      386 |   // The label's first frame: a page stall (no sample at all) across the bound leaves it INCONCLUSIVE.
+      387 |   const beforeShown = visible.first === null ? undefined : [...s].reverse().find((x) => x.t < visible.first!);
+        at bound (D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:384:120)
+        at D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:394:3
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ..\..\..\qa-i135\balloon-509\controls\control-C-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ..\..\..\qa-i135\balloon-509\controls\control-C-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-i135\balloon-509\controls\control-C-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\..\qa-i135\balloon-509\controls\control-C-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most) 
+exit=1

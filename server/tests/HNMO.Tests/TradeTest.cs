@@ -478,6 +478,81 @@ public class TradeTest
         Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
     }
 
+    /// <summary>
+    /// A trader who takes back the confirmation is shown to the partner as unchecked (it was shown as checked).
+    /// REBUILD of c0dac18c.
+    /// </summary>
+    [Test]
+    public async ValueTask TakingBackTheConfirmationShowsTheButtonUncheckedToThePartnerAsync()
+    {
+        var trader1 = this.CreateTrader(PlayerState.TradeOpened);
+        var trader2 = this.CreateTrader(PlayerState.TradeOpened);
+        trader1.TradingPartner = trader2;
+        trader2.TradingPartner = trader1;
+        var action = new TradeButtonAction();
+
+        await action.TradeButtonChangedAsync(trader1, TradeButtonState.Checked).ConfigureAwait(false);
+        await action.TradeButtonChangedAsync(trader1, TradeButtonState.Unchecked).ConfigureAwait(false);
+
+        var partnerView = Mock.Get(trader2.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!);
+        partnerView.Verify(v => v!.ChangeTradeButtonStateAsync(TradeButtonState.Checked), Times.Once);
+        partnerView.Verify(v => v!.ChangeTradeButtonStateAsync(TradeButtonState.Unchecked), Times.Once);
+        Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+    }
+
+    /// <summary>
+    /// The partner takes back the confirmation after the trader pressed, but before the trade took both locks:
+    /// both confirmations are checked again under the locks, so nothing is moved or saved and the trade stays open.
+    /// REBUILD of c0dac18c.
+    /// </summary>
+    [Test]
+    public async ValueTask ConfirmationTakenBackBeforeTheLocksDoesNotFinishTheTradeAsync()
+    {
+        var trader1 = this.CreateTrader(PlayerState.TradeButtonPressed);
+        var trader2 = this.CreateTrader(PlayerState.TradeOpened);
+        trader1.TradingPartner = trader2;
+        trader2.TradingPartner = trader1;
+        trader1.Money = 1000;
+        trader2.Money = 1000;
+        trader1.TradingMoney = 100;
+
+        var tradeContext = new Mock<IContext>();
+        tradeContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(new ValueTask<bool>(true));
+        var provider = new Mock<IPersistenceContextProvider>();
+        provider.Setup(p => p.CreateNewTradeContext()).Returns(tradeContext.Object);
+        var gameContext = new Mock<IGameContext>();
+        gameContext.Setup(c => c.PersistenceContextProvider).Returns(provider.Object);
+        gameContext.Setup(c => c.PlugInManager).Returns(new PlugInManager(null, new NullLoggerFactory(), null, null));
+        Mock.Get(trader1).Setup(t => t.GameContext).Returns(gameContext.Object);
+        Mock.Get(trader2).Setup(t => t.GameContext).Returns(gameContext.Object);
+
+        // trader2 presses last, so its state machine is locked first. While it holds that lock and
+        // before trader1's lock is taken, trader1 takes back the confirmation.
+        var takenBack = false;
+        async ValueTask TakeBackAsync(StateMachine.StateChangeEventArgs args)
+        {
+            if (args.NextState == PlayerState.EnteredWorld && !takenBack)
+            {
+                takenBack = true;
+                Assert.That(await trader1.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false), Is.True);
+            }
+        }
+
+        trader2.PlayerState.StateChanges += TakeBackAsync;
+        await new TradeButtonAction().TradeButtonChangedAsync(trader2, TradeButtonState.Checked).ConfigureAwait(false);
+
+        Assert.That(takenBack, Is.True, "the confirmation was taken back between the press and the locks");
+        tradeContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        Mock.Get(trader1.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(It.IsAny<TradeResult>()), Times.Never);
+        Mock.Get(trader2.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(It.IsAny<TradeResult>()), Times.Never);
+        Assert.That(trader1.Money, Is.EqualTo(1000));
+        Assert.That(trader2.Money, Is.EqualTo(1000));
+        Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
+        Assert.That(trader1.TradingPartner, Is.SameAs(trader2));
+    }
+
     private Item GetItem()
     {
         var item = new Mock<Item>();

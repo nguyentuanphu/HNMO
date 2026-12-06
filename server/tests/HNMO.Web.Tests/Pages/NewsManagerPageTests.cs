@@ -155,8 +155,7 @@ public class NewsManagerPageTests
             var cut = ctx.Render<NewsManager>();
 
             cut.WaitForState(() => cut.FindAll("#news-editor-card").Count > 0, TimeSpan.FromSeconds(5));
-            cut.Find("button.btn-outline-info").Click();
-            Assert.That(cut.FindAll("#news-help").Count, Is.EqualTo(1));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Australia/Sydney"));
 
             cut.Find("#news-title-en").Change("Season Opening");
             cut.Find("#news-title-vi").Change("Khai Mo May Chu");

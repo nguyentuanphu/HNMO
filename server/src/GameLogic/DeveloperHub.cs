@@ -420,7 +420,7 @@ public static partial class DeveloperHub
             s.HostName = name.Trim();
             s.HostContact = contact.Trim();
         });
-        return (true, "Your request was sent to the HNMO developer. The licence comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Giấy phép sẽ tự về đây khi được cấp.");
+        return (true, "Your request was sent to the HNMO developer. The plan comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Gói sẽ tự về đây khi được cấp.");
     }
 
     /// <summary>Asks the hub for the answer to the last licence request.</summary>
@@ -702,7 +702,7 @@ public static partial class DeveloperHub
 
             if ((int)response.StatusCode == 429)
             {
-                return (false, answer, "The HNMO developer's hub takes this once a week (licence requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin giấy phép: 3 lần một ngày); hãy thử lại sau.");
+                return (false, answer, "The HNMO developer's hub takes this once a week (plan requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin gói: 3 lần một ngày); hãy thử lại sau.");
             }
 
             return (false, answer, $"The hub answered {(int)response.StatusCode}.", $"Hub trả lời {(int)response.StatusCode}.");

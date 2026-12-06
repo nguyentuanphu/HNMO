@@ -9,22 +9,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Escrow contracts", "Hợp đồng ký gửi")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Escrow contracts", "Hợp đồng ký gửi")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" id="escrow-help-btn" title="@L("How to use Escrow contracts", "Hướng dẫn sử dụng Hợp đồng ký gửi")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEscrowContracts" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEscrowContracts">
+    <ul class="mb-0 mt-1">
+        <li>@L("Players open Contracts in-game via F9, /contract, or right-clicking a player via the Command Window (D -> Contract).", "Người chơi mở Hợp đồng trong game bằng phím F9, lệnh /contract hoặc chuột phải vào người chơi qua bảng Lệnh (D -> Hợp đồng).")</li>
+        <li>@L("Seller goods enter escrow atomically; payment and delivery execute in a single lock. Offline or full-bag returns are queued under Owed Deliveries.", "Hàng của người bán được giữ ký gửi nguyên tử; thanh toán và giao hàng diễn ra trong một giao dịch duy nhất. Đồ trả lại khi ngoại tuyến/đầy túi được xếp vào Quà nhận sau.")</li>
+        <li>@L("Use Freeze to halt an open contract under investigation, or Force Cancel to immediately return escrowed goods to the seller.", "Dùng Đóng băng để tạm dừng hợp đồng đang kiểm tra, hoặc Hủy cưỡng bức để hoàn trả ngay hàng cho người bán.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Configure atomic in-game escrow contracts (items, Zen, coins, and Jewel Bank jewels), safety gates, fee rules, freeze/cancel active contracts, and review reputation & fee income.", "Cấu hình hợp đồng ký gửi nguyên tử trong game (đồ, Zen, Xu, Ngọc trong ngân hàng), quy tắc an toàn, biểu phí, đóng băng/hủy hợp đồng và theo dõi uy tín cùng doanh thu phí.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="escrow-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Players open Contracts in-game via F9, /contract, or right-clicking a player via the Command Window (D -> Contract).", "Người chơi mở Hợp đồng trong game bằng phím F9, lệnh /contract hoặc chuột phải vào người chơi qua bảng Lệnh (D -> Hợp đồng).")</li>
-            <li>@L("Seller goods enter escrow atomically; payment and delivery execute in a single lock. Offline or full-bag returns are queued under Owed Deliveries.", "Hàng của người bán được giữ ký gửi nguyên tử; thanh toán và giao hàng diễn ra trong một giao dịch duy nhất. Đồ trả lại khi ngoại tuyến/đầy túi được xếp vào Quà nhận sau.")</li>
-            <li>@L("Use Freeze to halt an open contract under investigation, or Force Cancel to immediately return escrowed goods to the seller.", "Dùng Đóng băng để tạm dừng hợp đồng đang kiểm tra, hoặc Hủy cưỡng bức để hoàn trả ngay hàng cho người bán.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {
@@ -497,7 +490,7 @@ else if (this._configuration is { } c)
                 <h2 class="h5 mb-0">@L("Trade Credit Reconciliation, Cash-Outs & Ledger", "Đối soát Tín Dụng, Rút Tiền & Sổ Cái")</h2>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Reconcile now", "Đối soát ngay")</button>
-                    <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="/api/website/escrow/trade-credit/export.csv">@L("Export CSV", "Xuất CSV")</a>
+                    <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="api/website/escrow/trade-credit/export.csv">@L("Export CSV", "Xuất CSV")</a>
                 </div>
             </div>
             @if (this._tcReconciliation is { } rec)

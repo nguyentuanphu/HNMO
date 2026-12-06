@@ -1,0 +1,506 @@
+#include "stdafx.h"
+
+#include "doctest.h"
+
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+
+using namespace GameLogic::SeasonNine;
+
+namespace
+{
+// The loopback dev endpoint (WebScheme=http on 127.0.0.1:8080): the fetchers below are fakes, nothing is requested.
+MetadataEndpoint LoopbackDevEndpoint()
+{
+    MetadataEndpointSettings settings;
+    settings.host = "127.0.0.1";
+    settings.scheme = "http";
+    settings.port = 8080;
+    return ResolveMetadataEndpoint(settings);
+}
+
+constexpr const char* kValidSeasons = R"({
+    "s6": true,
+    "s9": true,
+    "connect": { "s6": 44406, "s9": 44506, "arena": null }
+})";
+
+constexpr const char* kValidWebsiteS6 = R"({
+    "updatedAt": "2026-12-02T00:00:00Z",
+    "worlds": [{
+        "worldId": "s6-1",
+        "season": "s6",
+        "seasonBadge": "S6",
+        "nameEn": "Lorencia",
+        "nameVi": "Lorencia",
+        "isRunning": true,
+        "isOpen": true,
+        "experienceMultiplier": 10.0,
+        "totalPlayers": 5,
+        "totalCapacity": 100,
+        "servers": [{ "id": 0, "isRunning": true }]
+    }],
+    "servers": [{
+        "id": 0,
+        "players": 5,
+        "capacity": 100,
+        "isRunning": true,
+        "experienceRate": 10,
+        "masterExperienceRate": 5,
+        "maximumLevel": 400,
+        "maximumMasterLevel": 200,
+        "maximumPartySize": 5,
+        "maximumCharactersPerAccount": 5
+    }]
+})";
+
+constexpr const char* kValidWebsiteS9 = R"({
+    "updatedAt": "2026-12-02T00:00:00Z",
+    "worlds": [{
+        "worldId": "s9-1",
+        "season": "s9",
+        "seasonBadge": "S9",
+        "nameEn": "Aurora",
+        "nameVi": "Bình minh",
+        "isRunning": true,
+        "isOpen": true,
+        "experienceMultiplier": 10.0,
+        "totalPlayers": 12,
+        "totalCapacity": 100,
+        "servers": [{ "id": 0, "isRunning": true }]
+    }],
+    "servers": [{
+        "id": 0,
+        "players": 12,
+        "capacity": 100,
+        "isRunning": true,
+        "experienceRate": 10,
+        "masterExperienceRate": 5,
+        "maximumLevel": 400,
+        "maximumMasterLevel": 200,
+        "maximumPartySize": 5,
+        "maximumCharactersPerAccount": 5
+    }]
+})";
+
+struct FakeDialer
+{
+    int connectDials = 0;
+    int gameDials = 0;
+    int reconnectDials = 0;
+    uint16_t lastPort = 0;
+
+    bool DialConnect(RealmSessionCache& cache, RealmKey realm, uint16_t port)
+    {
+        if (!cache.CanDialConnectEndpoint(realm))
+        {
+            return false;
+        }
+        ++connectDials;
+        lastPort = port;
+        return true;
+    }
+
+    bool RequestAndDialGame(RealmSessionCache& cache, int serverId, uint16_t gamePort)
+    {
+        if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(serverId))
+        {
+            return false;
+        }
+        if (!cache.ConsumeValidPendingServerChoice())
+        {
+            return false;
+        }
+        ++gameDials;
+        lastPort = gamePort;
+        return true;
+    }
+
+    bool DialReconnect(RealmSessionCache& cache, uint64_t cachedGen, uint16_t gamePort)
+    {
+        if (!cache.IsCurrentGeneration(cachedGen) || !cache.CanDialConnectEndpoint(cache.ActiveRealm()))
+        {
+            return false;
+        }
+        ++reconnectDials;
+        lastPort = gamePort;
+        return true;
+    }
+};
+} // namespace
+
+TEST_CASE("ParseSeasonsJson parses active S6, S9 and disabled Arena [data][season]")
+{
+    const auto res = ParseSeasonsJson(kValidSeasons);
+    CHECK(res.ok);
+    CHECK(res.errorKind == RealmFailureKind::None);
+    CHECK(res.s6.state == RealmState::Active);
+    CHECK(res.s6.port == 44406);
+    CHECK(res.s9.state == RealmState::Active);
+    CHECK(res.s9.port == 44506);
+    CHECK(res.arena.state == RealmState::Disabled);
+}
+
+TEST_CASE("ParseSeasonsJson marks S9 disabled when s9 flag is false even with valid port [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": false,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
+    })");
+    CHECK(res.ok);
+    CHECK(res.s6.state == RealmState::Active);
+    CHECK(res.s9.state == RealmState::Disabled);
+    CHECK_FALSE(CanDialRealm(res, RealmKey::SeasonNine));
+    CHECK(CanDialRealm(res, RealmKey::Arena));
+    CHECK(res.arena.port == 44606);
+}
+
+TEST_CASE("ParseSeasonsJson accepts port boundaries 1 and 65535 [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 1, "s9": 65535, "arena": false }
+    })");
+    CHECK(res.ok);
+    CHECK(res.s6.port == 1);
+    CHECK(res.s9.port == 65535);
+    CHECK(res.arena.state == RealmState::Disabled);
+}
+
+TEST_CASE("ParseSeasonsJson rejects bad JSON, missing keys, null flags, wrong types, and out-of-range ports [data][season]")
+{
+    const char* badCases[] = {
+        "{not json",
+        "{}",
+        R"({"s6": null, "s9": true, "connect": {"s6": 44406, "s9": 44506, "arena": null}})",
+        R"({"s6": true, "s9": null, "connect": {"s6": 44406, "s9": 44506, "arena": null}})",
+        R"({"s6": "true", "s9": true, "connect": {"s6": 44406, "s9": 44506, "arena": null}})",
+        R"({"s6": true, "s9": true, "arena": "yes", "connect": {"s6": 44406, "s9": 44506, "arena": null}})",
+        R"({"s6": true, "s9": true})",
+        R"({"s6": true, "s9": true, "connect": null})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 44506}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": true, "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": "44506", "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 44506.5, "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 0, "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": -1, "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 65536, "arena": null}})",
+        R"({"s6": true, "s9": true, "connect": {"s6": 44406, "s9": 999999999999, "arena": null}})",
+    };
+
+    for (const char* payload : badCases)
+    {
+        const auto res = ParseSeasonsJson(payload);
+        CHECK_FALSE(res.ok);
+        CHECK(res.errorKind != RealmFailureKind::None);
+    }
+}
+
+TEST_CASE("ParseSeasonsJson rejects duplicate ports including configured effective S6 port [data][season]")
+{
+    const auto dupActive = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44406, "arena": null }
+    })");
+    CHECK_FALSE(dupActive.ok);
+    CHECK(dupActive.errorKind == RealmFailureKind::DuplicatePort);
+
+    const auto dupConfiguredS6 = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": true,
+        "connect": { "s6": null, "s9": 44407, "arena": null }
+    })", 44407);
+    CHECK_FALSE(dupConfiguredS6.ok);
+    CHECK(dupConfiguredS6.errorKind == RealmFailureKind::DuplicatePort);
+}
+
+TEST_CASE("CanDialRealm returns false when discovery fails even if one observation is Active [data][season]")
+{
+    const auto partialFail = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 0, "arena": null }
+    })");
+    CHECK_FALSE(partialFail.ok);
+    CHECK(partialFail.s6.state == RealmState::Active);
+    CHECK_FALSE(CanDialRealm(partialFail, RealmKey::SeasonSix));
+    CHECK_FALSE(CanDialRealm(partialFail, RealmKey::SeasonNine));
+}
+
+TEST_CASE("ParseWebsiteDataJson parses valid S6 and S9 snapshots with explicit ID 0 [data][season]")
+{
+    const auto s6 = ParseWebsiteDataJson(kValidWebsiteS6);
+    const auto s9 = ParseWebsiteDataJson(kValidWebsiteS9);
+    CHECK(s6.ok);
+    CHECK(s9.ok);
+    CHECK(FindWorldSeasonForServerId(s6, 0) == std::optional<std::string>("s6"));
+    CHECK(FindWorldSeasonForServerId(s9, 0) == std::optional<std::string>("s9"));
+}
+
+TEST_CASE("ParseWebsiteDataJson allows empty world server list and returns nullopt for missing ID [data][season]")
+{
+    const auto emptyWorld = ParseWebsiteDataJson(R"({
+        "updatedAt": "2026-12-02T00:00:00Z",
+        "worlds": [{ "worldId": "s9-1", "season": "s9", "servers": [] }],
+        "servers": []
+    })");
+    CHECK(emptyWorld.ok);
+    CHECK_FALSE(FindWorldSeasonForServerId(emptyWorld, 0).has_value());
+}
+
+TEST_CASE("ParseWebsiteDataJson rejects malformed schema, wrong types, duplicates, orphans, and mismatches [data][season]")
+{
+    const char* badWeb[] = {
+        "{}",
+        R"({"updatedAt": null, "worlds": [], "servers": []})",
+        R"({"worlds": null, "servers": []})",
+        R"({"worlds": [], "servers": null})",
+        R"({"worlds": [123], "servers": []})",
+        R"({"worlds": [{"worldId": "", "season": "s9", "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s12", "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "arena", "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": "bad"}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "isRunning": "yes", "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "totalPlayers": -1, "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{}]}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}], "servers": [{}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": -1}]}], "servers": [{"id": -1}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 65536}]}], "servers": [{"id": 65536}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": []}, {"worldId": "s9-1", "season": "s9", "servers": []}], "servers": []})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}, {"id": 0}]}], "servers": [{"id": 0}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}, {"worldId": "s9-2", "season": "s9", "servers": [{"id": 0}]}], "servers": [{"id": 0}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}], "servers": [{"id": 0}, {"id": 0}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}], "servers": []})",
+        R"({"worlds": [], "servers": [{"id": 0}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}], "servers": [{"id": 0, "worldId": "other"}]})",
+        R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": [{"id": 0}]}], "servers": [{"id": 0, "season": "s6"}]})",
+    };
+
+    for (const char* payload : badWeb)
+    {
+        const auto snap = ParseWebsiteDataJson(payload);
+        CHECK_FALSE(snap.ok);
+        CHECK(snap.errorKind != RealmFailureKind::None);
+        CHECK_FALSE(snap.errorPath.empty());
+        CHECK_FALSE(FindWorldSeasonForServerId(snap, 0).has_value());
+    }
+}
+
+TEST_CASE("RealmSessionCache resets state and increments generation on S6.3 -> S9 -> S6.3 switch [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    const uint64_t gen0 = cache.Generation();
+    cache.SetWebsiteData(RealmKey::SeasonSix, ParseWebsiteDataJson(kValidWebsiteS6));
+    CHECK(cache.GetWebsiteData(RealmKey::SeasonSix).has_value());
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+    CHECK(cache.ActiveConnectPort() == 44506);
+    CHECK(cache.Generation() > gen0);
+    CHECK_FALSE(cache.GetWebsiteData(RealmKey::SeasonSix).has_value());
+
+    const uint64_t genS9 = cache.Generation();
+    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+    CHECK(cache.ActiveConnectPort() == 44406);
+    CHECK(cache.Generation() > genS9);
+}
+
+TEST_CASE("RealmSessionCache drops stale generation website metadata after realm switch [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    const uint64_t staleGen = cache.Generation();
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    const auto snapS6 = ParseWebsiteDataJson(kValidWebsiteS6);
+    CHECK_FALSE(cache.ApplyWebsiteDataIfCurrent(staleGen, RealmKey::SeasonSix, snapS6));
+    CHECK_FALSE(cache.GetWebsiteData(RealmKey::SeasonSix).has_value());
+}
+
+TEST_CASE("RefreshRealmMetadataWithFetcher revokes dial permission on HTTP/parse/redirect failures [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+
+    auto goodFetcher = [](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidSeasons};
+        if (url.find("/website/data/s9") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidWebsiteS9};
+        return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
+    };
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+
+    const struct { RealmFailureKind kind; long status; std::string body; } failures[] = {
+        {RealmFailureKind::Timeout, 0, ""},
+        {RealmFailureKind::Network, 0, ""},
+        {RealmFailureKind::Http, 404, ""},
+        {RealmFailureKind::Http, 503, ""},
+        {RealmFailureKind::Redirect, 302, ""},
+        {RealmFailureKind::BadJson, 200, ""},
+        {RealmFailureKind::BadJson, 200, "<html>error</html>"},
+        {RealmFailureKind::BadJson, 200, "{broken"},
+    };
+    for (const auto& f : failures)
+    {
+        auto failWeb = [&](const std::string& url, long) -> HttpFetchResult {
+            if (url.find("/data/seasons.json") != std::string::npos)
+                return {true, 200, RealmFailureKind::None, kValidSeasons};
+            return {f.status == 200, f.status, f.kind, f.body};
+        };
+        RealmFailureKind outKind = RealmFailureKind::None;
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, failWeb, 0, &outKind));
+        CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+        CHECK_FALSE(cache.CanDialGameServer(0));
+    }
+
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+}
+
+TEST_CASE("RefreshRealmMetadataWithFetcher ignores stale reverse-order refresh completions [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+
+    const uint64_t gen1 = cache.Generation();
+    const uint64_t order1 = cache.BeginRefresh(RealmKey::SeasonNine);
+    const uint64_t order2 = cache.BeginRefresh(RealmKey::SeasonNine);
+    const auto disc = ParseSeasonsJson(kValidSeasons);
+    const auto snapS9 = ParseWebsiteDataJson(kValidWebsiteS9);
+
+    CHECK(cache.CommitRefreshIfCurrent(order2, gen1, RealmKey::SeasonNine, disc, snapS9));
+    CHECK_FALSE(cache.CommitRefreshIfCurrent(order1, gen1, RealmKey::SeasonNine, disc, snapS9));
+    cache.FailRefreshIfCurrent(order1, gen1, RealmKey::SeasonNine, nullptr);
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+}
+
+TEST_CASE("Fake dialer gates ConnectServer, GameServer, Reconnect, and late ReceiveServerConnect callbacks [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+
+    // Classic S6 direct compatibility when discovery was never run
+    FakeDialer dialer;
+    CHECK(dialer.DialConnect(cache, RealmKey::SeasonSix, 44406));
+    CHECK(dialer.RequestAndDialGame(cache, 0, 45901));
+
+    // Switch to S9 and verify S9 -> S6.3 with late callback & reconnect gating
+    auto goodFetcher = [](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidSeasons};
+        if (url.find("/website/data/s9") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidWebsiteS9};
+        return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
+    };
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, goodFetcher));
+    const uint64_t s9Gen = cache.Generation();
+    CHECK(dialer.DialConnect(cache, RealmKey::SeasonNine, 44506));
+    CHECK(dialer.RequestAndDialGame(cache, 0, 46001));
+    CHECK(dialer.DialReconnect(cache, s9Gen, 46001));
+
+    // Late ReceiveServerConnect callback after realm switch must open zero sockets
+    CHECK(cache.BeginServerConnectRequest(0));
+    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
+    CHECK_FALSE(cache.ConsumeValidPendingServerChoice());
+    CHECK_FALSE(dialer.DialReconnect(cache, s9Gen, 46001));
+
+    // Failed refresh after switch must block ConnectServer & GameServer dials
+    auto failAll = [](const std::string&, long) -> HttpFetchResult {
+        return {false, 503, RealmFailureKind::Http, ""};
+    };
+    const int prevConnects = dialer.connectDials;
+    const int prevGames = dialer.gameDials;
+    CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, failAll));
+    CHECK_FALSE(dialer.DialConnect(cache, RealmKey::SeasonSix, 44406));
+    CHECK_FALSE(dialer.RequestAndDialGame(cache, 0, 45901));
+    CHECK(dialer.connectDials == prevConnects);
+    CHECK(dialer.gameDials == prevGames);
+}
+
+TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none for others [data][season]")
+{
+    const auto res = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(res.ok);
+    CHECK(FindRealmOfConnectPort(res, 44406) == RealmKey::SeasonSix);
+    CHECK(FindRealmOfConnectPort(res, 44506) == RealmKey::SeasonNine);
+    // An unknown port, no port, and a disabled realm's port leave the realm as it is.
+    CHECK_FALSE(FindRealmOfConnectPort(res, 44407).has_value());
+    CHECK_FALSE(FindRealmOfConnectPort(res, 0).has_value());
+    SeasonsDiscoveryResult disabled = res;
+    disabled.s9.state = RealmState::Disabled;
+    CHECK_FALSE(FindRealmOfConnectPort(disabled, 44506).has_value());
+    // Without a valid discovery the port tells nothing.
+    SeasonsDiscoveryResult failed = res;
+    failed.ok = false;
+    CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
+}
+
+TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disabled or not [data][season]")
+{
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonSix));
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonNine));
+    CHECK_FALSE(IsRealmSupportedOnDesktop(RealmKey::Arena));
+
+    // Disabled Arena (the release): only the S6.3 and S9 tabs.
+    const auto disabledArena = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(disabledArena.ok);
+    CHECK(RealmTabsToShow(disabledArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+
+    // A server which runs an Arena: still no tab, and its connect port doesn't switch the client to it.
+    const auto activeArena = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
+    })");
+    REQUIRE(activeArena.ok);
+    REQUIRE(CanDialRealm(activeArena, RealmKey::Arena));
+    CHECK(RealmTabsToShow(activeArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+    CHECK_FALSE(FindRealmOfConnectPort(activeArena, 44606).has_value());
+    CHECK(FindRealmOfConnectPort(activeArena, 44506) == RealmKey::SeasonNine);
+
+    // Without a valid discovery there are no tabs at all.
+    SeasonsDiscoveryResult failed = disabledArena;
+    failed.ok = false;
+    CHECK(RealmTabsToShow(failed).empty());
+
+    // An Arena refresh asks nothing, answers Unsupported every time, and leaves the S9 realm dialable.
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    int requests = 0;
+    auto countingFetcher = [&requests](const std::string& url, long) -> HttpFetchResult {
+        ++requests;
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidSeasons};
+        if (url.find("/website/data/s9") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, kValidWebsiteS9};
+        return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
+    };
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    REQUIRE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, countingFetcher));
+    const int requestsBefore = requests;
+    const uint64_t generation = cache.Generation();
+    for (int i = 0; i < 3; ++i)
+    {
+        RealmFailureKind kind = RealmFailureKind::None;
+        std::string path;
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Arena, countingFetcher, 0, &kind, &path));
+        CHECK(kind == RealmFailureKind::Unsupported);
+        CHECK(path == "targetRealm");
+    }
+    CHECK(requests == requestsBefore);
+    CHECK(cache.Generation() == generation);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
+    CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
+}

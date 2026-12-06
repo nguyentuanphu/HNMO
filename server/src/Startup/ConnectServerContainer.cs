@@ -19,6 +19,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectServer>, IConnectServerInstanceManager
 {
+    private const int DefaultWebConnectServerPort = 44406;
+
     private readonly IList<IManageableServer> _servers;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
     private readonly ConnectServerFactory _connectServerFactory;
@@ -95,6 +97,27 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return this.GetEnumerator();
     }
 
+    /// <summary>
+    /// The port the web connect server listens on. Its definition keeps the default port (44406; Season 9's database
+    /// 44506 and the Arena's 44606, moved once on their first start); a different port in the host settings applies to
+    /// it here, plus the season's offset, the port the launcher and seasons.json expect (ConnectServerPort + 100 / 200).
+    /// A port an administrator set on the definition itself stays.
+    /// </summary>
+    /// <param name="storedPort">The definition's port.</param>
+    /// <param name="hostConnectServerPort">The host settings' connect server port (Season 6.3's), if there are settings.</param>
+    /// <param name="seasonOffset">The season's port offset (HnmoSeasonInstance.PortOffsetFor).</param>
+    /// <returns>The port to listen on.</returns>
+    internal static int ResolveClientListenerPort(int storedPort, int? hostConnectServerPort, int seasonOffset)
+    {
+        if (hostConnectServerPort is > 0 and not DefaultWebConnectServerPort
+            && storedPort == DefaultWebConnectServerPort + seasonOffset)
+        {
+            return hostConnectServerPort.Value + seasonOffset;
+        }
+
+        return storedPort;
+    }
+
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
@@ -129,10 +152,10 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private IConnectServer InitializeConnectServer(ConnectServerDefinition connectServerDefinition)
     {
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        if (hostSettings is { ConnectServerPort: > 0 } && hostSettings.ConnectServerPort != 44406 && connectServerDefinition.ClientListenerPort == 44406)
-        {
-            connectServerDefinition.ClientListenerPort = hostSettings.ConnectServerPort;
-        }
+        connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
+            connectServerDefinition.ClientListenerPort,
+            hostSettings?.ConnectServerPort,
+            HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current));
 
         var connectServer = this._connectServerFactory.CreateConnectServer(connectServerDefinition);
         this._servers.Add(connectServer);

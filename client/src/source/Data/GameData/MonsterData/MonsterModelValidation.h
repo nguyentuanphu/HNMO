@@ -22,8 +22,11 @@ void ValidateMonsterModelNames(std::span<const MonsterModelDefinition> models, c
 // folder (the working folder), found as the game finds it.
 bool IsInClientFolder(const std::string& path, bool folder = false);
 
-// Warns about each model and part file that is not in the client folder (the
-// working folder): the model stays without a body.
+// Whether a model file is in the client: in the client folder, or in Data_S9 for a model only a Season 9
+// Realm has (its Season 9 monsters, Data/SeasonData/SeasonDataRoot.h).
+bool IsModelFileInClient(const std::string& path);
+
+// Warns about each model and part file that is not in the client (IsModelFileInClient): the model stays without a body.
 void ValidateMonsterModelFiles(std::span<const MonsterModelDefinition> models, const std::string& source,
                                std::vector<Items::ItemDataIssue>& issues);
 } // namespace Data::Monsters

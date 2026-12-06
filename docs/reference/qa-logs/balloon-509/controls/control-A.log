@@ -1,0 +1,61 @@
+
+Running 1 test using 1 worker
+
+[1/1] tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most)
+[balloon-expiry] {"realm":"s6","ttlExpected":8400,"domUpper":8808.5,"warmupMs":3881.9,"snapshotRemainingMs":8399.8,"dispatchMs":0.4,"firstDomVisible":15.4,"state":{"lastPresent":521.1,"firstAbsent":532.9,"back":null},"dom":{"lastPresent":553,"firstAbsent":558.1,"back":null},"maxSampleGap":29.5,"edgeGap":{"state":11.8,"dom":5.1},"frames":{"count":63,"maxGap":307.3,"medianGap":158.5,"long":[[1001.1,256.5],[1215.7,214.6],[4426.1,307.3],[4730.8,304.7],[5253.9,221],[5652.6,289.6],[8168.7,298.1],[8758.5,260.1],[8960.2,201.7]]},"samples":1064,"maxLabels":1,"maps":[0],"visibility":["visible"],"speakerAlways":true,"speakerOnScreenAlways":true,"otherText":[]}
+
+  1) tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most) 
+
+    Error: state still present at TTL - 250 = 8150 ms (last present 521.1, first absent 532.9)
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 8150
+    Received:    521.1000000238419
+
+      380 |     const last = e.lastPresent ?? -Infinity, gone = e.firstAbsent ?? Infinity;
+      381 |     expect.soft(last >= lower || gone <= lower ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL - ${EDGE_MS}`, `${what} lower edge observed`).toBe('decided');
+    > 382 |     expect.soft(last, `${what} still present at TTL - ${EDGE_MS} = ${lower} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeGreaterThanOrEqual(lower);
+          |                                                                                                                                             ^
+      383 |     expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around ${round(upper)} ms`, `${what} upper edge observed`).toBe('decided');
+      384 |     expect.soft(gone, `${what} gone by ${round(upper)} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
+      385 |   };
+        at bound (D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:382:141)
+        at D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:391:3
+
+    Error: DOM label still present at TTL - 250 = 8150 ms (last present 553, first absent 558.1)
+
+    expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 8150
+    Received:    553
+
+      380 |     const last = e.lastPresent ?? -Infinity, gone = e.firstAbsent ?? Infinity;
+      381 |     expect.soft(last >= lower || gone <= lower ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around TTL - ${EDGE_MS}`, `${what} lower edge observed`).toBe('decided');
+    > 382 |     expect.soft(last, `${what} still present at TTL - ${EDGE_MS} = ${lower} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeGreaterThanOrEqual(lower);
+          |                                                                                                                                             ^
+      383 |     expect.soft(gone <= upper || last >= upper ? 'decided' : `INCONCLUSIVE: no ${what} sample between ${round(last)} and ${round(gone)} ms around ${round(upper)} ms`, `${what} upper edge observed`).toBe('decided');
+      384 |     expect.soft(gone, `${what} gone by ${round(upper)} ms (last present ${round(last)}, first absent ${round(gone)})`).toBeLessThanOrEqual(upper);
+      385 |   };
+        at bound (D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:382:141)
+        at D:\WorkSpace\HNMO-509balloon\client\web\tests\e2e\object-message.spec.ts:394:3
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ..\..\..\qa-i135\balloon-509\controls\control-A-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ..\..\..\qa-i135\balloon-509\controls\control-A-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    ..\..\..\qa-i135\balloon-509\controls\control-A-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\trace.zip
+    Usage:
+
+        npx playwright show-trace ..\..\..\qa-i135\balloon-509\controls\control-A-results\object-message-the-balloon-535f4-el-one-frame-later-at-most-\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    tests\e2e\object-message.spec.ts:325:1 › the balloon expires on time: the state and its label stay until TTL - 250 ms and are gone by TTL + 250 ms (the label one frame later at most) 
+exit=1

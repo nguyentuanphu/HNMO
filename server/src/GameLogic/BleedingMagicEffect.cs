@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Timers;
 using HNMO.AttributeSystem;
+using HNMO.GameLogic.Attributes;
 
 /// <summary>
 /// The magic effect for bleeding, which will damage the character every second until the effect ends.
@@ -14,6 +15,7 @@ public sealed class BleedingMagicEffect : MagicEffect
 {
     private readonly Timer _damageTimer;
     private readonly float _damage;
+    private readonly Player? _drainer;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BleedingMagicEffect"/> class.
@@ -24,9 +26,11 @@ public sealed class BleedingMagicEffect : MagicEffect
     /// <param name="attacker">The attacker.</param>
     /// <param name="owner">The owner.</param>
     /// <param name="damage">The bleeding damage.</param>
-    public BleedingMagicEffect(IElement powerUp, MagicEffectDefinition definition, TimeSpan duration, IAttacker attacker, IAttackable owner, float damage)
+    /// <param name="drainer">The player who gets the damage as health (Drain Life Mastery), if any.</param>
+    public BleedingMagicEffect(IElement powerUp, MagicEffectDefinition definition, TimeSpan duration, IAttacker attacker, IAttackable owner, float damage, Player? drainer = null)
         : base(powerUp, definition, duration)
     {
+        this._drainer = drainer;
         this.Attacker = attacker;
         this.Owner = owner;
         this._damage = damage;
@@ -64,6 +68,10 @@ public sealed class BleedingMagicEffect : MagicEffect
             }
 
             await this.Owner.ApplyBleedingDamageAsync(this.Attacker, (uint)this._damage).ConfigureAwait(false);
+            if (this._drainer is { IsAlive: true, Attributes: { } attributes })
+            {
+                attributes[Stats.CurrentHealth] = Math.Min(attributes[Stats.MaximumHealth], attributes[Stats.CurrentHealth] + (uint)this._damage);
+            }
         }
         catch (Exception ex)
         {

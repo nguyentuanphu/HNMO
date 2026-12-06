@@ -5,31 +5,19 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Fixed Item Options", "Cố Định Dòng Trang Bị")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextFixedOptions" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextFixedOptions">
+    <ul class="mb-0 mt-1">
+        <li>@L("Pin guaranteed Skill, Luck, minimum upgrade level (+0..+15), minimum additional option (+4..+28 / level 1..7), or Excellent options onto matching items from drops or boxes/events.", "Cố định dòng Kỹ năng (Skill), May mắn (Luck), cấp nâng tối thiểu (+0..+15), dòng Opt tối thiểu (+4..+28) hoặc dòng Hoàn hảo cho vật phẩm rơi ra hoặc mở hộp/sự kiện.")</li>
+        <li>@L("Use Group = -1 or Number = -1 as wildcards (e.g. Group 0, Number -1 applies to all Swords). Use Source = 'box_event' to target event chests/mini-game rewards only.", "Dùng Nhóm = -1 hoặc Mã = -1 để khớp tất cả (vd Nhóm 0, Mã -1 áp dụng cho mọi Kiếm). Chọn Nguồn 'box_event' để chỉ áp dụng cho hộp/phần thưởng sự kiện.")</li>
+        <li>@L("FixedItemOptionsPlugIn is OFF by default until you turn it ON and save.", "FixedItemOptionsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Pin guaranteed Skill, Luck, minimum upgrade level (+0..+15), minimum additional option (+4..+28 / level 1..7), or Excellent options onto matching items from drops or boxes/events.", "Cố định dòng Kỹ năng (Skill), May mắn (Luck), cấp nâng tối thiểu (+0..+15), dòng Opt tối thiểu (+4..+28) hoặc dòng Hoàn hảo cho vật phẩm rơi ra hoặc mở hộp/sự kiện.")</li>
-            <li>@L("Use Group = -1 or Number = -1 as wildcards (e.g. Group 0, Number -1 applies to all Swords). Use Source = 'box_event' to target event chests/mini-game rewards only.", "Dùng Nhóm = -1 hoặc Mã = -1 để khớp tất cả (vd Nhóm 0, Mã -1 áp dụng cho mọi Kiếm). Chọn Nguồn 'box_event' để chỉ áp dụng cho hộp/phần thưởng sự kiện.")</li>
-            <li>@L("FixedItemOptionsPlugIn is OFF by default until you turn it ON and save.", "FixedItemOptionsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

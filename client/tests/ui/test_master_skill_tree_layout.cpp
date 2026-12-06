@@ -34,6 +34,17 @@ TEST_CASE("usable nodes draw from the lit atlas, the others from the grey one [u
     CHECK(IconSpriteName(137, false) == "master-icon-grey-137");
 }
 
+TEST_CASE("cells the Season 6.3 atlas leaves as a printed number draw from the Season 9 atlas [ui][skills]")
+{
+    CHECK(IsSeasonNineOnlyIconCell(163));
+    CHECK(IconSpriteName(163, true) == "master-icon-s9-lit-163");
+    CHECK(IconSpriteName(224, false) == "master-icon-s9-grey-224");
+    CHECK(IconSpriteName(267, true) == "master-icon-s9-lit-267");
+    // A cell neither atlas has art for stays on the first one.
+    CHECK_FALSE(IsSeasonNineOnlyIconCell(164));
+    CHECK(IconSpriteName(164, true) == "master-icon-lit-164");
+}
+
 TEST_CASE("master experience percent counts from the start of the current master level [ui][skills]")
 {
     // Master level 100 is total level 500; its range starts at 6,313,300,000 experience.

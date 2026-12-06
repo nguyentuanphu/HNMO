@@ -41,6 +41,19 @@ namespace HNMO.Web.AdminPanel.API
             this._operations = operations;
         }
 
+        /// <summary>Verifies that the caller's API key has at least Operator role and returns its granted roles.</summary>
+        /// <returns>The role list for website key readiness probes.</returns>
+        [HttpGet("website/key-check")]
+        [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.Operator)]
+        public IActionResult WebsiteKeyCheck()
+        {
+            var roles = this.User.FindAll(System.Security.Claims.ClaimTypes.Role)
+                .Select(c => c.Value)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            return this.Ok(new { ok = true, roles });
+        }
+
         /// <summary>
         /// Sends a global message to the specified server.
         /// </summary>

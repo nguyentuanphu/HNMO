@@ -70,12 +70,11 @@ public sealed class WorldsPageTests
         Assert.That(cut.Markup, Does.Contain("Worlds &amp; Multi-Realm Databases"));
         Assert.That(cut.Markup, Does.Contain("hnmo_world_1"));
 
-        cut.Find("button[title='Show or hide usage help']").Click();
-        Assert.That(cut.Markup, Does.Contain("How to use this page:"));
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Create world from template"));
 
         cut.Find("button[title='Chuyển giao diện sang tiếng Việt']").Click();
         Assert.That(cut.Markup, Does.Contain("Quản lý Thế giới"));
-        Assert.That(cut.Markup, Does.Contain("Hướng dẫn sử dụng trang này:"));
+        Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
     }
 
     /// <summary>Verifies <see cref="WebsiteController.GetWorlds"/> exposes grouped world snapshots.</summary>

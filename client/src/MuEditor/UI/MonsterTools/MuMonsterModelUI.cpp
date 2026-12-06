@@ -235,7 +235,7 @@ void MuMonsterModelUI::RenderUsers(int slot)
 void MuMonsterModelUI::RenderFile(MonsterModelDefinition& model)
 {
     ImGui::TextUnformatted(model.load.file.c_str());
-    if (!Data::Monsters::IsInClientFolder(model.load.file))
+    if (!Data::Monsters::IsModelFileInClient(model.load.file))
     {
         RenderWarning(I18N::Editor::TheFileIsNotInTheClientFolderTheModelHasNoBody);
     }

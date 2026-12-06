@@ -33,10 +33,16 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
     {
         var hostAddress = authenticationInfo.HostAddress;
         if (IPAddress.TryParse(authenticationInfo.HostAddress, out var chatServerAddress)
-            && chatServerAddress.IsOnSameHost()
-            && this._player.Connection?.LocalEndPoint is IPEndPoint localEndPoint)
+            && this._player.Connection?.LocalEndPoint is IPEndPoint localEndPoint
+            && AdvertisedAddressPolicy.SelectEchoAddress(
+                chatServerAddress.IsOnSameHost(),
+                chatServerAddress,
+                localEndPoint.Address,
+                (this._player.Connection.EndPoint as IPEndPoint)?.Address,
+                AdvertisedAddressPolicy.GatewayMode,
+                inContainer: false) is { } echoAddress)
         {
-            hostAddress = localEndPoint.Address.ToString();
+            hostAddress = echoAddress.ToString();
         }
 
         await this._player.Connection.SendChatRoomConnectionInfoAsync(

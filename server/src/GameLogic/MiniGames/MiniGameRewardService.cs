@@ -28,6 +28,11 @@ internal sealed class MiniGameRewardService
     private readonly object _owner;
     private readonly ConcurrentDictionary<MonsterDefinition, bool> _rewardRelatedKills;
 
+    // The rewards given in this game (one game run has one service): each reward is given to a player only once, also
+    // when the end of the game is handled twice (e.g. a timer and the last monster at the same moment). Compared by
+    // reference: the persisted rewards compare by id, which is the same (empty) for rewards which weren't saved yet.
+    private readonly ConcurrentDictionary<(Player Player, MiniGameReward Reward), byte> _given = new(GivenRewardComparer.Instance);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="MiniGameRewardService"/> class.
     /// </summary>
@@ -100,6 +105,12 @@ internal sealed class MiniGameRewardService
                 .Where(r => this.DoesRewardApply(player, rank, r));
             foreach (var reward in rewards)
             {
+                if (!this._given.TryAdd((player, reward), 0))
+                {
+                    this._logger.LogWarning("{Owner}: reward {Reward} was already given to {Player} in this game; it isn't given again.", this._owner, reward, player.Name);
+                    continue;
+                }
+
                 var result = await this.GiveRewardAsync(player, reward).ConfigureAwait(false);
                 bonusScore += result.BonusScore;
                 givenMoney += result.GivenMoney;
@@ -304,5 +315,16 @@ internal sealed class MiniGameRewardService
         return true;
 
         bool IsWinnerOrInWinningParty() => this._isWinner(player) || this._isInWinningParty(player);
+    }
+
+    private sealed class GivenRewardComparer : IEqualityComparer<(Player Player, MiniGameReward Reward)>
+    {
+        public static readonly GivenRewardComparer Instance = new();
+
+        public bool Equals((Player Player, MiniGameReward Reward) x, (Player Player, MiniGameReward Reward) y)
+            => ReferenceEquals(x.Player, y.Player) && ReferenceEquals(x.Reward, y.Reward);
+
+        public int GetHashCode((Player Player, MiniGameReward Reward) obj)
+            => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Player), System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Reward));
     }
 }

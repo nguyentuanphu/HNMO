@@ -64,6 +64,57 @@ export async function ensureLorenciaSafeZone(page: Page): Promise<void> {
   await expect.poll(isSafe, { timeout: 90_000 }).toBe(true);
 }
 
+/**
+ * `/move <map>` and waits for the server's answer to have landed. On the same map the move is a teleport inside it:
+ * `mapNumber` is already right, so a poll on it passes before the answer, and the answer (OnlineWorld.mapChanged) then
+ * drops a walk or talk asked for meanwhile and clears the characters seen. Waits for that answer itself (watched in the
+ * page) and for the client to be ready on the map again.
+ */
+export async function moveAndLand(page: Page, map: string, timeout = 90_000): Promise<void> {
+  await page.evaluate((map) => {
+    type Online = { say(text: string): void; mapChanged(packet: unknown): Promise<void>; __landed?: number };
+    const online = (window as unknown as { __game: { online: Online } }).__game.online;
+    if (!Object.prototype.hasOwnProperty.call(online, 'mapChanged')) {
+      const original = online.mapChanged;
+      online.mapChanged = async function (this: Online, packet: unknown) {
+        try { await original.call(this, packet); } finally { this.__landed = (this.__landed ?? 0) + 1; }
+      };
+    }
+    online.__landed = 0;
+    online.say(`/move ${map}`);
+  }, map);
+  await expect.poll(() => page.evaluate(() => {
+    const online = (window as unknown as { __game: { online: { __landed?: number; changingMap: boolean } } }).__game.online;
+    return (online.__landed ?? 0) > 0 && !online.changingMap;
+  }), { timeout }).toBe(true);
+}
+
+/**
+ * Brings two players into each other's view: `walker` walks to a walkable cell beside `stander` until each page lists the
+ * other's character. Two heroes in the same town aren't in view by themselves: `/move lorencia` (and a saved position)
+ * can put them up to 17 cells apart, and the server shows only what is within its view range (InfoRange 12, handed out
+ * in 4-cell buckets). A fixed `cell + 2` can be a NOMOVE cell (walkTo is then false and nothing moves), so the cell comes
+ * from `cellNextTo`, and each try starts again from where both stand now (a late map answer drops a walk).
+ */
+export async function walkIntoView(stander: Page, walker: Page, timeout = 150_000): Promise<void> {
+  type Online = { hero: { cell: { x: number; y: number } }; characters: Map<number, { name: string; kind: string }>; cellNextTo(cell: { x: number; y: number }): { x: number; y: number } | null; walkTo(cell: { x: number; y: number }): boolean };
+  type Seen = Window & { __game: { hero: { name: string }; online: Online } };
+  const nameOf = (page: Page) => page.evaluate(() => (window as unknown as Seen).__game.hero.name);
+  const [standerName, walkerName] = [await nameOf(stander), await nameOf(walker)];
+  // One wait inside the page, not a page round trip per poll: those took many seconds each on slow runners.
+  const sees = (page: Page, name: string) => page.waitForFunction((n) => [...(window as unknown as Seen).__game.online.characters.values()].some((c) => c.kind === 'player' && c.name === n), name, { timeout: 30_000, polling: 500 });
+  await expect(async () => {
+    const at = await stander.evaluate(() => ({ ...(window as unknown as Seen).__game.online.hero.cell }));
+    await walker.evaluate((cell) => {
+      const online = (window as unknown as Seen).__game.online;
+      const next = online.cellNextTo(cell);
+      if (next) online.walkTo(next);
+    }, at);
+    await sees(stander, walkerName);
+    await sees(walker, standerName);
+  }).toPass({ timeout });
+}
+
 export async function openInventory(page: Page): Promise<void> {
   await page.keyboard.press('i');
   await page.waitForFunction(() => document.querySelector('.rml-my_inventory'), null, { timeout: 90_000 });

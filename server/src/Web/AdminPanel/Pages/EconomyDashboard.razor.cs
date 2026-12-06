@@ -28,7 +28,6 @@ public partial class EconomyDashboard : ComponentBase
     private IReadOnlyList<(string Currency, long TotalFee, int Count)> _escrowFeeTotals = [];
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;

@@ -1,0 +1,12 @@
+{
+  "detail": "version.json says 30 Nov. Confirm the web files really are 1.0.2.",
+  "group": "Phase 0: blocks players or data",
+  "note": "Antigravity marked DONE (20:02): the 14 Nov value is a fixed ownership marker in build.ts, not the build date. Reviewer suggests adding a real release build id (version + commit + time). Check before closing.",
+  "order": 12,
+  "source": "#506",
+  "status": "review",
+  "title": "Web bundle build stamp says 14 Nov",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

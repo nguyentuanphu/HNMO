@@ -22,7 +22,15 @@ test('a skill cooling down shows the wipe on the skill bar until it is ready', a
   // The current skill starts an 8-second delay (as casting it would); a second start is refused.
   const started = await page.evaluate(() => { const g = (window as unknown as Win).__game; const skill = g.skills.skillAt(g.skills.current); return [g.cooldowns.tryStart(skill, 8000), g.cooldowns.tryStart(skill, 8000)]; });
   expect(started).toEqual([true, false]);
-  await expect.poll(height, { timeout: 10_000 }).toBeGreaterThan(0);
+  // A miss here was seen once in CI (3 Dec) with nothing else to go on: say what the bar showed before failing.
+  await expect.poll(height, { timeout: 10_000 }).toBeGreaterThan(0).catch(async (error: unknown) => {
+    console.log('COOLDOWN no wipe', JSON.stringify(await page.evaluate(() => {
+      const g = (window as unknown as Win).__game;
+      const skill = g.skills.skillAt(g.skills.current);
+      return { current: g.skills.current, skill, remaining: g.cooldowns.remaining(skill), fps: document.getElementById('fps')?.textContent };
+    })));
+    throw error;
+  });
   const first = await height();
   await page.waitForTimeout(3_000);
   expect(await height()).toBeLessThan(first);

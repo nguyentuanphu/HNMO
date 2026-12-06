@@ -21,10 +21,11 @@ namespace Render::Sprites
 struct TextureDecodeRequest
 {
     GLuint index = 0;
-    // The name the bitmap is known by (.jpg or .tga) and the file read for it (.OZJ or .OZT).
+    // The name the bitmap is known by (.jpg, .tga, or .png/.ozp) and the file read for it (.OZJ, .OZT, or .OZP).
     std::wstring filename;
     std::wstring path;
     bool jpeg = false;
+    bool png = false;
     GLuint filter = GL_NEAREST;
     GLuint wrapMode = GL_CLAMP_TO_EDGE;
     bool worldTexture = false;

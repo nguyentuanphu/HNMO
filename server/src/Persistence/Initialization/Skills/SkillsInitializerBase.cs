@@ -252,7 +252,7 @@ internal abstract class SkillsInitializerBase : InitializerBase
         }
     }
 
-    private MagicEffectDefinition CreateEffect(ElementalType type, MagicEffectNumber effectNumber, AttributeDefinition targetAttribute, float durationInSeconds, float chance = 0)
+    protected MagicEffectDefinition CreateEffect(ElementalType type, MagicEffectNumber effectNumber, AttributeDefinition targetAttribute, float durationInSeconds, float chance = 0)
     {
         if (this.GameConfiguration.MagicEffects.FirstOrDefault(
                 e => e.Number == (short)effectNumber

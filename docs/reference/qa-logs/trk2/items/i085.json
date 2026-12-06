@@ -1,0 +1,12 @@
+{
+  "detail": "Also: LicencePickupService retries every 5 minutes forever.",
+  "group": "Features and gaps",
+  "note": "",
+  "order": 85,
+  "source": "Backlog D",
+  "status": "todo",
+  "title": "Folder purchase end to end with sandbox payments",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

@@ -161,7 +161,7 @@ build() { # <dir> <version>
 upload() { # <dir> <version> [env...]: sets OUT RC; storage in $FAKE_R2
   local dir="$1" version="$2"; shift 2
   OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$@" \
-    "$tools/hnmo/upload-release.sh" "$version" "$dir/HNMO" "$dir/dl" 77 2>&1)"; RC=$?
+    "${UPLOADER:-$tools/hnmo/upload-release.sh}" "$version" "$dir/HNMO" "$dir/dl" 77 2>&1)"; RC=$?
 }
 puts() { cat "$FAKE_R2/_puts.log" 2>/dev/null; }
 
@@ -226,6 +226,68 @@ upload "$tmp/b5" 1.0.2
 check "a file that does not match the manifest: exit 4" "$RC" 4; check "mismatch: nothing is written" "$(puts | wc -l)" 0
 upload "$tmp/b1" 1.0.3
 check "VERSION differs from the manifest: exit 4" "$RC" 4
+
+# ---------------------------------------------------------------- signed releases (disposable keys made here, never kept)
+if command -v openssl > /dev/null; then
+  # A copy of the tools whose embedded public key is a disposable one, so the real key is never needed.
+  mkdir -p "$tmp/tools/hnmo"
+  cp "$tools/package-signing.py" "$tools/write-update-manifest.py" "$tools/build-metadata.py" "$tmp/tools/"
+  cp "$tools/hnmo/upload-release.sh" "$tmp/tools/hnmo/"
+  openssl genpkey -algorithm ed25519 -out "$tmp/k1.pem" 2>/dev/null; openssl pkey -in "$tmp/k1.pem" -pubout -out "$tmp/tools/hnmo/integrity-pub.pem"
+  openssl genpkey -algorithm ed25519 -out "$tmp/k2.pem" 2>/dev/null
+  signed_build() { # <dir> <version> <key>
+    rm -rf "$1"; mkdir -p "$1/HNMO/server" "$1/HNMO/web/wwwroot/js" "$1/dl"; printf 'bundle' > "$1/HNMO/web/wwwroot/js/main.min.js"
+    printf 'startup' > "$1/HNMO/server/HNMO.Startup.dll"; printf 'web' > "$1/HNMO/web/HNMO.dll"; printf 'one' > "$1/HNMO/server/a.dll"
+    python3 - "$tmp/tools/write-update-manifest.py" "$1/HNMO" "$2" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('w', sys.argv[1]); w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+sha = '0123456789abcdef0123456789abcdef01234567'
+meta = {'schemaVersion': 1, 'buildId': '20261205T010203Z-' + sha[:12] + '-1a2b3c4d', 'commitSha': sha, 'shortSha': sha[:12],
+        'builtAtUtc': '2026-12-05T01:02:03Z', 'dirty': False, 'revisionState': 'clean', 'source': 'local', 'packageTarget': 'portable',
+        'platform': 'any', 'architecture': 'any', 'ciRunId': None, 'ciRunAttempt': None}
+w.write_outputs(sys.argv[2], sys.argv[3], 'stamp', meta)
+PY
+    HNMO_SIGNING_KEY_FILE="$3" python3 "$tmp/tools/package-signing.py" sign --folder "$1/HNMO" --target portable > /dev/null 2>&1 || echo "signing failed for $1"
+    printf 'zip of %s' "$2" > "$1/dl/HNMO.zip"; printf 'macos %s' "$2" > "$1/dl/HNMO-macos.zip"; printf 'deb %s' "$2" > "$1/dl/HNMO-linux.deb"
+  }
+  echo "== upload-release.sh, signed releases"
+  export UPLOADER="$tmp/tools/hnmo/upload-release.sh"
+  export FAKE_R2="$tmp/r2-s"; mkdir -p "$FAKE_R2/bkt"; signed_build "$tmp/s1" 1.0.5 "$tmp/k1.pem"
+  upload "$tmp/s1" 1.0.5 HNMO_REQUIRE_SIGNED_RELEASE=1
+  check "signed upload: exit 0" "$RC" 0
+  check "signed upload: the signature is stored, same bytes" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.5/manifest.json.sig" "$tmp/s1/HNMO/manifest.json.sig" && echo same)" same
+  check "signed upload: the try-out signature is stored" "$([ -f "$FAKE_R2/bkt/builds/77/manifest.json.sig" ] && echo yes)" yes
+  check "signed upload: signature right before the manifest" "$(puts | grep '^releases/1.0.5/' | tail -2 | tr '\n' ' ')" "releases/1.0.5/manifest.json.sig releases/1.0.5/manifest.json "
+  contains "signed upload: complete" "$OUT" "is complete on the update storage"
+  : > "$FAKE_R2/_puts.log"; upload "$tmp/s1" 1.0.5 HNMO_REQUIRE_SIGNED_RELEASE=1
+  check "signed rerun: exit 0" "$RC" 0; check "signed rerun: nothing written again" "$(puts | grep -vc '^builds/')" 0
+
+  # the stored signature differs: version_conflict, nothing written
+  printf 'x' >> "$FAKE_R2/bkt/releases/1.0.5/manifest.json.sig"; : > "$FAKE_R2/_puts.log"; upload "$tmp/s1" 1.0.5
+  check "another stored signature: exit 3" "$RC" 3; contains "signature conflict is named" "$OUT" "manifest.json.sig (differs)"; check "signature conflict: nothing written" "$(puts | wc -l)" 0
+
+  export FAKE_R2="$tmp/r2-t"; mkdir -p "$FAKE_R2/bkt"
+  # unsigned with the requirement on
+  upload "$tmp/b1" 1.0.2 HNMO_REQUIRE_SIGNED_RELEASE=1
+  check "unsigned with HNMO_REQUIRE_SIGNED_RELEASE=1: exit 5" "$RC" 5; check "unsigned required: nothing written" "$(puts | wc -l)" 0
+  # a damaged signature
+  signed_build "$tmp/s2" 1.0.5 "$tmp/k1.pem"
+  python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["signature"]=("A" if d["signature"][0]!="A" else "B")+d["signature"][1:]; open(p,"w").write(json.dumps(d))' "$tmp/s2/HNMO/manifest.json.sig"
+  upload "$tmp/s2" 1.0.5
+  check "damaged signature: exit 5" "$RC" 5; check "damaged signature: nothing written" "$(puts | wc -l)" 0
+  # a key the launcher does not trust
+  signed_build "$tmp/s3" 1.0.5 "$tmp/k2.pem"
+  upload "$tmp/s3" 1.0.5
+  check "untrusted key: exit 5" "$RC" 5; check "untrusted key: nothing written" "$(puts | wc -l)" 0
+  # a file changed after signing
+  signed_build "$tmp/s4" 1.0.5 "$tmp/k1.pem"; printf 'two' > "$tmp/s4/HNMO/server/a.dll"
+  upload "$tmp/s4" 1.0.5
+  check "file changed after signing: refused (exit 4 or 5)" "$( { [ "$RC" = 4 ] || [ "$RC" = 5 ]; } && echo refused)" refused; check "changed file: nothing written" "$(puts | wc -l)" 0
+  lacks "signed runs never print the secret" "$OUT" "secret-value-xyz"
+  unset UPLOADER
+else
+  echo "(openssl not found: signed release cases skipped)"
+fi
 
 # missing secrets fail, naming the variables only
 OUT="$(env -u R2_BUCKET FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$tools/hnmo/upload-release.sh" 1.0.2 "$tmp/b1/HNMO" "$tmp/b1/dl" 2>&1)"; RC=$?

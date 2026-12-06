@@ -3,6 +3,7 @@
 #include "I18N/All.h"
 
 #include "UI/HUD/HotKey.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -226,14 +227,20 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     }
     else if (mu::ui::window::IsRepeat(VK_CONTROL) && !mu::ui::window::IsRepeat(VK_MENU) && mu::ui::window::IsPress('P'))
     {
-        g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_PENTAGRAM);
-        PlayBuffer(SOUND_CLICK01);
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_PENTAGRAM);
+            PlayBuffer(SOUND_CLICK01);
+        }
         return false;
     }
     else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('N'))
     {
-        g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUUN);
-        PlayBuffer(SOUND_CLICK01);
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUUN);
+            PlayBuffer(SOUND_CLICK01);
+        }
         return false;
     }
     else if (mu::ui::window::IsPress('P'))
@@ -334,7 +341,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)
         {
-            if (g_InGameShopSystem->GetIsRequestShopOpenning() == false)
+            if (GameLogic::SeasonNine::ClientState().CashShopEnabled()
+                && g_InGameShopSystem->GetIsRequestShopOpenning() == false)
             {
                 SocketClient->ToGameServer()->SendCashShopOpenState(0);
                 g_InGameShopSystem->SetIsRequestShopOpenning(true);

@@ -74,7 +74,10 @@ public class TradeButtonAction : BaseTradeAction
         }
         else if (tradingPartner is not null)
         {
-            await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+            // The partner sees the button as it is now: a trader who takes back the confirmation
+            // (e.g. after the other changed the offer) shows as unchecked, not as checked.
+            var shownState = trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed ? TradeButtonState.Checked : TradeButtonState.Unchecked;
+            await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(shownState)).ConfigureAwait(false);
         }
         else
         {
@@ -131,6 +134,18 @@ public class TradeButtonAction : BaseTradeAction
             // The other trader's press finished (or cancelled) this trade while we waited for the locks.
             context.Allowed = false;
             partnerContext.Allowed = false;
+            return null;
+        }
+
+        if (trader.PlayerState.CurrentState != PlayerState.TradeButtonPressed
+            || tradingPartner.PlayerState.CurrentState != PlayerState.TradeButtonPressed)
+        {
+            // Both confirmations are checked again under both locks: one trader may have taken
+            // back the confirmation after the other pressed and before the locks were taken.
+            // The trade stays open; nothing is moved.
+            context.Allowed = false;
+            partnerContext.Allowed = false;
+            (trader as Player)?.Logger.LogDebug($"Trade not finished, a confirmation was taken back. {trader.Name}:{trader.PlayerState.CurrentState}, {tradingPartner.Name}:{tradingPartner.PlayerState.CurrentState}");
             return null;
         }
 

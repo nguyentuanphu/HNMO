@@ -1,0 +1,12 @@
+{
+  "detail": "Needs a Mac: bundled PostgreSQL, Gatekeeper/quarantine, Finder launcher.",
+  "group": "Platforms and packaging",
+  "note": "",
+  "order": 90,
+  "source": "Backlog E",
+  "status": "todo",
+  "title": "macOS check by hand",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Owner"
+}
