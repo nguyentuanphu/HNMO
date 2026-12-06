@@ -916,9 +916,9 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot)
+    internal static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot, string? processPath = null)
     {
-        var exe = Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
+        var exe = processPath ?? Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
         var fileName = Path.GetFileNameWithoutExtension(exe);
         if (string.Equals(fileName, "dotnet", StringComparison.OrdinalIgnoreCase))
         {
@@ -929,6 +929,12 @@ internal static class ControlEndpoints
         return (exe, string.Empty);
     }
 
+    internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        return $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+    }
+
     private static void ConfigureService(bool install, string contentRoot)
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot);
@@ -936,7 +942,7 @@ internal static class ControlEndpoints
         {
             if (install)
             {
-                var binPath = $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+                var binPath = BuildWindowsServiceBinPath(contentRoot);
                 RunElevatedSystemTool("sc.exe", $"create HNMO binPath= \"{binPath}\" start= auto");
             }
             else
