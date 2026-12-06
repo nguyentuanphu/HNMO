@@ -879,7 +879,9 @@ public sealed class EscrowContractsPlugIn :
                 .ToList();
             var payload = "create|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{-d.Delta}"));
             var jewelStatus = await TryAdjustJewelBankAsync(player, DeterministicOperationId($"escrow:create:{opScope}"), "escrow-create", payload, deltas).ConfigureAwait(false);
-            if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+            var createRolledBack = jewelStatus == AssetCommitStatus.AlreadyCommitted
+                && await player.PersistenceContext.GetAssetOperationAsync(DeterministicOperationId($"escrow:refund:create-rollback:{opScope}")).ConfigureAwait(false) is not null;
+            if (createRolledBack || jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
             {
                 foreach (var back in heldItems)
                 {
@@ -1299,7 +1301,7 @@ public sealed class EscrowContractsPlugIn :
         await this.SendStateAsync(player, true, $"Cash-out {req.RequestId} queued for {req.NetVnd:N0} VND.", $"Đã gửi yêu cầu rút tiền {req.RequestId}: {req.NetVnd:N0} VNĐ.").ConfigureAwait(false);
     }
 
-    private async ValueTask AcceptContractFromPlayerAsync(Player player, JsonElement? root)
+    internal async ValueTask AcceptContractFromPlayerAsync(Player player, JsonElement? root)
     {
         if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
@@ -1377,6 +1379,13 @@ public sealed class EscrowContractsPlugIn :
                     err = acceptStatus == AssetCommitStatus.Refused ? "PaymentFailed" : "TransactionUnknown";
                     completed = null;
                 }
+                var rollbackId = DeterministicOperationId($"escrow:accept-rollback:{attemptScope}");
+                if (acceptStatus == AssetCommitStatus.AlreadyCommitted
+                    && await player.PersistenceContext.GetAssetOperationAsync(rollbackId).ConfigureAwait(false) is not null)
+                {
+                    err = "PaymentFailed";
+                    completed = null;
+                }
                 else
                 {
                     (err, completed) = engine.AcceptContractAtomic(
@@ -1390,7 +1399,7 @@ public sealed class EscrowContractsPlugIn :
                     {
                         var rollbackStatus = await TryAdjustJewelBankAsync(
                             player,
-                            DeterministicOperationId($"escrow:accept-rollback:{attemptScope}"),
+                            rollbackId,
                             "escrow-accept-rollback",
                             $"rollback:{contractId}:{jk}:{debitAmount}",
                             [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);
