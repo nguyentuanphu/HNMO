@@ -97,16 +97,9 @@ public static class HostSetupEndpoints
                         return Results.Redirect("/login");
                     }
 
-                    var claims = new List<System.Security.Claims.Claim>
-                    {
-                        new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                        new(ClaimTypes.Name, user.LoginName),
-                        new(ClaimTypes.Role, user.Roles),
-                    };
-                    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
                     await context.SignInAsync(
                         CookieAuthenticationDefaults.AuthenticationScheme,
-                        new ClaimsPrincipal(identity),
+                        CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
                     return Results.Redirect("/");
                 })
@@ -225,6 +218,19 @@ public static class HostSetupEndpoints
         var given = context.Request.Headers[TokenHeaderName].ToString();
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
     }
+
+    /// <summary>
+    /// The cookie principal of the one-time sign-in after the first host account: the same claims as a password login
+    /// (security stamp included), so the cookie's revalidation (<see cref="AdminPrincipalValidator"/>) keeps it.
+    /// </summary>
+    /// <param name="user">The new host account.</param>
+    /// <returns>The principal.</returns>
+    internal static ClaimsPrincipal CreateAutoSignInPrincipal(AdminUser user)
+        => new(new ClaimsIdentity(
+            AdminLoginService.CreateClaims(user, usedSecondFactor: false),
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            ClaimTypes.Name,
+            ClaimTypes.Role));
 
     private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null)
     {

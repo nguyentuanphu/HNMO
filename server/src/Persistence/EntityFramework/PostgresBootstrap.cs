@@ -18,6 +18,8 @@ using Npgsql;
 /// </summary>
 public static class PostgresBootstrap
 {
+    private const string MaintenanceDatabase = "postgres";
+
     private static readonly ConcurrentDictionary<string, byte> EnsuredSharedSchema = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim ProcessGate = new(1, 1);
 
@@ -50,8 +52,11 @@ public static class PostgresBootstrap
         await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var conn = new NpgsqlConnection(connectionString);
-            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var conn = await OpenCreatingDatabaseAsync(
+                connectionString,
+                static (c, ct) => c.OpenAsync(ct),
+                CreateDatabaseAsync,
+                cancellationToken).ConfigureAwait(false);
             await using (var lockCmd = conn.CreateCommand())
             {
                 lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
@@ -130,6 +135,105 @@ public static class PostgresBootstrap
             },
             cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Opens a connection to the target database. When the database doesn't exist yet (SqlState 3D000, for example
+    /// <c>hnmo_s9</c> on a fresh install) it is created through the maintenance database and the open is tried once more,
+    /// so the bootstrap lock never stops EF's migration from creating the database.
+    /// </summary>
+    /// <param name="connectionString">The Npgsql connection string of the target database.</param>
+    /// <param name="open">Opens a connection (a seam for tests).</param>
+    /// <param name="createDatabase">Creates the target database of a connection string (a seam for tests).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The open connection; the caller disposes it.</returns>
+    internal static async Task<NpgsqlConnection> OpenCreatingDatabaseAsync(
+        string connectionString,
+        Func<NpgsqlConnection, CancellationToken, Task> open,
+        Func<string, CancellationToken, Task> createDatabase,
+        CancellationToken cancellationToken)
+    {
+        var conn = new NpgsqlConnection(connectionString);
+        try
+        {
+            await open(conn, cancellationToken).ConfigureAwait(false);
+            return conn;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            await conn.DisposeAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            await conn.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        await createDatabase(connectionString, cancellationToken).ConfigureAwait(false);
+        conn = new NpgsqlConnection(connectionString);
+        try
+        {
+            await open(conn, cancellationToken).ConfigureAwait(false);
+            return conn;
+        }
+        catch
+        {
+            await conn.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates the target database of <paramref name="connectionString"/> through the maintenance database
+    /// (<c>postgres</c>) with the same credentials. A database which another process created meanwhile counts as success.
+    /// </summary>
+    /// <param name="connectionString">The Npgsql connection string of the target database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    internal static async Task CreateDatabaseAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var (maintenanceConnectionString, sql) = BuildCreateDatabaseCommand(connectionString);
+        await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        try
+        {
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (IsDatabaseCreatedElsewhere(ex.SqlState))
+        {
+            // Another process (Season 9 and the Arena start together) created it first.
+        }
+    }
+
+    /// <summary>Builds the maintenance connection string and the <c>CREATE DATABASE</c> command for a target database.</summary>
+    /// <param name="connectionString">The Npgsql connection string of the target database.</param>
+    /// <returns>The connection string of the maintenance database and the command, with the name quoted as an identifier.</returns>
+    internal static (string MaintenanceConnectionString, string Sql) BuildCreateDatabaseCommand(string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var database = builder.Database;
+        if (string.IsNullOrWhiteSpace(database))
+        {
+            throw new ArgumentException("The connection string names no database.", nameof(connectionString));
+        }
+
+        if (string.Equals(database, MaintenanceDatabase, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The maintenance database itself doesn't exist.");
+        }
+
+        builder.Database = MaintenanceDatabase;
+        builder.Pooling = false;
+        return (builder.ConnectionString, $"CREATE DATABASE \"{database.Replace("\"", "\"\"", StringComparison.Ordinal)}\";");
+    }
+
+    /// <summary>Whether a <c>CREATE DATABASE</c> error means the database exists now (42P04, or 23505 when two creates race in the catalog).</summary>
+    /// <param name="sqlState">The SqlState of the error.</param>
+    /// <returns><c>true</c> if the database exists.</returns>
+    internal static bool IsDatabaseCreatedElsewhere(string? sqlState)
+        => sqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation;
 
     /// <summary>Clears the in-process schema cache (used by tests after recreating a database).</summary>
     internal static void ResetCacheForTests() => EnsuredSharedSchema.Clear();

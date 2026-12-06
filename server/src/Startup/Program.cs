@@ -1147,7 +1147,7 @@ internal sealed class Program : IDisposable
             """;
         await command.ExecuteNonQueryAsync().ConfigureAwait(false);
         await transaction.CommitAsync().ConfigureAwait(false);
-        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
     }
 
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)

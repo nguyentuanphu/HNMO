@@ -93,6 +93,38 @@ public sealed class WebsiteKeyFileTests
     }
 
     [Test]
+    public void TheOneTimeSignInTokenGoesOnToTheControlPageButNeverTheKey()
+    {
+        const string Token = "Ab3-_xYzAb3-_xYzAb3-_xYzAb3-_xYzAb3-_xYzAb3";
+        var answer = JsonSerializer.Serialize(new { status = "Done", websiteKey = Key, signInToken = Token });
+
+        var (body, outcome) = WebsiteKeyFile.Handle(this.KeyPath, answer, 200);
+
+        Assert.That(outcome, Is.EqualTo(WebsiteKeyFile.Outcome.Created));
+        using var document = JsonDocument.Parse(body);
+        Assert.That(document.RootElement.GetProperty("signInToken").GetString(), Is.EqualTo(Token));
+        Assert.That(document.RootElement.GetProperty("status").GetString(), Is.EqualTo("Done"));
+        Assert.That(document.RootElement.TryGetProperty("websiteKey", out _), Is.False);
+        Assert.That(body, Does.Not.Contain(Key));
+    }
+
+    [Test]
+    public void AnOddSignInTokenOrTheKeyItselfIsNotPassedOn()
+    {
+        foreach (var token in new object?[] { "has space", "<script>", new string('a', 129), "", 42, null, Key })
+        {
+            File.Delete(this.KeyPath);
+            var answer = JsonSerializer.Serialize(new { status = "Done", websiteKey = Key, signInToken = token });
+
+            var (body, _) = WebsiteKeyFile.Handle(this.KeyPath, answer, 200);
+
+            using var document = JsonDocument.Parse(body);
+            Assert.That(document.RootElement.TryGetProperty("signInToken", out _), Is.False, $"token {token}");
+            Assert.That(body, Does.Not.Contain(Key));
+        }
+    }
+
+    [Test]
     public void AFailedWriteStillAnswersDone()
     {
         Directory.CreateDirectory(this.KeyPath);

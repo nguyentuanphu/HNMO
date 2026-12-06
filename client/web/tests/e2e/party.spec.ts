@@ -1,7 +1,7 @@
 // The party like the desktop's: one player invites another (PartyInviteRequest), the other is asked
 // and accepts, both get the member list and its cards (party_list.rml), and leaving ends it.
 import { test, expect, type Page } from '@playwright/test';
-import { chatText, enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
+import { chatText, enterWorld, expectNoPageErrors, moveAndLand, walkIntoView } from './helpers.js';
 
 interface PartyGame {
   online: { characters: Map<number, { id: number; name: string; kind: string }>; say(text: string): void };
@@ -34,9 +34,10 @@ test('a party of two: invite, accept, the cards, leave', async ({ browser }) => 
     await page.evaluate(() => { const g = (window as unknown as Win).__game; const me = document.querySelector('#heroName')?.textContent; const i = g.party.members.findIndex((m) => m.name === me); if (i >= 0) g.party.leave(i); });
     await expect.poll(() => members(page), { timeout: 30_000 }).toHaveLength(0);
   }
-  // A sees B's character.
+  // A sees B's character (the server takes an invitation only for a player in the inviter's view). The warp lands
+  // anywhere in the town's gate area, up to 17 cells apart, wider than the view: B walks over to A first.
   const bName = await b.evaluate(() => [...document.querySelectorAll('#heroName')].map((e) => e.textContent ?? '')[0]);
-  await expect.poll(() => a.evaluate((name) => [...(window as unknown as Win).__game.online.characters.values()].some((c) => c.kind === 'player' && c.name === name), bName), { timeout: 90_000 }).toBe(true);
+  await walkIntoView(a, b);
   console.log('PARTY_BEFORE_INVITE', await state(a), await state(b));
   await a.evaluate((name) => {
     const g = (window as unknown as Win).__game;
