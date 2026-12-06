@@ -123,6 +123,8 @@ export class OnlineWorld {
   onChange: OnlineWorldOptions['onChange'];
   /** A player came into view with these effects (buffs), or a character left it (effects null). */
   onEffects?: (id: number, effects: number[] | null) => void;
+  /** Debug-gated hook for movement packet logging (only set/used when recording). */
+  onMovementPacket?: (event: { kind: 'addNpc' | 'outOfScope' | 'walked' | 'moved'; time: number; id: number; x?: number; y?: number; targetX?: number; targetY?: number; type?: number }) => void;
   unsubscribe: () => void;
   pingTimer: ReturnType<typeof setInterval>;
   /** Where the hero is walking to, over several walk packets. */
@@ -261,8 +263,13 @@ export class OnlineWorld {
   }
 
   addNpcs(packet: AddNpcsPacket): void {
+    const now = performance.now();
     for (const npc of packet.NPCs) {
       const id = npc.Id & ID_MASK;
+      this.onMovementPacket?.({
+        kind: 'addNpc', time: now, id, type: npc.TypeNumber,
+        x: npc.CurrentPositionX, y: npc.CurrentPositionY, targetX: npc.TargetPositionX, targetY: npc.TargetPositionY,
+      });
       this.npcTypes.set(id, npc.TypeNumber);
       this.spawn(id, () => createMonsterCharacter({ id, type: npc.TypeNumber, map: this.world.mapNumber }), {
         x: npc.CurrentPositionX, y: npc.CurrentPositionY, targetX: npc.TargetPositionX, targetY: npc.TargetPositionY, rotation: npc.Rotation,
@@ -284,8 +291,10 @@ export class OnlineWorld {
   }
 
   remove(packet: OutOfScopePacket): void {
+    const now = performance.now();
     for (const { Id } of packet.Objects) {
       const id = Id & ID_MASK;
+      this.onMovementPacket?.({ kind: 'outOfScope', time: now, id });
       this.pendingSpawns.delete(id);
       this.pending.delete(id);
       const type = this.npcTypes.get(id);
@@ -307,6 +316,7 @@ export class OnlineWorld {
 
   walked(packet: ObjectWalkedPacket): void {
     const id = packet.ObjectId & ID_MASK;
+    this.onMovementPacket?.({ kind: 'walked', time: performance.now(), id, targetX: packet.TargetX, targetY: packet.TargetY });
     const character = this.characters.get(id);
     if (character) { character.walkStraightTo(packet.TargetX, packet.TargetY); return; }
     // Still loading: it walks there once it shows.
@@ -316,6 +326,7 @@ export class OnlineWorld {
 
   moved(packet: ObjectMovedPacket): void {
     const id = packet.ObjectId & ID_MASK;
+    this.onMovementPacket?.({ kind: 'moved', time: performance.now(), id, x: packet.PositionX, y: packet.PositionY });
     if (id === this.playerId && this.goal) {
       // The server walks a step or two behind the hero. When the next part of a long walk starts from a cell
       // the server hasn't reached yet, it refuses it and puts the hero back where it is: right after such a

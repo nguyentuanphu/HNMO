@@ -110,6 +110,37 @@ public class SkillDelayTest
     }
 
     /// <summary>
+    /// The delay belongs to the character in its Realm: a new connection (disconnect/logout/device switch) on the same
+    /// Realm still waits, while another Realm (or a restarted server's new context) starts fresh.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async ValueTask DelaySurvivesDisconnectAndIsIsolatedPerRealmAsync()
+    {
+        var sharedCharacterId = Guid.NewGuid();
+        var (firstConnection, skillEntry) = await CreatePlayerWithSkillAsync(EarthshakeNumber).ConfigureAwait(false);
+        firstConnection.SelectedCharacter!.Id = sharedCharacterId;
+        Assert.That(await firstConnection.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false), Is.True);
+
+        var reconnectedSameRealm = await PlayerTestHelper.CreatePlayerAsync(firstConnection.GameContext).ConfigureAwait(false);
+        reconnectedSameRealm.SelectedCharacter!.Id = sharedCharacterId;
+        await reconnectedSameRealm.SkillList!.AddLearnedSkillAsync(skillEntry.Skill!).ConfigureAwait(false);
+        reconnectedSameRealm.Attributes![Stats.CurrentMana] = ManaCost * 10;
+
+        var otherRealm = await CreatePlayerWithSkillAsync(EarthshakeNumber).ConfigureAwait(false);
+        otherRealm.Player.SelectedCharacter!.Id = sharedCharacterId;
+
+        var reconnectedAllowed = await reconnectedSameRealm.TryConsumeForSkillAsync(reconnectedSameRealm.SkillList.GetSkill((ushort)EarthshakeNumber)!).ConfigureAwait(false);
+        var otherRealmAllowed = await otherRealm.Player.TryConsumeForSkillAsync(otherRealm.SkillEntry).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reconnectedAllowed, Is.False, "Cooldown lost after disconnect/reconnect in same Realm.");
+            Assert.That(otherRealmAllowed, Is.True, "Cooldown leaked to another Realm or restarted context.");
+        });
+    }
+
+    /// <summary>
     /// The delay check allows a cast which arrives a bit early (80 % of the delay), but not earlier.
     /// </summary>
     [Test]

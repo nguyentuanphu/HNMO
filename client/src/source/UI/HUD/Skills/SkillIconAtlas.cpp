@@ -2,6 +2,7 @@
 
 #include "Core/Platform/WinCompat.h" // BYTE, used by _enum.h
 #include "Core/Globals/_enum.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "UI/HUD/Skills/MasterSkillTreeLayout.h"
 
 namespace UI::Skills::Icon
@@ -42,6 +43,11 @@ SkillIcon ResolveSkillIcon(const SkillIconSource& skill)
     if (skillType == 0)
     {
         return {};
+    }
+
+    if (const auto* hnmo = GameLogic::Skills::Hnmo::FindHnmoSkill(skillType))
+    {
+        return ResolveSkillIcon({hnmo->iconSkill, hnmo->iconSkill, usable});
     }
 
     if (skillType >= AT_SKILL_MASTER_BEGIN)

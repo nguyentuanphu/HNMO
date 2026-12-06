@@ -23,11 +23,11 @@ bool SkillDataExportS6E3::SaveLegacy(wchar_t* fileName)
         return false;
     }
 
-    auto Buffer = std::make_unique<BYTE[]>(Size * MAX_SKILLS);
+    auto Buffer = std::make_unique<BYTE[]>(Size * MAX_BMD_SKILLS);
     BYTE* pSeek = Buffer.get();
 
     // Convert SKILL_ATTRIBUTE to SKILL_ATTRIBUTE_FILE_LEGACY format
-    for (int i = 0; i < MAX_SKILLS; i++)
+    for (int i = 0; i < MAX_BMD_SKILLS; i++)
     {
         SKILL_ATTRIBUTE_FILE_LEGACY dest;
         memset(&dest, 0, Size);
@@ -41,7 +41,7 @@ bool SkillDataExportS6E3::SaveLegacy(wchar_t* fileName)
     // Configure I/O
     DataFileIO::IOConfig config;
     config.itemSize = Size;
-    config.itemCount = MAX_SKILLS;
+    config.itemCount = MAX_BMD_SKILLS;
     config.checksumKey = 0x5A18;
     config.encryptRecord = [](BYTE* data, int size) { BuxConvert(data, size); };
 

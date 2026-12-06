@@ -47,7 +47,7 @@ bool SkillDataExportAsCSV::ExportToCsv(wchar_t* fileName)
     fprintf(csvFp, CSV_FULL_HEADER "\n");
 
     int exportedCount = 0;
-    for (int i = 0; i < MAX_SKILLS; i++)
+    for (int i = 0; i < MAX_BMD_SKILLS; i++)
     {
         // Only export skills with names
         if (SkillAttribute[i].Name[0] != 0)

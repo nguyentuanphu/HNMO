@@ -114,11 +114,14 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   // a walk and put the hero back (ObjectMoved: the server is the anti-speed authority, and the demo server answers slowly
   // when the machine is busy), or the hero was warped to another map, that is a placement by the server, counted below and
   // not a client snap.
+  const heroReversals = summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection);
+  const monsterJumps = summary.events.positionJumps.filter((j) => j.kind === 'monster' && !j.serverCorrection && j.speed > MONSTER_TURN_MAX_SPEED);
   console.log('HERO_SERVER_CORRECTIONS', JSON.stringify(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && j.serverCorrection)));
-  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection)).toEqual([]);
+  console.log('HERO_REVERSALS', heroReversals.length, 'MONSTER_JUMPS', monsterJumps.length);
+  expect(heroReversals).toEqual([]);
   // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
-  // every monster turn seen in CI and in 10 local runs). A reversal that is faster than 1.5 times that is a snap.
-  expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'monster' && j.speed > MONSTER_TURN_MAX_SPEED)).toEqual([]);
+  // every monster turn seen in CI and in 10 local runs). Any non-placement monster jump faster than 1.5x that is a snap.
+  expect(monsterJumps).toEqual([]);
 
   // Return to Lorencia for clean state.
   await page.evaluate(() => (window as unknown as DebugWin).__game.online.say('/move lorencia'));

@@ -17,6 +17,8 @@ export interface CharacterMovementSample {
   kind: string;
   x: number;
   y: number;
+  rx: number;
+  ry: number;
   angle: number;
   action: number;
   animTime: number;
@@ -25,6 +27,17 @@ export interface CharacterMovementSample {
   corrections: number;
   /** Which Character object it was: the server can take an object out of view and add it again under the same id (a new object, placed at the server's cell). */
   instance: number;
+}
+
+export interface MovementPacketEvent {
+  kind: 'addNpc' | 'outOfScope' | 'walked' | 'moved';
+  time: number;
+  id: number;
+  x?: number;
+  y?: number;
+  targetX?: number;
+  targetY?: number;
+  type?: number;
 }
 
 const instances = new WeakMap<Character, number>();
@@ -129,12 +142,15 @@ function isStopAction(kind: string, action: number): boolean {
 }
 
 function sampleCharacter(c: Character): CharacterMovementSample {
+  const gp = (c as unknown as { group?: { position?: { x: number; y: number } } }).group?.position;
   return {
     id: c.id,
     name: c.name,
     kind: c.kind,
     x: Math.round(c.position.x * 100) / 100,
     y: Math.round(c.position.y * 100) / 100,
+    rx: Math.round((gp?.x ?? c.position.x) * 100) / 100,
+    ry: Math.round((gp?.y ?? c.position.y) * 100) / 100,
     angle: Math.round(c.angle * 10000) / 10000,
     action: c.action,
     animTime: Math.round(c.time * 1000) / 1000,
@@ -147,10 +163,12 @@ function sampleCharacter(c: Character): CharacterMovementSample {
 export class MovementRecorder {
   enabled = false;
   readonly logs: MovementFrameLog[] = [];
+  readonly packets: MovementPacketEvent[] = [];
   private elapsed = 0;
 
   start(): void {
     this.logs.length = 0;
+    this.packets.length = 0;
     this.elapsed = 0;
     this.enabled = true;
   }
@@ -162,7 +180,13 @@ export class MovementRecorder {
 
   clear(): void {
     this.logs.length = 0;
+    this.packets.length = 0;
     this.elapsed = 0;
+  }
+
+  recordPacket(event: MovementPacketEvent): void {
+    if (!this.enabled) return;
+    this.packets.push(event);
   }
 
   recordFrame(dt: number, hero: Character | null, others: Iterable<Character> | undefined): void {
@@ -257,8 +281,8 @@ export class MovementRecorder {
           });
         }
 
-        const dx = sample.x - prev.sample.x;
-        const dy = sample.y - prev.sample.y;
+        const dx = sample.rx - prev.sample.rx;
+        const dy = sample.ry - prev.sample.ry;
         const step = Math.hypot(dx, dy);
         const maxNormalStep = Math.max(18, 450 * Math.max(dt, 1 / 60));
         const reversal =

@@ -91,9 +91,11 @@
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Combat/HnmoSkillCast.h"
 
 #include "Character/CharacterManager.h"
 
@@ -675,10 +677,15 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         return;
     }
 
-    // A new game-server connection: the server keeps the skills' cool times with the connection, so they start over.
+    // Cooldowns belong to the character in its Realm (surviving relog/disconnect/logout); clear only when switching Realm.
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        GameLogic::Skills::CooldownMemory().Clear();
+        static std::uint64_t s_lastCooldownGeneration = s_connectAttempt.generation;
+        if (s_lastCooldownGeneration != s_connectAttempt.generation)
+        {
+            GameLogic::Skills::CooldownMemory().Clear();
+            s_lastCooldownGeneration = s_connectAttempt.generation;
+        }
     }
 
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
@@ -849,6 +856,10 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
 #endif
 
     CharacterAttribute->IsVaultExtended = Data->IsVaultExtended;
+    for (int slot = 0; slot < MAX_CHARACTERS_PER_ACCOUNT; slot++)
+    {
+        DeleteCharacter(slot);
+    }
     for (int i = 0; i < Data->CharacterCount; i++)
     {
         auto Data2 = (LPPRECEIVE_CHARACTER_LIST_EXTENDED)(ReceiveBuffer + Offset);
@@ -4207,6 +4218,13 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
+    if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, tc, MagicNumber, sc->PositionX, sc->PositionY);
+        sc->AttackTime = 1;
+        return (TRUE);
+    }
+
     switch (MagicNumber)
     {
     case AT_SKILL_MONSTER_SUMMON:
@@ -5213,6 +5231,10 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         // The rank 6-9 active master skills: the caster's action and the effect at the aimed cell.
         GameLogic::Combat::ShowMasterActiveSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
+    }
+    else if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
     }
     else if (so->Type == MODEL_PLAYER)
     {
