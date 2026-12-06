@@ -54,4 +54,9 @@ test('MagicEffectStatus packets drive BuffTracker and debuffTint across Poison, 
   // Weakness OFF -> clean
   conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 76]));
   assert.deepEqual(tracker.of(id), []);
+
+  // Player (hero) Poison (55) + Freeze (56) tint parity check
+  assert.deepEqual(debuffTint((b) => b === 55, true), [0.3, 1, 0.5]);
+  assert.deepEqual(debuffTint((b) => b === 56, true), [0.3, 0.5, 1]);
+  assert.deepEqual(debuffTint((b) => b === 76, true), null);
 });
