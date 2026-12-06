@@ -109,7 +109,7 @@
     <value>Có thay đổi chưa lưu. Bạn có chắc muốn bỏ chúng?</value>
   </data>
   <data name="DownloadAsJson" xml:space="preserve">
-    <value>Tải về dạng JSON</value>
+    <value>Xuất bản sao lưu</value>
   </data>
   <data name="LoadingErrorCheckLog" xml:space="preserve">
     <value>Không tải được dữ liệu. Xem nhật ký để biết chi tiết.</value>

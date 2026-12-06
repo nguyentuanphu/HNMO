@@ -1,0 +1,12 @@
+{
+  "detail": "Data/packs has no world74 / world75, so the stage falls back to the plain list (\"The character stage could not load\").",
+  "group": "Phase 0: blocks players or data",
+  "note": "Antigravity: STARTED in c53a0f885 (#506, 1 Dec 20:02 AEDT); waiting for CI.",
+  "order": 10,
+  "source": "#506",
+  "status": "doing",
+  "title": "3D server/character stage missing from the package",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

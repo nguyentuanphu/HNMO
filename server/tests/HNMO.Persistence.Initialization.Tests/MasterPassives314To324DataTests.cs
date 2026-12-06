@@ -21,14 +21,12 @@ internal class MasterPassives314To324DataTests
 {
     private static readonly SkillNumber[] ExpectedPassiveSkills =
     [
-        SkillNumber.CastInvincibility,
         SkillNumber.ArmorSetBonusInc,
         SkillNumber.Vengeance,
         SkillNumber.EnergyIncrease,
         SkillNumber.StaminaIncrease,
         SkillNumber.AgilityIncrease,
         SkillNumber.StrengthIncrease,
-        SkillNumber.WingofStormAbsPowUp,
         SkillNumber.WingofStormDefPowUp,
         SkillNumber.WingofStormAttPowUp,
         SkillNumber.MaximumAgIncrease,
@@ -40,11 +38,9 @@ internal class MasterPassives314To324DataTests
         SkillNumber.Incdoubledamagerate,
         SkillNumber.IncchanceofignoreDef,
         SkillNumber.RestoresallSd,
-        SkillNumber.EternalWingsAbsPowUp,
         SkillNumber.EternalWingsDefPowUp,
         SkillNumber.EternalWingsAttPowUp,
         SkillNumber.MaximumWizardryInc,
-        SkillNumber.IllusionWingsAbsPowUp,
         SkillNumber.IllusionWingsDefPowUp,
         SkillNumber.IllusionWingsAttPowUp,
         SkillNumber.MaximumAttPowerInc,

@@ -26,6 +26,10 @@ public partial class BanManager
     private bool _activeOnly = true;
     private bool _showHelp;
     private bool _busy;
+    private bool _isLoading = true;
+    private bool _accessDenied;
+    private bool _loadError;
+    private bool _disposed;
     private string? _statusMessage;
     private bool _statusError;
 
@@ -35,24 +39,68 @@ public partial class BanManager
     private bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
-        => await this.LoadAsync().ConfigureAwait(true);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this.StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._disposed = true;
 
     private static string L(string en, string vi)
         => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private async Task LoadAsync()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._isLoading = true;
+        this._accessDenied = false;
+        this._loadError = false;
         try
         {
             var (items, total) = await this.Operations.SearchAsync(this._search, null, this._activeOnly, 0, 50, default).ConfigureAwait(true);
+            if (this._disposed)
+            {
+                return;
+            }
+
             this._records = items;
             this._total = total;
         }
+        catch (HNMO.Web.AdminPanel.Operations.AdminOperationException ex) when (ex.Kind == HNMO.Web.AdminPanel.Operations.AdminOperationErrorKind.Forbidden)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._accessDenied = true;
+        }
         catch (Exception ex)
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._loadError = true;
             this._statusError = true;
             this._statusMessage = ex.Message;
+        }
+        finally
+        {
+            this._isLoading = false;
         }
     }
 

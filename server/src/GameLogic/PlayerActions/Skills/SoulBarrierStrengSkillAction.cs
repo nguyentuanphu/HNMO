@@ -19,7 +19,6 @@ using HNMO.PlugIns;
 public class SoulBarrierStrengSkillAction : TargetedSkillDefaultPlugin
 {
     private const ushort SoulBarrierStrengSkilId = 403;
-    private const ushort SoulBarrierProficieSkilId = 404;
 
     /// <inheritdoc/>
     public override short Key => 403;
@@ -76,7 +75,8 @@ public class SoulBarrierStrengSkillAction : TargetedSkillDefaultPlugin
         {
             player.CreateMagicEffectPowerUp(skillEntry);
 
-            var strengSkillLevel = skillId == SoulBarrierProficieSkilId ? player.SkillList!.GetSkill(SoulBarrierStrengSkilId) : skillEntry;
+            // The strengthener's level, also when Soul Barrier Proficiency or Mastery (406) is cast.
+            var strengSkillLevel = skillId == SoulBarrierStrengSkilId ? skillEntry : player.SkillList!.GetSkill(SoulBarrierStrengSkilId) ?? skillEntry;
             skillEntry.PowerUps =
             [
                 .. skillEntry.PowerUps!,

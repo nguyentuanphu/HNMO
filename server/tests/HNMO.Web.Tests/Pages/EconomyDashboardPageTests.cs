@@ -136,7 +136,7 @@ public sealed class EconomyDashboardPageTests
 
         cut.Find("#ed-capture").Click();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#ed-anomalies-table").TextContent, Contains.Substring("alice")), LoadTimeout);
-        Assert.That(cut.Markup, Contains.Substring("/activity-log?account=alice"));
+        Assert.That(cut.Markup, Contains.Substring("activity-log?account=alice"));
 
         cut.Find("#ed-pct").Change("75");
         cut.Find("#ed-save").Click();

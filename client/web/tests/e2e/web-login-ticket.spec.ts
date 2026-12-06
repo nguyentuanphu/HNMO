@@ -75,3 +75,55 @@ test('game login shows "Log in on the website" button (EN+VI) and hides password
 
   await expectNoPageErrors(errors);
 });
+
+test('server choice stays clickable when the 3D stage fails to load', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  // Simulate a package missing world74/world75: the 3D stage rejects and falls back to the plain server list.
+  await page.route('**/data/World7{4,5}/**', (route) => route.abort());
+
+  await page.goto('/index.html?devlogin=1');
+  await page.fill('#username', 'test1');
+  await page.fill('#password', 'test1');
+  await page.click('button.primary');
+
+  const firstServer = page.locator('#servers .choice').first();
+  await expect(firstServer).toBeVisible({ timeout: 60_000 });
+  await firstServer.click();
+
+  const firstCharacter = page.locator('#characters .choice').first();
+  await expect(firstCharacter).toBeVisible({ timeout: 60_000 });
+  await firstCharacter.click();
+  await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+
+  await expectNoPageErrors(errors);
+});
+
+test('website account.html sign-in -> Play -> server -> character -> world (when portal is configured)', async ({ page, request }) => {
+  const status = await request.get('/portal/status').then((r) => (r.ok() ? (r.json() as Promise<{ ready?: boolean }>) : null)).catch(() => null);
+  test.skip(!status?.ready, 'Requires a configured website portal (api-key.txt)');
+
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/account.html#play');
+  await page.fill('#accountUser', 'test3');
+  await page.fill('#accountSecret', 'test3');
+  await page.click('#accountSignInButton');
+  await expect(page.locator('#playNowButton')).toBeVisible({ timeout: 30_000 });
+
+  await page.click('#playNowButton');
+  await page.waitForURL('**/index.html**');
+
+  const firstServer = page.locator('#servers .choice').first();
+  await expect(firstServer).toBeVisible({ timeout: 60_000 });
+  await firstServer.click();
+
+  const firstCharacter = page.locator('#characters .choice').first();
+  await expect(firstCharacter).toBeVisible({ timeout: 60_000 });
+  await firstCharacter.click();
+  await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
+
+  await expectNoPageErrors(errors);
+});

@@ -499,8 +499,8 @@ public sealed partial class MuunCompanion
             stones = this.IsOn ? CountBag(player, EvolutionStoneNumber) : 0,
             converters = this.IsOn ? CountBag(player, EnergyConverterNumber) : 0,
             wizardryStones = this.IsOn ? CountBag(player, WizardryStoneNumber) : 0,
-            exchange = this.IsOn && this.Configuration.MuunExchangeEnabled ? this.ExchangeOffers(player) : null,
-            openExchange = openExchange && this.IsOn && this.Configuration.MuunExchangeEnabled,
+            exchange = this.Configuration.MuunExchangeEnabled ? this.ExchangeOffers(player) : null,
+            openExchange = openExchange && this.Configuration.MuunExchangeEnabled,
             strictConditions = this.Configuration.MuunStrictConditions,
             @event = result is null ? null : new { result, textEn, textVi, operation = operation is { } op ? Convert.ToHexString(op.ToByteArray()).ToLowerInvariant() : null, received, replayed },
         };

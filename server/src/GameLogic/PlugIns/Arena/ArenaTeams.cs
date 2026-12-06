@@ -22,7 +22,7 @@ public sealed class ArenaTeams
 
     private readonly object _gate = new();
     private readonly List<Entry> _queue = [];
-    private readonly ArenaConfiguration _configuration;
+    private volatile ArenaConfiguration _configuration;
     private long _order;
     private Battle? _battle;
     private int _ticking;
@@ -33,6 +33,11 @@ public sealed class ArenaTeams
     {
         this._configuration = configuration ?? new ArenaConfiguration();
     }
+
+    /// <summary>Updates the configuration used for subsequent queues and battles without clearing active state.</summary>
+    /// <param name="configuration">The updated configuration, or <c>null</c> for defaults.</param>
+    public void UpdateConfiguration(ArenaConfiguration? configuration) =>
+        this._configuration = configuration ?? new ArenaConfiguration();
 
     /// <summary>Gets or sets what says the battle map is taken by something else (the guild war); no battle starts then.</summary>
     public Func<bool>? MapBusy { get; set; }

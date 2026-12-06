@@ -1,0 +1,120 @@
+2026-12-03 22:23:29.585 +00:00 [Information] [] HNMO save folder: "Copied /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/hnmo-state.json to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/hnmo-state.json (and to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/Release/hnmo-state.json)."
+2026-12-03 22:23:29.616 +00:00 [Information] [] HNMO save folder: "Copied /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/hnmo-worlds.json to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/hnmo-worlds.json (and to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/Release/hnmo-worlds.json)."
+2026-12-03 22:23:29.617 +00:00 [Information] [] HNMO save folder: "Section 'stateRetention': kept the one of /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/hnmo-state.json (newer), the one of /home/runner/work/HNMO/HNMO/server/src/Startup/hnmo-state.json is in /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/Startup/hnmo-state.json."
+2026-12-03 22:23:29.617 +00:00 [Information] [] HNMO save folder: "Merged /home/runner/work/HNMO/HNMO/server/src/Startup/hnmo-state.json into /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/hnmo-state.json (and copied it to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/Startup/hnmo-state.json)."
+2026-12-03 22:23:29.617 +00:00 [Information] [] HNMO save folder: "Kept /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/hnmo-worlds.json; /home/runner/work/HNMO/HNMO/server/src/Startup/hnmo-worlds.json is not a state file to merge, so it was only copied to /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/Startup/hnmo-worlds.json."
+2026-12-03 22:23:29.617 +00:00 [Information] [] HNMO save folder: "The copies in the server folder (/home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/hnmo-state.json, /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/hnmo-worlds.json, /home/runner/work/HNMO/HNMO/server/src/Startup/hnmo-state.json, /home/runner/work/HNMO/HNMO/server/src/Startup/hnmo-worlds.json) are no longer used; they stay there for an older version. Marker: /home/runner/work/HNMO/HNMO/server/src/Startup/bin/Release/save/old/server-moved.json."
+2026-12-03 22:23:29.701 +00:00 [Information] [] HNMO license: "No license: up to 10 players at once." (this computer's id: "ed6b4e4fe4dd7acb")
+2026-12-03 22:23:29.744 +00:00 [Information] [] Creating host...
+2026-12-03 22:23:31.871 +00:00 [Information] [] Host created
+2026-12-03 22:23:39.520 +00:00 [Warning] [HNMO.PlugIns.StrategyPlugInProvider] Plugin HNMO.GameLogic.PlugIns.S6Events.MineChatCommandPlugIn with key /mine was already registered and is active. Plugin HNMO.GameLogic.PlugIns.Qol.MineChatCommandPlugIn will not be effective.
+2026-12-03 22:23:40.568 +00:00 [Warning] [HNMO.PlugIns.StrategyPlugInProvider] Plugin HNMO.GameLogic.PlugIns.S6Events.MineChatCommandPlugIn with key /mine was already registered and is active. Plugin HNMO.GameLogic.PlugIns.Qol.MineChatCommandPlugIn will not be effective.
+2026-12-03 22:23:40.841 +00:00 [Warning] [HNMO.PlugIns.StrategyPlugInProvider] Plugin HNMO.GameLogic.PlugIns.S6Events.MineChatCommandPlugIn with key /mine was already registered and is active. Plugin HNMO.GameLogic.PlugIns.Qol.MineChatCommandPlugIn will not be effective.
+2026-12-03 22:23:41.216 +00:00 [Information] [] Starting host...
+2026-12-03 22:23:41.425 +00:00 [Information] [HNMO.ChatServer.ChatServer] Begin starting
+2026-12-03 22:23:41.432 +00:00 [Information] [HNMO.ChatServer.ChatServer] Finished starting
+2026-12-03 22:23:41.543 +00:00 [Information] [HNMO.Startup.GameServerContainer] Game Server 1 - [Server 1] initialized
+2026-12-03 22:23:41.568 +00:00 [Information] [HNMO.Startup.GameServerContainer] Game Server 2 - [Server 2] initialized
+2026-12-03 22:23:41.596 +00:00 [Information] [HNMO.Startup.GameServerContainer] Game Server 0 - [Server 0] initialized
+2026-12-03 22:23:42.283 +00:00 [Information] [] Host started, elapsed time: 00:00:01.0672751
+2026-12-03 22:23:42.284 +00:00 [Information] [] Admin Panel bound to urls: "http://127.0.0.1:8095"
+2026-12-03 22:23:42.292 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45903
+2026-12-03 22:23:42.296 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 1, Description = Server 1, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45903"
+2026-12-03 22:23:42.299 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 1, Description = Server 1, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45903"
+2026-12-03 22:23:42.301 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.301 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45904
+2026-12-03 22:23:42.302 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 1, Description = Server 1, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45904"
+2026-12-03 22:23:42.302 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 1, Description = Server 1, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45904"
+2026-12-03 22:23:42.302 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.302 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45905
+2026-12-03 22:23:42.302 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 2, Description = Server 2, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45905"
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 2, Description = Server 2, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45905"
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45906
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 2, Description = Server 2, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45906"
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 2, Description = Server 2, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45906"
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45901
+2026-12-03 22:23:42.303 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 0, Description = Server 0, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45901"
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 0, Description = Server 0, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45901"
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Starting Server Listener, port 45902
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 0, Description = Server 0, MaximumConnections = 1000, CurrentConnections = 0 }" is registering with endpoint "127.127.127.127:45902"
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] GameServer "ServerInfo { Id = 0, Description = Server 0, MaximumConnections = 1000, CurrentConnections = 0 }" has registered with endpoint "127.127.127.127:45902"
+2026-12-03 22:23:42.304 +00:00 [Information] [HNMO.GameServer.DefaultTcpGameServerListener] Server listener started.
+2026-12-03 22:23:42.305 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] Begin starting
+2026-12-03 22:23:42.305 +00:00 [Information] [HNMO.ConnectServer.ClientListener] Client Listener started, Port 44406
+2026-12-03 22:23:42.306 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] Finished starting
+2026-12-03 22:23:42.306 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] Begin starting
+2026-12-03 22:23:42.306 +00:00 [Information] [HNMO.ConnectServer.ClientListener] Client Listener started, Port 44405
+2026-12-03 22:23:42.306 +00:00 [Information] [HNMO.ConnectServer.ConnectServer] Finished starting
+2026-12-03 22:23:42.512 +00:00 [Information] [HNMO.GameLogic.Raklion.RaklionContext] Raklion event started with 15 spider eggs.
+2026-12-03 22:23:42.557 +00:00 [Information] [HNMO.GameLogic.Raklion.RaklionContext] Raklion event started with 15 spider eggs.
+2026-12-03 22:23:42.583 +00:00 [Information] [HNMO.GameLogic.Raklion.RaklionContext] Raklion event started with 15 spider eggs.
+2026-12-03 22:23:42.624 +00:00 [Information] [HNMO.GameLogic.Gens.GensRankingPlugIn] Calculated the gens ranking of 0 members.
+2026-12-03 22:23:42.628 +00:00 [Information] [HNMO.GameLogic.Crywolf.CrywolfContext] This game server runs the crywolf event.
+2026-12-03 22:23:42.628 +00:00 [Information] [HNMO.GameLogic.Crywolf.CrywolfContext] The crywolf event runs on the game server 0. This game server takes over its occupation state.
+2026-12-03 22:23:42.628 +00:00 [Information] [HNMO.GameLogic.Crywolf.CrywolfContext] The crywolf event runs on the game server 0. This game server takes over its occupation state.
+2026-12-03 22:23:42.662 +00:00 [Information] [HNMO.GameLogic.Crywolf.CrywolfPlugIn] Neither the benefits nor the penalties of the crywolf fortress apply. Occupation: Peace.
+2026-12-03 22:23:42.697 +00:00 [Information] [CastleSiegePlugIn] Castle Siege initialized in state Idle3; the state ends at 12/04/2026 00:00:00.
+2026-12-03 22:23:42.697 +00:00 [Information] [CastleSiegePlugIn] Castle Siege initialized in state Idle3; the state ends at 12/04/2026 00:00:00.
+2026-12-03 22:23:42.697 +00:00 [Information] [CastleSiegePlugIn] Castle Siege initialized in state Idle3; the state ends at 12/04/2026 00:00:00.
+2026-12-03 22:23:46.663 +00:00 [Information] [HNMO.Web.AdminPanel.Services.ConfigurationSearchIndexCache] Configuration search data loaded in 1 ms.
+2026-12-03 22:23:47.655 +00:00 [Information] [HNMO.Web.AdminPanel.Services.ConfigurationSearchIndexCache] Configuration search index loaded with 178602 entries in 990 ms.
+2026-12-03 22:24:01.442 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:24:21.443 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:24:41.443 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:25:01.444 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:25:21.445 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:25:41.445 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:26:01.445 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:26:21.449 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:26:41.449 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:27:01.451 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:27:07.955 +00:00 [Warning] [HNMO.PlugIns.StrategyPlugInProvider] Plugin HNMO.GameLogic.PlugIns.S6Events.MineChatCommandPlugIn with key /mine was already registered and is active. Plugin HNMO.GameLogic.PlugIns.Qol.MineChatCommandPlugIn will not be effective.
+2026-12-03 22:27:21.451 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:27:38.251 +00:00 [Information] [HNMO.GameLogic.Player] Applied the grant of 20 GoblinPoints to the account of player "Account: [test400], Character:[test400Dk]", reason: "Level 100 reached by test400Dk".
+2026-12-03 22:27:38.252 +00:00 [Information] [HNMO.GameLogic.Player] Applied the grant of 30 GoblinPoints to the account of player "Account: [test400], Character:[test400Dk]", reason: "Level 200 reached by test400Dk".
+2026-12-03 22:27:38.253 +00:00 [Information] [HNMO.GameLogic.Player] Applied the grant of 50 GoblinPoints to the account of player "Account: [test400], Character:[test400Dk]", reason: "Level 300 reached by test400Dk".
+2026-12-03 22:27:38.253 +00:00 [Information] [HNMO.GameLogic.Player] Applied the grant of 80 GoblinPoints to the account of player "Account: [test400], Character:[test400Dk]", reason: "Level 400 reached by test400Dk".
+2026-12-03 22:27:41.452 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:28:01.454 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:28:21.455 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:28:41.457 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:29:01.458 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:29:21.460 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:29:41.460 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:30:01.462 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:30:21.463 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:30:41.463 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:31:01.463 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:31:21.466 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:31:41.467 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:32:01.467 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:32:21.471 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:32:41.471 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:33:01.472 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:33:21.473 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:33:41.474 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:34:01.476 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:34:21.476 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:34:41.477 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:35:01.477 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:35:21.477 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:35:41.478 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:36:01.478 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:36:21.482 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:36:41.483 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:37:01.483 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:37:21.485 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:37:41.485 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:38:01.486 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:38:21.486 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:38:41.489 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:39:01.491 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:39:21.492 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:39:41.492 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:40:01.494 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:40:21.495 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:40:41.499 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.
+2026-12-03 22:41:01.500 +00:00 [Information] [HNMO.Startup.LicencePickupService] HNMO licence: the licence file changed; up to 10 players now.

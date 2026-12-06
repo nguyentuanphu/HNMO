@@ -174,4 +174,16 @@
   <data name="WeakeningCurseEffect" xml:space="preserve">
     <value>衰弱诅咒</value>
   </data>
+  <data name="IronDefenseEffect" xml:space="preserve">
+    <value>钢铁防御</value>
+  </data>
+  <data name="BlessEffect" xml:space="preserve">
+    <value>祝福</value>
+  </data>
+  <data name="BlindEffect" xml:space="preserve">
+    <value>致盲</value>
+  </data>
+  <data name="BloodHowlingEffect" xml:space="preserve">
+    <value>血之咆哮</value>
+  </data>
 </root>

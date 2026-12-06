@@ -159,9 +159,34 @@ export const BITMAPS = {
   damage1: 'Damage1.jpg', // BITMAP_DAMAGE1
   damage2: 'Damage2.jpg', // BITMAP_DAMAGE2
   cloud: 'clouds.jpg', // BITMAP_CLOUD
+  torchFire: 'Torchfire.jpg', // BITMAP_TORCH_FIRE (MapManager.cpp loads it for the event maps)
+  ghostCloud: 'ghosteffect01.jpg', // BITMAP_GHOST_CLOUD1
+  waterfall1: 'waterFall1.jpg', // BITMAP_WATERFALL_1
+  waterfall2: 'waterFall2.jpg', // BITMAP_WATERFALL_2
+  // Season 9's own textures of the rank 6-9 master skills (masterSkillEffects.ts): "s9:" files come from the Season 9
+  // pack (/data/s9/Effect, /data/s9/Skill), whatever season the world plays.
+  ironDefenseMark: 's9:mzine_irondefence.jpg', // Iron Defense's emblem
+  bloodHowlMark: 's9:bloodhow.jpg', // Blood Howling's skull
+  magicGroundRed: 's9:magic_ground1_4red.jpg', // a red ring on the ground
+  magicGround13: 's9:magic_ground1_3.jpg', // a white ring on the ground
+  shockWave2: 's9:Shockwave2.jpg', // a ring of streaks
+  groundStar: 's9:ground_star.jpg', // a star burst
+  groundCrack: 's9:ground_crack01.tga', // cracked ground
+  sharkeArrows: 's9:sharke_arrows01.jpg', // an arrow's streak
 } as const;
 
 export type BitmapName = keyof typeof BITMAPS;
+
+/** A BITMAPS file with this prefix is Season 9's: it is loaded from /data/s9/ in every season. */
+export const S9_BITMAP = 's9:';
+
+/**
+ * How long a resting cloud (BITMAP_CLOUD 0-5, 7: Chaos Castle's cloud boxes) lives here, in ticks. The desktop makes a
+ * box's clouds once and keeps them while the box is in view; here the box makes one now and then
+ * (game/markerEffects.ts) and each fades in, lives this long and fades out (ambientParticles.ts), so about as many float
+ * round a box near the hero.
+ */
+export const RESTING_CLOUD_TICKS = 500;
 
 /** A loaded effect texture and its size in pixels (sprites are Width x Height times their scale). */
 export interface EffectTexture {
@@ -186,8 +211,10 @@ function imageSize(image: unknown): { width: number; height: number } {
 /** The texture of a bitmap once loaded (undefined while loading, null if missing). Starts the load. */
 export function effectTexture(name: BitmapName): EffectTexture | null | undefined {
   if (!effectTextureLoads.has(name)) {
-    const file = BITMAPS[name];
-    effectTextureLoads.set(name, loadTexture(['Effect', 'Skill'], file).then((texture) => {
+    const file: string = BITMAPS[name];
+    const s9 = file.startsWith(S9_BITMAP);
+    const folders = s9 ? ['s9/Effect', 's9/Skill'] : ['Effect', 'Skill'];
+    effectTextureLoads.set(name, loadTexture(folders, s9 ? file.slice(S9_BITMAP.length) : file).then((texture) => {
       const loaded = texture ? { texture, ...imageSize(texture.image), opaque: !file.toLowerCase().endsWith('.tga') } : null;
       effectTextures.set(name, loaded);
       return loaded;

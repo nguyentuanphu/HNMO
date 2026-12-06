@@ -2364,6 +2364,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this._storages.CreateForCharacter(selectedCharacter);
         this.ReleaseSkillList();
+        var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
+        if (refundedPoints > 0 || unlearnableSkills.Count > 0)
+        {
+            this.Logger.LogInformation("Master skills {Skills} of character {Character} are not in the master tree of its class; {Points} master points given back.", string.Join(",", unlearnableSkills), selectedCharacter.Name, refundedPoints);
+        }
+
         this.SkillList = new SkillList(this);
         this.SetReclaimableAttributesBeforeEnterGame();
         if (this.DetermineComboDefinition() is { } comboDefinition)
@@ -2604,11 +2610,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        float itemDurationIncrease = attributes[Stats.WeaponAndArmorDurationIncrease];
-        if (itemDurationIncrease == 0)
-        {
-            itemDurationIncrease = 1;
-        }
+        // Durability Reduction (1): as in the server suites, the master skill adds its value (12 to 90) to the damage which
+        // takes one durability point.
+        var extraDamagePerDurability = Math.Max(0, attributes[Stats.WeaponAndArmorDurationIncrease]);
 
         float itemDefense;
         int itemDefenseFactor;
@@ -2652,7 +2656,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         var damageToDefenseRatio = damage / (itemDefense * itemDefenseFactor);
-        var decrement = damageToDefenseRatio / (this.GameContext.Configuration.DamagePerOneItemDurability * itemDurationIncrease);
+        var decrement = damageToDefenseRatio / (this.GameContext.Configuration.DamagePerOneItemDurability + extraDamagePerDurability);
         await this.DecreaseItemDurabilityAsync(targetItem, decrement).ConfigureAwait(false);
     }
 
@@ -2754,11 +2758,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
-        float itemDurationIncrease = attributes[Stats.WeaponAndArmorDurationIncrease];
-        if (itemDurationIncrease == 0)
-        {
-            itemDurationIncrease = 1;
-        }
+        // Durability Reduction (1): as in the server suites, the master skill adds its value (12 to 90) to the hits which
+        // take one durability point.
+        var extraHitsPerDurability = Math.Max(0, attributes[Stats.WeaponAndArmorDurationIncrease]);
 
         bool isMagicWeapon = false;
         AttributeDefinition weaponAttribute;
@@ -2822,7 +2824,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             defenseToDamageRatio -= defenseToDamageRatio * socketInc.Value;
         }
 
-        var decrement = defenseToDamageRatio / (hitsPerOneItemDurability * itemDurationIncrease);
+        var decrement = defenseToDamageRatio / (hitsPerOneItemDurability + extraHitsPerDurability);
         await this.DecreaseItemDurabilityAsync(weapon, decrement).ConfigureAwait(false);
     }
 

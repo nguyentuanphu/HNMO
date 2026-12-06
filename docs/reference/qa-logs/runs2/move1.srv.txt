@@ -1,0 +1,2 @@
+2026-12-03 16:07:40.542 +11:00 [Warning] [HNMO.GameLogic.Player] Client reported a walk position "147, 118" which is 6.0 tiles away from the server position "141, 118", exceeding the allowed offset of 2.4. Keeping the server position.
+2026-12-03 16:07:48.056 +11:00 [Warning] [HNMO.GameLogic.Player] Client reported a walk position "135, 105" which is 7.1 tiles away from the server position "136, 112", exceeding the allowed offset of 2.3. Keeping the server position.

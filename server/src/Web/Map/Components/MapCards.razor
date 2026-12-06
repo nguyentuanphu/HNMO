@@ -1,4 +1,5 @@
 ﻿@using System.ComponentModel
+@using System.Globalization
 @using Microsoft.Extensions.Logging
 
 @implements IDisposable
@@ -25,6 +26,9 @@ else
 }
 
 @code {
+    private CultureInfo _culture = CultureInfo.InvariantCulture;
+    private CultureInfo _uiCulture = CultureInfo.InvariantCulture;
+
     /// <summary>
     /// Gets or sets the game server of the maps which are shown in this component.
     /// </summary>
@@ -43,23 +47,35 @@ else
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        this._culture = CultureInfo.CurrentCulture;
+        this._uiCulture = CultureInfo.CurrentUICulture;
         this.GameServer.PropertyChanged += this.OnServerInfoChanged;
     }
 
     private async void OnServerInfoChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName != nameof(this.GameServer.Maps))
+        {
+            return;
+        }
+
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
         try
         {
-            if (e.PropertyName != nameof(this.GameServer.Maps))
-            {
-                return;
-            }
-
-            await this.InvokeAsync(this.StateHasChanged);
+            // Game notifications can arrive outside the circuit with the server's culture.
+            CultureInfo.CurrentCulture = this._culture;
+            CultureInfo.CurrentUICulture = this._uiCulture;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             this.Logger.LogDebug(ex, "Error occurred in handling IObservableGameServer.PropertyChanged");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
         }
     }
 }

@@ -37,6 +37,10 @@ public partial class GmManager
     private bool _showHelp;
     private bool _isVi;
     private bool _busy;
+    private bool _isLoading = true;
+    private bool _accessDenied;
+    private bool _loadError;
+    private bool _disposed;
     private string _error = string.Empty;
     private string _status = string.Empty;
 
@@ -44,11 +48,26 @@ public partial class GmManager
     private GmManagerOperations Operations { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         this._isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-        await this.ReloadAsync().ConfigureAwait(true);
     }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.ReloadAsync().ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this.StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._disposed = true;
 
     private static string FormatSydney(DateTime utc)
     {
@@ -84,17 +103,49 @@ public partial class GmManager
 
     private async Task ReloadAsync()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._isLoading = true;
+        this._accessDenied = false;
+        this._loadError = false;
         this._error = string.Empty;
         try
         {
             var (assignments, requireListed, audits) = await this.Operations.LoadAsync(CancellationToken.None).ConfigureAwait(true);
+            if (this._disposed)
+            {
+                return;
+            }
+
             this._assignments = assignments;
             this._requireListed = requireListed;
             this._audits = audits;
         }
+        catch (HNMO.Web.AdminPanel.Operations.AdminOperationException ex) when (ex.Kind == HNMO.Web.AdminPanel.Operations.AdminOperationErrorKind.Forbidden)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._accessDenied = true;
+        }
         catch (Exception ex)
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._loadError = true;
             this._error = ex.Message;
+        }
+        finally
+        {
+            this._isLoading = false;
         }
     }
 

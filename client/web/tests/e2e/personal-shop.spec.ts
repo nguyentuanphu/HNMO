@@ -4,7 +4,7 @@
 // /purchase <name>, clicks the item and buys it after the question: the item moves to B's bag and the zen to
 // A. A's store closes by itself once it's empty. Two browsers, test5 and test6 in Lorencia (as trade.spec.ts).
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, walkIntoView } from './helpers.js';
 
 interface ShopItem { group: number; number: number; width: number; height: number }
 interface ShopGame {
@@ -121,11 +121,11 @@ test('a player opens a store and another player buys from it', async ({ browser 
 
   // B sees the store's title over A's head, then opens the store with /purchase <name>.
   const nameA = await game(a, (g) => g.hero.name);
-  // B walks over to A (they may stand at different places of the town).
-  const cellA = await game(a, (g) => ({ ...(g.hero as unknown as { cell: { x: number; y: number } }).cell }));
-  await b.evaluate((cell) => (window as unknown as { __game: { online: { walkTo(c: { x: number; y: number }): boolean } } }).__game.online.walkTo({ x: cell.x + 2, y: cell.y }), cellA);
+  // B walks over to A: they may stand at different places of the town, farther apart than the view. (Two cells east of
+  // A, the old target, can be a NOMOVE cell: then B never moved, CI run 47591421646.)
+  await walkIntoView(a, b);
   const idOfA = () => b.evaluate((name) => [...(window as unknown as { __game: ShopGame }).__game.online.characters.values()].find((c) => c.name === name)?.id ?? null, nameA);
-  await expect.poll(idOfA, { timeout: 90_000 }).not.toBeNull();
+  await expect.poll(idOfA, { timeout: 30_000 }).not.toBeNull();
   const idA = (await idOfA())!;
   await expect.poll(() => b.evaluate((id) => (window as unknown as { __game: ShopGame }).__game.personalShop.hasStore(id), idA), { timeout: 60_000 }).toBe(true);
   await expect(b.locator(`.shop-title[data-id="${idA}"]`)).toBeVisible({ timeout: 60_000 });

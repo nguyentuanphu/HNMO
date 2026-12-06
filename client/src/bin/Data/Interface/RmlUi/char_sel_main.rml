@@ -14,7 +14,7 @@
 	     which is plain ASCII since DejaVu lacks the reference's fullwidth U+FF0B glyph. -->
 	<div id="panel">
 		<div id="deco" class="deco anchor-bottom-right"></div>
-		<div id="info_bar" class="info-bar stretch-x"></div>
+		<div id="info_bar" class="info-bar stretch-x" data-class-hidden="account_block_hidden"></div>
 		<div id="btn_create_item" class="btn-icon-item">
 			<div id="btn_create" class="btn-icon" data-class-disabled="create_disabled" data-event-click="charsel_create_click"><span class="btn-icon-label">+</span></div>
 			<span class="btn-icon-caption text-fit" data-class-disabled="create_disabled">{{create_label}}</span>

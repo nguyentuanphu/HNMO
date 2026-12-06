@@ -125,11 +125,28 @@ public sealed class WebsiteMarketController(
         {
             if (loginServer is not null)
             {
+                if (await loginServer.GetSnapshotAsync().ConfigureAwait(false) is { } preSnapshot
+                    && preSnapshot.ContainsKey(account.LoginName))
+                {
+                    return this.Conflict(new { error = "online" });
+                }
+
                 reserved = await loginServer.TryReserveAccountAsync(account.LoginName, reservation).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
                 if (!reserved)
                 {
                     return this.Conflict(new { error = "online" });
                 }
+
+                if (await loginServer.GetSnapshotAsync().ConfigureAwait(false) is { } postSnapshot
+                    && postSnapshot.ContainsKey(account.LoginName))
+                {
+                    return this.Conflict(new { error = "online" });
+                }
+            }
+
+            if (await this.FindOnlinePlayerAsync(account.LoginName).ConfigureAwait(false) is not null)
+            {
+                return this.Conflict(new { error = "online" });
             }
 
             return await this.BuyLockedAsync(engine, context, account, request.ListingId, cancellationToken).ConfigureAwait(false);
@@ -155,112 +172,161 @@ public sealed class WebsiteMarketController(
         }
 
         var listing = claim.Listing;
-        if (listing.Currency == MarketCurrency.Zen)
+        var finalized = false;
+        try
         {
-            engine.RestoreClaimedListing(listing);
-            return await this.ActionResponseAsync(
-                engine,
-                context,
-                account,
-                "zenGameOnly",
-                "Zen listings must be bought in-game (F6).",
-                "Vật phẩm bán bằng Zen chỉ có thể mua trong game (F6).",
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        var coinType = ToCoinType(listing.Currency);
-        if (await this.FindOnlinePlayerAsync(account.LoginName).ConfigureAwait(false) is { } liveBuyer)
-        {
-            await liveBuyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-        }
-
-        var balances = await this.GetEffectiveCoinsAsync(context, account, cancellationToken).ConfigureAwait(false);
-        var available = coinType switch
-        {
-            CashShopCoinType.WCoinC => balances.WCoinC,
-            CashShopCoinType.WCoinP => balances.WCoinP,
-            _ => balances.GoblinPoints,
-        };
-
-        if (available < listing.Price)
-        {
-            engine.RestoreClaimedListing(listing);
-            return await this.ActionResponseAsync(
-                engine,
-                context,
-                account,
-                "InsufficientFunds",
-                $"Not enough {listing.Currency} ({listing.Price:N0} needed).",
-                $"Không đủ {listing.Currency} (cần {listing.Price:N0}).",
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        var (buyerStatus, _) = await this._coinService.GrantAsync(
-            account.LoginName,
-            coinType,
-            -listing.Price,
-            CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase),
-            $"market-buy:{listing.Id}",
-            "HNMO Item Market",
-            cancellationToken).ConfigureAwait(false);
-
-        if (buyerStatus is not (CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted))
-        {
-            engine.RestoreClaimedListing(listing);
-            return await this.ActionResponseAsync(
-                engine,
-                context,
-                account,
-                "PaymentFailed",
-                "Could not deduct coins; purchase rolled back.",
-                "Không thể trừ coin; giao dịch đã hoàn tác.",
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        // The buyer has paid: from here the purchase is always recorded, even when the seller's payout fails (it
-        // is then logged with its reference, so a later grant of the same sale counts once).
-        if (claim.NetAmount > 0)
-        {
-            try
+            if (listing.Currency == MarketCurrency.Zen)
             {
-                var (sellerStatus, _) = await this._coinService.GrantAsync(
-                    listing.SellerLogin,
-                    coinType,
-                    claim.NetAmount,
-                    CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale),
-                    $"market:{listing.Id}",
-                    "HNMO Item Market",
-                    CancellationToken.None).ConfigureAwait(false);
-                if (sellerStatus is not (CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted))
+                return await this.ActionResponseAsync(
+                    engine,
+                    context,
+                    account,
+                    "zenGameOnly",
+                    "Zen listings must be bought in-game (F6).",
+                    "Vật phẩm bán bằng Zen chỉ có thể mua trong game (F6).",
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var coinType = ToCoinType(listing.Currency);
+            var now = DateTime.UtcNow;
+            var pending = (await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false))
+                .Where(g => g.CoinType == coinType)
+                .ToList();
+            var baseBalance = GetAccountCoins(account, coinType);
+            var available = Math.Max(0L, baseBalance + pending.Sum(g => (long)g.Amount));
+
+            if (available < listing.Price)
+            {
+                return await this.ActionResponseAsync(
+                    engine,
+                    context,
+                    account,
+                    "InsufficientFunds",
+                    $"Not enough {listing.Currency} ({listing.Price:N0} needed).",
+                    $"Không đủ {listing.Currency} (cần {listing.Price:N0}).",
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            var newBalance = checked((int)(baseBalance + pending.Sum(g => (long)g.Amount) - listing.Price));
+            SetAccountCoins(account, coinType, newBalance);
+            foreach (var p in pending)
+            {
+                p.AppliedAt = now;
+            }
+
+            var receipt = context.CreateNew<CashShopCoinGrant>();
+            receipt.AccountId = account.GetId();
+            receipt.CoinType = coinType;
+            receipt.Amount = -listing.Price;
+            receipt.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase);
+            receipt.Reference = $"market-buy:{listing.Id}";
+            receipt.GrantedBy = "HNMO Item Market";
+            receipt.CreatedAt = now;
+            receipt.AppliedAt = now;
+
+            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return await this.ActionResponseAsync(
+                    engine,
+                    context,
+                    account,
+                    "PaymentFailed",
+                    "Could not deduct coins; purchase rolled back.",
+                    "Không thể trừ coin; giao dịch đã hoàn tác.",
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (claim.NetAmount > 0)
+            {
+                var sellerPaid = false;
+                try
                 {
-                    logger.LogError("Item Market (website): the seller {Seller} was not paid {Amount} {Coin} for listing {ListingId} ({Status}); grant it with the reference market:{ListingId}.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, sellerStatus, listing.Id);
+                    var (sellerStatus, _) = await this._coinService.GrantAsync(
+                        listing.SellerLogin,
+                        coinType,
+                        claim.NetAmount,
+                        CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale),
+                        $"market:{listing.Id}",
+                        "HNMO Item Market",
+                        CancellationToken.None).ConfigureAwait(false);
+                    sellerPaid = sellerStatus is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted;
+                    if (!sellerPaid)
+                    {
+                        logger.LogError("Item Market (website): the seller {Seller} was not paid {Amount} {Coin} for listing {ListingId} ({Status}); rolling back buyer debit.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, sellerStatus);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Item Market (website): the seller {Seller} was not paid for listing {ListingId}; rolling back buyer debit.", listing.SellerLogin, listing.Id);
+                }
+
+                if (!sellerPaid)
+                {
+                    SetAccountCoins(account, coinType, checked(GetAccountCoins(account, coinType) + listing.Price));
+                    await context.DeleteAsync(receipt).ConfigureAwait(false);
+                    await context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                    return await this.ActionResponseAsync(
+                        engine,
+                        context,
+                        account,
+                        "PaymentFailed",
+                        "Could not pay seller; purchase rolled back.",
+                        "Không thể trả coin cho người bán; giao dịch đã hoàn tác.",
+                        cancellationToken).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex)
+
+            engine.FinalizePurchase(
+                account.LoginName,
+                claim,
+                "website",
+                now,
+                enqueueItemDelivery: true,
+                enqueueZenPayout: false);
+            finalized = true;
+
+            logger.LogInformation("Item Market (website): {Buyer} bought {Item} ({ListingId}) from {Seller} for {Price} {Currency}.", account.LoginName, listing.Item.NameEn, listing.Id, listing.SellerLogin, listing.Price, listing.Currency);
+
+            await this.RefreshOnlinePlayersAsync(account.LoginName, listing.SellerLogin).ConfigureAwait(false);
+            return await this.ActionResponseAsync(
+                engine,
+                context,
+                account,
+                "Bought",
+                $"Bought {listing.Item.NameEn}! Claim it in-game via Market (F6).",
+                $"Đã mua {listing.Item.NameVi}! Vào game bấm Chợ (F6) để nhận.",
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!finalized)
             {
-                logger.LogError(ex, "Item Market (website): the seller {Seller} was not paid for listing {ListingId}; grant it with the reference market:{ListingId}.", listing.SellerLogin, listing.Id, listing.Id);
+                engine.RestoreClaimedListing(listing);
             }
         }
+    }
 
-        engine.FinalizePurchase(
-            account.LoginName,
-            claim,
-            "website",
-            DateTime.UtcNow,
-            enqueueItemDelivery: true,
-            enqueueZenPayout: false);
+    private static int GetAccountCoins(Account account, CashShopCoinType coinType) => coinType switch
+    {
+        CashShopCoinType.WCoinC => account.WCoinC,
+        CashShopCoinType.WCoinP => account.WCoinP,
+        _ => account.GoblinPoints,
+    };
 
-        logger.LogInformation("Item Market (website): {Buyer} bought {Item} ({ListingId}) from {Seller} for {Price} {Currency}.", account.LoginName, listing.Item.NameEn, listing.Id, listing.SellerLogin, listing.Price, listing.Currency);
-
-        await this.RefreshOnlinePlayersAsync(account.LoginName, listing.SellerLogin).ConfigureAwait(false);
-        return await this.ActionResponseAsync(
-            engine,
-            context,
-            account,
-            "Bought",
-            $"Bought {listing.Item.NameEn}! Claim it in-game via Market (F6).",
-            $"Đã mua {listing.Item.NameVi}! Vào game bấm Chợ (F6) để nhận.",
-            cancellationToken).ConfigureAwait(false);
+    private static void SetAccountCoins(Account account, CashShopCoinType coinType, int value)
+    {
+        switch (coinType)
+        {
+            case CashShopCoinType.WCoinC:
+                account.WCoinC = value;
+                break;
+            case CashShopCoinType.WCoinP:
+                account.WCoinP = value;
+                break;
+            default:
+                account.GoblinPoints = value;
+                break;
+        }
     }
 
     /// <summary>Cancels a seller's listing from the website and moves the item to escrow delivery.</summary>

@@ -53,6 +53,8 @@ function sydneyDate(ms: number): string {
 export class SeasonPlanWindow {
   private readonly panel: HnmoPanel;
   private state: SeasonPlanStatePayload | null = null;
+  private loadTimedOut = false;
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
     this.panel = createHnmoPanel('hnmo-season-plan-panel', tx('Season Plan (F8)', 'Lộ Trình Mùa Giải (F8)'));
@@ -83,6 +85,15 @@ export class SeasonPlanWindow {
   }
 
   public requestState(): void {
+    this.loadTimedOut = false;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (!this.state) {
+        this.loadTimedOut = true;
+        if (this.panel.isOpen()) this.render();
+      }
+    }, 5000);
     this.send('HnmoSeasonPlanRequest', {});
   }
 
@@ -96,6 +107,8 @@ export class SeasonPlanWindow {
     if (!json) return true;
     try {
       this.state = JSON.parse(json) as SeasonPlanStatePayload;
+      this.loadTimedOut = false;
+      if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
       if (this.panel.isOpen()) this.render();
     } catch {
       // Ignore malformed JSON.
@@ -110,7 +123,9 @@ export class SeasonPlanWindow {
     if (!s) {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
-      p.textContent = tx('Loading season timeline…', 'Đang tải lộ trình mùa giải…');
+      p.textContent = this.loadTimedOut
+        ? tx('Season Plan is currently unavailable or turned off.', 'Lộ trình mùa giải hiện không khả dụng hoặc đang tắt.')
+        : tx('Loading season timeline…', 'Đang tải lộ trình mùa giải…');
       body.append(p);
       return;
     }

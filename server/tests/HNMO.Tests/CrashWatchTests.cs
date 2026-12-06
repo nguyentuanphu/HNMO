@@ -24,6 +24,10 @@ public class CrashWatchTests
         Assert.That(stopDecision.IsCrash, Is.False);
         Assert.That(stopDecision.ShouldRestart, Is.False);
 
+        var cleanExitDecision = CrashWatchPolicy.Evaluate(settings, exitCode: 0, intentionalStop: false, [], now);
+        Assert.That(cleanExitDecision.IsCrash, Is.False);
+        Assert.That(cleanExitDecision.ShouldRestart, Is.False);
+
         var hostRestartDecision = CrashWatchPolicy.Evaluate(
             settings,
             exitCode: HostSettingsStore.RestartExitCode,

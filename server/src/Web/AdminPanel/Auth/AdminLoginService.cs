@@ -25,6 +25,7 @@ public class AdminLoginService
     private readonly ILogger<AdminLoginService> _logger;
 
     private readonly TrustedBrowserService? _trustedBrowsers;
+    private readonly IAdminRbacService? _rbacService;
 
     private AdminUser? _pendingTwoFactorUser;
     private bool _pendingIsPersistent;
@@ -37,9 +38,11 @@ public class AdminLoginService
     /// <param name="ticketService">The sign in ticket service.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="trustedBrowsers">The trusted browsers (none: the code is always asked).</param>
-    public AdminLoginService(UserManager<AdminUser> userManager, AdminUserStore userStore, SignInTicketService ticketService, ILogger<AdminLoginService> logger, TrustedBrowserService? trustedBrowsers = null)
+    /// <param name="rbacService">Optional RBAC service for DB-backed permissions.</param>
+    public AdminLoginService(UserManager<AdminUser> userManager, AdminUserStore userStore, SignInTicketService ticketService, ILogger<AdminLoginService> logger, TrustedBrowserService? trustedBrowsers = null, IAdminRbacService? rbacService = null)
     {
         this._trustedBrowsers = trustedBrowsers;
+        this._rbacService = rbacService;
         this._userManager = userManager;
         this._userStore = userStore;
         this._ticketService = ticketService;
@@ -56,8 +59,9 @@ public class AdminLoginService
     /// </summary>
     /// <param name="user">The user.</param>
     /// <param name="usedSecondFactor">If set to <c>true</c>, the user authenticated with a second factor.</param>
+    /// <param name="rbacState">Optional DB-resolved RBAC roles and permissions.</param>
     /// <returns>The claims of the user.</returns>
-    public static IReadOnlyList<Claim> CreateClaims(AdminUser user, bool usedSecondFactor)
+    public static IReadOnlyList<Claim> CreateClaims(AdminUser user, bool usedSecondFactor, EffectiveRbacState? rbacState = null)
     {
         var authenticationMethod = usedSecondFactor
             ? AdminAuthenticationDefaults.MultiFactorAuthenticationMethod
@@ -70,12 +74,34 @@ public class AdminLoginService
             new(AdminAuthenticationDefaults.AuthenticationMethodClaimType, authenticationMethod),
         };
 
-        var assignedRoles = (user.Roles ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var effectiveRoles = assignedRoles
-            .SelectMany(AdminRoles.GetEffectiveRoles)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var effectiveRoles = new HashSet<string>(
+            rbacState?.Roles ?? (user.Roles ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .SelectMany(AdminRoles.GetEffectiveRoles),
+            StringComparer.OrdinalIgnoreCase);
+        var permissions = rbacState?.Permissions ?? AdminPermissionRegistry.FromCsvRoles(user.Roles);
+        if (AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change))
+        {
+            effectiveRoles.Add(AdminRoles.CashShop);
+        }
+
+        if (AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
+            && AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Players, AdminPermissionLevel.Change))
+        {
+            effectiveRoles.Add(AdminRoles.Operator);
+            effectiveRoles.Add(AdminRoles.Viewer);
+        }
+
         claims.AddRange(effectiveRoles.Select(role => new Claim(ClaimTypes.Role, role)));
+        var permClaims = AdminPermissionRegistry.CreatePermissionClaims(permissions).ToList();
+        if (permClaims.Count == 0)
+        {
+            claims.Add(new Claim(AdminPermissionRegistry.PermissionClaimType + ":empty", "1"));
+        }
+        else
+        {
+            claims.AddRange(permClaims);
+        }
 
         return claims;
     }
@@ -217,7 +243,10 @@ public class AdminLoginService
             user.LoginName,
             usedSecondFactor);
 
-        var claims = CreateClaims(user, usedSecondFactor);
+        var rbacState = this._rbacService is not null && !BootstrapAdminUserProvider.IsBootstrapUser(user)
+            ? await this._rbacService.GetUserEffectiveStateAsync(user.Id, user.Roles).ConfigureAwait(false)
+            : null;
+        var claims = CreateClaims(user, usedSecondFactor, rbacState);
         var trustToken = trustBrowser && usedSecondFactor ? this._trustedBrowsers?.Issue(user) : null;
         var ticket = this._ticketService.Issue(claims, isPersistent, trustToken);
         return new AdminLoginResult(AdminLoginStatus.Succeeded, ticket, claims);

@@ -144,6 +144,8 @@
 #btn_guild   { left: 234dp; top: 7dp; width: 52dp; height: 18dp; }
 #btn_party.open   { decorator: image(classic-hud-party-open); }
 #btn_chainfo.open { decorator: image(classic-hud-character-open); }
+/* A quest waiting to be taken blinks the button pressed every 500 ms (the web HUD's `blink` class). */
+#btn_chainfo.blink { decorator: image(classic-hud-character-open); }
 #btn_myinven.open { decorator: image(classic-hud-inventory-open); }
 #btn_guild.open   { decorator: image(classic-hud-guild-open); }
 

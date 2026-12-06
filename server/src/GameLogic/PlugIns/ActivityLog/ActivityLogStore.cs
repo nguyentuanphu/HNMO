@@ -170,7 +170,9 @@ public sealed class ActivityLogStore
     public IReadOnlyList<ActivityLogEntry> Query(ActivityLogQuery? query = null)
     {
         query ??= new ActivityLogQuery();
-        var max = Math.Clamp(query.MaxResults <= 0 ? 200 : query.MaxResults, 1, 2000);
+        var max = query.Unlimited
+            ? int.MaxValue
+            : Math.Clamp(query.MaxResults <= 0 ? 200 : query.MaxResults, 1, 2000);
         var account = query.Account?.Trim();
         var character = query.Character?.Trim();
         var item = query.Item?.Trim();

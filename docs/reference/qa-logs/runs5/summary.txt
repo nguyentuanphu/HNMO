@@ -1,0 +1,6 @@
+run 1 exit 0   2 passed (1.7m) 
+run 2 exit 0   2 passed (1.8m) 
+run 3 exit 0   2 passed (1.7m) 
+run 4 exit 0   2 passed (1.7m) 
+run 5 exit 0   2 passed (1.7m) 
+other exit 1   1 failed   7 passed (4.0m) 

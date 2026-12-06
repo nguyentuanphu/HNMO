@@ -1,7 +1,7 @@
 // The party like the desktop's: one player invites another (PartyInviteRequest), the other is asked
 // and accepts, both get the member list and its cards (party_list.rml), and leaving ends it.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { chatText, enterWorld, expectNoPageErrors, moveAndLand, walkIntoView } from './helpers.js';
 
 interface PartyGame {
   online: { characters: Map<number, { id: number; name: string; kind: string }>; say(text: string): void };
@@ -9,6 +9,12 @@ interface PartyGame {
 }
 type Win = Window & { __game: PartyGame };
 
+// Where a client is and what it knows of the party and the players around (logged around the invitation).
+const state = (page: Page) => page.evaluate(() => {
+  const g = (window as unknown as { __game: { mapNumber: number; online: { hero: { cell: { x: number; y: number } }; characters: Map<number, { name: string; kind: string; cell: { x: number; y: number } }> }; party: { members: { name: string }[] } } }).__game;
+  const players = [...g.online.characters.values()].filter((c) => c.kind === 'player').map((c) => `${c.name}@${c.cell.x},${c.cell.y}`);
+  return JSON.stringify({ me: document.querySelector('#heroName')?.textContent, map: g.mapNumber, cell: g.online.hero.cell, party: g.party.members.map((m) => m.name), players });
+});
 const members = (page: Page) => page.evaluate(() => (window as unknown as Win).__game.party.members.map((m) => m.name));
 
 test('a party of two: invite, accept, the cards, leave', async ({ browser }) => {
@@ -19,22 +25,31 @@ test('a party of two: invite, accept, the cards, leave', async ({ browser }) => 
   for (const page of [a, b]) page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(a, 'test7');
   await enterWorld(b, 'test8');
-  for (const page of [a, b]) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await a.waitForTimeout(10_000); // both land in town before looking for each other
+  // Both land in town before looking for each other. Waits for each warp's answer: on Lorencia already it is a teleport
+  // inside the map that came later than a fixed wait on a slow server, and a player in the middle of it is in no state to
+  // be asked (the server drops the invitation without a word) or has left the other's view.
+  for (const page of [a, b]) await moveAndLand(page, 'lorencia');
   // A party kept from an earlier run comes back on entering: leave it first.
   for (const page of [a, b]) {
     await page.evaluate(() => { const g = (window as unknown as Win).__game; const me = document.querySelector('#heroName')?.textContent; const i = g.party.members.findIndex((m) => m.name === me); if (i >= 0) g.party.leave(i); });
     await expect.poll(() => members(page), { timeout: 30_000 }).toHaveLength(0);
   }
-  // A sees B's character.
+  // A sees B's character (the server takes an invitation only for a player in the inviter's view). The warp lands
+  // anywhere in the town's gate area, up to 17 cells apart, wider than the view: B walks over to A first.
   const bName = await b.evaluate(() => [...document.querySelectorAll('#heroName')].map((e) => e.textContent ?? '')[0]);
-  await expect.poll(() => a.evaluate((name) => [...(window as unknown as Win).__game.online.characters.values()].some((c) => c.kind === 'player' && c.name === name), bName), { timeout: 90_000 }).toBe(true);
+  await walkIntoView(a, b);
+  console.log('PARTY_BEFORE_INVITE', await state(a), await state(b));
   await a.evaluate((name) => {
     const g = (window as unknown as Win).__game;
     const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
     if (target) g.party.invite(target);
   }, bName);
-  await b.click('.confirm-dialog .confirm-ok', { timeout: 60_000 }); // B is asked in the game and accepts
+  try {
+    await b.click('.confirm-dialog .confirm-ok', { timeout: 60_000 }); // B is asked in the game and accepts
+  } catch (error) {
+    console.log('PARTY_NO_DIALOG', await state(a), await state(b), JSON.stringify((await chatText(a)).split(String.fromCharCode(10)).slice(-8)));
+    throw error;
+  }
   await expect.poll(() => members(a), { timeout: 60_000 }).toHaveLength(2);
   await expect.poll(() => members(b), { timeout: 60_000 }).toHaveLength(2);
   await expect(a.locator('.rml-party_list .card')).toHaveCount(2, { timeout: 60_000 });

@@ -1,0 +1,37 @@
+
+Running 4 tests using 1 worker
+
+  ok 1 tests\e2e\arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window (48.8s)
+  -  2 tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting
+  x  3 tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) (1.1m)
+  ok 4 tests\e2e\skill-effects.spec.ts:248:3 › the summoner's skills draw their effects (2.0m)
+
+
+  1) tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) 
+
+    Error: expect(received).not.toBe(expected) // Object.is equality
+
+    Expected: not ""
+
+    Call Log:
+    - Timeout 45000ms exceeded while waiting on the predicate
+
+      179 |     if (!said) await clickNpc(npcId);
+      180 |     return said;
+    > 181 |   }, { timeout: 45_000, intervals: [1_000, 2_000, 3_000] }).not.toBe('');
+          |                                                                 ^
+      182 |   const text = (await bubbleOf(page, npcId))!.text;
+      183 |   await expect(page.locator('.label-speech').filter({ hasText: text })).toHaveCount(1, { timeout: 3_000 });
+      184 |   await expectNoPageErrors(errors);
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\object-message.spec.ts:181:65
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\object-message-a-real-clic-cb1cb-oon-the-server-s-own-reply-\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\object-message-a-real-clic-cb1cb-oon-the-server-s-own-reply-\error-context.md
+
+  1 failed
+    tests\e2e\object-message.spec.ts:141:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply) 
+  1 skipped
+  2 passed (4.9m)

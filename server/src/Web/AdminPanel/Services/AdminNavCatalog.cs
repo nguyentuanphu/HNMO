@@ -59,7 +59,7 @@ public static class AdminNavCatalog
                 new("escrow-contracts", "economy", "oi-briefcase", "Escrow Contracts", "Giao dịch trung gian", "Manage Shift+F6 escrow contracts, holds, and dispute resolution.", "Quản lý hợp đồng giao dịch trung gian Shift+F6 và tranh chấp.", true, "market", "account-safety", "activity-log"),
                 new("jewel-bank", "economy", "oi-box", "Jewel Bank", "Ngân hàng ngọc", "Configure F7 shared jewel storage, fees, and master skill clears.", "Cấu hình Ngân hàng ngọc F7, phí và tẩy điểm master.", true, "resets-relife", "leftovers", "economy-dashboard"),
                 new("off-trade", "economy", "oi-dollar", "Offline Trade", "Bán hàng offline", "Configure /offtrade Zen or coin personal stores while offline.", "Cấu hình cửa hàng cá nhân /offtrade treo máy offline.", false, "market", "qol-settings", "account-safety"),
-                new("vip", "economy", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/drop boosts, and coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/rớt đồ và xu.", true, "servers", "cash-shop-catalog", "topup-milestones"),
+                new("vip", "economy", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/Zen boosts, and daily coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/Zen và xu hàng ngày.", true, "servers", "cash-shop-catalog", "topup-milestones"),
                 new("merchants/legacy", "economy", "oi-list", "Merchant Stores (Classic)", "Cửa hàng NPC (Cũ)", "Legacy raw view of NPC merchant definitions and inventories.", "Giao diện quản lý cửa hàng NPC dạng bảng truyền thống.", false, "merchants", "item-definitions", "cash-shop-catalog"),
             ]),
         new(
@@ -121,8 +121,7 @@ public static class AdminNavCatalog
                 new("teleport-npc", "world", "oi-map-marker", "Teleport NPC", "NPC Dịch chuyển", "Edit custom warp gates, Zen costs, VIP, and PK checks.", "Thiết lập điểm dịch chuyển, phí Zen, điều kiện VIP và PK.", false, "party-options", "world-editor", "servers"),
                 new("rankings-settings", "world", "oi-list-rich", "In-Game Rankings & Add Stats", "BXH & Cộng điểm nhanh", "Toggle Shift+R live rankings window and Shift+A bulk stat add.", "Bật/tắt bảng xếp hạng Shift+R và cộng điểm nhanh Shift+A.", false, "leaderboards", "resets-relife", "custom-ranks"),
                 new("custom-ranks", "world", "oi-star", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "Define unlockable EN/VI nameplate titles and attribute bonuses.", "Tạo danh hiệu hiển thị cạnh tên nhân vật và chỉ số cộng thêm.", false, "rankings-settings", "marriage", "accounts"),
-                new("hnmo-skills", "world", "oi-bolt", "Master Skills", "Kỹ năng Master", "Inspect and adjust custom skill behaviors and scaling.", "Kiểm tra và tinh chỉnh kỹ năng Master.", false, "gameplay-rules", "qol-settings", "accounts"),
-                new("s9-systems", "world", "oi-star", "S9 Systems (Muun / Pentagram)", "Hệ thống S9 (Muun / Ngũ Hành)", "Configure Muun pets, Pentagram elemental combat, S9 skills 618-621, 330 Master cap, and S9 Minimap.", "Cấu hình Muun, Ngũ Hành Pentagram, kỹ năng 618-621, Master cấp 330 và Minimap S9.", true, "hnmo-skills", "rate-tuning", "gameplay-rules")
+                new("s9-systems", "world", "oi-star", "S9 Systems (Muun / Pentagram)", "Hệ thống S9 (Muun / Ngũ Hành)", "Configure Muun pets, Pentagram elemental combat, S9 skills 618-621, 330 Master cap, and S9 Minimap.", "Cấu hình Muun, Ngũ Hành Pentagram, kỹ năng 618-621, Master cấp 330 và Minimap S9.", true, "accounts", "rate-tuning", "gameplay-rules")
                 {
                     TitleDe = "S9-Systeme (Muun / Pentagram)",
                     TitleZh = "S9 系统 (萌宠 / 五芒星)",
@@ -184,6 +183,7 @@ public static class AdminNavCatalog
                 new("create-game-server", "host", "oi-plus", "Create Game Server", "Tạo Game Server mới", "Create a new game server instance definition.", "Tạo cấu hình máy chủ trò chơi mới.", false, "servers", "worlds", "setup"),
                 new("create-connect-server", "host", "oi-plus", "Create Connect Server", "Tạo Connect Server mới", "Create a new connect server gateway definition.", "Tạo cấu hình cổng kết nối Connect Server mới.", false, "servers", "create-game-server", "setup"),
                 new("email-settings", "host", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", false, "host-settings", "account/security", "users"),
+                new("team", "host", "oi-people", "Team & Permissions", "Nhóm & Phân quyền", "Manage members, custom roles from templates, and API keys.", "Quản lý thành viên, vai trò tùy chỉnh từ mẫu và khóa API.", true, "users", "api-keys", "host-profile"),
             ]),
     ];
 

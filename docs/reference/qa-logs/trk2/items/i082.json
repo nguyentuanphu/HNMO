@@ -1,0 +1,12 @@
+{
+  "detail": "",
+  "group": "Real money: keep off until every gate passes",
+  "note": "",
+  "order": 82,
+  "source": "Backlog C7",
+  "status": "todo",
+  "title": "Restore/import never turns the money plug-ins on; Stripe live keys refused",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

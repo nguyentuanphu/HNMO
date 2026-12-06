@@ -1,0 +1,12 @@
+{
+  "detail": "Fresh install, host account, website login, server, character, world; open every admin page; fail on any [Error] or 404.",
+  "group": "Phase 0: blocks players or data",
+  "note": "",
+  "order": 18,
+  "source": "#506",
+  "status": "todo",
+  "title": "Release smoke test on the real zip",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

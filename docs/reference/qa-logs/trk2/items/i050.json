@@ -1,0 +1,12 @@
+{
+  "detail": "Replaces about 88 hard-coded Sydney times.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "Antigravity: STARTED in 27a1e783e (#506, 1 Dec 21:42 (reported as i051) AEDT); waiting for CI.",
+  "order": 50,
+  "source": "#506",
+  "status": "doing",
+  "title": "Timezone dropdown on the Dashboard used everywhere",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

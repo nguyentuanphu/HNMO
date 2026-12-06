@@ -62,6 +62,9 @@ public class BankTopUpPending
     /// <summary>Gets or sets the amount that arrived, in VND, when a service reported it.</summary>
     public long? ReceivedVnd { get; set; }
 
+    /// <summary>Gets or sets the bank/provider reference of the transfer that credited this top-up, if any.</summary>
+    public string? TransactionReference { get; set; }
+
     /// <summary>Gets or sets the SHA-256 (hex) of the tickets the player's browser holds to follow this top-up.</summary>
     public List<string> TicketHashes { get; set; } = [];
 

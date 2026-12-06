@@ -15,6 +15,17 @@ using HNMO.GameLogic.Attributes;
 public static class MagicEffectPowerUpExtensions
 {
     /// <summary>
+    /// The master skills which lengthen the effect of their skill by some seconds per skill level: Weakness Strengthener (459)
+    /// and Innovation Strengthener (460), whose Season 9 client tooltips say the duration "increases per level". Half a
+    /// second per level (10 seconds at level 20) is HNMO's value; the suites' data doesn't give one.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<short, float> DurationSecondsPerLevel = new Dictionary<short, float>
+    {
+        [459] = 0.5f,
+        [460] = 0.5f,
+    };
+
+    /// <summary>
     /// Creates the magic effect power up for the given skill entry.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -43,6 +54,20 @@ public static class MagicEffectPowerUpExtensions
         var chanceElementPvp = skill.MagicEffectDef.ChancePvp is { } chancePvp ? player.Attributes!.CreateChanceElement(chancePvp) : chanceElement;
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitions, ref result);
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitionsPvp, ref resultPvp);
+        if (skillEntry.Level > 0)
+        {
+            foreach (var masterSkillEntry in GetMasterSkillEntries(skillEntry))
+            {
+                if (masterSkillEntry?.Skill is { } masterSkill
+                    && DurationSecondsPerLevel.TryGetValue(masterSkill.Number, out var secondsPerLevel))
+                {
+                    var extension = new ConstantElement(secondsPerLevel * masterSkillEntry.Level);
+                    durationElement = new CombinedElement(durationElement, extension);
+                    durationElementPvp = new CombinedElement(durationElementPvp, extension);
+                }
+            }
+        }
+
         skillEntry.PowerUpDuration = durationElement;
         skillEntry.PowerUpDurationPvp = durationElementPvp;
         skillEntry.PowerUpChance = chanceElement;
@@ -72,7 +97,7 @@ public static class MagicEffectPowerUpExtensions
                 IElement powerUp = player.Attributes!.CreateElement(powerUpDef);
                 if (skillEntry.Level > 0)
                 {
-                    foreach (var masterSkillEntry in GetMasterSkillEntries(skillEntry))
+                    foreach (var masterSkillEntry in GetMasterSkillEntries(skillEntry).OfType<SkillEntry>())
                     {
                         var extendsDuration = masterSkillEntry.Skill?.MasterDefinition?.ExtendsDuration ?? false;
                         if (extendsDuration && !durationExtended)
@@ -102,13 +127,13 @@ public static class MagicEffectPowerUpExtensions
             }
         }
 
-        IEnumerable<SkillEntry> GetMasterSkillEntries(SkillEntry masterSkillEntry)
+        IEnumerable<SkillEntry?> GetMasterSkillEntries(SkillEntry masterSkillEntry)
         {
             yield return masterSkillEntry;
 
             foreach (var masterSkill in skillEntry.Skill.GetBaseSkills(true))
             {
-                yield return player.SkillList!.GetSkill((ushort)masterSkill.Number)!;
+                yield return player.SkillList!.GetSkill((ushort)masterSkill.Number);
             }
         }
 

@@ -1,0 +1,1120 @@
+Group,Number,Width,Height,IsStorable,IsTradable,Durability,name_en
+0,0,1,2,t,t,20,Kris
+0,1,1,3,t,t,22,Short Sword
+0,2,1,3,t,t,23,Rapier
+0,3,1,3,t,t,27,Katache
+0,4,1,3,t,t,24,Sword of Assassin
+0,5,1,3,t,t,39,Blade
+0,6,1,3,t,t,30,Gladius
+0,7,1,3,t,t,34,Falchion
+0,8,1,3,t,t,36,Serpent Sword
+0,9,2,3,t,t,40,Sword of Salamander
+0,10,2,4,t,t,50,Light Saber
+0,11,2,3,t,t,54,Legendary Sword
+0,12,2,3,t,t,66,Heliacal Sword
+0,13,1,3,t,t,43,Double Blade
+0,14,1,3,t,t,50,Lighting Sword
+0,15,2,3,t,t,60,Giant Sword
+0,16,1,4,t,t,84,Sword of Destruction
+0,17,2,4,t,t,89,Dark Breaker
+0,18,2,3,t,t,86,Thunder Blade
+0,19,1,4,t,t,168,Divine Sword of Archangel
+0,20,1,4,t,t,90,Knight Blade
+0,21,2,4,t,t,100,Dark Reign Blade
+0,22,1,4,t,t,95,Bone Blade
+0,23,2,4,t,t,110,Explosion Blade
+0,24,2,4,t,t,90,Daybreak
+0,25,2,4,t,t,90,Sword Dancer
+0,26,1,4,t,t,90,Flamberge
+0,27,1,4,t,t,90,Sword Breaker
+0,28,1,4,t,t,90,Imperial Sword
+0,29,1,4,t,t,80,Sonic Blade
+0,30,1,4,t,t,90,Asura
+0,31,2,4,t,t,93,Rune Blade
+0,32,1,2,t,t,65,Sacred Glove
+0,33,1,2,t,t,77,Storm Hard Glove
+0,34,1,2,t,t,86,Piercing Blade Glove
+0,35,1,2,t,t,98,Phoenix Soul Star
+0,36,1,4,t,t,90,Cyclone Sword
+0,37,2,4,t,t,130,Blast Break
+0,38,1,2,t,t,90,Frick Large Glove
+0,41,2,2,t,t,255,Pandora Pick
+1,0,1,3,t,t,18,Small Axe
+1,1,1,3,t,t,20,Hand Axe
+1,2,1,3,t,t,26,Double Axe
+1,3,1,3,t,t,28,Tomahawk
+1,4,1,3,t,t,32,Elven Axe
+1,5,2,3,t,t,36,Battle Axe
+1,6,2,3,t,t,44,Nikkea Axe
+1,7,2,3,t,t,55,Larkan Axe
+1,8,2,3,t,t,65,Crescent Axe
+2,0,1,3,t,t,21,Mace
+2,1,1,3,t,t,25,Morning Star
+2,2,1,3,t,t,32,Flail
+2,3,2,3,t,t,50,Great Hammer
+2,4,2,3,t,t,72,Crystal Morning Star
+2,5,2,4,t,t,76,Crystal Sword
+2,6,2,4,t,t,80,Chaos Dragon Axe
+2,7,1,3,t,t,50,Elemental Mace
+2,8,1,3,t,t,40,Battle Scepter
+2,9,1,3,t,t,45,Master Scepter
+2,10,1,4,t,t,65,Great Scepter
+2,11,1,4,t,t,72,Lord Scepter
+2,12,1,4,t,t,84,Great Lord Scepter
+2,13,1,4,t,t,90,Divine Scepter of Archangel
+2,14,1,4,t,t,95,Soleil Scepter
+2,15,1,4,t,t,78,Shining Scepter
+2,16,1,3,t,t,80,Frost Mace
+2,17,1,4,t,t,90,Absolute Scepter
+2,18,1,4,t,t,86,Stryker Scepter
+2,19,1,4,t,t,78,Thunderbolt
+2,20,2,4,t,t,120,Horn of Steal
+3,0,2,4,t,t,56,Light Spear
+3,1,2,4,t,t,42,Spear
+3,2,2,4,t,t,34,Dragon Lance
+3,3,2,4,t,t,44,Giant Trident
+3,4,2,4,t,t,58,Serpent Spear
+3,5,2,4,t,t,38,Double Poleaxe
+3,6,2,4,t,t,40,Halberd
+3,7,2,4,t,t,54,Berdysh
+3,8,2,4,t,t,68,Great Scythe
+3,9,2,4,t,t,74,Bill of Balrog
+3,10,2,4,t,t,85,Dragon Spear
+3,11,2,4,t,t,90,Beuroba
+3,12,2,4,t,t,85,Magmus Peer
+4,0,2,3,t,t,20,Short Bow
+4,1,2,3,t,t,24,Bow
+4,2,2,3,t,t,28,Elven Bow
+4,3,2,3,t,t,36,Battle Bow
+4,4,2,4,t,t,43,Tiger Bow
+4,5,2,4,t,t,48,Silver Bow
+4,6,2,4,t,t,68,Chaos Nature Bow
+4,7,1,1,t,t,255,Bolt
+4,8,2,2,t,t,22,Crossbow
+4,9,2,2,t,t,26,Golden Crossbow
+4,10,2,2,t,t,31,Arquebus
+4,11,2,3,t,t,40,Light Crossbow
+4,12,2,3,t,t,45,Serpent Crossbow
+4,13,2,3,t,t,56,Bluewing Crossbow
+4,14,2,3,t,t,60,Aquagold Crossbow
+4,15,1,1,t,t,255,Arrows
+4,16,2,4,t,t,72,Saint Crossbow
+4,17,2,4,t,t,76,Celestial Bow
+4,18,2,3,t,t,200,Divine Crossbow of Archangel
+4,19,2,3,t,t,80,Great Reign Crossbow
+4,20,2,4,t,t,86,Arrow Viper Bow
+4,21,2,4,t,t,93,Sylph Wind Bow
+4,22,2,4,t,t,70,Albatross Bow
+4,23,2,4,t,t,80,Stinger Bow
+4,24,2,4,t,t,88,Air Lyn Bow
+4,25,2,4,t,t,70,Angelic Bow
+4,26,2,3,t,t,90,Devil Crossbow
+5,0,1,3,t,t,20,Skull Staff
+5,1,2,3,t,t,38,Angelic Staff
+5,2,2,3,t,t,50,Serpent Staff
+5,3,2,4,t,t,60,Thunder Staff
+5,4,2,4,t,t,65,Gorgon Staff
+5,5,1,4,t,t,66,Legendary Staff
+5,6,1,4,t,t,70,Staff of Resurrection
+5,7,2,4,t,t,70,Chaos Lightning Staff
+5,8,2,4,t,t,85,Staff of Destruction
+5,9,1,4,t,t,91,Dragon Soul Staff
+5,10,1,4,t,t,182,Divine Staff of Archangel
+5,11,1,4,t,t,95,Staff of Kundun
+5,12,1,4,t,t,100,Grand Viper Staff
+5,13,1,4,t,t,78,Platina Staff
+5,14,1,4,t,t,50,Mistery Stick
+5,15,1,4,t,t,60,Violent Wind Stick
+5,16,1,4,t,t,65,Red Wing Stick
+5,17,1,4,t,t,81,Ancient Stick
+5,18,1,4,t,t,91,Demonic Stick
+5,19,1,4,t,t,95,Storm Blitz Stick
+5,20,1,4,t,t,100,Eternal Wing Stick
+5,21,1,2,t,t,60,Book of Sahamutt
+5,22,1,2,t,t,65,Book of Neil
+5,23,1,2,t,t,50,Book of Lagle
+5,30,1,4,t,t,91,Deadly Staff
+5,31,1,4,t,t,182,Imperial Staff
+5,32,1,4,t,t,130,Summon Spirit Stick
+5,33,1,4,t,t,78,Chromatic Staff
+5,34,1,4,t,t,98,Raven Stick
+5,35,1,4,t,t,80,Miracle Staff
+5,36,1,4,t,t,182,Divine Stick of Archangel
+5,37,2,4,t,t,110,Spite Staff
+6,0,2,2,t,t,22,Small Shield
+6,1,2,2,t,t,28,Horn Shield
+6,2,2,2,t,t,32,Kite Shield
+6,3,2,2,t,t,36,Elven Shield
+6,4,2,2,t,t,24,Buckler
+6,5,2,2,t,t,44,Dragon Slayer Shield
+6,6,2,2,t,t,34,Skull Shield
+6,7,2,2,t,t,40,Spiked Shield
+6,8,2,2,t,t,46,Tower Shield
+6,9,2,2,t,t,38,Plate Shield
+6,10,2,2,t,t,35,Big Round Shield
+6,11,2,2,t,t,48,Serpent Shield
+6,12,2,2,t,t,52,Bronze Shield
+6,13,2,2,t,t,60,Dragon Shield
+6,14,2,3,t,t,50,Legendary Shield
+6,15,2,3,t,t,55,Grand Soul Shield
+6,16,2,2,t,t,51,Elemental Shield
+6,17,2,2,t,t,51,Crimson Glory
+6,18,2,2,t,t,51,Salamander Shield
+6,19,2,2,t,t,51,Frost Barrier
+6,20,2,2,t,t,51,Guardian Shield
+6,21,2,2,t,t,65,Cross Shield
+6,22,2,2,t,t,90,Lazy Wind Shield
+6,23,2,2,t,t,90,Light Lord Shield
+6,24,2,2,t,t,90,Dark Devil Shield
+6,25,2,2,t,t,90,Magic Knight Shield
+6,26,2,2,t,t,90,Ambition Shield
+7,0,2,2,t,t,34,Bronze Helm
+7,1,2,2,t,t,68,Dragon Helm
+7,2,2,2,t,t,28,Pad Helm
+7,3,2,2,t,t,42,Legendary Helm
+7,4,2,2,t,t,30,Bone Helm
+7,5,2,2,t,t,30,Leather Helm
+7,6,2,2,t,t,40,Scale Helm
+7,7,2,2,t,t,36,Sphinx Mask
+7,8,2,2,t,t,44,Brass Helm
+7,9,2,2,t,t,50,Plate Helm
+7,10,2,2,t,t,22,Vine Helm
+7,11,2,2,t,t,26,Silk Helm
+7,12,2,2,t,t,32,Wind Helm
+7,13,2,2,t,t,38,Spirit Helm
+7,14,2,2,t,t,45,Guardian Helm
+7,16,2,2,t,t,74,Black Dragon Helm
+7,17,2,2,t,t,80,Dark Phoenix Helm
+7,18,2,2,t,t,67,Grand Soul Helm
+7,19,2,2,t,t,74,Divine Helm
+7,21,2,2,t,t,86,Great Dragon Helm
+7,22,2,2,t,t,75,Dark Soul Helm
+7,24,2,2,t,t,80,Red Spirit Helm
+7,25,2,2,t,t,42,Light Plate Mask
+7,26,2,2,t,t,56,Adamantine Mask
+7,27,2,2,t,t,70,Dark Steel Mask
+7,28,2,2,t,t,78,Dark Master Mask
+7,29,2,2,t,t,90,Dragon Knight Helm
+7,30,2,2,t,t,86,Venom Mist Helm
+7,31,2,2,t,t,86,Sylphid Ray Helm
+7,33,2,2,t,t,82,Sunlight Mask
+7,34,2,2,t,t,72,Ashcrow Helm
+7,35,2,2,t,t,54,Eclipse Helm
+7,36,2,2,t,t,59,Iris Helm
+7,38,2,2,t,t,74,Glorious Mask
+7,39,2,2,t,t,36,Mistery Helm
+7,40,2,2,t,t,42,Red Wing Helm
+7,41,2,2,t,t,54,Ancient Helm
+7,42,2,2,t,t,67,Black Rose Helm
+7,43,2,2,t,t,75,Aura Helm
+7,44,2,2,t,t,86,Eternal Wing Helm
+7,45,2,2,t,t,86,Titan Helm
+7,46,2,2,t,t,86,Brave Helm
+7,49,2,2,t,t,86,Seraphim Helm
+7,50,2,2,t,t,86,Faith Helm
+7,51,2,2,t,t,86,Paewang Mask
+7,52,2,2,t,t,86,Hades Helm
+7,54,2,2,t,t,90,Lazy Wind Helm
+7,55,2,2,t,t,90,Dark Devil Helm
+7,56,2,2,t,t,90,Sticky Helm
+7,58,2,2,t,t,90,Ambition Mask
+7,59,2,2,t,t,52,Sacred Helm
+7,60,2,2,t,t,68,Storm Hard Helm
+7,61,2,2,t,t,82,Piercing Helm
+7,62,2,2,f,f,255,Scale Helm
+7,63,2,2,f,f,255,Silk Helm
+7,64,2,2,f,f,255,Sphinx Helm
+7,65,2,2,f,f,255,Violent Wind Helm
+7,66,2,2,f,f,255,Adamantine Mask
+7,67,2,2,f,f,255,Dragon Helm
+7,68,2,2,f,f,255,Guardian Helm
+7,69,2,2,f,f,255,Legendary Helm
+7,70,2,2,f,f,255,Red Wing Helm
+7,72,2,2,f,f,255,Storm Jahad Helm
+7,73,2,2,t,t,88,Phoenix Soul Helmet
+7,74,2,2,t,t,90,Stormwing Helm
+7,75,2,2,t,t,90,Light Lord Helmet
+7,77,2,2,t,t,1,Bloody Dragon Helm
+8,0,2,2,t,t,34,Bronze Armor
+8,1,2,3,t,t,68,Dragon Armor
+8,2,2,2,t,t,28,Pad Armor
+8,3,2,2,t,t,42,Legendary Armor
+8,4,2,2,t,t,30,Bone Armor
+8,5,2,3,t,t,30,Leather Armor
+8,6,2,2,t,t,40,Scale Armor
+8,7,2,3,t,t,36,Sphinx Armor
+8,8,2,2,t,t,44,Brass Armor
+8,9,2,2,t,t,50,Plate Armor
+8,10,2,2,t,t,22,Vine Armor
+8,11,2,2,t,t,26,Silk Armor
+8,12,2,2,t,t,32,Wind Armor
+8,13,2,2,t,t,38,Spirit Armor
+8,14,2,2,t,t,45,Guardian Armor
+8,15,2,3,t,t,80,Storm Crow Armor
+8,16,2,3,t,t,74,Black Dragon Armor
+8,17,2,3,t,t,80,Dark Phoenix Armor
+8,18,2,3,t,t,67,Grand Soul Armor
+8,19,2,2,t,t,74,Divine Armor
+8,20,2,3,t,t,82,Thunder Hawk Armor
+8,21,2,3,t,t,86,Great Dragon Armor
+8,22,2,3,t,t,75,Dark Soul Armor
+8,23,2,3,t,t,90,Hurricane Armor
+8,24,2,2,t,t,80,Red Sprit Armor
+8,25,2,3,t,t,42,Light Plate Armor
+8,26,2,3,t,t,56,Adamantine Armor
+8,27,2,3,t,t,70,Dark Steel Armor
+8,28,2,3,t,t,78,Dark Master Armor
+8,29,2,3,t,t,90,Dragon Knight Armor
+8,30,2,3,t,t,86,Venom Mist Armor
+8,31,2,3,t,t,86,Sylphid Ray Armor
+8,32,2,3,t,t,95,Volcano Armor
+8,33,2,3,t,t,82,Sunlight Armor
+8,34,2,3,t,t,72,Ashcrow Armor
+8,35,2,3,t,t,54,Eclipse Armor
+8,36,2,3,t,t,59,Iris Armor
+8,37,2,3,t,t,81,Valiant Armor
+8,38,2,3,t,t,74,Glorious Armor
+8,39,2,2,t,t,36,Mistery Armor
+8,40,2,2,t,t,42,Red Wing Armor
+8,41,2,2,t,t,54,Ancient Armor
+8,42,2,2,t,t,67,Black Rose Armor
+8,43,2,2,t,t,75,Aura Armor
+8,44,2,2,t,t,86,Eternal Wing Armor
+8,45,2,3,t,t,86,Titan Armor
+8,46,2,3,t,t,86,Brave Armor
+8,47,2,3,t,t,86,Phantom Armor
+8,48,2,3,t,t,86,Destroy Armor
+8,49,2,2,t,t,86,Seraphim Armor
+8,50,2,2,t,t,86,Faith Armor
+8,51,2,3,t,t,86,Paewang Armor
+8,52,2,3,t,t,86,Hades Armor
+8,54,2,3,t,t,90,Lazy Wind Armor
+8,55,2,3,t,t,90,Dark Devil Armor
+8,56,2,2,t,t,90,Sticky Armor
+8,57,2,3,t,t,90,Hell Night Armor
+8,58,2,3,t,t,90,Ambition Armor
+8,59,2,3,t,t,52,Sacred Armor
+8,60,2,3,t,t,68,Storm Hard Armor
+8,61,2,3,t,t,82,Piercing Armor
+8,62,2,2,f,f,255,Scale Armor
+8,63,2,2,f,f,255,Silk Armor
+8,64,2,3,f,f,255,Sphinx Armor
+8,65,2,2,f,f,255,Violent Wind Armor
+8,66,2,3,f,f,255,Adamantine Armor
+8,67,2,3,f,f,255,Dragon Armor
+8,68,2,2,f,f,255,Guardian Armor
+8,69,2,2,f,f,255,Legendary Armor
+8,70,2,2,f,f,255,Red Wing Armor
+8,71,2,3,f,f,255,Atlans Armor
+8,72,2,3,f,f,255,Storm Jahad Armor
+8,73,2,3,t,t,88,Phoenix Soul Armor
+8,74,2,3,t,t,90,Stormwing Armor
+8,75,2,2,t,t,90,Light Lord Armor
+8,76,2,3,t,t,90,Magic Knight Armor
+8,77,2,3,t,t,90,Bloody Dragon Armor
+9,0,2,2,t,t,34,Bronze Pants
+9,1,2,2,t,t,68,Dragon Pants
+9,2,2,2,t,t,28,Pad Pants
+9,3,2,2,t,t,42,Legendary Pants
+9,4,2,2,t,t,30,Bone Pants
+9,5,2,2,t,t,30,Leather Pants
+9,6,2,2,t,t,40,Scale Pants
+9,7,2,2,t,t,36,Sphinx Pants
+9,8,2,2,t,t,44,Brass Pants
+9,9,2,2,t,t,50,Plate Pants
+9,10,2,2,t,t,22,Vine Pants
+9,11,2,2,t,t,26,Silk Pants
+9,12,2,2,t,t,32,Wind Pants
+9,13,2,2,t,t,38,Spirit Pants
+9,14,2,2,t,t,45,Guardian Pants
+9,15,2,2,t,t,80,Storm Crow Pants
+9,16,2,2,t,t,74,Black Dragon Pants
+9,17,2,2,t,t,80,Dark Phoenix Pants
+9,18,2,2,t,t,67,Grand Soul Pants
+9,19,2,2,t,t,74,Divine Pants
+9,20,2,2,t,t,82,Thunder Hawk Pants
+9,21,2,2,t,t,86,Great Dragon Pants
+9,22,2,2,t,t,75,Dark Soul Pants
+9,23,2,2,t,t,90,Hurricane Pants
+9,24,2,2,t,t,80,Red Spirit Pants
+9,25,2,2,t,t,42,Light Plate Pants
+9,26,2,2,t,t,56,Adamantine Pants
+9,27,2,2,t,t,70,Dark Steel Pants
+9,28,2,2,t,t,78,Dark Master Pants
+9,29,2,2,t,t,90,Dragon Knight Pants
+9,30,2,2,t,t,86,Venom Mist Pants
+9,31,2,2,t,t,86,Sylphid Ray Pants
+9,32,2,2,t,t,95,Volcano Pants
+9,33,2,2,t,t,82,Sunlight Pants
+9,34,2,2,t,t,72,Ashcrow Pants
+9,35,2,2,t,t,54,Eclipse Pants
+9,36,2,2,t,t,59,Iris Pants
+9,37,2,2,t,t,81,Valiant Pants
+9,38,2,2,t,t,74,Glorious Pants
+9,39,2,2,t,t,36,Mistery Pants
+9,40,2,2,t,t,42,Red Wing Pants
+9,41,2,2,t,t,54,Ancient Pants
+9,42,2,2,t,t,67,Black Rose Pants
+9,43,2,2,t,t,75,Aura Pants
+9,44,2,2,t,t,86,Eternal Wing Pants
+9,45,2,2,t,t,86,Titan Pants
+9,46,2,2,t,t,86,Brave Pants
+9,47,2,2,t,t,86,Phantom Pants
+9,48,2,2,t,t,86,Destroy Pants
+9,49,2,2,t,t,86,Seraphim Pants
+9,50,2,2,t,t,86,Faith Pants
+9,51,2,2,t,t,86,Paewang Pants
+9,52,2,2,t,t,86,Hades Pants
+9,54,2,2,t,t,90,Lazy Wind Pants
+9,55,2,2,t,t,90,Dark Devil Pants
+9,56,2,2,t,t,90,Sticky Pants
+9,57,2,2,t,t,90,Hell Night Pants
+9,58,2,2,t,t,90,Ambition Pants
+9,59,2,2,t,t,52,Sacred Pants
+9,60,2,2,t,t,68,Storm Hard Pants
+9,61,2,2,t,t,82,Piercing Pants
+9,62,2,2,f,f,255,Scale Pants
+9,63,2,2,f,f,255,Silk Pants
+9,64,2,2,f,f,255,Sphinx Pants
+9,65,2,2,f,f,255,Violent Wind Pants
+9,66,2,2,f,f,255,Adamantine Pants
+9,67,2,2,f,f,255,Dragon Pants
+9,68,2,2,f,f,255,Guardian Pants
+9,69,2,2,f,f,255,Legendary Pants
+9,70,2,2,f,f,255,Red Wing Pants
+9,71,2,2,f,f,255,Atlans Pants
+9,72,2,2,f,f,255,Storm Jahad Pants
+9,73,2,2,t,t,88,Phoenix Soul Pants
+9,74,2,2,t,t,90,Stormwing Pants
+9,75,2,2,t,t,90,Light Lord Pants
+9,76,2,2,t,t,90,Magic Knight Pants
+9,77,2,2,t,t,90,Bloody Dragon Pants
+10,0,2,2,t,t,34,Bronze Gloves
+10,1,2,2,t,t,68,Dragon Gloves
+10,2,2,2,t,t,28,Pad Gloves
+10,3,2,2,t,t,42,Legendary Gloves
+10,4,2,2,t,t,30,Bone Gloves
+10,5,2,2,t,t,30,Leather Gloves
+10,6,2,2,t,t,40,Scale Gloves
+10,7,2,2,t,t,36,Sphinx Gloves
+10,8,2,2,t,t,44,Brass Gloves
+10,9,2,2,t,t,50,Plate Gloves
+10,10,2,2,t,t,22,Vine Gloves
+10,11,2,2,t,t,26,Silk Gloves
+10,12,2,2,t,t,32,Wind Gloves
+10,13,2,2,t,t,38,Spirit Gloves
+10,14,2,2,t,t,45,Guardian Gloves
+10,15,2,2,t,t,80,Storm Crow Gloves
+10,16,2,2,t,t,74,Black Dragon Gloves
+10,17,2,2,t,t,80,Dark Phoenix Gloves
+10,18,2,2,t,t,67,Grand Soul Gloves
+10,19,2,2,t,t,74,Divine Gloves
+10,20,2,2,t,t,82,Thunder Hawk Gloves
+10,21,2,2,t,t,86,Great Dragon Gloves
+10,22,2,2,t,t,75,Dark Soul Gloves
+10,23,2,2,t,t,90,Hurricane Gloves
+10,24,2,2,t,t,80,Red Spirit Gloves
+10,25,2,2,t,t,42,Light Plate Gloves
+10,26,2,2,t,t,56,Adamantine Gloves
+10,27,2,2,t,t,70,Dark Steel Gloves
+10,28,2,2,t,t,78,Dark Master Gloves
+10,29,2,2,t,t,90,Dragon Knight Gloves
+10,30,2,2,t,t,86,Venom Mist Gloves
+10,31,2,2,t,t,86,Sylphid Ray Gloves
+10,32,2,2,t,t,95,Volcano Gloves
+10,33,2,2,t,t,82,Sunlight Gloves
+10,34,2,2,t,t,72,Ashcrow Gloves
+10,35,2,2,t,t,54,Eclipse Gloves
+10,36,2,2,t,t,59,Iris Gloves
+10,37,2,2,t,t,81,Valiant Gloves
+10,38,2,2,t,t,74,Glorious Gloves
+10,39,2,2,t,t,36,Mistery Gloves
+10,40,2,2,t,t,42,Red Wing Gloves
+10,41,2,2,t,t,54,Ancient Gloves
+10,42,2,2,t,t,67,Black Rose Gloves
+10,43,2,2,t,t,75,Aura Gloves
+10,44,2,2,t,t,86,Eternal Wing Gloves
+10,45,2,2,t,t,86,Titan Gloves
+10,46,2,2,t,t,86,Brave Gloves
+10,47,2,2,t,t,86,Phantom Gloves
+10,48,2,2,t,t,86,Destroy Gloves
+10,49,2,2,t,t,86,Seraphim Gloves
+10,50,2,2,t,t,86,Faith Gloves
+10,51,2,2,t,t,86,Paewang Gloves
+10,52,2,2,t,t,86,Hades Gloves
+10,54,2,2,t,t,90,Lazy Wind Gloves
+10,55,2,2,t,t,90,Dark Devil Gloves
+10,56,2,2,t,t,90,Sticky Gloves
+10,57,2,2,t,t,90,Hell Night Gloves
+10,58,2,2,t,t,90,Ambition Gloves
+10,62,2,2,f,f,255,Scale Gloves
+10,63,2,2,f,f,255,Silk Gloves
+10,64,2,2,f,f,255,Sphinx Gloves
+10,65,2,2,f,f,255,Violent Wind Gloves
+10,66,2,2,f,f,255,Adamantine Gloves
+10,67,2,2,f,f,255,Dragon Gloves
+10,68,2,2,f,f,255,Guardian Gloves
+10,69,2,2,f,f,255,Legendary Gloves
+10,70,2,2,f,f,255,Red Wing Gloves
+10,71,2,2,f,f,255,Atlans Gloves
+10,74,2,2,t,t,90,Stormwing Gloves
+10,75,2,2,t,t,90,Light Lord Gloves
+10,76,2,2,t,t,90,Magic Knight Gloves
+10,77,2,2,t,t,0,Bloody Dragon Gloves
+11,0,2,2,t,t,34,Bronze Boots
+11,1,2,2,t,t,68,Dragon Boots
+11,2,2,2,t,t,28,Pad Boots
+11,3,2,2,t,t,42,Legendary Boots
+11,4,2,2,t,t,30,Bone Boots
+11,5,2,2,t,t,30,Leather Boots
+11,6,2,2,t,t,40,Scale Boots
+11,7,2,2,t,t,36,Sphinx Boots
+11,8,2,2,t,t,44,Brass Boots
+11,9,2,2,t,t,50,Plate Boots
+11,10,2,2,t,t,22,Vine Boots
+11,11,2,2,t,t,26,Silk Boots
+11,12,2,2,t,t,32,Wind Boots
+11,13,2,2,t,t,38,Spirit Boots
+11,14,2,2,t,t,45,Guardian Boots
+11,15,2,2,t,t,80,Storm Crow Boots
+11,16,2,2,t,t,74,Black Dragon Boots
+11,17,2,2,t,t,80,Dark Phoenix Boots
+11,18,2,2,t,t,67,Grand Soul Boots
+11,19,2,2,t,t,74,Divine Boots
+11,20,2,2,t,t,82,Thunder Hawk Boots
+11,21,2,2,t,t,86,Great Dragon Boots
+11,22,2,2,t,t,75,Dark Soul Boots
+11,23,2,2,t,t,90,Hurricane Boots
+11,24,2,2,t,t,80,Red Spirit Boots
+11,25,2,2,t,t,42,Light Plate Boots
+11,26,2,2,t,t,56,Adamantine Boots
+11,27,2,2,t,t,70,Dark Steel Boots
+11,28,2,2,t,t,78,Dark Master Boots
+11,29,2,2,t,t,90,Dragon Knight Boots
+11,30,2,2,t,t,86,Venom Mist Boots
+11,31,2,2,t,t,86,Sylphid Ray Boots
+11,32,2,2,t,t,95,Volcano Boots
+11,33,2,2,t,t,82,Sunlight Boots
+11,34,2,2,t,t,72,Ashcrow Boots
+11,35,2,2,t,t,54,Eclipse Boots
+11,36,2,2,t,t,59,Iris Boots
+11,37,2,2,t,t,81,Valiant Boots
+11,38,2,2,t,t,74,Glorious Boots
+11,39,2,2,t,t,36,Mistery Boots
+11,40,2,2,t,t,42,Red Wing Boots
+11,41,2,2,t,t,54,Ancient Boots
+11,42,2,2,t,t,67,Black Rose Boots
+11,43,2,2,t,t,75,Aura Boots
+11,44,2,2,t,t,86,Eternal Wing Boots
+11,45,2,2,t,t,86,Titan Boots
+11,46,2,2,t,t,86,Brave Boots
+11,47,2,2,t,t,86,Phantom Boots
+11,48,2,2,t,t,86,Destroy Boots
+11,49,2,2,t,t,86,Seraphim Boots
+11,50,2,2,t,t,86,Faith Boots
+11,51,2,2,t,t,86,Phaewang Boots
+11,52,2,2,t,t,86,Hades Boots
+11,54,2,2,t,t,90,Lazy Wind Boots
+11,55,2,2,t,t,90,Dark Devil Boots
+11,56,2,2,t,t,90,Sticky Boots
+11,57,2,2,t,t,90,Hell Night Boots
+11,58,2,2,t,t,90,Ambition Boots
+11,59,2,2,t,t,52,Sacred Boots
+11,60,2,2,t,t,68,Storm Hard Boots
+11,61,2,2,t,t,82,Piercing Boots
+11,62,2,2,f,f,255,Scale Boots
+11,63,2,2,f,f,255,Silk Boots
+11,64,2,2,f,f,255,Sphinx Boots
+11,65,2,2,f,f,255,Violent Wind Boots
+11,66,2,2,f,f,255,Adamantine Boots
+11,67,2,2,f,f,255,Dragon Boots
+11,68,2,2,f,f,255,Guardian Boots
+11,69,2,2,f,f,255,Legendary Boots
+11,70,2,2,f,f,255,Red Wing Boots
+11,71,2,2,f,f,255,Atlans Boots
+11,72,2,2,f,f,255,Storm Jahad Boots
+11,73,2,2,t,t,88,Phoenix Soul Boots
+11,74,2,2,t,t,90,Stormwing Boots
+11,75,2,2,t,t,90,Light Lord Boots
+11,76,2,2,t,t,90,Magic Knight Boots
+11,77,2,2,t,t,90,Bloody Dragon Boots
+12,0,3,2,t,t,200,Wings of Elf
+12,1,5,3,t,t,200,Wings of Heaven
+12,2,5,2,t,t,200,Wings of Satan
+12,3,5,3,t,t,200,Wings of Spirits
+12,4,5,3,t,t,200,Wings of Soul
+12,5,3,3,t,t,200,Wings of Dragon
+12,6,4,2,t,t,200,Wings of Darkness
+12,7,1,1,t,t,1,Orb of Twisting Slash
+12,8,1,1,t,t,1,Orb of Healing
+12,9,1,1,t,t,1,Orb of Greater Defense
+12,10,1,1,t,t,1,Orb of Greater Damage
+12,11,1,1,t,t,1,Orb of Summoning
+12,12,1,1,t,t,1,Orb of Rageful Blow
+12,13,1,1,t,t,1,Orb of Impale
+12,14,1,1,t,t,1,Orb of Greater Fortitude
+12,15,1,1,t,t,1,Jewel of Chaos
+12,16,1,1,t,t,1,Orb of Fire Slash
+12,17,1,1,t,t,1,Orb of Penetration
+12,18,1,1,t,t,1,Orb of Ice Arrow
+12,19,1,1,t,t,1,Orb of Death Stab
+12,20,1,1,t,t,1,Gem of Secret
+12,21,1,2,t,t,1,Scroll of FireBurst
+12,22,1,2,t,t,1,Scroll of Summon
+12,23,1,2,t,t,1,Scroll of Critical Damage
+12,24,1,2,t,t,1,Scroll of Electric Spark
+12,30,1,1,t,t,1,Packed Jewel of Bless
+12,31,1,1,t,t,1,Packed Jewel of Soul
+12,32,1,1,t,t,1,Red Ribbon Box
+12,33,1,1,t,t,1,Green Ribbon Box
+12,34,1,1,t,t,1,Blue Ribbon Box
+12,35,1,2,t,t,1,Scroll of Fire Scream
+12,36,4,3,t,t,220,Wing of Storm
+12,37,4,3,t,t,220,Wing of Eternal
+12,38,4,3,t,t,220,Wing of Illusion
+12,39,4,3,t,t,220,Wing of Ruin
+12,40,2,3,t,t,220,Cape of Emperor
+12,41,4,2,t,t,200,Wings of Curse
+12,42,4,3,t,t,200,Wings of Despair
+12,43,4,3,t,t,220,Wing of Dimension
+12,44,1,1,t,t,1,Crystal of Destruction
+12,45,1,1,t,t,1,Crystal of Multi-Shot
+12,46,1,1,t,t,1,Crystal of Recovery
+12,47,1,1,t,t,1,Crystal of Flame Strike
+12,48,1,2,t,t,1,Scroll of Chaotic Diseier
+12,49,2,3,t,t,200,Cape of Fighter
+12,50,2,3,t,t,220,Cape of Overrule
+12,60,1,1,t,t,1,Seed (Fire)
+12,61,1,1,t,t,1,Seed (Water)
+12,62,1,1,t,t,1,Seed (Ice)
+12,63,1,1,t,t,1,Seed (Wind)
+12,64,1,1,t,t,1,Seed (Lightning)
+12,65,1,1,t,t,1,Seed (Earth)
+12,70,1,1,t,t,1,Sphere (Mono)
+12,71,1,1,t,t,1,Sphere (Di)
+12,72,1,1,t,t,1,Sphere (Tri)
+12,73,1,1,t,t,1,Sphere (4)
+12,74,1,1,t,t,1,Sphere (5)
+12,100,1,1,t,t,1,Seed Sphere (Fire) (1)
+12,101,1,1,t,t,1,Seed Sphere (Water) (1)
+12,102,1,1,t,t,1,Seed Sphere (Ice) (1)
+12,103,1,1,t,t,1,Seed Sphere (Wind) (1)
+12,104,1,1,t,t,1,Seed Sphere (Lightning) (1)
+12,105,1,1,t,t,1,Seed Sphere (Earth) (1)
+12,106,1,1,t,t,1,Seed Sphere (Fire) (2)
+12,107,1,1,t,t,1,Seed Sphere (Water) (2)
+12,108,1,1,t,t,1,Seed Sphere (Ice) (2)
+12,109,1,1,t,t,1,Seed Sphere (Wind) (2)
+12,110,1,1,t,t,1,Seed Sphere (Lightning) (2)
+12,111,1,1,t,t,1,Seed Sphere (Earth) (2)
+12,112,1,1,t,t,1,Seed Sphere (Fire) (3)
+12,113,1,1,t,t,1,Seed Sphere (Water) (3)
+12,114,1,1,t,t,1,Seed Sphere (Ice) (3)
+12,115,1,1,t,t,1,Seed Sphere (Wind) (3)
+12,116,1,1,t,t,1,Seed Sphere (Lightning) (3)
+12,117,1,1,t,t,1,Seed Sphere (Earth) (3)
+12,118,1,1,t,t,1,Seed Sphere (Fire) (4)
+12,119,1,1,t,t,1,Seed Sphere (Water) (4)
+12,120,1,1,t,t,1,Seed Sphere (Ice) (4)
+12,121,1,1,t,t,1,Seed Sphere (Wind) (4)
+12,122,1,1,t,t,1,Seed Sphere (Lightning) (4)
+12,123,1,1,t,t,1,Seed Sphere (Earth) (4)
+12,124,1,1,t,t,1,Seed Sphere (Fire) (5)
+12,125,1,1,t,t,1,Seed Sphere (Water) (5)
+12,126,1,1,t,t,1,Seed Sphere (Ice) (5)
+12,127,1,1,t,t,1,Seed Sphere (Wind) (5)
+12,128,1,1,t,t,1,Seed Sphere (Lightning) (5)
+12,129,1,1,t,t,1,Seed Sphere (Earth) (5)
+12,130,2,2,t,f,200,Small Cape of Lord
+12,131,3,2,t,f,200,Small Wing of Curse
+12,132,3,2,t,f,200,Small Wings of Elf
+12,133,3,2,t,f,200,Small Wings of Heaven
+12,134,3,2,t,f,200,Small Wings of Satan
+12,135,2,2,t,f,200,Little Warrior's Cloak
+12,136,1,1,t,t,1,Packed Jewel of Life
+12,137,1,1,t,t,1,Packed Jewel of Creation
+12,138,1,1,t,t,1,Packed Jewel of Guardian
+12,139,1,1,t,t,1,Packed Gemstone
+12,140,1,1,t,t,1,Packed Jewel of Harmony
+12,141,1,1,t,t,1,Packed Jewel of Chaos
+12,142,1,1,t,t,1,Packed Lower refine stone
+12,143,1,1,t,t,1,Packed Higher refine stone
+12,144,1,1,t,t,5,Mithril Fragment
+12,145,1,1,t,t,1,Mithril
+12,146,1,1,t,t,5,Elixir Fragment
+12,147,1,1,t,t,1,Elixir
+12,148,1,1,t,t,1,Mithril Fragment Bunch
+12,149,1,1,t,t,1,Elixir Fragment Bunch
+12,150,2,1,t,t,1,Jewel Combination Frame
+12,151,1,2,t,t,1,Spirit Powder
+12,200,3,3,t,t,5,Muren's Book of Magic
+12,201,3,3,t,t,5,Scroll of Etramu
+12,202,3,3,t,t,5,Lorencia Knights' Iron Shield
+12,203,3,3,t,t,5,Iron Shield of the Magic
+12,204,3,3,t,t,5,Hero Elixir
+12,205,3,3,t,t,5,Brave Hero Elixir
+12,206,3,3,t,t,5,Gladiator's Dagger
+12,207,3,3,t,t,5,Merciless Gladiator's Dagger
+12,208,3,3,t,t,1,Kundun's Madness Blade
+12,209,3,3,t,t,1,Kundun's Magic Spell Scroll
+12,210,3,3,t,t,1,Empire Guardians' Stronghold
+12,211,3,3,t,t,1,Ancient Icarus Scroll
+12,212,3,3,t,t,1,Arca's Prophecy
+12,213,3,3,t,t,1,Antonia's Sword
+12,214,3,3,t,t,1,Kundun's Seal Scroll
+12,221,2,2,t,t,1,Errtel of Anger
+12,231,2,2,t,t,1,Errtel of Blessing
+12,241,2,2,t,t,1,Errtel of Integrity
+12,251,2,2,t,t,1,Errtel of Divinity
+12,261,2,2,t,t,1,Errtel of Gale
+12,262,2,3,t,t,210,Cloak of Death
+12,263,4,3,t,t,210,Wings of Chaos
+12,264,4,3,t,t,210,Wings of Magic
+12,265,4,3,t,t,210,Wings of Life
+12,266,4,3,t,t,220,Wings of Conqueror
+12,267,4,3,t,t,220,Wings of Angel and Devil
+12,268,4,3,t,t,220,Wings of Conqueror
+13,0,1,1,t,t,255,Guardian Angel
+13,1,1,1,t,t,255,Imp
+13,2,1,1,t,t,255,Horn of Uniria
+13,3,1,1,t,t,255,Horn of Dinorant
+13,4,1,1,t,t,255,Dark Horse
+13,5,1,1,t,t,255,Dark Raven
+13,8,1,1,t,t,50,Ring of Ice
+13,9,1,1,t,t,50,Ring of Poison
+13,10,1,1,t,t,200,Transformation Ring
+13,11,1,1,t,t,1,Life Stone
+13,12,1,1,t,t,50,Pendant of Lighting
+13,13,1,1,t,t,50,Pendant of Fire
+13,14,1,2,t,t,1,Loch's Feather
+13,15,1,1,t,t,1,Fruits
+13,16,1,2,t,t,1,Scroll of Archangel
+13,17,1,2,t,t,1,Blood Bone
+13,18,2,2,t,t,1,Invisibility Cloak
+13,19,1,2,f,f,1,Weapon of Archangel
+13,20,1,1,f,f,30,Wizard's Ring
+13,21,1,1,t,t,50,Ring of Fire
+13,22,1,1,t,t,50,Ring of Earth
+13,23,1,1,t,t,50,Ring of Wind
+13,24,1,1,t,t,50,Ring of Magic
+13,25,1,1,t,t,50,Pendant of Ice
+13,26,1,1,t,t,50,Pendant of Wind
+13,27,1,1,t,t,50,Pendant of Water
+13,28,1,1,t,t,50,Pendant of Ability
+13,29,2,2,t,t,1,Armor of Guardsman
+13,30,2,3,t,t,200,Cape of Lord
+13,31,1,1,t,t,1,Spirit
+13,32,1,1,t,t,20,Splinter of Armor
+13,33,1,1,t,t,20,Bless of Guardian
+13,34,1,1,t,t,10,Claw of Beast
+13,35,1,1,t,t,1,Fragment of Horn
+13,36,2,2,t,t,1,Broken Horn
+13,37,2,2,t,t,255,Horn of Fenrir
+13,38,1,1,t,f,120,Moonstone Pendant
+13,39,1,1,t,f,255,Elite Skeleton Transformation Ring
+13,40,1,1,t,t,100,Jack O'lantern Transformation Ring
+13,41,1,1,t,t,100,Christmas Transformation Ring
+13,42,1,1,t,t,255,Game Master Transformation Ring
+13,43,1,1,f,f,1,Seal of Ascension
+13,44,1,1,f,f,1,Seal of Wealth
+13,45,1,1,f,f,1,Seal of Sustenance
+13,46,1,1,t,f,10,Devil Square Ticket
+13,47,1,1,t,f,10,Blood Castle Ticket
+13,48,1,1,t,f,10,Kalima Ticket
+13,49,1,1,t,t,1,Old Scroll
+13,50,1,2,t,t,1,Illusion Sorcerer Covenant
+13,51,2,2,t,t,1,Scroll of Blood
+13,52,1,2,t,t,1,Flame of Condor
+13,53,1,2,t,t,1,Feather of Condor
+13,54,1,1,t,f,10,Reset Fruit (Strength)
+13,55,1,1,t,f,10,Reset Fruit (Agility)
+13,56,1,1,t,f,10,Reset Fruit (Vitality)
+13,57,1,1,t,f,10,Reset Fruit (Energy)
+13,58,1,1,t,f,10,Reset Fruit (Command)
+13,61,1,1,t,f,10,Illusion Temple Ticket
+13,62,1,1,t,f,1,Seal of Healing
+13,63,1,1,t,f,1,Seal of Divinity
+13,64,1,1,t,f,255,Demon
+13,65,1,1,t,f,255,Spirit of Guardian
+13,66,1,1,t,t,10,Invitation to Santa Village
+13,67,1,1,t,t,255,Pet Rudolf
+13,68,1,1,t,t,100,Snowman Transformation Ring
+13,71,2,3,t,t,255,Sword/Mace/Spear
+13,72,2,3,t,t,255,Staff
+13,73,2,3,t,t,255,Bow/Crossbow
+13,74,2,3,t,t,255,Scepter
+13,75,2,3,t,t,255,Stick
+13,76,1,1,t,f,255,Panda Transformation Ring
+13,77,1,1,t,t,255,Brown Panda Ring
+13,78,1,1,t,t,255,Pink Panda Ring
+13,80,1,1,t,f,255,Pet Panda
+13,81,1,1,t,f,1,Talisman of Guardian
+13,82,1,1,t,f,1,Talisman of Item Protection
+13,93,1,1,f,f,1,Master Seal of Ascension
+13,94,1,1,f,f,1,Master Seal of Wealth
+13,104,1,1,t,f,1,Max AG Boost Aura
+13,105,1,1,t,f,1,Max SD Boost Aura
+13,106,1,1,t,f,255,Pet Unicorn
+13,107,1,1,t,f,100,Lethal Wizard's Ring
+13,109,1,1,t,f,255,Sapphire Ring
+13,110,1,1,t,f,255,Ruby Ring
+13,111,1,1,t,f,255,Topaz Ring
+13,112,1,1,t,f,255,Amethyst Ring
+13,113,1,1,t,f,255,Ruby Necklace
+13,114,1,1,t,f,255,Emerald Necklace
+13,115,1,1,t,f,255,Sapphire Necklace
+13,121,1,1,t,f,10,Open Access Ticket to Chaos Castle
+13,122,1,1,t,f,255,Skeleton Transformation Ring
+13,123,1,1,t,f,255,Pet Skeleton
+13,125,1,1,t,t,1,Doppelganger Free Ticket
+13,135,1,1,t,t,1,1st Lucky Armor Ticket
+13,136,1,1,t,t,1,1st Lucky Pants Ticket
+13,137,1,1,t,t,1,1st Lucky Helm Ticket
+13,138,1,1,t,t,1,1st Lucky Gloves Ticket
+13,139,1,1,t,t,1,1st Lucky Boots Ticket
+13,140,1,1,t,t,1,2nd Lucky Armor Ticket
+13,141,1,1,t,t,1,2nd Lucky Pants Ticket
+13,142,1,1,t,t,1,2nd Lucky Helm Ticket
+13,143,1,1,t,t,1,2nd Lucky Gloves Ticket
+13,144,1,1,t,t,1,2nd Lucky Boots Ticket
+13,145,1,1,t,t,5,Spirit Map Fragment
+13,146,1,1,t,t,255,Spirit Map
+13,147,1,1,t,t,10,Trophies of Battle
+13,148,1,2,f,f,5,Green Ink
+13,149,1,2,f,f,5,Blue Ink
+13,150,1,2,f,f,5,Red Ink
+13,151,1,2,f,f,5,Parchment of Soul
+13,152,2,2,t,t,1,Scroll of Green Oblivion
+13,153,2,2,t,t,1,Scroll of Blue Oblivion
+13,154,2,2,t,t,1,Scroll of Red Oblivion
+13,155,2,2,t,t,1,Scroll of Gray Oblivion
+13,156,2,2,t,f,1,Sealed Green Oblivion Scroll
+13,157,2,2,t,f,1,Sealed Blue Oblivion Scroll
+13,158,2,2,t,f,1,Sealed Red Oblivion Scroll
+13,159,2,2,t,f,1,Sealed Gray Oblivion Scroll
+13,160,1,1,f,f,1,Protection Talisman
+13,161,1,1,f,f,1,Cooperation Talisman
+13,162,1,1,t,t,1,Fighter Amulet
+13,163,1,1,t,t,255,Robot Knight Ring
+13,164,1,1,t,t,255,Mini Robot Ring
+13,165,1,1,t,t,255,Great Heavenly Mage Ring
+13,166,1,1,t,t,255,Brown Panda Transformation Ring
+13,168,1,1,f,f,1,Gold Character Card
+13,169,1,1,t,t,30,Decoration Ring
+13,170,1,1,t,t,255,Blessed Decoration Ring
+13,171,1,1,t,t,60,Necklace of Agony
+13,172,1,1,t,t,60,Solid Symbol
+13,173,1,1,t,t,60,Ring of Ultimatum
+13,174,1,1,t,t,60,Ring of Block
+13,175,1,1,t,t,60,Protector Protection Ring
+13,176,1,1,t,t,60,Protection Ring
+13,177,1,1,f,f,255,Talisman of Ascension I
+13,178,1,1,f,f,255,Talisman of Ascension II
+13,179,1,1,f,f,255,Talisman of Ascension III
+13,180,1,1,f,f,1,Seal of Ascension II
+13,181,1,1,f,f,1,Master Seal of Ascension II
+13,210,1,1,f,f,255,WereRabbit Egg
+13,211,1,1,f,f,255,Evolution Stone
+13,212,1,1,f,f,255,Luki
+13,213,1,1,f,f,255,Luki (Evolved)
+13,214,1,1,f,f,255,Tony
+13,215,1,1,f,f,255,Tony (Evolved)
+13,216,1,1,f,f,255,Nymph
+13,217,1,1,f,f,255,Nymph (Evolved)
+13,218,1,1,f,f,255,Safi
+13,219,1,1,f,f,255,Safi (Evolved)
+13,220,1,1,f,f,255,Lucky Bag Egg
+13,221,1,1,f,f,255,Fire Flame Ghost Egg
+13,222,1,1,f,f,255,Golden Goblin Egg
+13,223,1,1,f,f,255,William
+13,224,1,1,f,f,255,William (Evolved)
+13,225,1,1,f,f,255,Paul
+13,226,1,1,f,f,255,Paul (Evolved)
+13,227,1,1,f,f,255,Chiron
+13,228,1,1,f,f,255,Chiron (Evolved)
+13,229,1,1,f,f,255,Wooparoo
+13,230,1,1,f,f,255,Wooparoo (Evolved)
+13,231,1,1,f,f,255,Tibetton
+13,232,1,1,f,f,255,Tibetton (Evolved)
+13,233,1,1,f,f,255,Witch
+13,234,1,1,f,f,255,Witch (evolved)
+13,235,1,1,f,f,255,Skull
+13,236,1,1,f,f,255,Skull (evolved)
+13,237,1,1,f,f,255,Pumpy
+13,238,1,1,f,f,255,Pumpy (evolved)
+13,239,1,1,f,f,1,Muun Energy Converter
+13,240,1,1,f,f,255,Wizardry Stone
+13,241,1,1,f,f,255,Savath
+13,242,1,1,f,f,255,Savath (Evolved)
+13,243,1,1,f,f,255,Lycan
+13,244,1,1,f,f,255,Lycan (Evolved)
+13,245,1,1,f,f,255,Torby
+13,246,1,1,f,f,255,Torby (Evolved)
+13,252,1,1,f,f,255,Seiren
+13,253,1,1,f,f,255,Seiren (Evolved)
+13,254,1,1,f,f,255,Behemoth
+13,255,1,1,f,f,255,Behemoth (Evolved)
+13,256,1,1,f,f,255,Loggle
+13,257,1,1,f,f,255,Loggle (Evolved)
+13,258,1,1,f,f,255,Mino
+13,259,1,1,f,f,255,Mino (Evolved)
+13,260,1,1,f,f,255,Hound
+13,261,1,1,f,f,255,Hound (Evolved)
+13,262,1,1,f,f,255,Trive
+13,263,1,1,f,f,255,Trive (Evolved)
+13,264,1,1,f,f,255,Vogan
+13,265,1,1,f,f,255,Vogan (Evolved)
+13,266,1,1,f,f,255,Cyclop
+13,267,1,1,f,f,255,Cyclop (Evolved)
+13,268,1,1,t,t,255,Dark Transformation Ring
+13,270,1,1,f,f,255,Bonf
+13,271,1,1,f,f,255,Bonf (Evolved)
+13,272,1,1,f,f,255,Hawk
+13,273,1,1,f,f,255,Hawk (Evolved)
+13,274,1,1,f,f,255,Muty
+13,275,1,1,f,f,255,Muty (Evolved)
+13,276,3,3,t,t,1,Conqueror's Badge
+13,277,3,3,t,t,1,Badge of Hardships
+13,278,1,1,f,f,255,Mantis
+13,279,1,1,f,f,255,Mantis (Evolved)
+13,280,1,1,f,f,255,Scolpy
+13,281,1,1,f,f,255,Scolpy (Evolved)
+13,282,1,1,f,f,255,Chafer
+13,283,1,1,f,f,255,Chafer (Evolved)
+13,290,1,1,f,f,255,Cosplay Girl
+13,291,1,1,f,f,255,Cosplay Girl (Evolved)
+13,292,1,1,f,f,255,Cheer Girl
+13,293,1,1,f,f,255,Cheer Girl (Evolved)
+13,294,1,1,f,f,255,Sporty Girl
+13,295,1,1,f,f,255,Sporty Girl (Evolved)
+13,296,1,1,f,f,255,Baal
+13,297,1,1,f,f,255,Baal (Evolved)
+13,298,1,1,f,f,255,Gaap
+13,299,1,1,f,f,255,Gaap (Evolved)
+13,300,1,1,f,f,255,Taaf
+13,301,1,1,f,f,255,Taaf (Evolved)
+13,302,1,1,f,f,255,Frozen
+13,303,1,1,f,f,255,Frozen(Evolved)
+13,304,1,1,f,f,255,Loor
+13,305,1,1,f,f,255,Loor(Evolved)
+13,306,1,1,f,f,255,Purssil
+13,307,1,1,f,f,255,Purssil(Evolved)
+13,350,1,1,f,f,255,Roomy Egg
+14,0,1,1,t,t,255,Apple
+14,1,1,1,t,t,255,Small Healing Potion
+14,2,1,1,t,t,255,Medium Healing Potion
+14,3,1,1,t,t,255,Large Healing Potion
+14,4,1,1,t,t,255,Small Mana Potion
+14,5,1,1,t,t,255,Medium Mana Potion
+14,6,1,1,t,t,255,Large Mana Potion
+14,7,1,1,t,t,10,Potion of Bless;Potion of Soul
+14,8,1,1,t,t,3,Antidote
+14,9,1,2,t,t,1,Ale
+14,10,1,2,t,t,1,Town Portal Scroll
+14,11,1,1,t,t,1,Box of Luck
+14,13,1,1,t,t,1,Jewel of Bless
+14,14,1,1,t,t,1,Jewel of Soul
+14,16,1,1,t,t,1,Jewel of Life
+14,17,1,1,t,t,1,Devil's Eye
+14,18,1,1,t,t,1,Devil's Key
+14,19,1,1,t,t,1,Devil's Invitation
+14,21,1,1,f,f,1,Rena
+14,22,1,1,t,t,1,Jewel of Creation
+14,23,1,1,f,f,1,Scroll of Emperor;Ring of Honor
+14,24,1,2,f,f,1,Broken Sword;Dark Stone
+14,25,1,1,f,f,1,Tear of Elf
+14,26,1,1,f,f,1,Soul Shard of Wizard
+14,27,1,1,f,f,1,Ancient Metal
+14,28,1,1,t,t,1,Lost Map
+14,29,1,1,t,t,5,Symbol of Kundun
+14,31,1,1,t,t,1,Jewel of Guardian
+14,32,1,1,t,t,1,Pink Chocolate Box
+14,33,1,1,t,t,1,Red Chocolate Box
+14,34,1,1,t,t,1,Blue Chocolate Box
+14,35,1,1,t,t,3,Small Shield Potion
+14,36,1,1,t,t,3,Medium Shield Potion
+14,37,1,1,t,t,3,Large Shield Potion
+14,38,1,1,t,t,3,Small Complex Potion
+14,39,1,1,t,t,3,Medium Complex Potion
+14,40,1,1,t,t,3,Large Complex Potion
+14,41,1,1,t,t,1,Gemstone
+14,42,1,1,t,t,1,Jewel of Harmony
+14,43,1,1,t,t,1,Lower refine stone
+14,44,1,1,t,t,1,Higher refine stone
+14,45,1,1,t,t,1,Pumpkin of Luck
+14,46,1,2,t,t,10,Jack O'Lantern Blessings
+14,47,1,2,t,t,10,Jack O'Lantern Wrath
+14,48,1,2,t,t,10,Jack O'Lantern Cry
+14,49,1,1,t,t,10,Jack O'Lantern Food
+14,50,1,1,t,t,10,Jack O'Lantern Drink
+14,51,1,1,t,t,1,Christmas Star
+14,52,1,1,t,f,1,GM Gift
+14,53,1,1,t,f,10,Talisman of Luck
+14,54,1,1,t,t,1,Chaos Card
+14,63,1,1,t,t,1,Firecracker
+14,64,1,1,t,t,1,Cursed Castle Water
+14,65,1,1,f,f,1,Flame of Death Beam Knight
+14,66,1,2,f,f,1,Horn of Hell Maine
+14,67,1,2,f,f,1,Feather of Dark Phoenix
+14,68,1,2,f,f,1,Eye of Abyssal
+14,70,1,1,t,f,50,Elite Healing Potion
+14,71,1,1,t,f,50,Elite Mana Potion
+14,72,2,2,t,f,1,Scroll of Quickness
+14,73,2,2,t,f,1,Scroll of Defense
+14,74,2,2,t,f,1,Scroll of Wrath
+14,75,2,2,t,f,1,Scroll of Wizardry
+14,76,2,2,t,f,1,Scroll of Health
+14,77,2,2,t,f,1,Scroll of Mana
+14,78,1,2,t,f,1,Elixir of Strength
+14,79,1,2,t,f,1,Elixir of Agility
+14,80,1,2,t,f,1,Elixir of Health
+14,81,1,2,t,f,1,Elixir of Energy
+14,82,1,2,t,f,1,Elixir of Control
+14,84,1,1,t,t,1,Cherry Blossom Play-Box
+14,85,1,2,t,t,10,Cherry Blossom Wine
+14,86,1,1,t,t,10,Cherry Blossom Rice Cake
+14,87,1,1,t,t,10,Cherry Blossom Flower Petal
+14,90,1,2,t,t,255,Golden Cherry Blossom Branch
+14,91,1,1,t,t,1,Summoner Character Card
+14,92,1,1,t,f,1,Chaos Card Gold
+14,93,1,1,t,f,1,Chaos Card Rare
+14,94,1,1,t,f,50,Medium Elite Healing Potion
+14,95,1,1,t,f,1,Chaos Card Mini
+14,96,1,1,t,f,1,Talisman of Chaos Assembly
+14,97,2,2,t,f,1,Scroll of Battle
+14,98,2,2,t,f,1,Scroll of Strength
+14,99,1,1,t,t,1,Christmas Firecracker
+14,101,1,1,t,t,5,Suspicious Scrap of Paper
+14,102,1,1,t,t,1,Gaion's Order
+14,103,1,1,t,t,1,First Secromicon Fragment
+14,104,1,1,t,t,1,Second Secromicon Fragment
+14,105,1,1,t,t,1,Third Secromicon Fragment
+14,106,1,1,t,t,1,Fourth Secromicon Fragment
+14,107,1,1,t,t,1,Fifth Secromicon Fragment
+14,108,1,1,t,t,1,Sixth Secromicon Fragment
+14,109,1,1,t,t,1,Complete Secromicon
+14,110,1,1,t,t,5,Sign of Dimensions
+14,111,1,1,t,t,1,Mirror of Dimensions
+14,112,1,1,t,f,1,Silver Key
+14,113,1,1,t,f,1,Gold Key
+14,121,1,1,t,t,1,Sealed Golden Box
+14,122,1,1,t,t,1,Sealed Silver Box
+14,123,1,1,t,f,1,Golden Box
+14,124,1,1,t,f,1,Silver Box
+14,133,1,1,t,f,50,Elite SD Potion
+14,140,2,2,t,f,1,Scroll of Healing
+14,141,1,1,t,t,1,Shining Jewellery Case
+14,142,1,1,t,t,1,Elegant Jewellery Case
+14,143,1,1,t,t,1,Steel Jewellery Case
+14,144,1,1,t,t,1,Old Jewellery Case
+14,153,1,1,t,t,1,Stardust
+14,160,1,1,t,t,1,Jewel of Extension
+14,161,1,1,t,t,1,Jewel of Elevation
+14,162,1,1,t,t,1,Magic Backpack
+14,163,1,1,t,t,1,Vault Expansion Certificate
+14,169,1,1,t,t,1,Rage Fighter Character Card
+14,170,1,2,f,f,1,Lv. 2 letter of Request
+14,171,1,2,f,f,1,Lv. 2 Completion Certificate
+14,172,1,1,t,t,1,Magic Backpack1
+14,173,1,1,t,t,1,Magic Backpack2
+14,174,1,1,t,t,1,Magic Backpack3
+14,175,1,1,t,t,1,Magic Backpack4
+14,176,1,1,t,f,1,Death King's Bone
+14,177,1,1,t,f,1,Hell Maine's Leather
+14,178,1,1,t,f,1,Dark Phoenix Flame
+14,179,1,1,t,f,1,Death Beam Knight Soul
+14,180,1,1,t,t,1,Ice Walker's Mane
+14,181,1,1,t,t,1,Mammoth's Bundle of Fur
+14,182,1,2,t,t,1,Giant's Icicle
+14,183,1,1,t,t,1,Coolutin's Poison
+14,184,1,1,t,t,1,Iron Knight's Heart
+14,185,1,1,t,t,1,Dark Mammoth's Horn
+14,186,1,2,t,t,1,Dark Giant's Axe
+14,187,1,1,t,t,1,Dark Coolutin's Blood
+14,188,1,4,t,t,1,Dark Iron Knight's Sword
+14,189,1,1,t,t,1,Elemental Talisman of Luck
+14,190,1,1,t,t,1,Elemental Talisman of Chaos
+14,191,1,1,t,t,1,Sonic Combination Note
+14,192,1,1,t,t,1,Cyclone Combination Note
+14,193,1,1,t,t,1,Blast Combination Note
+14,194,1,1,t,t,1,Magma Combination Note
+14,195,1,1,t,t,1,Horn Combination Note
+14,196,1,1,t,t,1,Angelic Combination Note
+14,197,1,1,t,t,1,Devil Cross Combination Note
+14,198,1,1,t,t,1,Miracle Combination Note
+14,199,1,1,t,t,1,Spite Combination Note
+14,200,1,1,t,t,1,Asura Combination Note
+14,201,1,1,t,t,1,Thunder Combination Note
+14,202,1,1,t,t,1,Soul Combination Note
+14,203,1,1,t,t,1,Greater Combination Note
+14,215,1,1,t,t,24,Card Piece
+14,216,1,1,t,t,1,Card Deck
+14,235,2,2,f,f,1,Scroll of Swiftness Master
+14,236,1,1,t,f,1,Reward Jar
+14,237,1,1,t,f,1,Reward Jar
+14,238,1,1,t,f,1,Reward Jar
+14,239,1,1,t,f,1,Reward Jar
+14,240,1,1,t,f,1,Reward Jar
+14,241,1,1,t,f,1,Valuable Reward Jar
+14,242,1,1,f,f,255,Golden Apple
+14,243,1,1,f,f,255,Golden Apple(2)
+14,244,1,1,f,t,1,Evomon Summoning Scroll
+14,245,1,1,t,t,1,Tetra Crystal (Greater)
+14,246,1,1,t,t,1,Tetra Crystal (Standard)
+14,247,1,1,t,t,1,Tetra Crystal (Minor)
+14,248,1,1,t,f,1,Minor Evomon Box
+14,249,1,1,t,f,1,Standard Evomon Box
+14,250,1,1,t,f,1,Greater Evomon Box
+14,251,1,1,t,f,1,Luxurious Evomon Box
+14,252,1,1,t,f,1,Magnificent Evomon Box
+14,253,1,1,t,f,1,Legendary Evomon Box
+14,254,1,1,t,t,1,Gift of Henchmen
+14,256,1,1,t,t,1,Gift of Knights
+14,257,1,1,t,t,1,Gift of High Knights
+14,258,1,1,t,t,1,Minor Devil's Box
+14,259,1,1,t,t,1,Devil's Box
+14,260,1,1,t,t,1,High Devil's Box
+14,261,1,1,t,t,1,Guardsman's Box
+14,262,1,1,t,t,1,Guardman Captain's Box
+14,263,1,1,t,t,1,Bless of Light (Low Grade)
+14,264,1,1,t,t,1,Bless of Light (Middle Grade)
+14,277,1,1,f,t,100,Special Card
+14,278,1,1,f,t,24,Summoning Scroll Fragment
+15,0,1,2,t,t,1,Scroll of Poison
+15,1,1,2,t,t,1,Scroll of Meteorite
+15,2,1,2,t,t,1,Scroll of Lighting
+15,3,1,2,t,t,1,Scroll of Fire Ball
+15,4,1,2,t,t,1,Scroll of Flame
+15,5,1,2,t,t,1,Scroll of Teleport
+15,6,1,2,t,t,1,Scroll of Ice
+15,7,1,2,t,t,1,Scroll of Twister
+15,8,1,2,t,t,1,Scroll of Evil Spirit
+15,9,1,2,t,t,1,Scroll of Hellfire
+15,10,1,2,t,t,1,Scroll of Power Wave
+15,11,1,2,t,t,1,Scroll of Aqua Beam
+15,12,1,2,t,t,1,Scroll of Cometfall
+15,13,1,2,t,t,1,Scroll of Inferno
+15,14,1,2,t,t,1,Scroll of Teleport Ally
+15,15,1,2,t,t,1,Scroll of Soul Barrier
+15,16,1,2,t,t,1,Scroll of Decay
+15,17,1,2,t,t,1,Scroll of Ice Storm
+15,18,1,2,t,t,1,Scroll of Nova
+15,19,1,2,t,t,1,Chain Lightning Parchment
+15,20,1,2,t,t,1,Drain Life Parchment
+15,21,1,2,t,t,1,Lightning Shock Parchment
+15,22,1,2,t,t,1,Damage Reflection Parchment
+15,23,1,2,t,t,1,Berserker Parchment
+15,24,1,2,t,t,1,Sleep Parchment
+15,25,1,2,t,t,1,Blind Parchment
+15,26,1,2,t,t,1,Weakness Parchment
+15,27,1,2,t,t,1,Innovation Parchment
+15,28,1,2,t,t,1,Scroll of Wizardry Enhance
+15,29,1,2,t,t,1,Scroll of Gigantic Storm
+15,30,1,2,t,t,1,Chain Drive Parchment
+15,31,1,2,t,t,1,Dark Side Parchment
+15,32,1,2,t,t,1,Dragon Roar Parchment
+15,33,1,2,t,t,1,Dragon Slasher Parchment
+15,34,1,2,t,t,1,Ignore Defense Parchment
+15,35,1,2,t,t,1,Increase Health Parchment
+15,36,1,2,t,t,1,Increase Block Parchment
+(1118 rows)

@@ -1,0 +1,25 @@
+move run 1 exit 0
+  server rejections: 4
+move run 2 exit 0
+  server rejections: 3
+move run 3 exit 0
+  server rejections: 3
+move run 4 exit 0
+  server rejections: 2
+move run 5 exit 0
+  server rejections: 4
+move run 6 exit 1
+  server rejections: 6
+move run 7 exit 0
+  server rejections: 3
+move run 8 exit 1
+  server rejections: 3
+touch run 1 exit 0
+touch run 2 exit 0
+touch run 3 exit 1
+touch run 4 exit 1
+touch run 5 exit 1
+touch run 6 exit 1
+touch run 7 exit 1
+touch run 8 exit 1
+done

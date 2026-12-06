@@ -1,0 +1,9 @@
+{"cmd":"click-ui","x":667,"y":95}
+sleep 500
+{"cmd":"hotkey","key":"Escape"}
+sleep 500
+{"cmd":"hotkey","key":"Enter"}
+sleep 1000
+{"cmd":"type","text":"hello"}
+sleep 500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/H40-chat.jpg","quality":90}

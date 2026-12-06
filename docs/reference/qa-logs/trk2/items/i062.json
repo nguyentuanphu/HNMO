@@ -1,0 +1,12 @@
+{
+  "detail": "Sell Junk sells one item; Repair All 2.5x and cheat warning; loot filter ignored; Battery Saver wipes settings; Screen Awake badge; Hide Players bubbles; Switch character; J/K/L clashes.",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in 853223cf3 (#506, 1 Dec 22:21 (reported as i060) AEDT); waiting for CI.",
+  "order": 62,
+  "source": "#506",
+  "status": "doing",
+  "title": "Quick menu bugs",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

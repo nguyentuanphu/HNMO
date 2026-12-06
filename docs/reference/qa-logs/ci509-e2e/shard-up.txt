@@ -1,0 +1,34 @@
+e2e (2)	UNKNOWN STEP	2026-12-03T21:36:38.1275430Z [1/33] tests/e2e/account-safety.spec.ts:101:1 › in the game: the second password box, locked items and the vault lock as on the desktop
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:51.9834883Z [2/33] tests/e2e/account-safety.spec.ts:198:1 › the account page: second password, item lock, logins and trades
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:53.6545087Z [3/33] tests/e2e/account-tracker-privacy.spec.ts:5:3 › tracker opt-out uses the account session and survives reopen at 390px
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:54.8245450Z [4/33] tests/e2e/account-tracker-privacy.spec.ts:5:3 › tracker opt-out uses the account session and survives reopen at 1440px
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:56.2842097Z [5/33] tests/e2e/admin-activity-log.spec.ts:6:3 › activity log categories and retention are available at 390px
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:57.3355458Z [6/33] tests/e2e/admin-activity-log.spec.ts:6:3 › activity log categories and retention are available at 1440px
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:58.1210997Z [7/33] tests/e2e/admin-economy-dashboard.spec.ts:8:5 › en › economy admin can find the snapshot controls (en, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:58.5409376Z [8/33] tests/e2e/admin-economy-dashboard.spec.ts:8:5 › vi › economy admin can find the snapshot controls (vi, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:58.9561391Z [9/33] tests/e2e/admin-panel.spec.ts:39:1 › home shows the dashboard with servers, players, accounts and shortcuts
+e2e (2)	UNKNOWN STEP	2026-12-03T21:37:59.9584025Z [10/33] tests/e2e/admin-panel.spec.ts:53:1 › accounts list and an account edit page
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:01.2823400Z [11/33] tests/e2e/admin-panel.spec.ts:67:1 › game configuration editor shows its fields
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:02.2535717Z [12/33] tests/e2e/admin-panel.spec.ts:76:1 › plugins list and the settings dialog of a plugin
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:03.9609535Z [13/33] tests/e2e/admin-panel.spec.ts:90:1 › every link of the sidebar groups opens a working page
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:40.7037256Z [14/33] tests/e2e/admin-panel.spec.ts:131:1 › phone layout: the menu opens from the top bar
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:41.7778169Z [15/33] tests/e2e/admin-panel.spec.ts:151:1 › dark mode switches with the theme button
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:43.1726152Z [16/33] tests/e2e/admin-redesign.spec.ts:3:1 › guide.html is player-only without host sections
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:43.2105615Z [17/33] tests/e2e/admin-redesign.spec.ts:16:1 › home.html organizes navigation links into primary bar and Explore dropdown
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:44.1585717Z [18/33] tests/e2e/admin-remote.spec.ts:41:1 › the admin panel from afar: the 6-digit code, the licence, one path for every panel
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:44.1753282Z [19/33] tests/e2e/admin-website-settings.spec.ts:67:5 › en › admin website and branding controls show localized help (en, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:45.8185234Z [20/33] tests/e2e/admin-website-settings.spec.ts:67:5 › vi › admin website and branding controls show localized help (vi, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:47.0919626Z [21/33] tests/e2e/admin-website-settings.spec.ts:67:5 › de › admin website and branding controls show localized help (de, 1440px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:48.5620462Z [22/33] tests/e2e/admin-website-settings.spec.ts:67:5 › zh-CN › admin website and branding controls show localized help (zh-CN, 390px)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:38:49.8932654Z [23/33] tests/e2e/all-buttons.spec.ts:27:1 › all HUD, menu, and window buttons open, act, or close as on the desktop client
+e2e (2)	UNKNOWN STEP	2026-12-03T21:42:58.3236143Z [24/33] tests/e2e/arena-guildwar.spec.ts:42:1 › the Arena guild war, played by the machine
+e2e (2)	UNKNOWN STEP	2026-12-03T21:42:58.3464541Z [25/33] tests/e2e/arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window
+e2e (2)	UNKNOWN STEP	2026-12-03T21:45:30.8163681Z [26/33] (retries) tests/e2e/arena-herald.spec.ts:13:1 › the Arena Herald in Lorencia opens the Arena window (retry #1)
+e2e (2)	UNKNOWN STEP	2026-12-03T21:46:39.5461599Z [27/33] tests/e2e/arena-notices.spec.ts:22:1 › a battle royale in the Arena is announced on the home server
+e2e (2)	UNKNOWN STEP	2026-12-03T21:46:39.5561298Z [28/33] tests/e2e/arena-royale.spec.ts:38:1 › the Arena battle royale, played by the machine
+e2e (2)	UNKNOWN STEP	2026-12-03T21:46:39.5646964Z [29/33] tests/e2e/arena-teams.spec.ts:47:1 › the Arena team battle, played by the machine
+e2e (2)	UNKNOWN STEP	2026-12-03T21:46:39.5754634Z [30/33] tests/e2e/auto-error-reports.spec.ts:30:1 › groups one coarse diagnostic across page loads, even when the raw error changes
+e2e (2)	UNKNOWN STEP	2026-12-03T21:47:26.5685794Z [31/33] tests/e2e/auto-error-reports.spec.ts:53:1 › reports loss of a real WebGL context to the host
+e2e (2)	UNKNOWN STEP	2026-12-03T21:47:56.0041749Z [32/33] tests/e2e/auto-error-reports.spec.ts:74:1 › queues an unexpected game WebSocket close and flushes it after reauthentication
+e2e (2)	UNKNOWN STEP	2026-12-03T21:48:44.6885138Z [33/33] tests/e2e/auto-error-reports.spec.ts:100:1 › a disconnect from the server side through the bridge is reported once, after the same account comes back
+e2e (2)	UNKNOWN STEP	2026-12-03T21:52:37.3217035Z [34/33] tests/e2e/auto-error-reports.spec.ts:129:1 › a queued disconnect waits for its own account: another account in the same tab gets nothing

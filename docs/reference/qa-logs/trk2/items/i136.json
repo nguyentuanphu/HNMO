@@ -1,0 +1,12 @@
+{
+  "detail": "#508 e2e (6): movement.spec.ts:101 (job 143464563122 at 6418ee7ee) fails in both attempts with reversals (Bull Fighter 546 step 65.02; test8Dk 512 step 6.30; Bull Fighter 570 step 4.98); the same assertion failed earlier at the parent head (e2e (7) job 143381110962, flaky). The server log shows position corrections (client start 7.1 tiles off against a 2.0 limit). Hypothesis to prove or reject: the MovementRecorder flags legitimate turns, correction frames, catch-up frames or same-id respawns as reversals. A subagent is tracing it locally with replay fixtures and negative controls (no workflow rerun, no push).",
+  "group": "Platforms and packaging",
+  "note": "Red at ea1d1fd72 (2 of 5 CI runs checked), cause not proven, not reproducible on this PC without the live server ports. Needs owner choice: stop live HNMO window, other machine, or diagnostics-only commits to #508 (recommended). See #506 comment 7365436941.",
+  "order": 136,
+  "source": "Owner 3 Dec",
+  "status": "blocked",
+  "title": "#508 movement e2e failure (e2e 6): trace and fix the recorder or the cause",
+  "updatedAt": "2026-12-03T14:05:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/508",
+  "who": "Claude"
+}

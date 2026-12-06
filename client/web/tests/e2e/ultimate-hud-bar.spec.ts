@@ -2,7 +2,7 @@
 // stable DOM elements across live refresh ticks (no 500ms innerHTML rebuild detaching clicks) and
 // respond cleanly to real pointer clicks.
 import { test, expect } from '@playwright/test';
-import { chatText, clickAt, dismissOnboarding, enterWorld, expectNoPageErrors } from './helpers.js';
+import { chatText, clickAt, dismissOnboarding, enterWorld, ensureLorenciaSafeZone, expectNoPageErrors } from './helpers.js';
 
 test('Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across refresh ticks', async ({ page }) => {
   test.setTimeout(5 * 60_000);
@@ -56,6 +56,14 @@ test('Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across r
   await helperCfg.locator('#btn_exit').click();
   await expect(helperCfg).toHaveCount(0);
 
+  // Start responds cleanly: standing in the safe zone, it shows the safe zone notice. Checked before the town trip: after
+  // Town the hero walks to the potion seller, and in CI the notice only came ~40 s later from the trip's own restart
+  // ("Back at the hunting spot"), not from this click (the first attempt failed when the trip took longer than 60 s).
+  await ensureLorenciaSafeZone(page);
+  const startBox = (await startBtn.boundingBox())!;
+  await clickAt(page, { x: startBox.x + startBox.width / 2, y: startBox.y + startBox.height / 2 });
+  await expect.poll(() => chatText(page)).toContain('Auto play can’t start in a safe zone.');
+
   // Town requires VIP (Bronze+); grant VIP Lv 1 policy and verify clicking Town starts the town trip.
   await page.evaluate(async () => {
     const { write } = await import('/js/net/packets.js' as string) as { write(g: string, n: string, v: Record<string, unknown>): Uint8Array };
@@ -73,11 +81,6 @@ test('Ultimate HUD bar buttons (Start, Town, Ultimate) respond reliably across r
   const townBox = (await townBtn.boundingBox())!;
   await clickAt(page, { x: townBox.x + townBox.width / 2, y: townBox.y + townBox.height / 2 });
   await expect.poll(() => chatText(page)).toContain('returning to Lorencia');
-
-  // Start responds cleanly (starts hunting outside safezone or shows safezone notice).
-  const startBox = (await startBtn.boundingBox())!;
-  await clickAt(page, { x: startBox.x + startBox.width / 2, y: startBox.y + startBox.height / 2 });
-  await expect.poll(() => chatText(page)).toContain('Auto play can’t start in a safe zone.');
 
   await expectNoPageErrors(errors);
 });

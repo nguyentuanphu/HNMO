@@ -126,14 +126,14 @@ public sealed class RoleAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
-    /// Tests that the guard lets an anonymous user pass in the initial setup mode, like the pages do.
+    /// Tests that the guard denies anonymous users even before the first admin user is created (first-run lock).
     /// </summary>
     [Test]
     public async Task PolicyGuardAllowsInitialSetupAsync()
     {
         var guard = await this.CreateGuardAsync(null, new ClaimsPrincipal(new ClaimsIdentity())).ConfigureAwait(false);
 
-        Assert.That(await guard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(false), Is.True);
+        Assert.That(await guard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>

@@ -1,35 +1,38 @@
 /* Map editor: canvas and scrollbars, coordinate grid and overlays, placed objects per type, selection highlights, resize handles, and direction arrows. */
 .map-editor-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 15px;
+  max-width: 100%;
 }
 
 .map-column {
-  flex-shrink: 0;
+  flex: 1 1 520px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .map-object-column {
-  width: 440px;
-  min-width: 440px;
+  flex: 1 1 320px;
+  min-width: 280px;
   max-width: 440px;
-  flex-shrink: 0;
 }
 
 .map-form-column {
-  flex: 1;
-  min-width: 300px;
+  flex: 1 1 300px;
+  min-width: 260px;
 }
 
 .map-host-container {
   position: relative;
-  display: inline-block;
+  display: block;
+  max-width: 100%;
 }
 
 .map-host {
   position: relative;
-  width: 768px;
-  height: 768px;
+  width: min(768px, 100%);
+  height: min(768px, 75vh);
   overflow: auto;
   user-select: none;
   cursor: grab;

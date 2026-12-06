@@ -1,0 +1,215 @@
+
+Running 13 tests using 1 worker
+
+[1/13] tests\e2e\chaos.spec.ts:25:1 › mixes a jewel into a potion at the Chaos Goblin
+[2/13] tests\e2e\item-stacks.spec.ts:16:1 › stack kinds, the unlock, potions stacking and Shift + click splitting
+[3/13] tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 476,
+  "durationSeconds": 53.8,
+  "angleSnapsOver20Deg": 43,
+  "stopWalkFlips": 13,
+  "positionJumps": 4,
+  "perMinute": {
+    "angleSnapsOver20Deg": 48,
+    "stopWalkFlips": 14.5,
+    "positionJumps": 4.5
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 4.4,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 29.2,
+      "pathLength": 9
+    },
+    {
+      "time": 7.383,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 31.5,
+      "pathLength": 15
+    },
+    {
+      "time": 7.416,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 20.5,
+      "pathLength": 15
+    },
+    {
+      "time": 10.433,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 25.1,
+      "pathLength": 8
+    },
+    {
+      "time": 11.433,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 31.5,
+      "pathLength": 13
+    },
+    {
+      "time": 29.982,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 37,
+      "pathLength": 1
+    },
+    {
+      "time": 36.965,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 22.4,
+      "pathLength": 10
+    },
+    {
+      "time": 38.765,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 55.6,
+      "pathLength": 10
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 27.899,
+      "id": 560,
+      "name": "Bull Fighter",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 27.899,
+      "id": 666,
+      "name": "Budge Dragon",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 32.265,
+      "id": 680,
+      "name": "Budge Dragon",
+      "frames": 15,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 28.816,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 6,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 29.999,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 9,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 32.265,
+      "id": 677,
+      "name": "Budge Dragon",
+      "frames": 15,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 32.265,
+      "id": 571,
+      "name": "Bull Fighter",
+      "frames": 15,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 47.448,
+      "id": 813,
+      "name": "Worm",
+      "frames": 13,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 30.465,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 1100.06,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 68754
+    },
+    {
+      "time": 33.465,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 7083.08,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 442692
+    },
+    {
+      "time": 24.266,
+      "id": 666,
+      "name": "Budge Dragon",
+      "distance": 4.98,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 0.017,
+      "speed": 293
+    },
+    {
+      "time": 28.516,
+      "id": 666,
+      "name": "Budge Dragon",
+      "distance": 44.99,
+      "reversal": true,
+      "kind": "monster",
+      "serverCorrection": false,
+      "gap": 0.15,
+      "speed": 300
+    }
+  ]
+}
+
+HERO_SERVER_CORRECTIONS []
+
+[4/13] tests\e2e\movement.spec.ts:118:1 › fake move packets verify gradual 45-deg turn, no stop frame between steps, and no jump on new path
+[5/13] tests\e2e\object-message.spec.ts:54:1 › ObjectMessage shows a balloon over the NPC and does not touch the chat window
+[6/13] tests\e2e\object-message.spec.ts:79:1 › two lines: the second message stacks under the first; both are in the balloon
+[7/13] tests\e2e\object-message.spec.ts:102:1 › the balloon expires: gone from the list and from the page after its lifetime
+[8/13] tests\e2e\object-message.spec.ts:121:1 › leaving the map while a balloon is open removes it (no balloon over the next map's objects)
+[9/13] tests\e2e\object-message.spec.ts:150:1 › a real click on an NPC that answers with C1 01 shows its balloon (the server's own reply)
+[10/13] tests\e2e\pet-zen.spec.ts:41:1 › a Panda picks up zen next to the hero
+[11/13] tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+tests\e2e\touch.spec.ts:75:1 › touch: the button bar, a tap walks, two fingers zoom and turn
+TOUCH_TAP_POINTS {"hero":{"x":148,"y":119},"walkable":{"x":580,"y":256.07695154586736,"cell":{"x":149,"y":122}},"blocked":{"x":524.9999999999999,"y":160.81415712957917,"cell":{"x":150,"y":124}}}
+
+[12/13] tests\e2e\touch.spec.ts:135:1 › touch: fight, more windows, home screen manifest, turn hint
+[13/13] tests\e2e\trade.spec.ts:48:1 › two players trade an item
+  1 skipped
+  12 passed (10.1m)

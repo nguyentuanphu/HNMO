@@ -55,7 +55,8 @@ public sealed class CashShopOperations(CashShopCoinService coins, AdminOperation
                     throw new AdminOperationException($"Account not found, or the {nameof(reference)} belongs to another account.");
                 }
 
-                if (status == CashShopCoinGrantStatus.AlreadyGranted && (grant?.Amount != amount || grant.CoinType != coinType || grant.Reason != reason))
+                if (status == CashShopCoinGrantStatus.ReferenceConflict
+                    || (status == CashShopCoinGrantStatus.AlreadyGranted && (grant?.Amount != amount || grant.CoinType != coinType || grant.Reason != reason)))
                 {
                     throw new AdminOperationException($"The {nameof(reference)} was already used with different grant arguments. No additional coins were granted.");
                 }

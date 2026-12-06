@@ -205,7 +205,7 @@
     <value>There are unsaved changes. Are you sure you want to discard them?</value>
   </data>
   <data name="DownloadAsJson" xml:space="preserve">
-    <value>Download as JSON</value>
+    <value>Export backup</value>
   </data>
   <data name="LoadingErrorCheckLog" xml:space="preserve">
     <value>Could not load the data. Check the logs for details.</value>

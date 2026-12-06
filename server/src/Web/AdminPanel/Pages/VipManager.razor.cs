@@ -28,6 +28,10 @@ public partial class VipManager
     private int _days = 7;
     private int _offset;
     private bool _busy;
+    private bool _loading = true;
+    private bool _accessDenied;
+    private bool _loadError;
+    private bool _disposed;
     private string? _message;
     private ChangeDraft? _change;
     private string? _confirmation;
@@ -43,7 +47,20 @@ public partial class VipManager
     private ILogger<VipManager> Logger { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync() => await this.LoadAsync(true).ConfigureAwait(true);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.LoadAsync(true).ConfigureAwait(true);
+            if (!this._disposed)
+            {
+                this.StateHasChanged();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._disposed = true;
 
     private static bool Valid(VipConfiguration configuration)
         => configuration.Levels is { Count: > 0 and <= 12 }
@@ -70,23 +87,46 @@ public partial class VipManager
 
     private async Task LoadAsync(bool resetEditor)
     {
-        if (this._busy)
+        if (this._busy || this._disposed)
         {
             return;
         }
 
         this._busy = true;
+        this._accessDenied = false;
+        this._loadError = false;
         try
         {
             await this.ReadAsync(resetEditor).ConfigureAwait(true);
+            if (this._disposed)
+            {
+                return;
+            }
+        }
+        catch (AdminOperationException exception) when (exception.Kind == AdminOperationErrorKind.Forbidden)
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._accessDenied = true;
+            this._message = null;
         }
         catch (Exception exception)
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
             this.Logger.LogError(exception, "VIP administration state could not be loaded.");
+            this._loadError = true;
             this._message = Resources.VipManagerUnavailable;
         }
         finally
         {
+            this._loading = false;
             this._busy = false;
         }
     }
@@ -132,10 +172,10 @@ public partial class VipManager
             var json = serialized.CustomConfiguration!;
             var preview = await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
             await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
-            if (this._snapshot?.IsActive != true)
+            if (this._snapshot?.IsActive != this._configuration.Enabled)
             {
-                var activation = await this.Plugins.SetActiveAsync(id, true, false, null, default).ConfigureAwait(true);
-                await this.Plugins.SetActiveAsync(id, true, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
+                var activation = await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, false, null, default).ConfigureAwait(true);
+                await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
             }
 
             await this.ReadAsync(true).ConfigureAwait(true);

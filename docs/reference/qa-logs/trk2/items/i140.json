@@ -1,0 +1,12 @@
+{
+  "detail": "One prompt file for a local Claude session that takes over all open Claude-owned and Antigravity-owned work when Antigravity is out of usage: D:\\MuOnline\\claude-takeover-2026-12-03.md (context, rules, tooling lessons, jobs A-H in order). It must not start before 13:00 Sydney time on 3 Dec 2026 (02:00 UTC).",
+  "group": "Needs you: release 1.0.2",
+  "note": "Owner to start the session and give it the file at or after 13:00 Sydney.",
+  "order": 140,
+  "source": "Owner 3 Dec",
+  "status": "todo",
+  "title": "Takeover prompt for a local Claude (start 13:00 Sydney, 3 Dec)",
+  "updatedAt": "2026-12-03T10:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "You"
+}

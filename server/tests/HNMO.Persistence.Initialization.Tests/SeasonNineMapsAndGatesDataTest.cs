@@ -99,6 +99,57 @@ internal class SeasonNineMapsAndGatesDataTest
     }
 
     /// <summary>
+    /// Verifies every game server configuration hosts the 10 Season 9 maps (a warp to one of them needs a game server
+    /// hosting it), and that running the update again, as for a database with version 1 installed, adds the missing
+    /// hosting without adding a map, gate or spawn twice.
+    /// </summary>
+    [Test]
+    public async Task SeasonNineMapsAreHostedByEveryGameServerAsync()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var plugin = new SeasonNineMapsAndGatesUpdatePlugIn(() => true);
+        Assert.That(plugin.Version, Is.EqualTo(2));
+        await plugin.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        var serverConfigurations = (await context.GetAsync<GameServerConfiguration>().ConfigureAwait(false)).ToList();
+        Assert.That(serverConfigurations, Is.Not.Empty);
+        var seasonNineNumbers = new short[] { 91, 92, 95, 96, 97, 98, 99, 100, 101, 102 };
+        foreach (var serverConfiguration in serverConfigurations)
+        {
+            Assert.That(serverConfiguration.Maps.Select(m => m.Number), Is.SupersetOf(seasonNineNumbers));
+            Assert.That(serverConfiguration.Maps.Any(m => m.Number == 0), Is.True, "Lorencia stays hosted");
+        }
+
+        // A database where version 1 ran: the maps exist but no game server hosts them.
+        foreach (var serverConfiguration in serverConfigurations)
+        {
+            foreach (var map in serverConfiguration.Maps.Where(m => m.Number >= 91).ToList())
+            {
+                serverConfiguration.Maps.Remove(map);
+            }
+        }
+
+        var mapCount = config.Maps.Count;
+        var acheron = config.Maps.First(m => m.Number == 91);
+        var (exitGates, enterGates, spawns) = (acheron.ExitGates.Count, acheron.EnterGates.Count, acheron.MonsterSpawns.Count);
+        await plugin.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var serverConfiguration in serverConfigurations)
+            {
+                Assert.That(serverConfiguration.Maps.Select(m => m.Number), Is.SupersetOf(seasonNineNumbers));
+                Assert.That(serverConfiguration.Maps.Count(m => m.Number == 91), Is.EqualTo(1));
+            }
+
+            Assert.That(config.Maps.Count, Is.EqualTo(mapCount));
+            Assert.That(acheron.ExitGates.Count, Is.EqualTo(exitGates));
+            Assert.That(acheron.EnterGates.Count, Is.EqualTo(enterGates));
+            Assert.That(acheron.MonsterSpawns.Count, Is.EqualTo(spawns));
+        });
+    }
+
+    /// <summary>
     /// Verifies Season 6 mode leaves maps and gates unchanged and records the update installed.
     /// </summary>
     [Test]

@@ -1,0 +1,280 @@
+
+Running 1 test using 1 worker
+
+MOVEMENT_SUMMARY_AFTER: {
+  "frames": 437,
+  "durationSeconds": 32,
+  "angleSnapsOver20Deg": 34,
+  "stopWalkFlips": 8,
+  "positionJumps": 19,
+  "perMinute": {
+    "angleSnapsOver20Deg": 63.8,
+    "stopWalkFlips": 15,
+    "positionJumps": 35.6
+  },
+  "sampleAngleSnaps": [
+    {
+      "time": 6.667,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 127.1,
+      "pathLength": 5
+    },
+    {
+      "time": 7.367,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 31.6,
+      "pathLength": 3
+    },
+    {
+      "time": 7.533,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 23.6,
+      "pathLength": 2
+    },
+    {
+      "time": 11.666,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 27,
+      "pathLength": 9
+    },
+    {
+      "time": 12.183,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 24.1,
+      "pathLength": 8
+    },
+    {
+      "time": 17.266,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 44.1,
+      "pathLength": 5
+    },
+    {
+      "time": 22.416,
+      "id": 512,
+      "name": "test8Dk",
+      "deltaDeg": 119.1,
+      "pathLength": 9
+    },
+    {
+      "time": 14.9,
+      "id": 566,
+      "name": "Bull Fighter",
+      "deltaDeg": 53.7,
+      "pathLength": 1
+    }
+  ],
+  "sampleStopWalkFlips": [
+    {
+      "time": 8.283,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 13,
+      "fromAction": 1,
+      "briefAction": 15,
+      "toAction": 1
+    },
+    {
+      "time": 14.05,
+      "id": 512,
+      "name": "test8Dk",
+      "frames": 1,
+      "fromAction": 15,
+      "briefAction": 1,
+      "toAction": 15
+    },
+    {
+      "time": 16.466,
+      "id": 566,
+      "name": "Bull Fighter",
+      "frames": 8,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 17.283,
+      "id": 569,
+      "name": "Bull Fighter",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 28.866,
+      "id": 813,
+      "name": "Worm",
+      "frames": 1,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 32.116,
+      "id": 813,
+      "name": "Worm",
+      "frames": 9,
+      "fromAction": 0,
+      "briefAction": 2,
+      "toAction": 0
+    },
+    {
+      "time": 28.883,
+      "id": 540,
+      "name": "Worm",
+      "frames": 2,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    },
+    {
+      "time": 31.566,
+      "id": 540,
+      "name": "Worm",
+      "frames": 15,
+      "fromAction": 2,
+      "briefAction": 0,
+      "toAction": 2
+    }
+  ],
+  "samplePositionJumps": [
+    {
+      "time": 1.883,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 504.96,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 1010
+    },
+    {
+      "time": 6.667,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 1100.42,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 2201
+    },
+    {
+      "time": 8.283,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 935.54,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.016,
+      "speed": 58471
+    },
+    {
+      "time": 11.666,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 559.58,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 1119
+    },
+    {
+      "time": 12.966,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 384.99,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 770
+    },
+    {
+      "time": 13.866,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 222.74,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": true,
+      "gap": 0.183,
+      "speed": 1217
+    },
+    {
+      "time": 14.866,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 968.73,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 1937
+    },
+    {
+      "time": 17.266,
+      "id": 512,
+      "name": "test8Dk",
+      "distance": 819.79,
+      "reversal": false,
+      "kind": "player",
+      "serverCorrection": false,
+      "gap": 0.5,
+      "speed": 1640
+    }
+  ]
+}
+HERO_SERVER_CORRECTIONS []
+  x  1 tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias (1.2m)
+
+
+  1) tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias ─────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 13
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "distance": 391.13,
+    +     "gap": 0.5,
+    +     "id": 512,
+    +     "kind": "player",
+    +     "name": "test8Dk",
+    +     "reversal": true,
+    +     "serverCorrection": false,
+    +     "speed": 782,
+    +     "time": 22.416,
+    +   },
+    + ]
+
+      105 |   // when the machine is busy) that is a correction, counted below and not a client snap.
+      106 |   console.log('HERO_SERVER_CORRECTIONS', JSON.stringify(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && j.serverCorrection)));
+    > 107 |   expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'player' && !j.serverCorrection)).toEqual([]);
+          |                                                                                                                ^
+      108 |   // A monster the server walks may turn round at any time (a new path), at its walking speed (300 units per second:
+      109 |   // every monster turn seen in CI and in 10 local runs). A reversal that is faster than 1.5 times that is a snap.
+      110 |   expect(summary.events.positionJumps.filter((j) => j.reversal && j.kind === 'monster' && j.speed > MONSTER_TURN_MAX_SPEED)).toEqual([]);
+        at D:\WorkSpace\HNMO-c508\client\web\tests\e2e\movement.spec.ts:107:112
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\movement-measure-movement-in-Lorencia-and-Devias\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\movement-measure-movement-in-Lorencia-and-Devias\error-context.md
+
+  1 failed
+    tests\e2e\movement.spec.ts:45:1 › measure movement in Lorencia and Devias ──────────────────────

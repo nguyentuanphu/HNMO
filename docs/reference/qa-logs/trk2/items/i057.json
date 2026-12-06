@@ -1,0 +1,12 @@
+{
+  "detail": "Also switch to touch on the first finger tap anywhere. A Surface with its keyboard attached reports a mouse.",
+  "group": "Phase 4: game screens",
+  "note": "Antigravity: STARTED in afde1f758 (#506, 1 Dec 22:21 (reported as i058) AEDT); waiting for CI.",
+  "order": 57,
+  "source": "#506",
+  "status": "doing",
+  "title": "Controls switch: Auto / Touch / Mouse & keyboard",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

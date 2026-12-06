@@ -143,7 +143,26 @@ export const SKILL_REPLACEMENTS: ReadonlyMap<number, number> = new Map([
   [516, 512], [511, 64], [515, 511], [517, 515], [441, 77], [518, 78], [458, 214], [455, 215], [469, 218], [454, 219], [456, 230],
   [337, 232], [383, 380], [380, 233], [551, 260], [554, 551], [552, 261], [555, 552], [558, 262], [559, 263], [560, 264],
   [573, 267], [569, 268], [572, 569],
+  // The rank 6-9 nodes (the suites' Brand): proficiencies, masteries and strengtheners of the new active skills.
+  [339, 336], [342, 339], [340, 337], [343, 340], [363, 360], [390, 2], [391, 39], [393, 391], [394, 390], [406, 404], [411, 235], [431, 411],
+  [459, 221], [460, 222], [462, 458], [470, 469], [472, 470], [491, 489], [492, 236], [494, 492], [493, 490], [496, 237], [519, 65], [520, 518],
+  [522, 517], [523, 238], [561, 560], [562, 558], [563, 559], [564, 265], [566, 564], [346, 344], [497, 495], [429, 426], [433, 430], [434, 427], [463, 461], [524, 521], [567, 565],
 ]);
+
+/**
+ * The rank 6-9 active skills of the master tree without Season 9 effects of their own (render/effects/
+ * masterSkillEffects.ts has the others): Summon Satyros shows the elf's summon, Blind (the Dimension Master's) the
+ * Summoner's Blind.
+ */
+export const MASTER_ACTIVE_LOOKS: ReadonlyMap<number, number> = new Map([
+  [432, 36], [461, 220],
+]);
+
+/** The skill whose effects a cast shows: the base skill, or the look of a rank 6-9 active skill. */
+export function skillEffectOf(skill: number): number {
+  const base = masterSkillToBaseSkill(skill);
+  return MASTER_ACTIVE_LOOKS.get(base) ?? base;
+}
 
 /** CSkillManager::MasterSkillToBaseSkillIndex: the first skill a strengthened skill grew from. */
 export function masterSkillToBaseSkill(skill: number): number {
