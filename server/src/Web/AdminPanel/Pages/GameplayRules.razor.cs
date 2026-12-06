@@ -55,17 +55,7 @@ public partial class GameplayRules : ComponentBase
         where T : new() =>
         JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value)) ?? new T();
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private async Task LoadAsync()
     {

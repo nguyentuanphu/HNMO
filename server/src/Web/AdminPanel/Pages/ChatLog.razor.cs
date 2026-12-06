@@ -113,17 +113,7 @@ public partial class ChatLog : IDisposable
         _ = this.RefreshPeriodicallyAsync(this._disposeCts.Token);
     }
 
-    private static TimeZoneInfo FindSydneyTime()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Utc;
-        }
-    }
+    private static TimeZoneInfo FindSydneyTime() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private static string KindText(ChatLogEntry entry)
     {
