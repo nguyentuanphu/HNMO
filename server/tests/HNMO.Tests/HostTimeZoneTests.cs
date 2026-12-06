@@ -23,6 +23,9 @@ public class HostTimeZoneTests
         Assert.That(HnmoStateStore.ResolveTimeZone(null).Id, Is.EqualTo(sydney.Id));
         Assert.That(HnmoStateStore.ResolveTimeZone("   ").Id, Is.EqualTo(sydney.Id));
         Assert.That(HnmoStateStore.ResolveTimeZone("NoSuch/TimeZone_Test").Id, Is.EqualTo(sydney.Id));
+        Assert.That(HNMO.Interfaces.HostSettings.ResolveTimeZone(null).Id, Is.EqualTo(sydney.Id));
+        Assert.That(HNMO.Interfaces.HostSettings.ResolveTimeZone("   ").Id, Is.EqualTo(sydney.Id));
+        Assert.That(HNMO.Interfaces.HostSettings.ResolveTimeZone("NoSuch/TimeZone_Test").Id, Is.EqualTo(sydney.Id));
     }
 
     /// <summary>
