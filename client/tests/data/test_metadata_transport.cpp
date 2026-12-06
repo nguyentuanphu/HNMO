@@ -35,6 +35,7 @@
 #include <vector>
 
 #ifndef _WIN32
+#include <csignal>
 #include <sys/time.h>
 #endif
 
@@ -95,6 +96,12 @@ public:
     LoopbackServer(Mode mode, std::string response, SSL_CTX* tls = nullptr)
         : m_mode(mode), m_response(std::move(response)), m_tls(tls)
     {
+#ifndef _WIN32
+        // The game's client refuses some answers half way (too large, wrong certificate) and closes; the test server's
+        // next write then raises SIGPIPE, which on macOS ends the test process. Writes get an error return instead.
+        static const bool ignoreBrokenPipe = (std::signal(SIGPIPE, SIG_IGN), true);
+        (void)ignoreBrokenPipe;
+#endif
         WSADATA data{};
         WSAStartup(MAKEWORD(2, 2), &data);
         m_listen = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
