@@ -933,14 +933,21 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
 
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint)
 {
-    return [endpoint](const std::string& url, long timeoutMs) -> HttpFetchResult {
+    return MakeAssetFetcher(endpoint, kMaxMetadataBodyBytes);
+}
+
+HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes)
+{
+    return [endpoint, maxBodyBytes](const std::string& url, long timeoutMs) -> HttpFetchResult {
         if (!endpoint.ok)
         {
             HttpFetchResult refused;
             refused.failureKind = RealmFailureKind::BadConfig;
             return refused;
         }
-        return FetchMetadataJson(url, BuildMetadataTransportPolicy(endpoint, timeoutMs));
+        auto policy = BuildMetadataTransportPolicy(endpoint, timeoutMs);
+        policy.maxBodyBytes = maxBodyBytes;
+        return FetchMetadataJson(url, policy);
     };
 }
 

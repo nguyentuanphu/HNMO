@@ -675,6 +675,8 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
         },
     });
 });
+app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
+    S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
     // The season's own file first; then HNMO's own web data and the base game, as for every world.
