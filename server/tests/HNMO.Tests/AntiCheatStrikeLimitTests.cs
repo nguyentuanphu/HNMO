@@ -63,6 +63,7 @@ public sealed class AntiCheatStrikeLimitTests
     public async Task ReachingTheStrikeLimitOnlyLogsAsync()
     {
         var context = GameContextTestHelper.CreateGameContext();
+        ((GameContext)context).StopPeriodicTasks();
         ActivityLogPlugIn.Get(context)!.Configuration = new() { FileName = this._activityFile };
         Assert.That(ActivityLogPlugIn.Get(context)?.Configuration?.FileName, Is.EqualTo(this._activityFile), "the Activity Log of this test is the active one");
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
@@ -122,6 +123,7 @@ public sealed class AntiCheatStrikeLimitTests
         ActivityLogStore.ResetForTests();
         var activity = ActivityLogStore.Open(this._activityFile).Query(new ActivityLogQuery { Kind = ActivityKind.Administration, MaxResults = 20 });
         Assert.That(activity.Count(e => e.PartnerCharacter == "Anti-cheat" && e.Character == "FastHands"), Is.EqualTo(1));
+        await ((GameContext)context).DisposeAsync().ConfigureAwait(false);
     }
 
     private sealed class StepClock : TimeProvider
