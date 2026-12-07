@@ -245,6 +245,12 @@ else if (Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableN
     // An admin panel started by hand (not by this program) with the same secret in its environment.
     launcherOptions.HostSetupToken = sharedToken;
 }
+else
+{
+    // Even without the full launcher (dev or E2E bridge), control endpoints fail closed without a secret.
+    launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
+    Environment.SetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName, launcherOptions.HostSetupToken);
+}
 
 // Web readiness per Realm (RealmReadiness.cs) and the Realms' endpoint snapshots (RealmEndpointCatalog.cs). The relay's
 // bridge offset is read here once, with its error when the value is invalid (no silent default).

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Globalization;
 using System.Net;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -38,9 +39,11 @@ public sealed class LauncherConsoleController : Controller
             return this.StatusCode(StatusCodes.Status403Forbidden);
         }
 
+        var hostToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
         var address = new UriBuilder("http", admin.Host, port, "/control/console")
         {
             Query = $"lang={CultureInfo.CurrentUICulture.TwoLetterISOLanguageName}",
+            Fragment = string.IsNullOrEmpty(hostToken) ? string.Empty : $"host={hostToken}",
         };
         this.Response.Headers.CacheControl = "no-store";
         return this.Redirect(address.Uri.AbsoluteUri);

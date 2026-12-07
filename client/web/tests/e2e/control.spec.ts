@@ -54,12 +54,36 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
         await new Promise((r) => setTimeout(r, 250));
       }
 
+      const tokenPath = path.join(tmpSave, 'host-setup.token');
+      const hostToken = fs.readFileSync(tokenPath, 'utf8').trim();
+      expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
+
+      // Security checks: no token, wrong token, and proxy headers must all get 403 even on loopback.
+      for (const endpoint of ['/api/control/status', '/api/control/ports', '/api/control/update']) {
+        expect((await fetch(`${base}${endpoint}`)).status, `${endpoint} without token`).toBe(403);
+        expect((await fetch(`${base}${endpoint}`, {
+          headers: { 'X-HNMO-Host-Token': '0'.repeat(64) },
+        })).status, `${endpoint} with wrong token`).toBe(403);
+        expect((await fetch(`${base}${endpoint}`, {
+          headers: { 'X-HNMO-Host-Token': hostToken, 'X-Forwarded-For': '203.0.113.5' },
+        })).status, `${endpoint} through proxy`).toBe(403);
+      }
+
       page.on('dialog', (dialog) => { void dialog.accept(); });
       await page.route('**/api/control/host-account', route => route.fulfill({
         json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
       }));
-      await page.goto(`${base}/control`, { waitUntil: 'networkidle' });
+
+      // Opening /control without the #host secret fails closed and shows the host sign-in notice.
+      await page.goto(`${base}/control`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#hostSignIn')).toBeVisible();
+
+      // Navigate away first so #host=<secret> triggers a fresh document load rather than an in-page hash jump.
+      await page.goto('about:blank');
+      await page.goto(`${base}/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('#diskSummary')).toContainText('Drive (');
+      await expect(page.locator('#hostSignIn')).toHaveCount(0);
+      expect(new URL(page.url()).hash).toBe('');
 
       // Help toggle and EN/VI language switch
       await page.click('#helpBtn');
@@ -89,7 +113,8 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
       expect(fs.readFileSync(path.join(tmpSave, 'hnmo-state.json'), 'utf8')).toContain('"before"');
     } finally {
       child.kill();
-      fs.rmSync(tmpSave, { recursive: true, force: true });
+      await new Promise((r) => setTimeout(r, 200));
+      try { fs.rmSync(tmpSave, { recursive: true, force: true }); } catch {}
     }
   });
 });
@@ -128,7 +153,7 @@ for (const [language, disk, log, backup, error] of [
   });
 }
 
-test('launcher serves the full console only inside its primary local admin origin', async ({ request }) => {
+test('launcher serves the full console only inside its primary local admin origin', async ({ page, request }) => {
   const consolePage = '/control/console';
   expect((await request.get(consolePage)).status()).toBe(403);
   expect((await request.get('/control.html')).status()).toBe(404);
@@ -146,7 +171,28 @@ test('launcher serves the full console only inside its primary local admin origi
     headers: { ...frame, 'X-Forwarded-For': '192.0.2.1' },
   })).status()).toBe(403);
 
-  const ports = await request.get('/api/control/ports');
+  const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
+  const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
+  expect(hostToken, 'running host bridge must provide host-setup.token').toMatch(/^[0-9a-f]{64}$/);
+
+  // 1. No token, 2. wrong token, and 3. proxy headers must all get 403; valid local token gets 200.
+  for (const endpoint of ['/api/control/status', '/api/control/ports', '/api/control/update']) {
+    expect((await request.get(endpoint)).status(), `${endpoint} without token`).toBe(403);
+    expect((await request.get(endpoint, { headers: { 'X-HNMO-Host-Token': '0'.repeat(64) } })).status(), `${endpoint} wrong token`).toBe(403);
+    expect((await request.get(endpoint, {
+      headers: { 'X-HNMO-Host-Token': hostToken, 'X-Forwarded-For': '192.0.2.1' },
+    })).status(), `${endpoint} proxied with token`).toBe(403);
+    expect((await request.get(endpoint, {
+      headers: { 'X-HNMO-Host-Token': hostToken, 'X-Forwarded-Host': 'play.example.com' },
+    })).status(), `${endpoint} proxied host`).toBe(403);
+  }
+
+  const status = await request.get('/api/control/status', { headers: { 'X-HNMO-Host-Token': hostToken } });
+  expect(status.status()).toBe(200);
+  const update = await request.get('/api/control/update', { headers: { 'X-HNMO-Host-Token': hostToken } });
+  expect(update.status()).toBe(200);
+
+  const ports = await request.get('/api/control/ports', { headers: { 'X-HNMO-Host-Token': hostToken } });
   expect(ports.status()).toBe(200);
   const services = (await ports.json() as { service: string }[]).map(row => row.service);
   // The five host ports first, then each running Realm's effective endpoints (bridge readiness, 68642d928):
@@ -154,4 +200,13 @@ test('launcher serves the full console only inside its primary local admin origi
   expect(services.slice(0, 5)).toEqual(['web', 'admin', 'game', 'classic', 'database']);
   for (const service of services.slice(5)) expect(service).toMatch(/^(s6|s9|arena) (ConnectServer|GameServer|ChatServer)( \d+)?( bridge)?$/);
   expect(services.slice(5).some(service => service.endsWith(' bridge')), 'the Realm endpoints include their bridge listeners').toBe(true);
+
+  // Real browser console holding the secret via #host claims its cookie and drives status/update/ports.
+  await page.route('**/api/control/host-account', route => route.fulfill({
+    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+  }));
+  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
+  await page.click('#btnCheckPorts');
+  await expect(page.locator('#portInfo')).toContainText('44406');
+  await expect(page.locator('#hostSignIn')).toHaveCount(0);
 });
