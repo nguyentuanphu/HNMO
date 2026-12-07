@@ -1345,7 +1345,12 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            if (targetContract.PriceCurrency == EscrowCurrency.Zen)
+            if (targetContract.BuyerTotalDebit > int.MaxValue)
+            {
+                err = "PaymentFailed";
+                completed = null;
+            }
+            else if (targetContract.PriceCurrency == EscrowCurrency.Zen)
             {
                 (err, completed) = engine.AcceptContractAtomic(
                     login,

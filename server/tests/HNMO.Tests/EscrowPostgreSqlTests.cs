@@ -277,6 +277,107 @@ internal class EscrowPostgreSqlTests
         Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(80));
     }
 
+    /// <summary>
+    /// A contract with <c>BuyerTotalDebit</c> above <see cref="int.MaxValue"/> must be refused without truncating the
+    /// Jewel Bank debit to <see cref="int.MaxValue"/> (i014).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BuyerTotalDebitAboveIntMaxValueIsRefusedWithoutTruncationAsync()
+    {
+        const string buyerLogin = "test5";
+        const string sellerLogin = "test6";
+        var buyer = await this.LoadAsync(buyerLogin).ConfigureAwait(false);
+        var buyerAccountId = buyer.Account!.GetId();
+
+        var seedOp = new AssetOperationRequest(
+            Guid.NewGuid(),
+            buyerAccountId,
+            "jewel-deposit",
+            "seed-bless-500-max",
+            "test",
+            null,
+            [new JewelBankDelta("JewelBless", 500, int.MaxValue)]);
+        Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedOp).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+        var plugIn = this.CreatePlugIn();
+        var engine = plugIn.GetEngine();
+        var (createErr, created) = engine.CreateContract(
+            sellerLogin,
+            "Seller6",
+            buyerLogin,
+            [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Kris" }],
+            0,
+            null,
+            EscrowCurrency.JewelBless,
+            3_000_000_000L,
+            24,
+            true,
+            DateTime.UtcNow);
+        Assert.That(createErr, Is.EqualTo("Ok"));
+        var contractId = created!.ContractId;
+
+        using var doc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-over-max" }));
+        await plugIn.AcceptContractFromPlayerAsync(buyer, doc.RootElement).ConfigureAwait(false);
+
+        Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open));
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(500));
+    }
+
+    /// <summary>
+    /// Conservation of Jewels across escrow accept, owed delivery claim, and cancellation against PostgreSQL (i014).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TotalJewelsUnchangedAcrossAcceptAndClaimAsync()
+    {
+        const string buyerLogin = "test7";
+        const string sellerLogin = "test8";
+        var buyer = await this.LoadAsync(buyerLogin).ConfigureAwait(false);
+        var seller = await this.LoadAsync(sellerLogin).ConfigureAwait(false);
+        var buyerAccountId = buyer.Account!.GetId();
+        var sellerAccountId = seller.Account!.GetId();
+
+        var seedBuyer = new AssetOperationRequest(Guid.NewGuid(), buyerAccountId, "jewel-deposit", "seed-b-50", "test", null, [new JewelBankDelta("JewelBless", 50, int.MaxValue)]);
+        var seedSeller = new AssetOperationRequest(Guid.NewGuid(), sellerAccountId, "jewel-deposit", "seed-s-10", "test", null, [new JewelBankDelta("JewelBless", 10, int.MaxValue)]);
+        Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedBuyer).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+        Assert.That(await seller.PersistenceContext.SaveChangesWithAssetOperationAsync(seedSeller).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+        var initialTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false)
+            + await this.ReadJewelBalanceAsync(sellerAccountId, "JewelBless").ConfigureAwait(false);
+
+        var plugIn = this.CreatePlugIn();
+        var engine = plugIn.GetEngine();
+        var (createErr, created) = engine.CreateContract(
+            sellerLogin,
+            "Seller8",
+            buyerLogin,
+            [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Kris" }],
+            0,
+            null,
+            EscrowCurrency.JewelBless,
+            20,
+            24,
+            true,
+            DateTime.UtcNow);
+        Assert.That(createErr, Is.EqualTo("Ok"));
+        var contractId = created!.ContractId;
+
+        using var acceptDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-conserve-1" }));
+        await plugIn.AcceptContractFromPlayerAsync(buyer, acceptDoc.RootElement).ConfigureAwait(false);
+
+        await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+
+        var finalTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false)
+            + await this.ReadJewelBalanceAsync(sellerAccountId, "JewelBless").ConfigureAwait(false);
+        var feeCollected = engine.Store.Read(d => d.FeeLedger.Where(f => f.ContractId == contractId).Sum(f => f.FeeAmount));
+        Assert.That(feeCollected, Is.GreaterThan(0), "escrow fee ledger must record the deducted fee");
+        Assert.That(finalTotal + feeCollected, Is.EqualTo(initialTotal), "total Jewels across buyer, seller, and host fee ledger must be conserved");
+    }
+
     private async Task<int> ReadJewelBalanceAsync(Guid accountId, string jewelKey)
     {
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
