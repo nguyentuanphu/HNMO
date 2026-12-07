@@ -175,8 +175,8 @@ public partial class UltimateAutoPlay : ComponentBase
                 }
             }
 
-            this.ToastService.ShowSuccess(L("Saved Ultimate Autoplay settings.", "Đã lưu cài đặt Autoplay Toàn Diện."));
             await this.LoadAsync().ConfigureAwait(true);
+            this.ToastService.ShowSuccess(L("Saved Ultimate Autoplay settings.", "Đã lưu cài đặt Autoplay Toàn Diện."));
         }
         catch (AdminOperationException ex)
         {
