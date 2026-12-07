@@ -367,8 +367,8 @@ public partial class WorldBossesRankings : ComponentBase
             }
 
             this.Logger.LogInformation("Saved the world bosses configuration: {Count} bosses, active: {Active}.", configuration.Bosses.Count, this._isActive);
-            this.ToastService.ShowSuccess(Resources.WorldBossesSaved);
             await this.LoadAsync().ConfigureAwait(true);
+            this.ToastService.ShowSuccess(Resources.WorldBossesSaved);
         }
         catch (AdminOperationException ex)
         {
