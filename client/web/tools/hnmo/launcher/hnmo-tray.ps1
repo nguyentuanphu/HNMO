@@ -43,21 +43,28 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp) {
   }
 
   # Clean up any child game server or PostgreSQL instance left behind if killed mid-startup.
-  $serverPidFile = Join-Path $root 'save\server.pid'
-  if (Test-Path $serverPidFile) {
-    try {
-      $parts = (Get-Content $serverPidFile -Raw).Trim() -split '\s+'
-      if ($parts.Length -ge 1 -and ($parts[0] -as [int])) {
-        Stop-Process -Id ([int]$parts[0]) -Force -ErrorAction SilentlyContinue
-      }
-      Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
-    } catch { }
+  foreach ($pidRel in @('save\server.pid', 'save\server-s9.pid', 'save\server-arena.pid')) {
+    $serverPidFile = Join-Path $root $pidRel
+    if (Test-Path $serverPidFile) {
+      try {
+        $parts = (Get-Content $serverPidFile -Raw).Trim() -split '\s+'
+        if ($parts.Length -ge 1 -and ($parts[0] -as [int])) {
+          Stop-Process -Id ([int]$parts[0]) -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item $serverPidFile -Force -ErrorAction SilentlyContinue
+      } catch { }
+    }
   }
-  $pgPidFile = Join-Path $root 'save\db\postmaster.pid'
-  if (Test-Path $pgPidFile) {
-    $pgCtl = Join-Path $root 'postgres\bin\pg_ctl.exe'
-    if (Test-Path $pgCtl) {
-      try { & $pgCtl stop -D (Join-Path $root 'save\db') -m fast -w -t 8 2>$null | Out-Null } catch { }
+  $pgCtl = @('postgres\win-x64\bin\pg_ctl.exe', 'postgres\bin\pg_ctl.exe') |
+    ForEach-Object { Join-Path $root $_ } |
+    Where-Object { Test-Path $_ } |
+    Select-Object -First 1
+  if ($pgCtl) {
+    foreach ($dbRel in @('save\database', 'save\db')) {
+      $dbDir = Join-Path $root $dbRel
+      if (Test-Path (Join-Path $dbDir 'postmaster.pid')) {
+        try { & $pgCtl stop -D $dbDir -m fast -w -t 8 2>$null | Out-Null } catch { }
+      }
     }
   }
 }
