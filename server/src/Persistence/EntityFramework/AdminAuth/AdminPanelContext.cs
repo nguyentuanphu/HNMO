@@ -45,6 +45,25 @@ public class AdminPanelContext : DbContext
     /// <summary>Gets or sets the RBAC API key role assignments.</summary>
     public DbSet<AdminKeyRole> KeyRoles { get; set; } = null!;
 
+    /// <summary>
+    /// Opens a PostgreSQL transaction serialized behind the admin-panel advisory lock.
+    /// Uses <c>ReadCommitted</c> rather than <c>Serializable</c> because PostgreSQL takes a
+    /// serializable snapshot before evaluating <c>pg_advisory_xact_lock</c>, which raises 40001.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The started PostgreSQL transaction, or <see langword="null"/> for non-PostgreSQL providers.</returns>
+    internal async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginSerializedMutationAsync(System.Threading.CancellationToken cancellationToken = default)
+    {
+        if (!this.Database.IsNpgsql())
+        {
+            return null;
+        }
+
+        var tx = await this.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+        await this.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
+        return tx;
+    }
+
     /// <inheritdoc />
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {

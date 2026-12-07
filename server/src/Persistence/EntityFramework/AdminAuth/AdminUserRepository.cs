@@ -243,11 +243,7 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
         await this.EnsureAvailableStorageAsync(cancellationToken).ConfigureAwait(false);
 
         await using var context = new AdminPanelContext();
-        await using var tx = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
-        if (context.Database.IsNpgsql())
-        {
-            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
-        }
+        await using var tx = await context.BeginSerializedMutationAsync(cancellationToken).ConfigureAwait(false);
 
         var user = await context.AdminUsers.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
         if (user is null)
@@ -270,7 +266,11 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
         user.Roles = roles;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         return AdminUserMutationResult.Succeeded;
     }
 
@@ -280,11 +280,7 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
         await this.EnsureAvailableStorageAsync(cancellationToken).ConfigureAwait(false);
 
         await using var context = new AdminPanelContext();
-        await using var tx = await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
-        if (context.Database.IsNpgsql())
-        {
-            await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
-        }
+        await using var tx = await context.BeginSerializedMutationAsync(cancellationToken).ConfigureAwait(false);
 
         var user = await context.AdminUsers.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken).ConfigureAwait(false);
         if (user is null)
@@ -310,7 +306,11 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
 
         context.AdminUsers.Remove(user);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         return AdminUserMutationResult.Succeeded;
     }
 

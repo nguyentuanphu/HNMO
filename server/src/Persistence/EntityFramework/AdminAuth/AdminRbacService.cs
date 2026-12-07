@@ -484,17 +484,8 @@ public sealed class AdminRbacService : IAdminRbacService
         });
     }
 
-    private static async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginSerializableAsync(AdminPanelContext ctx, CancellationToken cancellationToken)
-    {
-        if (!ctx.Database.IsNpgsql())
-        {
-            return null;
-        }
-
-        var tx = await ctx.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
-        await ctx.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(728391045)", cancellationToken).ConfigureAwait(false);
-        return tx;
-    }
+    private static Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginSerializableAsync(AdminPanelContext ctx, CancellationToken cancellationToken) =>
+        ctx.BeginSerializedMutationAsync(cancellationToken);
 
     private static Task CommitAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? tx, CancellationToken cancellationToken) =>
         tx is null ? Task.CompletedTask : tx.CommitAsync(cancellationToken);
