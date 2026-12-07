@@ -53,8 +53,6 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     private static readonly TimeSpan HeroStateDuration = TimeSpan.FromHours(1);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IGameContext, System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Collections.Concurrent.ConcurrentDictionary<short, DateTime>>> SkillLastUsesByContext = new();
-
     private readonly MoveItemAction _moveAction = new();
 
     private readonly PlayerExperience _experience;
@@ -656,7 +654,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// full logout/login, and device switches, and never pass to another character or Realm.
     /// </summary>
     internal System.Collections.Concurrent.ConcurrentDictionary<short, DateTime> SkillLastUses
-        => SkillLastUsesByContext.GetOrCreateValue(this.GameContext).GetOrAdd(this.SelectedCharacter?.Id ?? Guid.Empty, _ => new());
+        => PlayerActions.Skills.RealmSkillCooldowns.GetLastUsesDictionary(this.GameContext, this.SelectedCharacter);
 
     /// <summary>
     /// Gets or sets the timestamp of when the shield hiatus was last accrued.
@@ -1311,43 +1309,33 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     ///     <c>True</c>, if the <see cref="Skill.ConsumeRequirements"/> and <see cref="Skill.Requirements"/>
     ///     are being met, and the <see cref="Skill.ConsumeRequirements"/> have been consumed; Otherwise, <c>false</c>.
     /// </returns>
-    public async ValueTask<bool> TryConsumeForSkillAsync(SkillEntry skillEntry)
+    public ValueTask<bool> TryConsumeForSkillAsync(SkillEntry skillEntry)
     {
         if (skillEntry.Skill is not { } skill)
         {
-            return false;
+            return ValueTask.FromResult(false);
         }
 
-        if (!this.CompliesRequirements(skill))
-        {
-            return false;
-        }
+        var consumed = PlayerActions.Skills.RealmSkillCooldowns.TryReserveAndConsumeDelay(
+            this,
+            skillEntry,
+            () => this.CompliesRequirements(skill),
+            () => !skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes![r.Attribute]),
+            () =>
+            {
+                foreach (var requirement in skill.ConsumeRequirements)
+                {
+                    this.Attributes![requirement.Attribute] -= this.GetRequiredValue(requirement, skillEntry);
+                }
+            },
+            DateTime.UtcNow);
 
-        if (skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes![r.Attribute]))
+        if (!consumed && this.SkillLastUses.TryGetValue(skill.Number, out var _))
         {
-            return false;
-        }
-
-        var now = DateTime.UtcNow;
-        var lastUse = this.SkillLastUses.TryGetValue(skill.Number, out var last) ? last : (DateTime?)null;
-        if (!SkillDelays.HasPassed(skill.Number, lastUse, now))
-        {
-            // The client checks the delay too, so this is a modified client or a macro.
             this.Logger.LogDebug("Skill {skill} used again before its delay passed by {player}", skill.Number, this);
-            return false;
         }
 
-        foreach (var requirement in skill.ConsumeRequirements)
-        {
-            this.Attributes![requirement.Attribute] -= this.GetRequiredValue(requirement, skillEntry);
-        }
-
-        if (SkillDelays.GetDelay(skill.Number) > TimeSpan.Zero)
-        {
-            this.SkillLastUses[skill.Number] = now;
-        }
-
-        return true;
+        return ValueTask.FromResult(consumed);
     }
 
     /// <summary>
@@ -2398,6 +2386,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(p => p.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(p => p.UpdateSkillListAsync()).ConfigureAwait(false);
+        var activeCooldowns = PlayerActions.Skills.RealmSkillCooldowns.GetActiveCooldowns(this, DateTime.UtcNow, PlayerActions.Skills.CooldownSkillPlugInBase.UtcNow());
+        await this.InvokeViewPlugInAsync<ISyncSkillCooldownsPlugIn>(p => p.SyncSkillCooldownsAsync(activeCooldowns)).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IApplyKeyConfigurationPlugIn>(p => p.ApplyKeyConfigurationAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IQuestStateResponsePlugIn>(p => p.ShowQuestStateAsync(null)).ConfigureAwait(false); // Legacy quest system
         await this.InvokeViewPlugInAsync<ICurrentlyActiveQuestsPlugIn>(p => p.ShowActiveQuestsAsync()).ConfigureAwait(false); // New quest system

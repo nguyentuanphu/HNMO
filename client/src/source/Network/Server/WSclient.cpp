@@ -677,15 +677,24 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         return;
     }
 
-    // Cooldowns belong to the character in its Realm (surviving relog/disconnect/logout); clear only when switching Realm.
+    // Cooldowns belong to the (realm, account, character) in real time; setting the active scope keeps Realms and
+    // accounts isolated while preserving active cooldowns across disconnects/relogs/server hops on the same Realm.
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        static std::uint64_t s_lastCooldownGeneration = s_connectAttempt.generation;
-        if (s_lastCooldownGeneration != s_connectAttempt.generation)
+        std::wstring realmScope;
+        if (s_connectAttempt.serverPick)
         {
-            GameLogic::Skills::CooldownMemory().Clear();
-            s_lastCooldownGeneration = s_connectAttempt.generation;
+            const auto activeRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+            realmScope = std::wstring(activeRealm == GameLogic::SeasonNine::RealmKey::SeasonNine
+                                          ? L"s9:"
+                                          : (activeRealm == GameLogic::SeasonNine::RealmKey::Arena ? L"arena:" : L"s6:")) +
+                         std::to_wstring(s_connectAttempt.serverId);
         }
+        else
+        {
+            realmScope = s_connectAttempt.host + L":" + std::to_wstring(s_connectAttempt.port);
+        }
+        GameLogic::Skills::CooldownMemory().SetScope(realmScope, LogInID);
     }
 
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
@@ -13973,6 +13982,20 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (subcode == 0x62)
+        {
+            std::vector<GameLogic::Skills::ServerCooldownEntry> serverCooldowns;
+            if (GameLogic::Skills::ParseServerCooldownSnapshotPacket(ReceiveBuffer, Size, serverCooldowns))
+            {
+                const auto& memory = GameLogic::Skills::CooldownMemory();
+                const auto now = GameLogic::Skills::SkillCooldownMemory::Clock::now();
+                GameLogic::Skills::CooldownMemory().ApplyServerSnapshot(
+                    memory.CurrentRealm(), memory.CurrentAccount(), CharacterAttribute->Name, serverCooldowns, now);
+                GameLogic::Skills::RestoreSlotCooldowns(
+                    GameLogic::Skills::CooldownMemory(), CharacterAttribute->Name,
+                    CharacterAttribute->Skill, CharacterAttribute->SkillDelay, MAX_SKILLS, now);
+            }
         }
         else
         {

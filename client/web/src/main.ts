@@ -33,7 +33,7 @@ import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -2055,6 +2055,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.1);
   await Promise.all([loadMonsterCatalog(), loadItemCatalog(), loadGlowColors(), loadSkillData(), loadBuffData()].map((load: Promise<unknown>) => trackLoad(load)));
   meter.stage(0.05);
+  // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
+  skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
+  connection.onPacket((bytes) => {
+    const snapshot = parseServerCooldownsPacket(bytes);
+    if (snapshot !== null) {
+      skillCooldowns.applyServerSnapshot(snapshot);
+      state.hud?.refreshSkills();
+    }
+  });
   // The server sends who is in view right after the character information, while
   // the map is still loading: keep those packets and replay them once it's ready.
   const earlyPackets: Uint8Array[] = [];
