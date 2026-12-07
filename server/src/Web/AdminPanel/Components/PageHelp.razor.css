@@ -1,0 +1,66 @@
+.page-help__summary {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    cursor: pointer;
+    list-style: none;
+    min-width: 0;
+}
+
+/* The shared forms.css gives every summary an info / close icon; this section has its own icon and arrow. */
+.page-help__summary::before {
+    content: none;
+}
+
+.page-help__summary::-webkit-details-marker {
+    display: none;
+}
+
+.page-help__summary::after {
+    content: "";
+    margin-left: auto;
+    flex: 0 0 auto;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    align-self: center;
+    transition: transform 0.15s ease;
+}
+
+details[open] > .page-help__summary::after {
+    transform: rotate(-135deg);
+}
+
+.page-help__icon {
+    flex: 0 0 auto;
+    color: var(--bs-info-text-emphasis, #055160);
+}
+
+.page-help__label {
+    flex: 0 0 auto;
+    font-weight: 600;
+}
+
+.page-help__line {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+details[open] > .page-help__summary .page-help__line {
+    display: none;
+}
+
+.page-help__body > :last-child {
+    margin-bottom: 0;
+}
+
+.page-help__intro {
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+    padding-top: 0.75rem;
+    margin-top: 0.75rem;
+}

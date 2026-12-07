@@ -28,6 +28,8 @@ public partial class Login : IAsyncDisposable
     private LoginStep _step = LoginStep.Password;
     private string? _errorMessage;
     private bool _isBusy;
+    private bool _needsHostAccount;
+    private string _controlUrl = "http://127.0.0.1:8080/control";
     private IJSObjectReference? _authModule;
 
     /// <summary>
@@ -83,6 +85,26 @@ public partial class Login : IAsyncDisposable
 
     [Inject]
     private ILogger<Login> Logger { get; set; } = null!;
+
+    [Inject]
+    private AdminUserAvailabilityService UserAvailability { get; set; } = null!;
+
+    [Inject]
+    private Operations.AdminAuditSettings? AuditSettings { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync().ConfigureAwait(true);
+        if (this.AuditSettings?.IsDemo is not true
+            && !await this.UserAvailability.AnyUserExistsAsync().ConfigureAwait(true))
+        {
+            this._needsHostAccount = true;
+            var port = HNMO.Interfaces.HostSettingsStore.TryLoad(
+                HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
+            this._controlUrl = $"http://127.0.0.1:{port}/control";
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -234,12 +256,8 @@ public partial class Login : IAsyncDisposable
         // so it has to be loaded from the server.
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
 
-        // An Administrator without a page to return to starts on the Host page; the dashboard stays under Home.
-        if (returnUrl.Length == 0 && claims.Any(c => c.Type == System.Security.Claims.ClaimTypes.Role && c.Value == HNMO.Persistence.AdminAuth.AdminRoles.Administrator))
-        {
-            returnUrl = "host";
-        }
-
+        // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
+        // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 

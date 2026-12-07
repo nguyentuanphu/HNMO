@@ -131,12 +131,11 @@ public sealed class EconomyDashboardPageTests
         var cut = this._context.Render<EconomyDashboard>();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#ed-trend-svg"), Is.Not.Null), LoadTimeout);
 
-        cut.Find("#ed-help-btn").Click();
-        Assert.That(cut.Find("#economy-dashboard-help").TextContent, Contains.Substring("Jewel Bank"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("Jewel Bank"));
 
         cut.Find("#ed-capture").Click();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#ed-anomalies-table").TextContent, Contains.Substring("alice")), LoadTimeout);
-        Assert.That(cut.Markup, Contains.Substring("/activity-log?account=alice"));
+        Assert.That(cut.Markup, Contains.Substring("activity-log?account=alice"));
 
         cut.Find("#ed-pct").Change("75");
         cut.Find("#ed-save").Click();

@@ -1,0 +1,27 @@
+@page "/coins-currencies"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* Coins & currencies (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
+   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
+@using System.Globalization
+@using HNMO.GameLogic.CashShop
+@using HNMO.GameLogic.PlayerShopCurrencies
+
+<PageTitle>HNMO: @Title</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
+<h1>@Title</h1>
+<PageHelp Text="@HelpText" />
+<p class="small" id="coins-currencies-links">@L("Coins for new players:", "Coin cho người chơi mới:") <a href="onboarding-starter-kit">@L("Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu")</a> · @L("Coins for money:", "Coin bằng tiền:") <a href="bank-topups">@L("Bank Top-ups", "Nạp qua ngân hàng")</a> · @L("Coin prices of the cash shop:", "Giá coin của cash shop:") <a href="cash-shop-catalog">@L("Cash Shop Catalog", "Danh mục Cash Shop")</a></p>
+<PlugInSettingsEditor PlugInType="typeof(GoblinPointsForPlayTimePlugIn)" Id="coins-goblin-points" TitleEn="Goblin Points for play time" TitleVi="Goblin Point theo thời gian chơi" DescriptionEn="Every interval of play time, each character of at least the minimum level gets the points." DescriptionVi="Mỗi khoảng thời gian chơi, mỗi nhân vật từ cấp tối thiểu trở lên nhận số điểm này." />
+<PlugInSettingsEditor PlugInType="typeof(PlayerShopCurrenciesFeaturePlugIn)" Id="coins-player-shop" TitleEn="Player shop currencies" TitleVi="Tiền tệ cửa hàng cá nhân" DescriptionEn="Prices in items (for example jewels) or account coins. Not every game client shows these prices; where it does not, players set them by chat command." DescriptionVi="Giá bằng vật phẩm (ví dụ ngọc) hoặc coin tài khoản. Không phải client game nào cũng hiển thị các giá này; khi không có, người chơi đặt bằng lệnh chat." />
+
+@code {
+    private static string Title => L("Coins & currencies", "Xu & tiền tệ");
+
+    private static string HelpText => L(
+        "The account coins are WCoin (C), WCoin (P) and Goblin Points. Here: Goblin Points which players earn for their play time, and which coins and items players may ask as price in their personal store. Each has its own switch; Save each card. Coins for new players are part of the starter kit (Onboarding & Starter Kit); coins for money come from Bank top-ups.",
+        "Coin tài khoản gồm WCoin (C), WCoin (P) và Goblin Point. Ở đây: Goblin Point người chơi nhận theo thời gian chơi, và loại coin, vật phẩm người chơi được dùng làm giá trong cửa hàng cá nhân. Mỗi mục có công tắc riêng; Lưu từng thẻ. Coin cho người chơi mới nằm trong quà khởi đầu (Tân thủ & Quà khởi đầu); coin bằng tiền đến từ Nạp qua ngân hàng.");
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

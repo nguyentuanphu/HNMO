@@ -73,6 +73,8 @@ public static class WebApplicationExtensions
             AdminPanelEnvironment.IsGrafanaAvailable = builder.Configuration.IsOtlpExportConfigured();
         }
 
+        AdminPanelEnvironment.AreTestToolsAvailable = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
+            && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
         services.AddAdminPanelControllers();
 
         services.AddToasts();
@@ -99,6 +101,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
         services.AddSingleton(provider => new DiscordConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"), provider.GetRequiredService<IConfiguration>()));
         services.AddScoped<DataUpdateService>();
@@ -158,6 +161,7 @@ public static class WebApplicationExtensions
 
         app.UseResponseCompression();
         app.UseStaticFiles();
+        app.UseWebsiteThemePictures();
 
         app.UseRouting();
         app.UseAdminPanelAuth();
@@ -169,6 +173,16 @@ public static class WebApplicationExtensions
             FileProvider = new PhysicalFileProvider(Path.Combine(Directory.GetCurrentDirectory(), "logs")),
             RequestPath = "/logs",
         });
+
+        if (ResolveClientDataDirectory() is { } dataDirectory)
+        {
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(dataDirectory),
+                RequestPath = "/data",
+                ServeUnknownFileTypes = true,
+            });
+        }
 
         app.UseAntiforgery();
 
@@ -186,6 +200,29 @@ public static class WebApplicationExtensions
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
         return app;
+    }
+
+    private static string? ResolveClientDataDirectory()
+    {
+        var baseDir = Directory.GetCurrentDirectory();
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        if (!string.IsNullOrWhiteSpace(hostSettings?.DataPath))
+        {
+            var configured = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, hostSettings.DataPath));
+            if (Directory.Exists(configured))
+            {
+                return configured;
+            }
+        }
+
+        string[] candidates =
+        [
+            Path.GetFullPath(Path.Combine(baseDir, "..", "Data")),
+            Path.GetFullPath(Path.Combine(baseDir, "Data")),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "client", "web", "public", "data")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Data")),
+        ];
+        return candidates.FirstOrDefault(Directory.Exists);
     }
 
     /// <summary>

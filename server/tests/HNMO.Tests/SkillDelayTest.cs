@@ -82,6 +82,34 @@ public class SkillDelayTest
     }
 
     /// <summary>
+    /// The delays are kept by character: another character chosen on the same connection doesn't wait for the last one's
+    /// Earthshake, and the first character, chosen again (a relog), still waits for its own.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async ValueTask DelayIsKeptByCharacterAsync()
+    {
+        var (player, skillEntry) = await CreatePlayerWithSkillAsync(EarthshakeNumber).ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        character.Id = first;
+        Assert.That(await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false), Is.True);
+
+        character.Id = second;
+        var otherCharacter = await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false);
+
+        character.Id = first;
+        var sameCharacterAgain = await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(otherCharacter, Is.True, "Another character waited for the last one's delay.");
+            Assert.That(sameCharacterAgain, Is.False, "The delay of the character was gone after choosing it again.");
+        });
+    }
+
+    /// <summary>
     /// The delay check allows a cast which arrives a bit early (80 % of the delay), but not earlier.
     /// </summary>
     [Test]

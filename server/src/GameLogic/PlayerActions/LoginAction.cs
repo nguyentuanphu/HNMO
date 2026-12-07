@@ -35,6 +35,12 @@ public class LoginAction
         this._banService = banService;
     }
 
+    /// <summary>
+    /// Gets how long a login waits for an offline session of its account to stop (it saves, then logs the account
+    /// off) before the login is refused. The session still ends afterwards, and the client tries again.
+    /// </summary>
+    internal TimeSpan OfflineSessionStopTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     private BanManagerService BanService => this._banService ?? BanManagerService.Default;
 
     /// <summary>
@@ -62,7 +68,13 @@ public class LoginAction
         }
 
         await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
-        var state = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
+        var (state, backendError) = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
+        if (backendError)
+        {
+            // Not a wrong password: no failed login in the history, nothing counted for the wrong-password limit.
+            return;
+        }
+
         if (state is null)
         {
             PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
@@ -92,7 +104,25 @@ public class LoginAction
     /// <param name="username">The username.</param>
     /// <param name="ticket">The one-time login ticket.</param>
     /// <param name="ticketStore">Optional ticket store (defaults to <see cref="WebLoginTicketStore.Shared"/>).</param>
-    public async ValueTask LoginWithTicketAsync(Player player, string username, string ticket, WebLoginTicketStore? ticketStore = null)
+    public ValueTask LoginWithTicketAsync(Player player, string username, string ticket, WebLoginTicketStore? ticketStore = null) =>
+        this.LoginWithTicketAsync(
+            player,
+            username,
+            ticket,
+            ticketStore is not null
+                ? () => new ValueTask<bool>(ticketStore.TryRedeem(username, ticket))
+                : () => WebLoginTicketStore.Shared.TryRedeemAsync(username, ticket, HNMO.Persistence.SharedLoginTicketStore.Current));
+
+    /// <summary>
+    /// Logs in the specified player using a one-time website login ticket, redeemed by <paramref name="redeem"/>.
+    /// Without a given store, the website's tickets may come from the shared store (both seasons' programs).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="username">The username.</param>
+    /// <param name="ticket">The one-time login ticket.</param>
+    /// <param name="redeem">Redeems the ticket; an exception means the ticket store couldn't be reached.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask LoginWithTicketAsync(Player player, string username, string ticket, Func<ValueTask<bool>> redeem)
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
 
@@ -109,10 +139,19 @@ public class LoginAction
             return;
         }
 
-        // Without a given store, the website's tickets may come from the shared store (both seasons' programs).
-        var redeemed = ticketStore is not null
-            ? ticketStore.TryRedeem(username, ticket)
-            : await RedeemWebTicketAsync(player, username, ticket).ConfigureAwait(false);
+        bool redeemed;
+        try
+        {
+            redeemed = await redeem().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The ticket store is out of reach: not a rejected ticket, so nothing is counted against the account.
+            player.Logger.LogError(ex, "Couldn't check the website login ticket of [{Username}]; not counted as a failed login.", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+            return;
+        }
+
         if (!redeemed)
         {
             player.Logger.LogInformation("Invalid, expired, or already used login ticket for [{Username}].", username);
@@ -131,19 +170,6 @@ public class LoginAction
         await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
         var (success, account) = await this.TryEstablishSessionAsync(player, username, validateAccountStateAfterLoad: true).ConfigureAwait(false);
         await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
-    }
-
-    private static async ValueTask<bool> RedeemWebTicketAsync(Player player, string username, string ticket)
-    {
-        try
-        {
-            return await WebLoginTicketStore.Shared.TryRedeemAsync(username, ticket, HNMO.Persistence.SharedLoginTicketStore.Current).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogWarning(ex, "Couldn't check the website login ticket of [{Username}].", username);
-            return false;
-        }
     }
 
     /// <summary>
@@ -314,12 +340,108 @@ public class LoginAction
     }
 
     /// <summary>
+    /// Gets the id of the other game server of this program on which the account is logged in, if any.
+    /// </summary>
+    private static async ValueTask<byte?> GetOtherHoldingServerAsync(IGameServerContext gameServerContext, string username)
+    {
+        var snapshot = await gameServerContext.LoginServer.GetSnapshotAsync().ConfigureAwait(false);
+        return snapshot is not null
+               && snapshot.TryGetValue(username, out var serverId)
+               && serverId != gameServerContext.Id
+            ? serverId
+            : null;
+    }
+
+    /// <summary>
     /// Notifies the game servers and external systems, that somebody tried to log into an account which is already logged in.
     /// </summary>
     private static async ValueTask NotifyAlreadyLoggedInAsync(IGameServerContext gameServerContext, string username)
     {
         await gameServerContext.EventPublisher.PlayerAlreadyLoggedInAsync(gameServerContext.Id, username).ConfigureAwait(false);
         await gameServerContext.EventPublisher.GameEventAsync(new AccountLoginBlockedEvent(gameServerContext.Id, DateTime.UtcNow, username)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Stops the offline session of the account, and then reserves the account at the login server. The session
+    /// saves the character before it logs the account off, so the account is loaded only after that save. When the
+    /// session is still saving (e.g. it was stopped at the same time somewhere else), or another login got the
+    /// account first, the reservation fails and the login is refused like every second login.
+    /// </summary>
+    /// <param name="player">The player which logs in.</param>
+    /// <param name="gameServerContext">The game server context.</param>
+    /// <param name="username">The username.</param>
+    /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
+    private async ValueTask<bool> StopOfflineSessionAndReserveAsync(Player player, IGameServerContext gameServerContext, string username)
+    {
+        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopAsync(username).AsTask()).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes over the offline session of the account on another game server of this program: that game server stops
+    /// the session (it saves the character, then logs the account off), and only then the account is reserved for
+    /// the player. A player which is really in the game there isn't touched, so the reservation fails then, like
+    /// when the stop takes too long (see <see cref="OfflineSessionStopTimeout"/>), the other game server can't be
+    /// reached this way (distributed installation), or another login got the account first.
+    /// </summary>
+    /// <param name="player">The player which logs in.</param>
+    /// <param name="gameServerContext">The game server context of the player.</param>
+    /// <param name="username">The username.</param>
+    /// <param name="holdingServerId">The id of the game server on which the account is logged in.</param>
+    /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
+    private async ValueTask<bool> TryTakeOverOfflineSessionOnOtherServerAsync(Player player, IGameServerContext gameServerContext, string username, byte holdingServerId)
+    {
+        var stopped = false;
+        if (!await this.WaitForOfflineSessionStopAsync(
+                player,
+                username,
+                async () => stopped = await gameServerContext.EventPublisher.StopOfflineSessionAsync(holdingServerId, username).ConfigureAwait(false)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        // Tried also when nothing was stopped: the old session may have ended in the meantime. When a player is
+        // really in the game, it still holds the account, and the login is refused.
+        var reserved = await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+        if (stopped)
+        {
+            player.Logger.LogInformation(
+                "Offline session of [{Username}] on game server {HoldingServerId} stopped for a login on game server {ServerId}; account reserved: {Reserved}.",
+                username,
+                holdingServerId,
+                gameServerContext.Id,
+                reserved);
+        }
+
+        return reserved;
+    }
+
+    /// <summary>
+    /// Waits for the stop of an offline session, at most <see cref="OfflineSessionStopTimeout"/>.
+    /// </summary>
+    /// <returns><c>true</c>, when the stop completed in time and without an error.</returns>
+    private async ValueTask<bool> WaitForOfflineSessionStopAsync(Player player, string username, Func<Task> stop)
+    {
+        try
+        {
+            await stop().WaitAsync(this.OfflineSessionStopTimeout).ConfigureAwait(false);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            // The session goes on stopping: it saves and then logs the account off, so the next try of the client gets in.
+            player.Logger.LogWarning("Login of [{Username}] refused: its offline session didn't stop within {Timeout}.", username, this.OfflineSessionStopTimeout);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Login of [{Username}] refused: its offline session couldn't be stopped.", username);
+            return false;
+        }
     }
 
     private async ValueTask CompleteLoginAsync(Player player, string username, bool success, Account? account)
@@ -346,25 +468,31 @@ public class LoginAction
         }
     }
 
-    private async ValueTask<AccountState?> AuthenticateAsync(Player player, string username, string password)
+    /// <summary>
+    /// Checks the password. A failure of the database is told apart from a wrong password (<c>BackendError</c>): the
+    /// player gets <see cref="LoginResult.ConnectionError"/>, and it isn't counted as a failed login.
+    /// </summary>
+    private async ValueTask<(AccountState? State, bool BackendError)> AuthenticateAsync(Player player, string username, string password)
     {
+        AccountState? state;
         try
         {
-            var state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
-            if (state is null)
-            {
-                player.Logger.LogInformation("Account not found or invalid password, username: [{Username}].", username);
-                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
-            }
-
-            return state;
+            state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            player.Logger.LogError(ex, "Login Failed.");
+            player.Logger.LogError(ex, "Login of [{Username}] failed: the password couldn't be checked (not counted as a wrong password).", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
-            return null;
+            return (null, true);
         }
+
+        if (state is null)
+        {
+            player.Logger.LogInformation("Account not found or invalid password, username: [{Username}].", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+        }
+
+        return (state, false);
     }
 
     private async ValueTask<bool> RefuseIfModerationBlockedAsync(Player player, string username, string? address, string? deviceId)
@@ -464,7 +592,14 @@ public class LoginAction
                 }
 
                 var isTemplateOffline = offlinePlayer!.IsTemplatePlayer;
-                if (!isTemplateOffline)
+
+                // A running offline session keeps its account logged in at the login server (see OfflinePlayerManager),
+                // so no login on another game server can load the character while the session plays it. Here, the
+                // session is stopped first: it saves and only then logs the account off, and the account is reserved
+                // after that, see StopOfflineSessionAndReserveAsync.
+                var heldByOfflineSession = !isTemplateOffline
+                    && string.Equals(offlinePlayer.LoginServerRegistration, username, StringComparison.OrdinalIgnoreCase);
+                if (!isTemplateOffline && !heldByOfflineSession)
                 {
                     if (!await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false))
                     {
@@ -488,6 +623,14 @@ public class LoginAction
                     return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
                 }
 
+                if (heldByOfflineSession
+                    && !await this.StopOfflineSessionAndReserveAsync(player, gameServerContext, username).ConfigureAwait(false))
+                {
+                    await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountAlreadyConnected)).ConfigureAwait(false);
+                    await NotifyAlreadyLoggedInAsync(gameServerContext, username).ConfigureAwait(false);
+                    return (false, null);
+                }
+
                 var offlineAccount = await this.HandleOfflineSessionHandoverAsync(player, username).ConfigureAwait(false);
                 if (offlineAccount is null)
                 {
@@ -507,12 +650,26 @@ public class LoginAction
             // session logged off: two diverging copies of the character, and the database ended up
             // with both of them - duplicated items, and items on top of each other.
             var reserved = await TryAcquireLoginServerRegistrationAsync(player, gameServerContext, username).ConfigureAwait(false);
+            if (!reserved && await GetOtherHoldingServerAsync(gameServerContext, username).ConfigureAwait(false) is { } holdingServerId)
+            {
+                // Logged in on another game server of this program: when an offline session holds it there, the login
+                // takes it over, the same way as on the game server of the session (see above). The place is reserved
+                // first, so that a full game server doesn't stop the session.
+                reservedPlace = TryReservePlace(player, gameServerContext, username, null);
+                if (reservedPlace is null)
+                {
+                    return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
+                }
+
+                reserved = await this.TryTakeOverOfflineSessionOnOtherServerAsync(player, gameServerContext, username, holdingServerId).ConfigureAwait(false);
+            }
+
             if (reserved)
             {
                 // A full game server refuses the login before the account gets loaded. When the account
                 // couldn't be reserved, it's loaded first, so that an account which is logged in
                 // somewhere else is still reported as such (unless it's a template account).
-                reservedPlace = TryReservePlace(player, gameServerContext, username, null);
+                reservedPlace ??= TryReservePlace(player, gameServerContext, username, null);
                 if (reservedPlace is null)
                 {
                     return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);

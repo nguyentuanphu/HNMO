@@ -24,6 +24,11 @@ void AddFatalFileIssue(std::vector<ItemDataIssue>& issues, const std::string& so
 }
 } // namespace
 
+std::filesystem::path GetSeasonNineMonstersFile()
+{
+    return "Data/Monsters/Season9/Monsters.json";
+}
+
 std::filesystem::path GetMonstersFile()
 {
     return MonstersFile;

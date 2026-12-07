@@ -7,17 +7,18 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using HNMO.Web.AdminPanel.Pages;
 
-/// <summary>The admin page "Server log": its route and reading the end of a log of the logs folder only.</summary>
+/// <summary>The live log tab of the Logs page: the old address and reading the end of a log of the logs folder only.</summary>
 [TestFixture]
 public class ServerLogPageTests
 {
-    /// <summary>The page answers at /server-log.</summary>
+    /// <summary>The Logs page answers at its own address and at the old /server-log and /logfiles (i045).</summary>
     [Test]
     public void RegistersRoute()
     {
-        var route = typeof(ServerLog).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false)
-            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().FirstOrDefault();
-        Assert.That(route?.Template, Is.EqualTo("/server-log"));
+        var routes = typeof(ServerLogs).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false)
+            .Cast<Microsoft.AspNetCore.Components.RouteAttribute>().Select(r => r.Template);
+        Assert.That(routes, Is.EquivalentTo(new[] { "/server-logs", "/server-log", "/logfiles" }));
+        Assert.That(typeof(ServerLog).GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), inherit: false), Is.Empty, "the live log is a tab now");
     }
 
     /// <summary>The last lines of a log come back in order; files outside the folder or not logs are refused.</summary>

@@ -244,6 +244,12 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
             return false;
         }
 
+        if (accountState == AccountState.Normal && IsSoftDeleted(account.LoginName))
+        {
+            await gameMaster.ShowLocalizedBlueMessageAsync("This account is soft-deleted. Use Restore in the admin panel instead.").ConfigureAwait(false);
+            return false;
+        }
+
         foreach (var character in account.Characters)
         {
             var player = gameMaster.GameContext.GetPlayerByCharacterName(character.Name ?? string.Empty);
@@ -259,5 +265,20 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
         account.State = accountState;
         await context.SaveChangesAsync().ConfigureAwait(false);
         return true;
+    }
+
+    private static bool IsSoftDeleted(string loginName)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return false;
+        }
+
+        var statePath = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveStateFilePath(HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName)
+            ?? System.IO.Path.GetFullPath(HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(statePath);
+        backend.EnsureSchema();
+        var key = loginName.Trim().ToLowerInvariant();
+        return backend.LoadAll("accounts.softDelete").Any(r => string.Equals(r.ScopeId, key, StringComparison.OrdinalIgnoreCase));
     }
 }

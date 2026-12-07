@@ -1,0 +1,4 @@
+{"cmd":"ping"}
+sleep 9000
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-data-509/N01-serverlist-directport.jpg","quality":85}
+{"cmd":"state"}

@@ -34,3 +34,7 @@ bin/MuEditor/
 # ImGui settings (user-specific)
 imgui.ini
 bin/imgui.ini
+
+# Season 9 data: its .txt, .jpg, .wav and .mp3 files are game data, not build output.
+!bin/Data_S9/**
+!bin/Data_S9.same-as-Data.txt

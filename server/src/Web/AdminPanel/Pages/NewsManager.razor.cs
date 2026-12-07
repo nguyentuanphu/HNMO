@@ -24,7 +24,6 @@ public partial class NewsManager : ComponentBase
     private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private string? _formError;
 
     private string _editingId = string.Empty;

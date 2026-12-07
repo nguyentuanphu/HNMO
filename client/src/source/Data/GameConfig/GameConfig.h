@@ -62,9 +62,24 @@ public:
     // Connection
     std::wstring GetServerIP() const { return m_serverIP; }
     int GetServerPort() const { return m_serverPort; }
+    // WebPort as written: 0 when missing (the scheme's default), -1 when it is not a whole number. Not clamped:
+    // GameLogic::SeasonNine::ResolveMetadataEndpoint refuses an invalid value instead of guessing one.
+    int GetWebPort() const { return m_webPort; }
+    // WebScheme as written ("" when missing: https).
+    std::wstring GetWebScheme() const { return m_webScheme; }
+    // WebCaFile as written ("" when missing: the system trust store).
+    std::wstring GetWebCaFile() const { return m_webCaFile; }
+    // LocalWebHttp (off when missing): http for a server on this computer when WebScheme is not set.
+    bool GetLocalWebHttp() const { return m_localWebHttp; }
+    // The role config.ini declares for ServerIP:ServerPort: "connect", "game" or "" (not declared).
+    std::wstring GetServerRole() const { return m_serverRole; }
+    // The Realm the player last entered ("s6", "s9", "arena"; empty before the first). Written at once.
+    std::wstring GetLastRealm() const { return m_lastRealm; }
+    void SetLastRealm(const std::wstring& realm);
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
+    void SetWebPort(int port);
 
     // UI — I18N locale code ("en", "de", ...) for the typed translation
     // accessors. Distinct from GetLanguageSelection above, which is the
@@ -229,6 +244,12 @@ private:
 
     std::wstring m_serverIP;
     int m_serverPort;
+    int m_webPort;
+    std::wstring m_webScheme;
+    std::wstring m_webCaFile;
+    bool m_localWebHttp = false;
+    std::wstring m_serverRole;
+    std::wstring m_lastRealm;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;

@@ -33,6 +33,18 @@ namespace CfgKeys
     // Connection
     inline constexpr wchar_t CfgKeyServerIP[]   = L"ServerIP";
     inline constexpr wchar_t CfgKeyServerPort[] = L"ServerPort";
+    // The host's metadata (seasons.json, website data) is read from ServerIP over WebScheme on WebPort (i173).
+    // WebScheme: https (default) or http, and http only for a server on this computer (localhost, 127.x, ::1).
+    // LocalWebHttp=1: without WebScheme, http for a server on this computer and https for any other server.
+    // WebPort: missing means 443 for https, 8080 for http. WebCaFile: an optional PEM CA bundle for a local or QA
+    // certificate authority; it replaces the system trust store for metadata requests. Never a plain-HTTP fallback.
+    inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";
+    inline constexpr wchar_t CfgKeyWebScheme[]  = L"WebScheme";
+    inline constexpr wchar_t CfgKeyWebCaFile[]  = L"WebCaFile";
+    inline constexpr wchar_t CfgKeyLocalWebHttp[] = L"LocalWebHttp";
+    // The Realm the player last entered ("s6", "s9", "arena"): the login screen shows its scene until the Realm is known.
+    inline constexpr wchar_t CfgKeyLastRealm[]  = L"LastRealm";
+    inline constexpr wchar_t CfgKeyServerRole[] = L"ServerRole"; // optional: connect | game (default: by port range)
 
     // UI
     inline constexpr wchar_t CfgKeyUILocale[] = L"Locale";
@@ -110,6 +122,9 @@ namespace CfgDefaults
 
     inline constexpr wchar_t CfgDefaultServerIP[] = L"localhost";
     inline constexpr int CfgDefaultServerPort = 44406;
+    // 0: WebPort is not set, the scheme's default port applies (MetadataEndpoint.h).
+    inline constexpr int CfgDefaultWebPort = 0;
+    inline constexpr wchar_t CfgDefaultServerRole[] = L"";
 
     inline constexpr int CfgDefaultZoom = 1735;  // OrbitalCamera DEFAULT_RADIUS — matches Default-cam camera-to-Hero distance
 

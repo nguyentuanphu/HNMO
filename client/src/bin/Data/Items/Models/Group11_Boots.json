@@ -723,25 +723,45 @@
     },
     {
       "number": 54,
-      "model": "s9Bootmale75"
+      "model": "s9Bootmale75",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 55,
       "file": "Data/s9/Item/BootMale56.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 56,
-      "model": "s9Bootmail3003"
+      "model": "s9Bootmail3003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 57,
-      "model": "s9Bootmale4003"
+      "model": "s9Bootmale4003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 58,
       "file": "Data/s9/Item/BootMale4005.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 59,
@@ -929,45 +949,81 @@
     },
     {
       "number": 74,
-      "model": "s9Bootmale75"
+      "model": "s9Bootmale75",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 75,
-      "model": "s9Bootmail3003"
+      "model": "s9Bootmail3003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 76,
-      "model": "s9Bootmale4003"
+      "model": "s9Bootmale4003",
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 78,
       "file": "Data/s9/Item/BootMale02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 79,
       "file": "Data/s9/Item/BootMale04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 80,
       "file": "Data/s9/Item/BootElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 81,
       "file": "Data/s9/Item/BootMale26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 82,
       "file": "Data/s9/Item/BootMale41.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     },
     {
       "number": 83,
       "file": "Data/s9/Item/BootMale60.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      }
     }
   ]
 }

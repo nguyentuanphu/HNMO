@@ -1,0 +1,43 @@
+<rml>
+<head>
+	<title>Gens Info</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="gens_ranking.rcss"/>
+</head>
+<body>
+	<!-- Season 9 theme's copy of modern's gens_ranking.rml, laid on S9's GensFrame (themes/s9/theme.ini anchors
+	     each line on its S9 field). The lines are plain text at the field's font size (the S9 layout sets it),
+	     not modern's counter-scaled .sharp-text with bound sizes; the description scrolls in S9's text box.
+	     Keep ids/data-model/event-callback names in sync with ../modern/gens_ranking.rml. -->
+	<div id="panel" data-model="gens_ranking">
+		<div id="mark" data-if="mark_sprite != ''" data-attr-class="mark_sprite"></div>
+
+		<span id="gr_title" class="gr-s9-line">{{title.text}}</span>
+		<span id="gr_gens_label" class="gr-s9-line gr-s9-label">{{gens_label.text}}</span>
+		<span id="gr_gens_name" class="gr-s9-line">{{gens_name.text}}</span>
+		<span id="gr_level_label" class="gr-s9-line gr-s9-label">{{level_label.text}}</span>
+		<span id="gr_title_name" class="gr-s9-line">{{title_name.text}}</span>
+		<!-- The two long labels and the description's heading hold their words in an inner span, so the S9 layout does not
+		     shrink them to their narrow fields (FitS9Texts fits only plain text): the labels wrap onto two lines in their
+		     row, the heading runs on into the empty strip after it (s9_frames.rcss). -->
+		<span id="gr_rank_label" class="gr-s9-line gr-s9-label gr-s9-wrap"><span class="gr-s9-words">{{rank_label.text}}</span></span>
+		<span id="gr_rank_value" class="gr-s9-line">{{rank_value.text}}</span>
+		<span id="gr_contrib_label" class="gr-s9-line gr-s9-label gr-s9-wrap"><span class="gr-s9-words">{{contrib_label.text}}</span></span>
+		<span id="gr_contrib_value" class="gr-s9-line">{{contrib_value.text}}</span>
+		<span id="gr_desc_label" class="gr-s9-line gr-s9-label gr-s9-overflow"><span class="gr-s9-words">{{desc_label.text}}</span></span>
+
+		<!-- The promotion note, present only while there is a next rank, in S9's guide text box. -->
+		<div id="gr_promo" class="gr-s9-block">
+			<span class="gr-s9-row" data-for="l : promo_lines">{{l.text}}</span>
+		</div>
+
+		<!-- The rewards text in S9's description box; RmlUi owns the scroll position and thumb. -->
+		<div id="gr_desc" class="gr-s9-block gr-s9-scroll">
+			<span class="gr-s9-row" data-for="l : desc_lines">{{l.text}}</span>
+		</div>
+
+		<div id="btn_exit" data-event-click="gens_ranking_exit" data-attr-data-hint="exit_tooltip"></div>
+	</div>
+</body>
+</rml>

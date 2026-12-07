@@ -107,9 +107,12 @@ public sealed class HnmoFeatureRowSync<T>
     {
         var now = DateTime.UtcNow;
         var upserts = new List<HnmoFeatureRow>();
-        var deletes = new List<(string, string)>();
+        var deletes = new List<(string Feature, string ScopeId)>();
+        var dirtyOnly = useDirtySetOnly && !this._fullScanPending && this._dirtyKeys.Count > 0;
 
-        if (useDirtySetOnly && !this._fullScanPending && this._dirtyKeys.Count > 0)
+        // The snapshot of what was saved (_lastJson) and the pending marks change only after the backend committed:
+        // when the write fails, the next save finds the same rows again (a retry), instead of taking them as saved.
+        if (dirtyOnly)
         {
             foreach (var key in this._dirtyKeys)
             {
@@ -118,17 +121,14 @@ public sealed class HnmoFeatureRowSync<T>
                     var json = JsonSerializer.Serialize(val, options);
                     if (!this._lastJson.TryGetValue(key, out var prev) || !string.Equals(prev, json, StringComparison.Ordinal))
                     {
-                        this._lastJson[key] = json;
                         upserts.Add(new HnmoFeatureRow(feature, key, json, now, getExpiryUtc?.Invoke(key, val)));
                     }
                 }
-                else if (this._lastJson.Remove(key))
+                else if (this._lastJson.ContainsKey(key))
                 {
                     deletes.Add((feature, key));
                 }
             }
-
-            this._dirtyKeys.Clear();
         }
         else
         {
@@ -137,24 +137,35 @@ public sealed class HnmoFeatureRowSync<T>
                 var json = JsonSerializer.Serialize(val, options);
                 if (!this._lastJson.TryGetValue(key, out var prev) || !string.Equals(prev, json, StringComparison.Ordinal))
                 {
-                    this._lastJson[key] = json;
                     upserts.Add(new HnmoFeatureRow(feature, key, json, now, getExpiryUtc?.Invoke(key, val)));
                 }
             }
 
-            foreach (var oldKey in this._lastJson.Keys.Where(k => !currentDict.ContainsKey(k)).ToList())
+            foreach (var oldKey in this._lastJson.Keys.Where(k => !currentDict.ContainsKey(k)))
             {
-                this._lastJson.Remove(oldKey);
                 deletes.Add((feature, oldKey));
             }
-
-            this._dirtyKeys.Clear();
-            this._fullScanPending = false;
         }
 
         if (upserts.Count > 0 || deletes.Count > 0)
         {
             backend.UpsertBatch(upserts, deletes);
+        }
+
+        foreach (var row in upserts)
+        {
+            this._lastJson[row.ScopeId] = row.PayloadJson;
+        }
+
+        foreach (var (_, scopeId) in deletes)
+        {
+            this._lastJson.Remove(scopeId);
+        }
+
+        this._dirtyKeys.Clear();
+        if (!dirtyOnly)
+        {
+            this._fullScanPending = false;
         }
 
         return upserts.Count + deletes.Count;

@@ -73,6 +73,71 @@ void MonsterDatabase::SetDisplayLocale(std::string_view locale)
     {
         FillNames(number);
     }
+    for (auto& [number, entry] : m_seasonEntries)
+    {
+        FillSeasonNames(entry);
+    }
+}
+
+void MonsterDatabase::SetSeasonEntries(std::span<const MonsterDefinition> monsters)
+{
+    m_seasonEntries.clear();
+    for (const MonsterDefinition& monster : monsters)
+    {
+        if (monster.number < 0 || monster.number >= MonsterNumberCount)
+        {
+            continue;
+        }
+        SeasonEntry& entry = m_seasonEntries[monster.number];
+        entry.monster = monster;
+        FillSeasonNames(entry);
+    }
+    ++m_version;
+}
+
+void MonsterDatabase::SetSeasonEntriesActive(bool active)
+{
+    if (m_seasonActive == active)
+    {
+        return;
+    }
+    m_seasonActive = active;
+    ++m_version;
+}
+
+void MonsterDatabase::FillSeasonNames(SeasonEntry& entry) const
+{
+    CopyName(entry.displayName, entry.monster.names.Get(m_displayLocale));
+    CopyName(entry.englishName, entry.monster.names.GetNeutral());
+}
+
+const MonsterDatabase::SeasonEntry* MonsterDatabase::FindSeasonEntryOf(int number) const
+{
+    if (!m_seasonActive)
+    {
+        return nullptr;
+    }
+    const auto found = m_seasonEntries.find(number);
+    return found != m_seasonEntries.end() ? &found->second : nullptr;
+}
+
+std::vector<const MonsterDefinition*> MonsterDatabase::GetSeasonEntries() const
+{
+    std::vector<const MonsterDefinition*> monsters;
+    for (const auto& [number, entry] : m_seasonEntries)
+    {
+        if (!m_exists[static_cast<std::size_t>(number)])
+        {
+            monsters.push_back(&entry.monster);
+        }
+    }
+    return monsters;
+}
+
+const MonsterDefinition* MonsterDatabase::FindSeasonEntry(int number) const
+{
+    const SeasonEntry* entry = FindSeasonEntryOf(number);
+    return entry != nullptr ? &entry->monster : nullptr;
 }
 
 void MonsterDatabase::FillNames(std::size_t number)
@@ -118,12 +183,26 @@ void MonsterDatabase::Remove(int number)
 
 const wchar_t* MonsterDatabase::FindDisplayName(int number) const
 {
-    return Find(number) != nullptr ? m_displayNames[static_cast<std::size_t>(number)].data() : nullptr;
+    if (number >= 0 && number < MonsterNumberCount && m_exists[static_cast<std::size_t>(number)])
+    {
+        return m_displayNames[static_cast<std::size_t>(number)].data();
+    }
+    // A season's own monster keeps its name in every Realm: the server may send it before the client knows
+    // which Realm it plays (a season-only number never has a base entry to stand for it).
+    const auto found = m_seasonEntries.find(number);
+    return found != m_seasonEntries.end() ? found->second.displayName.data() : nullptr;
 }
 
 const wchar_t* MonsterDatabase::FindEnglishName(int number) const
 {
-    return Find(number) != nullptr ? m_englishNames[static_cast<std::size_t>(number)].data() : nullptr;
+    if (number >= 0 && number < MonsterNumberCount && m_exists[static_cast<std::size_t>(number)])
+    {
+        return m_englishNames[static_cast<std::size_t>(number)].data();
+    }
+    // A season's own monster keeps its name in every Realm: the server may send it before the client knows
+    // which Realm it plays (a season-only number never has a base entry to stand for it).
+    const auto found = m_seasonEntries.find(number);
+    return found != m_seasonEntries.end() ? found->second.englishName.data() : nullptr;
 }
 
 const wchar_t* GetMonsterName(int number)

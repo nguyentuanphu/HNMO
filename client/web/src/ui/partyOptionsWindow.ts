@@ -46,6 +46,8 @@ export class PartyOptionsWindow {
   private readonly dockBtn: HTMLButtonElement;
   private state: PartyOptionsStatePayload | null = null;
   private partyOpen = false;
+  private loadTimedOut = false;
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly send: (name: string, fields: PacketValues) => void) {
     this.panel = createHnmoPanel('hnmo-party-options-panel', tx('Auto-Party & Password (P)', 'Tổ Đội Nhanh & Mật Khẩu (P)'));
@@ -112,6 +114,15 @@ export class PartyOptionsWindow {
   }
 
   public requestState(): void {
+    this.loadTimedOut = false;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (!this.state) {
+        this.loadTimedOut = true;
+        if (this.panel.isOpen()) this.render();
+      }
+    }, 5000);
     this.send('HnmoPartyOptionsCommand', { Action: 0, Payload: '{}' });
   }
 
@@ -125,6 +136,8 @@ export class PartyOptionsWindow {
     if (!json) return true;
     try {
       this.state = JSON.parse(json) as PartyOptionsStatePayload;
+      this.loadTimedOut = false;
+      if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
       if (this.partyOpen) {
         this.dockBtn.style.display = this.state.enabled ? 'block' : 'none';
       }
@@ -142,7 +155,9 @@ export class PartyOptionsWindow {
     if (!this.state) {
       const p = document.createElement('div');
       p.className = 'hnmo-muted';
-      p.textContent = tx('Loading party options...', 'Đang tải danh sách tổ đội...');
+      p.textContent = this.loadTimedOut
+        ? tx('Party Options is currently unavailable or turned off.', 'Tính năng Tổ đội nhanh hiện không khả dụng hoặc đang tắt.')
+        : tx('Loading party options...', 'Đang tải danh sách tổ đội...');
       body.appendChild(p);
       return;
     }

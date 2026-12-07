@@ -915,3 +915,51 @@
 	master-icon-grey-449: 480px 476px 20px 28px;
 }
 
+/* The cells the Season 6.3 atlases above leave as a printed number (no art), drawn from the Season 9
+   atlases instead, which have them, in either Realm. Same grid; the cell numbers are
+   UI::Skills::MasterTree::IsSeasonNineOnlyIconCell()'s. The Season 9 data folder ships with the game. */
+@spritesheet master-icon-s9-lit-sheet
+{
+	src: "../../../../../Data_S9/Interface/new_Master_Icon.jpg";
+	master-icon-s9-lit-111: 220px 112px 20px 28px;
+	master-icon-s9-lit-163: 260px 168px 20px 28px;
+	master-icon-s9-lit-224: 480px 224px 20px 28px;
+	master-icon-s9-lit-240: 300px 252px 20px 28px;
+	master-icon-s9-lit-241: 320px 252px 20px 28px;
+	master-icon-s9-lit-243: 360px 252px 20px 28px;
+	master-icon-s9-lit-246: 420px 252px 20px 28px;
+	master-icon-s9-lit-248: 460px 252px 20px 28px;
+	master-icon-s9-lit-249: 480px 252px 20px 28px;
+	master-icon-s9-lit-250: 0px 280px 20px 28px;
+	master-icon-s9-lit-261: 220px 280px 20px 28px;
+	master-icon-s9-lit-262: 240px 280px 20px 28px;
+	master-icon-s9-lit-263: 260px 280px 20px 28px;
+	master-icon-s9-lit-264: 280px 280px 20px 28px;
+	master-icon-s9-lit-265: 300px 280px 20px 28px;
+	master-icon-s9-lit-266: 320px 280px 20px 28px;
+	master-icon-s9-lit-267: 340px 280px 20px 28px;
+	master-icon-s9-lit-277: 40px 308px 20px 28px;
+}
+
+@spritesheet master-icon-s9-grey-sheet
+{
+	src: "../../../../../Data_S9/Interface/new_Master_non_Icon.jpg";
+	master-icon-s9-grey-111: 220px 112px 20px 28px;
+	master-icon-s9-grey-163: 260px 168px 20px 28px;
+	master-icon-s9-grey-224: 480px 224px 20px 28px;
+	master-icon-s9-grey-240: 300px 252px 20px 28px;
+	master-icon-s9-grey-241: 320px 252px 20px 28px;
+	master-icon-s9-grey-243: 360px 252px 20px 28px;
+	master-icon-s9-grey-246: 420px 252px 20px 28px;
+	master-icon-s9-grey-248: 460px 252px 20px 28px;
+	master-icon-s9-grey-249: 480px 252px 20px 28px;
+	master-icon-s9-grey-250: 0px 280px 20px 28px;
+	master-icon-s9-grey-261: 220px 280px 20px 28px;
+	master-icon-s9-grey-262: 240px 280px 20px 28px;
+	master-icon-s9-grey-263: 260px 280px 20px 28px;
+	master-icon-s9-grey-264: 280px 280px 20px 28px;
+	master-icon-s9-grey-265: 300px 280px 20px 28px;
+	master-icon-s9-grey-266: 320px 280px 20px 28px;
+	master-icon-s9-grey-267: 340px 280px 20px 28px;
+	master-icon-s9-grey-277: 40px 308px 20px 28px;
+}

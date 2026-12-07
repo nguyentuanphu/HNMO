@@ -1,4 +1,4 @@
-﻿namespace HNMO.ClientLauncher
+namespace HNMO.ClientLauncher
 {
     partial class MainForm
     {
@@ -40,6 +40,7 @@
             _addHostButton = new System.Windows.Forms.Button();
             _serversComboBox = new System.Windows.Forms.ComboBox();
             _removeHostButton = new System.Windows.Forms.Button();
+            _profileLabel = new System.Windows.Forms.Label();
             SuspendLayout();
             // 
             // _launchButton
@@ -164,11 +165,23 @@
             _removeHostButton.UseVisualStyleBackColor = true;
             _removeHostButton.Click += OnRemoveHostButtonClick;
             // 
+            // _profileLabel
+            // 
+            _profileLabel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            _profileLabel.AutoEllipsis = true;
+            _profileLabel.Location = new System.Drawing.Point(107, 46);
+            _profileLabel.Name = "_profileLabel";
+            _profileLabel.Size = new System.Drawing.Size(390, 27);
+            _profileLabel.TabIndex = 9;
+            _profileLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            _profileLabel.Visible = false;
+            // 
             // MainForm
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             ClientSize = new System.Drawing.Size(665, 82);
+            Controls.Add(_profileLabel);
             Controls.Add(_removeHostButton);
             Controls.Add(_serversComboBox);
             Controls.Add(_addHostButton);
@@ -202,6 +215,7 @@
         private System.Windows.Forms.Button _addHostButton;
         private System.Windows.Forms.ComboBox _serversComboBox;
         private System.Windows.Forms.Button _removeHostButton;
+        private System.Windows.Forms.Label _profileLabel;
     }
 }
 

@@ -42,6 +42,9 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     }
 
     /// <summary>Revokes an opaque session.</summary>
+    /// <summary>Whether the token still names the same, unexpired session (it may have been revoked meanwhile).</summary>
+    internal bool IsStillCurrent(string? token, Session session) => this.TryGet(token, out var current) && ReferenceEquals(current, session);
+
     internal void Remove(string? token)
     {
         if (token is not { Length: 64 }) return;
@@ -91,6 +94,9 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         try { body = bounded.Length == 0 ? [] : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(bounded.ToArray()); }
         catch (JsonException) { context.Response.StatusCode = 400; return; }
         if (body is null) { context.Response.StatusCode = 400; return; }
+        // Reading the body may take a while (a slow upload). The session is checked again right before the handler gets the
+        // request: a sign-out, a newer sign-in that replaced it, or an expiry in the meantime must not still act for it.
+        if (!this.IsStillCurrent(token, session)) { context.Response.StatusCode = 401; return; }
         foreach (var key in body.Keys.Where(key => key.Equals("loginName", StringComparison.OrdinalIgnoreCase) || key.Equals("password", StringComparison.OrdinalIgnoreCase)).ToArray()) body.Remove(key);
         body["loginName"] = JsonSerializer.SerializeToElement(session.LoginName);
         body["password"] = JsonSerializer.SerializeToElement(session.Password);

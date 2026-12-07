@@ -62,38 +62,28 @@ public sealed class ApiKeysPageTests
     }
 
     /// <summary>
-    /// Help is initially hidden and can be opened and closed in either language.
+    /// The help is the page's one collapsible section (i051): closed by default, with the whole explanation inside.
     /// </summary>
     /// <param name="culture">The selected language.</param>
-    /// <param name="caption">The expected localized help button caption.</param>
-    [TestCase("en", "How to use this page")]
-    [TestCase("vi", "Hướng dẫn sử dụng trang này")]
-    public void HelpOpensAndCloses(string culture, string caption)
+    /// <param name="label">The expected localized help label.</param>
+    [TestCase("en", "Help")]
+    [TestCase("vi", "Trợ giúp")]
+    public void HelpIsOneClosedSection(string culture, string label)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         var cut = this._context.Render<ApiKeys>();
-        var button = cut.Find("#api-keys-help-toggle");
+        var help = cut.Find("details.page-help");
         Assert.Multiple(() =>
         {
-            Assert.That(button.TextContent.Trim(), Is.EqualTo(caption));
-            Assert.That(button.GetAttribute("aria-expanded"), Is.EqualTo("false"));
-            Assert.That(cut.FindAll("#api-keys-help"), Is.Empty);
-        });
-
-        button.Click();
-        var help = cut.Find("#api-keys-help.alert.alert-info");
-        Assert.Multiple(() =>
-        {
-            Assert.That(button.GetAttribute("aria-expanded"), Is.EqualTo("true"));
+            Assert.That(cut.FindAll("#api-keys-help-toggle"), Is.Empty);
+            Assert.That(help.HasAttribute("open"), Is.False);
+            Assert.That(help.QuerySelector(".page-help__label")!.TextContent, Is.EqualTo(label));
             Assert.That(help.TextContent, Does.Contain(Resources.ApiKeysHelpWhat));
             Assert.That(help.TextContent, Does.Contain(Resources.ApiKeysHelpWhen));
             Assert.That(help.TextContent, Does.Contain(Resources.ApiKeysHelpCreate));
             Assert.That(help.TextContent, Does.Contain(Resources.ApiKeysHelpButtons));
             Assert.That(help.TextContent, Does.Contain(Resources.ApiKeysHelpSafety));
         });
-
-        button.Click();
-        Assert.That(cut.FindAll("#api-keys-help"), Is.Empty);
     }
 
     /// <summary>
@@ -114,7 +104,7 @@ public sealed class ApiKeysPageTests
         Assert.Multiple(() =>
         {
             Assert.That(hints.All(hint => !string.IsNullOrWhiteSpace(hint)), Is.True);
-            Assert.That(hints, Does.Contain(Resources.ApiKeysHintHelp));
+            Assert.That(hints, Does.Not.Contain(Resources.ApiKeysHintHelp), "the old help button is gone (i051)");
             Assert.That(hints, Does.Contain(Resources.ApiKeysHintCreate));
             Assert.That(hints, Does.Contain(Resources.ApiKeysHintChange));
             Assert.That(hints, Does.Contain(Resources.ApiKeysHintEnable));

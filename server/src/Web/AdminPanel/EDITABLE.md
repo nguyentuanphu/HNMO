@@ -8,7 +8,7 @@ The generic editors work for any stored type:
 
 - `edit-config-grid/<full type name>/` lists all objects of a type (edit, duplicate, delete, add);
 - `edit-config/<full type name>/<id>` edits one object, with its nested objects;
-- `edit-config/HNMO.DataModel.Configuration.GameConfiguration/` (Sidebar: Game, Advanced,
+- `edit-config/HNMO.DataModel.Configuration.GameConfiguration/` (Sidebar: System, Raw data editors,
   Full configuration) edits the whole game configuration in one form.
 
 So every type below is at least editable through the full configuration; the table names the
@@ -28,7 +28,7 @@ of the duel configuration.
 | Master skill trees | `MasterSkillRoot` | Game, Characters and skills, Master skill roots | yes (link added) |
 | Magic effects / buffs | `MagicEffectDefinition`, `PowerUpDefinition` | Game, Characters and skills, Magic effects | yes (link added) |
 | Attributes | `AttributeDefinition` | Game, Characters and skills, Attributes | yes (link added) |
-| Global attribute combinations and base values | `AttributeRelationship`, `ConstValueAttribute` | Game, Advanced | yes (links added) |
+| Global attribute combinations and base values | `AttributeRelationship`, `ConstValueAttribute` | System, Raw data editors | yes (links added) |
 | Items (requirements, options, power-ups, prices, slots, storage limits) | `ItemDefinition`, `AttributeRequirement`, `ItemBasePowerUpDefinition`, `LevelBonus` | Game, Items, Items | yes |
 | Item options | `ItemOptionDefinition`, `IncreasableItemOption`, `ItemOptionOfLevel` | Game, Items, Item options | yes |
 | Item option types | `ItemOptionType` | Game, Items | yes |
@@ -61,9 +61,9 @@ of the duel configuration.
 
 | Data | Type | Where to edit | Editable |
 |---|---|---|---|
-| System settings (IP resolver, auto start, time zone, packet capture limits) | `SystemConfiguration` | Game, Advanced, System | yes |
-| Game client versions | `GameClientDefinition` | Game, Advanced, Game clients | yes |
-| Game servers (name, maximum players, experience rate, maps, endpoints) | `GameServerDefinition`, `GameServerConfiguration`, `GameServerEndpoint` | Overview, Servers (server name link); Game, Advanced, Game server configurations | yes |
+| System settings (IP resolver, auto start, time zone, packet capture limits) | `SystemConfiguration` | System, Raw data editors, System | yes |
+| Game client versions | `GameClientDefinition` | System, Raw data editors, Game clients | yes |
+| Game servers (name, maximum players, experience rate, maps, endpoints) | `GameServerDefinition`, `GameServerConfiguration`, `GameServerEndpoint` | Overview, Servers (server name link); System, Raw data editors, Game server configurations | yes |
 | Connect servers | `ConnectServerDefinition` | Overview, Servers (server name link) | yes |
 | Chat server | `ChatServerDefinition`, `ChatServerEndpoint` | Overview, Servers (server name link) | yes |
 | Start, stop, add, remove servers; global messages | runtime | Overview, Servers | yes |

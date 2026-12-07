@@ -1,0 +1,12 @@
+{
+  "detail": "Temp file then rename, right permissions on Windows and Linux, no 500 on a bad file. About 0.5 day.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "Review #3 (2 Dec): probe accepts a Viewer key as ready and setup then blocks a better key (409); outages look like a rejected key. Fix sent. Antigravity: STARTED in 07402d1d8.",
+  "order": 70,
+  "source": "Backlog B1",
+  "status": "doing",
+  "title": "Safe website key file",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

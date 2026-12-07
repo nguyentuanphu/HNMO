@@ -16,8 +16,8 @@ for (const [locale, width] of [['en', 1440], ['vi', 390]] as const) {
         name: vietnamese ? 'Chụp thống kê hôm nay' : "Capture today's snapshot",
       });
       await expect(capture).toBeEnabled();
-      await page.locator('#ed-help-btn').click();
-      await expect(page.locator('#economy-dashboard-help'))
+      await page.locator('details.page-help > summary').click();
+      await expect(page.locator('details.page-help'))
         .toContainText(vietnamese ? 'ngân hàng ngọc' : 'Jewel Bank');
       await expect(page.locator('#blazor-error-ui')).toBeHidden();
     });

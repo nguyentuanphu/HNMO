@@ -1,21 +1,42 @@
 ﻿@using System.ComponentModel.DataAnnotations
 @using System.Diagnostics.CodeAnalysis
+@using System.Globalization
 @inherits NotifyableInputBase<TimeSpan>
 
+@* A duration as a number and a unit (days, hours, minutes, seconds, milliseconds), in place of a raw number of
+   milliseconds (owner decision 6 Dec 2026). The unit starts as the largest one that shows the value as a whole number;
+   changing the unit only changes the display, the stored duration stays the same. *@
     <div class="mb-3">
         <FieldLabel Text="@Label" ValueExpression="@this.ValueExpression" />
-        <input id="@this.FieldIdentifier.FieldName"
-               type="number"
-               value="@CurrentValue.TotalMilliseconds"
-               class="form-control @CssClass"
-               onchange="@this.OnValueChange"
-               pattern="^[0-9]+$" min="0"
-               title="@string.Format(Resources.MillisecondsHint, this.Label ?? HNMO.DataModel.ModelResourceProvider.GetPropertyCaption(this.FieldIdentifier.Model.GetType(), this.FieldIdentifier.FieldName))"
-               alt="@string.Format(Resources.MillisecondsHint, this.Label ?? HNMO.DataModel.ModelResourceProvider.GetPropertyCaption(this.FieldIdentifier.Model.GetType(), this.FieldIdentifier.FieldName))" />
+        <div class="input-group hn-timespan-field">
+            <input id="@this.FieldIdentifier.FieldName"
+                   type="text"
+                   inputmode="decimal"
+                   value="@this.Unit.Format(this.CurrentValue)"
+                   class="form-control @CssClass"
+                   @onchange="this.OnAmountChange"
+                   title="@this.Hint"
+                   aria-label="@this.Hint" />
+            <select class="form-select hn-timespan-unit" id="@($"{this.FieldIdentifier.FieldName}-unit")"
+                    value="@this.Unit.Id" @onchange="this.OnUnitChange"
+                    aria-label="@L("Unit", "Đơn vị")" title="@L("Unit of the number; changing it keeps the same time", "Đơn vị của số; đổi đơn vị vẫn giữ nguyên thời gian")">
+                @foreach (var unit in TimeSpanUnit.All)
+                {
+                    <option value="@unit.Id" selected="@(unit.Id == this.Unit.Id)">@unit.Name</option>
+                }
+            </select>
+        </div>
+        @if (this._invalid)
+        {
+            <div class="invalid-feedback d-block">@L("Enter a number of 0 or more.", "Nhập một số từ 0 trở lên.")</div>
+        }
+
         <ValidationMessage For=@this.ValueExpression />
     </div>
 
 @code {
+    private TimeSpanUnit? _unit;
+    private bool _invalid;
 
     /// <summary>
     /// Gets or sets the label which should be displayed. If it's not explicitly provided, the component shows the
@@ -24,10 +45,16 @@
     [Parameter]
     public string? Label { get; set; }
 
+    private TimeSpanUnit Unit => this._unit ??= TimeSpanUnit.BestFor(this.CurrentValue);
+
+    private string Hint => L(
+        $"{this.Label ?? HNMO.DataModel.ModelResourceProvider.GetPropertyCaption(this.FieldIdentifier.Model.GetType(), this.FieldIdentifier.FieldName)} in {this.Unit.NameEn}",
+        $"{this.Label ?? HNMO.DataModel.ModelResourceProvider.GetPropertyCaption(this.FieldIdentifier.Model.GetType(), this.FieldIdentifier.FieldName)} tính bằng {this.Unit.NameVi}");
+
     /// <inheritdoc />
     protected override bool TryParseValueFromString(string? value, [MaybeNullWhen(false)] out TimeSpan result, [NotNullWhen(false)] out string? validationErrorMessage)
     {
-        if (TimeSpan.TryParse(value, out result))
+        if (this.Unit.TryParse(value, out result) || TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out result))
         {
             validationErrorMessage = null;
             return true;
@@ -37,12 +64,21 @@
         return false;
     }
 
-    private void OnValueChange(ChangeEventArgs args)
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void OnAmountChange(ChangeEventArgs args)
     {
-        if (args.Value is { } totalMilliseconds
-            && double.TryParse(totalMilliseconds!.ToString(), out var parsed))
+        this._invalid = !this.Unit.TryParse(args.Value?.ToString(), out var parsed);
+        if (!this._invalid)
         {
-            this.CurrentValue = TimeSpan.FromMilliseconds(parsed);
+            this.CurrentValue = parsed;
         }
+    }
+
+    private void OnUnitChange(ChangeEventArgs args)
+    {
+        this._unit = TimeSpanUnit.ById(args.Value?.ToString());
+        this._invalid = false;
     }
 }

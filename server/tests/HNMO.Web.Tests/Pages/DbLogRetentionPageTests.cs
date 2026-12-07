@@ -66,8 +66,7 @@ public sealed class DbLogRetentionPageTests
         Assert.That(loaded.MaxLogDays, Is.EqualTo(21));
         Assert.That(loaded.MaxLogTotalMb, Is.EqualTo(500));
 
-        cut.Find("button.btn-outline-info").Click();
-        Assert.That(cut.FindAll("#db-retention-help").Count, Is.EqualTo(1));
+        Assert.That(cut.FindAll("details.page-help"), Has.Count.EqualTo(1));
     }
 
     /// <summary>Verifies English and Vietnamese labels render properly.</summary>

@@ -17,14 +17,37 @@ using Moq;
 /// Tests that the per-address connection count of the connect server returns to its baseline on every path.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class ClientConnectionCountTest
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly IPAddress Raw = IPAddress.Loopback;
     private static readonly IPAddress Relayed = IPAddress.Parse("203.0.113.7");
 
+    private int _savedOffset;
+
+    /// <summary>
+    /// Saves the bridge port offset, which the tests set.
+    /// </summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedOffset = ProxyHeader.BridgePortOffset;
+    }
+
+    /// <summary>
+    /// Restores the bridge port offset.
+    /// </summary>
+    [TearDown]
+    public void TearDown()
+    {
+        ProxyHeader.BridgePortOffset = this._savedOffset;
+    }
+
     /// <summary>
     /// The admitted address is the one which is given back, whichever address the client connection reports.
+    /// A relayed client comes through the web bridge's listener (the port plus <see cref="ProxyHeader.BridgePortOffset"/>):
+    /// it is admitted and counted by its raw peer address (loopback), not by the address of its "PROXY" line.
     /// </summary>
     /// <param name="relay">Whether the client is relayed (the connection reports another address).</param>
     /// <param name="mode">How the client ends: normal disconnect, cancel after admission, stale socket (stopped).</param>
@@ -38,7 +61,9 @@ public class ClientConnectionCountTest
     public async Task CountReturnsToBaselineAsync(bool relay, string mode)
     {
         var settings = new Mock<IConnectServerSettings>();
-        var port = GetFreePort();
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        Assert.That(ProxyHeader.BridgePortFor(port), Is.EqualTo(bridgePort));
         settings.SetupGet(s => s.ClientListenerPort).Returns(port);
         settings.SetupGet(s => s.ListenerBacklog).Returns(10);
         settings.SetupGet(s => s.Timeout).Returns(TimeSpan.FromMinutes(5));
@@ -64,7 +89,7 @@ public class ClientConnectionCountTest
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+            await client.ConnectAsync(IPAddress.Loopback, relay ? bridgePort : port).ConfigureAwait(false);
             if (relay)
             {
                 var line = ProxyHeader.Line(new IPEndPoint(Relayed, 51234), new IPEndPoint(IPAddress.Loopback, port));
@@ -96,11 +121,20 @@ public class ClientConnectionCountTest
         }
     }
 
-    private static int GetFreePort()
+    /// <summary>
+    /// Two free ports: the lower for the players' listener, the higher for its bridge listener.
+    /// </summary>
+    private static (int Port, int BridgePort) GetFreePortPair()
     {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
+        using var first = new TcpListener(IPAddress.Loopback, 0);
+        using var second = new TcpListener(IPAddress.Loopback, 0);
+        first.Start();
+        second.Start();
+        var a = ((IPEndPoint)first.LocalEndpoint).Port;
+        var b = ((IPEndPoint)second.LocalEndpoint).Port;
+        first.Stop();
+        second.Stop();
+        return (Math.Min(a, b), Math.Max(a, b));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

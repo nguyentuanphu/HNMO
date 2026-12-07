@@ -267,6 +267,44 @@ public sealed class ShopEditorTests
         Assert.That(this._merchant.MerchantStore!.Items.Count, Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// Duplicate (from the old table view, merged here in i045) adds a copy of the selected item, with its options, in the
+    /// next free place, as one undo step; the source shop stays untouched until save.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DuplicateCopiesTheSelectedItemAsync()
+    {
+        var draft = new ShopDraft(this._merchant.MerchantStore!);
+        var cut = this.Workspace(draft);
+        await AddAsync(cut, "0:1").ConfigureAwait(false);
+        cut.WaitForState(() => cut.FindAll(".shop-duplicate").Count == 1);
+        Assert.That(cut.Find(".shop-duplicate").TextContent, Is.EqualTo("Duplicate selected item"));
+        var original = draft.Items.Single();
+        original.Level = 7;
+
+        await cut.Find(".shop-duplicate").ClickAsync(new MouseEventArgs());
+        cut.WaitForAssertion(() => Assert.That(draft.Items.Count(), Is.EqualTo(2)));
+        var copy = draft.Items.Single(i => !ReferenceEquals(i, original));
+        Assert.That(copy.Definition, Is.SameAs(original.Definition));
+        Assert.That(copy.Level, Is.EqualTo(7));
+        Assert.That(copy.ItemSlot, Is.Not.EqualTo(original.ItemSlot));
+        Assert.That(draft.IsValid(), Is.True);
+        Assert.That(this._merchant.MerchantStore!.Items, Is.Empty);
+        await cut.Find(".shop-undo").ClickAsync(new MouseEventArgs());
+        cut.WaitForAssertion(() => Assert.That(draft.Items.Count(), Is.EqualTo(1)));
+    }
+
+    /// <summary>The old table view's address (/merchants/legacy) opens this editor (i045).</summary>
+    [Test]
+    public void OldTableViewAddressOpensTheEditor()
+    {
+        var navigation = this._ui.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("merchants/legacy");
+        this._ui.Render<MerchantShops>();
+        Assert.That(navigation.ToBaseRelativePath(navigation.Uri), Is.EqualTo("merchants"));
+    }
+
     /// <summary>Concurrent source changes and invalid layouts cannot be saved over another administrator's work.</summary>
     [Test]
     public void SaveRejectsConflictAndOverlap()
@@ -301,21 +339,19 @@ public sealed class ShopEditorTests
         Assert.That(this._merchant.MerchantStore!.Items.Count, Is.EqualTo(1));
     }
 
-    /// <summary>The help toggle and main controls have English and Vietnamese resources.</summary>
+    /// <summary>The help is the page's one collapsible section (i051), in English and Vietnamese.</summary>
     /// <param name="language">The interface language.</param>
-    /// <param name="help">The expected button.</param>
-    /// <returns>The task.</returns>
-    [TestCase("en", "How to use this page")]
-    [TestCase("vi", "Hướng dẫn sử dụng trang này")]
-    public async Task HelpIsLocalizedAsync(string language, string help)
+    /// <param name="label">The expected help label.</param>
+    [TestCase("en", "Help")]
+    [TestCase("vi", "Trợ giúp")]
+    public void HelpIsLocalized(string language, string label)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var cut = this._ui.Render<MerchantShops>();
-        cut.WaitForState(() => cut.FindAll(".shop-help").Count == 1);
-        Assert.That(cut.Find(".shop-help").TextContent, Does.Contain(help));
-        await cut.Find(".shop-help").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#shop-help-box").TextContent.Length, Is.GreaterThan(100)));
-        Assert.That(cut.Find(".shop-help").GetAttribute("title"), Is.EqualTo(help));
+        cut.WaitForState(() => cut.FindAll("details.page-help").Count == 1);
+        Assert.That(cut.FindAll(".shop-help"), Is.Empty);
+        Assert.That(cut.Find("details.page-help .page-help__label").TextContent, Is.EqualTo(label));
+        Assert.That(cut.Find("details.page-help .page-help__body").TextContent.Length, Is.GreaterThan(100));
     }
 
     private IRenderedComponent<ShopWorkspace> Workspace(ShopDraft draft) => this._ui.Render<ShopWorkspace>(p => p.Add(c => c.Draft, draft).Add(c => c.Definitions, this._definitions).Add(c => c.Classes, this._classes).Add(c => c.LookupContext, this._context));

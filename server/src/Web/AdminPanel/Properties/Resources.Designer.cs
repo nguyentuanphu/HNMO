@@ -8647,42 +8647,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to World and monsters.
-        /// </summary>
-        public static string NavWorldAndMonsters {
-            get {
-                return ResourceManager.GetString("NavWorldAndMonsters", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Shops and drops.
-        /// </summary>
-        public static string NavShopsAndDrops {
-            get {
-                return ResourceManager.GetString("NavShopsAndDrops", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Rules and plugins.
-        /// </summary>
-        public static string NavRulesAndEvents {
-            get {
-                return ResourceManager.GetString("NavRulesAndEvents", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Advanced.
-        /// </summary>
-        public static string NavAdvanced {
-            get {
-                return ResourceManager.GetString("NavAdvanced", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Configure the game.
         /// </summary>
         public static string DashboardConfigureGame {
@@ -13778,7 +13742,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
 
-        /// <summary>Looks up a localized string similar to Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the licence..</summary>
+        /// <summary>Looks up a localized string similar to Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the server plan..</summary>
         public static string HostSettingsHostOnly {
             get {
                 return ResourceManager.GetString("HostSettingsHostOnly", resourceCulture);
@@ -14064,6 +14028,20 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string ShopEditorDelete {
             get {
                 return ResourceManager.GetString("ShopEditorDelete", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ShopEditorDuplicate {
+            get {
+                return ResourceManager.GetString("ShopEditorDuplicate", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ShopEditorDuplicateHint {
+            get {
+                return ResourceManager.GetString("ShopEditorDuplicateHint", resourceCulture);
             }
         }
 

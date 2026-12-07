@@ -187,8 +187,9 @@ public sealed class BankTopUpPendingStore
     /// <param name="by">Who.</param>
     /// <param name="receivedVnd">The amount a service reported, if any.</param>
     /// <param name="nowUtc">The time.</param>
+    /// <param name="transactionReference">The bank/provider reference of the transfer, if any.</param>
     /// <returns>The status before, or null when there's no such top-up.</returns>
-    public BankTopUpPendingStatus? Finish(string id, BankTopUpPendingStatus status, string by, long? receivedVnd, DateTime nowUtc) =>
+    public BankTopUpPendingStatus? Finish(string id, BankTopUpPendingStatus status, string by, long? receivedVnd, DateTime nowUtc, string? transactionReference = null) =>
         this.Mutate(items =>
         {
             if (items.FirstOrDefault(p => p.Id == id) is not { } item)
@@ -208,6 +209,11 @@ public sealed class BankTopUpPendingStore
             item.DoneUtc = nowUtc;
             item.DoneBy = by;
             item.ReceivedVnd = receivedVnd ?? item.ReceivedVnd;
+            if (!string.IsNullOrWhiteSpace(transactionReference))
+            {
+                item.TransactionReference ??= transactionReference;
+            }
+
             return (true, (BankTopUpPendingStatus?)before);
         });
 

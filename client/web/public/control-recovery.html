@@ -11,7 +11,6 @@
 <main>
   <select id="language" aria-label="Language">
     <option value="en">EN</option><option value="vi">VI</option>
-    <option value="de">DE</option><option value="zh">简体中文</option>
   </select>
   <h1 id="heading"></h1>
   <p id="status" role="status"></p>
@@ -20,6 +19,20 @@
   <footer>Powered by HNMO, made by HenryN</footer>
 </main>
 <script>
+    // The host's way in (i072): HNMO's window, tray and start scripts open this page with the host secret after the #
+    // (it never reaches a server or a log). It is traded for the host cookie and removed from the address and the history;
+    // requests of this page wait for that, so the first ones already count as the host's.
+    (function () {
+      if (typeof window === 'undefined' || !window.location || typeof window.fetch !== 'function') return;
+      const found = /(?:^#|&)host=([0-9a-fA-F]{16,128})(?:&|$)/.exec(window.location.hash);
+      if (!found) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      const realFetch = window.fetch.bind(window);
+      const claimed = realFetch('/api/control/claim', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'X-HNMO-Host-Token': found[1] },
+      }).catch(function () { return null; });
+      window.fetch = function (input, init) { return claimed.then(function () { return realFetch(input, init); }); };
+    })();
 const strings = {
   en: ['Launcher recovery', 'Start services', 'Open admin panel', 'Admin is available.', 'Admin is offline.', 'Starting services…', 'Unable to contact the launcher.', 'Language'],
   vi: ['Khôi phục trình khởi chạy', 'Khởi động dịch vụ', 'Mở trang quản trị', 'Trang quản trị đã sẵn sàng.', 'Trang quản trị đang tắt.', 'Đang khởi động dịch vụ…', 'Không liên hệ được trình khởi chạy.', 'Ngôn ngữ'],

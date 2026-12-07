@@ -9,14 +9,14 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <div class="d-flex align-items-center gap-2">
         <h1 class="mb-0">@this.L("Talismans & Stat Consumables", "Bùa Túi Đồ & Vật Phẩm Cộng Điểm")</h1>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@this.L("Show or hide usage help", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTalismans" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTalismans">
+    <ul class="mb-0 mt-1">
+        <li>@this.L("Bag talismans activate automatically whenever matching items sit in inventory slots (12–203), and deactivate as soon as removed.", "Bùa túi đồ tự động kích hoạt khi nằm trong ô túi đồ (không cần trang bị) và tắt ngay khi bỏ khỏi túi.")</li>
+        <li>@this.L("Optionally specify a Magic Effect ID (e.g. 1 = Greater Defense, 2 = Soul Barrier, 3 = Greater Damage) to grant an existing buff while carried.", "Có thể nhập mã Hiệu ứng phép (ví dụ 1, 2, 3) để tự bật bùa tương ứng khi giữ trong túi.")</li>
+        <li>@this.L("Stat consumables track per-character claims safely so characters cannot exceed the global or item cap.", "Vật phẩm cộng điểm lưu lại số điểm đã nhận theo từng nhân vật để không thể vượt quá giới hạn tối đa.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="Language">
         <button type="button"
                 class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
@@ -38,18 +38,6 @@
         "Define talismans/figurines that grant passive bonuses or buffs while carried in the bag, and consumable items that add extra stat points up to a per-character cap. Disabled until turned on.",
         "Định nghĩa bùa/tượng nhỏ cộng chỉ số hoặc hiệu ứng khi mang trong túi đồ, và vật phẩm sử dụng cộng thêm điểm tiềm năng/chỉ số có giới hạn tối đa. Mặc định TẮT cho tới khi bật.")
 </p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="region" id="talismans-help">
-        <strong>@this.L("How to use this page:", "Cách sử dụng trang này:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@this.L("Bag talismans activate automatically whenever matching items sit in inventory slots (12–203), and deactivate as soon as removed.", "Bùa túi đồ tự động kích hoạt khi nằm trong ô túi đồ (không cần trang bị) và tắt ngay khi bỏ khỏi túi.")</li>
-            <li>@this.L("Optionally specify a Magic Effect ID (e.g. 1 = Greater Defense, 2 = Soul Barrier, 3 = Greater Damage) to grant an existing buff while carried.", "Có thể nhập mã Hiệu ứng phép (ví dụ 1, 2, 3) để tự bật bùa tương ứng khi giữ trong túi.")</li>
-            <li>@this.L("Stat consumables track per-character claims safely so characters cannot exceed the global or item cap.", "Vật phẩm cộng điểm lưu lại số điểm đã nhận theo từng nhân vật để không thể vượt quá giới hạn tối đa.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

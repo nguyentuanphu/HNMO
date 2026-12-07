@@ -1,0 +1,12 @@
+{
+  "detail": "About 0.5 day.",
+  "group": "1.0.3: website key and reverse proxy",
+  "note": "Review #3 (2 Dec): 401->503 only in sign-in; elsewhere a broken key counts as a player's wrong password and can lock players out. Fix sent. Antigravity: STARTED in 07402d1d8.",
+  "order": 71,
+  "source": "Backlog B2",
+  "status": "doing",
+  "title": "Website key rejected is not a wrong password",
+  "updatedAt": "2026-12-02T00:40:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

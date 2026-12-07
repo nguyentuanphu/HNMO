@@ -205,7 +205,7 @@
     <value>There are unsaved changes. Are you sure you want to discard them?</value>
   </data>
   <data name="DownloadAsJson" xml:space="preserve">
-    <value>Download as JSON</value>
+    <value>Export backup</value>
   </data>
   <data name="LoadingErrorCheckLog" xml:space="preserve">
     <value>Could not load the data. Check the logs for details.</value>
@@ -2855,18 +2855,6 @@
   <data name="NavCharactersAndSkills" xml:space="preserve">
     <value>Characters and skills</value>
   </data>
-  <data name="NavWorldAndMonsters" xml:space="preserve">
-    <value>World and monsters</value>
-  </data>
-  <data name="NavShopsAndDrops" xml:space="preserve">
-    <value>Shops and drops</value>
-  </data>
-  <data name="NavRulesAndEvents" xml:space="preserve">
-    <value>Rules and plugins</value>
-  </data>
-  <data name="NavAdvanced" xml:space="preserve">
-    <value>Advanced</value>
-  </data>
   <data name="DashboardConfigureGame" xml:space="preserve">
     <value>Configure the game</value>
   </data>
@@ -4641,6 +4629,8 @@
   <data name="ShopEditorPriceHint" xml:space="preserve"><value>Uses the server ItemPriceCalculator; tax and player-specific purchase plug-ins are not included.</value></data>
   <data name="ShopEditorPriceUnavailable" xml:space="preserve"><value>Price unavailable for this item definition.</value></data>
   <data name="ShopEditorDelete" xml:space="preserve"><value>Remove selected item</value></data>
+  <data name="ShopEditorDuplicate" xml:space="preserve"><value>Duplicate selected item</value></data>
+  <data name="ShopEditorDuplicateHint" xml:space="preserve"><value>Add a copy of the selected item with all its options in the next free place.</value></data>
   <data name="ShopEditorUnsaved" xml:space="preserve"><value>Discard this unsaved shop draft?</value></data>
   <data name="ShopEditorLoadingFailed" xml:space="preserve"><value>Shop data could not be loaded. Check the server log and reload.</value></data>
   <data name="ShopEditorReload" xml:space="preserve"><value>Reload saved shop</value></data>
@@ -4692,8 +4682,8 @@
   <data name="PageHelpTextError" xml:space="preserve"><value>The requested page could not complete its work. Note what you were doing, return to a safe page and check the server logs. Do not turn on public development error details or repeat a money-changing action until you know whether it completed.</value></data>
   <data name="PageHelpTextNotFound" xml:space="preserve"><value>This address does not match an available admin page. Return home or use a current navigation link. Do not change server settings to fix an old bookmark; check the page address first.</value></data>
   <data name="PageHelpTextAccessDenied" xml:space="preserve"><value>Your current admin role cannot open this page or perform this action. Ask an administrator to review the access you need for your task. Do not share another person's credentials or increase permissions beyond that task.</value></data>
-  <data name="PageHelpTitle" xml:space="preserve"><value>How to use this page</value></data>
-  <data name="PageHelpToggleHint" xml:space="preserve"><value>Show or hide the purpose, recommended changes and cautions for this page.</value></data>
+  <data name="PageHelpTitle" xml:space="preserve"><value>Help</value></data>
+  <data name="PageHelpToggleHint" xml:space="preserve"><value>Show or hide the help for this page.</value></data>
   <data name="PageHelpHintSave" xml:space="preserve"><value>Save the changes currently shown in this editor.</value></data>
   <data name="PageHelpHintCreate" xml:space="preserve"><value>Start creating a new entry on this page.</value></data>
   <data name="PageHelpHintDelete" xml:space="preserve"><value>Remove the selected entry after checking that it is the correct one.</value></data>
@@ -4770,7 +4760,7 @@
     <value>Database connection</value>
   </data>
   <data name="HostSettingsLicenseSection" xml:space="preserve">
-    <value>Player license</value>
+    <value>Server plan</value>
   </data>
   <data name="HostSettingsSaveButton" xml:space="preserve">
     <value>Save settings</value>
@@ -5078,7 +5068,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Manage per-map PK/drop/level rules, Sydney-time happy hour EXP/drop multipliers, and PvP/anti-AFK combat limits across maps.</value>
   </data>
   <data name="PageHelpTextHostSettings" xml:space="preserve">
-    <value>Edit unified host configuration (ports, public addresses, bridge URL, database connection, and player license cap) stored in save/hnmo-settings.json. Port or database edits take effect after restarting HNMO.</value>
+    <value>Edit unified host configuration (ports, public addresses, bridge URL, database connection, and the server plan file) stored in save/hnmo-settings.json. Port or database edits take effect after restarting HNMO.</value>
   </data>
   <data name="PageHelpTextImportServer" xml:space="preserve">
     <value>Import rates, drops, shops, event schedules, Chaos mixes, spawns, or legacy account/character data from an external folder or MSSQL database on the host machine. Always preview the dry-run diff and keep the automatic backup before applying.</value>
@@ -5181,7 +5171,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="SharedSettingsButton" xml:space="preserve"><value>Shared settings</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Both seasons: accounts, coins, website, news, bans, admin users and host settings.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>This admin panel sets up {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the licence.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the server plan.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Item stack unlock</value>
   </data>
@@ -5204,7 +5194,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>The launcher also starts the HNMO Arena (its own database, connect server port +200, admin panel two ports up; accounts shared). Restart HNMO after changing it.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
-    <value>The bug reports players send from the game (🐞). Confirm, mark fixed, not a bug or a duplicate, and answer: the player sees it in the game. A confirmed bug gives the reward you set in Plugins (HNMO bug reports). "Send to the HNMO developer" sends the report (no login, e-mail or IP) to the HNMO developer, with this server's licence name.</value>
+    <value>The bug reports players send from the game (🐞). Confirm, mark fixed, not a bug or a duplicate, and answer: the player sees it in the game. A confirmed bug gives the reward you set in Plugins (HNMO bug reports). "Send to the HNMO developer" sends the report (no login, e-mail or IP) to the HNMO developer, with the name of this server's plan.</value>
   </data>
   <data name="ArenaSettingsPage" xml:space="preserve">
     <value>Arena characters &amp; battles</value>

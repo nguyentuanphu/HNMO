@@ -44,7 +44,7 @@ using AdminResources = HNMO.Web.AdminPanel.Properties.Resources;
 using Guild = HNMO.DataModel.Entities.Guild;
 using SharedResources = HNMO.Web.Shared.Properties.Resources;
 
-/// <summary>Renders every real AdminPanel @page route in both EN and VI and verifies PageHelp disclosure and button hints.</summary>
+/// <summary>Renders every real AdminPanel @page route in both EN and VI and verifies the single collapsible help section (i051) and button hints.</summary>
 [TestFixture]
 [NonParallelizable]
 public class EveryAdminPageHelpTests
@@ -55,6 +55,23 @@ public class EveryAdminPageHelpTests
             .SelectMany(type => new[] { "en", "vi" }
                 .Select(lang => new TestCaseData(type, lang).SetName($"PageHelp_Render_{type.Name}_{lang}")));
 
+    /// <summary>
+    /// Words that name the old "licence" of the server plan (owner decision 6 Dec 2026: the page and its texts say
+    /// "Server plan" / "Gói máy chủ"; a host without a plan file is on the Free plan).
+    /// </summary>
+    private static readonly string[] PlanWordsNoLongerUsed = ["licence", "license", "giấy phép"];
+
+    /// <summary>
+    /// Texts that may keep such a word because they are not about the server plan: legal warnings about licences from
+    /// the authorities (escrow page). Software licences (MIT, third-party notices) are not rendered by admin pages.
+    /// </summary>
+    private static readonly string[] AllowedLicenceTexts =
+    [
+        "licensed payment intermediaries",
+        "formally licensed",
+        "không có giấy phép hợp pháp",
+    ];
+
     private static IEnumerable<Type> DiscoverPageTypes()
         => typeof(PageHelp).Assembly
             .GetTypes()
@@ -63,7 +80,7 @@ public class EveryAdminPageHelpTests
                 && t.GetCustomAttributes<RouteAttribute>(inherit: false).Any())
             .OrderBy(t => t.Name, StringComparer.Ordinal);
 
-    /// <summary>Renders the real page component, clicks PageHelp to reveal its alert-info box, and verifies button hover hints.</summary>
+    /// <summary>Renders the real page component, checks its single closed help section, that no "?" help button is left, and verifies button hover hints.</summary>
     /// <param name="pageType">The routable page component type.</param>
     /// <param name="language">The culture ("en" or "vi").</param>
     /// <returns>The async test task.</returns>
@@ -94,18 +111,34 @@ public class EveryAdminPageHelpTests
                 builder.CloseComponent();
             });
 
-            cut.WaitForState(() => cut.FindAll(".page-help button").Count > 0, TimeSpan.FromSeconds(5));
-            var helpButtons = cut.FindAll(".page-help button");
-            Assert.That(helpButtons, Is.Not.Empty, $"{pageType.Name} did not render .page-help button");
-            foreach (var helpButton in helpButtons)
-            {
-                Assert.That(helpButton.GetAttribute("title"), Is.Not.Null.And.Not.Empty, $"{pageType.Name} help button lacks title hint");
-            }
+            cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
 
-            helpButtons[0].Click();
-            cut.WaitForState(() => cut.FindAll(".page-help .alert-info").Count > 0, TimeSpan.FromSeconds(3));
-            var helpText = cut.Find(".page-help .alert-info").TextContent.Trim();
-            Assert.That(helpText, Is.Not.Empty, $"{pageType.Name} rendered empty PageHelp alert in {language}");
+            // i051: one help place per page; a collapsible section, closed by default, with a one-line summary.
+            var sections = cut.FindAll(".page-help");
+            Assert.That(sections, Has.Count.EqualTo(1), $"{pageType.Name} ({language}) must have exactly one help section");
+            var help = sections[0];
+            Assert.That(help.TagName, Is.EqualTo("DETAILS"), $"{pageType.Name} help is not a collapsible section");
+            Assert.That(help.HasAttribute("open"), Is.False, $"{pageType.Name} help must be closed by default");
+            var summary = help.QuerySelector("summary")!;
+            Assert.That(summary.GetAttribute("title"), Is.Not.Null.And.Not.Empty, $"{pageType.Name} help summary lacks title hint");
+            Assert.That(summary.QuerySelector(".page-help__label")!.TextContent, Is.EqualTo(language == "vi" ? "Trợ giúp" : "Help"));
+            Assert.That(help.QuerySelector(".page-help__body")!.TextContent.Trim(), Is.Not.Empty, $"{pageType.Name} rendered empty help in {language}");
+
+            // i051: the old "?" / "How to use this page" toggles are gone.
+            var questionButtons = cut.FindAll("button")
+                .Where(b => b.TextContent.Trim() == "?" || b.QuerySelector(".oi-question-mark") is not null)
+                .Select(b => b.OuterHtml)
+                .ToList();
+            Assert.That(questionButtons, Is.Empty, $"{pageType.Name} ({language}) still renders a '?' help button: {string.Join(" | ", questionButtons.Take(3))}");
+            Assert.That(cut.Markup, Does.Not.Contain("How to use this page").And.Not.Contain("Cách dùng trang này"), $"{pageType.Name} ({language}) still names the old help button");
+
+            // Server plan (6 Dec 2026): no page shows "licence", "license" or "giấy phép" in its text, hints or placeholders.
+            var leftovers = VisibleTexts(cut.Nodes)
+                .Select(text => AllowedLicenceTexts.Aggregate(text, (rest, allowed) => rest.Replace(allowed, string.Empty, StringComparison.OrdinalIgnoreCase)))
+                .Where(text => PlanWordsNoLongerUsed.Any(word => text.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                .Select(text => text.Trim())
+                .ToList();
+            Assert.That(leftovers, Is.Empty, $"{pageType.Name} ({language}) still says licence: {string.Join(" | ", leftovers.Take(3))}");
 
             // Third-party QuickGrid column-sort buttons carry class "col-title" and expose no Title parameter.
             var untitledButtons = cut.FindAll("button")
@@ -119,6 +152,40 @@ public class EveryAdminPageHelpTests
             AdminResources.Culture = prevAdmin;
             SharedResources.Culture = prevShared;
             CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
+    /// <summary>The text a person can read on the page: text (not scripts or styles) and the hints, placeholders and labels.</summary>
+    /// <param name="nodes">The rendered nodes.</param>
+    /// <returns>Each text and attribute value.</returns>
+    private static IEnumerable<string> VisibleTexts(AngleSharp.Dom.INodeList nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node is AngleSharp.Dom.IElement element)
+            {
+                if (element.TagName is "SCRIPT" or "STYLE")
+                {
+                    continue;
+                }
+
+                foreach (var name in new[] { "title", "placeholder", "aria-label", "alt", "value" })
+                {
+                    if (element.GetAttribute(name) is { Length: > 0 } attribute && (name != "value" || element.TagName is "BUTTON" or "OPTION" || element.GetAttribute("type") is "button" or "submit"))
+                    {
+                        yield return attribute;
+                    }
+                }
+            }
+            else if (node.NodeType == AngleSharp.Dom.NodeType.Text && node.TextContent.Trim().Length > 0)
+            {
+                yield return node.TextContent;
+            }
+
+            foreach (var text in VisibleTexts(node.ChildNodes))
+            {
+                yield return text;
+            }
         }
     }
 
@@ -243,6 +310,7 @@ public class EveryAdminPageHelpTests
         services.AddSingleton<IHostSettingsService, HostSettingsService>();
         services.AddHttpClient();
         services.AddSingleton<HostOverviewService>();
+        services.AddSingleton(new WebsiteThemePictures(null));
 
         var adminUsers = new Mock<IAdminUserRepository>();
         adminUsers.Setup(s => s.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<AdminUser>());
@@ -267,8 +335,15 @@ public class EveryAdminPageHelpTests
         services.AddSingleton(new AdminAuditSettings());
         services.AddSingleton(new AdminLogAccess { LocalFilesAvailable = false });
         services.AddSingleton(new AdminChangeConfirmation(TimeProvider.System));
+        var rbac = new Mock<IAdminRbacService>();
+        rbac.Setup(r => r.GetRolesAsync(default)).ReturnsAsync([]);
+        rbac.Setup(r => r.GetUserRolesAsync(default)).ReturnsAsync([]);
+        services.AddSingleton(rbac.Object);
         services.AddScoped<AdminOperationExecutor>(_ => AdminOperationTestServices.CreateExecutor());
-        services.AddScoped<IAdminOperationContext, UnconfiguredAdminOperationContext>();
+        var opContext = new Mock<IAdminOperationContext>();
+        opContext.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AdminActor("page-help", "page-help", "panel", [AdminRoles.Administrator]));
+        services.AddScoped<IAdminOperationContext>(_ => opContext.Object);
 
         services.AddScoped<ModalService>();
         services.AddScoped<IModalService>(sp => sp.GetRequiredService<ModalService>());

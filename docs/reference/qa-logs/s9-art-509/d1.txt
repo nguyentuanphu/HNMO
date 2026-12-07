@@ -1,0 +1,3 @@
+{"cmd":"click-ui","x":692,"y":273}
+sleep 2500
+{"cmd":"screenshot","out":"D:/WorkSpace/qa-i135/s9-art-509/tmp-d1.jpg","quality":60}

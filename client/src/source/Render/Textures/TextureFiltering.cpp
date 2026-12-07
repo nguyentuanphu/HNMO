@@ -37,10 +37,16 @@ constexpr std::array<std::wstring_view, 2> NumberedWorldFolders = {L"World", L"O
 
 bool IsWorldTexturePath(std::wstring_view path)
 {
-    const std::optional<std::wstring_view> inData = AssetPath::InDataFolder(path);
+    std::optional<std::wstring_view> inData = AssetPath::InDataFolder(path);
     if (!inData)
     {
-        return false;
+        // The Season 9 copy of a file in Data (Data/SeasonData/SeasonDataRoot.h): Data_S9 mirrors Data.
+        std::wstring_view seasonRest = path;
+        if (!EqualsIgnoreCase(AssetPath::TakeComponent(seasonRest), L"Data_S9") || seasonRest.empty())
+        {
+            return false;
+        }
+        inData = seasonRest;
     }
 
     std::wstring_view rest = *inData;

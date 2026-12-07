@@ -1,0 +1,7 @@
+
+Running 1 test using 1 worker
+
+TOUCH_TAP_POINTS {"hero":{"x":136,"y":126},"walkable":{"x":580,"y":256.07695154586736,"cell":{"x":137,"y":129}},"blocked":{"x":700,"y":256.07695154586736,"cell":{"x":139,"y":128}}}
+  ok 1 tests\e2e\touch.spec.ts:56:1 › touch: the button bar, a tap walks, two fingers zoom and turn (46.1s)
+
+  1 passed (47.1s)

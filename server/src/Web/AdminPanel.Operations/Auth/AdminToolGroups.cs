@@ -4,9 +4,12 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
-/// <summary>Parses optional per-key MCP allowlists. Empty preserves existing role-only access.</summary>
+/// <summary>Parses optional per-key MCP allowlists. Empty preserves existing role-only access; <see cref="DenyAllSentinel"/> denies all tools for new keys.</summary>
 public static class AdminToolGroups
 {
+    /// <summary>Stored on newly created keys when no tools are explicitly allowed.</summary>
+    public const string DenyAllSentinel = "none";
+
     /// <summary>Gets the signed claim containing the configured tool restriction.</summary>
     public static string ClaimType => "hnmo:allowed-mcp-tools";
 
@@ -15,7 +18,7 @@ public static class AdminToolGroups
     /// <returns>Whether the syntax is valid.</returns>
     public static bool IsValid(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), DenyAllSentinel, StringComparison.Ordinal))
         {
             return true;
         }
@@ -38,6 +41,11 @@ public static class AdminToolGroups
         if (string.IsNullOrWhiteSpace(value))
         {
             return true;
+        }
+
+        if (string.Equals(value.Trim(), DenyAllSentinel, StringComparison.Ordinal))
+        {
+            return false;
         }
 
         return IsValid(value) && value.Split(',', StringSplitOptions.TrimEntries).Any(pattern => pattern.EndsWith("_*", StringComparison.Ordinal)

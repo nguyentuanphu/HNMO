@@ -44,6 +44,17 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
         if (sender.SelectedCharacter!.CharacterStatus < commandHandler.MinCharacterStatusRequirement)
         {
             sender.Logger.LogWarning($"{sender.Name} is trying to execute {commandKey} command without meeting the requirements");
+            if (commandHandler.MinCharacterStatusRequirement == CharacterStatus.GameMaster)
+            {
+                // A GM command from a character who isn't a GM is kept in the GM audit (log only: nothing else happens).
+                (this._gmStore ?? GmPermissionStore.Default).AuditRefused(
+                    sender.SelectedCharacter.Name,
+                    sender.Account?.LoginName ?? string.Empty,
+                    commandKey,
+                    content.Message,
+                    "Denied (not a GM)");
+            }
+
             return;
         }
 

@@ -9,24 +9,12 @@
 
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Event & Boss Timetable", "Lịch sự kiện & Boss")</h1>
-    <button type="button"
-            class="btn btn-sm btn-outline-info rounded-circle"
-            title="@L("Show or hide setup instructions", "Hiện hoặc ẩn hướng dẫn sử dụng")"
-            @onclick="() => this._showHelp = !this._showHelp">
-        ?
-    </button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTimetable" />
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn trang này"):</strong>
-        @L(
-            "Enable the timetable so players see every event, invasion and world boss with its next Sydney/local start time, map and drops on the website and in the web game (H key or (i) guide). Below you can also turn on extra scheduled invasions (Golden monsters, White Wizard, Rabbits, Snowmen, Find the GM) and edit their daily times.",
-            "Bật lịch để người chơi xem toàn bộ sự kiện, xâm lăng và boss với giờ bắt đầu (Sydney và giờ máy), bản đồ, vật phẩm rơi trên website và trong game (phím H hoặc nút (i)). Bên dưới bạn cũng có thể bật thêm các xâm lăng theo lịch (Quái Vàng, Phù Thủy Trắng, Thỏ Ngọc, Người Tuyết, Truy tìm GM) và sửa khung giờ chạy.")
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTimetable">
+    @L(
+    "Enable the timetable so players see every event, invasion and world boss with its next Sydney/local start time, map and drops on the website and in the web game (H key or (i) guide). Below you can also turn on extra scheduled invasions (Golden monsters, White Wizard, Rabbits, Snowmen, Find the GM) and edit their daily times.",
+    "Bật lịch để người chơi xem toàn bộ sự kiện, xâm lăng và boss với giờ bắt đầu (Sydney và giờ máy), bản đồ, vật phẩm rơi trên website và trong game (phím H hoặc nút (i)). Bên dưới bạn cũng có thể bật thêm các xâm lăng theo lịch (Quái Vàng, Phù Thủy Trắng, Thỏ Ngọc, Người Tuyết, Truy tìm GM) và sửa khung giờ chạy.")
+</PageHelp>
 
 @if (this._isLoading)
 {

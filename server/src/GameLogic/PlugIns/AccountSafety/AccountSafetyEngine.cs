@@ -11,12 +11,12 @@ using HNMO.GameLogic.PlugIns.Missions;
 /// <summary>
 /// The rules of HNMO's account safety, without the game: the second password (with its wrong-try limits), which
 /// actions need it, the item locks with their unlock wait, and the login and trade history. Every method holds the
-/// store's lock; the caller saves (<see cref="AccountSafetyStore.SaveIfChanged"/>).
+/// store's lock; the caller saves (<see cref="AccountSafetyStore.SaveIfChanged"/>). Every change goes through
+/// <see cref="AccountSafetyStore.Update{T}"/> (re-applied to the latest saved account when it's saved, so changes of
+/// other processes on the same database stay) or <see cref="AccountSafetyStore.AppendLogin"/> (append-only).
 /// </summary>
 public sealed class AccountSafetyEngine
 {
-    private const int MaxLoginsKept = 500;
-
     private const int MaxTradesKept = 1000;
 
     /// <summary>
@@ -28,6 +28,7 @@ public sealed class AccountSafetyEngine
     {
         this.Configuration = configuration;
         this.Store = store;
+        store.LoginHistoryDays = configuration.LoginHistoryDays;
         this.TimeZone = new MissionClock(configuration.TimeZone, 0).TimeZone;
     }
 
@@ -142,9 +143,34 @@ public sealed class AccountSafetyEngine
     /// <param name="previous">The previous successful login.</param>
     /// <param name="address">The address of this login.</param>
     /// <returns><c>true</c>, if the address differs.</returns>
+    /// <remarks>
+    /// The same address written another way is the same: an IPv4 address and its IPv4-mapped IPv6 form (a dual-stack
+    /// listener or the website may report either), and IPv6 addresses with or without leading zeros or "::".
+    /// </remarks>
     public static bool IsNewAddress(SafetyLoginEntry? previous, string? address) =>
-        previous is not null && !string.IsNullOrEmpty(previous.Address) && !string.IsNullOrEmpty(address)
-        && !string.Equals(previous.Address, address, StringComparison.OrdinalIgnoreCase);
+        previous is not null && !string.IsNullOrWhiteSpace(previous.Address) && !string.IsNullOrWhiteSpace(address)
+        && !string.Equals(NormalizeAddress(previous.Address), NormalizeAddress(address), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The canonical text of an address for comparisons: IPv4-mapped IPv6 addresses as IPv4, IPv6 in its short form.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <returns>The canonical text; other text trimmed as it is.</returns>
+    public static string NormalizeAddress(string address)
+    {
+        var trimmed = address.Trim();
+        if (!IPAddress.TryParse(trimmed, out var ip))
+        {
+            return trimmed;
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        return ip.ToString();
+    }
 
     /// <summary>
     /// Gets a value indicating whether an item counts as valuable: excellent, ancient, or of the configured level.
@@ -210,42 +236,46 @@ public sealed class AccountSafetyEngine
             return new PinCheck(PinCheckResult.NoPin, maximum, null);
         }
 
+        var matches = PinMatches(stored, normalizedPin);
+        var lockout = now.AddMinutes(Math.Max(1, this.Configuration.LockoutMinutes));
         lock (this.Store.Lock)
         {
-            var record = this.Record(login);
-            if (record.LockedOutUntilUtc is { } until)
-            {
-                if (until > now)
+            return this.Store.Update(
+                Key(login),
+                create: true,
+                record =>
                 {
-                    return new PinCheck(PinCheckResult.LockedOut, 0, until);
-                }
+                    var changed = false;
+                    if (record.LockedOutUntilUtc is { } until)
+                    {
+                        if (until > now)
+                        {
+                            return (new PinCheck(PinCheckResult.LockedOut, 0, until), false);
+                        }
 
-                record.LockedOutUntilUtc = null;
-                record.WrongTries = 0;
-                this.Store.Changed();
-            }
+                        record.LockedOutUntilUtc = null;
+                        record.WrongTries = 0;
+                        changed = true;
+                    }
 
-            if (PinMatches(stored, normalizedPin))
-            {
-                if (record.WrongTries > 0)
-                {
-                    record.WrongTries = 0;
-                    this.Store.Changed();
-                }
+                    if (matches)
+                    {
+                        changed |= record.WrongTries > 0;
+                        record.WrongTries = 0;
+                        return (new PinCheck(PinCheckResult.Ok, maximum, null), changed);
+                    }
 
-                return new PinCheck(PinCheckResult.Ok, maximum, null);
-            }
+                    record.WrongTries++;
+                    if (record.WrongTries >= maximum)
+                    {
+                        record.WrongTries = 0;
+                        record.LockedOutUntilUtc = lockout;
+                        return (new PinCheck(PinCheckResult.LockedOut, 0, lockout), true);
+                    }
 
-            record.WrongTries++;
-            this.Store.Changed();
-            if (record.WrongTries >= maximum)
-            {
-                record.WrongTries = 0;
-                record.LockedOutUntilUtc = now.AddMinutes(Math.Max(1, this.Configuration.LockoutMinutes));
-                return new PinCheck(PinCheckResult.LockedOut, 0, record.LockedOutUntilUtc);
-            }
-
-            return new PinCheck(PinCheckResult.Wrong, maximum - record.WrongTries, null);
+                    return (new PinCheck(PinCheckResult.Wrong, maximum - record.WrongTries, null), true);
+                },
+                new PinCheck(PinCheckResult.NoPin, maximum, null));
         }
     }
 
@@ -257,12 +287,17 @@ public sealed class AccountSafetyEngine
     {
         lock (this.Store.Lock)
         {
-            if (this.Find(login) is { } record)
-            {
-                record.WrongTries = 0;
-                record.LockedOutUntilUtc = null;
-                this.Store.Changed();
-            }
+            this.Store.Update(
+                Key(login),
+                create: false,
+                record =>
+                {
+                    var changed = record.WrongTries != 0 || record.LockedOutUntilUtc is not null;
+                    record.WrongTries = 0;
+                    record.LockedOutUntilUtc = null;
+                    return (true, changed);
+                },
+                false);
         }
     }
 
@@ -275,11 +310,17 @@ public sealed class AccountSafetyEngine
     {
         lock (this.Store.Lock)
         {
-            var record = this.Record(login);
-            record.PinChangedAtUtc = now;
-            record.WrongTries = 0;
-            record.LockedOutUntilUtc = null;
-            this.Store.Changed();
+            this.Store.Update(
+                Key(login),
+                create: true,
+                record =>
+                {
+                    record.PinChangedAtUtc = now;
+                    record.WrongTries = 0;
+                    record.LockedOutUntilUtc = null;
+                    return (true, true);
+                },
+                false);
         }
     }
 
@@ -312,13 +353,7 @@ public sealed class AccountSafetyEngine
 
         lock (this.Store.Lock)
         {
-            if (this.Find(login) is not { } record)
-            {
-                return false;
-            }
-
-            this.PruneLocks(record, now);
-            return record.Locks.Any(l => l.ItemId == itemId);
+            return this.PruneLocks(login, now) is { } record && record.Locks.Any(l => l.ItemId == itemId);
         }
     }
 
@@ -332,12 +367,11 @@ public sealed class AccountSafetyEngine
     {
         lock (this.Store.Lock)
         {
-            if (this.Find(login) is not { } record)
+            if (this.PruneLocks(login, now) is not { } record)
             {
                 return Array.Empty<SafetyItemLock>();
             }
 
-            this.PruneLocks(record, now);
             return record.Locks.Select(l => new SafetyItemLock { ItemId = l.ItemId, Description = l.Description, Character = l.Character, LockedAtUtc = l.LockedAtUtc, UnlockAtUtc = l.UnlockAtUtc }).ToList();
         }
     }
@@ -358,30 +392,35 @@ public sealed class AccountSafetyEngine
             return ItemLockResult.Off;
         }
 
+        var maximum = Math.Max(1, this.Configuration.MaxLockedItems);
         lock (this.Store.Lock)
         {
-            var record = this.Record(login);
-            this.PruneLocks(record, now);
-            if (record.Locks.FirstOrDefault(l => l.ItemId == itemId) is { } existing)
-            {
-                if (existing.UnlockAtUtc is null)
+            return this.Store.Update(
+                Key(login),
+                create: true,
+                record =>
                 {
-                    return ItemLockResult.AlreadyLocked;
-                }
+                    var pruned = Prune(record, now);
+                    if (record.Locks.FirstOrDefault(l => l.ItemId == itemId) is { } existing)
+                    {
+                        if (existing.UnlockAtUtc is null)
+                        {
+                            return (ItemLockResult.AlreadyLocked, pruned);
+                        }
 
-                existing.UnlockAtUtc = null;
-                this.Store.Changed();
-                return ItemLockResult.UnlockCancelled;
-            }
+                        existing.UnlockAtUtc = null;
+                        return (ItemLockResult.UnlockCancelled, true);
+                    }
 
-            if (record.Locks.Count >= Math.Max(1, this.Configuration.MaxLockedItems))
-            {
-                return ItemLockResult.TooMany;
-            }
+                    if (record.Locks.Count >= maximum)
+                    {
+                        return (ItemLockResult.TooMany, pruned);
+                    }
 
-            record.Locks.Add(new SafetyItemLock { ItemId = itemId, Description = description, Character = character, LockedAtUtc = now });
-            this.Store.Changed();
-            return ItemLockResult.Locked;
+                    record.Locks.Add(new SafetyItemLock { ItemId = itemId, Description = description, Character = character, LockedAtUtc = now });
+                    return (ItemLockResult.Locked, true);
+                },
+                ItemLockResult.Off);
         }
     }
 
@@ -395,34 +434,36 @@ public sealed class AccountSafetyEngine
     /// <returns>The result and the unlock time.</returns>
     public (ItemLockResult Result, DateTime? UnlockAtUtc) Unlock(string login, Guid itemId, DateTime now)
     {
+        var immediate = this.Configuration.UnlockWaitHours <= 0 || !this.Configuration.ItemLockEnabled;
+        var unlockAt = immediate ? now : now.AddHours(this.Configuration.UnlockWaitHours);
         lock (this.Store.Lock)
         {
-            if (this.Find(login) is not { } record)
-            {
-                return (ItemLockResult.NotLocked, null);
-            }
+            return this.Store.Update<(ItemLockResult, DateTime?)>(
+                Key(login),
+                create: false,
+                record =>
+                {
+                    var pruned = Prune(record, now);
+                    if (record.Locks.FirstOrDefault(l => l.ItemId == itemId) is not { } existing)
+                    {
+                        return ((ItemLockResult.NotLocked, null), pruned);
+                    }
 
-            this.PruneLocks(record, now);
-            if (record.Locks.FirstOrDefault(l => l.ItemId == itemId) is not { } existing)
-            {
-                return (ItemLockResult.NotLocked, null);
-            }
+                    if (existing.UnlockAtUtc is { } waiting)
+                    {
+                        return ((ItemLockResult.UnlockWaiting, waiting), pruned);
+                    }
 
-            if (existing.UnlockAtUtc is { } waiting)
-            {
-                return (ItemLockResult.UnlockWaiting, waiting);
-            }
+                    if (immediate)
+                    {
+                        record.Locks.Remove(existing);
+                        return ((ItemLockResult.Unlocked, null), true);
+                    }
 
-            if (this.Configuration.UnlockWaitHours <= 0 || !this.Configuration.ItemLockEnabled)
-            {
-                record.Locks.Remove(existing);
-                this.Store.Changed();
-                return (ItemLockResult.Unlocked, null);
-            }
-
-            existing.UnlockAtUtc = now.AddHours(this.Configuration.UnlockWaitHours);
-            this.Store.Changed();
-            return (ItemLockResult.UnlockStarted, existing.UnlockAtUtc);
+                    existing.UnlockAtUtc = unlockAt;
+                    return ((ItemLockResult.UnlockStarted, unlockAt), true);
+                },
+                (ItemLockResult.NotLocked, null));
         }
     }
 
@@ -436,13 +477,15 @@ public sealed class AccountSafetyEngine
     {
         lock (this.Store.Lock)
         {
-            if (this.Find(login) is { } record && record.Locks.RemoveAll(l => l.ItemId == itemId) > 0)
-            {
-                this.Store.Changed();
-                return true;
-            }
-
-            return false;
+            return this.Store.Update(
+                Key(login),
+                create: false,
+                record =>
+                {
+                    var removed = record.Locks.RemoveAll(l => l.ItemId == itemId) > 0;
+                    return (removed, removed);
+                },
+                false);
         }
     }
 
@@ -463,25 +506,97 @@ public sealed class AccountSafetyEngine
             return null;
         }
 
+        var key = Key(login);
         lock (this.Store.Lock)
         {
-            var record = success ? this.Record(login) : this.Find(login);
-            if (record is null)
+            // Read again first: the history and baseline of other processes on the same database count.
+            var record = this.Store.Find(key, refresh: true);
+            if (record is null && !success)
             {
                 return null;
             }
 
-            var previous = record.Logins.FirstOrDefault(l => l.Success);
-            record.Logins.Insert(0, new SafetyLoginEntry { AtUtc = now, Address = address ?? string.Empty, Source = source, Success = success });
-            var oldest = now.AddDays(-Math.Max(1, this.Configuration.LoginHistoryDays));
-            record.Logins.RemoveAll(l => l.AtUtc < oldest);
-            if (record.Logins.Count > MaxLoginsKept)
+            var previous = record?.Logins.FirstOrDefault(l => l.Success) is { } last ? Copy(last) : null;
+            var entry = new SafetyLoginEntry { AtUtc = now, Address = address ?? string.Empty, Source = source, Success = success };
+            if (success)
             {
-                record.Logins.RemoveRange(MaxLoginsKept, record.Logins.Count - MaxLoginsKept);
+                var website = source == "website" ? Copy(entry) : null;
+                this.Store.Update(
+                    key,
+                    create: true,
+                    r =>
+                    {
+                        var changed = false;
+                        if (r.Baseline is null && previous is not null)
+                        {
+                            // A record from before the baseline: its last successful login is the baseline until a world entry.
+                            r.Baseline = Copy(previous);
+                            changed = true;
+                        }
+
+                        if (website is not null)
+                        {
+                            // A website login moves the baseline at once (a game login only when a character enters the world).
+                            r.Baseline = Copy(website);
+                            changed = true;
+                        }
+
+                        return (true, changed);
+                    },
+                    false,
+                    refresh: false);
             }
 
-            this.Store.Changed();
+            this.Store.AppendLogin(key, entry);
             return previous;
+        }
+    }
+
+    /// <summary>
+    /// A character of the account entered the world from an address: the new-address baseline moves there.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <param name="address">The address; when it's missing, the baseline stays.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>The baseline before this world entry, and whether this address is new compared to it.</returns>
+    public (SafetyLoginEntry? Previous, bool IsNew) EnterWorld(string login, string? address, DateTime now)
+    {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return (null, false);
+        }
+
+        lock (this.Store.Lock)
+        {
+            return this.Store.Update<(SafetyLoginEntry?, bool)>(
+                Key(login),
+                create: true,
+                record =>
+                {
+                    var previous = record.Baseline is { } baseline ? Copy(baseline) : null;
+                    var isNew = IsNewAddress(previous, address);
+                    if (string.IsNullOrWhiteSpace(address))
+                    {
+                        return ((previous, isNew), false);
+                    }
+
+                    record.Baseline = new SafetyLoginEntry { AtUtc = now, Address = address, Source = "game", Success = true };
+                    return ((previous, isNew), true);
+                },
+                (null, false));
+        }
+    }
+
+    /// <summary>
+    /// Gets the new-address baseline of an account: its last world entry or successful website login.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <returns>A copy; <c>null</c> when there's none.</returns>
+    public SafetyLoginEntry? Baseline(string login)
+    {
+        lock (this.Store.Lock)
+        {
+            return this.Find(login)?.Baseline is { } baseline ? Copy(baseline) : null;
         }
     }
 
@@ -513,19 +628,25 @@ public sealed class AccountSafetyEngine
             return;
         }
 
+        entry.AtUtc = now;
+        var oldest = now.AddDays(-Math.Max(1, this.Configuration.TradeHistoryDays));
         lock (this.Store.Lock)
         {
-            var record = this.Record(login);
-            entry.AtUtc = now;
-            record.Trades.Insert(0, entry);
-            var oldest = now.AddDays(-Math.Max(1, this.Configuration.TradeHistoryDays));
-            record.Trades.RemoveAll(t => t.AtUtc < oldest);
-            if (record.Trades.Count > MaxTradesKept)
-            {
-                record.Trades.RemoveRange(MaxTradesKept, record.Trades.Count - MaxTradesKept);
-            }
+            this.Store.Update(
+                Key(login),
+                create: true,
+                record =>
+                {
+                    record.Trades.Insert(0, entry);
+                    record.Trades.RemoveAll(t => t.AtUtc < oldest);
+                    if (record.Trades.Count > MaxTradesKept)
+                    {
+                        record.Trades.RemoveRange(MaxTradesKept, record.Trades.Count - MaxTradesKept);
+                    }
 
-            this.Store.Changed();
+                    return (true, true);
+                },
+                false);
         }
     }
 
@@ -564,26 +685,22 @@ public sealed class AccountSafetyEngine
 
     private static string Key(string login) => login.Trim().ToLowerInvariant();
 
-    private SafetyAccountRecord? Find(string login) => this.Store.Data.Accounts.GetValueOrDefault(Key(login));
+    private static SafetyLoginEntry Copy(SafetyLoginEntry entry) =>
+        new() { AtUtc = entry.AtUtc, Address = entry.Address, Source = entry.Source, Success = entry.Success };
 
-    private SafetyAccountRecord Record(string login)
+    private static bool Prune(SafetyAccountRecord record, DateTime now) => record.Locks.RemoveAll(l => l.UnlockAtUtc is { } at && at <= now) > 0;
+
+    private SafetyAccountRecord? Find(string login) => this.Store.Find(Key(login));
+
+    /// <summary>Gets an account with the locks whose unlock time passed removed (a change saved like the others).</summary>
+    private SafetyAccountRecord? PruneLocks(string login, DateTime now)
     {
         var key = Key(login);
-        if (!this.Store.Data.Accounts.TryGetValue(key, out var record))
+        if (this.Store.Find(key) is { } record && record.Locks.Any(l => l.UnlockAtUtc is { } at && at <= now))
         {
-            record = new SafetyAccountRecord();
-            this.Store.Data.Accounts[key] = record;
-            this.Store.Changed();
+            this.Store.Update(key, create: false, r => (true, Prune(r, now)), false, refresh: false);
         }
 
-        return record;
-    }
-
-    private void PruneLocks(SafetyAccountRecord record, DateTime now)
-    {
-        if (record.Locks.RemoveAll(l => l.UnlockAtUtc is { } at && at <= now) > 0)
-        {
-            this.Store.Changed();
-        }
+        return this.Store.Find(key);
     }
 }

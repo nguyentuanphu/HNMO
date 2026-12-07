@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Configuration for the <see cref="MonsterAttributeScaler"/>.
 /// </summary>
@@ -88,7 +90,21 @@ public class MonsterAttributeScalerConfiguration
         set => this.SetIndividualField(ref this._healthPercentage, value);
     }
 
+    /// <summary>
+    /// Gets or sets the maps with their own strength. On a map of this list, all five stats of the monsters are
+    /// increased by the map's percentage instead of the values above.
+    /// </summary>
+    [HNMO.DataModel.Composition.MemberOfAggregate]
+    [System.ComponentModel.DataAnnotations.ScaffoldColumn(true)]
+    public ICollection<MonsterMapStrength> PerMap { get; set; } = new List<MonsterMapStrength>();
+
     private bool ScaleAllActive => this._scaleAllPercentage > 0;
+
+    /// <summary>The percentage of a map from <see cref="PerMap"/>, or <c>null</c> if the map uses the values for all maps.</summary>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <returns>The percentage, or <c>null</c>.</returns>
+    public float? PercentageForMap(short mapNumber) =>
+        this.PerMap?.LastOrDefault(entry => entry.Map?.Number == mapNumber)?.Percentage;
 
     private void SetIndividualField(ref float field, float value)
     {
@@ -98,5 +114,24 @@ public class MonsterAttributeScalerConfiguration
         }
 
         field = value;
+    }
+
+    /// <summary>
+    /// The strength of the monsters on one map.
+    /// </summary>
+    public class MonsterMapStrength
+    {
+        /// <summary>
+        /// Gets or sets the map.
+        /// </summary>
+        public GameMapDefinition? Map { get; set; }
+
+        /// <summary>
+        /// Gets or sets the percentage by which all five stats of the monsters on the map are increased.
+        /// </summary>
+        public float Percentage { get; set; } = 25.0f;
+
+        /// <inheritdoc />
+        public override string ToString() => $"{this.Map?.Name ?? "?"}: +{this.Percentage}%";
     }
 }

@@ -1,0 +1,9 @@
+[2026-12-03T16:07:38.973Z] bench start pairs=30 start=1 seed=133 trial=B account=test3 chrome=C:/Users/nguye/AppData/Local/ms-playwright/chromium-1243/chrome-win64/chrome.exe args=--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --no-proxy-server --force_high_performance_gpu --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows
+[2026-12-03T16:07:46.553Z]   diag {"href":"http://127.0.0.1:8081/index.html?devlogin=1","nav":1,"vis":"visible","focus":true,"active":"BODY#","ready":6656.5} after={}
+[2026-12-03T16:07:47.558Z]   exp shift after 1s -> 0
+[2026-12-03T16:07:47.563Z]   exp bringToFront -> 0
+[2026-12-03T16:07:47.565Z]   exp mouse.move -> 0
+[2026-12-03T16:07:47.567Z]   exp notif=default
+[2026-12-03T16:08:06.123Z]   UA Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 keys=undefined allLT=7 focus=true
+[2026-12-03T16:08:06.123Z] pair 0 B cold: ok=0 ready=6656.5 altz=null monster=255.2 skill=522 glow=286.1 lt=1 panel never visible ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Ti (0x00002489) Direct3D11 vs_5_0 ps_5_0, D3D11)
+[2026-12-03T16:08:13.730Z]   diag {"href":"http://127.0.0.1:8081/index.html?devlogin=1","nav":1,"vis":"visible","focus":true,"active":"BODY#","ready":3178.5999999046326} after={"keys":[[3210,"Alt","AltLeft",true,"BODY"],[3216,"z","KeyZ",true,"BODY"]],"altz":3216.1999999284744}

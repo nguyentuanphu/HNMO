@@ -1,13 +1,28 @@
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
-<div class="mb-3 page-help">
-    <button type="button" class="btn btn-outline-info btn-sm" title="@Resources.PageHelpToggleHint"
-            aria-expanded="@this._expanded.ToString().ToLowerInvariant()" aria-controls="@this._id"
-            @onclick="() => this._expanded = !this._expanded">
-        <span class="oi oi-question-mark" aria-hidden="true"></span> @Resources.PageHelpTitle
-    </button>
-    @if (this._expanded)
-    {
-        <div id="@this._id" class="alert alert-info mt-2 mb-0" role="note">@this.Text</div>
-    }
-</div>
+@* The one help place of a page (#506 Phase 2, i051): closed by default, a one-line summary, the full text on click.
+   The browser remembers open or closed per page (see the script in MainLayout). *@
+<details class="card mb-3 page-help" id="page-help" @key="this._route">
+    <summary class="card-header page-help__summary" title="@Resources.PageHelpToggleHint">
+        <span class="oi oi-info page-help__icon" aria-hidden="true"></span>
+        <span class="page-help__label">@Resources.PageHelpTitle</span>
+        @if (this.SummaryLine is { Length: > 0 } line)
+        {
+            <span class="page-help__line">@line</span>
+        }
+    </summary>
+    <div class="card-body page-help__body">
+        @if (!string.IsNullOrWhiteSpace(this.Text))
+        {
+            <p class="page-help__text">@this.Text</p>
+        }
+        @if (this.ChildContent is not null)
+        {
+            <div class="page-help__more">@this.ChildContent</div>
+        }
+        @if (this._intro is { Length: > 0 } intro)
+        {
+            <p class="page-help__intro small text-body-secondary mb-0">@intro</p>
+        }
+    </div>
+</details>

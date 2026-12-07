@@ -23,7 +23,6 @@ public partial class CrashWatch : ComponentBase
     private string _latestSummary = string.Empty;
     private string _newWebhookUrl = string.Empty;
     private bool _hasExistingWebhook;
-    private bool _showHelp;
     private bool _isVi;
 
     [Inject]

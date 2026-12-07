@@ -3,6 +3,8 @@
 #include "GameLogic/Combat/ClassAttack.h"
 #include "GameLogic/Combat/CombatTarget.h"
 #include "GameLogic/Combat/SkillCast.h" // per-class executors this dispatches to
+#include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
 #include "Character/CharacterManager.h"   // gCharacterManager
 
 // Includes mirror ZzzInterface.cpp, the unit this was extracted from.
@@ -251,7 +253,11 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
         && gMapManager.WorldActive != WD_6STADIUM
         && gMapManager.InChaosCastle() == false)
     {
-        if (ClassIndex == CLASS_ELF
+        if (GameLogic::Skills::MasterActives::IsMasterActive(Skill))
+        {
+            Attacking = GameLogic::Skills::MasterActives::KeepsAutoAttack(Skill) ? 2 : -1;
+        }
+        else if (ClassIndex == CLASS_ELF
             && (Skill != AT_SKILL_TRIPLE_SHOT
                 && Skill != AT_SKILL_TRIPLE_SHOT_STR
                 && Skill != AT_SKILL_TRIPLE_SHOT_MASTERY
@@ -318,6 +324,13 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
         if (o->Type == MODEL_PLAYER)
             MouseRButtonPress = 0;
         return 0;
+    }
+
+    // The rank 6-9 active master skills have one cast for every class that learns them.
+    if (GameLogic::Skills::MasterActives::IsMasterActive(Skill))
+    {
+        CastMasterActiveSkill(c, Skill, Distance);
+        return (int) ExecuteSkillComplete(c);
     }
 
     if (ClassIndex != CLASS_WIZARD)

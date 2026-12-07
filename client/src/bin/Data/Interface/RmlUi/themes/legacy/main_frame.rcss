@@ -216,6 +216,17 @@
 }
 .skill-cell.selected { decorator: image(skill-box-use); }
 
+/* The box a cooldown wipe is measured in: the whole slot here, so the wipe's height (a percentage, main_frame.rml)
+   is of the slot. A theme whose icon is smaller than its slot moves the box onto the icon. */
+.cooldown-box {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
 /* Bottom-anchored translucent wipe, shrinking top-down as cooldown counts down -- matches the
    retired RenderSkillDelay()'s ARGB-quad direction (0x80FF8080, alpha ~50%). */
 .cooldown-wipe {
@@ -249,6 +260,9 @@
 #btn_cshop.open    { decorator: image(mainframe-btn-cshop-open); }
 #btn_chainfo  { left: 31dp;  decorator: image(mainframe-btn-chainfo-normal); }
 #btn_chainfo.open  { decorator: image(mainframe-btn-chainfo-open); }
+/* RenderCharInfoButton: while a quest waits to be taken the button flips to its lit (over) frame every
+   500 ms (the web HUD's `blink` class; the stat point dot is .alert-dot). */
+#btn_chainfo.blink { decorator: image(mainframe-btn-chainfo-hover); }
 #btn_myinven  { left: 61dp;  decorator: image(mainframe-btn-myinven-normal); }
 #btn_myinven.open  { decorator: image(mainframe-btn-myinven-open); }
 #btn_friend   { left: 91dp;  decorator: image(mainframe-btn-friend-normal); }

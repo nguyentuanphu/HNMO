@@ -43,6 +43,8 @@ export class TopUpMilestonesWindow {
   private readonly panel: HnmoModalPanel;
   private state: TopUpMilestonesState | null = null;
   private requestedOnce = false;
+  private loadTimedOut = false;
+  private loadTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: TopUpMilestonesWindowOptions) {
     this.panel = new HnmoModalPanel('hnmo_topup_milestones', '', () => this.render());
@@ -75,6 +77,15 @@ export class TopUpMilestonesWindow {
 
   requestState(): void {
     this.requestedOnce = true;
+    this.loadTimedOut = false;
+    if (this.loadTimer) clearTimeout(this.loadTimer);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = null;
+      if (!this.state) {
+        this.loadTimedOut = true;
+        if (this.isOpen) this.render();
+      }
+    }, 5000);
     this.options.send('HnmoTopUpMilestonesCommand', { Action: ACTION.Request, Argument: '' });
   }
 
@@ -84,6 +95,8 @@ export class TopUpMilestonesWindow {
     const json = typeof packet?.Json === 'string' ? packet.Json : '';
     try {
       this.state = JSON.parse(json) as TopUpMilestonesState;
+      this.loadTimedOut = false;
+      if (this.loadTimer) { clearTimeout(this.loadTimer); this.loadTimer = null; }
       const vi = currentLanguage() === 'vi';
       const notice = vi ? this.state.messageVi : this.state.messageEn;
       if (notice) this.options.message(notice);
@@ -107,9 +120,11 @@ export class TopUpMilestonesWindow {
     if (!s) {
       const p = document.createElement('div');
       p.className = 'hnmo-muted';
-      p.textContent = this.requestedOnce
-        ? L('Top-up milestones are currently off or waiting for server response.', 'Thưởng mốc nạp đang tắt hoặc đang chờ máy chủ.')
-        : L('Loading milestone progress…', 'Đang tải tiến độ mốc nạp…');
+      p.textContent = this.loadTimedOut
+        ? L('Top-up milestones are currently unavailable or turned off.', 'Thưởng mốc nạp hiện không khả dụng hoặc đang tắt.')
+        : this.requestedOnce
+          ? L('Top-up milestones are currently off or waiting for server response.', 'Thưởng mốc nạp đang tắt hoặc đang chờ máy chủ.')
+          : L('Loading milestone progress…', 'Đang tải tiến độ mốc nạp…');
       body.append(p);
       return;
     }

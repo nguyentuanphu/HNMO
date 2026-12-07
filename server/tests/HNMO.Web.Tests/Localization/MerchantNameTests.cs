@@ -9,7 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.Web.AdminPanel.Pages;
 
 /// <summary>
-/// Ensures the merchant grid displays the selected translation instead of serialized data.
+/// Ensures the shop editor's merchant list (the old grid was merged into it, i045) displays the selected translation instead of serialized data.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -25,7 +25,7 @@ public class MerchantNameTests
         try
         {
             var merchant = new MonsterDefinition { Designation = "Hanzo The Blacksmith||zh-CN=铁匠汉斯||@src=MerchantNames/HanzoTheBlacksmith" };
-            var model = new Merchants.MerchantStorageViewModel(merchant);
+            var model = new MerchantShopRow(merchant, string.Empty, []);
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("zh-CN");
             Assert.That(model.Name, Is.EqualTo("铁匠汉斯"));
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");

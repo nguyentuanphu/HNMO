@@ -147,6 +147,19 @@ mu_add_test(
         MuClient
 )
 
+# The rank 6-9 active master skills: classes, cast shape, range, and both realms' skill names.
+mu_add_test(
+    NAME test_master_active_skills
+    SOURCES
+        test_master_active_skills.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+target_compile_definitions(test_master_active_skills PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
 mu_add_test(
     NAME test_helper_actions
     SOURCES
@@ -172,6 +185,24 @@ mu_add_test(
     NAME test_skill_hotkey_configuration
     SOURCES
         test_skill_hotkey_configuration.cpp
+)
+
+mu_add_test(
+    NAME test_skill_mana_cost
+    SOURCES
+        test_skill_mana_cost.cpp
+)
+
+mu_add_test(
+    NAME test_skill_data_range
+    SOURCES
+        test_skill_data_range.cpp
+)
+
+mu_add_test(
+    NAME test_skill_cooldown_memory
+    SOURCES
+        test_skill_cooldown_memory.cpp
 )
 
 mu_add_test(

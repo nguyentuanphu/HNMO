@@ -1,0 +1,12 @@
+{
+  "detail": "package-hnmo.sh copies Data_S9 only when HNMO_S9_DATA_DIR is set and the CI workflow doesn't set it, so 1.0.2 has no S9 data while S9 can be switched on. Ship it or block S9 clearly; make the release gate fail. Sent to Antigravity 1 Dec 23:10.",
+  "group": "Phase 0: blocks players or data",
+  "note": "",
+  "order": 124,
+  "source": "Review 1 Dec",
+  "status": "todo",
+  "title": "Release ships without Season 9 data",
+  "updatedAt": "2026-12-01T23:10:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

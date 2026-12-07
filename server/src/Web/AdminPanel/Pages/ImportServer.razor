@@ -10,32 +10,20 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Import from Another Server", "Nhập Dữ Liệu Từ Máy Chủ Khác")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextImportServer" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextImportServer">
+    <ul class="mb-0 mt-1">
+        <li>@L("Point this local-only tool at an extracted Season 6 or Season 9 server configuration folder on the host machine and optionally a local MSSQL connection string.", "Trỏ công cụ nội bộ này tới thư mục cấu hình máy chủ Season 6 hoặc Season 9 trên máy chủ này và tùy chọn chuỗi kết nối MSSQL cục bộ.")</li>
+        <li>@L("Always run Dry-Run Preview first: the importer detects the version automatically, counts mappable entries, and lists Season 9-only or unmapped items that will be skipped.", "Luôn chạy Xem Trước Thử (Dry-Run) trước: trình nhập tự nhận diện phiên bản, đếm số mục tương thích và liệt kê các mục chỉ có ở Season 9 hoặc không khớp để bỏ qua.")</li>
+        <li>@L("Applying an import writes an atomic pre-import backup snapshot first under your local save folder. Use Undo Import at any time to restore prior rates, shops, plugin configs, and remove imported records.", "Khi áp dụng, hệ thống luôn sao lưu trạng thái trước khi nhập vào thư mục save. Có thể nhấn Hoàn Tác Nhập bất kỳ lúc nào để khôi phục dữ liệu cũ.")</li>
+        <li>@L("Security: Account passwords from legacy databases are NEVER read or stored in plaintext. Accounts are created with a BCrypt-hashed random reset token or a BCrypt hash of your temporary migration passphrase.", "Bảo mật: Mật khẩu cũ KHÔNG BAO GIỜ được đọc hoặc lưu dạng rõ. Tài khoản mới luôn dùng mã băm BCrypt (token đặt lại ngẫu nhiên hoặc mật khẩu tạm thời).")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Point this local-only tool at an extracted Season 6 or Season 9 server configuration folder on the host machine and optionally a local MSSQL connection string.", "Trỏ công cụ nội bộ này tới thư mục cấu hình máy chủ Season 6 hoặc Season 9 trên máy chủ này và tùy chọn chuỗi kết nối MSSQL cục bộ.")</li>
-            <li>@L("Always run Dry-Run Preview first: the importer detects the version automatically, counts mappable entries, and lists Season 9-only or unmapped items that will be skipped.", "Luôn chạy Xem Trước Thử (Dry-Run) trước: trình nhập tự nhận diện phiên bản, đếm số mục tương thích và liệt kê các mục chỉ có ở Season 9 hoặc không khớp để bỏ qua.")</li>
-            <li>@L("Applying an import writes an atomic pre-import backup snapshot first under your local save folder. Use Undo Import at any time to restore prior rates, shops, plugin configs, and remove imported records.", "Khi áp dụng, hệ thống luôn sao lưu trạng thái trước khi nhập vào thư mục save. Có thể nhấn Hoàn Tác Nhập bất kỳ lúc nào để khôi phục dữ liệu cũ.")</li>
-            <li>@L("Security: Account passwords from legacy databases are NEVER read or stored in plaintext. Accounts are created with a BCrypt-hashed random reset token or a BCrypt hash of your temporary migration passphrase.", "Bảo mật: Mật khẩu cũ KHÔNG BAO GIỜ được đọc hoặc lưu dạng rõ. Tài khoản mới luôn dùng mã băm BCrypt (token đặt lại ngẫu nhiên hoặc mật khẩu tạm thời).")</li>
-        </ul>
-    </div>
-}
 
 <div class="card mb-3">
     <div class="card-header">@L("1. Source Paths & Import Scope (Local Only)", "1. Nguồn Dữ Liệu & Phạm Vi Nhập (Chỉ Nội Bộ)")</div>

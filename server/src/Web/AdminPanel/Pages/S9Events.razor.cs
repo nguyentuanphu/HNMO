@@ -35,7 +35,6 @@ public partial class S9Events : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private string _lang = "en";
     private string? _statusMessage;
     private bool _statusIsError;

@@ -497,7 +497,7 @@
     <value>该账号已被封停</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码。</value>
+    <value>请输入你的 HNMO 密码。</value>
   </data>
   <data name="This is a blocked character" xml:space="preserve">
     <value>该角色已被封停。</value>
@@ -506,7 +506,7 @@
     <value>该账号的物品已被锁定。</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>请访问 http://muonline.webzen.com 查看详情。</value>
+    <value>请访问 HNMO 网站查看详情。</value>
   </data>
   <data name="You cannot remove your character since the guild cannot be removed" xml:space="preserve">
     <value>战盟无法解散，因此无法删除该角色。</value>
@@ -895,10 +895,10 @@
     <value>不能使用 4 个相同的数字作为密码。</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码。</value>
+    <value>请输入你的 HNMO 密码。</value>
   </data>
   <data name="EnterYourWEBZENCOMPassword697" xml:space="preserve">
-    <value>请输入你的 WEBZEN.COM 密码</value>
+    <value>请输入你的 HNMO 密码</value>
   </data>
   <data name="Incorrect password" xml:space="preserve">
     <value>密码错误。</value>
@@ -1241,5 +1241,35 @@
   </data>
   <data name="Critical damage total: +%d" xml:space="preserve">
     <value>合计：+%d</value>
+  </data>
+  <data name="Acheron" xml:space="preserve">
+    <value>阿卡伦</value>
+  </data>
+  <data name="Acheron (Arca War)" xml:space="preserve">
+    <value>阿卡伦（阿尔卡战争）</value>
+  </data>
+  <data name="Debenter" xml:space="preserve">
+    <value>德本特</value>
+  </data>
+  <data name="Debenter (Arca War)" xml:space="preserve">
+    <value>德本特（阿尔卡战争）</value>
+  </data>
+  <data name="Chaos Castle Survival" xml:space="preserve">
+    <value>赤色要塞（生存战）</value>
+  </data>
+  <data name="Illusion Temple League 1" xml:space="preserve">
+    <value>幻影寺院联赛 1</value>
+  </data>
+  <data name="Illusion Temple League 2" xml:space="preserve">
+    <value>幻影寺院联赛 2</value>
+  </data>
+  <data name="Uruk Mountain" xml:space="preserve">
+    <value>乌鲁克山脉</value>
+  </data>
+  <data name="Uruk Mountain (Arca War)" xml:space="preserve">
+    <value>乌鲁克山脉（阿尔卡战争）</value>
+  </data>
+  <data name="Tormented Square" xml:space="preserve">
+    <value>苦痛广场</value>
   </data>
 </root>

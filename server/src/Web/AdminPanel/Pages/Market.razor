@@ -8,22 +8,15 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Item market", "Chợ vật phẩm")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Item market", "Chợ vật phẩm")</h1>
-    <button type="button" class="btn btn-sm btn-outline-info" title="@L("How to use this page", "Hướng dẫn sử dụng trang này")" @onclick="() => this._showHelp = !this._showHelp">?</button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket">
+    <ul class="mb-0 mt-1">
+        <li>@L("Enable the plug-in when ready (OFF by default). Players press F6 or talk to NPC 547 (Market Julia).", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F6 hoặc nói chuyện NPC 547 (Chợ Julia).")</li>
+        <li>@L("Escrowed items leave the bag immediately so they cannot be duplicated; buyers claim bought items from Market when their bag is full.", "Vật phẩm rao bán được tách khỏi túi đồ ngay lập tức để chống nhân bản; người mua có thể nhận đồ ở Kho chợ nếu túi đầy.")</li>
+        <li>@L("Use Banned items (one group:number per line, e.g. 14:14) to block specific jewels, boxes, or quest items from trading.", "Dùng mục Vật phẩm cấm (mỗi dòng group:number, ví dụ 14:14) để chặn giao dịch ngọc, hộp hoặc đồ nhiệm vụ.")</li>
+    </ul>
+</PageHelp>
 <p class="text-muted">@L("Configure escrow marketplace fees, allowed currencies, banned items, active listings moderation, and full audit log.", "Cấu hình chợ vật phẩm giữ đồ an toàn: thuế giao dịch, loại tiền cho phép, danh sách cấm, quản lý tin đăng và nhật ký giao dịch.")</p>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info" role="region" id="market-help">
-        <strong>@L("How to use this page:", "Hướng dẫn:")</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Enable the plug-in when ready (OFF by default). Players press F6 or talk to NPC 547 (Market Julia).", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F6 hoặc nói chuyện NPC 547 (Chợ Julia).")</li>
-            <li>@L("Escrowed items leave the bag immediately so they cannot be duplicated; buyers claim bought items from Market when their bag is full.", "Vật phẩm rao bán được tách khỏi túi đồ ngay lập tức để chống nhân bản; người mua có thể nhận đồ ở Kho chợ nếu túi đầy.")</li>
-            <li>@L("Use Banned items (one group:number per line, e.g. 14:14) to block specific jewels, boxes, or quest items from trading.", "Dùng mục Vật phẩm cấm (mỗi dòng group:number, ví dụ 14:14) để chặn giao dịch ngọc, hộp hoặc đồ nhiệm vụ.")</li>
-        </ul>
-    </div>
-}
 
 @if (this._isLoading)
 {

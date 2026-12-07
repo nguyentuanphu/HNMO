@@ -26,6 +26,8 @@ it has the download link and both ways to play.
 The server opens the game in your browser. The downloads include .NET and
 PostgreSQL. See the packaged `README.txt` for first launch and save locations.
 
+If you host for friends using the classic Windows client (`1.04.03`), open TCP port `44405` in your firewall in addition to the web game ports (`8090`, `44406`).
+
 ## Build
 
 You need the .NET 10 SDK and Node.js 22.

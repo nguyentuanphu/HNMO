@@ -14,6 +14,10 @@ MusicVolume=5
 [CONNECTION SETTINGS]
 ServerIP=localhost
 ServerPort=44406
+; The realm list is read from the server's website over HTTPS (port 443) with a verified certificate.
+; LocalWebHttp=1 reads it over plain HTTP (port 8080) only when the server is this computer (localhost,
+; 127.x.x.x, ::1); any other server stays HTTPS. See docs/deploy/vps.md, "Desktop clients".
+LocalWebHttp=1
 [UI]
 Locale=en
 TranslateItemNames=1

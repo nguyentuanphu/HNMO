@@ -22,7 +22,8 @@ let renderGoogle: (() => void) | null = null;
 function vi(): boolean { return document.documentElement.lang === 'vi'; }
 function t(key: keyof typeof copy): string { return copy[key][vi() ? 1 : 0]; }
 function el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
-function message(text: string): void { el('registerMessage').textContent = text; }
+/** Shows a message by its key, so it follows a later language change like the labels do. */
+function say(id: string, key: keyof typeof copy): void { const node = el(id); node.dataset.authText = key; node.textContent = t(key); }
 function view(register: boolean): void {
   el('accountRegistration').hidden = !register;
   el('accountLoginPanel').hidden = register;
@@ -52,7 +53,7 @@ async function post(path: string, body: unknown): Promise<Record<string, unknown
 async function finish(loginName: string, password: string): Promise<void> {
   const response = await signInWebsite(loginName, password);
   el<HTMLFormElement>('registerForm').reset();
-  if (!response.ok) { view(false); el('google-message').textContent = t('created'); return; }
+  if (!response.ok) { view(false); say('google-message', 'created'); return; }
   el('accountRegistration').hidden = true;
   window.dispatchEvent(new Event('hnmo-account-ready'));
 }
@@ -63,7 +64,7 @@ el('registerForm').addEventListener('submit', event => {
   if (button.disabled) return;
   button.disabled = true;
   void post(googleCredential ? '/portal/google' : '/portal/register', { loginName, password, ...(googleCredential ? { credential: googleCredential } : {}) })
-    .then(() => finish(loginName, password)).catch(error => message(error instanceof RegistrationError ? t(error.key) : t('unavailable'))).finally(() => { button.disabled = false; });
+    .then(() => finish(loginName, password)).catch(error => say('registerMessage', error instanceof RegistrationError ? error.key : 'unavailable')).finally(() => { button.disabled = false; });
 });
 
 interface GoogleIdentity { accounts: { id: { initialize(options: { client_id: string; callback: (response: { credential: string }) => void }): void; renderButton(parent: HTMLElement, options: Record<string, string | number>): void } } }
@@ -75,12 +76,12 @@ async function setupGoogle(): Promise<void> {
     google.accounts.id.initialize({ client_id: clientId, callback: response => {
       googleCredential = response.credential;
       void post('/portal/google', { credential: googleCredential }).then(answer => {
-        if (answer.needsAccount === true) { view(true); message(t('googleNew')); }
+        if (answer.needsAccount === true) { view(true); say('registerMessage', 'googleNew'); }
         else if (typeof answer.loginName === 'string') {
-          el<HTMLInputElement>('accountUser').value = answer.loginName; el('google-message').textContent = t('googleKnown');
+          el<HTMLInputElement>('accountUser').value = answer.loginName; say('google-message', 'googleKnown');
           el('google-linked').hidden = false;
         }
-      }).catch(() => { el('google-message').textContent = t('error'); });
+      }).catch(() => { say('google-message', 'error'); });
     } });
     const root = el('google-button'); root.hidden = false;
     let previousLocale = '';
@@ -95,11 +96,11 @@ const password = document.createElement('input'); password.type = 'password'; pa
 const save = document.createElement('button'); save.type = 'submit'; save.dataset.authText = 'setPassword'; save.dataset.authTitle = 'passwordHint'; password.dataset.authTitle = 'passwordHint'; label.append(text, password); reset.append(label, save); el('accountGoogle').append(reset); translate();
 reset.onsubmit = event => { event.preventDefault(); save.disabled = true; const next = password.value; void post('/portal/google', { credential: googleCredential, newPassword: next }).then(answer => {
   if (typeof answer.loginName !== 'string') throw new RegistrationError('error'); return finish(answer.loginName, next);
-}).catch(() => { el('google-message').textContent = t('error'); }).finally(() => { password.value = ''; save.disabled = false; }); };
+}).catch(() => { say('google-message', 'error'); }).finally(() => { password.value = ''; save.disabled = false; }); };
 void setupGoogle();
 void fetch('/portal/status').then(response => response.json()).then((status: { ready?: boolean; startingCoins?: string }) => {
   const onHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   el('setupPanel').hidden = !!status.ready || !onHost;
   if (status.startingCoins) el('welcomeCoins').textContent = t('startingCoins').replace('{0}', status.startingCoins);
 }).catch(() => {});
-el('setupForm').addEventListener('submit', event => { event.preventDefault(); void post('/portal/setup', { apiKey: el<HTMLInputElement>('apiKey').value }).then(() => { el('setupMessage').textContent = t('setupSaved'); el<HTMLInputElement>('apiKey').value = ''; }).catch(() => { el('setupMessage').textContent = t('error'); }); });
+el('setupForm').addEventListener('submit', event => { event.preventDefault(); void post('/portal/setup', { apiKey: el<HTMLInputElement>('apiKey').value }).then(() => { say('setupMessage', 'setupSaved'); el<HTMLInputElement>('apiKey').value = ''; }).catch(() => { say('setupMessage', 'error'); }); });

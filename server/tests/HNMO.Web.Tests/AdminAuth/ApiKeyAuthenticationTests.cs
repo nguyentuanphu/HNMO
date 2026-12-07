@@ -69,8 +69,8 @@ public class ApiKeyAuthenticationTests
     }
 
     /// <summary>
-    /// Tests that a key gets the least privileged role when none is assigned, and that the roles
-    /// of a key build up on each other like they do for a user.
+    /// Tests that a key with no assigned roles stays empty (does not implicitly grant Viewer),
+    /// while assigned roles build up on each other like they do for a user.
     /// </summary>
     [Test]
     public async Task RolesBuildUpOnEachOtherAsync()
@@ -82,7 +82,7 @@ public class ApiKeyAuthenticationTests
         var reader = await registry.FindAsync(readerKey).ConfigureAwait(false);
         var writer = await registry.FindAsync(writerKey).ConfigureAwait(false);
 
-        Assert.That(reader!.Roles, Is.EquivalentTo(new[] { AdminRoles.Viewer }));
+        Assert.That(reader!.Roles, Is.Empty);
         Assert.That(writer!.Roles, Is.EquivalentTo(new[] { AdminRoles.Viewer, AdminRoles.Operator }));
     }
 

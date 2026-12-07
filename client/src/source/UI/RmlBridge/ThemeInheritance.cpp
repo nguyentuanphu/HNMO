@@ -2,6 +2,8 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "Core/Platform/PathResolve.h"
 #include "Core/Text/Utf8Path.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 
 #include <algorithm>
 #include <cctype>
@@ -49,6 +51,8 @@ std::filesystem::path TextureFile(std::filesystem::path path)
         path.replace_extension(".OZT");
     else if (extension == ".jpg")
         path.replace_extension(".OZJ");
+    else if (extension == ".png" || extension == ".ozp")
+        path.replace_extension(".OZP");
     return path;
 }
 } // namespace
@@ -220,6 +224,20 @@ std::optional<std::filesystem::path> ThemeDirectoryForResource(const std::string
 
 std::string ResolveThemeResource(const std::string& path, bool texture)
 {
+    constexpr std::string_view kS9TexScheme = "s9tex://";
+    if (path.rfind(kS9TexScheme, 0) == 0)
+    {
+        // Validated once per theme activation, not once per texture (S9ThemeLayout.h).
+        if (const auto bundleDir = ActiveS9BundleDir())
+        {
+            if (const auto resolved =
+                    GameLogic::SeasonNine::ResolveS9BundleTexture(*bundleDir, path.substr(kS9TexScheme.size())))
+            {
+                return ThemePathUtf8(*resolved);
+            }
+        }
+        return {};
+    }
     const auto directory = ThemeDirectoryForResource(path);
     if (!directory)
         return path;

@@ -17,8 +17,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
 /// <summary>
-/// The License page (owner, 2026-11-28): no shop when the hub is off; the packages with a button per payment way; a
-/// pending bank transfer shown with its VietQR. The package list comes from the server's 6-hour cache, so no hub call.
+/// The Server plan page (owner, 2026-11-28; renamed from "Licence" on 2026-12-06): no shop when the hub is off; the
+/// packages with a button per payment way; a pending bank transfer shown with its VietQR. On the Free plan the page shows
+/// "Current plan: Free", the limits and a small Upgrade button, and never says licence, trial, renewal or expired.
+/// The package list comes from the server's 6-hour cache, so no hub call.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -91,6 +93,8 @@ public sealed class LicencePageTests
     {
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         var page = this._context.Render<Licence>();
+        Assert.That(page.FindAll("#licence-hub-off"), Is.Empty, "the Free plan first shows only its limits");
+        page.Find("#server-plan-upgrade").Click();
         Assert.That(page.FindAll("#licence-hub-off"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll(".licence-buy-card, .licence-buy-bank, #licence-trial-start"), Is.Empty);
         Assert.That(page.Find("#licence-current").TextContent, Does.Contain("10 players"));
@@ -102,6 +106,9 @@ public sealed class LicencePageTests
     {
         this.UseHubWithCachedPackages();
         var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
+        Assert.That(page.FindAll(".licence-package"), Is.Empty, "the paid plans wait behind Upgrade");
+        page.Find("#server-plan-upgrade").Click();
         page.WaitForAssertion(() => Assert.That(page.FindAll(".licence-package"), Has.Count.EqualTo(1)));
         var card = page.Find(".licence-package");
         Assert.That(card.GetAttribute("data-package"), Is.EqualTo("standard-year"));
@@ -115,6 +122,109 @@ public sealed class LicencePageTests
 
         page.FindAll("#licence-billing button")[0].Click();
         Assert.That(page.Find(".licence-package").GetAttribute("data-package"), Is.EqualTo("standard-month"));
+    }
+
+    /// <summary>
+    /// The Free plan in English and Vietnamese: the plan's name, the limits in force and a small Upgrade button at the
+    /// end; none of the old words, neither before nor after Upgrade (the hub's own trial name is not shown).
+    /// </summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void FreePlanSaysPlanNeverLicence(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        this.UseHubWithCachedPackages();
+        var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
+        var vi = language == "vi";
+        Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói máy chủ" : "Server plan"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Miễn phí" : "Current plan: Free"));
+        Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
+        Assert.That(page.Find("#licence-current").LastElementChild!.QuerySelector("#server-plan-upgrade"), Is.Not.Null, "the Upgrade button closes the card");
+        Assert.That(page.Find("#server-plan-upgrade").TextContent, Is.EqualTo(vi ? "Nâng cấp" : "Upgrade"));
+        AssertNoOldWords(page.Markup, language, "before Upgrade");
+
+        page.Find("#server-plan-upgrade").Click();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-trial-start"), Has.Count.EqualTo(1)));
+        Assert.That(page.Find("#licence-trial-start").TextContent, Is.EqualTo(vi ? "Trải nghiệm miễn phí 14 ngày" : "Try it free for 14 days"));
+        AssertNoOldWords(page.Markup, language, "after Upgrade");
+    }
+
+    /// <summary>A paid plan shows its limits and end date in plan words, and the plans to renew or change at once.</summary>
+    [Test]
+    public void PaidPlanShowsEndDateAndRenewal()
+    {
+        this.UseHubWithCachedPackages();
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(200, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Friends", new DateOnly(2027, 5, 1), ["s6", "s9"]));
+        var page = this._context.Render<Licence>();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-plans .licence-package"), Has.Count.EqualTo(1)));
+        Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Paid"));
+        Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain("Friends").And.Contain("Up to 200 players").And.Contain("Plan ends on 01/05/2027"));
+        Assert.That(page.Find("#server-plan-shop-title").TextContent, Is.EqualTo("Renew or change your plan"));
+        Assert.That(string.Concat(page.Nodes.Select(n => n.TextContent)), Does.Not.Contain("icence").And.Not.Contain("icense"));
+    }
+
+    /// <summary>A plan file that ended is told in plan words, not with the log's "license expired" text.</summary>
+    [Test]
+    public void EndedPlanFileIsToldInPlanWords()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "The license of Friends expired on 2026-11-30: up to 10 players at once.", "1234567890abcdef", "license.hnmo", true));
+        var page = this._context.Render<Licence>();
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Free"));
+        Assert.That(page.Find("#server-plan-problem").TextContent, Does.Contain("Your paid plan ended on 30/11/2026").And.Contain("Free plan"));
+        Assert.That(string.Concat(page.Nodes.Select(n => n.TextContent)), Does.Not.Contain("license").And.Not.Contain("expired"));
+    }
+
+    /// <summary>Each reason the log gives for an unusable plan file is told in plan words, in English and Vietnamese.</summary>
+    /// <param name="logMessage">The plan check's message (written for the log).</param>
+    /// <param name="expectedEn">What the English text says.</param>
+    [TestCase("The license of A expired on 2026-11-30: up to 10 players at once.", "ended on 30/11/2026")]
+    [TestCase("The license of A is for another computer (this one is m): up to 10 players at once.", "another computer")]
+    [TestCase("The license of A doesn't include this season (s9): up to 10 players at once.", "doesn't cover this season")]
+    [TestCase("The license's signature is not valid: up to 10 players at once.", "isn't genuine")]
+    [TestCase("The HNMO developer withdrew this licence: up to 10 players at once.", "ended this plan")]
+    [TestCase("The license allows no players; ignored.", "allows no players")]
+    [TestCase("License file found (restart to apply).", "restart HNMO")]
+    [TestCase("Licensed to A: up to 50 players at once.", "doesn't raise the limits")]
+    [TestCase("The license file can't be read: up to 10 players at once.", "can't be read")]
+    public void PlanProblemsUsePlanWords(string logMessage, string expectedEn)
+    {
+        var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
+        Assert.That(en, Does.Contain(expectedEn).And.Contain("Free plan"));
+        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép"));
+        Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
+        Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Free plan"));
+    }
+
+    /// <summary>The menu says "Server plan" / "Gói máy chủ"; searching for the old name still finds the page.</summary>
+    /// <param name="query">What a person types in the header search.</param>
+    [TestCase("licence")]
+    [TestCase("License")]
+    [TestCase("giấy phép")]
+    [TestCase("server plan")]
+    [TestCase("gói máy chủ")]
+    public void MenuSaysServerPlanAndOldNameStillFindsIt(string query)
+    {
+        var entry = AdminNavCatalog.FindByRoute("server-plan")!;
+        Assert.That((entry.TitleEn, entry.TitleVi), Is.EqualTo(("Server plan", "Gói máy chủ")));
+        Assert.That(AdminNavHints.All["server-plan"], Is.EqualTo(("Your plan and its limits", "Gói đang dùng và giới hạn")));
+        Assert.That(entry.TitleEn + entry.TitleVi + entry.DescriptionEn + entry.DescriptionVi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("giấy phép"));
+        Assert.That(AdminNavCatalog.Search(query).Select(e => e.Route), Does.Contain("server-plan"));
+        Assert.That(AdminNavCatalog.FindByRoute("licence"), Is.Null, "the old address is a redirect, not a menu entry");
+    }
+
+    /// <summary>The old address /licence still opens the page, under its new address /server-plan.</summary>
+    [Test]
+    public void OldAddressOpensServerPlan()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var navigation = this._context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        navigation.NavigateTo("licence");
+        this._context.Render<Licence>();
+        Assert.That(navigation.Uri, Does.EndWith("/server-plan"));
     }
 
     /// <summary>A bank transfer that waits is shown again with its VietQR, account, amount and note.</summary>
@@ -178,6 +288,25 @@ public sealed class LicencePageTests
         DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
         var again = this._context.Render<Licence>();
         again.WaitForAssertion(() => Assert.That(again.Find("#licence-purchase-status").TextContent, Does.Contain("payment was received").And.Contain("refunded by hand")));
+    }
+
+    private static void AssertNoOldWords(string markup, string language, string when)
+    {
+        // The page's own element ids and classes keep their licence names; only what a person reads counts here.
+        var parser = new AngleSharp.Html.Parser.HtmlParser();
+        var document = parser.ParseDocument("<body>" + markup + "</body>");
+        var texts = new List<string> { document.Body!.TextContent };
+        texts.AddRange(document.All.SelectMany(e => new[] { e.GetAttribute("title"), e.GetAttribute("placeholder") }).OfType<string>());
+        var words = language == "vi"
+            ? new[] { "giấy phép", "dùng thử", "gia hạn", "hết hạn", "bản quyền" }
+            : new[] { "licence", "license", "trial", "renew", "expired", "expire" };
+        foreach (var text in texts)
+        {
+            foreach (var word in words)
+            {
+                Assert.That(text, Does.Not.Contain(word).IgnoreCase, $"{language} {when}: \"{word}\" in \"{text.Trim()}\"");
+            }
+        }
     }
 
     private void UseHubWithCachedPackages(string catalogue = Catalogue)

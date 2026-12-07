@@ -1,0 +1,12 @@
+{
+  "detail": "Leave out GM/test accounts, today in your timezone, today vs total stock, no 2000-row cap, no +100% for new accounts.",
+  "group": "Phase 1: broken features",
+  "note": "Antigravity: STARTED in baa56d8ce (#506, 1 Dec 21:24 AEDT); waiting for CI.",
+  "order": 34,
+  "source": "#506",
+  "status": "doing",
+  "title": "Economy page shows realistic numbers",
+  "updatedAt": "2026-12-01T22:45:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

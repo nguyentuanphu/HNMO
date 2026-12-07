@@ -1,0 +1,29 @@
+@* The scope badge of a page or of a section of a page (#506 Phase 2): "Shared · all seasons", "This season only" or
+   "Season 9 only"/"Arena only". The colours follow the owner-reviewed mock (navigation.css, .hn-scope-badge). *@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+
+@if (this.Badge is { } badge)
+{
+    <span class="hn-scope-badge hn-scope-badge--@badge.Kind" id="@this.Id" data-scope="@badge.Kind" title="@TitleOf(badge)">@badge.LocalizedText</span>
+}
+
+@code {
+    /// <summary>Gets or sets the badge to show.</summary>
+    [Parameter]
+    public AdminNavScopeBadge? Badge { get; set; }
+
+    /// <summary>Gets or sets the element id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string TitleOf(AdminNavScopeBadge badge) => badge.Kind switch
+    {
+        "shared" => L("One copy for every season: changing it here changes it for Season 6.3, Season 9 and the Arena.", "Một bản cho mọi mùa: đổi ở đây là đổi cho Season 6.3, Season 9 và Đấu trường."),
+        "season" => L("Saved for the season of this admin panel only; each season has its own.", "Chỉ lưu cho mùa của trang quản trị này; mỗi mùa có bản riêng."),
+        _ => L("Used by that season's game program only.", "Chỉ chương trình game của mùa đó dùng."),
+    };
+}

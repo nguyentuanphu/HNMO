@@ -23,7 +23,32 @@ public class FireScreamSkillPlugIn : IAreaSkillPlugIn
     /// <inheritdoc />
     public short Key => 78;
 
+    /// <summary>The skill number of Fire Scream Mastery, which adds its value to the explosion's damage.</summary>
+    private const short FireScreamMasteryNumber = 520;
+
     private short Radius => 2;
+
+    /// <summary>
+    /// Gets the damage of the explosion: a tenth of the hit's damage, plus the value of the learned Fire Scream Mastery (520,
+    /// "the explosive damage of Fire Scream skill increases by" 11.54 to 89.66) when the skill which hit is the mastery.
+    /// </summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="skillEntry">The skill entry which hit.</param>
+    /// <param name="hitDamage">The total damage of the hit.</param>
+    /// <returns>The explosion's damage.</returns>
+    public static uint GetExplosionDamage(IAttacker attacker, SkillEntry skillEntry, uint hitDamage)
+    {
+        var damage = hitDamage / 10;
+        if (hitDamage > 0
+            && skillEntry.Skill?.Number == FireScreamMasteryNumber
+            && attacker is Player { SkillList: { } skills }
+            && skills.GetSkill((ushort)FireScreamMasteryNumber) is { Level: > 0 } mastery)
+        {
+            damage += (uint)mastery.CalculateValue();
+        }
+
+        return damage;
+    }
 
     /// <inheritdoc />
     public async ValueTask AfterTargetGotAttackedAsync(IAttacker attacker, IAttackable target, SkillEntry skillEntry, Point targetAreaCenter, HitInfo? hitInfo)
@@ -33,7 +58,7 @@ public class FireScreamSkillPlugIn : IAreaSkillPlugIn
             return;
         }
 
-        var explosionDamage = hit.TotalDamage / 10;
+        var explosionDamage = GetExplosionDamage(attacker, skillEntry, hit.TotalDamage);
         if (explosionDamage < 1)
         {
             return;

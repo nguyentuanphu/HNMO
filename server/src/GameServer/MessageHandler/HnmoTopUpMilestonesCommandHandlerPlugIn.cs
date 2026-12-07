@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.GameLogic.Views;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -37,6 +38,8 @@ internal class HnmoTopUpMilestonesCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (TopUpMilestonesPlugIn.Get(player.GameContext) is not { } plugIn)
         {
+            await player.InvokeViewPlugInAsync<IHnmoTopUpMilestonesViewPlugIn>(v =>
+                v.ShowTopUpMilestonesAsync("{\"v\":1,\"enabled\":false,\"totalVnd\":0,\"steps\":[]}", requested: true)).ConfigureAwait(false);
             return;
         }
 

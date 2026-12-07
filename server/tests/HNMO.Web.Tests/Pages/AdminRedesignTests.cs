@@ -30,7 +30,7 @@ using HNMO.Web.Tests.NetworkAnalyzer;
 
 /// <summary>
 /// Verification suite for ROADMAP 15.4–15.5 (Admin Navigation Catalog, Setup Checklist,
-/// Ctrl+K Global Search, Favourites/Recent/Basic-Advanced, and Searchable Admin Guide).
+/// Ctrl+K Global Search, Favourites and menu groups (#506 Phase 2), and Searchable Admin Guide).
 /// </summary>
 [TestFixture]
 public class AdminRedesignTests
@@ -41,6 +41,15 @@ public class AdminRedesignTests
         "error",
         "access-denied",
         "not-found",
+
+        // The old addresses of pages merged in i045; each opens its merged page (MergedPagesTests).
+        "host",
+        "server-log",
+        "logfiles",
+        "hnmo-update",
+        "config-updates",
+        "merchants/legacy",
+        "licence", // the old address of Server plan (6 Dec 2026), opens /server-plan
     };
 
     /// <summary>Verifies every catalog route is unique and has complete EN/VI metadata.</summary>
@@ -86,7 +95,6 @@ public class AdminRedesignTests
         }
     }
 
-    /// <summary>Verifies <see cref="AdminNavigationPreferences"/> toggles favourites, recents, and view mode.</summary>
     /// <summary>
     /// Every page has a short line for the sidebar, in English and Vietnamese, that fits the menu's width without being cut.
     /// </summary>
@@ -103,27 +111,54 @@ public class AdminRedesignTests
         Assert.That(AdminNavHints.All.Keys, Is.SubsetOf(AdminNavCatalog.Entries.Select(e => e.Route)), "A hint names a page the menu does not have.");
     }
 
+    /// <summary>
+    /// Verifies <see cref="AdminNavigationPreferences"/> keeps favourites and the groups opened or closed by hand
+    /// (the Recent list and the Basic/All switch are gone, #506 Phase 2).
+    /// </summary>
     [Test]
-    public void PreferencesTrackFavouritesRecentsAndBasicMode()
+    public void PreferencesTrackFavouritesAndOpenGroups()
     {
         var prefs = new AdminNavigationPreferences();
-        Assert.That(prefs.AdvancedMode, Is.True);
-
-        prefs.SetAdvancedMode(false);
-        Assert.That(prefs.AdvancedMode, Is.False);
 
         prefs.ToggleFavourite("/servers");
         Assert.That(prefs.IsFavourite("servers"), Is.True);
         prefs.ToggleFavourite("servers");
         Assert.That(prefs.IsFavourite("/servers"), Is.False);
 
-        for (var i = 0; i < 8; i++)
+        Assert.That(prefs.IsGroupOpen("players", openByDefault: false), Is.False);
+        Assert.That(prefs.IsGroupOpen("dashboard", openByDefault: true), Is.True);
+        prefs.SetGroupOpen("players", true);
+        prefs.SetGroupOpen("dashboard", false);
+        Assert.That(prefs.IsGroupOpen("players", openByDefault: false), Is.True);
+        Assert.That(prefs.IsGroupOpen("dashboard", openByDefault: true), Is.False);
+        Assert.That(typeof(AdminNavigationPreferences).GetProperty("Recent"), Is.Null);
+        Assert.That(typeof(AdminNavigationPreferences).GetProperty("AdvancedMode"), Is.Null);
+    }
+
+    /// <summary>
+    /// Every menu group has an EN and VI name, the Admin profile group is split into Brand, Money,
+    /// Team &amp; permissions and Reports, and every entry names the group it is listed in.
+    /// </summary>
+    [Test]
+    public void MenuGroupsAreBilingualAndProfileHasItsSections()
+    {
+        foreach (var group in AdminNavCatalog.Groups)
         {
-            prefs.RecordVisit($"route-{i}");
+            Assert.That(group.NameEn, Is.Not.Empty, group.Id);
+            Assert.That(group.NameVi, Is.Not.Empty.And.Not.EqualTo(group.NameEn), group.Id);
+            Assert.That(group.Entries.All(e => e.GroupId == group.Id), Is.True, group.Id);
         }
 
-        Assert.That(prefs.Recent.Count, Is.EqualTo(6));
-        Assert.That(prefs.Recent[0], Is.EqualTo("route-7"));
+        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile");
+        Assert.That(profile.Entries.Where(e => e.SectionEn is not null).Select(e => e.SectionEn), Is.EqualTo(new[] { "Brand", "Money", "Team & permissions", "Reports" }));
+        Assert.That(profile.Entries.Where(e => e.SectionEn is not null).All(e => !string.IsNullOrEmpty(e.SectionVi)), Is.True);
+        Assert.That(AdminNavCatalog.FindGroupOf("team")?.Id, Is.EqualTo("profile"));
+        Assert.That(AdminNavCatalog.FindGroupOf("/network-analyzer")?.Id, Is.EqualTo("system"));
+        Assert.That(AdminNavCatalog.FindGroupOf("setup")?.Id, Is.EqualTo("system"));
+        Assert.That(AdminNavCatalog.FindGroupOf("merchants")?.Id, Is.EqualTo("world"));
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Has.None.EqualTo("advanced"), "There is no Advanced group (owner decision, 6 Dec).");
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.NameVi), Has.None.EqualTo("Nâng cao"));
+        Assert.That(AdminNavCatalog.FindGroupOf("servers")?.Id, Is.EqualTo("rules"));
     }
 
     /// <summary>Verifies <see cref="AdminGuide"/> renders recipes/reference articles and filters by query.</summary>
@@ -142,8 +177,7 @@ public class AdminRedesignTests
             var cut = ctx.Render<AdminGuide>();
             Assert.That(cut.FindAll("article[data-guide-id]").Count, Is.EqualTo(AdminGuideCatalog.Articles.Count));
 
-            cut.Find("#admin-guide-help-toggle").Click();
-            Assert.That(cut.FindAll("#admin-guide-help").Count, Is.EqualTo(1));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Ctrl+K"));
 
             cut.Find("#admin-guide-search").Input("Weekend 2x");
             Assert.That(cut.FindAll("article[data-guide-id]").Count, Is.GreaterThanOrEqualTo(1));
@@ -180,6 +214,9 @@ public class AdminRedesignTests
             ctx.Services.AddSingleton(setupService);
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<ConfigurationSearch>>(NullLogger<ConfigurationSearch>.Instance);
+
+            // The search offers only what the person may open (i043), so an Administrator searches here.
+            ctx.AddAdministratorAuthorization();
             ctx.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
             var cut = ctx.Render<ConfigurationSearch>();

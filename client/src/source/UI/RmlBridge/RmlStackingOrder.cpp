@@ -9,7 +9,10 @@ namespace
 constexpr float BeforeWindowsDepth = 0.5f; // RenderObjectDescription(), RenderInterface()
 constexpr float TooltipDepth = 10.69f;     // just under the message boxes, see below
 constexpr float MessageBoxDepth = 10.7f;   // CNewUIMessageBoxMng
-constexpr float NoticesDepth = 20.0f;      // UI::Notices::Render(), after every window
+// UI::Notices::Render(): the original drew the notices after every window. They stay over every window and the
+// options screen but go under the tooltip, so a notice never hides the rows of the tooltip being read (i176), and
+// so under the message boxes too, which draw over the tooltip.
+constexpr float NoticesDepth = 10.68f;
 constexpr float SceneBalloonDepth = 29.0f; // CUIMng::Render(): balloons, then its windows
 constexpr float SceneWindowDepth = 30.0f;
 constexpr float OverSceneWindowsDepth = 30.5f; // a main-scene window opened over CUIMng's windows

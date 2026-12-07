@@ -1480,14 +1480,14 @@
   <data name="ResetItemCostTier_RequiredItemAmount_Name" xml:space="preserve"><value>Required item amount</value></data>
   <data name="ActorHitRecorderPlugIn_Name" xml:space="preserve"><value>Test actor hit recorder</value></data>
   <data name="ActorHitRecorderPlugIn_Description" xml:space="preserve"><value>Records hits dealt and received by scripted test actors in their event stream.</value></data>
-  <data name="MonsterAttributeScalerConfiguration_HealthPercentage_Caption" xml:space="preserve"><value>Health Percentage</value></data>
-  <data name="MonsterAttributeScalerConfiguration_DefensePercentage_Caption" xml:space="preserve"><value>Defense Percentage</value></data>
-  <data name="MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption" xml:space="preserve"><value>Defense Rate Percentage</value></data>
-  <data name="MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption" xml:space="preserve"><value>Attack Rate Percentage</value></data>
-  <data name="MonsterAttributeScalerConfiguration_DamagePercentage_Caption" xml:space="preserve"><value>Damage Percentage</value></data>
-  <data name="MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption" xml:space="preserve"><value>Scale All Percentage</value></data>
-  <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve"><value>Maximum Connections Per Ip</value></data>
-  <data name="LoginTimeoutPlugInConfiguration_Timeout_Caption" xml:space="preserve"><value>Timeout</value></data>
+  <data name="MonsterAttributeScalerConfiguration_HealthPercentage_Caption" xml:space="preserve"><value>Extra health (%)</value></data>
+  <data name="MonsterAttributeScalerConfiguration_DefensePercentage_Caption" xml:space="preserve"><value>Extra defense (%)</value></data>
+  <data name="MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption" xml:space="preserve"><value>Extra defense rate (%)</value></data>
+  <data name="MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption" xml:space="preserve"><value>Extra attack rate (%)</value></data>
+  <data name="MonsterAttributeScalerConfiguration_DamagePercentage_Caption" xml:space="preserve"><value>Extra damage (%)</value></data>
+  <data name="MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption" xml:space="preserve"><value>All stats at once (%)</value></data>
+  <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve"><value>Most connections per IP address</value></data>
+  <data name="LoginTimeoutPlugInConfiguration_Timeout_Caption" xml:space="preserve"><value>Time allowed to log in</value></data>
   <data name="SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption" xml:space="preserve"><value>Attack Speed Min Interval Ms</value></data>
   <data name="SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption" xml:space="preserve"><value>Attack Speed Scaling Factor</value></data>
   <data name="SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption" xml:space="preserve"><value>Attack Speed Base Delay Ms</value></data>
@@ -1761,7 +1761,7 @@
     <value>Shows a configured list of announcements to all players of a game server, one after another in a fixed interval.</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Interval_Name" xml:space="preserve">
-    <value>Interval</value>
+    <value>Time between announcements</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Interval_Description" xml:space="preserve">
     <value>The time between one announcement and the next. The minimum is 10 seconds.</value>
@@ -1773,7 +1773,7 @@
     <value>The announcements, in the order in which they are shown. After the last one, it starts over with the first one.</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Text_Name" xml:space="preserve">
-    <value>Text</value>
+    <value>Message text</value>
   </data>
   <data name="ServerAnnouncementsConfiguration_Type_Name" xml:space="preserve">
     <value>Message Type</value>

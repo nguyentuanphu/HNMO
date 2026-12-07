@@ -40,7 +40,10 @@
                         <CascadingValue TValue="HNMO.Persistence.IContext" Value="this._draftContext">
                             <HNMO.Web.Shared.Components.ItemEdit.ItemEdit @key="item" Item="item" ItemChanged="this.EditedAsync" />
                         </CascadingValue>
-                        <button type="button" class="btn btn-outline-danger shop-delete" @onclick="this.DeleteAsync" title="@Resources.ShopEditorDelete">@Resources.ShopEditorDelete</button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-outline-primary shop-duplicate" @onclick="this.DuplicateAsync" title="@Resources.ShopEditorDuplicateHint">@Resources.ShopEditorDuplicate</button>
+                            <button type="button" class="btn btn-outline-danger shop-delete" @onclick="this.DeleteAsync" title="@Resources.ShopEditorDelete">@Resources.ShopEditorDelete</button>
+                        </div>
                     }
                     else { <p class="text-muted">@Resources.ShopEditorSelectHint</p> }
                 </div>

@@ -52,7 +52,7 @@ export const LEGACY_DIALOGS: Record<number, LegacyDialog> = {
  },
  "9": {
   "numAnswer": 0,
-  "text": "If you need a detailed guide of the MU continent check out http://muonline.webzen.net",
+  "text": "If you need a detailed guide of the MU continent ask in the game chat or the HNMO website",
   "answers": []
  },
  "50": {

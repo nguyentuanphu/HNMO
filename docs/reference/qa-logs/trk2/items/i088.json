@@ -1,0 +1,12 @@
+{
+  "detail": "Gatekeeper/Quarrel confirm dialog; NPCs with no reply; Stat Re-Initializer and Lucky Item not supported; sweep covers 6 of 16 maps.",
+  "group": "Features and gaps",
+  "note": "",
+  "order": 88,
+  "source": "Backlog D",
+  "status": "todo",
+  "title": "Web game gaps vs the classic client (NPC dialogs, unsupported NPCs, click targets)",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/pull/505",
+  "who": "Claude"
+}

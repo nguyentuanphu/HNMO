@@ -10,6 +10,8 @@ using Bunit;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Localized disclosure behavior and resource coverage for every scoped admin-page explanation.</summary>
 [TestFixture]
@@ -23,11 +25,14 @@ public class PageHelpTests
     private static IEnumerable<string> HelpKeys => Resources.ResourceManager.GetResourceSet(CultureInfo.GetCultureInfo("en"), true, true)!
         .Cast<DictionaryEntry>().Select(entry => (string)entry.Key).Where(key => key.StartsWith("PageHelpText", StringComparison.Ordinal));
 
-    /// <summary>Every scoped page's explanation starts closed, opens with its button and closes again.</summary>
+    /// <summary>
+    /// Every scoped page's explanation is one collapsible section (i051): closed by default, the label and the first
+    /// sentence visible, the whole text inside; no "?" button.
+    /// </summary>
     /// <param name="key">The resource key for this page.</param>
     /// <param name="language">The interface language.</param>
     [TestCaseSource(nameof(HelpCases))]
-    public void EveryExplanationCanBeOpenedAndClosed(string key, string language)
+    public void EveryExplanationIsOneClosedSection(string key, string language)
     {
         var previous = CultureInfo.CurrentUICulture;
         try
@@ -36,17 +41,79 @@ public class PageHelpTests
             using var context = new BunitContext();
             var text = Resources.ResourceManager.GetString(key, CultureInfo.CurrentUICulture)!;
             var cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, text));
-            var button = cut.Find("button");
-            Assert.That(button.TextContent.Trim(), Is.EqualTo(Resources.PageHelpTitle));
-            Assert.That(button.GetAttribute("title"), Is.EqualTo(Resources.PageHelpToggleHint));
-            Assert.That(button.GetAttribute("aria-expanded"), Is.EqualTo("false"));
-            Assert.That(cut.FindAll(".alert-info"), Is.Empty);
-            button.Click();
-            Assert.That(cut.Find(".alert-info").TextContent, Is.EqualTo(text));
-            Assert.That(cut.Find(".alert-info").Id, Is.EqualTo(button.GetAttribute("aria-controls")));
-            Assert.That(cut.Find("button").GetAttribute("aria-expanded"), Is.EqualTo("true"));
-            cut.Find("button").Click();
-            Assert.That(cut.FindAll(".alert-info"), Is.Empty);
+            var details = cut.Find("details.page-help");
+            var summary = details.QuerySelector("summary")!;
+            Assert.That(details.HasAttribute("open"), Is.False);
+            Assert.That(summary.GetAttribute("title"), Is.EqualTo(Resources.PageHelpToggleHint));
+            Assert.That(summary.QuerySelector(".page-help__label")!.TextContent, Is.EqualTo(language == "vi" ? "Trợ giúp" : "Help"));
+            Assert.That(summary.QuerySelector(".page-help__line")!.TextContent, Is.EqualTo(PageHelp.FirstSentence(text)));
+            Assert.That(text, Does.StartWith(PageHelp.FirstSentence(text)!));
+            Assert.That(cut.Find(".page-help__text").TextContent, Is.EqualTo(text));
+            Assert.That(cut.FindAll("button"), Is.Empty);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>The summary line is the first sentence, or the given summary; further help goes below the text.</summary>
+    [Test]
+    public void SummaryAndFurtherHelp()
+    {
+        Assert.That(PageHelp.FirstSentence("Find accounts. Then edit them."), Is.EqualTo("Find accounts."));
+        Assert.That(PageHelp.FirstSentence("Only one sentence"), Is.EqualTo("Only one sentence"));
+        Assert.That(PageHelp.FirstSentence("  "), Is.Null);
+
+        using var context = new BunitContext();
+        var cut = context.Render<PageHelp>(parameters => parameters
+            .Add(component => component.Summary, "Short line")
+            .AddChildContent("<ul><li>More</li></ul>"));
+        Assert.That(cut.Find(".page-help__line").TextContent, Is.EqualTo("Short line"));
+        Assert.That(cut.Find(".page-help__more li").TextContent, Is.EqualTo("More"));
+        Assert.That(cut.FindAll(".page-help__text"), Is.Empty);
+    }
+
+    /// <summary>The help of a page in the menu ends with the intro of its menu group, in both languages.</summary>
+    /// <param name="language">The interface language.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HelpEndsWithTheIntroOfTheMenuGroup(string language)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+            using var context = new BunitContext();
+            context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("server-control");
+            var cut = context.Render<PageHelp>(parameters => parameters.Add(component => component.Text, "Text."));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Is.EqualTo(AdminNavGroupIntros.For("dashboard")));
+            Assert.That(cut.Find(".page-help__intro").TextContent, Does.StartWith(language == "vi" ? "Tổng quan:" : "Dashboard:"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>Every menu group has an intro in English and Vietnamese.</summary>
+    [Test]
+    public void EveryMenuGroupHasAnIntro()
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (var group in AdminNavCatalog.Groups)
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                var en = AdminNavGroupIntros.For(group.Id);
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                var vi = AdminNavGroupIntros.For(group.Id);
+                Assert.That(en, Is.Not.Null.And.Not.Empty, group.Id);
+                Assert.That(vi, Is.Not.Null.And.Not.Empty.And.Not.EqualTo(en), group.Id);
+            }
+
+            Assert.That(AdminNavGroupIntros.GroupIds, Is.EquivalentTo(AdminNavCatalog.Groups.Select(g => g.Id)));
         }
         finally
         {

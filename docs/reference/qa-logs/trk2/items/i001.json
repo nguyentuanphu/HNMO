@@ -1,0 +1,12 @@
+{
+  "detail": "The four release files are on the update storage. Until this is set the hub and the in-app updater still answer 1.0.1, which is why installs stay on 1.0.1.",
+  "group": "Needs you: release 1.0.2",
+  "note": "",
+  "order": 1,
+  "source": "#503",
+  "status": "todo",
+  "title": "Set \"latest release\" to 1.0.2 in the hub console (Security section)",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/503",
+  "who": "Owner"
+}

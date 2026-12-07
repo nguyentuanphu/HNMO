@@ -30,4 +30,36 @@ inline constexpr bool IsAssigned(std::uint16_t skillNumber)
 {
     return skillNumber != FreeHotkey && skillNumber != 0;
 }
+
+// The skill slot a saved hotkey binds to: the slot holding the saved skill number, else the slot holding a skill which
+// replaced it (a master skill's strengthener, proficiency or mastery takes its base skill's slot, and the saved number
+// may predate it). skillAt(slot) is the learned skill of a slot, parentOf(skill) the skill it replaced (its
+// SKILL_ATTRIBUTE::SkillBrand for a master active skill, else 0). -1 when no slot fits.
+template <typename SkillAt, typename ParentOf>
+constexpr int SlotForSavedSkill(std::uint16_t saved, int slotCount, SkillAt skillAt, ParentOf parentOf)
+{
+    if (!IsAssigned(saved))
+        return -1;
+    for (int slot = 0; slot < slotCount; ++slot)
+    {
+        if (skillAt(slot) == saved)
+            return slot;
+    }
+    // A chain is at most base -> strengthener -> proficiency -> mastery; the bound also stops a malformed cycle.
+    constexpr int kMaxChain = 8;
+    for (int slot = 0; slot < slotCount; ++slot)
+    {
+        int skill = skillAt(slot);
+        for (int step = 0; step < kMaxChain && skill > 0; ++step)
+        {
+            const int parent = parentOf(skill);
+            if (parent <= 0 || parent == skill)
+                break;
+            if (parent == saved)
+                return slot;
+            skill = parent;
+        }
+    }
+    return -1;
+}
 } // namespace GameLogic::Skills::HotkeyConfiguration

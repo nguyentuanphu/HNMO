@@ -333,6 +333,7 @@ public static class AttackableExtensions
             if (isCombo)
             {
                 dmg += (int)attacker.Attributes[Stats.ComboBonus];
+                dmg = (int)(dmg * (1 + attacker.Attributes[Stats.ComboDamageIncrease]));
                 attributes |= DamageAttributes.Combo;
             }
 
@@ -492,6 +493,12 @@ public static class AttackableExtensions
         }
 
         skillEntry.ThrowNotInitializedProperty(skillEntry.Skill is null, nameof(skillEntry.Skill));
+        if (attacker is Player masterPlayer && hitInfo.Value.HealthDamage + hitInfo.Value.ShieldDamage > 0)
+        {
+            // The extra effects of the rank 6-9 proficiencies and masteries (stun, immobilize, slow, push back, damage over time).
+            await MasterSkillProcs.ApplyAsync(masterPlayer, target, skillEntry).ConfigureAwait(false);
+        }
+
         var modifier = skillEntry.Skill.ElementalModifierTarget;
         var skipModifier = skillEntry.Skill.SkipElementalModifier;
 

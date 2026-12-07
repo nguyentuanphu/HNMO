@@ -12,6 +12,7 @@ namespace
 {
 using namespace BmdModulusTest;
 using Render::Models::BmdModulusCipher::DecryptInPlace;
+using Render::Models::BmdModulusCipher::DecryptRawInPlace;
 using Render::Models::BmdModulusCipher::ModelHeaderSize;
 
 std::vector<std::uint8_t> Decrypt(std::vector<std::uint8_t> payload)
@@ -73,6 +74,15 @@ TEST_CASE("a payload too short for a model is rejected [render][bmd]")
     payload = MakeBody(BodyOffset + ModelHeaderSize);
     CHECK(DecryptInPlace(payload.data(), payload.size()));
     CHECK_FALSE(DecryptInPlace(nullptr, 0));
+}
+
+TEST_CASE("raw ModulusCipher accepts 34-byte minimum payloads for .ozd and .ozg [render][bmd]")
+{
+    std::vector<std::uint8_t> payload = MakeBody(BodyOffset - 1);
+    CHECK_FALSE(DecryptRawInPlace(payload.data(), payload.size()));
+    payload = MakeBody(BodyOffset);
+    CHECK(DecryptRawInPlace(payload.data(), payload.size()));
+    CHECK_FALSE(DecryptRawInPlace(nullptr, 0));
 }
 
 TEST_CASE("a corrupt version 14 payload decrypts without throwing, whichever ciphers it picks [render][bmd]")

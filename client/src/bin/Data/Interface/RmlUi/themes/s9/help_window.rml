@@ -1,0 +1,32 @@
+<rml>
+<head>
+	<title>Help</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="help_window.rcss"/>
+</head>
+<!-- Season 9 theme's F1 help (CHelpWindow), laid on S9's HelpWindow frame (themes/s9/theme.ini): the two pages
+     are the frame's two tabs, the page's heading is the title, and each line is a row of the frame's list, its
+     key in the first column and what it does in the second. #s9_stage is S9's 1024 x 768 screen, centred and
+     scaled like the S9 windows; #panel stands on it where the frame does. Keep the data-model names in sync with
+     ../../help_window.rml. -->
+<body data-model="help_window">
+	<div id="s9_stage">
+		<div id="panel" class="help-s9">
+			<span id="help_title">{{title}}</span>
+			<div id="help_tab_keys" class="help-s9-tab" data-class-on="page == 0"
+			     data-event-click="help_select_page(0)">{{key_page_title}}</div>
+			<div id="help_tab_chat" class="help-s9-tab" data-class-on="page == 1"
+			     data-event-click="help_select_page(1)">{{chat_page_title}}</div>
+			<span id="help_head_key">{{key_heading}}</span>
+			<span id="help_head_description">{{description_heading}}</span>
+			<div id="help_rows">
+				<div data-for="line : lines">
+					<div class="help-s9-row" data-if="!line.heading &amp;&amp; !line.half_spacer"><span
+					     class="help-s9-key">{{line.key}}</span><span class="help-s9-description">{{line.description}}</span></div>
+				</div>
+			</div>
+			<div id="help_close" data-event-click="window_close"></div>
+		</div>
+	</div>
+</body>
+</rml>

@@ -10,31 +10,19 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
         <h3 class="mb-0">@L("Rate & Balance Tuning", "Cân Chỉnh Tỉ Lệ Ngọc & Sát Thương")</h3>
-        <button type="button"
-                class="btn btn-sm btn-outline-info"
-                title="@L("Show or hide setup instructions for this page.", "Hiện hoặc ẩn hướng dẫn sử dụng trang này.")"
-                @onclick="() => this._showHelp = !this._showHelp">
-            ?
-        </button>
     </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRateTuning" />
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextRateTuning">
+    <ul class="mb-0 mt-1">
+        <li>@L("Disabled by default so standard HNMO rates remain untouched until you enable both Plug-in Active and Rate Tuning Enabled.", "Mặc định tắt để giữ nguyên tỉ lệ chuẩn HNMO cho tới khi bạn bật cả Kích Hoạt Plug-in và Bật Cân Chỉnh.")</li>
+        <li>@L("Set Max Life Option Level to 4 (+16 damage/defense or +4% auto-recovery) for classic balance, or 7 (+28 / +7%) for high-cap servers.", "Đặt Cấp Option Life Tối Đa là 4 (+16 dmg/def hoặc +4% hồi phục) cho cân bằng cổ điển, hoặc 7 (+28 / +7%) cho máy chủ giới hạn cao.")</li>
+        <li>@L("Per-class PvP and PvM damage percentages (100% = default) let you balance individual classes without editing skills.", "Tỉ lệ sát thương PvP và PvM theo từng hệ nhân vật (100% = mặc định) giúp cân bằng trực tiếp từng phái.")</li>
+    </ul>
+</PageHelp>
     <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
         <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
         <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
     </div>
 </div>
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn sử dụng trang này"):</strong>
-        <ul class="mb-0 mt-1">
-            <li>@L("Disabled by default so standard HNMO rates remain untouched until you enable both Plug-in Active and Rate Tuning Enabled.", "Mặc định tắt để giữ nguyên tỉ lệ chuẩn HNMO cho tới khi bạn bật cả Kích Hoạt Plug-in và Bật Cân Chỉnh.")</li>
-            <li>@L("Set Max Life Option Level to 4 (+16 damage/defense or +4% auto-recovery) for classic balance, or 7 (+28 / +7%) for high-cap servers.", "Đặt Cấp Option Life Tối Đa là 4 (+16 dmg/def hoặc +4% hồi phục) cho cân bằng cổ điển, hoặc 7 (+28 / +7%) cho máy chủ giới hạn cao.")</li>
-            <li>@L("Per-class PvP and PvM damage percentages (100% = default) let you balance individual classes without editing skills.", "Tỉ lệ sát thương PvP và PvM theo từng hệ nhân vật (100% = mặc định) giúp cân bằng trực tiếp từng phái.")</li>
-        </ul>
-    </div>
-}
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {

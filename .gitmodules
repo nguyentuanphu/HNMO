@@ -1,0 +1,7 @@
+[submodule "client/src/ThirdParty/SDL"]
+	path = client/src/ThirdParty/SDL
+	url = https://github.com/libsdl-org/SDL.git
+[submodule "client/src/ThirdParty/RmlUi"]
+	path = client/src/ThirdParty/RmlUi
+	url = https://github.com/nitoygo/RmlUi.git
+	branch = integration/sdl-gpu-parity

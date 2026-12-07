@@ -5,7 +5,9 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Unit tests for <see cref="AntiCheatEngine"/> and <see cref="AntiCheatAuditStore"/>.
@@ -54,6 +56,40 @@ public class AntiCheatTests
         Assert.That(AntiCheatEngine.ExceedsIpLimit(cfg, "203.0.113.10", 5), Is.False);
     }
 
+    /// <summary>
+    /// Over the Anti-Cheat's per-IP limit, the default is log-only: the entry is written with the action "Logged" and the
+    /// player stays connected. REBUILD of 1b1612a8.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task IpLimitIsLogOnlyByDefaultAsync()
+    {
+        Assert.That(new AntiCheatConfiguration().IpLimitLogOnly, Is.True, "log-only is the default");
+        var (plugIn, joining) = await this.CreateThirdPlayerOnOneIpAsync(logOnly: true).ConfigureAwait(false);
+
+        await plugIn.PlayerStateChangedAsync(joining, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+
+        var entry = AntiCheatAuditStore.Open(this._statePath).ListRecent().Single();
+        Assert.That(entry.ViolationType, Is.EqualTo("IpLimit"));
+        Assert.That(entry.ActionTaken, Is.EqualTo(AntiCheatEngine.LoggedOnlyAction));
+        Assert.That(entry.IpAddress, Is.EqualTo("203.0.113.7"));
+        Assert.That(joining.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated), "the player stays connected");
+    }
+
+    /// <summary>With log-only switched off by the owner, the player is disconnected as before. REBUILD of 1b1612a8.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task IpLimitDisconnectsWhenLogOnlyIsOffAsync()
+    {
+        var (plugIn, joining) = await this.CreateThirdPlayerOnOneIpAsync(logOnly: false).ConfigureAwait(false);
+
+        await plugIn.PlayerStateChangedAsync(joining, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+
+        var entry = AntiCheatAuditStore.Open(this._statePath).ListRecent().Single();
+        Assert.That(entry.ActionTaken, Is.EqualTo("Disconnected"));
+        Assert.That(joining.PlayerState.CurrentState, Is.Not.EqualTo(PlayerState.Authenticated), "the player was disconnected");
+    }
+
     /// <summary>Verifies attack cadence validation, agility cap check, strike rolling window, and audit log capping.</summary>
     [Test]
     public void EvaluatesAttackIntervalStrikesAndAuditPersistence()
@@ -79,13 +115,13 @@ public class AntiCheatTests
         var ok = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 350, attackSpeedStat: 40, agilityStat: 500, strikes, t0);
         Assert.That(ok.IsViolation, Is.False);
 
-        // Too fast attacks -> 3 strikes trigger disconnect
+        // Too fast attacks -> the 3rd strike reaches the strike limit (log only)
         var s1 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(1));
         var s2 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(2));
         var s3 = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs: 15, attackSpeedStat: 40, agilityStat: 500, strikes, t0.AddSeconds(3));
-        Assert.That(s1.IsViolation && !s1.ShouldDisconnect, Is.True);
-        Assert.That(s2.IsViolation && !s2.ShouldDisconnect, Is.True);
-        Assert.That(s3.IsViolation && s3.ShouldDisconnect, Is.True);
+        Assert.That(s1.IsViolation && !s1.OverThreshold, Is.True);
+        Assert.That(s2.IsViolation && !s2.OverThreshold, Is.True);
+        Assert.That(s3.IsViolation && s3.OverThreshold, Is.True);
 
         // Agility above cap -> flagged
         var agiStrikes = new List<DateTime>();
@@ -110,5 +146,50 @@ public class AntiCheatTests
         var loaded = store.ListRecent();
         Assert.That(loaded, Has.Count.EqualTo(1));
         Assert.That(loaded[0].Character, Is.EqualTo("Hero1"));
+    }
+
+    private async Task<(AntiCheatPlugIn PlugIn, IpTestPlayer Joining)> CreateThirdPlayerOnOneIpAsync(bool logOnly)
+    {
+        var dummy = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var gameContext = (GameContext)dummy.GameContext;
+        foreach (var login in new[] { "ip1", "ip2" })
+        {
+            var other = new IpTestPlayer(gameContext, "203.0.113.7");
+            other.Account = new HNMO.Persistence.BasicModel.Account { LoginName = login };
+            await other.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await other.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gameContext.AddPlayerAsync(other).ConfigureAwait(false);
+        }
+
+        var joining = new IpTestPlayer(gameContext, "203.0.113.7");
+        joining.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "ip3" };
+        await joining.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await joining.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await gameContext.AddPlayerAsync(joining).ConfigureAwait(false);
+        var plugIn = new AntiCheatPlugIn
+        {
+            Configuration = new AntiCheatConfiguration
+            {
+                Enabled = true,
+                FileName = this._statePath,
+                MaxConnectionsPerIp = 2,
+                IpLimitLogOnly = logOnly,
+            },
+        };
+        return (plugIn, joining);
+    }
+
+    private sealed class IpTestPlayer : Player, IHasIpAddress
+    {
+        public IpTestPlayer(IGameContext gameContext, string ipAddress)
+            : base(gameContext)
+        {
+            this.IpAddress = ipAddress;
+        }
+
+        /// <inheritdoc />
+        public string? IpAddress { get; }
+
+        protected override ICustomPlugInContainer<GameLogic.Views.IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
     }
 }

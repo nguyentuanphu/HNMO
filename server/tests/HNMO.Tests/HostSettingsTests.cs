@@ -150,4 +150,36 @@ public class HostSettingsTests
         Assert.That(errors, Has.Some.Contains(nameof(HostSettings.ServerProgram)));
         Assert.That(errors, Has.Some.Contains(nameof(HostSettings.LicenseFilePath)));
     }
+
+    /// <summary>
+    /// The gateway mode's address: empty (the local default), "public", an IPv4 address or a DNS name; no URL, port
+    /// or IPv6. The refresh is 0 (off) or 30 to 86400 seconds. Old settings files without the keys load the defaults.
+    /// </summary>
+    [Test]
+    public void GameAddressValuesAreChecked()
+    {
+        foreach (var good in new[] { string.Empty, " ", "public", "PUBLIC", "play.example.com", "203.0.113.10", "localhost" })
+        {
+            Assert.That(HostSettingsValidator.IsValidGameAddress(good), Is.True, good);
+        }
+
+        foreach (var bad in new[] { "http://play.example.com", "play.example.com:44406", "2001:db8::1", "203.0.113", "a b", new string('a', 254) })
+        {
+            Assert.That(HostSettingsValidator.IsValidGameAddress(bad), Is.False, bad);
+        }
+
+        var settings = new HostSettings { GameAddress = "http://x", GameAddressRefreshSeconds = 10 };
+        var errors = HostSettingsValidator.Validate(settings);
+        Assert.That(errors, Has.Some.Contains(nameof(HostSettings.GameAddress)));
+        Assert.That(errors, Has.Some.Contains(nameof(HostSettings.GameAddressRefreshSeconds)));
+
+        Assert.That(HostSettingsValidator.Validate(new HostSettings { GameAddress = "public", GameAddressRefreshSeconds = 0 }), Is.Empty);
+
+        var path = Path.Combine(this._tempDir, "hnmo-settings.json");
+        File.WriteAllText(path, "{ \"WebPort\": 8080 }");
+        var loaded = HostSettingsStore.TryLoad(path);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.GameAddress, Is.Empty);
+        Assert.That(loaded.GameAddressRefreshSeconds, Is.EqualTo(300));
+    }
 }

@@ -8,24 +8,12 @@
 
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Marriage System", "Hệ thống Kết hôn")</h1>
-    <button type="button"
-            class="btn btn-sm btn-outline-info rounded-circle"
-            title="@L("Show or hide setup instructions", "Hiện hoặc ẩn hướng dẫn")"
-            @onclick="() => this._showHelp = !this._showHelp">
-        ?
-    </button>
 </div>
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarriage" />
-
-@if (this._showHelp)
-{
-    <div class="alert alert-info mb-3" role="note">
-        <strong>@L("How to use this page", "Hướng dẫn"):</strong>
-        @L(
-            "Enable Marriage so characters can propose via Shift+M or /marry, hold a ceremony at Devias Church (map #2 around 210, 23), wear a couple title, gain a small party EXP/defense bonus when hunting together, warp to each other, or divorce under configured fees and cooldowns. Active couples appear on the website.",
-            "Bật Kết hôn để người chơi cầu hôn qua Shift+M hoặc /marry, làm lễ tại Nhà thờ Devias (bản đồ #2 quanh 210, 23), đặt danh hiệu phu thê, nhận thêm EXP/phòng thủ khi tổ đội săn quái cùng nhau, dịch chuyển tới nhau hoặc ly hôn theo phí/thời gian chờ. Danh sách cặp đôi hiển thị công khai trên website.")
-    </div>
-}
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarriage">
+    @L(
+    "Enable Marriage so characters can propose via Shift+M or /marry, hold a ceremony at Devias Church (map #2 around 210, 23), wear a couple title, gain a small party EXP/defense bonus when hunting together, warp to each other, or divorce under configured fees and cooldowns. Active couples appear on the website.",
+    "Bật Kết hôn để người chơi cầu hôn qua Shift+M hoặc /marry, làm lễ tại Nhà thờ Devias (bản đồ #2 quanh 210, 23), đặt danh hiệu phu thê, nhận thêm EXP/phòng thủ khi tổ đội săn quái cùng nhau, dịch chuyển tới nhau hoặc ly hôn theo phí/thời gian chờ. Danh sách cặp đôi hiển thị công khai trên website.")
+</PageHelp>
 
 @if (this._isLoading)
 {

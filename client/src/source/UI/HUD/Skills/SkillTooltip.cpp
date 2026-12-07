@@ -39,6 +39,9 @@ bool BuildModelForSlot(int Type, Model& outModel)
     if (giPetManager::BuildPetCmdTooltipModel(Type, outModel)) return true;
 
     if (!CharacterAttribute) return false;
+    // Type is a skill slot of the hero (CSkillList's tooltip index, FindHotKey()), never a skill number; anything
+    // outside the slots has no tooltip.
+    if (Type < 0 || Type >= MAX_SKILLS) return false;
 
     const int skillType = CharacterAttribute->Skill[Type];
 

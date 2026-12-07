@@ -60,6 +60,7 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         var now = clock.GetUtcNow().UtcDateTime;
         var known = this.State.KnownAccountIds(now);
         var subjects = new List<Account>();
+        var hasMore = false;
         if (string.IsNullOrWhiteSpace(loginFilter))
         {
             foreach (var id in known.Skip(offset).Take(50))
@@ -69,10 +70,14 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
                     subjects.Add(account);
                 }
             }
+
+            hasMore = known.Count > offset + 50;
         }
-        else if (await context.GetAccountByLoginNameAsync(NormalizeLogin(loginFilter), cancellationToken).ConfigureAwait(false) is { } found)
+        else
         {
-            subjects.Add(found);
+            var matched = (await context.SearchAccountsAsync(loginFilter.Trim(), offset, 51, cancellationToken).ConfigureAwait(false)).ToList();
+            hasMore = matched.Count > 50;
+            subjects.AddRange(matched.Take(50));
         }
 
         var rows = new List<VipAdminAccount>();
@@ -85,7 +90,39 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             }
         }
 
-        return new(configuration, saved.Active, rows, string.IsNullOrWhiteSpace(loginFilter) && known.Count > offset + 50);
+        return new(configuration, saved.Active, rows, hasMore);
+    }
+
+    /// <summary>
+    /// Reads the current VIP status of one account for the account page (owner request 6 Dec 2026), with the same proof
+    /// as the VIP page: the subscription must be active, recorded on the account and of a configured level.
+    /// </summary>
+    /// <param name="loginName">The exact account login.</param>
+    /// <param name="cancellationToken">Cancellation before reading.</param>
+    /// <returns>The active subscription, or <c>null</c> for none.</returns>
+    [AdminOperation(AdminRole.Viewer)]
+    [NotExposedToAgents("Account page status line only; agents read subscriptions through the VIP read tool.")]
+    public async ValueTask<VipAdminAccount?> ReadAccountStatusAsync(string loginName, CancellationToken cancellationToken)
+    {
+        await executor.RequireAsync(AdminRoles.Viewer, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
+        var configuration = saved.Settings ?? new();
+        var game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var context = persistence.CreateNewPlayerContext(game);
+        if (await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return null;
+        }
+
+        var wallet = new VipWallet(configuration, this.State, game, logger);
+        return await wallet.ReadActiveAsync(context, account, clock.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false) is { } active
+            ? new(account.LoginName, active.Intent.Plan.LevelId, active.Intent.NameEn, active.Intent.NameVi, active.Intent.Membership.UntilUtc)
+            : null;
     }
 
     /// <summary>Previews or applies one host grant/removal with required attribution, account ownership and activity logging.</summary>

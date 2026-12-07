@@ -1,0 +1,12 @@
+{
+  "detail": "Coins & currencies, Stat reset, Monster strength, Server announcements, Connection limits. Plus Payments overview.",
+  "group": "Phase 2: first run, admin layout, language",
+  "note": "",
+  "order": 47,
+  "source": "#506",
+  "status": "todo",
+  "title": "New pages for features that only had a Plugins switch",
+  "updatedAt": "2026-12-01T12:00:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}

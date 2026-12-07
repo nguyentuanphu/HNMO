@@ -47,8 +47,13 @@ export class BuffStrip {
     window.addEventListener('resize', () => this.place());
   }
 
+  private closed = false;
+
   async open(parent: HTMLElement = document.body): Promise<void> {
-    this.doc = await openDocument('buff_strip', this.model, { parent });
+    this.closed = false;
+    const doc = await openDocument('buff_strip', this.model, { parent });
+    if (this.closed) { doc.close(); return; }
+    this.doc = doc;
     this.doc.host.style.zIndex = '22';
     this.doc.root.addEventListener('mouseover', (event) => { this.hovered = event.target instanceof Element ? event.target.closest('.buff-slot') : null; }, true);
     this.doc.root.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -61,6 +66,12 @@ export class BuffStrip {
     if (panel) panel.style.pointerEvents = 'auto';
     this.place();
     this.refresh();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.doc?.close();
+    this.doc = null;
   }
 
   place(): void {

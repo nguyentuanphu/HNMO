@@ -6,6 +6,9 @@
 #include "Character/CharacterManager.h"
 #include "World/MapInfra/MapManager.h"
 #include "Engine/Object/ZzzCharacter.h"
+#include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/SkillManaCost.h"
+#include "GameLogic/Skills/SkillCooldownMemory.h"
 
 CSkillManager gSkillManager;
 
@@ -79,6 +82,15 @@ const std::map<ActionSkillType, ActionSkillType> SKILL_REPLACEMENTS = {
     {AT_SKILL_HP_UP_OURFORCES_STR, AT_SKILL_HP_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_STR, AT_SKILL_DEF_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_MASTERY, AT_SKILL_DEF_UP_OURFORCES_STR},
+    // The strengtheners of the rank 6-9 active skills (GameLogic/Skills/MasterActiveSkills.h).
+    {AT_SKILL_BLOOD_STORM_STR, AT_SKILL_BLOOD_STORM},
+    {AT_SKILL_EARTH_PRISON_STR, AT_SKILL_EARTH_PRISON},
+    {AT_SKILL_IRON_DEFENSE_STR, AT_SKILL_IRON_DEFENSE},
+    {AT_SKILL_PARTY_HEALING_STR, AT_SKILL_PARTY_HEALING},
+    {AT_SKILL_BLESS_STR, AT_SKILL_BLESS},
+    {AT_SKILL_POISON_ARROW_STR, AT_SKILL_POISON_ARROW},
+    {AT_SKILL_BLIND_STR, AT_SKILL_BLIND},
+    {AT_SKILL_BLOOD_HOWLING_STR, AT_SKILL_BLOOD_HOWLING},
 };
 
 extern bool CheckAttack();
@@ -139,7 +151,16 @@ void CSkillManager::GetSkillInformation(int iType, int iLevel, wchar_t* lpszName
     }
     if (piMana)
     {
-        *piMana = p->Mana;
+        // A master skill the hero learned costs more mana per level, as the server charges it (the server sends the
+        // level in the skill list); the tooltip and the mana checks before a cast use this, not the data's base.
+        int level = 0;
+        if (CharacterAttribute != nullptr && iType > 0)
+        {
+            const int slot = FindSkillIndex(iType);
+            if (slot >= 0)
+                level = CharacterAttribute->SkillLevel[slot];
+        }
+        *piMana = GameLogic::Skills::MasterSkillManaCost(p->Mana, level);
     }
     if (piDistance)
     {
@@ -219,6 +240,9 @@ float CSkillManager::GetSkillDistance(int Index, CHARACTER* c)
         Distance += 2;
     }
 
+    // The rank 6-9 active skills land as far as the server lets them (Earth Prison's data says 0, the server 3).
+    Distance = GameLogic::Skills::MasterActives::CastRange(Index, Distance);
+
     return Distance;
 }
 
@@ -253,6 +277,9 @@ bool CSkillManager::CheckSkillDelay(int SkillIndex)
         }
 
         CharacterAttribute->SkillDelay[SkillIndex] = Delay;
+        // Kept by character and skill too, so a relog or a reconnect can set the slots' cool times again.
+        GameLogic::Skills::CooldownMemory().Record(CharacterAttribute->Name, Skill, Delay,
+                                                   GameLogic::Skills::SkillCooldownMemory::Clock::now());
     }
     return true;
 }

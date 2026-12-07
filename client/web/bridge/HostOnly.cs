@@ -16,6 +16,46 @@ internal static class HostOnly
         "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
     ];
 
+    public const string HostTokenCookieName = "hnmo_host_token";
+
+    public static bool HasHostToken(HttpContext context, string expectedToken)
+    {
+        if (!IsHostRequest(context))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(expectedToken))
+        {
+            return true;
+        }
+
+        var header = context.Request.Headers[HostSetupSecret.HeaderName].ToString();
+        if (HostSetupSecret.Matches(header, expectedToken))
+        {
+            return true;
+        }
+
+        var cookie = context.Request.Cookies[HostTokenCookieName] ?? string.Empty;
+        return HostSetupSecret.Matches(cookie, expectedToken);
+    }
+
+    public static void IssueHostTokenCookie(HttpContext context, string token)
+    {
+        if (string.IsNullOrEmpty(token) || !IsHostRequest(context))
+        {
+            return;
+        }
+
+        context.Response.Cookies.Append(HostTokenCookieName, token, new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            IsEssential = true,
+        });
+    }
+
     public static bool IsHostRequest(HttpContext context)
     {
         if (context.Connection.RemoteIpAddress is { } remote && !IPAddress.IsLoopback(remote))

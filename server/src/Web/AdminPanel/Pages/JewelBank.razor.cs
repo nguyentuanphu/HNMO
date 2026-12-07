@@ -27,7 +27,6 @@ public partial class JewelBank : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isImporting;
-    private bool _showHelp;
     private IReadOnlyList<AssetOperationSummary> _receipts = [];
     private JewelBankImportReport? _importPreview;
 

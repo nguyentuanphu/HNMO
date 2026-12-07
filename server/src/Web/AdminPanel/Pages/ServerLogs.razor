@@ -1,0 +1,80 @@
+@page "/server-logs"
+@page "/server-log"
+@page "/logfiles"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@* One Logs page (#506 Phase 2, i045 "Server log and Log files -> one Logs page"): the live log of the launcher, game
+   server and database (its Stop HNMO button is on Server control since i046), and the log files to read or download. The old pages /server-log and /logfiles
+   open their tab here, so links in docs and older panels keep working. *@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@inject NavigationManager Navigation
+
+<PageTitle>HNMO: @L("Logs", "Nhật ký")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Logs", "Nhật ký")" />
+<h1>@L("Logs", "Nhật ký")</h1>
+<PageHelp Text="@this.HelpText" />
+
+<ul class="nav nav-tabs mb-3" role="tablist" id="logs-tabs">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link @(this.IsFiles ? null : "active")" id="logs-tab-live" href="server-logs?tab=live" role="tab"
+           aria-selected="@(this.IsFiles ? "false" : "true")" title="@L("The launcher's, game server's and database's logs, live", "Log trực tiếp của chương trình khởi động, máy chủ game và cơ sở dữ liệu")">@L("Live log", "Log trực tiếp")</a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link @(this.IsFiles ? "active" : null)" id="logs-tab-files" href="server-logs?tab=files" role="tab"
+           aria-selected="@(this.IsFiles ? "true" : "false")" title="@L("Every log file: read with a filter or download", "Mọi tệp nhật ký: đọc có lọc hoặc tải về")">@L("Log files", "Tệp nhật ký")</a>
+    </li>
+</ul>
+
+<div role="tabpanel" id="@(this.IsFiles ? "logs-panel-files" : "logs-panel-live")">
+    @if (this.IsFiles)
+    {
+        <LogFiles />
+    }
+    else
+    {
+        <ServerLog />
+    }
+</div>
+
+@code {
+    /// <summary>The tab of the files.</summary>
+    internal const string FilesTab = "files";
+
+    /// <summary>The tab of the live log.</summary>
+    internal const string LiveTab = "live";
+
+    /// <summary>Gets or sets the tab to show (<c>live</c> or <c>files</c>).</summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private bool IsFiles => string.Equals(this.Tab, FilesTab, StringComparison.OrdinalIgnoreCase);
+
+    private string HelpText => this.IsFiles
+        ? Resources.PageHelpTextLogFiles
+        : L("What the black window used to show: the launcher's lines, and the game server's and database's logs (save/logs). It refreshes every 3 seconds while 'Live' is on. To stop HNMO, use Server control. The Log files tab lists every log file to read with a filter or to download.", "Những gì cửa sổ đen từng hiện: chữ của chương trình khởi động, và log của máy chủ game và cơ sở dữ liệu (save/logs). Trang tự làm mới mỗi 3 giây khi bật 'Trực tiếp'. Để tắt HNMO, dùng trang Điều khiển máy chủ. Thẻ Tệp nhật ký liệt kê mọi tệp log để đọc có lọc hoặc tải về.");
+
+    /// <summary>Gets the merged page's address for an old page address, or <c>null</c> when it is not an old one.</summary>
+    /// <param name="path">The base-relative path.</param>
+    /// <returns>The new address.</returns>
+    internal static string? NewAddressFor(string path) => AdminNavigationPreferences.NormalizeRoute(path) switch
+    {
+        "server-log" => "server-logs?tab=" + LiveTab,
+        "logfiles" => "server-logs?tab=" + FilesTab,
+        _ => null,
+    };
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (NewAddressFor(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) is { } address)
+        {
+            this.Tab = address.EndsWith(FilesTab, StringComparison.Ordinal) ? FilesTab : LiveTab;
+            this.Navigation.NavigateTo(address, replace: true);
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

@@ -1017,6 +1017,9 @@ bool IsSoundLoaded(ESound Buffer, const wchar_t* strFileName, int BufferChannel,
 // Forgets what LoadWaveFile loaded: for an audio backend that holds none of
 // it (the tests' recorders).
 void ForgetLoadedSounds();
+// After a season change (Data/SeasonData/SeasonDataRoot.h): loads again every loaded sound whose file the
+// other season has its own copy of, so it plays the active season's. Returns how many were loaded again.
+int ReloadSeasonSounds();
 // The file LoadWaveFile loaded into the sound (without case); "" for none.
 std::wstring GetLoadedSoundFile(ESound Buffer);
 HRESULT PlayBuffer(ESound Buffer, OBJECT* Object = nullptr, BOOL bLooped = false);

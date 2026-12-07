@@ -78,12 +78,19 @@ internal sealed class Program : IDisposable
     {
         AppDomain.CurrentDomain.UnhandledException += this.OnUnhandledException;
         SelfLog.Enable(Console.Error);
-        var configuration = new ConfigurationBuilder()
+        var builder = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
             .AddJsonFile("appsettings.json", false, true)
             .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", true, true)
-            .AddEnvironmentVariables()
-            .Build();
+            .AddEnvironmentVariables();
+        if (HnmoSeasonInstance.IsSecondary)
+        {
+            builder.AddInMemoryCollection([
+                new KeyValuePair<string, string?>("Serilog:WriteTo:1:Args:path", $"logs/log-{HnmoSeasonInstance.Current}.txt"),
+            ]);
+        }
+
+        var configuration = builder.Build();
 
         this._configuration = configuration;
         this._logger = new LoggerConfiguration()
@@ -105,6 +112,8 @@ internal sealed class Program : IDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        // The build this process runs (the folder's version.json now), kept apart from what is installed later.
+        _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
         var exitToken = exitCts.Token;
 
@@ -573,6 +582,7 @@ internal sealed class Program : IDisposable
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<DeveloperHubWeeklyService>()
+            .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
@@ -812,7 +822,8 @@ internal sealed class Program : IDisposable
         var typesWithMissingCustomConfigs = configs.Where(c => string.IsNullOrWhiteSpace(c.CustomConfiguration) && typesWithCustomConfig.ContainsKey(c.TypeId)).ToList();
         if (typesWithMissingCustomConfigs.Any())
         {
-            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, referenceHandler));
+            var gameConfig = context.GetAsync<GameConfiguration>().AsTask().WaitAndUnwrapException().FirstOrDefault();
+            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, gameConfig, referenceHandler));
             _ = context.SaveChangesAsync().AsTask().WaitAndUnwrapException();
         }
 
@@ -903,7 +914,7 @@ internal sealed class Program : IDisposable
             gameConfiguration.PlugInConfigurations.Add(plugInConfiguration);
             if (plugInType.GetInterfaces().Contains(typeof(ISupportDefaultCustomConfiguration)))
             {
-                this.CreateDefaultPlugInConfiguration(plugInType, plugInConfiguration, referenceHandler);
+                this.CreateDefaultPlugInConfiguration(plugInType, plugInConfiguration, gameConfiguration, referenceHandler);
             }
 
             this._logger.Information("Created missing plugin configuration for plugin type {plugInType}", plugInType);
@@ -914,12 +925,14 @@ internal sealed class Program : IDisposable
         _ = saveContext.SaveChangesAsync().AsTask().WaitAndUnwrapException();
     }
 
-    private void CreateDefaultPlugInConfiguration(Type plugInType, PlugInConfiguration plugInConfiguration, ReferenceHandler referenceHandler)
+    private void CreateDefaultPlugInConfiguration(Type plugInType, PlugInConfiguration plugInConfiguration, GameConfiguration? gameConfiguration, ReferenceHandler referenceHandler)
     {
         try
         {
             var plugin = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
-            var defaultConfig = plugin.CreateDefaultConfig();
+            var defaultConfig = plugin is HNMO.GameLogic.PlugIns.NpcTalkPlugInBase npcTalk && gameConfiguration is not null
+                ? npcTalk.CreateDefaultConfig(gameConfiguration)
+                : plugin.CreateDefaultConfig();
             plugInConfiguration.SetConfiguration(defaultConfig, referenceHandler);
         }
         catch (Exception ex)
@@ -1134,7 +1147,7 @@ internal sealed class Program : IDisposable
             """;
         await command.ExecuteNonQueryAsync().ConfigureAwait(false);
         await transaction.CommitAsync().ConfigureAwait(false);
-        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
     }
 
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
@@ -1191,6 +1204,11 @@ internal sealed class Program : IDisposable
                     : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
+            if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
+            {
+                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
+            }
+
             this._logger.Information("...initialization finished.");
 
             // The data initialization installs the configuration updates itself.
@@ -1222,6 +1240,11 @@ internal sealed class Program : IDisposable
         }
 
         await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
+        if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
+        {
+            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+        }
+
         return contextProvider;
     }
 

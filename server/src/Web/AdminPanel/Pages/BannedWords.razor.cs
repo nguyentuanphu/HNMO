@@ -24,7 +24,6 @@ public partial class BannedWords : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _isVi;
     private string _englishWordsText = string.Empty;
     private string _vietnameseWordsText = string.Empty;

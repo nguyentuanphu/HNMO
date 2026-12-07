@@ -99,8 +99,7 @@ public sealed class MaintenanceToolsPageTests
     public async Task PreviewsAppliesFixesAndShowsHelpAsync()
     {
         var cut = this._context.Render<MaintenanceTools>();
-        cut.Find("#mt-help-btn").Click();
-        Assert.That(cut.Find("#maintenance-tools-help").TextContent, Contains.Substring("Dry-run first"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("Dry-run first"));
         Assert.That(cut.Markup, Contains.Substring("href=\"server-control\""));
 
         cut.Find("#mt-inactive-preview").Click();

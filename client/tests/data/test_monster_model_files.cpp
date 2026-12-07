@@ -29,6 +29,20 @@ using Data::Monsters::MonsterModelDefinition;
 namespace
 {
 const std::filesystem::path ClientData = MU_TEST_DATA_DIR;
+// Season 9's files next to Data (Data/SeasonData/SeasonDataRoot.h): a Season 9 Realm reads a model there first.
+const std::filesystem::path SeasonNineData = ClientData.parent_path() / "Data_S9";
+
+// The models of Season 9's monsters and NPCs, whose files a Season 9 Realm reads from Data_S9.
+bool IsSeasonNineModel(const std::string& slot)
+{
+    return slot.starts_with("MONSTER_MODEL_S9_");
+}
+
+// "Data/Monster/x.bmd" as Data_S9 has it: "Data_S9/Monster/x.bmd".
+std::string InSeasonNine(const std::string& path)
+{
+    return "Data_S9" + path.substr(std::string("Data").size());
+}
 
 std::string Messages(const std::vector<ItemDataIssue>& issues)
 {
@@ -48,6 +62,24 @@ Data::Monsters::MonsterModelsLoadResult LoadShipped()
     std::string error;
     REQUIRE(Data::Effects::LoadEffectTypes(error));
     return Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetMonsterModelsFile());
+}
+
+// The Season 9 models (Data/Monsters/Season9/Models.json), read as the game reads them.
+Data::Monsters::MonsterModelsLoadResult LoadSeasonNine()
+{
+    ClientDataScope scope(ClientData.parent_path());
+    std::string error;
+    REQUIRE(Data::Effects::LoadEffectTypes(error));
+    return Data::Monsters::LoadMonsterModelsFile(Data::Monsters::GetSeasonNineMonsterModelsFile());
+}
+
+// The models of both lists.
+std::vector<MonsterModelDefinition> ShippedAndSeasonNine()
+{
+    std::vector<MonsterModelDefinition> models = LoadShipped().models;
+    const std::vector<MonsterModelDefinition> season = LoadSeasonNine().models;
+    models.insert(models.end(), season.begin(), season.end());
+    return models;
 }
 
 std::string Lower(std::string text)
@@ -105,9 +137,14 @@ std::vector<std::string> AllFolders(const MonsterModelDefinition& model)
 // The texture names of the model file, with the names that replace them by
 // mesh, that no folder of the list has.
 std::vector<std::string> TexturesNotInFolders(const std::string& file, const std::vector<std::string>& folders,
-                                              const std::vector<std::pair<int, std::string>>& replacedNames = {})
+                                              const std::vector<std::pair<int, std::string>>& replacedNames = {},
+                                              bool seasonNine = false)
 {
-    const std::filesystem::path path = ClientData.parent_path() / file;
+    std::filesystem::path path = ClientData.parent_path() / file;
+    if (seasonNine && std::filesystem::exists(ClientData.parent_path() / InSeasonNine(file)))
+    {
+        path = ClientData.parent_path() / InSeasonNine(file);
+    }
     BMD model;
     const std::wstring folder = path.parent_path().wstring() + L"/";
     if (!model.Open2(folder.c_str(), path.filename().wstring().c_str()))
@@ -130,8 +167,13 @@ std::vector<std::string> TexturesNotInFolders(const std::string& file, const std
         {
             continue;
         }
-        const bool found = std::any_of(folders.begin(), folders.end(), [&](const std::string& textureFolder)
-                                       { return !FindIgnoringCase(ClientData / textureFolder, *stored).empty(); });
+        const bool found =
+            std::any_of(folders.begin(), folders.end(),
+                        [&](const std::string& textureFolder)
+                        {
+                            return !FindIgnoringCase(ClientData / textureFolder, *stored).empty() ||
+                                   (seasonNine && !FindIgnoringCase(SeasonNineData / textureFolder, *stored).empty());
+                        });
         if (!found)
         {
             missing.push_back(name);
@@ -165,14 +207,15 @@ TEST_CASE("Monster models: the shipped model list is written as its writer write
 
 TEST_CASE("Monster models: the files and texture folders of the shipped list are spelled as on disk [data][monsters]")
 {
-    const Data::Monsters::MonsterModelsLoadResult result = LoadShipped();
-    for (const MonsterModelDefinition& model : result.models)
+    for (const MonsterModelDefinition& model : ShippedAndSeasonNine())
     {
         INFO(model.slot);
         // Molt's file is missing, here and in the original client (P1).
+        // Season 9's models are in Data_S9 when Data lacks them.
         if (model.slot != "MONSTER_MODEL_MOLT")
         {
-            CHECK(IsSpelledAsOnDisk(model.load.file));
+            CHECK((IsSpelledAsOnDisk(model.load.file) ||
+                   (IsSeasonNineModel(model.slot) && IsSpelledAsOnDisk(InSeasonNine(model.load.file)))));
         }
         for (const std::string& folder : AllFolders(model))
         {
@@ -208,14 +251,14 @@ TEST_CASE("Monster models: the shipped models' textures are in their folders [da
         // opened them from Monster too (Q-MN45a).
         "MONSTER_MODEL_GAYION mu_rgb_lights.jpg",
     };
-    const Data::Monsters::MonsterModelsLoadResult result = LoadShipped();
-    for (const MonsterModelDefinition& model : result.models)
+    for (const MonsterModelDefinition& model : ShippedAndSeasonNine())
     {
         if (model.slot == "MONSTER_MODEL_MOLT")
         {
             continue;
         }
-        for (const std::string& texture : TexturesNotInFolders(model.load.file, AllFolders(model), model.textureNames))
+        for (const std::string& texture : TexturesNotInFolders(model.load.file, AllFolders(model), model.textureNames,
+                                                               IsSeasonNineModel(model.slot)))
         {
             INFO(model.slot << " " << texture);
             CHECK(knownMissing.contains(model.slot + " " + texture));
@@ -244,3 +287,21 @@ TEST_CASE("Monster models: the game's load fills the model table [data][monsters
     CHECK(g_MonsterModelDatabase.Find(MODEL_PLAYER) == nullptr);
 }
 
+TEST_CASE("Monster models: the Season 9 models load without problems, apart from the base list [data][monsters]")
+{
+    const Data::Monsters::MonsterModelsLoadResult result = LoadSeasonNine();
+    INFO(Messages(result.issues));
+    CHECK(result.issues.empty());
+    CHECK(result.models.size() == 56);
+    for (const MonsterModelDefinition& model : result.models)
+    {
+        CHECK(IsSeasonNineModel(model.slot));
+    }
+    for (const MonsterModelDefinition& model : LoadShipped().models)
+    {
+        CHECK_FALSE(IsSeasonNineModel(model.slot));
+    }
+    const std::optional<std::string> text = Data::ReadTextFile(ClientData / "Monsters" / "Season9" / "Models.json");
+    REQUIRE(text);
+    CHECK(Data::Monsters::WriteMonsterModelsJson(result.models) == *text);
+}

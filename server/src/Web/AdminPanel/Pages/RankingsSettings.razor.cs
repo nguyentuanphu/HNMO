@@ -24,7 +24,6 @@ public partial class RankingsSettings : ComponentBase
     private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _showHelp;
     private bool _isVi;
 
     [Inject]

@@ -22,7 +22,6 @@ public partial class DbLogRetention : ComponentBase
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
     private bool _isBusy;
-    private bool _showHelp;
 
     /// <summary>Gets or sets optional save-directory override (used in tests).</summary>
     [Parameter]

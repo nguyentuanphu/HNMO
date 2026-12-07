@@ -1,0 +1,285 @@
+{
+  "formatVersion": 2,
+  "models": [
+    {
+      "slot": "MONSTER_MODEL_S9_DEVIL_FAIRY",
+      "file": "Data/Monster/Monster218.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_ELEMENTAL_BEAST",
+      "file": "Data/Monster/monster219.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_ELEMENTAL_KNIGHT",
+      "file": "Data/Monster/monster220.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_UBAID_DEVIL_FAIRY",
+      "file": "Data/Monster/Monster221.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_BEAST",
+      "file": "Data/Monster/monster222.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_KNIGHT",
+      "file": "Data/Monster/monster223.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_UNDINE",
+      "file": "Data/Monster/monster224.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SALAMANDER",
+      "file": "Data/Monster/monster225.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SYLPHID",
+      "file": "Data/Monster/monster226.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GNOME",
+      "file": "Data/Monster/Monster227.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_HELLRAISER",
+      "file": "Data/Monster/Monster228.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_DEBENTER_DEVIL_FAIRY",
+      "file": "Data/Monster/Monster240.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_DEBENTER_ELEMENTAL_BEAST",
+      "file": "Data/Monster/Monster241.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_DEBENTER_ELEMENTAL_KNIGHT",
+      "file": "Data/Monster/Monster242.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SELLIHODEN",
+      "file": "Data/Monster/monster243.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_UKANVA",
+      "file": "Data/Monster/monster244.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SILLA",
+      "file": "Data/Monster/Monster245.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_NORMUS",
+      "file": "Data/Monster/monster246.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_MUFF",
+      "file": "Data/Monster/Monster247.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SNAKE_GREEN",
+      "file": "Data/Monster/Monster253.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SNAKE_YELLOW",
+      "file": "Data/Monster/Monster254.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SNAKE_PURPLE",
+      "file": "Data/Monster/Monster255.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SNAKE_RED",
+      "file": "Data/Monster/Monster256.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_URUK_DEVIL_FAIRY",
+      "file": "Data/Monster/Monster260.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST",
+      "file": "Data/Monster/Monster261.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_URUK_ELEMENTAL_KNIGHT",
+      "file": "Data/Monster/Monster262.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_LORD_SILVESTER",
+      "file": "Data/Monster/Monster263.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GOAT_GREEN",
+      "file": "Data/Monster/Monster278.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GOAT_WHITE",
+      "file": "Data/Monster/Monster279.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GOAT_PURPLE",
+      "file": "Data/Monster/Monster280.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GOAT_RED",
+      "file": "Data/Monster/Monster281.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_ADNIEL",
+      "file": "Data/NPC/adniel.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_PERSONAL_SHOP_BOARD",
+      "file": "Data/NPC/so_pershop.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_ELLIN",
+      "file": "Data/NPC/NpcElin.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_MONICA",
+      "file": "Data/NPC/monicaNPC.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_CAPTAIN_SLOUGH",
+      "file": "Data/NPC/Elf01.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_DERUVISH",
+      "file": "Data/NPC/SD_yssyell01.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_JIN",
+      "file": "Data/NPC/obj_donkey.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SIR_LESNAR",
+      "file": "Data/NPC/c_mon.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_MAIT",
+      "file": "Data/NPC/chaos_npc.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_EVOLUTION_NOTICE",
+      "file": "Data/NPC/Refinery_Recovery.bmd",
+      "textureFolders": ["NPC"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_FIRE_TOWER",
+      "file": "Data/Monster/Monster230.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_WATER_TOWER",
+      "file": "Data/Monster/Monster231.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_EARTH_TOWER",
+      "file": "Data/Monster/Monster232.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_WIND_TOWER",
+      "file": "Data/Monster/Monster233.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_DARKNESS_TOWER",
+      "file": "Data/Monster/Monster234.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_ARCA_BARRIER",
+      "file": "Data/Monster/ObeliskSmall.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_GM_HELPER",
+      "file": "Data/Monster/Monster229.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_CHAOS_CASTLE_8_WARRIOR",
+      "file": "Data/Monster/monster257.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_CHAOS_CASTLE_8_RANGER",
+      "file": "Data/Monster/monster258.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_EVOMON",
+      "file": "Data/Monster/Monster264.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_SPECIAL_EVOMON",
+      "file": "Data/Monster/Monster265.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_HORSE_GREEN",
+      "file": "Data/Monster/Monster268.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_HORSE_YELLOW",
+      "file": "Data/Monster/Monster267.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_HORSE_BROWN",
+      "file": "Data/Monster/Monster266.bmd",
+      "textureFolders": ["Monster"]
+    },
+    {
+      "slot": "MONSTER_MODEL_S9_HORSE_BLUE",
+      "file": "Data/Monster/Monster269.bmd",
+      "textureFolders": ["Monster"]
+    }
+  ]
+}

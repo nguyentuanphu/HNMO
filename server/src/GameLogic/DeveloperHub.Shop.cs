@@ -225,7 +225,7 @@ public static partial class DeveloperHub
         {
             var retry = AtLeast(BankTransferPoll, answer?["retryAfterSeconds"] is JsonValue r && r.TryGetValue<int>(out var seconds) ? seconds : null);
             BeginWaiting(packageId, order, provider, retry, bank);
-            return new HubCheckout(null, bank, "Transfer the exact amount with this note. The licence arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Chuyển đúng số tiền với nội dung này. Giấy phép sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).");
+            return new HubCheckout(null, bank, "Transfer the exact amount with this note. The plan arrives after the HNMO developer confirms the transfer (usually within a few hours).", "Chuyển đúng số tiền với nội dung này. Gói sẽ về sau khi nhà phát triển HNMO xác nhận chuyển khoản (thường trong vài giờ).");
         }
 
         if (!ok && ReadRefusal(answer) is { } refusal)
@@ -240,7 +240,7 @@ public static partial class DeveloperHub
         }
 
         BeginWaiting(packageId, order, provider, null, null);
-        return new HubCheckout(page.ToString(), null, "The payment page opens in a new tab. The licence arrives here by itself once paid.", "Trang thanh toán mở trong tab mới. Giấy phép sẽ tự về đây khi thanh toán xong.");
+        return new HubCheckout(page.ToString(), null, "The payment page opens in a new tab. The plan arrives here by itself once paid.", "Trang thanh toán mở trong tab mới. Gói sẽ tự về đây khi thanh toán xong.");
     }
 
     /// <summary>The hub's own refusal of a checkout (an error code), in English and Vietnamese; null for any other answer.</summary>
@@ -258,11 +258,11 @@ public static partial class DeveloperHub
                     null,
                     null,
                     remaining == 0
-                        ? $"This computer can run at most {max} folders and the licence has reached it (or the rest is already reserved by an unpaid order). Nothing was charged."
-                        : $"A licence can run at most {max} folders at once{(current is { } n ? $" (now {n})" : string.Empty)}; you can add {remaining} more, not as many as this package. Nothing was charged.",
+                        ? $"This computer can run at most {max} folders and the plan has reached it (or the rest is already reserved by an unpaid order). Nothing was charged."
+                        : $"A plan can run at most {max} folders at once{(current is { } n ? $" (now {n})" : string.Empty)}; you can add {remaining} more, not as many as this package. Nothing was charged.",
                     remaining == 0
-                        ? $"Một máy chạy tối đa {max} folder và giấy phép đã đủ (hoặc phần còn lại đang được giữ cho một đơn chưa trả). Chưa bị trừ tiền."
-                        : $"Một giấy phép chạy tối đa {max} folder cùng lúc{(current is { } m ? $" (hiện {m})" : string.Empty)}; chỉ thêm được {remaining} folder nữa, ít hơn gói này. Chưa bị trừ tiền.",
+                        ? $"Một máy chạy tối đa {max} folder và gói đã đủ (hoặc phần còn lại đang được giữ cho một đơn chưa trả). Chưa bị trừ tiền."
+                        : $"Một gói chạy tối đa {max} folder cùng lúc{(current is { } m ? $" (hiện {m})" : string.Empty)}; chỉ thêm được {remaining} folder nữa, ít hơn gói này. Chưa bị trừ tiền.",
                     code,
                     remaining);
             case "addon-provider":
@@ -272,7 +272,7 @@ public static partial class DeveloperHub
             case "checkout-closed":
                 return new HubCheckout(null, null, "That payment page is closed. Start a new purchase.", "Trang thanh toán đó đã đóng. Hãy mua lại từ đầu.", code);
             case "no licence":
-                return new HubCheckout(null, null, "Add-ons are for computers with a licence from the hub.", "Gói thêm dành cho máy đã có giấy phép từ hub.", code);
+                return new HubCheckout(null, null, "Add-ons are for computers on a paid plan.", "Gói thêm dành cho máy đang dùng gói trả phí.", code);
             default:
                 return null;
         }
@@ -312,7 +312,7 @@ public static partial class DeveloperHub
         if (ok && answer?["status"]?.GetValue<string>() == "issued" && answer["licence"] is JsonValue file && file.TryGetValue<string>(out var licence))
         {
             ChangeState(s => s.TrialUsed = true);
-            return (licence, "The trial licence is here.", "Giấy phép dùng thử đã về.");
+            return (licence, "The free days of the paid plan have started.", "Đã bắt đầu những ngày miễn phí của gói trả phí.");
         }
 
         if (answer?["error"]?.GetValue<string>() is "trial used" or "used")

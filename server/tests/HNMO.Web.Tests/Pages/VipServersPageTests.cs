@@ -131,8 +131,7 @@ public class VipServersPageTests
             var cut = ctx.Render<Servers>();
             cut.WaitForState(() => cut.FindAll("#servers-plain-table tbody tr").Count == 1, TimeSpan.FromSeconds(5));
 
-            cut.Find("#servers-help-toggle").Click();
-            Assert.That(cut.FindAll("#servers-help").Count, Is.EqualTo(1));
+            Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("VIP only"));
 
             cut.Find("tr[data-server-id='89'] .server-vip-toggle").Change(true);
             cut.Find("tr[data-server-id='89'] .server-drop-input").Change("2.0");

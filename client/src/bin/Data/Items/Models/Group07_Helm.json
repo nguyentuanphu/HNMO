@@ -866,21 +866,53 @@
     },
     {
       "number": 54,
-      "model": "s9Helmmale75"
+      "model": "s9Helmmale75",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 55,
       "file": "Data/s9/Item/HelmMale56.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 56,
-      "model": "s9Helmmail3003"
+      "model": "s9Helmmail3003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 58,
       "file": "Data/s9/Item/HelmMale4005.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 59,
@@ -1120,41 +1152,105 @@
     },
     {
       "number": 74,
-      "model": "s9Helmmale75"
+      "model": "s9Helmmale75",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 75,
-      "model": "s9Helmmail3003"
+      "model": "s9Helmmail3003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 78,
       "file": "Data/s9/Item/HelmMale02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 79,
       "file": "Data/s9/Item/HelmMale04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 80,
       "file": "Data/s9/Item/HelmElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 81,
       "file": "Data/s9/Item/HelmMale26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 82,
       "file": "Data/s9/Item/HelmMale41.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     },
     {
       "number": 83,
       "file": "Data/s9/Item/HelmMale60.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -160
+      },
+      "ground": {
+        "bodyHeight": -160
+      }
     }
   ]
 }

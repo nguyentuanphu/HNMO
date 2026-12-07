@@ -45,7 +45,9 @@ public sealed class RoleAuthorizationTests : System.IDisposable
         new TestCaseData(typeof(EditConfigGrid), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditConnectionServer), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditItemDrops), AdminPolicies.Administrator),
-        new TestCaseData(typeof(Merchants), AdminPolicies.Administrator),
+        new TestCaseData(typeof(MerchantShops), AdminPolicies.Administrator),
+        new TestCaseData(typeof(ServerLogs), AdminPolicies.Administrator),
+        new TestCaseData(typeof(UpdatesPage), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditMap), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditTerrain), AdminPolicies.Administrator),
         new TestCaseData(typeof(CreateGameServerConfig), AdminPolicies.Administrator),
@@ -126,14 +128,14 @@ public sealed class RoleAuthorizationTests : System.IDisposable
     }
 
     /// <summary>
-    /// Tests that the guard lets an anonymous user pass in the initial setup mode, like the pages do.
+    /// Tests that the guard denies anonymous users even before the first admin user is created (first-run lock).
     /// </summary>
     [Test]
     public async Task PolicyGuardAllowsInitialSetupAsync()
     {
         var guard = await this.CreateGuardAsync(null, new ClaimsPrincipal(new ClaimsIdentity())).ConfigureAwait(false);
 
-        Assert.That(await guard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(false), Is.True);
+        Assert.That(await guard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>

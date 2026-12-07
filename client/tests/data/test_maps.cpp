@@ -9,6 +9,7 @@
 #include "GameLogic/Commands/ChatCommandValueLookup.h"
 #include "Network/Server/WSclient.h"
 #include "World/MapInfra/MapManager.h"
+#include "World/MapInfra/SeasonSharedAssets.h"
 
 #include <array>
 #include <cstring>
@@ -224,4 +225,42 @@ TEST_CASE("Maps: a map's files folder, one for all rounds of an event (D67) [map
         INFO("map " << expected.map);
         CHECK(gMapManager.GetFilesFolder(expected.map) == expected.folder);
     }
+}
+
+TEST_CASE("Map names: the maps only Season 9 has are named, not unknown [maps]")
+{
+    CHECK(NameOf(91) == I18N::Game::Acheron);
+    CHECK(NameOf(92) == I18N::Game::AcheronArcaWar);
+    CHECK(NameOf(95) == I18N::Game::Debenter);
+    CHECK(NameOf(96) == I18N::Game::DebenterArcaWar);
+    CHECK(NameOf(97) == I18N::Game::ChaosCastleSurvival);
+    CHECK(NameOf(98) == I18N::Game::IllusionTempleLeague1);
+    CHECK(NameOf(99) == I18N::Game::IllusionTempleLeague2);
+    CHECK(NameOf(100) == I18N::Game::UrukMountain);
+    CHECK(NameOf(101) == I18N::Game::UrukMountainArcaWar);
+    CHECK(NameOf(102) == I18N::Game::TormentedSquare);
+    CHECK(NameOf(100) == std::wstring(L"Uruk Mountain"));
+    CHECK(NameOf(93) == I18N::Game::UnknownMap);
+
+    I18N::SetLocale("vi");
+    CHECK(NameOf(100) == std::wstring(L"Núi Uruk"));
+    CHECK(NameOf(92) == std::wstring(L"Acheron (Chiến trường Arca)"));
+    I18N::SetLocale("de");
+    CHECK(NameOf(102) == std::wstring(L"Platz der Qualen"));
+    I18N::SetLocale("en");
+}
+
+TEST_CASE("Season assets: a season change opens again only the shared model slots, not maps, monsters or NPCs [maps]")
+{
+    using World::SeasonSharedAssets::IsSharedModelSlot;
+    CHECK(IsSharedModelSlot(MODEL_PLAYER));
+    CHECK(IsSharedModelSlot(MODEL_SWORD));
+    CHECK(IsSharedModelSlot(MODEL_WING));
+    CHECK(IsSharedModelSlot(MODEL_SKILL_BEGIN));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_WORLD_OBJECT));
+    CHECK_FALSE(IsSharedModelSlot(MAX_WORLD_OBJECTS - 1));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_MONSTER01));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_MONSTER_END - 1));
+    CHECK_FALSE(IsSharedModelSlot(MODEL_SMITH));
+    CHECK_FALSE(IsSharedModelSlot(MAX_MODELS));
 }

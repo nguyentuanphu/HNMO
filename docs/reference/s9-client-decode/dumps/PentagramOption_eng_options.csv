@@ -1,0 +1,8 @@
+index,text,requirements_slot_rank_level?,raw_256_268
+1,Pentagram damage +10%%,"[[0, 2, 3]]",0000000203ffffffffffff00
+2,Pentagram defense +10%%,"[[0, 2, 3]]",0000000203ffffffffffff00
+3,Elemental critical damage chance +10%%,"[[0, 2, 3]]",0000000203ffffffffffff00
+4,Defense to elemental defense +5%%,"[[0, 3, 5], [1, 3, 5]]",0000000305010305ffffff00
+5,Damage to elemental attack +1%%,"[[0, 3, 5], [1, 3, 5]]",0000000305010305ffffff00
+6,Resistance against stronger element +5%%,"[[1, 3, 6], [2, 3, 6]]",0000010306020306ffffff00
+7,Resistance against elemental attack +5%%,"[[1, 3, 6], [2, 3, 6], [3, 3, 6]]",000001030602030603030600

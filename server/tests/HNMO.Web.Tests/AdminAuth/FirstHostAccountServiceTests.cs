@@ -212,7 +212,7 @@ public sealed class FirstHostAccountServiceTests
         Assert.That(created.Status, Is.EqualTo(HostAccountStatus.Done));
         Assert.That(created.WebsiteKey, Does.StartWith(ApiKeyGenerator.KeyPrefix));
         var stored = (await fixture.Keys.GetAllAsync().ConfigureAwait(false)).Single(k => k.Name == FirstHostAccountService.WebsiteKeyName);
-        Assert.That(stored.Roles, Is.EqualTo(AdminRoles.Administrator));
+        Assert.That(stored.Roles, Is.EqualTo($"{AdminRoles.Operator},{AdminRoles.CashShop}"));
         Assert.That(stored.IsDisabled, Is.False);
         Assert.That(stored.KeyHash, Is.EqualTo(ApiKeyGenerator.Hash(created.WebsiteKey!)).And.Not.EqualTo(created.WebsiteKey));
         Assert.That(stored.KeyPrefix, Is.EqualTo(ApiKeyGenerator.GetVisiblePrefix(created.WebsiteKey!)));
@@ -221,7 +221,9 @@ public sealed class FirstHostAccountServiceTests
         // The check of the public API (api/status with X-Api-Key) goes through this registry.
         var client = await new ApiKeyRegistry(fixture.Keys).FindAsync(created.WebsiteKey!).ConfigureAwait(false);
         Assert.That(client, Is.Not.Null);
-        Assert.That(client!.Roles, Does.Contain(AdminRoles.Administrator));
+        Assert.That(client!.Roles, Does.Contain(AdminRoles.Operator));
+        Assert.That(client.Roles, Does.Contain(AdminRoles.CashShop));
+        Assert.That(client.Roles, Does.Not.Contain(AdminRoles.Administrator));
         Assert.That(string.Join('\n', fixture.Log.Messages), Does.Not.Contain(created.WebsiteKey));
     }
 

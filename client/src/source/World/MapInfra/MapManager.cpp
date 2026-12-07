@@ -22,6 +22,15 @@
 #include "Network/Server/WSclient.h"
 #include "I18N/All.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Core/Text/Utf8.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Data/GameData/MonsterData/MonsterDatabase.h"
+#include "Data/GameData/MonsterData/MonsterModelDatabase.h"
+#include "World/MapInfra/SeasonNineMaps.h"
+#include "World/MapInfra/SeasonSharedAssets.h"
+#include "World/MapInfra/SeasonNineScenes.h"
+#include "Scenes/SeasonNineSceneState.h"
 #ifdef _EDITOR
 #include "Core/Utilities/WorldClearing.h"
 #endif
@@ -29,8 +38,40 @@
 #include <SDL3/SDL_timer.h>
 #include <chrono>
 #include <optional>
+#include <string>
+#include <vector>
 
 CMapManager gMapManager;
+
+namespace
+{
+// Season 9's login and character select scenes (Data_S9/Object94, Object95): their objects name textures
+// that only the effect folder has (e.g. star01_R.jpg in Data_S9/Effect), so it is searched too. A texture found
+// nowhere is logged, not shown in a message box: the scene still draws.
+void OpenSeasonNineSceneTextures(const wchar_t* objectFolder)
+{
+    const std::vector<std::wstring> folders{objectFolder, L"Effect\\"};
+    for (int model = MODEL_WORLD_OBJECT; model < MAX_WORLD_OBJECTS; ++model)
+    {
+        if (Models[model].NumMeshs <= 0)
+        {
+            continue;
+        }
+        std::vector<TextureProblem> problems;
+        gLoadData.OpenTexture(model, folders, problems);
+        for (const TextureProblem& problem : problems)
+        {
+            if (problem.usedInstead.empty())
+            {
+                mu::log::Get("data")->warn("Season 9 scene object {}: texture {} of mesh {} is in none of {}, {}",
+                                           model + 1, Core::Text::ToUtf8(problem.fileName.c_str()), problem.mesh,
+                                           Core::Text::ToUtf8(folders[0].c_str()),
+                                           Core::Text::ToUtf8(folders[1].c_str()));
+            }
+        }
+    }
+}
+} // namespace
 
 CMapManager::CMapManager() // OK
 {
@@ -815,9 +856,17 @@ void CMapManager::Load() // OK
             gLoadData.AccessModel(i, DirName, L"Object", i + 1, true);
 
         mu_swprintf(DirName, L"Object%d\\", iMapWorld);
-        for (i = MODEL_WORLD_OBJECT; i < MAX_WORLD_OBJECTS; i++)
+        if (iMapWorld == World::SeasonNineScenes::LoginSceneFolder ||
+            iMapWorld == World::SeasonNineScenes::CharacterSceneFolder)
         {
-            gLoadData.OpenTexture(i, DirName);
+            OpenSeasonNineSceneTextures(DirName);
+        }
+        else
+        {
+            for (i = MODEL_WORLD_OBJECT; i < MAX_WORLD_OBJECTS; i++)
+            {
+                gLoadData.OpenTexture(i, DirName);
+            }
         }
 
         if (this->WorldActive == WD_1DUNGEON)
@@ -900,6 +949,18 @@ int CMapManager::GetLoadedWorld(int serverMap)
 int CMapManager::GetFilesFolder(int serverMap)
 {
     const int world = GetLoadedWorld(serverMap);
+    // The login and character select scenes loaded in a Season 9 Realm: Season 9's own scenes (Data_S9).
+    if (Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine)
+    {
+        if (world == WD_73NEW_LOGIN_SCENE)
+            return World::SeasonNineScenes::LoginSceneFolder;
+        if (world == WD_74NEW_CHARACTER_SCENE)
+            return World::SeasonNineScenes::CharacterSceneFolder;
+    }
+    if (const int seasonNineFolder = World::SeasonNineMaps::SharedFilesFolder(world); seasonNineFolder != 0)
+    {
+        return seasonNineFolder;
+    }
     if (InBloodCastle(world))
     {
         return WD_11BLOODCASTLE1 + 1;
@@ -919,9 +980,53 @@ int CMapManager::GetFilesFolder(int serverMap)
     return world + 1;
 }
 
+namespace
+{
+// The season whose files the map is loaded from: Data_S9 first while the active Realm is Season 9
+// (Data/SeasonData/SeasonDataRoot.h). Set before anything of the map loads, so a map is loaded whole
+// from one season (also the shared files, World/MapInfra/SeasonSharedAssets.h); the map's objects,
+// monsters and NPCs of the last map are released below. A map only
+// Season 9 has is loaded from Data_S9 in any case: the server that sent it is a Season 9 server even when
+// the client did not learn its realm (no realm discovery), and Data has no files for it.
+void ApplyRealmDataSeason(int serverMap)
+{
+    using Data::SeasonData::Season;
+    // The login and character select scenes: Season 9's while its Realm plays, and on the login screen before
+    // the Realm is known the scene of the last Realm entered (Scenes/SeasonNineSceneState.h).
+    const bool sceneWorld = serverMap == WD_73NEW_LOGIN_SCENE || serverMap == WD_74NEW_CHARACTER_SCENE;
+    const bool seasonNine = sceneWorld ? Scenes::SeasonNineScene::WantsSeasonNine(serverMap)
+                                       : GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
+                                                 GameLogic::SeasonNine::RealmKey::SeasonNine ||
+                                             World::SeasonNineMaps::IsSeasonNineMap(serverMap);
+    Scenes::SeasonNineScene::SetLoaded(serverMap, sceneWorld && seasonNine);
+    const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
+    // The Season 9 monsters and NPCs (Data/Monsters/Season9/) exist only in its Realm.
+    g_MonsterDatabase.SetSeasonEntriesActive(seasonNine);
+    g_MonsterModelDatabase.SetSeasonModelsActive(seasonNine);
+    if (season == Data::SeasonData::ActiveSeason())
+    {
+        return;
+    }
+    Data::SeasonData::SetActiveSeason(season);
+    if (seasonNine)
+    {
+        mu::log::Get("data")->info("Season 9 Realm: map files from Data_S9 first ({} files there, map {})",
+                                   Data::SeasonData::SeasonRootFileCount(), serverMap);
+    }
+    else
+    {
+        mu::log::Get("data")->info("Season 6.3 Realm: map files from Data only");
+    }
+    // The item, player and skill models, the effect textures and the sounds loaded at startup: the active
+    // season's copies, in place, before the map loads.
+    World::SeasonSharedAssets::Reload();
+}
+} // namespace
+
 void CMapManager::LoadWorld(int Map)
 {
     const auto start = std::chrono::steady_clock::now();
+    ApplyRealmDataSeason(Map);
     std::optional<TextureLoadBatch> textureBatch(std::in_place);
     SetServerMap(Map);
     Map = this->WorldActive;
@@ -970,7 +1075,8 @@ void CMapManager::LoadWorld(int Map)
         return;
     }
 
-    if (this->WorldActive == WD_73NEW_LOGIN_SCENE)
+    // Season 9's login scene has no camera walk script: its camera stands still (Scenes/SeasonNineSceneState.h).
+    if (this->WorldActive == WD_73NEW_LOGIN_SCENE && iMapWorld != World::SeasonNineScenes::LoginSceneFolder)
     {
         mu_swprintf(FileName, L"Data\\%ls\\CWScript%d.cws", WorldName, iMapWorld);
         CCameraMove::GetInstancePtr()->LoadCameraWalkScript(FileName);
@@ -1232,7 +1338,8 @@ void CMapManager::LoadWorld(int Map)
         }
     }
 
-    if (iMapWorld != 74 && iMapWorld != 75)
+    if (iMapWorld != 74 && iMapWorld != 75 && iMapWorld != World::SeasonNineScenes::LoginSceneFolder &&
+        iMapWorld != World::SeasonNineScenes::CharacterSceneFolder)
     {
         g_pNewUIMiniMap->UnloadImages();
         g_pNewUIMiniMap->LoadImages(WorldName);
@@ -1394,6 +1501,11 @@ bool CMapManager::IsEmpireGuardian3()
 
 bool CMapManager::IsEmpireGuardian4()
 {
+    // Season 9's scenes have their own objects: none of them is one of Empire Guardian's.
+    if (Scenes::SeasonNineScene::IsLoginSceneSeasonNine() || Scenes::SeasonNineScene::IsCharacterSceneSeasonNine())
+    {
+        return false;
+    }
     if (this->WorldActive == WD_72EMPIREGUARDIAN4 || this->WorldActive == WD_73NEW_LOGIN_SCENE || this->WorldActive == WD_74NEW_CHARACTER_SCENE)
     {
         return true;
@@ -1442,6 +1554,37 @@ const wchar_t* EventMapName(CMapManager& maps, int mapId)
         return I18N::Game::Varka;
     return nullptr;
 }
+
+// The maps only Season 9 has (World::SeasonNineMaps), by the server's map number: no Season 6.3 map has
+// these numbers. The names are the server's (SeasonNineMapNames.resx).
+const wchar_t* SeasonNineMapName(int mapId)
+{
+    switch (mapId)
+    {
+    case 91:
+        return I18N::Game::Acheron;
+    case 92:
+        return I18N::Game::AcheronArcaWar;
+    case 95:
+        return I18N::Game::Debenter;
+    case 96:
+        return I18N::Game::DebenterArcaWar;
+    case 97:
+        return I18N::Game::ChaosCastleSurvival;
+    case 98:
+        return I18N::Game::IllusionTempleLeague1;
+    case 99:
+        return I18N::Game::IllusionTempleLeague2;
+    case 100:
+        return I18N::Game::UrukMountain;
+    case 101:
+        return I18N::Game::UrukMountainArcaWar;
+    case 102:
+        return I18N::Game::TormentedSquare;
+    default:
+        return nullptr;
+    }
+}
 } // namespace
 
 const wchar_t* CMapManager::GetMapName(int iMap)
@@ -1457,6 +1600,8 @@ const wchar_t* CMapManager::FindMapName(int iMap)
         return nullptr;
     if (const auto* eventName = EventMapName(*this, iMap))
         return eventName;
+    if (const auto* seasonNineName = SeasonNineMapName(iMap))
+        return seasonNineName;
 
     switch (iMap)
     {

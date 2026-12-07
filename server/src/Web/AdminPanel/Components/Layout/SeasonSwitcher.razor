@@ -1,0 +1,65 @@
+@* The season switcher at the top of every page (#506 Phase 2, replaces the season badge): each season has its own
+   admin panel (Season 6.3, Season 9, Arena on their own ports or website paths); the one in use is filled in,
+   a switched-off season shows greyed out with how to turn it on. *@
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Mùa")">
+    @foreach (var panel in this._panels)
+    {
+        var name = NameOf(panel.Season);
+        if (panel.Url is null)
+        {
+            <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
+                  title="@(panel.Season == HnmoSeasonInstance.Arena ? Resources.ArenaOff : Resources.SeasonNineOff)">@name</span>
+        }
+        else if (panel.IsCurrent)
+        {
+            <a class="hn-season-switch__option is-current hn-season-@panel.Season" id="season-switch-@panel.Season" href="" aria-current="page"
+               title="@string.Format(CultureInfo.CurrentCulture, Resources.SeasonBadgeTitle, name)">@name</a>
+        }
+        else
+        {
+            <a class="hn-season-switch__option hn-season-@panel.Season" id="season-switch-@panel.Season" href="@panel.Url" target="_top"
+               title="@L($"Open the {name} admin panel", $"Mở trang quản trị {name}")">@name</a>
+        }
+    }
+</nav>
+
+@code {
+    private IReadOnlyList<SeasonPanel> _panels = [];
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string NameOf(string season) => season switch
+    {
+        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+        HnmoSeasonInstance.Arena => Resources.ArenaButton,
+        _ => Resources.SeasonSixButton,
+    };
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
+        HostSettings settings;
+        try
+        {
+            settings = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            settings = new HostSettings();
+        }
+
+        // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
+        // The links carry target="_top" so that a season under the same website path loads its own panel instead of
+        // being taken over by this panel's router.
+        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+    }
+}

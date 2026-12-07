@@ -1682,7 +1682,9 @@
       },
       "ground": {
         "rotation": [270, 0, 45]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
     {
       "number": 264,
@@ -1693,7 +1695,9 @@
       },
       "ground": {
         "rotation": [270, 0, 45]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
     {
       "number": 265,
@@ -1725,7 +1729,9 @@
       },
       "ground": {
         "rotation": [270, 0, 45]
-      }
+      },
+      "renderStyle": "seasonNineGlowPlanes",
+      "renderStyleValues": {"glowMeshes": [3], "solidMeshes": [0, 1, 2, 4]}
     },
     {
       "number": 268,

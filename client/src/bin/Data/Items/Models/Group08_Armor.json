@@ -1041,25 +1041,70 @@
     },
     {
       "number": 54,
-      "model": "s9Armormale75"
+      "model": "s9Armormale75",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 55,
       "file": "Data/s9/Item/ArmorMale56.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 56,
-      "model": "s9Armormail3003"
+      "model": "s9Armormail3003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 57,
-      "model": "s9Armormale4003"
+      "model": "s9Armormale4003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 58,
       "file": "Data/s9/Item/ArmorMale4005.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.95],
+        "scale": 0.0027,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 59,
@@ -1319,45 +1364,126 @@
     },
     {
       "number": 74,
-      "model": "s9Armormale75"
+      "model": "s9Armormale75",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 75,
-      "model": "s9Armormail3003"
+      "model": "s9Armormail3003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 76,
-      "model": "s9Armormale4003"
+      "model": "s9Armormale4003",
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 78,
       "file": "Data/s9/Item/ArmorMale02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 79,
       "file": "Data/s9/Item/ArmorMale04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 80,
       "file": "Data/s9/Item/ArmorElf05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item", "Player"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 81,
       "file": "Data/s9/Item/ArmorMale26.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 82,
       "file": "Data/s9/Item/ArmorMale41.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     },
     {
       "number": 83,
       "file": "Data/s9/Item/ArmorMale60.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.8],
+        "scale": 0.0039,
+        "bodyHeight": -100
+      },
+      "ground": {
+        "rotation": [270, 0, -45],
+        "bodyHeight": -100
+      }
     }
   ]
 }

@@ -1,0 +1,43 @@
+[TCP]  [18:34:56.920] CSProxy[S9] listening 127.0.0.1:44526 -> 127.0.0.1:44516
+[TCP]  [18:34:56.906] CSProxy[S6.3] listening 127.0.0.1:44426 -> 127.0.0.1:44416
+[HTTP] Reverse proxy listening http://127.0.0.1:18080/ -> http://127.0.0.1:18081
+[CTRL] Control API listening http://127.0.0.1:18099/
+[TCP]  [18:40:27.678] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[TCP]  [18:40:27.706] CSProxy[S9] 44526 ACCEPTED -> 44516
+[TCP]  [18:40:29.728] CSProxy[S6.3] err: No connection could be made because the target machine actively refused it.
+[TCP]  [18:40:29.741] CSProxy[S9] err: No connection could be made because the target machine actively refused it.
+[TCP]  [18:53:35.626] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[HTTP] [18:53:35.892] GET /data/seasons.json -> 200 (68B)
+[HTTP] [18:53:35.903] GET /data/seasons.json -> 200 (68B)
+[HTTP] [18:53:36.404] GET /website/data -> 200 (118358B)
+[TCP]  [18:53:50.228] CSProxy[S6.3] rewrote F4 03 port 47902 -> 48902
+[TCP]  [18:53:50.228] GameProxy listening 127.0.0.1:48902 -> 127.0.0.1:47902
+[TCP]  [18:53:50.246] GameProxy 48902 ACCEPTED -> 47902
+[TCP]  [18:53:55.463] Control DROPPED GameProxy target=47902 (listen=48902)
+[TCP]  [18:53:55.486] GameProxy 48902 REFUSED (dropped)
+[TCP]  [18:54:00.632] GameProxy 48902 REFUSED (dropped)
+[TCP]  [18:54:01.538] Control RESTORED GameProxy target=47902 (listen=48902)
+[TCP]  [18:54:05.683] GameProxy 48902 ACCEPTED -> 47902
+[TCP]  [18:54:21.781] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[HTTP] [18:54:25.771] GET /data/seasons.json -> 200 (68B)
+[HTTP] [18:54:26.350] GET /website/data/s9 -> 200 (118350B)
+[TCP]  [18:54:26.357] CSProxy[S9] 44526 ACCEPTED -> 44516
+[TCP]  [18:54:33.353] CSProxy[S9] rewrote F4 03 port 48002 -> 49002
+[TCP]  [18:54:33.353] GameProxy listening 127.0.0.1:49002 -> 127.0.0.1:48002
+[TCP]  [18:54:33.364] GameProxy 49002 ACCEPTED -> 48002
+[TCP]  [18:54:38.236] Control DROPPED GameProxy target=48002 (listen=49002)
+[TCP]  [18:54:38.269] GameProxy 49002 REFUSED (dropped)
+[TCP]  [18:54:43.433] GameProxy 49002 REFUSED (dropped)
+[TCP]  [18:54:44.297] Control RESTORED GameProxy target=48002 (listen=49002)
+[TCP]  [18:54:48.452] GameProxy 49002 ACCEPTED -> 48002
+[TCP]  [18:55:05.087] CSProxy[S9] 44526 ACCEPTED -> 44516
+[HTTP] [18:55:09.066] GET /data/seasons.json -> 200 (68B)
+[HTTP] [18:55:09.120] GET /website/data -> 200 (118358B)
+[TCP]  [18:55:09.127] CSProxy[S6.3] 44426 ACCEPTED -> 44416
+[TCP]  [18:55:16.801] CSProxy[S6.3] rewrote F4 03 port 47902 -> 48902
+[TCP]  [18:55:16.817] GameProxy 48902 ACCEPTED -> 47902
+[TCP]  [18:55:21.102] Control DROPPED GameProxy target=47902 (listen=48902)
+[TCP]  [18:55:21.133] GameProxy 48902 REFUSED (dropped)
+[TCP]  [18:55:26.298] GameProxy 48902 REFUSED (dropped)
+[TCP]  [18:55:27.118] Control RESTORED GameProxy target=47902 (listen=48902)
+[TCP]  [18:55:31.331] GameProxy 48902 ACCEPTED -> 47902

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "UI/Core/WindowObject.h"
 #include "UI/Core/WindowManager.h"
 #include "UI/RmlBridge/RmlThemedView.h"
@@ -79,6 +81,15 @@ namespace mu::ui::window
             Rml::String dsNoPetText;
             Rml::String dsLevelText, dsLifeText, dsExpText, dsDmgText, dsAtkSpeedText, dsCharismaText;
             float dsHpPercent = 0.f;
+
+            // Every stat line above split into its label and its value, for a theme that sets them in fields of
+            // their own (Season 9: the label on the S9 label field, the value in its box). In the order of
+            // StatLineKeys in PetInfoWindow.cpp.
+            struct LabelValue
+            {
+                Rml::String label, value;
+            };
+            std::array<LabelValue, 11> statSplits{};
 
             // Set once at Create(); static I18N labels, never re-synced (this window has no
             // language switcher of its own).

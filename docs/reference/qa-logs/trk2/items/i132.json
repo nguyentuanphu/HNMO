@@ -1,0 +1,12 @@
+{
+  "detail": "Owner 3 Dec: the s9 desktop theme uses art from the host's own S9 pack at run time. One importer (packaging and first run): .ozd -> DDS -> PNG, .ozg -> GFX -> declarative layout JSON, only for supported screens (Main/HUD and skill bar, Inventory, Character first). Output outside the repo, the release staging and the .app. Recipe in Git, manifest generated locally, cache keyed by content hashes, atomic generations. s9 offered only when the validated manifest exists; otherwise legacy. Raw Interface/GFx is never served. CI uses synthetic fixtures only; the release and updater payloads are checked for leaked pack art. Prompt posted on #506 (7346790673).",
+  "group": "Features and gaps",
+  "note": "Starts after the #509 P0 theme fixes; screenshots with pack art stay local.",
+  "order": 132,
+  "source": "Owner 3 Dec",
+  "status": "todo",
+  "title": "Season 9 interface assets from the host's own pack (importer, manifest, cache)",
+  "updatedAt": "2026-12-03T00:50:00+11:00",
+  "url": "https://github.com/nguyentuanphu/HNMO/issues/506",
+  "who": "Claude"
+}
