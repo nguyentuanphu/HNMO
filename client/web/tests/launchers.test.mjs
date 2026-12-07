@@ -104,5 +104,5 @@ test('starting page: EN/VI strings, polling URL, redirect, and the launcher open
   assert.match(program, /StartingPage\.UseRedirect\(app, startingLauncher\)/);
   const bridgePage = fs.readFileSync(path.resolve(__dirname, '../bridge/StartingPage.cs'), 'utf8');
   assert.match(bridgePage, /\/starting\/progress/);
-  assert.match(bridgePage, /IsHostRequest/);
+  assert.match(bridgePage, /HasHostToken/);
 });

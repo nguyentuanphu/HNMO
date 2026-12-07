@@ -99,7 +99,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/status", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -183,7 +183,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/ports", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -307,7 +307,7 @@ internal static class ControlEndpoints
         var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -402,7 +402,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/maintenance-settings", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -598,7 +598,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }

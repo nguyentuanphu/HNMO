@@ -457,7 +457,7 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
 });
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
 startingLauncher.WebReadiness = realmReadiness;
-StartingPage.Map(app, startingLauncher, webRoot);
+StartingPage.Map(app, startingLauncher, webRoot, () => launcherOptions.HostSetupToken);
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
