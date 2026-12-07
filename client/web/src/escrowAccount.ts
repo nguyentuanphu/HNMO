@@ -34,6 +34,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
   let lastData: AccountEscrowResponse | null = null;
   let statusNotice = '';
   let showHelp = false;
+  let busy = false;
 
   const t = (en: string, vi: string) => (currentLanguage() === 'vi' ? vi : en);
 
@@ -52,6 +53,9 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
   }
 
   async function cancelContract(contractId: string): Promise<void> {
+    if (busy) return;
+    busy = true;
+    render();
     try {
       const res = await fetch(`${base}/portal/escrow/cancel`, {
         method: 'POST',
@@ -62,6 +66,8 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       statusNotice = t(data.messageEn ?? data.error ?? '', data.messageVi ?? data.error ?? '');
     } catch {
       statusNotice = t('Network error while cancelling.', 'Lỗi mạng khi hủy hợp đồng.');
+    } finally {
+      busy = false;
     }
     await refresh();
   }
@@ -130,6 +136,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
       if (c.isSeller && c.status === 'Open' && !c.frozenByAdmin) {
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
+        cancelBtn.disabled = busy;
         cancelBtn.textContent = t('Cancel', 'Hủy');
         cancelBtn.addEventListener('click', () => { void cancelContract(c.contractId); });
         row.append(cancelBtn);
