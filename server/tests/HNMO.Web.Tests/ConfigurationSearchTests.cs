@@ -83,8 +83,9 @@ public class ConfigurationSearchTests
     private static List<string> Search(BunitContext context, string text)
     {
         var search = context.Render<ConfigurationSearch>();
-        var input = search.Find("#admin-global-search-input");
-        input.Input(text);
+        // Wait for the background SearchIndexCache warmup render to finish so the input's event handler IDs are stable.
+        search.WaitForState(() => search.FindAll(".spinner-border").Count == 0, TimeSpan.FromSeconds(5));
+        search.Find("#admin-global-search-input").Input(text);
         search.Find("#admin-global-search-input").Focus();
         search.WaitForAssertion(() => Assert.That(search.FindAll(".configuration-search__result"), Is.Not.Empty), TimeSpan.FromSeconds(5));
         return search.FindAll(".configuration-search__result-caption").Select(e => e.TextContent.Trim()).ToList();
