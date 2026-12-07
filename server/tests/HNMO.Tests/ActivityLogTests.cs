@@ -309,6 +309,7 @@ public sealed class ActivityLogTests
         };
 
         var context = GameContextTestHelper.CreateGameContext([pluginConfig]);
+        ((GameContext)context).StopPeriodicTasks();
         var player1 = await CreatePlayerAsync(context, "acc1").ConfigureAwait(false);
         var player2 = await CreatePlayerAsync(context, "acc2").ConfigureAwait(false);
         player1.Attributes![HNMO.GameLogic.Attributes.Stats.Level] = 10;
@@ -367,6 +368,7 @@ public sealed class ActivityLogTests
         Assert.That(pickup.ItemSerials, Is.EqualTo(serial));
         Assert.That(pickup.PickupQuantity, Is.EqualTo(1));
         Assert.That(pickup.ItemIds, Is.Empty);
+        await ((GameContext)context).DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Craft, grant, consume, PvP and upgrade events use stable serials and immutable before and after values.</summary>
@@ -375,6 +377,7 @@ public sealed class ActivityLogTests
     public async ValueTask NewGameplayEventsPreserveSerialsAndUpgradeSnapshotsAsync()
     {
         var context = GameContextTestHelper.CreateGameContext([]);
+        ((GameContext)context).StopPeriodicTasks();
         var player = await CreatePlayerAsync(context, "crafter").ConfigureAwait(false);
         var other = await CreatePlayerAsync(context, "opponent").ConfigureAwait(false);
         var activity = new ActivityLogPlugIn
@@ -412,6 +415,7 @@ public sealed class ActivityLogTests
         Assert.That(upgrades.Select(entry => entry.AfterItems![0].Level), Is.EqualTo(new byte[] { 5, 6 }));
         Assert.That(upgrades.Select(entry => entry.ItemSerials).Distinct().Single(), Is.EqualTo(equipment.Serial!.Value.ToString("N")));
         Assert.That(equipment.Serial, Is.Not.EqualTo(equipment.Id));
+        await ((GameContext)context).DisposeAsync().ConfigureAwait(false);
     }
 
     private static HNMO.Persistence.BasicModel.Item CreateItem(string name, byte level, bool isExcellent)
