@@ -93,7 +93,18 @@ public sealed partial class ActivityLogPlugIn :
     {
         var cfg = this.EffectiveConfig();
         var logger = gameContext.LoggerFactory.CreateLogger<ActivityLogPlugIn>();
-        ActivityLogStore.FlushAllPending(logger);
+        var binding = Volatile.Read(ref this._store);
+        if (binding is not null)
+        {
+            try
+            {
+                binding.Store.FlushPending();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Activity log batch could not be stored. Queued records will be retried.");
+            }
+        }
         var now = DateTime.UtcNow;
         var last = Interlocked.Read(ref this._lastArchiveTicks);
         if (!cfg.Enabled || now.Ticks - last < TimeSpan.FromHours(6).Ticks
