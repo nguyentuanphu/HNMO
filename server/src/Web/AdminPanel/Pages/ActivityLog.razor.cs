@@ -20,7 +20,6 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ActivityLog : ComponentBase
 {
-    private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
     private ActivityLogConfiguration? _configuration;
     private IReadOnlyList<ActivityLogEntry> _entries = [];
     private string _accountFilter = string.Empty;
@@ -74,7 +73,7 @@ public partial class ActivityLog : ComponentBase
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static string SydneyTime(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
+        HNMO.Interfaces.HostSettings.ConvertFromUtc(utc)
             .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     private static string KindLabel(ActivityKind kind) => kind switch
@@ -168,10 +167,8 @@ public partial class ActivityLog : ComponentBase
         }
 
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        return TimeZoneInfo.ConvertTimeToUtc(unspecified, SydneyZone);
+        return HNMO.Interfaces.HostSettings.ConvertToUtc(unspecified);
     }
-
-    private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private async Task LoadAsync()
     {

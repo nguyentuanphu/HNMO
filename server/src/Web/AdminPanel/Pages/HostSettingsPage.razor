@@ -225,7 +225,7 @@
                     @if (this._hubState.Request is { } request)
                     {
                         <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="license-request-status">
-                            <span>@L($"Last request: {request.SentUtc.ToLocalTime():yyyy-MM-dd HH:mm}, {request.Status}.", $"Yêu cầu gần nhất: {request.SentUtc.ToLocalTime():yyyy-MM-dd HH:mm}, {request.Status}.")</span>
+                            <span>@L($"Last request: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.", $"Yêu cầu gần nhất: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.")</span>
                             @if (request.Status == "open")
                             {
                                 <button type="button" id="license-request-check" class="btn btn-sm btn-outline-secondary" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>

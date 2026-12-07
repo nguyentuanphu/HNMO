@@ -24,7 +24,7 @@
         </label>
         <select id="dashboard-timezone" class="form-select form-select-sm" style="width:auto;max-width:20rem;"
                 value="@this._selectedTimeZoneId" @onchange="this.OnTimeZoneChanged">
-            <option value="">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? $"Mặc định máy chủ ({TimeZoneInfo.Local.DisplayName})" : $"Computer default ({TimeZoneInfo.Local.DisplayName})")</option>
+            <option value="">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Mặc định (Sydney — Australia/Sydney)" : "Sydney default (Australia/Sydney)")</option>
             @foreach (var tz in this._timeZones)
             {
                 <option value="@tz.Id">@tz.DisplayName</option>

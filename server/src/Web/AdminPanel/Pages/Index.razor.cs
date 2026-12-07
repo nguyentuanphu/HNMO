@@ -201,7 +201,13 @@ public partial class Index : IDisposable
 
     private void OnTimeZoneChanged(ChangeEventArgs args)
     {
-        var value = args.Value?.ToString() ?? string.Empty;
+        var value = (args.Value?.ToString() ?? string.Empty).Trim();
+        if (!HostSettings.IsValidTimeZoneId(value))
+        {
+            this.Logger.LogWarning("Rejected invalid host timezone '{TimeZoneId}'.", value);
+            return;
+        }
+
         this._selectedTimeZoneId = value;
         try
         {

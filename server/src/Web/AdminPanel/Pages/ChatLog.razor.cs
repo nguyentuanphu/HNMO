@@ -30,8 +30,6 @@ public partial class ChatLog : IDisposable
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
-    private static readonly TimeZoneInfo SydneyTime = FindSydneyTime();
-
     private readonly CancellationTokenSource _disposeCts = new();
     private IReadOnlyList<ChatLogEntry> _entries = [];
     private string _search = string.Empty;
@@ -100,7 +98,7 @@ public partial class ChatLog : IDisposable
     /// <returns>The formatted time.</returns>
     internal static string FormatTime(DateTime timeUtc)
     {
-        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(timeUtc, DateTimeKind.Utc), SydneyTime);
+        var local = HNMO.Interfaces.HostSettings.ConvertFromUtc(timeUtc);
         return local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
@@ -112,8 +110,6 @@ public partial class ChatLog : IDisposable
         this.Refresh();
         _ = this.RefreshPeriodicallyAsync(this._disposeCts.Token);
     }
-
-    private static TimeZoneInfo FindSydneyTime() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private static string KindText(ChatLogEntry entry)
     {

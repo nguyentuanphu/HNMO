@@ -234,7 +234,7 @@ public partial class Community : ComponentBase
             id = $"event{++number}";
         }
 
-        var start = this._engine?.ToLocal(DateTime.UtcNow).Date ?? DateTime.Today;
+        var start = this._engine?.ToLocal(DateTime.UtcNow).Date ?? HNMO.Interfaces.HostSettings.ConvertFromUtc(DateTime.UtcNow).Date;
         this._events.Add(new EventRow(
             new CommunityEventDefinition
             {
