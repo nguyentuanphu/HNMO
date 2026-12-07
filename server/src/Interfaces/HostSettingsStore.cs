@@ -73,8 +73,24 @@ public static class HostSettingsStore
             return null;
         }
 
-        var json = File.ReadAllText(settingsPath);
-        return JsonSerializer.Deserialize<HostSettings>(json, JsonOptions);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                return JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+            }
+            catch (IOException) when (attempt < 2)
+            {
+                System.Threading.Thread.Sleep(5);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -125,10 +141,43 @@ public static class HostSettingsStore
             Directory.CreateDirectory(directory);
         }
 
-        var tempPath = fullPath + ".tmp";
-        var json = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, fullPath, overwrite: true);
+        lock (JsonOptions)
+        {
+            var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                var json = JsonSerializer.Serialize(settings, JsonOptions);
+                File.WriteAllText(tempPath, json);
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        File.Move(tempPath, fullPath, overwrite: true);
+                        break;
+                    }
+                    catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+                    {
+                        System.Threading.Thread.Sleep(5);
+                    }
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
     }
 
     private static void MigrateFromWebAppSettings(HostSettings settings, string webAppSettingsPath)
