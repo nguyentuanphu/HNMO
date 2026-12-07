@@ -11,7 +11,7 @@ on:
     paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', '.github/workflows/hnmo-package.yml']
   push:
     branches: [main]
-    paths: ['server/**', 'client/web/**', 'client/src/bin/**', '.github/workflows/hnmo-package.yml']
+        paths: ['server/**', 'client/web/**', 'client/src/bin/**', '.github/workflows/hnmo-package.yml', 'VERSION']
 
 # Only the newest push builds; an older build still running is cancelled.
 concurrency:
