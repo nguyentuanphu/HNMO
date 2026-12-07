@@ -15,7 +15,7 @@ using HNMO.Web.Shared.Components.Toast;
 /// </summary>
 public sealed class ToastService : IToastService, IDisposable
 {
-    private static readonly TimeSpan DefaultDuration = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultDuration = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ClosingDuration = TimeSpan.FromMilliseconds(300);
 
     private readonly object _lock = new();
