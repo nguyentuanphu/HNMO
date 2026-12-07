@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Components.Rendering;
 public partial class HostOverviewPanel : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource _closing = new();
+    private bool _disposed;
     private HostOverview? _overview;
     private HostLatestVersion? _latest;
     private bool _checking;
@@ -38,6 +39,12 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._disposed = true;
         this._closing.Cancel();
         this._closing.Dispose();
         GC.SuppressFinalize(this);
@@ -47,9 +54,20 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
     protected override async Task OnInitializedAsync()
     {
         // A panel without the host's services (e.g. a test of the Dashboard) shows no host overview.
-        if (this.Services.GetService(typeof(HostOverviewService)) is not HostOverviewService service
+        if (this._disposed
+            || this.Services.GetService(typeof(HostOverviewService)) is not HostOverviewService service
             || this.Services.GetService(typeof(IServerProvider)) is not IServerProvider serverProvider
             || this.Services.GetService(typeof(IPersistenceContextProvider)) is not IPersistenceContextProvider contextProvider)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = this._closing.Token;
+        }
+        catch (ObjectDisposedException)
         {
             return;
         }
@@ -58,7 +76,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         var adminPath = string.Empty;
         try
         {
-            var website = await PlugInSettings.ReadActiveAsync<WebsiteConfiguration>(contextProvider, typeof(WebsitePlugIn), this._closing.Token).ConfigureAwait(true);
+            var website = await PlugInSettings.ReadActiveAsync<WebsiteConfiguration>(contextProvider, typeof(WebsitePlugIn), token).ConfigureAwait(true);
             adminPath = website?.AdminPath ?? WebsiteConfiguration.DefaultAdminPath;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or OperationCanceledException)
@@ -66,8 +84,20 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
             // The path is only a convenience here; the rest of the page doesn't depend on it.
         }
 
-        this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, this._closing.Token).ConfigureAwait(true);
-        this._latest = await service.GetLatestAsync(false, this._closing.Token).ConfigureAwait(true);
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, token).ConfigureAwait(true);
+            this._latest = await service.GetLatestAsync(false, token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Component was disposed during navigation away from the Dashboard.
+        }
     }
 
     private static string L(string en, string vi) =>
@@ -87,10 +117,29 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
 
     private async Task CheckNowAsync()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = this._closing.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         this._checking = true;
         try
         {
-            this._latest = await this._service!.GetLatestAsync(true, this._closing.Token).ConfigureAwait(true);
+            this._latest = await this._service!.GetLatestAsync(true, token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Component was disposed while checking for updates.
         }
         finally
         {
