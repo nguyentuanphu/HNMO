@@ -23,7 +23,8 @@ function portOpen(port: number): Promise<boolean> {
 }
 
 test('a new character gets the starter kit and the guide opens by itself', async ({ page }) => {
-  test.skip(!(await portOpen(44406)), 'No game server runs on 44406.');
+  const csPort = Number(process.env.HNMO_CONNECT_PORT ?? 44406);
+  test.skip(!(await portOpen(csPort)), `No game server runs on ${csPort}.`);
   test.setTimeout(10 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

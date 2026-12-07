@@ -4,7 +4,7 @@
 // 2. Real-server gameplay: a character walks out to Lorencia's monsters and casts a debuff skill (Ice/Poison),
 //    receiving a genuine MagicEffectStatus packet from the server.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface DebuffChar {
   id: number;
@@ -128,18 +128,39 @@ test('real server debuff skill (Ice or Poison) sends MagicEffectStatus to the cl
   else await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
 
-  // Move to Tarkan and walk just outside the safezone so high-HP monsters survive Ice/Poison hits.
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move tarkan'));
-  await page.waitForTimeout(2_000);
-  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 170, y: 55 }));
+  // Move to Tarkan and step toward Mutant spawns around (148, 53), checking terrain flags so we never aim at a rock/cliff.
+  await moveAndLand(page, 'tarkan');
   await expect
     .poll(
       () =>
         page.evaluate(() => {
-          const g = (window as unknown as Win).__game;
-          return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
+          type G = {
+            world?: { flags: Uint8Array };
+            online: { hero: { cell: { x: number; y: number }; isWalking: boolean }; characters: Map<number, DebuffChar>; walkTo(cell: { x: number; y: number }): boolean };
+          };
+          const g = (window as unknown as { __game: G }).__game;
+          const hasMonster = [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
+          if (hasMonster || g.online.hero.isWalking) return hasMonster;
+          const { x: hx, y: hy } = g.online.hero.cell;
+          const flags = g.world?.flags;
+          const targets = hx > 172 ? [{ x: 170, y: 55 }] : [{ x: 148, y: 53 }, { x: 155, y: 40 }, { x: 148, y: 66 }, { x: 162, y: 55 }];
+          for (const t of targets) {
+            if (g.online.walkTo(t)) return false;
+            if (!flags) continue;
+            for (let r = 1; r <= 5; r++) {
+              for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                  const nx = t.x + dx, ny = t.y + dy;
+                  if (nx >= 0 && nx < 256 && ny >= 0 && ny < 256 && (flags[ny * 256 + nx] & 0x0c) === 0 && (nx !== hx || ny !== hy)) {
+                    if (g.online.walkTo({ x: nx, y: ny })) return false;
+                  }
+                }
+              }
+            }
+          }
+          return false;
         }),
-      { timeout: 30_000 },
+      { timeout: 60_000, intervals: [500] },
     )
     .toBe(true);
 

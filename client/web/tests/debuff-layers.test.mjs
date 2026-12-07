@@ -59,4 +59,33 @@ test('MagicEffectStatus packets drive BuffTracker and debuffTint across Poison, 
   assert.deepEqual(debuffTint((b) => b === 55, true), [0.3, 1, 0.5]);
   assert.deepEqual(debuffTint((b) => b === 56, true), [0.3, 0.5, 1]);
   assert.deepEqual(debuffTint((b) => b === 76, true), null);
+
+  // Protocol-layer edge and negative cases
+  const beforeMalformed = tints.length;
+  conn.dispatch(new Uint8Array([0xc1, 0x06, 0x07, 0x01, hi, lo])); // short C1 07 ignored
+  conn.dispatch(new Uint8Array([0xc2, 0x00, 0x07, 0x01, hi, lo, 55])); // wrong header ignored
+  assert.equal(tints.length, beforeMalformed);
+  assert.deepEqual(tracker.of(id), []);
+
+  // Duplicate ON / OFF packets remain idempotent and high-bit player flag (0x8000) masks to same id
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x01, hi | 0x80, lo, 55]));
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x01, hi, lo, 55]));
+  assert.deepEqual(tracker.of(id), [55]);
+  assert.deepEqual(tracker.of(0x0100), []); // entity isolation: hero untouched
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 55]));
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 55]));
+  assert.deepEqual(tracker.of(id), []);
+
+  // Unknown effect byte produces no body tint (negative control)
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x01, hi, lo, 250]));
+  assert.equal(debuffTint((b) => tracker.of(id).includes(b), false), null);
+  conn.dispatch(new Uint8Array([0xc1, 0x07, 0x07, 0x00, hi, lo, 250]));
+  assert.deepEqual(tracker.of(id), []);
+
+  // C1 2D EffectItemConsumption applies only to selfId (0x0100)
+  conn.dispatch(new Uint8Array([0xc1, 0x11, 0x2d, 0, 0, 0, 0, 0, 0x00, 0, 0, 0, 30, 0, 0, 0, 56]));
+  assert.deepEqual(tracker.of(0x0100), [56]);
+  assert.deepEqual(tracker.of(id), []);
+  conn.dispatch(new Uint8Array([0xc1, 0x11, 0x2d, 0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 56]));
+  assert.deepEqual(tracker.of(0x0100), []);
 });

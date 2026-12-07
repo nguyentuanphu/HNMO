@@ -1,6 +1,8 @@
 ﻿@using HelpResources = HNMO.Web.Shared.Properties.Resources
+@using System.Threading
 @using HNMO.Web.Shared.Services;
 
+@implements IDisposable
 @typeparam TItem where TItem : class
 
 <div class="btn-toolbar" role="toolbar" aria-label="@Resources.Toolbar">
@@ -47,11 +49,17 @@
     </tfoot>
 </table>
 @code {
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+
     private bool _hasMoreEntries;
 
     private bool _isLoading;
 
     private IReadOnlyList<TItem>? _items;
+
+    private ISupportDataChangedNotification? _subscribedDataService;
+
+    private bool _disposed;
 
     /// <summary>
     /// Gets or sets the table header column elements.
@@ -100,8 +108,37 @@
         await this.GetPageAsync(1);
         if (this.DataService is ISupportDataChangedNotification dataChangedNotification)
         {
-            dataChangedNotification.DataChanged += async (_, __) => await this.RefreshAsync();
+            this._subscribedDataService = dataChangedNotification;
+            dataChangedNotification.DataChanged += this.OnDataChanged;
         }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._disposed = true;
+        if (this._subscribedDataService is { } service)
+        {
+            service.DataChanged -= this.OnDataChanged;
+            this._subscribedDataService = null;
+        }
+
+        this._loadLock.Dispose();
+    }
+
+    private void OnDataChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(this.RefreshAsync);
     }
 
     private Task RefreshAsync()
@@ -131,10 +168,28 @@
 
     private async Task GetPageAsync(int page)
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await this._loadLock.WaitAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
         var restartFromFirstPage = false;
         this._isLoading = true;
         try
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
             var loadedItems = await this.DataService.GetAsync((page - 1) * this.PageSize, this.PageSize);
             var isRefresh = this.Page == page;
@@ -162,10 +217,15 @@
         finally
         {
             this._isLoading = false;
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            if (!this._disposed)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            }
+
+            this._loadLock.Release();
         }
 
-        if (restartFromFirstPage)
+        if (restartFromFirstPage && !this._disposed)
         {
             await this.GetPageAsync(1);
         }
