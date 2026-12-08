@@ -14,6 +14,7 @@ using HNMO.GameLogic.Views.NPC;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.GameLogic.Views.Vault;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Action to talk to a npc.
@@ -51,6 +52,11 @@ public class TalkNpcAction
         {
             if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false))
             {
+                if (npcStats.NpcWindow == NpcWindow.VaultStorage)
+                {
+                    player.Logger.LogWarning("[vault] TalkToNpcAsync dropped for {Player} (state={State}, map={Map}).", player.Name, player.PlayerState.CurrentState, player.CurrentMap?.Definition?.Number);
+                }
+
                 return;
             }
         }
@@ -60,6 +66,11 @@ public class TalkNpcAction
             {
                 return;
             }
+        }
+
+        if (npcStats.NpcWindow == NpcWindow.VaultStorage)
+        {
+            player.Logger.LogInformation("[vault] Server handled TalkToNpcRequest for {Player} at {TimeUtc:O}.", player.Name, DateTime.UtcNow);
         }
 
         player.OpenedNpc = npc;
@@ -120,6 +131,7 @@ public class TalkNpcAction
                 player.Account!.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
                 var warehouseSize = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
                 player.Vault = new Storage(warehouseSize, player.Account.Vault);
+                player.Logger.LogInformation("[vault] Server sending ShowVaultAsync for {Player} ({Count} items) at {TimeUtc:O}.", player.Name, player.Vault.ItemStorage.Items.Count, DateTime.UtcNow);
                 await player.InvokeViewPlugInAsync<IShowVaultPlugIn>(p => p.ShowVaultAsync()).ConfigureAwait(false);
                 break;
             case NpcWindow.GuildMaster:

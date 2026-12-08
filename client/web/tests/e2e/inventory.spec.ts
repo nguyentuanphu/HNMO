@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import {
   BAG, BAG_GRID_ORIGIN, HELM_SLOT_CENTRE, VAULT, VAULT_GRID_ORIGIN,
-  bagSlots, clickAt, enterWorld, expectNoPageErrors, gridSlotPoint, openInventory, panelPoint, type GameView,
+  bagSlots, clickAt, dismissOnboarding, enterWorld, expectNoPageErrors, gridSlotPoint, moveAndLand, openInventory, panelPoint, type GameView,
 } from './helpers.js';
 
 type Win = Window & { __game: GameView };
@@ -73,38 +73,102 @@ test('takes the helm off into the bag and puts it back on; the character changes
 
 test('the vault keeper opens the vault; an item goes into the vault and comes back', async ({ page }) => {
   await enterWorld(page, 'test300');
-  // To Lorencia's town, next to the vault keeper at (146, 110), wherever the character was.
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win & { __game: { mapNumber: number } }).__game.mapNumber), { timeout: 60_000 }).toBe(0);
-  await page.waitForTimeout(5_000);
+  await dismissOnboarding(page);
+  // Wait for /move lorencia to complete (ClientReadyAfterMapChange -> EnteredWorld) rather than a blind timeout,
+  // so mapChanged() never wipes talkTarget/goal or leaves the server rejecting TalkToNpcRequest in ChangingMap.
+  await moveAndLand(page, 'lorencia');
+
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __game: GameView & {
+        connection: { send(g: string, n: string, f?: Record<string, unknown>): void; dispatch(b: Uint8Array): void };
+      };
+      __vaultStages: { t0: number; talkCalledAt?: number; talkSentAt?: number; storageRespAt?: number; uiMountedAt?: number; talkAttempts: number };
+    };
+    const stages = (w.__vaultStages = { t0: performance.now(), talkAttempts: 0 });
+    const origSend = w.__game.connection.send.bind(w.__game.connection);
+    w.__game.connection.send = (group, name, fields) => {
+      if (name === 'TalkToNpcRequest') stages.talkSentAt ??= Math.round(performance.now() - stages.t0);
+      return origSend(group, name, fields);
+    };
+    const origDispatch = w.__game.connection.dispatch.bind(w.__game.connection);
+    w.__game.connection.dispatch = (bytes) => {
+      if (bytes.length >= 4 && ((bytes[0] === 0xc3 && bytes[2] === 0x30 && bytes[3] === 2) || (bytes[0] === 0xc2 && bytes[3] === 0x31))) {
+        stages.storageRespAt ??= Math.round(performance.now() - stages.t0);
+      }
+      return origDispatch(bytes);
+    };
+    const mo = new MutationObserver(() => {
+      if (document.querySelector('.rml-storage')) {
+        stages.uiMountedAt ??= Math.round(performance.now() - stages.t0);
+        mo.disconnect();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    if (document.querySelector('.rml-storage')) stages.uiMountedAt ??= Math.round(performance.now() - stages.t0);
+  });
+
   await page.evaluate(() => (window as unknown as Win & { __game: { online: { walkTo(cell: { x: number; y: number }): void } } }).__game.online.walkTo({ x: 144, y: 113 }));
-  // The vault keeper of the map the character is on (Lorencia, Devias, Noria, … all have one).
-  // The keeper can come into view and leave it again while the hero still walks, so it is looked up and talked to
-  // in one step, retried until it is in view.
+  // Re-issue talkTo cleanly if a walk correction/rollback cleared talkTarget before openWindow === 2 (VAULT) arrived.
   await expect.poll(() => page.evaluate(() => {
-    const game = (window as unknown as Win).__game;
+    const w = window as unknown as {
+      __game: GameView & { online: { hero: { isWalking: boolean }; goal?: unknown; talkTarget?: unknown } };
+      __vaultStages: { t0: number; talkCalledAt?: number; talkAttempts: number };
+    };
+    const game = w.__game;
+    if (game.inventory.openWindow === 2) return true;
     const keeper = [...game.online.characters.values()].find((c) => /Safety Guardian/.test(c.name));
-    if (keeper) game.online.talkTo(keeper);
-    return keeper !== undefined;
-  }), { timeout: 90_000 }).toBe(true);
-  await page.waitForFunction(() => document.querySelector('.rml-storage'), null, { timeout: 120_000 });
+    if (keeper && !game.online.hero.isWalking && !game.online.goal && !game.online.talkTarget) {
+      w.__vaultStages.talkCalledAt ??= Math.round(performance.now() - w.__vaultStages.t0);
+      w.__vaultStages.talkAttempts++;
+      game.online.talkTo(keeper);
+    }
+    return game.inventory.openWindow === 2;
+  }), { timeout: 90_000, intervals: [500, 1_000, 1_500] }).toBe(true);
+
+  await page.waitForFunction(() => document.querySelector('.rml-storage'), null, { timeout: 90_000 });
+  const stages = await page.evaluate(() => (window as unknown as { __vaultStages: unknown }).__vaultStages);
+  console.log('[vault-stages]', JSON.stringify(stages));
   await expect(page.locator('.rml-my_inventory #panel')).toBeVisible();
+
+  // Wait for the seeded vault items packet (c2 0x31) to arrive alongside openWindow === 2.
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.inventory.vault.size), { timeout: 30_000 }).toBeGreaterThan(0);
 
   const plan = await page.evaluate(([bag, vault]) => {
     const inventory = (window as unknown as Win).__game.inventory;
     const from = [...inventory.items.keys()].filter((s) => s >= bag.firstSlot).sort((a, b) => a - b)[0];
-    if (from === undefined) return null;
-    const item = inventory.items.get(from)!;
-    for (let s = 0; s < vault.columns * vault.rows; s++) if (inventory.fits(inventory.vault, vault, s, item, null)) return { from, to: s, width: item.width, height: item.height };
+    if (from !== undefined) {
+      const item = inventory.items.get(from)!;
+      for (let s = 0; s < vault.columns * vault.rows; s++) {
+        if (inventory.fits(inventory.vault, vault, s, item, null)) return { mode: 'bagToVault' as const, from, to: s, width: item.width, height: item.height };
+      }
+    }
+    // Seeded vault fallback: move a seeded vault item to the bag and back so this test can never skip itself.
+    for (const [vSlot, vItem] of inventory.vault) {
+      for (let bSlot = bag.firstSlot; bSlot < bag.firstSlot + bag.columns * bag.rows; bSlot++) {
+        if (inventory.fits(inventory.items, bag, bSlot, vItem, null)) return { mode: 'vaultToBag' as const, from: vSlot, to: bSlot, width: vItem.width, height: vItem.height };
+      }
+    }
     return null;
   }, [BAG, VAULT] as const);
-  test.skip(!plan, 'nothing to move or no room in the vault');
-  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.from));
-  await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.to, plan!));
-  await expect.poll(() => page.evaluate((slot) => (window as unknown as Win).__game.inventory.vault.has(slot), plan!.to)).toBe(true);
+  expect(plan, 'either bag->vault or seeded vault->bag must have an item and free slot').not.toBeNull();
+  if (plan!.mode === 'bagToVault') {
+    await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.from));
+    await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.to, plan!));
+    await expect.poll(() => page.evaluate((slot) => (window as unknown as Win).__game.inventory.vault.has(slot), plan!.to)).toBe(true);
 
-  // and back into the same bag place
-  await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.to));
-  await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.from, plan!));
-  await expect.poll(() => bagSlots(page)).toContain(plan!.from);
+    // and back into the same bag place
+    await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.to));
+    await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.from, plan!));
+    await expect.poll(() => bagSlots(page)).toContain(plan!.from);
+  } else {
+    await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.from));
+    await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.to, plan!));
+    await expect.poll(() => bagSlots(page)).toContain(plan!.to);
+
+    // and back into the same vault place
+    await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, plan!.to));
+    await clickAt(page, await gridSlotPoint(page, 'storage', VAULT, VAULT_GRID_ORIGIN.left, VAULT_GRID_ORIGIN.top, plan!.from, plan!));
+    await expect.poll(() => page.evaluate((slot) => (window as unknown as Win).__game.inventory.vault.has(slot), plan!.from)).toBe(true);
+  }
 });
