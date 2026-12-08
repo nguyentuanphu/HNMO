@@ -85,7 +85,7 @@ test('the vault keeper opens the vault; an item goes into the vault and comes ba
       };
       __vaultStages: { t0: number; talkCalledAt?: number; talkSentAt?: number; storageRespAt?: number; uiMountedAt?: number; talkAttempts: number };
     };
-    const stages = (w.__vaultStages = { t0: performance.now(), talkAttempts: 0 });
+    const stages: typeof w.__vaultStages = (w.__vaultStages = { t0: performance.now(), talkAttempts: 0 });
     const origSend = w.__game.connection.send.bind(w.__game.connection);
     w.__game.connection.send = (group, name, fields) => {
       if (name === 'TalkToNpcRequest') stages.talkSentAt ??= Math.round(performance.now() - stages.t0);
