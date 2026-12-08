@@ -14,6 +14,7 @@
 #   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
 #   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
 #   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
+#   HNMO_REMOTE_SIGNER=1 (with HUB_URL, RELEASE_PUBLISH_KEY, HNMO_OFFICIAL_RELEASE=1): the developer hub signs instead.
 #   HNMO_OFFICIAL_RELEASE=1: an official release: a release build that must be signed with the authorized key.
 #   HNMO_TRUSTED_PUBLIC_KEY: (tests, not official) the public half of a disposable test signing key.
 # The folder records which source built it: version.json and manifest.json get "buildMetadata"
@@ -36,8 +37,8 @@ python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$R
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 # An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
 # again, and that the key is the authorized one).
-if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ] && [ -z "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ]; then
-  echo "ERROR: HNMO_OFFICIAL_RELEASE=1 needs HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE: an official release is never unsigned." >&2
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ] && [ "${HNMO_REMOTE_SIGNER:-0}" != 1 ] && [ -z "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ]; then
+  echo "ERROR: HNMO_OFFICIAL_RELEASE=1 needs HNMO_SIGNING_KEY, HNMO_SIGNING_KEY_FILE or HNMO_REMOTE_SIGNER=1: an official release is never unsigned." >&2
   exit 3
 fi
 
@@ -449,8 +450,10 @@ python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --
 # server/HNMO.Startup.exe, never an extensionless alias), then manifest.json again (it lists the integrity files) and its
 # detached signature manifest.json.sig, then both are verified. The private key comes from HNMO_SIGNING_KEY (PEM text) or
 # HNMO_SIGNING_KEY_FILE (a path) and never goes into the folder. HNMO_OFFICIAL_RELEASE=1: signing is required and the key
-# must be the authorized one (its public half is the embedded integrity-pub.pem). Without a key: an UNSIGNED dev build.
-if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+# must be the authorized one (its public half is the embedded integrity-pub.pem). HNMO_REMOTE_SIGNER=1: the developer hub
+# makes both signatures (HUB_URL, RELEASE_PUBLISH_KEY; package-signing.py reads HNMO_REMOTE_SIGNER itself) and they are
+# checked against the embedded key. Without a key: an UNSIGNED dev build.
+if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ] || [ "${HNMO_REMOTE_SIGNER:-0}" = 1 ]; then
   echo "Signing the integrity manifest and the update manifest"
   sign_args=(sign --folder "$OUT" --target "$RUNTIME")
   [ -n "${HNMO_TRUSTED_PUBLIC_KEY:-}" ] && sign_args+=(--trusted-public-key "$HNMO_TRUSTED_PUBLIC_KEY")
