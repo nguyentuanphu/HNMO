@@ -1079,6 +1079,7 @@ bool WriteRawBytes(const std::filesystem::path& targetPath, const std::string& b
 }
 } // namespace
 
+#ifndef HNMO_S9_IMPORT_CLI
 S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
                                              const std::filesystem::path& localDataS9Dir,
                                              const std::filesystem::path& cacheRoot)
@@ -1188,4 +1189,5 @@ S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
     opts.realmId = "s9";
     return ImportS9InterfaceAssets(opts);
 }
+#endif
 } // namespace GameLogic::SeasonNine
