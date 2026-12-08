@@ -1,8 +1,8 @@
 # Release signing and updater integrity (i172)
 
-Status: implemented in the packaging scripts, the upload script and the launcher's updater. The workflow change is a
-**proposal only** (`docs/release/signing-workflow.patch`, not applied). The Update Hub change is **BLOCKED / NOT
-VERIFIED** (the hub is a separate repository). No real key was used: every test makes disposable Ed25519 keys.
+Status: implemented in the packaging scripts, the upload script and the launcher's updater. The workflow change is
+applied in `.github/workflows/hnmo-package.yml` (section 10). The hub side (key, `/api/release-key`,
+`/api/release-sign`) is deployed. No real key was used: every test makes disposable Ed25519 keys.
 
 **Official releases are signed by the developer hub** (section 1a): the hub makes and holds the Ed25519 key; GitHub
 holds no signing key, only `RELEASE_PUBLISH_KEY` (the HMAC key that authenticates the workflow to the hub). The local
@@ -44,8 +44,8 @@ build computer. It needs `HUB_URL` and `RELEASE_PUBLISH_KEY` in the environment 
 - `GET {HUB_URL}/api/release-key` returns `{publicPem, keyId, made}`: the public half of the hub's key.
 
 Trade-off: no signing key can leak from GitHub or a build computer any more, but **whoever controls the hub, or holds
-`RELEASE_PUBLISH_KEY`, can have anything signed**. The protected environment `release-signing` (the owner approves each
-signing run) only guards the workflow: `RELEASE_PUBLISH_KEY` is also used by the release job (`publish-latest.sh`), so it
+`RELEASE_PUBLISH_KEY`, can have anything signed**. The environment `release-signing` (main only; no required reviewers
+on purpose, the owner approves each signed release before its merge to main) only guards the workflow: `RELEASE_PUBLISH_KEY` is also used by the release job (`publish-latest.sh`), so it
 is not only inside that environment. Keep the hub's console and its secrets protected like the signing key itself.
 
 ### Switching to the hub's key (owner, before the first remotely signed release)
@@ -200,21 +200,21 @@ a mismatch only reports "modified" and limits the player count. This work leaves
 refuse to start on `SignatureInvalid` and on `FileMismatch` unless `Integrity:OnMismatch = warn` (fail closed), with a
 clear message in the tray and the log.
 
-## 10. Owner setup (workflow proposal)
+## 10. Owner setup (workflow)
 
-The workflow is not changed. To adopt `docs/release/signing-workflow.patch`:
+The change below is applied in `.github/workflows/hnmo-package.yml` (it was `docs/release/signing-workflow.patch`).
+Setup:
 
-1. Repository Settings, Environments: create `release-signing`; add required reviewers; limit deployment branches to
-   `main`.
+1. Repository Settings, Environments: create `release-signing`; limit deployment branches to `main`. No required
+   reviewers (owner's choice): the owner approves each signed release before the merge to main.
 2. No signing key in GitHub. The sign job uses `RELEASE_PUBLISH_KEY` (secret) and `HUB_URL` (variable or secret), with
    `HNMO_REMOTE_SIGNER=1`. Make the key in the hub console and ship its public key as `integrity-pub.pem` first
    (section 1a); until then every remote signature is refused because its key id is not the embedded one.
 3. Confirm that `client/web/tools/hnmo/integrity-pub.pem` is the hub's public key: its `package-signing.py key-id` must
    equal the `keyId` of `GET {HUB_URL}/api/release-key`. **Not verified here** (the hub key does not exist yet).
-4. Apply the patch (`git apply docs/release/signing-workflow.patch`), review, and merge.
-5. Ship the hub change of section 5 first.
+4. Merge only after the release that ships the hub's public key (1.0.4); the first signed release is 1.0.5.
 
-What the patch does: top-level permissions `contents: read` (the release job alone gets `contents: write`); the package
+What the change does: top-level permissions `contents: read` (the release job alone gets `contents: write`); the package
 job uploads `HNMO-unsigned`; a new `sign` job (push to `main` only, environment `release-signing`, only python3 and
 openssl while `RELEASE_PUBLISH_KEY` is present) has the hub sign the folder (`--official --remote-signer --tag <VERSION>`),
 checks each signature with the embedded key, verifies the folder, packs `HNMO.zip` and the .deb again
