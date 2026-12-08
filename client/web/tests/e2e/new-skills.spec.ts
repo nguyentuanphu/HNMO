@@ -2,7 +2,7 @@
 // and C by level; they show on the skill list with their recoloured icons; outside town Iron Guard
 // puts its buff (180) on the hero and Earth Splitter plays its effect.
 import { test, expect } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface NewSkillsGame {
   skills: { count: number; skillAt(index: number): number };
@@ -23,10 +23,8 @@ test('a Dark Knight has its new skills by level and casts them', async ({ page }
   // Learnt on entering (levels 80, 150, 220).
   const known = () => game(page, (g) => { const list: number[] = []; for (let i = 0; i < 80; i++) { const s = g.skills.skillAt(i); if (s) list.push(s); } return list; });
   await expect.poll(async () => (await known()).filter((s) => s >= 700 && s <= 702).sort(), { timeout: 60_000 }).toEqual([700, 701, 702]);
-  // Out of town (no skills in a safe zone).
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await expect.poll(() => game(page, (g) => g.mapNumber), { timeout: 60_000 }).toBe(0);
-  await page.waitForTimeout(5_000);
+  // Out of town (no skills in a safe zone). Wait for moveAndLand so an already-in-Lorencia warp settles first.
+  await moveAndLand(page, 'lorencia');
   for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => game(page, (g) => g.online.hero.isWalking), { timeout: 60_000 }).toBe(false);

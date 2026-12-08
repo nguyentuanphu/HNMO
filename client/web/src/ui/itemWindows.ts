@@ -1081,6 +1081,11 @@ export class ItemWindows {
       const wasOpen = this.vault.isOpen;
       await this.bag.open(this.parent);
       await this.vault.open(this.parent);
+      if (this.inventory.openWindow !== NpcWindow.VAULT) {
+        this.vault.close();
+        this.placeAll();
+        return;
+      }
       this.placeAll();
       this.syncBagToggle();
       if (!wasOpen) { this.vaultSession++; this.onVaultShown(true); }

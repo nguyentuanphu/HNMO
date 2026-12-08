@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class Plugins
 {
+    private PlugInConfigurationViewItem? _pendingModalPlugin;
+
     /// <summary>
     /// Gets or sets the plug-in identifier.
     /// </summary>
@@ -37,23 +39,28 @@ public partial class Plugins
 
             if (plugin is { })
             {
-                this.PlugInController.NameFilter = plugin.PlugInName ?? string.Empty;
-                this.PlugInController.TypeFilter = string.Empty;
-                this.PlugInController.PointFilter = Guid.Empty;
-                this.PlugInController.ActiveFilter = PlugInActiveFilter.All;
+                this.PlugInController.ApplyFilters(plugin.PlugInName ?? string.Empty, string.Empty, Guid.Empty, PlugInActiveFilter.All);
 
                 if (plugin.ConfigurationType is { })
                 {
-                    _ = Task.Run(async () =>
-                    {
-                        await Task.Delay(100).ConfigureAwait(false);
-                        await this.InvokeAsync(() => this.PlugInController.ShowPlugInConfigAsync(plugin)).ConfigureAwait(false);
-                    });
+                    this._pendingModalPlugin = plugin;
                 }
             }
 
             this.PlugInId = null;
         }
+    }
+
+    /// <inheritdoc />
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (this._pendingModalPlugin is { } plugin)
+        {
+            this._pendingModalPlugin = null;
+            return this.PlugInController.ShowPlugInConfigAsync(plugin);
+        }
+
+        return base.OnAfterRenderAsync(firstRender);
     }
 
     private static string L(string en, string vi) =>

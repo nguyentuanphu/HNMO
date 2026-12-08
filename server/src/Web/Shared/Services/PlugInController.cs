@@ -105,6 +105,30 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
     }
 
     /// <summary>
+    /// Applies all four filter values at once and raises <see cref="DataChanged"/> at most once.
+    /// </summary>
+    /// <param name="nameFilter">The name filter.</param>
+    /// <param name="typeFilter">The type filter.</param>
+    /// <param name="pointFilter">The extension point filter.</param>
+    /// <param name="activeFilter">The active state filter.</param>
+    public void ApplyFilters(string nameFilter, string typeFilter, Guid pointFilter, PlugInActiveFilter activeFilter)
+    {
+        if (this._nameFilter == nameFilter
+            && this._typeFilter == typeFilter
+            && this._pointFilter == pointFilter
+            && this._activeFilter == activeFilter)
+        {
+            return;
+        }
+
+        this._nameFilter = nameFilter;
+        this._typeFilter = typeFilter;
+        this._pointFilter = pointFilter;
+        this._activeFilter = activeFilter;
+        this.DataChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// Gets the extension points.
     /// </summary>
     public List<PlugInPointViewItem> ExtensionPoints
