@@ -4,9 +4,14 @@ Status: implemented in the packaging scripts, the upload script and the launcher
 **proposal only** (`docs/release/signing-workflow.patch`, not applied). The Update Hub change is **BLOCKED / NOT
 VERIFIED** (the hub is a separate repository). No real key was used: every test makes disposable Ed25519 keys.
 
+**Official releases are signed by the developer hub** (section 1a): the hub makes and holds the Ed25519 key; GitHub
+holds no signing key, only `RELEASE_PUBLISH_KEY` (the HMAC key that authenticates the workflow to the hub). The local
+key mode (`HNMO_SIGNING_KEY` / `HNMO_SIGNING_KEY_FILE`) stays for development and tests.
+
 ## 1. What is signed
 
-One Ed25519 key (the existing `HNMO_SIGNING_KEY` / `HNMO_SIGNING_KEY_FILE`) signs two documents in the HNMO folder:
+One Ed25519 key signs two documents in the HNMO folder. For an official release that key is made and held by the
+developer hub (section 1a); for local and test builds it is a local key (`HNMO_SIGNING_KEY` / `HNMO_SIGNING_KEY_FILE`):
 
 | File | Content | Checked by |
 |------|---------|------------|
@@ -17,12 +22,54 @@ One Ed25519 key (the existing `HNMO_SIGNING_KEY` / `HNMO_SIGNING_KEY_FILE`) sign
 made first and is listed in the update manifest like any other file. The signature covers the **exact bytes** of
 `manifest.json`; nothing re-serialises it.
 
+## 1a. Remote signing by the developer hub
+
+`package-signing.py sign --official --remote-signer` (or `HNMO_REMOTE_SIGNER=1`) signs without any private key on the
+build computer. It needs `HUB_URL` and `RELEASE_PUBLISH_KEY` in the environment and a tag (`--tag`, default: the
+`version` of `version.json`; it must equal it). Python standard library only (`urllib`, `hmac`, `hashlib`).
+
+- For each document, in the same order as the local mode (integrity first, then `manifest.json` is written again, then
+  the manifest), it sends `POST {HUB_URL}/api/release-sign` with
+  `{tag, kind: "integrity"|"manifest", payload: base64 of the exact bytes, timestamp: unix seconds as a string, signature}`;
+  `signature` = lowercase hex HMAC-SHA256 with `RELEASE_PUBLISH_KEY` of
+  `release-sign\n{tag}\n{kind}\n{sha256 hex of the payload}\n{timestamp}` (no trailing newline).
+- The hub answers `200 {signature: base64 of the raw 64-byte Ed25519 signature, keyId}` or `4xx/503 {error}`. It refuses
+  a manifest whose `version` is not the tag or whose `channel` is not `official`, and payloads over 5 MiB.
+- Every returned signature is checked on the build computer before it is written: the `keyId` must be the id of the
+  embedded `integrity-pub.pem` and the signature must verify with it. Another key, or a signature that does not verify,
+  fails the build (exit 3 / 4). Then the whole folder is verified as before.
+- A network error is tried again twice (each try signed again with a new second; the hub accepts a request once). Any
+  HTTP error fails at once and prints the hub's short `error` code (exit 5). The HMAC key is never printed.
+- The remote signer signs official releases only (`--official` is required; `--trusted-public-key` is refused).
+- `GET {HUB_URL}/api/release-key` returns `{publicPem, keyId, made}`: the public half of the hub's key.
+
+Trade-off: no signing key can leak from GitHub or a build computer any more, but **whoever controls the hub, or holds
+`RELEASE_PUBLISH_KEY`, can have anything signed**. The protected environment `release-signing` (the owner approves each
+signing run) only guards the workflow: `RELEASE_PUBLISH_KEY` is also used by the release job (`publish-latest.sh`), so it
+is not only inside that environment. Keep the hub's console and its secrets protected like the signing key itself.
+
+### Switching to the hub's key (owner, before the first remotely signed release)
+
+1. Make the key in the hub console.
+2. Fetch `GET {HUB_URL}/api/release-key` and check its `keyId` with `package-signing.py key-id <publicPem saved as a file>`.
+3. Replace `client/web/tools/hnmo/integrity-pub.pem` with that `publicPem` in a release (a reviewed commit); the server
+   and the launcher embed it, and the remote signer trusts only it. **Not done here**: the new key does not exist yet.
+4. The private half of the current `integrity-pub.pem` (key id `2a5f31c533c2509e`) is lost, so the key embedded today
+   can sign nothing, and the rotation of section 7 (a release signed with the old key that carries the new one) is not
+   possible. Installed launchers trust only `2a5f31c533c2509e`, so they cannot verify a hub signature: the release that
+   carries the new `integrity-pub.pem` must reach them while the hub still offers updates unsigned (before it sends
+   `signedManifest`, section 5), or through the manual trusted bootstrap of section 8. A folder that already holds a
+   `manifest.json.sig` refuses unsigned offers and needs that bootstrap.
+5. `client/web/tools/hnmo/sign-license.sh` and `server/src/Integrity/PlayerLicense.cs` use the same embedded key for
+   hand-made licences (PlayerLicense also accepts a separate embedded licence key when one is built in). After the
+   switch, `sign-license.sh` has no private key to sign with: hand-made licences need the hub's licence flow.
+
 ### Generation order (`client/web/tools/package-hnmo.sh`)
 
 1. `build-metadata.py` precheck (dirty tree, ignored inputs, official policy) and `version.json` (`--version-only`).
 2. Source leak guard and S9 leak guard.
 3. `write-update-manifest.py` writes `manifest.json`.
-4. With a key (or `HNMO_OFFICIAL_RELEASE=1`): `package-signing.py sign` writes the integrity manifest and its signature,
+4. With a key, `HNMO_REMOTE_SIGNER=1` (the hub signs) or `HNMO_OFFICIAL_RELEASE=1`: `package-signing.py sign` writes the integrity manifest and its signature,
    writes `manifest.json` again (now with the integrity files' final hashes and the channel), signs it, then verifies the
    whole folder. `version.json` must already be final; the script checks its bytes did not change.
 5. Without a key: an `UNSIGNED` warning; the build is a development build.
@@ -31,7 +78,7 @@ made first and is listed in the update manifest like any other file. The signatu
 
 `HNMO_OFFICIAL_RELEASE=1` (or `--official`):
 
-- a missing key fails early (exit 3), before anything is built;
+- a missing key fails early (exit 3), before anything is built, unless `HNMO_REMOTE_SIGNER=1` (the hub signs);
 - the key must be the one whose public half is embedded (`client/web/tools/hnmo/integrity-pub.pem`), otherwise exit 3;
   `--trusted-public-key` is refused;
 - the channel is `official`;
@@ -117,8 +164,9 @@ the hub), and legacy installs keep updating unsigned as today.
 
 | Key | Purpose | Where |
 |-----|---------|-------|
-| `HNMO_SIGNING_KEY` (Ed25519) | Integrity manifest, update manifest, and today also licences (`sign-license.sh`). | Proposed: secret of the protected environment `release-signing`. |
-| `RELEASE_PUBLISH_KEY` (HMAC) | Tells the hub which version is the latest (`publish-latest.sh`). Not a signing key of the files. | Actions secret + Netlify. |
+| Release signing key (Ed25519) | Integrity manifest, update manifest (official releases). | Made and held by the developer hub; GitHub holds none. Public half: `integrity-pub.pem` (after the switch in section 1a). |
+| `HNMO_SIGNING_KEY` (Ed25519) | Local and test signing; today also hand-made licences (`sign-license.sh`). | Not a GitHub secret. The private half of the current embedded key (`2a5f31c533c2509e`) is lost. |
+| `RELEASE_PUBLISH_KEY` (HMAC) | Tells the hub which version is the latest (`publish-latest.sh`) and authenticates signing requests (`/api/release-sign`). Holding it lets anyone ask the hub to sign. | Actions secret + Netlify. |
 | Authenticode certificate | Windows code signing. **Not configured.** | — |
 | Apple Developer ID / notarisation | macOS code signing. **Not configured** (the app is ad-hoc signed). | — |
 
@@ -158,15 +206,18 @@ The workflow is not changed. To adopt `docs/release/signing-workflow.patch`:
 
 1. Repository Settings, Environments: create `release-signing`; add required reviewers; limit deployment branches to
    `main`.
-2. Add the secret `HNMO_SIGNING_KEY` (PEM text of the private key) to that environment only, not to repository secrets.
-3. Confirm that `client/web/tools/hnmo/integrity-pub.pem` is the public half of that key
-   (`openssl pkey -in <key> -pubout` must give the same PEM). **Not verified here** (no access to the real key).
+2. No signing key in GitHub. The sign job uses `RELEASE_PUBLISH_KEY` (secret) and `HUB_URL` (variable or secret), with
+   `HNMO_REMOTE_SIGNER=1`. Make the key in the hub console and ship its public key as `integrity-pub.pem` first
+   (section 1a); until then every remote signature is refused because its key id is not the embedded one.
+3. Confirm that `client/web/tools/hnmo/integrity-pub.pem` is the hub's public key: its `package-signing.py key-id` must
+   equal the `keyId` of `GET {HUB_URL}/api/release-key`. **Not verified here** (the hub key does not exist yet).
 4. Apply the patch (`git apply docs/release/signing-workflow.patch`), review, and merge.
 5. Ship the hub change of section 5 first.
 
 What the patch does: top-level permissions `contents: read` (the release job alone gets `contents: write`); the package
 job uploads `HNMO-unsigned`; a new `sign` job (push to `main` only, environment `release-signing`, only python3 and
-openssl while the key is present) signs the folder with `--official`, verifies it, packs `HNMO.zip` and the .deb again
+openssl while `RELEASE_PUBLISH_KEY` is present) has the hub sign the folder (`--official --remote-signer --tag <VERSION>`),
+checks each signature with the embedded key, verifies the folder, packs `HNMO.zip` and the .deb again
 and uploads them as `HNMO`; pull requests and manual runs get an `unsigned` pass-through job; the smoke tests start
 whichever `HNMO` exists; the release needs `sign` and runs `upload-release.sh` with `HNMO_REQUIRE_SIGNED_RELEASE=1`.
 The macOS app and the .deb wrap HNMO.zip unchanged, so signing the HNMO folder covers them.
@@ -175,6 +226,8 @@ The macOS app and the .deb wrap HNMO.zip unchanged, so signing the HNMO folder c
 
 ```
 python3 client/web/tools/package-signing.py sign   --folder <HNMO> --target <runtime> [--official]
+HUB_URL=... RELEASE_PUBLISH_KEY=... python3 client/web/tools/package-signing.py sign --official --remote-signer \
+    [--tag <version>] --folder <HNMO> --target <runtime>
 python3 client/web/tools/package-signing.py verify --folder <HNMO> --target <runtime>
 python3 client/web/tools/package-signing.py integrity-files --folder <HNMO> --target <runtime>
 python3 client/web/tools/package-signing.py key-id <public pem>

@@ -7,6 +7,8 @@ release rules of build-metadata.py. Every key is a disposable Ed25519 key made h
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import importlib.util
 import io
 import json
@@ -15,8 +17,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -305,6 +309,188 @@ class SigningTests(unittest.TestCase):
         self.assertEqual(run('verify', '--folder', str(folder), '--target', 'win-x64', '--public-key', str(self.pub)), 0)
         (folder / 'version.json').write_text('{}')
         self.assertEqual(run('verify', '--folder', str(folder), '--target', 'win-x64', '--public-key', str(self.pub)), 4)
+
+
+class FakeHub(BaseHTTPRequestHandler):
+    """POST /api/release-sign as the developer hub answers it (HMAC check, manifest rules, Ed25519 with its own key).
+
+    server.mode: 'ok' signs with server.key; 'foreign' signs with server.other_key and names its id; 'foreign-same-id'
+    signs with server.other_key but names the trusted id; '503' answers {error: busy}. server.calls records the requests.
+    """
+
+    def log_message(self, *args):
+        pass
+
+    def answer(self, status: int, doc: dict):
+        body = json.dumps(doc).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        hub = self.server
+        raw = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+        if self.path != '/api/release-sign':
+            return self.answer(404, {'error': 'not_found'})
+        if len(raw) > 8 * 1024 * 1024:
+            return self.answer(413, {'error': 'too_large'})
+        try:
+            req = json.loads(raw)
+            payload = base64.b64decode(req['payload'], validate=True)
+            tag, kind, stamp, mac = req['tag'], req['kind'], req['timestamp'], req['signature']
+        except (ValueError, KeyError, TypeError):
+            return self.answer(400, {'error': 'bad_request'})
+        hub.calls.append({'kind': kind, 'tag': tag, 'payload': payload})
+        message = f'release-sign\n{tag}\n{kind}\n{hashlib.sha256(payload).hexdigest()}\n{stamp}'
+        expected = hmac.new(hub.hmac_key, message.encode(), hashlib.sha256).hexdigest()
+        if not isinstance(stamp, str) or not hmac.compare_digest(expected, str(mac)):
+            return self.answer(401, {'error': 'bad_signature'})
+        if kind not in ('integrity', 'manifest'):
+            return self.answer(400, {'error': 'bad_kind'})
+        if kind == 'manifest':
+            doc = json.loads(payload)
+            if doc.get('version') != tag or doc.get('channel') != 'official':
+                return self.answer(400, {'error': 'manifest_not_official'})
+        if hub.mode == '503':
+            return self.answer(503, {'error': 'signing_unavailable'})
+        key, pub = (hub.key, hub.pub) if hub.mode == 'ok' else (hub.other_key, hub.other_pub)
+        if hub.mode == 'foreign-same-id':
+            pub = hub.pub
+        work = Path(hub.work)
+        (work / 'msg.bin').write_bytes(payload)
+        subprocess.run(['openssl', 'pkeyutl', '-sign', '-inkey', str(key), '-rawin', '-in', str(work / 'msg.bin'),
+                        '-out', str(work / 'sig.bin')], check=True, capture_output=True)
+        self.answer(200, {'signature': base64.b64encode((work / 'sig.bin').read_bytes()).decode(),
+                          'keyId': ps.key_id(pub.read_bytes())})
+
+
+@unittest.skipUnless(HAS_OPENSSL, 'openssl is needed')
+class RemoteSignerTests(unittest.TestCase):
+    """--remote-signer against a fake hub on 127.0.0.1 holding a disposable key; the embedded key is pointed at its
+    public half for the test (an official build trusts only the embedded key)."""
+
+    HMAC_KEY = 'test-only-publish-key'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.key, self.pub = make_key(self.root, 'hub')
+        self.other_key, self.other_pub = make_key(self.root, 'other')
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), FakeHub)
+        self.server.hmac_key = self.HMAC_KEY.encode()
+        self.server.key, self.server.pub = self.key, self.pub
+        self.server.other_key, self.server.other_pub = self.other_key, self.other_pub
+        self.server.mode, self.server.calls, self.server.work = 'ok', [], str(self.root)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.hub_url = f'http://127.0.0.1:{self.server.server_address[1]}'
+        self.saved = ps.EMBEDDED_PUBLIC_KEY, ps.REMOTE_RETRY_WAIT
+        ps.EMBEDDED_PUBLIC_KEY, ps.REMOTE_RETRY_WAIT = str(self.pub), 0
+
+    def tearDown(self):
+        ps.EMBEDDED_PUBLIC_KEY, ps.REMOTE_RETRY_WAIT = self.saved
+        self.stop_hub()
+        self.tmp.cleanup()
+
+    def stop_hub(self):
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+
+    def env(self, **extra):
+        return {'HUB_URL': self.hub_url, 'RELEASE_PUBLISH_KEY': self.HMAC_KEY, **extra}
+
+    def sign(self, folder: Path, env=None, official=True, trusted=None, tag=None):
+        return quiet(ps.sign_folder, str(folder), 'win-x64', env or self.env(), official, trusted, True, tag)
+
+    def test_remote_sign_and_verify_pass(self):
+        folder = make_package(self.root, 'win-x64')
+        result = self.sign(folder)
+        self.assertEqual(result['keyId'], ps.key_id(self.pub.read_bytes()))
+        self.assertEqual(result['channel'], 'official')
+        self.assertEqual(ps.verify_folder(str(folder), 'win-x64', [self.pub.read_bytes()])['version'], '1.0.3')
+        # Integrity first, then the final manifest.json: the exact bytes now in the folder, with the tag of version.json.
+        self.assertEqual([c['kind'] for c in self.server.calls], ['integrity', 'manifest'])
+        self.assertEqual({c['tag'] for c in self.server.calls}, {'1.0.3'})
+        self.assertEqual(self.server.calls[0]['payload'], (folder / 'server/HNMO.integrity.json').read_bytes())
+        self.assertEqual(self.server.calls[1]['payload'], (folder / 'manifest.json').read_bytes())
+        self.assertFalse(any(b'PRIVATE KEY' in p.read_bytes() for p in folder.rglob('*') if p.is_file()))
+
+    def test_the_environment_switch_uses_the_hub_and_trusts_only_the_embedded_key(self):
+        folder = make_package(self.root, 'win-x64')
+        env = dict(os.environ, **self.env(HNMO_REMOTE_SIGNER='1'))
+        env.pop('HNMO_SIGNING_KEY', None)
+        env.pop('HNMO_SIGNING_KEY_FILE', None)
+        # The script's own embedded key is not the fake hub's key: the signature is refused (exit 3) after one request.
+        proc = subprocess.run([sys.executable, str(HERE / 'package-signing.py'), 'sign', '--folder', str(folder),
+                               '--target', 'win-x64', '--official', '--tag', '1.0.3'], env=env, capture_output=True,
+                              text=True)
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn('not the trusted key', proc.stderr)
+        self.assertEqual(len(self.server.calls), 1)
+        self.assertNotIn(self.HMAC_KEY, proc.stdout + proc.stderr)
+        self.assertFalse((folder / 'manifest.json.sig').exists())
+
+    def test_a_bad_hmac_fails(self):
+        folder = make_package(self.root, 'win-x64')
+        with self.assertRaises(ps.HubError) as e:
+            self.sign(folder, env=self.env(RELEASE_PUBLISH_KEY='a-wrong-key'))
+        self.assertIn('401', str(e.exception))
+        self.assertIn('bad_signature', str(e.exception))
+        self.assertEqual(len(self.server.calls), 1, 'a refused request is not retried')
+        self.assertFalse((folder / 'manifest.json.sig').exists())
+        # The command line prints the hub's error field (exit 5) and never the key.
+        env = dict(os.environ, **self.env(RELEASE_PUBLISH_KEY='a-wrong-key'))
+        proc = subprocess.run([sys.executable, str(HERE / 'package-signing.py'), 'sign', '--folder', str(folder),
+                               '--target', 'win-x64', '--official', '--remote-signer'], env=env, capture_output=True,
+                              text=True)
+        self.assertEqual(proc.returncode, 5, proc.stderr)
+        self.assertIn('bad_signature', proc.stderr)
+        self.assertNotIn('a-wrong-key', proc.stdout + proc.stderr)
+
+    def test_a_signature_from_a_different_key_fails(self):
+        folder = make_package(self.root, 'win-x64')
+        self.server.mode = 'foreign'
+        with self.assertRaises(ps.PolicyError) as e:
+            self.sign(folder)
+        self.assertIn(ps.key_id(self.other_pub.read_bytes()), str(e.exception))
+        self.assertFalse((folder / 'manifest.json.sig').exists())
+        self.server.mode = 'foreign-same-id'  # the right key id, but the signature is another key's
+        with self.assertRaises(ps.VerifyError):
+            self.sign(folder)
+        self.assertFalse((folder / 'manifest.json.sig').exists())
+
+    def test_a_hub_that_answers_503_fails(self):
+        folder = make_package(self.root, 'win-x64')
+        self.server.mode = '503'
+        with self.assertRaises(ps.HubError) as e:
+            self.sign(folder)
+        self.assertIn('503', str(e.exception))
+        self.assertIn('signing_unavailable', str(e.exception))
+        self.assertFalse((folder / 'manifest.json.sig').exists())
+
+    def test_a_network_error_is_retried_twice_then_fails(self):
+        folder = make_package(self.root, 'win-x64')
+        self.stop_hub()
+        with self.assertRaises(ps.HubError) as e:
+            self.sign(folder)
+        self.assertIn('3 attempts', str(e.exception))
+
+    def test_policy_official_only_matching_tag_and_configuration(self):
+        folder = make_package(self.root, 'win-x64')
+        with self.assertRaises(ps.PolicyError):
+            self.sign(folder, official=False)
+        with self.assertRaises(ps.PolicyError):
+            self.sign(folder, trusted=str(self.pub))
+        with self.assertRaises(ps.PolicyError):
+            self.sign(folder, tag='1.0.4')
+        with self.assertRaises(ps.PolicyError):
+            self.sign(folder, env={'HUB_URL': self.hub_url})
+        with self.assertRaises(ps.PolicyError):
+            self.sign(folder, env=self.env(HUB_URL='http://hub.example.invalid'))
+        self.assertEqual(self.server.calls, [])
 
 
 @unittest.skipUnless(HAS_GIT, 'git is needed')
