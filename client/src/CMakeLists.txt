@@ -472,6 +472,7 @@ add_executable(hnmo_s9_import
   "${CMAKE_CURRENT_SOURCE_DIR}/source/Render/Models/BmdModulusCipher.cpp"
 )
 target_compile_features(hnmo_s9_import PUBLIC cxx_std_20)
+target_compile_definitions(hnmo_s9_import PRIVATE HNMO_S9_IMPORT_CLI)
 target_include_directories(hnmo_s9_import PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/source"
   "${CMAKE_CURRENT_SOURCE_DIR}/dependencies/include"
