@@ -19,7 +19,7 @@ inline constexpr std::uint32_t kS9ImportConverterVersion = 6;
 inline constexpr std::size_t kMaxS9OzgFileBytes = 8u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9OzdFileBytes = 16u * 1024u * 1024u;
 inline constexpr std::size_t kMaxS9RecipeBytes = 256u * 1024u;
-inline constexpr std::size_t kMaxS9OutputCount = 512u;
+inline constexpr std::size_t kMaxS9OutputCount = 2048u;
 
 struct S9RecipeFrame
 {
@@ -88,4 +88,14 @@ std::optional<std::filesystem::path> FindActiveS9BundleDir(const std::filesystem
 // Resolves a normalized PNG relative path (e.g. "MainFrame_I1.png" or "tex/MainFrame_I1.png") inside an active bundle.
 std::optional<std::filesystem::path> ResolveS9BundleTexture(const std::filesystem::path& bundleDir,
                                                             const std::string& relativePng);
+
+struct MetadataEndpoint;
+
+// Ensures an up-to-date S9 bundle is available in cacheRoot:
+// 1. Reuses the active bundle if valid and containing all frames in DefaultS9Recipe().
+// 2. Otherwise imports from localDataS9Dir if it contains Interface/GFx.
+// 3. Otherwise fetches the recipe's .ozg/.ozd files from endpoint (/data/s9/Interface/GFx/...) and imports them.
+S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
+                                             const std::filesystem::path& localDataS9Dir = {},
+                                             const std::filesystem::path& cacheRoot = {});
 } // namespace GameLogic::SeasonNine
