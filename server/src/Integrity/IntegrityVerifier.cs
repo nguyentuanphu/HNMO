@@ -47,6 +47,13 @@ public static class IntegrityVerifier
     public static byte[]? LoadEmbeddedLicenceKeyPem() => LoadEmbeddedPem("licence-pub.pem");
 
     /// <summary>
+    /// Loads the previous build key (PEM, legacy-build-pub.pem): licences only. It signed licences before 1.0.4; it never
+    /// verifies the build or an update.
+    /// </summary>
+    /// <returns>The PEM bytes, or <c>null</c> if it isn't embedded.</returns>
+    public static byte[]? LoadEmbeddedLegacyBuildKeyPem() => LoadEmbeddedPem("legacy-build-pub.pem");
+
+    /// <summary>
     /// Verifies the build against a manifest and detached signature found in <paramref name="manifestDir"/>,
     /// re-hashing files relative to <paramref name="contentRoot"/>.
     /// </summary>

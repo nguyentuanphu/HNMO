@@ -57,6 +57,28 @@ public class PlayerLicenseTests
     [TearDown]
     public void TearDown() => Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._previousHub);
 
+    /// <summary>
+    /// 1.0.4 key switch: the build key is the hub-held release key (c98d42ed2e1127d3); the previous build key
+    /// (2a5f31c533c2509e) is still embedded, for licences only; a licence from an unknown key is still refused.
+    /// </summary>
+    [Test]
+    public void TheBuildKeyIsTheReleaseKeyAndThePreviousKeyStaysForLicencesOnly()
+    {
+        static string KeyId(byte[] pem)
+        {
+            var text = Encoding.ASCII.GetString(pem);
+            var body = string.Concat(text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("-----", StringComparison.Ordinal)));
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(body)))[..16].ToLowerInvariant();
+        }
+
+        Assert.That(KeyId(IntegrityVerifier.LoadEmbeddedPublicKeyPem()!), Is.EqualTo("c98d42ed2e1127d3"));
+        Assert.That(KeyId(IntegrityVerifier.LoadEmbeddedLegacyBuildKeyPem()!), Is.EqualTo("2a5f31c533c2509e"));
+
+        var unknown = PlayerLicense.CheckWithEmbeddedKeys(this.File("""{"licensee":"Minh","maxPlayers":200,"expires":null,"machine":null}"""), "abc", Today);
+        Assert.That(unknown.IsValid, Is.False, "a licence signed by a key that is not embedded");
+        Assert.That(unknown.MaximumPlayers, Is.EqualTo(PlayerLicense.DefaultMaximumPlayers));
+    }
+
     /// <summary>No file: the default of 10.</summary>
     [Test]
     public void WithoutLicenseTheDefaultApplies()

@@ -181,3 +181,9 @@ python3 client/web/tools/package-signing.py key-id <public pem>
 python3 client/web/tools/test_package_signing.py
 bash client/web/tools/hnmo/test-release-scripts.sh
 ```
+
+## 12. Key switch in 1.0.4 (8 Dec 2026)
+
+- `client/web/tools/hnmo/integrity-pub.pem` is now the hub-held release key, key id `c98d42ed2e1127d3`. The hub made it on 8 Dec 2026, and `GET /api/release-key` returns the same PEM. Its private half never leaves the hub.
+- The previous build key (key id `2a5f31c533c2509e`) has a lost private half, so it can sign nothing new. It is kept as `legacy-build-pub.pem` **for licences only**: `PlayerLicense.CheckWithEmbeddedKeys` tries the build key, then the hub licence key, then this legacy key, so licences signed before 1.0.4 stay valid. The legacy key never verifies the build integrity or an update; the updater trust set is unchanged (`integrity-pub.pem` + `update-keys/`).
+- 1.0.4 itself is shipped **unsigned**. Installs on 1.0.3 (unsigned) accept it. From 1.0.4 on, the launcher trusts the new key, so 1.0.5 can be the first signed release (hub signing plus the workflow patch).

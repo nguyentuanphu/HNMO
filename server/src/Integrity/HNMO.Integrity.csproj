@@ -27,6 +27,9 @@
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" Link="integrity-pub.pem" />
     <!-- The developer hub's licence key (public half), once the developer made it on the hub. -->
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\licence-pub.pem" Link="licence-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\licence-pub.pem')" />
+    <!-- The previous build key (key id 2a5f31c533c2509e), replaced in 1.0.4 by the hub-held release key. Its private half
+         is lost, so it signs nothing new; it stays only so licences signed with it before 1.0.4 remain valid. -->
+    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\legacy-build-pub.pem" Link="legacy-build-pub.pem" />
   </ItemGroup>
 
 </Project>
