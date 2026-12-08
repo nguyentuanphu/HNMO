@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
 	<!-- 
 		Microsoft ResX Schema
@@ -508,4 +508,6 @@
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>The Potion of Bless no longer raises the damage against monsters and players; it only does against Castle Siege gates and statues.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Add Chaos Card items and mixes</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Adds the four Chaos Cards (14-54, 14-92, 14-93, 14-95), wires the Chaos Card Master combination (MixType 40), and activates their in-game shop packages.</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode 1/2 quests and Episode 19 rewards</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the missing Episode 1 starter tutorial/supply steps and Episode 2 Chaos Castle preparation steps for NPC 257 and synchronizes all 120 Episode 19 random quest Experience and Zen rewards to the Season 6 server suite.</value></data>
 </root>
