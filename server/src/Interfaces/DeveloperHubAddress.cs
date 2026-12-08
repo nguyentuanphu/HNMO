@@ -13,7 +13,7 @@ using System;
 public static class DeveloperHubAddress
 {
     /// <summary>The hub's address unless <c>HNMO_DEVELOPER_HUB</c> names another.</summary>
-    public const string Default = "https://hnmobug.netlify.app";
+    public const string Default = "https://hnmo.au";
 
     /// <summary>The environment variable which names another hub, or turns the hub off.</summary>
     public const string EnvironmentVariableName = "HNMO_DEVELOPER_HUB";

@@ -74,7 +74,7 @@ A release is not finished when the package workflow is green. In this order:
    Cloudflare R2 with `client/web/tools/hnmo/upload-release.sh`: HNMO.zip, HNMO-macos.zip, HNMO-linux.deb and the
    `files/<sha256>` objects first, `manifest.json` last (a manifest means a complete release). It fails without the R2
    secrets, and with `version_conflict` if that version is already stored with other bytes. Check the run is green.
-4. **Latest release on the hub** (downloads at `hnmobug.netlify.app/download`, `/api/latest` and servers' update checks
+4. **Latest release on the hub** (downloads at `hnmo.au/download`, `/api/latest` and servers' update checks
    read this tag, not R2; skipping it made players download 1.0.0 after 1.0.1 was out). Automatic when the secrets exist:
    the release job's next step (`client/web/tools/hnmo/publish-latest.sh`) signs `{tag, timestamp}` and calls the hub's
    `POST /api/publish-release`, which checks every object of the release on R2 (archives, manifest, sample of files)
@@ -87,7 +87,7 @@ A release is not finished when the package workflow is green. In this order:
      in the GitHub repository's Actions secrets and in the hub site's Netlify environment variables. In GitHub also add
      `HUB_URL` (the hub site's `https://…` address) as a repository variable or secret. Never write the key in the repo,
      in a commit or in a chat. To change it, replace it in both places.
-   - Verify: `curl -sI https://hnmobug.netlify.app/download` redirects to `releases/<version>/HNMO.zip`.
+   - Verify: `curl -sI https://hnmo.au/download` redirects to `releases/<version>/HNMO.zip`.
 5. Tell the owner the version, the zip link, what was verified and what was not (Sydney time from `date`).
 
 Other lessons: the hub repo (`hnmobug`) is public, check a repo's visibility before pushing internal notes; cloud

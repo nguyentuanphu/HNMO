@@ -19,9 +19,9 @@ it has the download link and both ways to play.
 
 | System | Start the server |
 | --- | --- |
-| Windows | Extract [HNMO.zip](https://hnmobug.netlify.app/download) and open `Start HNMO.bat`. |
-| macOS (Apple Silicon and Intel) | Extract [HNMO-macos.zip](https://hnmobug.netlify.app/download?os=macos) and open `Start HNMO.app`. |
-| Ubuntu and Debian (x64 and ARM64) | Open [HNMO-linux.deb](https://hnmobug.netlify.app/download?os=linux) in the software installer, then open **HNMO** from the applications menu. |
+| Windows | Extract [HNMO.zip](https://hnmo.au/download) and open `Start HNMO.bat`. |
+| macOS (Apple Silicon and Intel) | Extract [HNMO-macos.zip](https://hnmo.au/download?os=macos) and open `Start HNMO.app`. |
+| Ubuntu and Debian (x64 and ARM64) | Open [HNMO-linux.deb](https://hnmo.au/download?os=linux) in the software installer, then open **HNMO** from the applications menu. |
 
 The server opens the game in your browser. The downloads include .NET and
 PostgreSQL. See the packaged `README.txt` for first launch and save locations.
