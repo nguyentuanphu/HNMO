@@ -75,12 +75,19 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
         }
 
         var result = Check(fileBytes, buildKey, machineId, today, legacyMachineId, season);
-        if (!result.IsValid && IntegrityVerifier.LoadEmbeddedLicenceKeyPem() is { } licenceKey)
+
+        // The hub's licence key, then the build key used before 1.0.4 (licences signed with it stay valid).
+        foreach (var otherKey in new[] { IntegrityVerifier.LoadEmbeddedLicenceKeyPem(), IntegrityVerifier.LoadEmbeddedLegacyBuildKeyPem() })
         {
-            var withLicenceKey = Check(fileBytes, licenceKey, machineId, today, legacyMachineId, season);
-            if (withLicenceKey.IsValid || !withLicenceKey.Message.Contains("signature", StringComparison.Ordinal))
+            if (result.IsValid || otherKey is null)
             {
-                return withLicenceKey;
+                continue;
+            }
+
+            var withOtherKey = Check(fileBytes, otherKey, machineId, today, legacyMachineId, season);
+            if (withOtherKey.IsValid || !withOtherKey.Message.Contains("signature", StringComparison.Ordinal))
+            {
+                return withOtherKey;
             }
         }
 
