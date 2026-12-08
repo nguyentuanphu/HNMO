@@ -122,7 +122,7 @@ public sealed class BonusEventsPlugIn :
         {
             if (candidate > localNow && RunsOn(ev, candidate.DayOfWeek))
             {
-                return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(candidate, DateTimeKind.Unspecified), zone);
+                return HostSettings.ConvertToUtc(candidate, zone);
             }
         }
 

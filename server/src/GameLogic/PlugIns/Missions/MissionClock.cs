@@ -107,10 +107,17 @@ public sealed class MissionClock
     {
         var local = day.ToDateTime(new TimeOnly(this.ResetHour, 0), DateTimeKind.Unspecified);
 
-        // A reset hour which doesn't exist on a daylight saving day starts an hour later.
+        // A reset hour which doesn't exist on a daylight saving day starts an hour later;
+        // if an hour happens twice on fall-back, use the earlier occurrence.
         while (this.TimeZone.IsInvalidTime(local))
         {
             local = local.AddHours(1);
+        }
+
+        if (this.TimeZone.IsAmbiguousTime(local))
+        {
+            var earlierOffset = this.TimeZone.GetAmbiguousTimeOffsets(local).Max();
+            return DateTime.SpecifyKind(local - earlierOffset, DateTimeKind.Utc);
         }
 
         return TimeZoneInfo.ConvertTimeToUtc(local, this.TimeZone);

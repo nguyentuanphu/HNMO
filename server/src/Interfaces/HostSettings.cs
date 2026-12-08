@@ -158,12 +158,13 @@ public sealed class HostSettings
 
     /// <summary>
     /// Gets or sets the host timezone ID for the admin panel and daily schedules.
-    /// Empty defaults to the computer's local timezone.
+    /// Empty defaults to Sydney (<c>Australia/Sydney</c>).
     /// </summary>
     public string TimeZoneId { get; set; } = string.Empty;
 
     /// <summary>
-    /// Resolves <paramref name="timeZoneId"/>, falling back to <see cref="TimeZoneInfo.Local"/> when empty or unknown.
+    /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
+    /// keep Sydney schedules until the host picks another zone.
     /// </summary>
     /// <param name="timeZoneId">The configured timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
@@ -183,17 +184,84 @@ public sealed class HostSettings
             }
         }
 
-        return TimeZoneInfo.Local;
+        foreach (var fallbackId in new[] { "Australia/Sydney", "AUS Eastern Standard Time" })
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(fallbackId);
+            }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+            }
+        }
+
+        return TimeZoneInfo.Utc;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="timeZoneId"/> is empty (uses the Sydney default) or names a valid system timezone.
+    /// </summary>
+    /// <param name="timeZoneId">The candidate timezone identifier.</param>
+    /// <returns><see langword="true"/> when empty or valid; otherwise <see langword="false"/>.</returns>
+    public static bool IsValidTimeZoneId(string? timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            return true;
+        }
+
+        try
+        {
+            _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,
-    /// defaulting to <see cref="TimeZoneInfo.Local"/> when not set.
+    /// defaulting to Sydney when not set.
     /// </summary>
     /// <returns>The active <see cref="TimeZoneInfo"/>.</returns>
     public static TimeZoneInfo CurrentTimeZone()
     {
         var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
         return ResolveTimeZone(settings?.TimeZoneId);
+    }
+
+    /// <summary>
+    /// Converts a UTC timestamp into the host's currently configured timezone.
+    /// </summary>
+    /// <param name="utc">The UTC timestamp.</param>
+    /// <returns>The timestamp in <see cref="CurrentTimeZone"/>.</returns>
+    public static DateTime ConvertFromUtc(DateTime utc)
+        => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), CurrentTimeZone());
+
+    /// <summary>
+    /// Converts an unspecified wall-clock timestamp in <paramref name="zone"/> (or <see cref="CurrentTimeZone"/>) to UTC,
+    /// advancing skipped DST gap times to the first valid minute and resolving ambiguous fall-back times to the earlier occurrence.
+    /// </summary>
+    /// <param name="local">The local wall-clock timestamp.</param>
+    /// <param name="zone">The target timezone, or <see langword="null"/> for <see cref="CurrentTimeZone"/>.</param>
+    /// <returns>The UTC instant.</returns>
+    public static DateTime ConvertToUtc(DateTime local, TimeZoneInfo? zone = null)
+    {
+        var resolvedZone = zone ?? CurrentTimeZone();
+        var wall = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        for (var minute = 0; minute < 24 * 60 && resolvedZone.IsInvalidTime(wall); minute++)
+        {
+            wall = wall.AddMinutes(1);
+        }
+
+        if (resolvedZone.IsAmbiguousTime(wall))
+        {
+            var earlierOffset = resolvedZone.GetAmbiguousTimeOffsets(wall).Max();
+            return DateTime.SpecifyKind(wall - earlierOffset, DateTimeKind.Utc);
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(wall, resolvedZone);
     }
 }

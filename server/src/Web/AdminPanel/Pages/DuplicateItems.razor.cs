@@ -21,8 +21,6 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DuplicateItems : ComponentBase
 {
-    private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
-
     private readonly Dictionary<Guid, string> _notes = [];
     private DuplicateItemsData _data = new();
     private DuplicateItemsConfiguration _configuration = new();
@@ -54,7 +52,7 @@ public partial class DuplicateItems : ComponentBase
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static string SydneyTime(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
+        HNMO.Interfaces.HostSettings.ConvertFromUtc(utc)
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private static string PlaceLabel(string place) => place switch
@@ -63,18 +61,6 @@ public partial class DuplicateItems : ComponentBase
         "vault" => L("vault", "rương"),
         _ => L("held (market, escrow or another vault page)", "đang giữ (chợ, ký gửi hoặc trang rương khác)"),
     };
-
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
 
     private async Task LoadAsync()
     {

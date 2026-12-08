@@ -48,11 +48,11 @@ else
                     }
                     else if (link.CodeExpiresAt is { } expiresAt)
                     {
-                        <span class="text-muted">@string.Format(Resources.ExternalLinkPending, expiresAt.ToLocalTime())</span>
+                        <span class="text-muted">@string.Format(Resources.ExternalLinkPending, HNMO.Interfaces.HostSettings.ConvertFromUtc(expiresAt))</span>
                     }
                 </td>
                 <td>@link.CharacterName</td>
-                <td>@link.LinkedAt?.ToLocalTime()</td>
+                <td>@(link.LinkedAt is { } linkedAt ? HNMO.Interfaces.HostSettings.ConvertFromUtc(linkedAt) : null)</td>
                 <td>
                     @if (this._confirmRemoveProvider == link.Provider)
                     {

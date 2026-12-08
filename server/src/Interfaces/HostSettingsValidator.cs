@@ -132,6 +132,11 @@ public static class HostSettingsValidator
             errors.Add("ServerProgram must be a program name only, without a folder.");
         }
 
+        if (!HostSettings.IsValidTimeZoneId(settings.TimeZoneId))
+        {
+            errors.Add($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.");
+        }
+
         return errors;
     }
 
