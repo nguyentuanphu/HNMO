@@ -1,3 +1,4 @@
+import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
@@ -1293,7 +1294,7 @@ function render(): void {
   }
   if (!realm.classes.length) empty("classes");
   element("updated").textContent =
-    `${t("updated")}: ${new Date(snapshot!.updatedAt).toLocaleString(language, { timeZone: "Australia/Sydney" })} · Sydney`;
+    `${t("updated")}: ${new Date(snapshot!.updatedAt).toLocaleString(language, { timeZone: getHostTimeZone() })} · Sydney`;
 }
 async function refreshItemHistoryLink(): Promise<void> {
   const link = document.getElementById("home-item-history");
@@ -1742,7 +1743,7 @@ function renderBosses(): void {
     if (boss.alive) {
       card.append(node("p", `${t("bossesAlive")} ${bossCountdown(boss.alive.despawnAt)} (${boss.alive.x}, ${boss.alive.y})`, "boss-when"));
     } else if (boss.nextSpawn) {
-      const when = node("p", `${t("bossesNext")}: ${bossClock(boss.nextSpawn, "Australia/Sydney")} (Sydney) · ${t("bossesIn")} ${bossCountdown(boss.nextSpawn)}`, "boss-when");
+      const when = node("p", `${t("bossesNext")}: ${bossClock(boss.nextSpawn, getHostTimeZone())} (Sydney) · ${t("bossesIn")} ${bossCountdown(boss.nextSpawn)}`, "boss-when");
       when.dataset.next = String(boss.nextSpawn);
       card.append(when);
       card.append(node("p", `${t("bossesYourTime")}: ${bossClock(boss.nextSpawn)}`));
@@ -1759,8 +1760,8 @@ function renderBosses(): void {
     const kill = boss.lastKill;
     if (kill) {
       const head = kill.killed
-        ? `${t("bossesLastKill")}: ${bossClock(kill.endedAt, "Australia/Sydney")} (Sydney)${kill.lastHit ? ` · ${t("bossesLastHit")}: ${kill.lastHit}` : ""}`
-        : `${t("bossesLastKill")}: ${bossClock(kill.endedAt, "Australia/Sydney")} (Sydney) · ${t("bossesLeft")}`;
+        ? `${t("bossesLastKill")}: ${bossClock(kill.endedAt, getHostTimeZone())} (Sydney)${kill.lastHit ? ` · ${t("bossesLastHit")}: ${kill.lastHit}` : ""}`
+        : `${t("bossesLastKill")}: ${bossClock(kill.endedAt, getHostTimeZone())} (Sydney) · ${t("bossesLeft")}`;
       card.append(node("p", head));
       const top = document.createElement("ol");
       top.className = "boss-top";
@@ -1771,7 +1772,7 @@ function renderBosses(): void {
   }
 
   const news = clear("bosses-news");
-  for (const item of data?.announcements ?? []) news.append(node("li", `${bossClock(item.at, "Australia/Sydney")} — ${(language === "vi" ? item.textVi : item.textEn) || item.textEn}`));
+  for (const item of data?.announcements ?? []) news.append(node("li", `${bossClock(item.at, getHostTimeZone())} — ${(language === "vi" ? item.textVi : item.textEn) || item.textEn}`));
 
   element("bosses-week-ends").textContent = data?.week ? `${t("bossesWeekEnds")} ${bossCountdown(data.week.ends)}` : "";
   for (const [target, rankings, withCoins] of [["bosses-week", data?.week?.rankings, false], ["bosses-last-week", data?.lastWeek?.winners, true]] as const) {
@@ -1877,7 +1878,7 @@ function renderGuilds(): void {
     on ? (data?.guilds ?? []).map((g, index) => [index + 1, g.name, g.level, members(g.members), format(g.xp)]) : [], on ? t("guildsNone") : "");
   const sieges = clear("guilds-sieges");
   if (on) {
-    for (const siege of data?.sieges ?? []) sieges.append(node("li", `${bossClock(siege.at, "Australia/Sydney")} — ${siege.name}`));
+    for (const siege of data?.sieges ?? []) sieges.append(node("li", `${bossClock(siege.at, getHostTimeZone())} — ${siege.name}`));
     if (!data?.sieges?.length) sieges.append(node("li", t("guildsNoSieges"), "muted"));
   }
   table("guilds-levels", [[t("guildsLevel"), false], [t("guildsXp"), true], [t("guildsBuff"), false]],
@@ -1937,9 +1938,9 @@ function renderCommunity(): void {
     box.append(node("strong", (language === "vi" ? event.titleVi : event.titleEn) || event.titleEn || event.titleVi));
     const description = (language === "vi" ? event.descriptionVi : event.descriptionEn) || event.descriptionEn;
     if (description) box.append(node("p", description, "muted"));
-    const span = event.phase === "Upcoming" && event.start ? `${t("communityUpcoming")} ${bossClock(event.start, "Australia/Sydney")}`
+    const span = event.phase === "Upcoming" && event.start ? `${t("communityUpcoming")} ${bossClock(event.start, getHostTimeZone())}`
       : event.phase === "Ended" ? t("communityEnded")
-        : `${t("communityOpen")}${event.end ? ` ${t("communityUntil")} ${bossClock(event.end, "Australia/Sydney")}` : ""}`;
+        : `${t("communityOpen")}${event.end ? ` ${t("communityUntil")} ${bossClock(event.end, getHostTimeZone())}` : ""}`;
     const reward = rewardLine(event.reward);
     box.append(node("p", [span, reward ? `${t("communityReward")}: ${reward}` : ""].filter((p) => p).join(" · ")));
     if (event.winners.length) box.append(node("p", `${t("communityWinnersHow")}: ${event.winners.join(", ")}`, "muted"));
@@ -1948,7 +1949,7 @@ function renderCommunity(): void {
   if (on && !data?.events?.length) events.append(node("p", t("communityNoEvents"), "muted"));
   const highlights = clear("social-highlights");
   for (const item of on ? data?.highlights ?? [] : []) {
-    highlights.append(node("li", `${bossClock(item.at, "Australia/Sydney")} — ${(language === "vi" ? item.textVi : item.textEn) || item.textEn}`));
+    highlights.append(node("li", `${bossClock(item.at, getHostTimeZone())} — ${(language === "vi" ? item.textVi : item.textEn) || item.textEn}`));
   }
   if (on && !data?.highlights?.length) highlights.append(node("li", t("communityNoHighlights"), "muted"));
 }
@@ -2046,7 +2047,7 @@ function renderTopRaces(): void {
     box.dataset.race = race.id;
     box.append(node("h4", raceTitle(race)));
     box.append(node("p", raceAbout(race), "muted"));
-    box.append(node("p", `${t("racesEnds").replace("%s", raceCountdown(entry.end))} · ${t("racesEndsAt").replace("%s", bossClock(entry.end, "Australia/Sydney")).replace("%s", bossClock(entry.end))}`, "race-time"));
+    box.append(node("p", `${t("racesEnds").replace("%s", raceCountdown(entry.end))} · ${t("racesEndsAt").replace("%s", bossClock(entry.end, getHostTimeZone())).replace("%s", bossClock(entry.end))}`, "race-time"));
     for (const table of entry.tables) {
       if (table.cls >= 0 && race.scope === "PerClass") box.append(node("h5", raceClass(table.cls)));
       box.append(raceTable(race.kind, table.lines));
@@ -2067,7 +2068,7 @@ function renderTopRaces(): void {
   if (on && !data?.races?.length) running.append(node("p", t("racesNone"), "muted"));
   const upcoming = clear("races-upcoming");
   for (const entry of on ? data?.upcoming ?? [] : []) {
-    upcoming.append(node("li", `${raceTitle(entry.race)} · ${raceAbout(entry.race)} · ${t("racesStarts").replace("%s", bossClock(entry.start, "Australia/Sydney")).replace("%s", bossClock(entry.start))}`));
+    upcoming.append(node("li", `${raceTitle(entry.race)} · ${raceAbout(entry.race)} · ${t("racesStarts").replace("%s", bossClock(entry.start, getHostTimeZone())).replace("%s", bossClock(entry.start))}`));
   }
   element("races-upcoming-panel").hidden = !on || !data?.upcoming?.length;
   const history = clear("races-history");
@@ -2077,7 +2078,7 @@ function renderTopRaces(): void {
       if (!first) return "";
       return `${table.cls >= 0 ? `${raceClass(table.cls)}: ` : ""}${first.name} (${raceValue(result.kind, first.value)})`;
     }).filter((w) => w.length > 0);
-    history.append(node("li", `${bossClock(result.end, "Australia/Sydney")} — ${raceTitle(result)}: ${winners.length > 0 ? winners.join(", ") : t("racesNobodyTook")}`));
+    history.append(node("li", `${bossClock(result.end, getHostTimeZone())} — ${raceTitle(result)}: ${winners.length > 0 ? winners.join(", ") : t("racesNobodyTook")}`));
   }
   if (on && !data?.history?.length) history.append(node("li", t("racesNoHistory"), "muted"));
 }
@@ -2129,8 +2130,8 @@ function renderGiftCodes(): void {
     if (r.minLevel > 0 || r.maxLevel > 0) rules.push(t("giftLevels").replace("%s", `${r.minLevel > 0 ? r.minLevel : 1}-${r.maxLevel > 0 ? r.maxLevel : "∞"}`));
     if (r.classes.length > 0) rules.push(r.classes.map((c) => raceClass(c)).join(", "));
     if (typeof code.usesLeft === "number") rules.push(t("giftLeft").replace("%s", format(code.usesLeft)));
-    if (r.start && r.start > Date.now()) rules.push(t("giftFrom").replace("%s", bossClock(r.start, "Australia/Sydney")).replace("%s", bossClock(r.start)));
-    if (r.end) rules.push(t("giftUntil").replace("%s", bossClock(r.end, "Australia/Sydney")).replace("%s", bossClock(r.end)));
+    if (r.start && r.start > Date.now()) rules.push(t("giftFrom").replace("%s", bossClock(r.start, getHostTimeZone())).replace("%s", bossClock(r.start)));
+    if (r.end) rules.push(t("giftUntil").replace("%s", bossClock(r.end, getHostTimeZone())).replace("%s", bossClock(r.end)));
     box.append(node("p", rules.join(" · "), "muted gift-rules"));
     list.append(box);
   }
@@ -2378,7 +2379,7 @@ function renderTimetable(): void {
   }
 
   notice.textContent = "";
-  const tz = timetableData.timeZone || "Australia/Sydney";
+  const tz = timetableData.timeZone || getHostTimeZone();
   const rows = timetableData.entries
     .filter((entry) => timetableFilter === "all" || entry.category === timetableFilter)
     .map((entry) => {
@@ -2434,6 +2435,7 @@ async function refreshTimetable(): Promise<void> {
     const data = (await response.json()) as PublicTimetable;
     if (typeof data !== "object" || data === null || !Array.isArray(data.entries)) throw new Error("Invalid timetable");
     timetableData = data;
+    if (typeof data.timeZone === "string") setHostTimeZone(data.timeZone);
   } catch {
     timetableData = null;
   }
@@ -2481,7 +2483,7 @@ function renderLuckyNumber(): void {
   notice.textContent = "";
   const exactPrize = `${luckyData.prizes.exact.coins} ${luckyData.prizes.exact.coinType}` +
     (luckyData.prizes.exact.jewelCount > 0 ? ` + ${luckyData.prizes.exact.jewelCount}x ${luckyData.prizes.exact.jewelName}` : "");
-  drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || "Australia/Sydney" }).format(luckyData.nextDrawAt)}`;
+  drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
   summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact · ${exactPrize}`;
   table(
     "lucky-draws",
@@ -2541,7 +2543,7 @@ function renderMarriage(): void {
     marriageData.couples.map((c) => [
       `${c.partnerA} ♥ ${c.partnerB}`,
       c.title || "—",
-      new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { dateStyle: "medium", timeZone: "Australia/Sydney" }).format(c.marriedAt),
+      new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { dateStyle: "medium", timeZone: getHostTimeZone() }).format(c.marriedAt),
       c.days,
     ]),
     t("marriageNone"),
@@ -2622,7 +2624,7 @@ function renderMarket(): void {
       .replace("{sell}", `${rules.accessFee.toLocaleString()} ${rules.accessCoin ?? "WCoinC"}`)
       .replace("{tax}", String(rules.feePercent ?? 0))
     : "";
-  const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" });
+  const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: getHostTimeZone() });
   const rows = listings.map((l) => {
     const nm = (vi ? l.item.NameVi : l.item.NameEn) || l.item.NameEn;
     return [
@@ -2760,7 +2762,7 @@ function renderCatchup(): void {
   if (!data.enabled) { notice.textContent = t("cuOff"); return; }
   notice.textContent = "";
 
-  const fmt = new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" });
+  const fmt = new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: getHostTimeZone() });
   if (data.levelCap?.enabled) {
     const l = data.levelCap;
     const card = node("article", "panel");
@@ -2829,7 +2831,7 @@ function renderSeasonPlan(): void {
   if (!data.enabled) { notice.textContent = t("spOff"); return; }
   notice.textContent = "";
 
-  const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" });
+  const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: getHostTimeZone() });
   for (const st of data.stages ?? []) {
     const card = node("article", "panel");
     const status = st.unlocked ? t("spOpen") : t("spLocked");

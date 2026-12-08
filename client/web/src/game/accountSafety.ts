@@ -12,6 +12,7 @@
 //    its unlock with the PIN); /lockitem and /unlockitem do the same from the chat (the desktop has only those).
 
 import { read, type PacketValues } from '../net/packets.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { Storage } from './inventory.js';
 import { translate } from '../i18n.js';
 import { showConfirm } from '../ui/gameDialogs.js';
@@ -197,6 +198,6 @@ export class AccountSafety {
 
   /** A time in Sydney time. */
   static sydney(iso: string): string {
-    return new Intl.DateTimeFormat(undefined, { timeZone: 'Australia/Sydney', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(Date.parse(iso));
+    return new Intl.DateTimeFormat(undefined, { timeZone: getHostTimeZone(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(Date.parse(iso));
   }
 }

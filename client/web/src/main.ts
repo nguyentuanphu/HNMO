@@ -1,6 +1,7 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
 import { SpeechBalloons } from './game/speechBalloons.js';
+import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { applyGameName, loadGameName } from './gameName.js';
 import * as THREE from 'three';
@@ -2993,8 +2994,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
   let vipEnabled = true;
-  void fetch('/api/website/settings/public').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean } | null) => {
+  void fetch('/api/website/settings/public').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
     if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
+    if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;

@@ -727,6 +727,33 @@ public class VipWalletTests
         Assert.That(this._store.Data.RemovalIntents, Is.Empty);
     }
 
+    /// <summary>Changing the host timezone near midnight allows only one daily bonus within 24 hours UTC per account.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DailyBonusPreventsDoubleClaimWhenZoneChangesNearMidnightAsync()
+    {
+        var activeZone = HNMO.Interfaces.HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+        var beforeHcmCross = new DateTime(2026, 11, 17, 12, 55, 0, DateTimeKind.Utc); // 2026-11-17 19:55 ICT / 23:55 AEDT
+        await this.BuyAsync(Guid.NewGuid(), Now).ConfigureAwait(false);
+        var rewards = new VipDailyCoins(this._provider, this._game, this._wallet, this._store, NullLogger.Instance, resolveTimeZone: () => activeZone);
+
+        var first = await rewards.ClaimAsync(this._context, this._account, beforeHcmCross).ConfigureAwait(false);
+        Assert.That((first.Status, first.Amount), Is.EqualTo(("DailyApplied", 10)));
+
+        // Host switches timezone from Asia/Ho_Chi_Minh to Australia/Sydney just across Sydney midnight (10 min later -> Nov 18 AEDT).
+        activeZone = HNMO.Interfaces.HostSettings.ResolveTimeZone("Australia/Sydney");
+        var afterSydneyMidnight = beforeHcmCross.AddMinutes(10); // 13:05 UTC = 2026-11-18 00:05 AEDT
+        var blocked = await rewards.ClaimAsync(this._context, this._account, afterSydneyMidnight).ConfigureAwait(false);
+        Assert.That(blocked.Status, Is.EqualTo("AlreadyClaimed"));
+        Assert.That(await this._context.GetPendingCashShopCoinGrantsAsync(this._account.GetId()).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        // Exactly 24h UTC later, another claim succeeds in the new zone.
+        var after24h = beforeHcmCross.AddHours(24);
+        var next = await rewards.ClaimAsync(this._context, this._account, after24h).ConfigureAwait(false);
+        Assert.That((next.Status, next.Amount), Is.EqualTo(("DailyApplied", 10)));
+        Assert.That(await this._context.GetPendingCashShopCoinGrantsAsync(this._account.GetId()).ConfigureAwait(false), Has.Count.EqualTo(2));
+    }
+
     private ValueTask<VipWalletResult> BuyAsync(Guid operation, DateTime now)
         => this._wallet.PurchaseAsync(this._context, this._account, operation, 1, 7, now, () => this._context.SaveChangesAsync());
 }

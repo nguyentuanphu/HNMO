@@ -73,16 +73,16 @@ public static class HostSettingsStore
             return null;
         }
 
-        for (var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             try
             {
                 using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 return JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
             }
-            catch (IOException) when (attempt < 2)
+            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
             {
-                System.Threading.Thread.Sleep(5);
+                System.Threading.Thread.Sleep((attempt + 1) * 10);
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -148,16 +148,16 @@ public static class HostSettingsStore
             {
                 var json = JsonSerializer.Serialize(settings, JsonOptions);
                 File.WriteAllText(tempPath, json);
-                for (var attempt = 0; attempt < 5; attempt++)
+                for (var attempt = 0; attempt < 12; attempt++)
                 {
                     try
                     {
                         File.Move(tempPath, fullPath, overwrite: true);
                         break;
                     }
-                    catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+                    catch (Exception ex) when (attempt < 11 && ex is IOException or UnauthorizedAccessException)
                     {
-                        System.Threading.Thread.Sleep(5);
+                        System.Threading.Thread.Sleep((attempt + 1) * 10);
                     }
                 }
             }

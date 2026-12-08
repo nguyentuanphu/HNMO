@@ -61,16 +61,18 @@ public static class TimetableEngine
     /// <param name="utcNow">The current UTC time.</param>
     /// <param name="sources">The enabled event/invasion/boss sources.</param>
     /// <param name="findGmWinners">Recent Find the GM winners.</param>
+    /// <param name="effectiveTimeZone">Optional host time zone overriding <see cref="TimetableConfiguration.TimeZoneId"/> so live and web views stay aligned.</param>
     /// <returns>The computed snapshot.</returns>
     public static TimetableSnapshot BuildSnapshot(
         TimetableConfiguration configuration,
         bool enabled,
         DateTime utcNow,
         IEnumerable<TimetableSourceItem> sources,
-        IReadOnlyList<FindGmWinnerEntry> findGmWinners)
+        IReadOnlyList<FindGmWinnerEntry> findGmWinners,
+        TimeZoneInfo? effectiveTimeZone = null)
     {
         utcNow = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        var timeZone = ResolveTimeZone(configuration.TimeZoneId);
+        var timeZone = effectiveTimeZone ?? ResolveTimeZone(configuration.TimeZoneId);
         var merged = new Dictionary<string, TimetableSourceItem>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var source in sources)
@@ -179,7 +181,9 @@ public static class TimetableEngine
         {
             Enabled = enabled,
             NowUtc = utcNow,
-            TimeZoneId = string.IsNullOrWhiteSpace(configuration.TimeZoneId) ? "Australia/Sydney" : configuration.TimeZoneId,
+            TimeZoneId = effectiveTimeZone is not null
+                ? effectiveTimeZone.Id
+                : string.IsNullOrWhiteSpace(configuration.TimeZoneId) ? "Australia/Sydney" : configuration.TimeZoneId,
             Entries = computed,
             FindGmWinners = findGmWinners,
         };

@@ -8,6 +8,7 @@
 // button sends HnmoWorldBossesAction (F5 0D).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -55,7 +56,6 @@ interface BossesModel extends RmlModel {
 }
 
 const ACTION = { ClaimRewards: 1 } as const;
-const SYDNEY = 'Australia/Sydney';
 
 function locale(): string { return currentLanguage() === 'vi' ? 'vi-VN' : 'en-AU'; }
 
@@ -228,7 +228,7 @@ export class WorldBossWindow {
     if (!boss.nextSpawn) return { status: tr('No spawn planned.'), when: '', mine: '' };
     return {
       status: tr('Next: in %s', countdown(now, boss.nextSpawn)),
-      when: tr('%s Sydney time (%s your time)', clockText(boss.nextSpawn, SYDNEY), clockText(boss.nextSpawn)),
+      when: tr('%s Sydney time (%s your time)', clockText(boss.nextSpawn, getHostTimeZone()), clockText(boss.nextSpawn)),
       mine: '',
     };
   }

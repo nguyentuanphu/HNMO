@@ -29,6 +29,11 @@
     <div id="host-settings-status" class="alert alert-success" role="status">@this._statusMessage</div>
 }
 
+@if (!string.IsNullOrEmpty(this._timeZoneNotice))
+{
+    <div id="host-settings-timezone-restart-notice" class="alert alert-warning" role="status">@this._timeZoneNotice</div>
+}
+
 <div class="alert alert-warning py-2">@Resources.HostSettingsRestartNote</div>
 
 @if (!this.IsHostComputer)
@@ -145,6 +150,17 @@
             <div class="col-md-4">
                 <label class="form-label" title="Game server executable name">ServerProgram</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerProgram" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="host-settings-timezone">@L("Host timezone", "Múi giờ máy chủ")</label>
+                <select id="host-settings-timezone" class="form-select" @bind="this._settings.TimeZoneId">
+                    <option value="">@L("Sydney default (Australia/Sydney)", "Mặc định (Sydney — Australia/Sydney)")</option>
+                    @foreach (var tz in this._timeZones)
+                    {
+                        <option value="@tz.Id">@tz.DisplayName</option>
+                    }
+                </select>
+                <div class="form-text">@L("Used for events, daily claims, timetable, and web timers. Restart game servers after changing.", "Dùng cho lịch sự kiện, nhận thưởng ngày, bảng lịch và giờ web. Hãy khởi động lại các máy chủ game sau khi đổi.")</div>
             </div>
         </div>
     </div>

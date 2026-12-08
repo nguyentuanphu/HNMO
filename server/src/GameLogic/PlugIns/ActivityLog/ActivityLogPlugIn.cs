@@ -28,6 +28,7 @@ public sealed partial class ActivityLogPlugIn :
 {
     private static readonly ActivityLogConfiguration DefaultConfiguration = new();
     private long _lastArchiveTicks;
+    private ILogger? _logger;
     private StoreBinding? _store;
 
     /// <inheritdoc />
@@ -93,12 +94,13 @@ public sealed partial class ActivityLogPlugIn :
     {
         var cfg = this.EffectiveConfig();
         var logger = gameContext.LoggerFactory.CreateLogger<ActivityLogPlugIn>();
+        Volatile.Write(ref this._logger, logger);
         var binding = Volatile.Read(ref this._store);
         if (binding is not null)
         {
             try
             {
-                binding.Store.FlushPending();
+                binding.Store.FlushPending(logger);
             }
             catch (Exception ex)
             {
@@ -331,8 +333,29 @@ public sealed partial class ActivityLogPlugIn :
         var binding = Volatile.Read(ref this._store);
         if (binding is null || !string.Equals(binding.FileName, cfg.FileName, StringComparison.Ordinal))
         {
-            binding = new(cfg.FileName, ActivityLogStore.Open(cfg.FileName));
-            Volatile.Write(ref this._store, binding);
+            var next = new StoreBinding(cfg.FileName, ActivityLogStore.Open(cfg.FileName));
+            var previous = Interlocked.CompareExchange(ref this._store, next, binding);
+            if (previous == binding)
+            {
+                if (previous is not null && !string.Equals(previous.FileName, next.FileName, StringComparison.Ordinal))
+                {
+                    var logger = Volatile.Read(ref this._logger) ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+                    try
+                    {
+                        previous.Store.FlushPending(logger);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Activity log batch for {FileName} could not be stored when switching log files.", previous.FileName);
+                    }
+                }
+
+                binding = next;
+            }
+            else
+            {
+                binding = Volatile.Read(ref this._store) ?? next;
+            }
         }
 
         binding.Store.Enqueue(entry, cfg.RetentionDays);

@@ -1,4 +1,6 @@
 /** Fictional preview fixtures. None of these identifiers belongs to a live account. */
+import { getHostTimeZone } from './hostTimeZone.js';
+
 export type HubLanguage = 'en' | 'vi';
 export type Localized = readonly [string, string];
 export interface HubItem { id: string; name: Localized; character: string; storage: Localized; world: string; attack: number; defense: number; speed: number; expires: string | null; locked: boolean }
@@ -22,4 +24,4 @@ export const hubEvents: readonly HubEvent[] = [
   { id: 'EVT-009', traceId: '', kind: 'boss', at: '2026-11-21T12:00:00Z', character: 'Explorer', location: 'Dungeon', slot: '—', description: ['Example boss defeated with the party.', 'Hạ gục trùm mẫu cùng tổ đội.'] },
 ];
 export function localized(value: Localized, language: HubLanguage): string { return value[language === 'vi' ? 1 : 0]; }
-export function hubTime(value: string, language: HubLanguage): string { return new Intl.DateTimeFormat(language === 'vi' ? 'vi-VN' : 'en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)); }
+export function hubTime(value: string, language: HubLanguage): string { return new Intl.DateTimeFormat(language === 'vi' ? 'vi-VN' : 'en-AU', { timeZone: getHostTimeZone(), dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)); }

@@ -9,6 +9,7 @@
 import { deviceId } from '../deviceId.js';
 import { giftCodeIdentityText } from '../giftCodeIdentity.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -58,7 +59,7 @@ function coinName(type: CoinType): string {
 
 /** A time in Sydney time, e.g. "Fri 20 Nov 18:00". */
 function sydney(ms: number): string {
-  return new Intl.DateTimeFormat(locale(), { timeZone: 'Australia/Sydney', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+  return new Intl.DateTimeFormat(locale(), { timeZone: getHostTimeZone(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
 }
 
 /** A time in the player's own time zone. */

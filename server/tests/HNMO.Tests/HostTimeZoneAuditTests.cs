@@ -12,6 +12,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Economy;
@@ -109,18 +110,32 @@ public sealed class HostTimeZoneAuditTests
         Assert.That(Directory.GetFiles(this._tempDir, "*.tmp"), Is.Empty);
     }
 
-    /// <summary>TZ-04: Documents baseline divergence: empty HostSettings uses Sydney whereas empty SystemConfiguration defaults to UTC.</summary>
+    /// <summary>TZ-04: Unified server timezone defaults to Sydney when empty and follows HostSettings.TimeZoneId across Program and GameContext.</summary>
     [Test]
-    public void Tz04BaselineDualSettingBehaviorIsDeterministic()
+    public void Tz04UnifiedServerTimeZoneDefaultsToSydneyAndFollowsHostSettings()
     {
-        var sydney = HostSettings.ResolveTimeZone(string.Empty);
-        Assert.That(sydney.BaseUtcOffset, Is.EqualTo(TimeSpan.FromHours(10)));
+        var sydney = HostSettings.ResolveTimeZone("Australia/Sydney");
+        var missingPath = Path.Combine(this._tempDir, "missing-hnmo-settings.json");
+        Assert.That(HNMO.Startup.Program.ResolveUnifiedServerTimeZone(missingPath).Id, Is.EqualTo(sydney.Id));
 
-        var sysCfg = new SystemConfiguration();
-        var serverTz = string.IsNullOrWhiteSpace(sysCfg.TimeZoneId)
-            ? TimeZoneInfo.Utc
-            : TimeZoneInfo.FindSystemTimeZoneById(sysCfg.TimeZoneId);
-        Assert.That(serverTz.Id, Is.EqualTo(TimeZoneInfo.Utc.Id));
+        var settingsPath = Path.Combine(this._tempDir, "hnmo-settings.json");
+        HostSettingsStore.Save(settingsPath, new HostSettings { TimeZoneId = string.Empty });
+        Assert.That(HNMO.Startup.Program.ResolveUnifiedServerTimeZone(settingsPath).Id, Is.EqualTo(sydney.Id));
+
+        var hcm = HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+        HostSettingsStore.Save(settingsPath, new HostSettings { TimeZoneId = "Asia/Ho_Chi_Minh" });
+        Assert.That(HNMO.Startup.Program.ResolveUnifiedServerTimeZone(settingsPath).Id, Is.EqualTo(hcm.Id));
+
+        var defaultGameContext = (GameContext)GameContextTestHelper.CreateGameContext([]);
+        try
+        {
+            Assert.That(defaultGameContext.ServerTimeZone.Id, Is.EqualTo(HostSettings.CurrentTimeZone().Id));
+        }
+        finally
+        {
+            defaultGameContext.StopPeriodicTasks();
+            defaultGameContext.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>TZ-05: Non-DST timezone Asia/Ho_Chi_Minh maintains exact +07:00 boundaries year-round.</summary>
@@ -373,17 +388,24 @@ public sealed class HostTimeZoneAuditTests
         Assert.That(clock.MonthKey(afterJump), Is.EqualTo("2026-10"));
     }
 
-    /// <summary>TZ-23: VipDailyCoins reference keys roll over at Sydney midnight and prevent rapid double claims in same Sydney day.</summary>
+    /// <summary>TZ-23: VipDailyCoins reference keys roll over at configured host midnight and prevent rapid double claims.</summary>
     [Test]
-    public void Tz23VipDailyCoinsReferenceKeysFollowSydneyMidnight()
+    public void Tz23VipDailyCoinsReferenceKeysFollowHostMidnight()
     {
+        var sydney = HostSettings.ResolveTimeZone("Australia/Sydney");
         var accountId = Guid.NewGuid();
         var day1Late = new DateTime(2026, 11, 15, 12, 59, 0, DateTimeKind.Utc); // 2026-11-15 23:59 AEDT
         var day1Early = new DateTime(2026, 11, 15, 1, 0, 0, DateTimeKind.Utc); // 2026-11-15 12:00 AEDT
         var day2Start = new DateTime(2026, 11, 15, 13, 0, 0, DateTimeKind.Utc); // 2026-11-16 00:00 AEDT
 
-        Assert.That(VipDailyCoins.ReferenceFor(accountId, day1Early), Is.EqualTo(VipDailyCoins.ReferenceFor(accountId, day1Late)));
-        Assert.That(VipDailyCoins.ReferenceFor(accountId, day2Start), Is.Not.EqualTo(VipDailyCoins.ReferenceFor(accountId, day1Late)));
+        Assert.That(VipDailyCoins.ReferenceFor(accountId, day1Early, sydney), Is.EqualTo(VipDailyCoins.ReferenceFor(accountId, day1Late, sydney)));
+        Assert.That(VipDailyCoins.ReferenceFor(accountId, day2Start, sydney), Is.Not.EqualTo(VipDailyCoins.ReferenceFor(accountId, day1Late, sydney)));
+
+        var hcm = HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+        var hcmDay1Late = new DateTime(2026, 11, 15, 16, 59, 0, DateTimeKind.Utc); // 2026-11-15 23:59 ICT
+        var hcmDay2Start = new DateTime(2026, 11, 15, 17, 0, 0, DateTimeKind.Utc); // 2026-11-16 00:00 ICT
+        Assert.That(VipDailyCoins.ReferenceFor(accountId, day2Start, hcm), Is.EqualTo(VipDailyCoins.ReferenceFor(accountId, hcmDay1Late, hcm)));
+        Assert.That(VipDailyCoins.ReferenceFor(accountId, hcmDay2Start, hcm), Is.Not.EqualTo(VipDailyCoins.ReferenceFor(accountId, hcmDay1Late, hcm)));
     }
 
     /// <summary>TZ-24: Cash Shop grants and storage items compare expiry strictly in UTC regardless of timezone offsets.</summary>
@@ -535,5 +557,35 @@ public sealed class HostTimeZoneAuditTests
         var leapUtc = new DateTime(2028, 2, 28, 13, 30, 0, DateTimeKind.Utc); // 2028-02-29 00:30 AEDT
         Assert.That(sydneyClock.Day(leapUtc), Is.EqualTo(new DateOnly(2028, 2, 29)));
         Assert.That(sydneyClock.DaysInMonth(leapUtc), Is.EqualTo(29));
+    }
+
+    /// <summary>TZ-31 (Q4): On DST fall-back (2027-04-04 02:30 Sydney), hourly tasks keep matching wall-clock time on both hours while daily tasks run only once.</summary>
+    [Test]
+    public void Tz31FallBackHourHourlyMatchesWallClockBothHoursAndDailyRunsOnce()
+    {
+        var sydney = HostSettings.ResolveTimeZone("Australia/Sydney");
+        var firstHalfPastTwoUtc = new DateTime(2027, 4, 3, 15, 30, 2, DateTimeKind.Utc); // 02:30:02 AEDT (+11)
+        var secondHalfPastTwoUtc = new DateTime(2027, 4, 3, 16, 30, 2, DateTimeKind.Utc); // 02:30:02 AEST (+10)
+
+        var hourlyTask = new PeriodicTaskConfiguration
+        {
+            Timetable = Enumerable.Range(0, 24).Select(h => new TimeOnly(h, 30)).ToList(),
+        };
+        Assert.That(hourlyTask.IsItTimeToStart(sydney, firstHalfPastTwoUtc), Is.True);
+        Assert.That(hourlyTask.IsItTimeToStart(sydney, secondHalfPastTwoUtc), Is.True);
+
+        var s6Store = S6EventsStore.Open(Path.Combine(this._tempDir, "s6-fallback.json"));
+        var s6Cfg = new S6EventsConfiguration
+        {
+            TimeZone = "Australia/Sydney",
+            LmsEnabled = true,
+            LmsDailyTimes = ["02:30"],
+        };
+        var lmsSlot1 = S6EventsEngine.ResolveDueScheduleSlot(s6Cfg.LmsDailyTimes, s6Cfg.TimeZone, firstHalfPastTwoUtc);
+        var lmsSlot2 = S6EventsEngine.ResolveDueScheduleSlot(s6Cfg.LmsDailyTimes, s6Cfg.TimeZone, secondHalfPastTwoUtc);
+        Assert.That(lmsSlot1, Is.EqualTo("2027-04-04 02:30"));
+        Assert.That(lmsSlot2, Is.EqualTo("2027-04-04 02:30"));
+        Assert.That(s6Store.TryClaimScheduleSlot(lmsSlot1!), Is.True);
+        Assert.That(s6Store.TryClaimScheduleSlot(lmsSlot2!), Is.False);
     }
 }

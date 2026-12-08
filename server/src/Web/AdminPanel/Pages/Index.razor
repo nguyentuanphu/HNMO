@@ -32,6 +32,10 @@
         </select>
     </div>
 </div>
+@if (!string.IsNullOrEmpty(this._timeZoneNotice))
+{
+    <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@this._timeZoneNotice</div>
+}
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />
