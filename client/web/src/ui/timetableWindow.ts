@@ -91,6 +91,7 @@ export class TimetableWindow {
   private filter: 'all' | 'event' | 'invasion' | 'boss' = 'all';
   private skew = 0;
   private timer: number | null = null;
+  private pendingRequests = 0;
 
   constructor(private readonly options: TimetableWindowOptions) {
     this.panel = new HnmoModalPanel('hnmoTimetable', '', () => this.render());
@@ -106,11 +107,17 @@ export class TimetableWindow {
     return this.panel.isOpen;
   }
 
+  /** Number of in-flight server timetable requests awaiting a response. */
+  get pending(): number {
+    return this.pendingRequests;
+  }
+
   start(): void {
     this.request();
   }
 
   request(): void {
+    this.pendingRequests++;
     this.options.send('HnmoTimetableCommand', { Action: ACTION_REQUEST, Argument: '' });
   }
 
@@ -136,6 +143,7 @@ export class TimetableWindow {
 
   handle(bytes: Uint8Array): boolean {
     if (bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x33) return false;
+    if (this.pendingRequests > 0) this.pendingRequests--;
     const { Json } = read<{ Json: string }>('ServerToClient', 'HnmoTimetableState', bytes);
     if (!Json) return true;
     try {

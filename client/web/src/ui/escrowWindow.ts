@@ -283,6 +283,9 @@ export class EscrowWindow {
   private pendingReceiptMime = '';
   private pendingReceiptBase64 = '';
   private tcUnitsInput = '10';
+  private actionInFlight = false;
+  private actionLockTimer: number | null = null;
+  private pendingRequestIds = new Map<string, string>();
 
   constructor(private readonly options: EscrowWindowOptions) {
     this.panel = createHnmoPanel('hnmo-escrow-panel', this.t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)'));
@@ -329,6 +332,10 @@ export class EscrowWindow {
     if (!raw) return false;
     try {
       const next = JSON.parse(raw) as EscrowStatePayload;
+      this.unlockActionLock();
+      if (!next.isError) {
+        this.pendingRequestIds.clear();
+      }
       this.state = next;
       if (next.prefillTarget && next.prefillTarget.trim().length > 0) {
         this.targetPrefill = next.prefillTarget.trim();
@@ -361,7 +368,42 @@ export class EscrowWindow {
     return this.isVi() ? vi : en;
   }
 
+  private nextClientRequestId(key: string): string {
+    const existing = this.pendingRequestIds.get(key);
+    if (existing) return existing;
+    const created = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    this.pendingRequestIds.set(key, created);
+    return created;
+  }
+
+  private unlockActionLock(): void {
+    this.actionInFlight = false;
+    if (this.actionLockTimer !== null) {
+      window.clearTimeout(this.actionLockTimer);
+      this.actionLockTimer = null;
+    }
+  }
+
   private sendAction(action: number, payload: Record<string, unknown>): void {
+    if (action !== 0) {
+      if (this.actionInFlight) return;
+      this.actionInFlight = true;
+      if (this.actionLockTimer !== null) {
+        window.clearTimeout(this.actionLockTimer);
+      }
+      this.actionLockTimer = window.setTimeout(() => {
+        this.actionInFlight = false;
+        this.actionLockTimer = null;
+        if (this.panel.isOpen()) this.render();
+      }, 8000);
+      if ((action === 1 || action === 2 || action === 5 || action === 11) && typeof payload.clientRequestId !== 'string') {
+        const key = `${action}:${String(payload.contractId ?? this.createMode)}:${String(payload.priceAmount ?? '')}:${String(payload.targetBuyer ?? '')}`;
+        payload = { ...payload, clientRequestId: this.nextClientRequestId(key) };
+      }
+      if (this.panel.isOpen()) this.render();
+    }
     this.options.send('HnmoEscrowCommand', { Action: action, Payload: JSON.stringify(payload) });
   }
 
@@ -736,7 +778,7 @@ export class EscrowWindow {
         cancelBtn.type = 'button';
         cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
         cancelBtn.title = this.t('Cancel this open contract and reclaim escrowed goods', 'Hủy hợp đồng để nhận lại đồ');
-        cancelBtn.disabled = c.frozenByAdmin || st === 'Frozen';
+        cancelBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
         cancelBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #b44;background:#441818;color:#ffd0d0;cursor:pointer;font:inherit;';
         cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
         btns.append(cancelBtn);
@@ -745,7 +787,7 @@ export class EscrowWindow {
         buyBtn.type = 'button';
         buyBtn.textContent = this.t('Accept & Pay', 'Chấp nhận & Trả');
         buyBtn.title = this.t('Pay asking price + fee share and receive contract goods atomically', 'Thanh toán giá hợp đồng và nhận đồ ngay');
-        buyBtn.disabled = c.frozenByAdmin || st === 'Frozen';
+        buyBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
         buyBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;font-weight:600;';
         buyBtn.addEventListener('click', () => {
           this.sendAction(2, {
@@ -1008,6 +1050,7 @@ export class EscrowWindow {
     submit.type = 'button';
     submit.textContent = this.t('Lock Goods & Create Contract', 'Khóa đồ & Tạo hợp đồng');
     submit.title = this.t('Move selected goods atomically into escrow', 'Chuyển đồ vào trạng thái ký gửi nguyên tử');
+    submit.disabled = this.actionInFlight;
     submit.style.cssText = 'padding:6px 14px;border-radius:5px;border:1px solid #c9a24a;background:#8a6a30;color:#111;font-weight:700;cursor:pointer;font:inherit;';
     submit.addEventListener('click', () => {
       if (this.createMode === 'DirectVnd' || this.createMode === 'HostVnd') {
@@ -1059,7 +1102,7 @@ export class EscrowWindow {
     claimBtn.type = 'button';
     claimBtn.textContent = this.t('Claim All Owed', 'Nhận tất cả');
     claimBtn.title = this.t('Deliver owed items, Zen, and jewels into your bag / Jewel Bank', 'Nhận lại đồ, Zen và Ngọc vào túi/ngân hàng');
-    claimBtn.disabled = !s.owedDeliveries || s.owedDeliveries.length === 0;
+    claimBtn.disabled = this.actionInFlight || !s.owedDeliveries || s.owedDeliveries.length === 0;
     claimBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;';
     claimBtn.addEventListener('click', () => this.sendAction(4, {}));
     owedHdr.append(owedTitle, claimBtn);

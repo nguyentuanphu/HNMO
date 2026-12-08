@@ -3,7 +3,7 @@
 // (duel_window: both names and scores), A ends it (DuelStopRequest) and both are told the duel is over.
 // Both characters are sent back to Lorencia at the end.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors, chatText } from './helpers.js';
+import { enterWorld, expectNoPageErrors, chatText, dismissOnboarding, moveAndLand, walkIntoView } from './helpers.js';
 const OPEN_CHAT = { timeout: 30_000 };
 
 interface DuelGame {
@@ -30,13 +30,14 @@ test('a duel of two: challenge, the question, the score window, the end', async 
   try {
     await enterWorld(a, 'test7');
     await enterWorld(b, 'test8');
-    for (const page of [a, b]) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-    await a.waitForTimeout(10_000);
+    await Promise.all([dismissOnboarding(a), dismissOnboarding(b)]);
+    // Wait for both clients' Lorencia warps (and ClientReadyAfterMapChange) and mutual visibility in town
+    // before challenging so the server never drops the request with target != EnteredWorld.
+    await Promise.all([moveAndLand(a, 'lorencia'), moveAndLand(b, 'lorencia')]);
+    await walkIntoView(a, b);
     const aName = await heroName(a), bName = await heroName(b);
 
     // A sees B and challenges it.
-    const seesB = () => a.evaluate((name) => [...(window as unknown as Win).__game.online.characters.values()].some((c) => c.kind === 'player' && c.name === name), bName);
-    await expect.poll(seesB, OPEN).toBe(true);
     await a.evaluate((name) => {
       const g = (window as unknown as Win).__game;
       const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
@@ -73,8 +74,7 @@ test('a duel of two: challenge, the question, the score window, the end', async 
     }
     await expectNoPageErrors(errors);
   } finally {
-    for (const page of [a, b]) await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia')).catch(() => undefined);
-    await a.waitForTimeout(5_000);
+    await Promise.all([moveAndLand(a, 'lorencia'), moveAndLand(b, 'lorencia')]).catch(() => undefined);
     await contextA.close();
     await contextB.close();
   }

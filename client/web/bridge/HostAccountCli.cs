@@ -51,10 +51,20 @@ internal static class HostAccountCli
         var saveDir = Path.GetFullPath(parsed.SaveDir ?? Path.Combine(AppContext.BaseDirectory, "..", "save"));
         var port = ReadWebPort(Path.Combine(saveDir, "hnmo-settings.json"));
         var baseUrl = $"http://127.0.0.1:{port}";
+        var tokenFile = Path.Combine(saveDir, HostSetupSecret.FileName);
+        if (parsed.Reset && !File.Exists(tokenFile))
+        {
+            await output.WriteLineAsync($"Can't find {tokenFile}. Run this command on the computer HNMO runs on, as the same user that starts it.").ConfigureAwait(false);
+            return 1;
+        }
+
+        var hostToken = File.Exists(tokenFile)
+            ? (await File.ReadAllTextAsync(tokenFile).ConfigureAwait(false)).Trim()
+            : string.Empty;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
         // Wait until HNMO runs and its database answers (the first start takes minutes).
-        var state = await WaitForDatabaseAsync(http, baseUrl, output).ConfigureAwait(false);
+        var state = await WaitForDatabaseAsync(http, baseUrl, hostToken, output).ConfigureAwait(false);
         if (state is null)
         {
             await output.WriteLineAsync($"HNMO isn't answering on {baseUrl}. Start it first (start-hnmo.sh), wait until it is ready, then run this command again.").ConfigureAwait(false);
@@ -91,16 +101,9 @@ internal static class HostAccountCli
                 Encoding.UTF8,
                 "application/json"),
         };
-        if (parsed.Reset)
+        if (hostToken.Length > 0)
         {
-            var tokenFile = Path.Combine(saveDir, HostSetupSecret.FileName);
-            if (!File.Exists(tokenFile))
-            {
-                await output.WriteLineAsync($"Can't find {tokenFile}. Run this command on the computer HNMO runs on, as the same user that starts it.").ConfigureAwait(false);
-                return 1;
-            }
-
-            request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, (await File.ReadAllTextAsync(tokenFile).ConfigureAwait(false)).Trim());
+            request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, hostToken);
         }
 
         try
@@ -199,7 +202,7 @@ internal static class HostAccountCli
         return 8080;
     }
 
-    private static async Task<(bool DatabaseReady, bool NeedsFirstAccount)?> WaitForDatabaseAsync(HttpClient http, string baseUrl, TextWriter output)
+    private static async Task<(bool DatabaseReady, bool NeedsFirstAccount)?> WaitForDatabaseAsync(HttpClient http, string baseUrl, string hostToken, TextWriter output)
     {
         var refused = 0;
         var announced = false;
@@ -207,7 +210,15 @@ internal static class HostAccountCli
         {
             try
             {
-                var text = await http.GetStringAsync(baseUrl + "/api/control/host-account").ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/api/control/host-account");
+                if (hostToken.Length > 0)
+                {
+                    req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, hostToken);
+                }
+
+                using var resp = await http.SendAsync(req).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+                var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 using var document = JsonDocument.Parse(text);
                 if (document.RootElement.GetProperty("databaseReady").GetBoolean())
                 {

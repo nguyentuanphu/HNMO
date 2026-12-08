@@ -593,9 +593,23 @@ public sealed class EscrowContractsPlugIn :
     /// <param name="clientRequestId">The request id the client sent, if any.</param>
     /// <returns>The scope.</returns>
     internal static string AcceptAttemptScope(string contractId, string login, string? clientRequestId)
-        => string.IsNullOrEmpty(clientRequestId)
+    {
+        var trimmed = clientRequestId?.Trim();
+        return string.IsNullOrEmpty(trimmed)
             ? $"{contractId}:{login}:{Guid.NewGuid():N}"
-            : $"{contractId}:{login}:{clientRequestId}";
+            : $"{contractId}:{login}:{trimmed}";
+    }
+
+    internal static bool IsValidClientRequestId(string? rawId)
+    {
+        if (string.IsNullOrEmpty(rawId))
+        {
+            return true;
+        }
+
+        var trimmed = rawId.Trim();
+        return trimmed.Length <= 128 && !rawId.Any(char.IsControl);
+    }
 
     internal static Guid DeterministicOperationId(string scope)
     {
@@ -814,6 +828,29 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        var rawClientRequestId = ReadString(json, "clientRequestId");
+        if (!IsValidClientRequestId(rawClientRequestId))
+        {
+            await this.SendStateAsync(player, true, "Invalid request id.", "Mã yêu cầu không hợp lệ.", true).ConfigureAwait(false);
+            return;
+        }
+
+        var trimmedReqId = rawClientRequestId.Trim();
+        var opScope = trimmedReqId.Length > 0
+            ? $"{login}:{trimmedReqId}"
+            : Guid.NewGuid().ToString("N");
+
+        if (trimmedReqId.Length > 0)
+        {
+            var alreadyCreated = engine.Store.Read(d =>
+                d.Contracts.Any(c => string.Equals(c.CompletedCreateScope, opScope, StringComparison.Ordinal)));
+            if (alreadyCreated)
+            {
+                await this.SendStateAsync(player, true, "Escrow contract already created.", "Hợp đồng ký gửi đã được tạo trước đó.", false).ConfigureAwait(false);
+                return;
+            }
+        }
+
         var sellerCoinDebit = 0;
         var sellerBond = 0L;
         var coinType = MapCoinType(cfg.DirectVndServiceFeeCurrency);
@@ -828,10 +865,6 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
         }
-
-        var opScope = ReadString(json, "clientRequestId") is { Length: > 0 } reqId
-            ? $"{login}:{reqId}"
-            : Guid.NewGuid().ToString("N");
 
         var heldItems = new List<HeldItems.Held>();
         foreach (var (entity, snapshot) in pickedItems)
@@ -879,7 +912,9 @@ public sealed class EscrowContractsPlugIn :
                 .ToList();
             var payload = "create|" + string.Join(",", deltas.Select(d => $"{d.JewelKey}:{-d.Delta}"));
             var jewelStatus = await TryAdjustJewelBankAsync(player, DeterministicOperationId($"escrow:create:{opScope}"), "escrow-create", payload, deltas).ConfigureAwait(false);
-            if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+            var createRolledBack = jewelStatus == AssetCommitStatus.AlreadyCommitted
+                && await player.PersistenceContext.GetAssetOperationAsync(DeterministicOperationId($"escrow:refund:create-rollback:{opScope}")).ConfigureAwait(false) is not null;
+            if (createRolledBack || jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
             {
                 foreach (var back in heldItems)
                 {
@@ -1013,6 +1048,21 @@ public sealed class EscrowContractsPlugIn :
             }
 
             player.Logger.LogCritical("Escrow: {ContractId} of {Login} couldn't be withdrawn after the seller's save failed; an administrator must check it.", created.ContractId, login);
+        }
+
+        if (trimmedReqId.Length > 0)
+        {
+            engine.Store.Mutate(d =>
+            {
+                var target = d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, created.ContractId, StringComparison.Ordinal));
+                if (target is null)
+                {
+                    return (false, false);
+                }
+
+                target.CompletedCreateScope = opScope;
+                return (true, true);
+            });
         }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
@@ -1299,7 +1349,7 @@ public sealed class EscrowContractsPlugIn :
         await this.SendStateAsync(player, true, $"Cash-out {req.RequestId} queued for {req.NetVnd:N0} VND.", $"Đã gửi yêu cầu rút tiền {req.RequestId}: {req.NetVnd:N0} VNĐ.").ConfigureAwait(false);
     }
 
-    private async ValueTask AcceptContractFromPlayerAsync(Player player, JsonElement? root)
+    internal async ValueTask AcceptContractFromPlayerAsync(Player player, JsonElement? root)
     {
         if (root is not { } json || player.Account?.LoginName is not { Length: > 0 } login || player.SelectedCharacter?.Name is not { Length: > 0 } charName)
         {
@@ -1327,10 +1377,19 @@ public sealed class EscrowContractsPlugIn :
         EscrowContract? completed = null;
         string err = "InvalidRequest";
 
+        var rawClientRequestId = ReadString(json, "clientRequestId");
+        if (!IsValidClientRequestId(rawClientRequestId))
+        {
+            await this.SendStateAsync(player, true, "Invalid request id.", "Mã yêu cầu không hợp lệ.", true).ConfigureAwait(false);
+            return;
+        }
+
+        var trimmedRequestId = rawClientRequestId.Trim();
+
         // One operation id per accept attempt (a retry of the same request keeps it through clientRequestId). An id made from
         // the contract and the buyer alone came back as "already committed" on the next attempt after a rolled-back one, so
         // that attempt accepted the contract without taking the payment.
-        var attemptScope = AcceptAttemptScope(contractId, login, ReadString(json, "clientRequestId"));
+        var attemptScope = AcceptAttemptScope(contractId, login, trimmedRequestId);
 
         var gate = AcceptGates.GetOrAdd(contractId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync().ConfigureAwait(false);
@@ -1343,7 +1402,38 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            if (targetContract.PriceCurrency == EscrowCurrency.Zen)
+            if (targetContract.Status == EscrowContractStatus.Completed
+                && trimmedRequestId.Length > 0
+                && string.Equals(targetContract.CompletedAttemptScope, attemptScope, StringComparison.Ordinal)
+                && string.Equals(targetContract.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
+            {
+                err = "ReplayCompleted";
+                completed = targetContract;
+            }
+            else if (targetContract.BuyerTotalDebit > int.MaxValue)
+            {
+                err = "PaymentFailed";
+                completed = null;
+            }
+            else if (targetContract.FrozenByAdmin
+                || targetContract.Status != EscrowContractStatus.Open
+                || now >= targetContract.ExpiresAtUtc
+                || string.Equals(targetContract.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(targetContract.TargetBuyer)
+                    && !string.Equals(targetContract.TargetBuyer, login, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(targetContract.TargetBuyer, charName, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Fail fast before debiting PostgreSQL Jewel Bank on closed/wrong-party pre-checks.
+                (err, completed) = engine.AcceptContractAtomic(
+                    login,
+                    charName,
+                    contractId,
+                    confirmHighValue,
+                    now,
+                    _ => false,
+                    attemptScope);
+            }
+            else if (targetContract.PriceCurrency == EscrowCurrency.Zen)
             {
                 (err, completed) = engine.AcceptContractAtomic(
                     login,
@@ -1351,7 +1441,8 @@ public sealed class EscrowContractsPlugIn :
                     contractId,
                     confirmHighValue,
                     now,
-                    c => player.Money >= c.BuyerTotalDebit && player.TryRemoveMoney((int)Math.Min(int.MaxValue, c.BuyerTotalDebit)));
+                    c => player.Money >= c.BuyerTotalDebit && player.TryRemoveMoney((int)Math.Min(int.MaxValue, c.BuyerTotalDebit)),
+                    attemptScope);
                 if (err == "Ok")
                 {
                     await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
@@ -1367,6 +1458,7 @@ public sealed class EscrowContractsPlugIn :
                     "escrow-accept",
                     $"accept:{contractId}:{jk}:{debitAmount}",
                     [new JewelBankDelta(jk, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                var rollbackId = DeterministicOperationId($"escrow:accept-rollback:{attemptScope}");
                 if (acceptStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
                 {
                     if (acceptStatus != AssetCommitStatus.Refused)
@@ -1377,6 +1469,12 @@ public sealed class EscrowContractsPlugIn :
                     err = acceptStatus == AssetCommitStatus.Refused ? "PaymentFailed" : "TransactionUnknown";
                     completed = null;
                 }
+                else if (acceptStatus == AssetCommitStatus.AlreadyCommitted
+                    && await player.PersistenceContext.GetAssetOperationAsync(rollbackId).ConfigureAwait(false) is not null)
+                {
+                    err = "PaymentFailed";
+                    completed = null;
+                }
                 else
                 {
                     (err, completed) = engine.AcceptContractAtomic(
@@ -1385,12 +1483,17 @@ public sealed class EscrowContractsPlugIn :
                         contractId,
                         confirmHighValue,
                         now,
-                        _ => true);
-                    if (err != "Ok" || completed is null)
+                        _ => true,
+                        attemptScope);
+                    if (err == "ReplayCompleted" && completed is not null)
+                    {
+                        // Replay of an already-completed request: keep both the payment and the contract intact.
+                    }
+                    else if (err != "Ok" || completed is null)
                     {
                         var rollbackStatus = await TryAdjustJewelBankAsync(
                             player,
-                            DeterministicOperationId($"escrow:accept-rollback:{attemptScope}"),
+                            rollbackId,
                             "escrow-accept-rollback",
                             $"rollback:{contractId}:{jk}:{debitAmount}",
                             [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);
@@ -1420,12 +1523,20 @@ public sealed class EscrowContractsPlugIn :
                     contractId,
                     confirmHighValue,
                     now,
-                    c => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, c.BuyerTotalDebit)));
+                    c => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, c.BuyerTotalDebit)),
+                    attemptScope);
             }
         }
         finally
         {
             gate.Release();
+        }
+
+        if (err == "ReplayCompleted" && completed is not null)
+        {
+            await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
+            await this.SendStateAsync(player, true, $"Contract {completed.ContractId} completed!", $"Đã hoàn tất hợp đồng {completed.ContractId}!").ConfigureAwait(false);
+            return;
         }
 
         if (err != "Ok" || completed is null)
