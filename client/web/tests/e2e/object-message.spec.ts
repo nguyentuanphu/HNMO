@@ -365,7 +365,9 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
   const domUpper = upper + medianFrame;
   const summary = {
     realm: seen.season, ttlExpected: ttl, domUpper: round(domUpper), warmupMs: round(seen.warmupMs), snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
+    firstDomCreated: round(dom.first),
     firstDomVisible: round(visible.first),
+    firstRaf: round(seen.frames[0] ?? null),
     state: { lastPresent: round(state.lastPresent), firstAbsent: round(state.firstAbsent), back: round(state.back) },
     dom: { lastPresent: round(dom.lastPresent), firstAbsent: round(dom.firstAbsent), back: round(dom.back) },
     maxSampleGap: round(maxGap(s, 0, ttl + AFTER_MS)),

@@ -835,6 +835,7 @@ const labelsShown = new Set<Character>();
 const speechBalloons = new SpeechBalloons<Character>();
 function showSpeechBalloon(speaker: Character | null, message: string): void {
   speechBalloons.show(speaker, message, performance.now());
+  if (state.online && state.hero && state.world) updateLabels();
 }
 function updateLabels(): void {
   const visible = labelsShown;
