@@ -3,6 +3,7 @@
 // and world bosses with Sydney + player local times, countdown, map, and drops.
 
 import { currentLanguage } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 
@@ -46,7 +47,6 @@ export interface TimetableWindowOptions {
 }
 
 const ACTION_REQUEST = 1;
-const SYDNEY_TZ = 'Australia/Sydney';
 
 function L(en: string, vi: string): string {
   return currentLanguage() === 'vi' ? vi : en;
@@ -187,12 +187,13 @@ export class TimetableWindow {
 
     const nowMs = Date.now() + this.skew;
     const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const hostTz = s.timeZone || getHostTimeZone();
     body.append(
       el(
         'div',
         L(
-          `Times show Sydney time (${SYDNEY_TZ}) and your local time (${localTz}).`,
-          `Hiển thị giờ Sydney (${SYDNEY_TZ}) và giờ thiết bị của bạn (${localTz}).`,
+          `Times show Sydney time (${hostTz}) and your local time (${localTz}).`,
+          `Hiển thị giờ Sydney (${hostTz}) và giờ thiết bị của bạn (${localTz}).`,
         ),
         'hnmo-muted',
       ),
@@ -260,7 +261,7 @@ export class TimetableWindow {
       card.append(header);
 
       if (entry.nextStart) {
-        const sydneyStr = formatClock(entry.nextStart, SYDNEY_TZ);
+        const sydneyStr = formatClock(entry.nextStart, hostTz);
         const localStr = formatClock(entry.nextStart);
         card.append(
           el(
@@ -288,7 +289,7 @@ export class TimetableWindow {
         winnersCard.append(
           el(
             'div',
-            `${w.name} — ${w.map} (${formatClock(w.at, SYDNEY_TZ)})`,
+            `${w.name} — ${w.map} (${formatClock(w.at, hostTz)})`,
             'hnmo-muted',
           ),
         );

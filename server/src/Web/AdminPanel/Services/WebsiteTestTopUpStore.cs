@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Operations;
 
 internal sealed record TestCoinPackage(string Id, string EnglishName, string VietnameseName, int PriceVnd, int Coins, CashShopCoinType CoinType);
@@ -22,14 +23,14 @@ internal sealed record TestTopUpOrder(Guid Id, Guid AccountId, TestCoinPackage P
     public string Reference => $"TEST-ORDER-{this.Id:N}";
 }
 
-internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSettings? audit = null, TimeProvider? time = null)
+internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSettings? audit = null, TimeProvider? time = null, Func<TimeZoneInfo>? resolveTimeZone = null)
 {
-    private static readonly TimeZoneInfo Sydney = HnmoStateStore.ResolveTimeZone(null);
     private const string SettingsSection = "websiteTestTopUp";
     private const string OrdersSection = "websiteTestTopUpOrders";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly object _gate = new();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
 
     public bool CanRun => audit?.IsDemo == true;
 
@@ -90,8 +91,9 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
 
             var package = settings.Packages.FirstOrDefault(p => p.Id == packageId);
             var now = this._time.GetUtcNow();
-            var today = SydneyDay(now);
-            if (package is null || orders.Values.Count(o => o.AccountId == account && SydneyDay(o.CreatedAt) == today) >= settings.OrdersPerPlayerPerDay)
+            var zone = this._resolveTimeZone();
+            var today = HostDay(now, zone);
+            if (package is null || orders.Values.Count(o => o.AccountId == account && HostDay(o.CreatedAt, zone) == today) >= settings.OrdersPerPlayerPerDay)
             {
                 return null;
             }
@@ -180,7 +182,7 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
         }
     }
 
-    private static DateOnly SydneyDay(DateTimeOffset stamp) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(stamp, Sydney).DateTime);
+    private static DateOnly HostDay(DateTimeOffset stamp, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(stamp, zone).DateTime);
 
     private Dictionary<Guid, TestTopUpOrder> ReadOrders() => state.ReadSection<Dictionary<Guid, TestTopUpOrder>>(OrdersSection, JsonOptions) ?? [];
 }

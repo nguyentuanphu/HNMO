@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic.CashShop;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>Records daily bonuses as durable, uniquely referenced positive grants, without overwriting a live account.</summary>
@@ -18,17 +19,20 @@ using HNMO.Persistence;
 /// <param name="store">The shared vip section, used only as a day-claim projection.</param>
 /// <param name="logger">The operational logger.</param>
 /// <param name="coinRewardsAllowed">Whether this season gives free coins: not when its cash shop is off (owner 2026-11-28, classic play).</param>
-public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameConfiguration gameConfiguration, VipWallet wallet, VipStateStore store, ILogger logger, bool coinRewardsAllowed = true)
+/// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameConfiguration gameConfiguration, VipWallet wallet, VipStateStore store, ILogger logger, bool coinRewardsAllowed = true, Func<TimeZoneInfo>? resolveTimeZone = null)
 {
     private const string ReceiptKind = "vip-daily-v1";
-    private static readonly TimeZoneInfo Sydney = HnmoStateStore.ResolveTimeZone(null);
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Gates = new();
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
 
-    /// <summary>Gets the same globally unique credit reference for every character, level and host for one Sydney day.</summary>
+    /// <summary>Gets the same globally unique credit reference for every character, level and host for one host-zone day.</summary>
     /// <param name="accountId">The persistent account.</param>
     /// <param name="nowUtc">The server's UTC instant.</param>
+    /// <param name="timeZone">Optional explicit host time zone.</param>
     /// <returns>The daily reference.</returns>
-    public static string ReferenceFor(Guid accountId, DateTime nowUtc) => $"vipdaily:{accountId:N}:{Day(nowUtc)}";
+    public static string ReferenceFor(Guid accountId, DateTime nowUtc, TimeZoneInfo? timeZone = null)
+        => $"vipdaily:{accountId:N}:{Day(nowUtc, timeZone ?? HostSettings.CurrentTimeZone())}";
 
     /// <summary>Reads recognized daily metadata; an ordinary host reason stays ordinary text.</summary>
     /// <param name="reason">The saved reason.</param>
@@ -76,7 +80,43 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         }
     }
 
-    private static string Day(DateTime nowUtc) => TimeZoneInfo.ConvertTimeFromUtc(nowUtc, Sydney).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    internal static async ValueTask<CashShopCoinGrant?> FindRecentCrossZoneGrantAsync(
+        IPlayerContext context,
+        Guid accountId,
+        DateTime nowUtc,
+        TimeZoneInfo currentZone,
+        CancellationToken cancellationToken)
+    {
+        var recent = await context.GetCashShopCoinHistoryAsync(accountId, 0, 20, cancellationToken).ConfigureAwait(false);
+        if (recent is null or { Count: 0 })
+        {
+            return null;
+        }
+
+        foreach (var entry in recent)
+        {
+            if (entry.AccountId != accountId || entry.Amount <= 0 || !Enum.IsDefined(entry.CoinType))
+            {
+                continue;
+            }
+
+            if (ReadReceipt(entry.Reason) is not { } proof || proof.AccountId != accountId)
+            {
+                continue;
+            }
+
+            var createdUtc = DateTime.SpecifyKind(entry.CreatedAt, DateTimeKind.Utc);
+            if (createdUtc <= nowUtc && nowUtc - createdUtc < TimeSpan.FromHours(24)
+                && !string.Equals(proof.TimeZoneId ?? HostSettings.ResolveTimeZone(null).Id, currentZone.Id, StringComparison.Ordinal))
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    private static string Day(DateTime nowUtc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static bool Matches(CashShopCoinGrant entry, Guid accountId, string day, string reference)
         => entry.AccountId == accountId && entry.Reference == reference && entry.Amount > 0 && Enum.IsDefined(entry.CoinType)
@@ -85,8 +125,9 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
     private async ValueTask<VipDailyResult> ClaimOwnedAsync(IPlayerContext ownedContext, Account account, DateTime nowUtc, CancellationToken cancellationToken)
     {
         var accountId = account.GetId();
-        var day = Day(nowUtc);
-        var reference = ReferenceFor(accountId, nowUtc);
+        var zone = this._resolveTimeZone();
+        var day = Day(nowUtc, zone);
+        var reference = ReferenceFor(accountId, nowUtc, zone);
         using (var check = persistence.CreateNewPlayerContext(gameConfiguration))
         {
             if (await check.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is { } previous)
@@ -96,8 +137,27 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
                     return new("Conflict");
                 }
 
-                this.Remember(account.LoginName, day);
+                this.Remember(account.LoginName, day, nowUtc, zone.Id);
                 return new("AlreadyClaimed", previous.Amount);
+            }
+
+            if (await FindRecentCrossZoneGrantAsync(check, accountId, nowUtc, zone, cancellationToken).ConfigureAwait(false) is { } crossZone)
+            {
+                this.Remember(account.LoginName, day, crossZone.CreatedAt, zone.Id);
+                return new("AlreadyClaimed", crossZone.Amount);
+            }
+        }
+
+        lock (store.SyncRoot)
+        {
+            var loginKey = account.LoginName.Trim().ToUpperInvariant();
+            if (store.Data.DailyClaimUtc.TryGetValue(loginKey, out var lastUtc)
+                && store.Data.DailyClaimZones.TryGetValue(loginKey, out var lastZone)
+                && !string.Equals(lastZone, zone.Id, StringComparison.Ordinal)
+                && lastUtc <= nowUtc
+                && nowUtc - lastUtc < TimeSpan.FromHours(24))
+            {
+                return new("AlreadyClaimed");
             }
         }
 
@@ -136,10 +196,10 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
             credit.Amount = bonus;
             credit.CreatedAt = nowUtc;
             credit.GrantedBy = "VIP";
-            credit.Reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi));
+            credit.Reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id));
             if (await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
-                this.Remember(account.LoginName, day);
+                this.Remember(account.LoginName, day, nowUtc, zone.Id);
                 return new("DailyApplied", bonus);
             }
         }
@@ -153,18 +213,21 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         if (await probe.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is { } recorded
             && Matches(recorded, accountId, day, reference))
         {
-            this.Remember(account.LoginName, day);
+            this.Remember(account.LoginName, day, nowUtc, zone.Id);
             return new("DailyApplied", recorded.Amount);
         }
 
         return new("DailyPending");
     }
 
-    private void Remember(string login, string day)
+    private void Remember(string login, string day, DateTime claimedAtUtc, string timeZoneId)
     {
         lock (store.SyncRoot)
         {
-            store.Data.DailyClaims[login.Trim().ToUpperInvariant()] = day;
+            var key = login.Trim().ToUpperInvariant();
+            store.Data.DailyClaims[key] = day;
+            store.Data.DailyClaimUtc[key] = claimedAtUtc;
+            store.Data.DailyClaimZones[key] = timeZoneId;
             try
             {
                 store.Save();

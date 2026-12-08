@@ -2,6 +2,7 @@
 // (Sydney dates, boss kills, player levels), and active gameplay feature gates (F5 3E / F5 3F).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
@@ -46,7 +47,7 @@ function tx(en: string, vi: string): string {
 
 function sydneyDate(ms: number): string {
   return new Intl.DateTimeFormat(isVi() ? 'vi-VN' : 'en-AU', {
-    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney',
+    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: getHostTimeZone(),
   }).format(ms);
 }
 

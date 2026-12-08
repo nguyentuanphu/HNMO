@@ -11,6 +11,7 @@
 // The report is plain JSON (downloaded by the report window, ui/perfReportWindow.ts).
 
 import type * as THREE from 'three';
+import { getHostTimeZone } from '../hostTimeZone.js';
 
 export const RECORD_MS = 15_000;
 const HEAP_SAMPLE_MS = 100;
@@ -110,7 +111,7 @@ function shortFile(url: string): string {
 
 function sydneyTime(date: Date): string {
   try {
-    return new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'medium', timeStyle: 'medium' }).format(date);
+    return new Intl.DateTimeFormat('en-AU', { timeZone: getHostTimeZone(), dateStyle: 'medium', timeStyle: 'medium' }).format(date);
   } catch {
     return date.toISOString();
   }

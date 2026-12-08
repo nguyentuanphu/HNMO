@@ -3,6 +3,7 @@
 // Uses F5 38 (HnmoMarketCommand) and F5 39 (HnmoMarketState).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
@@ -112,7 +113,7 @@ function locale(): string {
 
 function sydneyAndLocal(ms: number): string {
   const sydney = new Intl.DateTimeFormat(locale(), {
-    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney',
+    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: getHostTimeZone(),
   }).format(ms);
   const local = new Intl.DateTimeFormat(locale(), {
     hour: '2-digit', minute: '2-digit', hour12: false,

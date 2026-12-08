@@ -1,4 +1,5 @@
 import { enterGame, hasWebsiteSession, installSessionTransport, signInWebsite, signOutWebsite } from './websiteSession.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { accountSections, onAccountSectionsChanged, registerAccountSection, type AccountSectionContext } from './accountSections.js';
 import { accountPageTexts, type AccountTextKey } from './accountPageTexts.js';
@@ -153,7 +154,7 @@ function table(headers: readonly string[], rows: readonly (readonly string[])[])
 function sydney(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? t('unknown') : new Intl.DateTimeFormat(language === 'vi' ? 'vi-VN' : 'en-AU', {
-    timeZone: 'Australia/Sydney', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
+    timeZone: getHostTimeZone(), dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
   }).format(date);
 }
 

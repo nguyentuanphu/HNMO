@@ -84,7 +84,7 @@ public static class TimetableSourceCollector
     {
         var items = new List<TimetableSourceItem>();
         var gameConfig = gameContext.Configuration;
-        var scheduleTimeZone = serverId.HasValue ? gameContext.ServerTimeZone : TimeZoneInfo.Utc;
+        var scheduleTimeZone = gameContext.ServerTimeZone;
 
         if (timetableConfiguration.ShowMiniGames)
         {
@@ -117,7 +117,7 @@ public static class TimetableSourceCollector
                 if (config is not null && (serverId is not { } invasionServer || config.IsEnabledOnServer(invasionServer)))
                 {
                     var invasion = FromInvasion(plugIn.GetType(), config, gameConfig);
-                    if (serverId.HasValue && plugIn is IScheduledPlugIn scheduled)
+                    if (plugIn is IScheduledPlugIn scheduled)
                     {
                         invasion.ExplicitNextStartUtc = scheduled.GetNextStartUtc(utcNow, scheduleTimeZone);
                     }

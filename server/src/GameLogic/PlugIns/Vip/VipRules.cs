@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Vip;
 
 using System.Globalization;
+using HNMO.Interfaces;
 
 /// <summary>Pure subscription rules and shared-state bookkeeping, without a wallet or gameplay adapter.</summary>
 /// <remarks>
@@ -13,9 +14,10 @@ using System.Globalization;
 /// </remarks>
 /// <param name="configuration">The current host configuration.</param>
 /// <param name="store">The shared VIP state section.</param>
-public sealed class VipRules(VipConfiguration configuration, VipStateStore store)
+/// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+public sealed class VipRules(VipConfiguration configuration, VipStateStore store, Func<TimeZoneInfo>? resolveTimeZone = null)
 {
-    private static readonly TimeZoneInfo Sydney = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
 
     /// <summary>Checks the host's membership and offer settings using the purchase validation rules.</summary>
     /// <param name="settings">The host's VIP configuration.</param>
@@ -197,28 +199,43 @@ public sealed class VipRules(VipConfiguration configuration, VipStateStore store
         }
     }
 
-    /// <summary>Checks daily bonus eligibility using Sydney midnight; no coins are granted by this method.</summary>
+    /// <summary>Checks daily bonus eligibility using the host time zone midnight and 24-hour cross-zone cooldown; no coins are granted by this method.</summary>
     /// <param name="login">The account name.</param>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns>Whether a wallet adapter may offer the current level's daily bonus.</returns>
     public bool CanClaimDaily(string login, DateTime nowUtc)
     {
         RequireUtc(nowUtc);
+        var zone = this._resolveTimeZone();
         lock (store.SyncRoot)
         {
             var name = ValidLogin(login) ? Canonical(login) : string.Empty;
-            return this.ActiveLocked(name, nowUtc) is { } membership
-                && configuration.Levels.Single(level => level.Id == membership.LevelId).DailyCoins > 0
-                && string.CompareOrdinal(store.Data.DailyClaims.GetValueOrDefault(name), SydneyDay(nowUtc)) < 0;
+            if (this.ActiveLocked(name, nowUtc) is not { } membership
+                || configuration.Levels.Single(level => level.Id == membership.LevelId).DailyCoins <= 0)
+            {
+                return false;
+            }
+
+            if (store.Data.DailyClaimUtc.TryGetValue(name, out var lastUtc)
+                && store.Data.DailyClaimZones.TryGetValue(name, out var lastZone)
+                && !string.Equals(lastZone, zone.Id, StringComparison.Ordinal)
+                && lastUtc <= nowUtc
+                && nowUtc - lastUtc < TimeSpan.FromHours(24))
+            {
+                return false;
+            }
+
+            return string.CompareOrdinal(store.Data.DailyClaims.GetValueOrDefault(name), LocalDay(nowUtc, zone)) < 0;
         }
     }
 
     /// <summary>Records an already-granted daily bonus; the future wallet adapter must use an idempotent grant reference.</summary>
     /// <param name="login">The account name.</param>
     /// <param name="nowUtc">The UTC time of the confirmed grant.</param>
-    /// <returns>Whether the Sydney day was recorded for the first time.</returns>
+    /// <returns>Whether the host calendar day was recorded for the first time.</returns>
     public bool RecordGrantedDailyBonus(string login, DateTime nowUtc)
     {
+        var zone = this._resolveTimeZone();
         lock (store.SyncRoot)
         {
             if (!this.CanClaimDaily(login, nowUtc))
@@ -226,7 +243,10 @@ public sealed class VipRules(VipConfiguration configuration, VipStateStore store
                 return false;
             }
 
-            store.Data.DailyClaims[Canonical(login)] = SydneyDay(nowUtc);
+            var name = Canonical(login);
+            store.Data.DailyClaims[name] = LocalDay(nowUtc, zone);
+            store.Data.DailyClaimUtc[name] = nowUtc;
+            store.Data.DailyClaimZones[name] = zone.Id;
             store.Save();
             return true;
         }
@@ -245,7 +265,7 @@ public sealed class VipRules(VipConfiguration configuration, VipStateStore store
         }
     }
 
-    private static string SydneyDay(DateTime nowUtc) => TimeZoneInfo.ConvertTimeFromUtc(nowUtc, Sydney).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string LocalDay(DateTime nowUtc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static void ValidateActor(string actor, string reason)
     {

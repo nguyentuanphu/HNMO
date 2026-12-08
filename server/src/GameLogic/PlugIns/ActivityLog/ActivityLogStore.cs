@@ -104,22 +104,26 @@ public sealed class ActivityLogStore
                 continue;
             }
 
-            var store = instance.Value;
-            var rejected = Interlocked.Exchange(ref store._rejected, 0);
-            if (rejected > 0)
-            {
-                logger.LogWarning("Activity log queue was full and discarded {Count} gameplay events.", rejected);
-            }
-
             try
             {
-                store.FlushPending();
+                instance.Value.FlushPending(logger);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Activity log batch could not be stored. Queued records will be retried.");
             }
         }
+    }
+
+    internal int FlushPending(ILogger logger)
+    {
+        var rejected = Interlocked.Exchange(ref this._rejected, 0);
+        if (rejected > 0)
+        {
+            logger.LogWarning("Activity log queue was full and discarded {Count} gameplay events.", rejected);
+        }
+
+        return this.FlushPending();
     }
 
     internal int FlushPending()

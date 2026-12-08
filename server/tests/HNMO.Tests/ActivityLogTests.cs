@@ -418,6 +418,59 @@ public sealed class ActivityLogTests
         await ((GameContext)context).DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Per-binding periodic flush logs discarded events, and switching FileName at runtime flushes the previous file immediately.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask RuntimeFileNameSwitchFlushesPreviousStoreAndPerBindingFlushLogsRejectedWarningAsync()
+    {
+        var secondFile = Path.Combine(Path.GetTempPath(), $"hnmo-act-{Guid.NewGuid():N}.json");
+        var loggerMock = new Mock<Microsoft.Extensions.Logging.ILogger>();
+        var loggerFactoryMock = new Mock<Microsoft.Extensions.Logging.ILoggerFactory>();
+        loggerFactoryMock.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns(loggerMock.Object);
+
+        var context = GameContextTestHelper.CreateGameContext([]);
+        ((GameContext)context).StopPeriodicTasks();
+        try
+        {
+            var player = await CreatePlayerAsync(context, "switcher").ConfigureAwait(false);
+            var cfg = new ActivityLogConfiguration { FileName = this._file, OnlyValuableDropsAndPickups = false };
+            var plugin = new ActivityLogPlugIn { Configuration = cfg };
+
+            var firstStore = ActivityLogStore.Open(this._file);
+            for (var i = 0; i < 4096; i++)
+            {
+                firstStore.Enqueue(new ActivityLogEntry { Kind = ActivityKind.Loot, Account = "switcher", Character = "hero", Details = $"fill-{i}" }, 30);
+            }
+
+            Assert.That(firstStore.Enqueue(new ActivityLogEntry { Kind = ActivityKind.Loot, Account = "switcher", Character = "hero", Details = "overflow" }, 30), Is.False);
+            firstStore.FlushPending(loggerMock.Object);
+            loggerMock.Verify(
+                l => l.Log(
+                    Microsoft.Extensions.Logging.LogLevel.Warning,
+                    It.IsAny<Microsoft.Extensions.Logging.EventId>(),
+                    It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("queue was full and discarded")),
+                    It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+
+            var item = CreateItem("SwitchBlade", 1, false);
+            plugin.RecordLoot(player, item, "BossA");
+            cfg.FileName = secondFile;
+            plugin.RecordLoot(player, item, "BossB");
+
+            ActivityLogStore.ResetForTests();
+            Assert.That(ActivityLogStore.Open(this._file).Query().Any(e => e.Details == "BossA"), Is.True);
+        }
+        finally
+        {
+            await ((GameContext)context).DisposeAsync().ConfigureAwait(false);
+            if (File.Exists(secondFile))
+            {
+                File.Delete(secondFile);
+            }
+        }
+    }
+
     private static HNMO.Persistence.BasicModel.Item CreateItem(string name, byte level, bool isExcellent)
     {
         var definitionMock = new Mock<ItemDefinition>();

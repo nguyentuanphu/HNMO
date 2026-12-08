@@ -1,4 +1,5 @@
 import type { VipCoinType, VipOfferView, VipOperation, VipStateView } from './vipModels.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 import { vipText, type VipTextKey } from './vipTexts.js';
 
 interface Options {
@@ -57,7 +58,7 @@ export class AccountVip {
     const date = new Date(utc);
     if (!Number.isFinite(date.getTime())) return this.t('unknownDate');
     return new Intl.DateTimeFormat(this.options.language() === 'vi' ? 'vi-VN' : 'en-AU', {
-      timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      timeZone: getHostTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).format(date);
   }
 

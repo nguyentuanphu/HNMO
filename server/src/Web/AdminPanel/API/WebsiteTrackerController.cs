@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Economy;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
@@ -22,12 +23,15 @@ using Microsoft.Extensions.Caching.Memory;
 [ApiController]
 [AllowAnonymous]
 [Route("api/website/tracker")]
-public sealed class WebsiteTrackerController(IPersistenceContextProvider persistence, IDictionary<int, IGameServer> servers, IMemoryCache cache, TimeProvider clock) : ControllerBase
+public sealed class WebsiteTrackerController(IPersistenceContextProvider persistence, IDictionary<int, IGameServer> servers, IMemoryCache cache, TimeProvider clock, IHostSettingsService? hostSettings = null) : ControllerBase
 {
     internal const int MaximumEvents = 24;
     private static readonly MemoryCache ItemCache = new(new MemoryCacheOptions { SizeLimit = 128 });
     private const string CacheKey = "website-tracker-events";
-    private static readonly TimeZoneInfo Sydney = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+
+    private TimeZoneInfo ResolveHostTimeZone() => hostSettings is not null
+        ? HostSettings.ResolveTimeZone(hostSettings.Load().TimeZoneId)
+        : HostSettings.CurrentTimeZone();
 
     /// <summary>Returns only eligible event types, Sydney timestamps and permitted character labels.</summary>
     /// <returns>A bounded snapshot with its source retention.</returns>
@@ -51,8 +55,9 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
             cache.Set(CacheKey, window, TimeSpan.FromSeconds(15));
         }
 
-        var result = Project(window.Rows.Where(entry => entry.TimestampUtc >= from), settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open());
-        return this.Ok(new { enabled = true, retentionDays, timeZone = Sydney.Id, events = result });
+        var hostZone = this.ResolveHostTimeZone();
+        var result = Project(window.Rows.Where(entry => entry.TimestampUtc >= from), settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone);
+        return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, events = result });
     }
 
     /// <summary>Reports whether public item history is available.</summary>
@@ -90,8 +95,9 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
             return ActivityLogStore.Open(config.FileName).QueryItemHistory(serial, from, MaximumEvents * 2);
         })!;
-        var result = ProjectItemHistory(rows.Where(row => row.TimestampUtc >= from), serial, settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open());
-        return this.Ok(new { enabled = true, retentionDays, timeZone = Sydney.Id, events = result });
+        var hostZone = this.ResolveHostTimeZone();
+        var result = ProjectItemHistory(rows.Where(row => row.TimestampUtc >= from), serial, settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone);
+        return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, events = result });
     }
 
     /// <summary>Reads the most recent verified jewel snapshot under the current tracker policy.</summary>
@@ -128,9 +134,10 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
             return this.Ok(new { enabled = true, available = false });
         }
 
+        var hostZone = this.ResolveHostTimeZone();
         var capturedUtc = DateTime.SpecifyKind(snapshot.CapturedAtUtc, DateTimeKind.Utc);
-        var capturedAt = TimeZoneInfo.ConvertTime(new DateTimeOffset(capturedUtc), Sydney);
-        var dayStartUtc = TimeZoneInfo.ConvertTimeToUtc(capturedAt.Date, Sydney);
+        var capturedAt = TimeZoneInfo.ConvertTime(new DateTimeOffset(capturedUtc), hostZone);
+        var dayStartUtc = TimeZoneInfo.ConvertTimeToUtc(capturedAt.Date, hostZone);
         var hunterWindowAvailable = dayStartUtc >= clock.GetUtcNow().UtcDateTime.AddDays(-Math.Clamp(tracker.Config.RetentionDays, 1, 3650));
         var hunters = Array.Empty<object>();
         if (hunterWindowAvailable && tracker.Settings.TrackerShowCharacterNames && info.Hunters.Count > 0
@@ -188,13 +195,14 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
             cache.Set("website-tracker-pvp", window, TimeSpan.FromSeconds(15));
         }
 
+        var hostZone = this.ResolveHostTimeZone();
         var privacy = WebsiteTrackerPrivacyStore.Open();
         var groups = window.Groups.Select(group => new
         {
             mode = group.Mode,
-            events = ProjectPvp(group.Rows, from, settings.TrackerShowCharacterNames, privacy),
+            events = ProjectPvp(group.Rows, from, settings.TrackerShowCharacterNames, privacy, hostZone),
         }).ToArray();
-        return this.Ok(new { enabled = true, retentionDays, timeZone = Sydney.Id, groups });
+        return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, groups });
     }
 
     /// <summary>Projects recent combat rows; either player's choice can remove a row.</summary>
@@ -202,12 +210,13 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="from">The live retention cutoff.</param>
     /// <param name="showNames">Whether character names may be shown.</param>
     /// <param name="privacy">Account-level privacy choices.</param>
+    /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
     /// <returns>The bounded set of safe defeat records.</returns>
-    internal static object[] ProjectPvp(IEnumerable<ActivityLogEntry> rows, DateTime from, bool showNames, WebsiteTrackerPrivacyStore privacy)
+    internal static object[] ProjectPvp(IEnumerable<ActivityLogEntry> rows, DateTime from, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
         => AllowedEvents(rows.Where(row => row.Kind == ActivityKind.PvpKill && row.TimestampUtc >= from && !string.IsNullOrWhiteSpace(row.PartnerAccount)), privacy, isPvp: true)
             .Select(entry => (object)new
             {
-                time = Time(entry),
+                time = Time(entry, timeZone ?? HostSettings.CurrentTimeZone()),
                 winner = showNames ? CharacterName(entry.Character, entry) : null,
                 defeated = showNames ? CharacterName(entry.PartnerCharacter, entry) : null,
                 entry.ServerId,
@@ -230,14 +239,16 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="rows">The recent raw activity rows.</param>
     /// <param name="showNames">Whether the host permits character names.</param>
     /// <param name="privacy">The authoritative account preferences.</param>
+    /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
     /// <returns>The eligible public page.</returns>
-    public static object[] Project(IEnumerable<ActivityLogEntry> rows, bool showNames, WebsiteTrackerPrivacyStore privacy)
+    public static object[] Project(IEnumerable<ActivityLogEntry> rows, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
     {
+        var zone = timeZone ?? HostSettings.CurrentTimeZone();
         return AllowedEvents(rows, privacy)
             .Select(entry => (object)new
             {
                 kind = PublicKind(entry.Kind),
-                time = Time(entry),
+                time = Time(entry, zone),
                 character = showNames ? CharacterName(entry.Character, entry) : null,
                 partner = showNames && !string.IsNullOrWhiteSpace(entry.PartnerAccount) ? CharacterName(entry.PartnerCharacter, entry) : null,
             }).ToArray();
@@ -248,15 +259,17 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="serial">The requested item serial.</param>
     /// <param name="showNames">Whether this host permits character names.</param>
     /// <param name="privacy">Current account preferences.</param>
+    /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
     /// <returns>The bounded public history.</returns>
-    internal static object[] ProjectItemHistory(IEnumerable<ActivityLogEntry> rows, Guid serial, bool showNames, WebsiteTrackerPrivacyStore privacy)
+    internal static object[] ProjectItemHistory(IEnumerable<ActivityLogEntry> rows, Guid serial, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
     {
+        var zone = timeZone ?? HostSettings.CurrentTimeZone();
         var token = serial.ToString("N");
         return AllowedEvents(rows.Where(row => row.ItemSerials?.Split(',').Contains(token, StringComparer.Ordinal) is true), privacy)
             .Select(entry => (object)new
             {
                 kind = PublicKind(entry.Kind),
-                time = Time(entry),
+                time = Time(entry, zone),
                 character = showNames ? CharacterName(entry.Character, entry) : null,
                 partner = showNames && !string.IsNullOrWhiteSpace(entry.PartnerAccount) ? CharacterName(entry.PartnerCharacter, entry) : null,
                 before = ItemSnapshot(entry.BeforeItems?.FirstOrDefault(item => item.Serial == serial)),
@@ -267,8 +280,8 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     private static object? ItemSnapshot(ActivityItemState? item)
         => item is null ? null : new { item.Group, item.Number, item.Level, item.Quantity, item.Durability, item.Sockets, item.HasSkill };
 
-    private static DateTimeOffset Time(ActivityLogEntry entry)
-        => TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(entry.TimestampUtc, DateTimeKind.Utc)), Sydney);
+    private static DateTimeOffset Time(ActivityLogEntry entry, TimeZoneInfo zone)
+        => TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(entry.TimestampUtc, DateTimeKind.Utc)), zone);
 
     private static IEnumerable<ActivityLogEntry> AllowedEvents(IEnumerable<ActivityLogEntry> rows, WebsiteTrackerPrivacyStore privacy, bool isPvp = false)
     {

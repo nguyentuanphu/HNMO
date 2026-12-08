@@ -14,6 +14,7 @@ using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,8 @@ public sealed class WebsiteTimetableController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
     IDictionary<int, IGameServer> servers,
-    ILogger<WebsiteTimetableController> logger) : ControllerBase
+    ILogger<WebsiteTimetableController> logger,
+    IHostSettingsService? hostSettings = null) : ControllerBase
 {
     /// <summary>Gets the public event, invasion, and world boss timetable JSON.</summary>
     /// <returns>The timetable snapshot JSON.</returns>
@@ -64,9 +66,16 @@ public sealed class WebsiteTimetableController(
             var liveSources = TimetableSourceCollector.CollectFromContext(liveServer.Context, config, utcNow);
             var liveWinners = TimetableStore.Open(config.FileName).ReadFindGmWinners();
             return this.Content(
-                TimetableStateWriter.Write(TimetableEngine.BuildSnapshot(config, enabled: true, utcNow, liveSources, liveWinners)),
+                TimetableStateWriter.Write(TimetableEngine.BuildSnapshot(config, enabled: true, utcNow, liveSources, liveWinners, liveServer.Context.ServerTimeZone)),
                 "application/json");
         }
+
+        var hostZone = hostSettings is not null
+            ? HostSettings.ResolveTimeZone(hostSettings.Load().TimeZoneId)
+            : HostSettings.CurrentTimeZone();
+        var effectiveZone = hostSettings is not null || string.IsNullOrWhiteSpace(config.TimeZoneId)
+            ? hostZone
+            : TimetableEngine.ResolveTimeZone(config.TimeZoneId);
 
         GameConfiguration? gameConfiguration = null;
         try
@@ -81,12 +90,12 @@ public sealed class WebsiteTimetableController(
         var sources = new List<TimetableSourceItem>();
         if (config.ShowMiniGames)
         {
-            await CollectMiniGamesAsync(persistence, gameConfiguration, utcNow, sources, cancellationToken).ConfigureAwait(false);
+            await CollectMiniGamesAsync(persistence, gameConfiguration, effectiveZone, utcNow, sources, cancellationToken).ConfigureAwait(false);
         }
 
         if (config.ShowInvasions)
         {
-            await CollectInvasionsAsync(persistence, gameConfiguration, sources, cancellationToken).ConfigureAwait(false);
+            await CollectInvasionsAsync(persistence, gameConfiguration, effectiveZone, utcNow, sources, cancellationToken).ConfigureAwait(false);
         }
 
         if (config.ShowWorldBosses)
@@ -98,7 +107,9 @@ public sealed class WebsiteTimetableController(
                 cancellationToken).ConfigureAwait(false);
             if (bossConfig is not null)
             {
-                var tz = TimetableEngine.ResolveTimeZone(bossConfig.TimeZone);
+                var tz = string.IsNullOrWhiteSpace(bossConfig.TimeZone) || hostSettings is not null
+                    ? effectiveZone
+                    : TimetableEngine.ResolveTimeZone(bossConfig.TimeZone);
                 foreach (var boss in bossConfig.Bosses.Where(b => b.Enabled))
                 {
                     sources.Add(TimetableSourceCollector.FromWorldBoss(boss, tz, utcNow, gameConfiguration));
@@ -107,13 +118,14 @@ public sealed class WebsiteTimetableController(
         }
 
         var winners = TimetableStore.Open(config.FileName).ReadFindGmWinners();
-        var snapshot = TimetableEngine.BuildSnapshot(config, enabled: true, utcNow, sources, winners);
+        var snapshot = TimetableEngine.BuildSnapshot(config, enabled: true, utcNow, sources, winners, effectiveZone);
         return this.Content(TimetableStateWriter.Write(snapshot), "application/json");
     }
 
     private static async Task CollectMiniGamesAsync(
         IPersistenceContextProvider persistence,
         GameConfiguration? gameConfiguration,
+        TimeZoneInfo scheduleTimeZone,
         DateTime utcNow,
         List<TimetableSourceItem> target,
         CancellationToken cancellationToken)
@@ -140,7 +152,7 @@ public sealed class WebsiteTimetableController(
                     spec.Key,
                     taskConfig,
                     gameConfiguration,
-                    taskConfig.GetNextStartUtc(utcNow, TimeZoneInfo.Utc)));
+                    taskConfig.GetNextStartUtc(utcNow, scheduleTimeZone)));
             }
         }
     }
@@ -148,6 +160,8 @@ public sealed class WebsiteTimetableController(
     private static async Task CollectInvasionsAsync(
         IPersistenceContextProvider persistence,
         GameConfiguration? gameConfiguration,
+        TimeZoneInfo scheduleTimeZone,
+        DateTime utcNow,
         List<TimetableSourceItem> target,
         CancellationToken cancellationToken)
     {
@@ -167,7 +181,9 @@ public sealed class WebsiteTimetableController(
                 cancellationToken).ConfigureAwait(false);
             if (config is not null)
             {
-                target.Add(TimetableSourceCollector.FromInvasion(spec.PlugInType, config, gameConfiguration));
+                var item = TimetableSourceCollector.FromInvasion(spec.PlugInType, config, gameConfiguration);
+                item.ExplicitNextStartUtc = config.GetNextStartUtc(utcNow, scheduleTimeZone);
+                target.Add(item);
             }
         }
 
@@ -177,6 +193,8 @@ public sealed class WebsiteTimetableController(
             typeof(RabbitInvasionPlugIn),
             () => InvasionConfigurationDefaults.Rabbits,
             gameConfiguration,
+            scheduleTimeZone,
+            utcNow,
             target,
             cancellationToken).ConfigureAwait(false);
 
@@ -185,6 +203,8 @@ public sealed class WebsiteTimetableController(
             typeof(SnowmanInvasionPlugIn),
             () => InvasionConfigurationDefaults.Snowmen,
             gameConfiguration,
+            scheduleTimeZone,
+            utcNow,
             target,
             cancellationToken).ConfigureAwait(false);
 
@@ -193,6 +213,8 @@ public sealed class WebsiteTimetableController(
             typeof(FindTheGmInvasionPlugIn),
             () => new FindTheGmConfiguration(),
             gameConfiguration,
+            scheduleTimeZone,
+            utcNow,
             target,
             cancellationToken).ConfigureAwait(false);
     }
@@ -202,6 +224,8 @@ public sealed class WebsiteTimetableController(
         Type plugInType,
         Func<TConfig> defaults,
         GameConfiguration? gameConfiguration,
+        TimeZoneInfo scheduleTimeZone,
+        DateTime utcNow,
         List<TimetableSourceItem> target,
         CancellationToken cancellationToken)
         where TConfig : PeriodicInvasionConfiguration
@@ -212,6 +236,9 @@ public sealed class WebsiteTimetableController(
             return;
         }
 
-        target.Add(TimetableSourceCollector.FromInvasion(plugInType, saved ?? defaults(), gameConfiguration));
+        var config = saved ?? defaults();
+        var item = TimetableSourceCollector.FromInvasion(plugInType, config, gameConfiguration);
+        item.ExplicitNextStartUtc = config.GetNextStartUtc(utcNow, scheduleTimeZone);
+        target.Add(item);
     }
 }
