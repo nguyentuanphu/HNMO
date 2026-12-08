@@ -5407,4 +5407,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="JewelBankImportNothing" xml:space="preserve">
     <value>Không có mục JSON nào cần nhập.</value>
   </data>
+  <data name="HostSettingsConnectionIdleTimeout" xml:space="preserve">
+    <value>Thời gian chờ kết nối im lặng (giây)</value>
+  </data>
+  <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
+    <value>Số giây không nhận được gói tin trước khi GameServer và ConnectServer đóng kết nối im lặng (5-600, mặc định 120). Cần Khởi động lại HNMO.</value>
+  </data>
 </root>

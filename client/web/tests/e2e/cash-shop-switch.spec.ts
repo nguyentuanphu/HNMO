@@ -3,15 +3,15 @@
 // and X, open nothing, and the phone menus' entries are gone. Turned on again, the button opens the shop. The switch is always turned on again at the end.
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { enterWorld } from './helpers.js';
+import { openAdmin } from './server-config-fixture.js';
 
 const ADMIN = process.env.ADMIN_URL ?? 'http://127.0.0.1:8095';
 
 async function setSwitch(browser: Browser, on: boolean): Promise<void> {
   const admin = await browser.newPage();
   try {
-    await admin.goto(`${ADMIN}/cash-shop-catalog`);
+    await openAdmin(admin, '/cash-shop-catalog', '#cash-shop-enabled');
     const toggle = admin.locator('#cash-shop-enabled');
-    await expect(toggle).toBeVisible({ timeout: 60_000 });
     await expect(admin.locator('#cash-shop-note')).toContainText(/classic/i);
     // The page answers clicks once its live connection is up: click until the state shows.
     // Turning off opens a confirmation banner (#cash-shop-confirm-btn).

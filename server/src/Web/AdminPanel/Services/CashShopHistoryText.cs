@@ -13,7 +13,7 @@ using HNMO.Web.AdminPanel.Properties;
 /// <summary>Formats coin receipt metadata for people, with all history dates in Sydney time.</summary>
 public static class CashShopHistoryText
 {
-    private static readonly TimeZoneInfo SydneyZone = TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "AUS Eastern Standard Time" : "Australia/Sydney");
+    private static TimeZoneInfo SydneyZone => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     /// <summary>Localizes known receipts while retaining ordinary host-written reasons.</summary>
     /// <param name="reason">The history entry reason.</param>

@@ -914,4 +914,6 @@
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Thuốc Ban Phước không còn tăng sát thương lên quái và người chơi; chỉ tăng khi đánh cổng và tượng trong Công thành chiến.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Thẻ Hỗn Nguyên và công thức kết hợp</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm bốn loại Thẻ Hỗn Nguyên (14-54, 14-92, 14-93, 14-95), gắn công thức cho Bậc Thầy Thẻ Hỗn Nguyên (#375, MixType 40) và mở bán các gói tương ứng trong cửa hàng.</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: nhiệm vụ Episode 1/2 và thưởng Episode 19</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các bước nhiệm vụ tân thủ Episode 1 và chuẩn bị Hỗn Nguyên Lâu Episode 2 tại NPC 257 còn thiếu, đồng thời đồng bộ phần thưởng Kinh nghiệm và Zen của toàn bộ 120 nhiệm vụ ngẫu nhiên Episode 19 theo gói Season 6.</value></data>
 </root>

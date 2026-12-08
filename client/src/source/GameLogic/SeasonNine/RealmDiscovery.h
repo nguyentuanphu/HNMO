@@ -138,6 +138,9 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
 /// The production fetcher for `endpoint`: FetchMetadataJson with the endpoint's policy and the request's timeout.
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint);
 
+/// Like MakeMetadataFetcher, with a larger body limit for binary host pack assets (.ozg/.ozd).
+HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes);
+
 /// A short English and Vietnamese line for a failed metadata request, for the server choice and the log.
 std::string DescribeMetadataFailure(RealmFailureKind kind);
 

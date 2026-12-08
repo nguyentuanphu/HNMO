@@ -1,5 +1,6 @@
 import { parseServerGuide, type ServerGuideFacts, type ServerGuideView, type GuideRealmRules, type GuideVip, type ServerGuideExtras } from './websiteServerGuideModels.js';
 import { serverGuideCopy, type ServerGuideText } from './websiteServerGuideCopy.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 import type { GuideCraft, GuideLoot } from './websiteServerGuideModels.js';
 
 const root = document.getElementById('server-guide');
@@ -218,7 +219,7 @@ function render(): void {
     grid.append(systems(server.extras), quests(server.extras), crafting(server.extras));
     if (server.extras.loot) grid.append(highestGear(server.extras.loot), dropAnalysis(server.extras.loot));
   }
-  const time = new Intl.DateTimeFormat(vi() ? 'vi-VN' : 'en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(snapshot.updatedAt));
+  const time = new Intl.DateTimeFormat(vi() ? 'vi-VN' : 'en-AU', { timeZone: getHostTimeZone(), dateStyle: 'medium', timeStyle: 'short' }).format(new Date(snapshot.updatedAt));
   root.append(grid, node('p', t('updated', time)));
 }
 async function update(): Promise<void> {

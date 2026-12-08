@@ -62,12 +62,12 @@ public sealed class EconomyStore
     /// <summary>Clears cached store wrappers (tests only).</summary>
     public static void ResetForTests() => Stores.Clear();
 
-    /// <summary>Converts a UTC timestamp into the host timezone calendar date key (<c>yyyy-MM-dd</c>).</summary>
+    /// <summary>Converts a UTC timestamp into the target timezone calendar date key (<c>yyyy-MM-dd</c>), defaulting to Sydney time.</summary>
     /// <param name="utc">UTC timestamp.</param>
-    /// <param name="timeZone">Target timezone, or <c>null</c> to use the computer's local timezone.</param>
+    /// <param name="timeZone">Target timezone, or <c>null</c> to use Sydney time.</param>
     /// <returns>Date key.</returns>
     public static string DateKey(DateTime utc, TimeZoneInfo? timeZone = null) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone ?? TimeZoneInfo.Local)
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone ?? SydneyZone)
             .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>Converts a UTC timestamp into the Sydney calendar date key (<c>yyyy-MM-dd</c>).</summary>

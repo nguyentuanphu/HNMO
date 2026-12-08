@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 
 const titles = { field: ['Field', 'Bản đồ thường'], duel: ['Duel', 'Đấu tay đôi'], arena: ['Arena', 'Đấu trường'], siege: ['Siege', 'Công thành'] } as const;
 type Mode = keyof typeof titles;
@@ -14,7 +15,7 @@ let failed = false;
 function render(): void {
   const vi = currentLanguage() === 'vi';
   const copy = (en: string, vietnamese: string) => vi ? vietnamese : en;
-  const date = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Australia/Sydney' });
+  const date = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: getHostTimeZone() });
   const count = new Intl.NumberFormat(vi ? 'vi-VN' : 'en-AU');
   document.querySelector('#pvp-heading')!.textContent = copy('PvP log', 'Nhật ký PvP');
   document.querySelector('#pvp-item-link')!.textContent = copy('Item history', 'Lịch sử vật phẩm');

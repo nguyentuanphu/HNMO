@@ -1,3 +1,5 @@
+import { getHostTimeZone } from './hostTimeZone.js';
+
 type Snapshot = { group: number; number: number; level: number; quantity: number; durability: number; sockets: number; hasSkill: boolean };
 export type HistoryEvent = { kind: string; time: string; character: string | null; partner: string | null; before: Snapshot | null; after: Snapshot | null };
 export type History = { enabled: true; retentionDays: number; events: HistoryEvent[] } | { enabled: false };
@@ -22,7 +24,7 @@ export function renderItemHistoryEvents(
   const vi = language === 'vi';
   const copy = (en: string, vietnamese: string) => vi ? vietnamese : en;
   const number = new Intl.NumberFormat(vi ? 'vi-VN' : 'en-AU', { maximumFractionDigits: 2 });
-  const date = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Australia/Sydney' });
+  const date = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: getHostTimeZone() });
   results.replaceChildren();
   for (const entry of events) {
     const timestamp = new Date(entry.time);

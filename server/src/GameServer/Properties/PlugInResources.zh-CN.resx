@@ -2544,4 +2544,10 @@
   <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>以第9季服务器的客户端设置回应网页游戏的请求；非启用的第9季服务器则不回应。</value>
   </data>
+  <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ping 响应处理器</value>
+  </data>
+  <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
+    <value>处理客户端返回的保活 Ping 响应（0x71）。</value>
+  </data>
 </root>

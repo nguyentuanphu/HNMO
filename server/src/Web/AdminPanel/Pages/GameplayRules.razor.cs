@@ -20,7 +20,6 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class GameplayRules : ComponentBase
 {
-    private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
     private MapRulesConfiguration _mapConfig = new();
     private BonusEventsConfiguration _bonusConfig = new();
     private CombatLimitsConfiguration _combatConfig = new();
@@ -48,24 +47,12 @@ public partial class GameplayRules : ComponentBase
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static string SydneyTime(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
+        HNMO.Interfaces.HostSettings.ConvertFromUtc(utc)
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private static T CloneConfig<T>(T value)
         where T : new() =>
         JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value)) ?? new T();
-
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
 
     private async Task LoadAsync()
     {

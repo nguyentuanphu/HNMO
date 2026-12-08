@@ -93,6 +93,12 @@ public sealed class EscrowContract
     /// <summary>Gets or sets Host-mediated VND settlement details when <see cref="Mode"/> is <c>HostVnd</c>.</summary>
     public EscrowHostVndDetails? HostVnd { get; set; }
 
+    /// <summary>Gets or sets the idempotent accept attempt scope that completed this contract (nullable for legacy records).</summary>
+    public string? CompletedAttemptScope { get; set; }
+
+    /// <summary>Gets or sets the idempotent create request scope that created this contract (nullable for legacy records).</summary>
+    public string? CompletedCreateScope { get; set; }
+
     /// <summary>
     /// A copy for a viewer without the other parties' login names (audit 2.8): a login name is half of an account's
     /// credentials, so a viewer sees only its own; the others are known by their character names.
@@ -102,6 +108,8 @@ public sealed class EscrowContract
     public EscrowContract WithoutOtherLogins(string viewerLogin)
     {
         var copy = (EscrowContract)this.MemberwiseClone();
+        copy.CompletedAttemptScope = null;
+        copy.CompletedCreateScope = null;
         if (!string.Equals(this.SellerLogin, viewerLogin, StringComparison.OrdinalIgnoreCase))
         {
             copy.SellerLogin = string.Empty;

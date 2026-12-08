@@ -2959,4 +2959,10 @@
   <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Answers the web game's request with the Season 9 realm's client settings; nothing outside an active Season 9 realm.</value>
   </data>
+  <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ping Response Handler</value>
+  </data>
+  <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles keep-alive ping responses (0x71) sent by the game client.</value>
+  </data>
 </root>

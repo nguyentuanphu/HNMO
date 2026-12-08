@@ -5,7 +5,7 @@
 // Harmony's shine below +3). Pictures go to SHOTS_DIR (default test-results/item-glow).
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { enterWorld } from './helpers.js';
+import { enterWorld, moveAndLand } from './helpers.js';
 
 const SHOTS_DIR = process.env.SHOTS_DIR ?? 'test-results/item-glow';
 
@@ -64,8 +64,7 @@ test('items glow by level, excellent and ancient, worn and as icons', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test400');
-  await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
-  await page.waitForTimeout(8_000);
+  await moveAndLand(page, 'lorencia');
 
   const counts = await buildRow(page, 0x7e00, 0);
   // +0 has no glow; every other variant has passes (the level's chromes and metal, the excellent or ancient one).
@@ -173,8 +172,7 @@ test('item looks move: scrolling textures and reflection layers', async ({ page 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test400');
-  await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
-  await page.waitForTimeout(8_000);
+  await moveAndLand(page, 'lorencia');
   type TextureMap = { offset: { x: number; y: number } } | null;
   type Mesh = { material: { map?: TextureMap; uniforms?: unknown } };
   type Char = { id: number; holdWeapons: boolean; angle: number; group: unknown; attachments: { slot: string; model: { glows: { meshes: Mesh[] }[] } }[]; placeAt(x: number, y: number): void; release(): void };
@@ -205,9 +203,10 @@ test('item looks move: scrolling textures and reflection layers', async ({ page 
       .map((m) => (m.material.map ? m.material.map.offset.x + m.material.map.offset.y : 0));
   });
   const first = await offsets();
-  await page.waitForTimeout(1_500);
-  const later = await offsets();
-  expect(later.some((value, i) => Math.abs(value - first[i]) > 0.01), 'the textures scroll').toBe(true);
+  await expect.poll(async () => {
+    const later = await offsets();
+    return later.some((value, i) => Math.abs(value - first[i]) > 0.01);
+  }, { message: 'the textures scroll', timeout: 15_000 }).toBe(true);
   await page.screenshot({ path: `${SHOTS_DIR}/looks-moving.png` });
   await page.evaluate(() => {
     const g = (window as unknown as { __game: { online: { characters: Map<number, Char & { group: { parent: { remove(o: unknown): void } | null } }> } } }).__game;

@@ -5,6 +5,8 @@
 namespace HNMO.ConnectServer;
 
 using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using HNMO.ConnectServer.PacketHandler;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -61,21 +63,71 @@ internal class ClientListener
     /// </summary>
     public ICollection<IAfterDisconnectPlugin> ClientSocketDisconnectPlugins { get; }
 
+    /// <summary>Gets or sets the delays between bounded bind retries when the primary port is temporarily in use.</summary>
+    internal static IReadOnlyList<TimeSpan> BindRetryDelays { get; set; } =
+    [
+        TimeSpan.FromMilliseconds(250),
+        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+    ];
+
     /// <summary>
     /// Starts the listener.
     /// </summary>
     public void StartListener()
+        => this.StartListenerAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Starts the listener, retrying boundedly if the primary port is temporarily in use (e.g. Linux ephemeral port clash).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the start operation.</returns>
+    public async ValueTask StartListenerAsync(CancellationToken cancellationToken = default)
     {
-        this._listener = new Listener(this._connectServerSettings.ClientListenerPort, null, null, this._loggerFactory);
-        this._listener.ClientAccepting += this.OnClientAcceptingAsync;
-        this._listener.ClientAccepted += this.OnClientAcceptedAsync;
-        this._listener.Start(this._connectServerSettings.ListenerBacklog);
+        var port = this._connectServerSettings.ClientListenerPort;
+        var delays = BindRetryDelays;
+        var maxAttempts = delays.Count + 1;
+
+        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            var listener = new Listener(port, null, null, this._loggerFactory, timeout);
+            listener.ClientAccepting += this.OnClientAcceptingAsync;
+            listener.ClientAccepted += this.OnClientAcceptedAsync;
+            try
+            {
+                listener.Start(this._connectServerSettings.ListenerBacklog);
+                this._listener = listener;
+                break;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < delays.Count)
+            {
+                listener.Stop();
+                var delay = delays[attempt];
+                this._logger.LogWarning(
+                    ex,
+                    "ConnectServer port {Port} is already in use (attempt {Attempt}/{MaxAttempts}); retrying in {DelayMs} ms.",
+                    port,
+                    attempt + 1,
+                    maxAttempts,
+                    (int)delay.TotalMilliseconds);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                listener.Stop();
+                throw;
+            }
+        }
+
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener();
         this._registration?.Dispose();
-        this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener);
+        this._registration = this.RegisterEndpoint(this._listener!, this._bridgeListener);
 
-        this._logger.LogInformation("Client Listener started, Port {0}", this._connectServerSettings.ClientListenerPort);
+        this._logger.LogInformation("Client Listener started, Port {0}", port);
     }
 
     /// <summary>

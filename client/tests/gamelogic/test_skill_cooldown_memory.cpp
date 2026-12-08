@@ -1,4 +1,4 @@
-// Tests of the skills' cool times kept by character and skill, so a relog or a reconnect sets the slots right.
+// Tests of the skills' cool times kept by (realm, account, character, canonical skill) and server snapshots (i176 D01-D14).
 
 #include "doctest.h"
 
@@ -6,8 +6,12 @@
 
 #include <array>
 #include <chrono>
+#include <vector>
 
+using GameLogic::Skills::CanonicalCooldownSkill;
+using GameLogic::Skills::ParseServerCooldownSnapshotPacket;
 using GameLogic::Skills::RestoreSlotCooldowns;
+using GameLogic::Skills::ServerCooldownEntry;
 using GameLogic::Skills::SkillCooldownMemory;
 using namespace std::chrono_literals;
 
@@ -16,7 +20,7 @@ namespace
 const SkillCooldownMemory::Clock::time_point T0{std::chrono::seconds(1000)};
 } // namespace
 
-TEST_CASE("a cast skill cools down for its delay in real time [gamelogic][skills][cooldown]")
+TEST_CASE("D01 a cast skill cools down for its delay in real time [gamelogic][skills][cooldown]")
 {
     SkillCooldownMemory memory;
     memory.Record(L"testgm2Sum", 463, 10000, T0);
@@ -25,16 +29,21 @@ TEST_CASE("a cast skill cools down for its delay in real time [gamelogic][skills
     CHECK(memory.RemainingMs(L"testgm2Sum", 463, T0 + 9999ms) == 1);
     CHECK(memory.RemainingMs(L"testgm2Sum", 463, T0 + 10s) == 0);
     CHECK(memory.RemainingMs(L"testgm2Sum", 463, T0 + 1h) == 0);
-    // A skill never cast, and a cast with no cool time, are ready.
     CHECK(memory.RemainingMs(L"testgm2Sum", 567, T0) == 0);
     memory.Record(L"testgm2Sum", 76, 0, T0);
     CHECK(memory.RemainingMs(L"testgm2Sum", 76, T0) == 0);
 }
 
-TEST_CASE("a relog to the same character keeps the cool time on the skill's new slot [gamelogic][skills][cooldown]")
+TEST_CASE("D02 empty character or non-positive delay is ignored [gamelogic][skills][cooldown]")
 {
-    // i174, Season 9: the server keeps the cool times with the connection, so after a relog Blind Strengthener is
-    // still cooling down. The client must keep its sweep, on the slot the new list puts the skill in.
+    SkillCooldownMemory memory;
+    memory.Record(L"", 463, 10000, T0);
+    memory.Record(L"testgm2Sum", 463, -50, T0);
+    CHECK(memory.Empty());
+}
+
+TEST_CASE("D03 a relog to the same character keeps cooldown on swapped slot [gamelogic][skills][cooldown]")
+{
     SkillCooldownMemory memory;
     memory.Record(L"testgm2Sum", 463, 10000, T0);
 
@@ -44,40 +53,102 @@ TEST_CASE("a relog to the same character keeps the cool time on the skill's new 
     CHECK(delays == std::array<int, 4>{0, 0, 7000, 0});
 }
 
-TEST_CASE("another character doesn't inherit the last character's cool times [gamelogic][skills][cooldown]")
+TEST_CASE("D04 another character on same account does not inherit cooldowns [gamelogic][skills][cooldown]")
 {
     SkillCooldownMemory memory;
     memory.Record(L"testgm2Sum", 463, 10000, T0);
 
-    // The slots still hold the Summoner's delays when the Rage Fighter's list arrives.
     const std::array<int, 3> skills{463, 567, 76};
     std::array<int, 3> delays{9000, 0, 0};
     RestoreSlotCooldowns(memory, L"testgm2Rf", skills, delays, 3, T0 + 1s);
     CHECK(delays == std::array<int, 3>{0, 0, 0});
 
-    // Back on the Summoner, its own cool time is still running.
     RestoreSlotCooldowns(memory, L"testgm2Sum", skills, delays, 3, T0 + 2s);
     CHECK(delays == std::array<int, 3>{8000, 0, 0});
 }
 
-TEST_CASE("a new connection clears every cool time, as the server starts them over [gamelogic][skills][cooldown]")
+TEST_CASE("D05 Realms are isolated even for identical character names and returning preserves old Realm [gamelogic][skills][cooldown]")
 {
     SkillCooldownMemory memory;
-    memory.Record(L"testgm2Sum", 463, 10000, T0);
-    memory.Record(L"testgm2Rf", 567, 10000, T0);
-    CHECK_FALSE(memory.Empty());
-    memory.Clear();
-    CHECK(memory.Empty());
+    memory.Record(L"s6:0", L"acct1", L"Hero", 62, 10000, T0);
 
-    const std::array<int, 2> skills{463, 567};
-    std::array<int, 2> delays{9000, 9000};
-    RestoreSlotCooldowns(memory, L"testgm2Sum", skills, delays, 2, T0 + 1s);
-    CHECK(delays == std::array<int, 2>{0, 0});
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"Hero", 62, T0 + 1s) == 0);
+    CHECK(memory.RemainingMs(L"s6:0", L"acct1", L"Hero", 62, T0 + 1s) == 9000);
 }
 
-TEST_CASE("a cast with no character name isn't kept [gamelogic][skills][cooldown]")
+TEST_CASE("D06 accounts are isolated even with same Realm and character name [gamelogic][skills][cooldown]")
 {
     SkillCooldownMemory memory;
-    memory.Record(L"", 463, 10000, T0);
+    memory.Record(L"s9:0", L"acct1", L"Hero", 62, 10000, T0);
+
+    CHECK(memory.RemainingMs(L"s9:0", L"acct2", L"Hero", 62, T0 + 1s) == 0);
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"Hero", 62, T0 + 1s) == 9000);
+}
+
+TEST_CASE("D07 master and base skills share canonical cooldown without colliding on zero-delay bases [gamelogic][skills][cooldown]")
+{
+    SkillCooldownMemory memory;
+    memory.SetScope(L"s9:0", L"acct1");
+    memory.Record(L"Hero", 512, 10000, T0); // Earthshake Strengthener -> base 62
+    CHECK(memory.RemainingMs(L"Hero", 62, T0 + 2s) == 8000);
+    CHECK(memory.RemainingMs(L"Hero", 516, T0 + 2s) == 8000);
+
+    CHECK(CanonicalCooldownSkill(441) == 441); // Infinity Arrow Strengthener stays separate from base
+}
+
+TEST_CASE("D08-D11 server cooldown snapshot parsing and selective replacement [gamelogic][skills][cooldown]")
+{
+    const std::string payload = R"({"c":[[62,7500,10000],[521,45000,60000]]})";
+    const int size = static_cast<int>(5 + payload.size() + 1);
+    std::vector<std::uint8_t> packet(size, 0);
+    packet[0] = 0xC2;
+    packet[1] = static_cast<std::uint8_t>(size >> 8);
+    packet[2] = static_cast<std::uint8_t>(size & 0xFF);
+    packet[3] = 0xF5;
+    packet[4] = 0x62;
+    std::copy(payload.begin(), payload.end(), packet.begin() + 5);
+
+    std::vector<ServerCooldownEntry> entries;
+    CHECK(ParseServerCooldownSnapshotPacket(packet.data(), size, entries));
+    REQUIRE(entries.size() == 2);
+    CHECK(entries[0].skill == 62);
+    CHECK(entries[0].remainingMs == 7500);
+    CHECK(entries[1].skill == 521);
+    CHECK(entries[1].remainingMs == 45000);
+
+    // D09 + D10: Hydrate Realm A Char 1, without wiping Realm B or Char 2
+    SkillCooldownMemory memory;
+    memory.Record(L"s9:0", L"acct1", L"OtherChar", 62, 5000, T0);
+    memory.Record(L"s6:0", L"acct1", L"Hero", 62, 5000, T0);
+    memory.Record(L"s9:0", L"acct1", L"Hero", 461, 8000, T0); // stale skill absent from snapshot
+
+    memory.ApplyServerSnapshot(L"s9:0", L"acct1", L"Hero", entries, T0);
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"Hero", 512, T0) == 7500);
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"Hero", 524, T0) == 45000);
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"Hero", 461, T0) == 0);
+    CHECK(memory.RemainingMs(L"s9:0", L"acct1", L"OtherChar", 62, T0 + 1s) == 4000);
+    CHECK(memory.RemainingMs(L"s6:0", L"acct1", L"Hero", 62, T0 + 1s) == 4000);
+
+    // D11: Malformed packets rejected cleanly
+    std::vector<ServerCooldownEntry> badEntries;
+    const std::array<std::uint8_t, 8> wrongSub{0xC2, 0x00, 0x08, 0xF5, 0x01, '{', '}', 0};
+    CHECK_FALSE(ParseServerCooldownSnapshotPacket(wrongSub.data(), 8, badEntries));
+    CHECK_FALSE(ParseServerCooldownSnapshotPacket(nullptr, 0, badEntries));
+}
+
+TEST_CASE("D12-D14 scope switch preserves reconnect data and explicit RestoreSlotCooldowns fills slots [gamelogic][skills][cooldown]")
+{
+    SkillCooldownMemory memory;
+    memory.SetScope(L"s9:0", L"acct1");
+    memory.Record(L"Hero", 425, 3000, T0);
+    memory.SetScope(L"s6:0", L"acct1"); // switch away
+    memory.SetScope(L"s9:0", L"acct1"); // switch back (reconnect / return)
+
+    const std::array<int, 3> skills{425, 0, 512};
+    std::array<int, 3> delays{0, 999, 999};
+    RestoreSlotCooldowns(memory, L"s9:0", L"acct1", L"Hero", skills, delays, 3, T0 + 500ms);
+    CHECK(delays == std::array<int, 3>{2500, 0, 0});
+
+    memory.Clear();
     CHECK(memory.Empty());
 }

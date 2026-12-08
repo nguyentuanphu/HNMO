@@ -13,8 +13,14 @@ public sealed class VipState
     /// <summary>Gets or sets confirmed payment identifiers and their original quotes for replay protection.</summary>
     public Dictionary<Guid, VipPurchasePlan> Payments { get; set; } = [];
 
-    /// <summary>Gets or sets the last claimed Sydney calendar day by account.</summary>
+    /// <summary>Gets or sets the last claimed host calendar day by account.</summary>
     public Dictionary<string, string> DailyClaims { get; set; } = [];
+
+    /// <summary>Gets or sets the UTC timestamp of the last daily bonus claim by account.</summary>
+    public Dictionary<string, DateTime> DailyClaimUtc { get; set; } = [];
+
+    /// <summary>Gets or sets the effective host time zone identifier used for the last daily bonus claim by account.</summary>
+    public Dictionary<string, string> DailyClaimZones { get; set; } = [];
 
     /// <summary>Gets or sets subscription-change audit entries.</summary>
     public List<VipAuditEntry> Audit { get; set; } = [];

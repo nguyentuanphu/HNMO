@@ -2,6 +2,7 @@
 """Signs and verifies an HNMO folder: the installed integrity manifest and the signed update manifest (Ed25519).
 
     package-signing.py sign   --folder <HNMO folder> --target <runtime> [--trusted-public-key <pem>] [--official]
+                              [--remote-signer] [--tag <version>]
     package-signing.py verify --folder <HNMO folder> --target <runtime> [--public-key <pem> ...] [--revoked-key-id <id> ...]
     package-signing.py integrity-files --folder <HNMO folder> --target <runtime>
     package-signing.py key-id <public key pem>
@@ -25,10 +26,22 @@ manifest is made first and is listed in the update manifest like any other file.
 in the server and the launcher (client/web/tools/hnmo/integrity-pub.pem); --trusted-public-key is refused. Without
 --official a test key may be named with --trusted-public-key (a disposable key for local tests; never shipped).
 
+--remote-signer (or HNMO_REMOTE_SIGNER=1): the developer hub makes both signatures, with the key it made and holds;
+there is no private key on this computer. HUB_URL (https, or http to this computer's loopback address for tests) and
+RELEASE_PUBLISH_KEY (HMAC key, read from the environment only, never printed) are required, and so is --official (the
+hub signs official releases only). --tag defaults to the version in version.json and must equal it. Each payload goes
+as POST <hub>/api/release-sign {tag, kind ("integrity" or "manifest"), payload (base64 of the exact bytes), timestamp
+(unix seconds), signature}; signature = lowercase hex HMAC-SHA256 with RELEASE_PUBLISH_KEY of
+"release-sign\n<tag>\n<kind>\n<sha256 hex of the payload>\n<timestamp>". The order is the same as with a local key. Each
+returned signature is checked here against the embedded integrity-pub.pem before it is written: another key id, or a
+signature that does not verify, fails the build. A network error is tried again twice (each try signed again with a
+new second); any HTTP error status fails at once and prints the hub's short "error" field.
+
 verify without --public-key trusts what the launcher embeds: hnmo/integrity-pub.pem and hnmo/update-keys/*.pem, less
 the key ids listed in hnmo/update-keys/revoked.txt (a revoked id is refused even when its key is named).
 
-Exit codes: 0 done, 2 usage or input, 3 policy (official build without the authorized key), 4 verification failed.
+Exit codes: 0 done, 2 usage or input, 3 policy (official build without the authorized key), 4 verification failed,
+5 the remote signer (hub) refused the request or could not be reached.
 """
 from __future__ import annotations
 
@@ -36,13 +49,19 @@ import argparse
 import base64
 import datetime as _dt
 import hashlib
+import hmac
+import http.client
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EMBEDDED_PUBLIC_KEY = os.path.join(HERE, 'hnmo', 'integrity-pub.pem')
@@ -52,6 +71,11 @@ INTEGRITY_SIG = 'server/HNMO.integrity.sig'
 MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
 SIGNATURE_SCHEMA = 1
+REMOTE_SIGN_PATH = '/api/release-sign'
+REMOTE_MAX_PAYLOAD = 5 * 1024 * 1024  # the hub's limit
+REMOTE_NETWORK_RETRIES = 2  # a network error is tried again this many times
+REMOTE_RETRY_WAIT = 3.0  # seconds before a retry (tests set 0)
+REMOTE_TIMEOUT = 60
 
 # Files that are listed when they exist (the launcher scripts and the .NET start-up files decide what runs).
 OPTIONAL_TOP = ('start-hnmo.sh', 'stop-hnmo.sh', 'Start HNMO.command', 'Start HNMO.bat')
@@ -67,6 +91,10 @@ class PolicyError(Exception):
 
 class VerifyError(Exception):
     """A signature, a hash or the file set does not match."""
+
+
+class HubError(Exception):
+    """The remote signer refused the request, answered something unexpected or could not be reached."""
 
 
 def _writer():
@@ -241,6 +269,105 @@ class SigningKey:
                     os.remove(p)
 
 
+def _short_code(value) -> str:
+    """The hub's error field when it is a short, printable code; never free text of any length."""
+    if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_.:, -]{1,80}', value):
+        return value
+    return ''
+
+
+class RemoteSigner:
+    """Signs through the developer hub (POST <hub>/api/release-sign); every answer is verified with the trusted key."""
+
+    def __init__(self, env: dict[str, str], tag: str, trusted_public_pem: bytes):
+        hub = env.get('HUB_URL', '').strip().rstrip('/')
+        self._key = env.get('RELEASE_PUBLISH_KEY', '').strip().encode('utf-8')
+        if not hub or not self._key:
+            raise PolicyError('the remote signer needs HUB_URL and RELEASE_PUBLISH_KEY')
+        if not re.match(r'^(https://|http://127\.0\.0\.1:|http://localhost:|http://\[::1\]:)', hub):
+            raise PolicyError('HUB_URL must start with https:// (plain http only to this computer\'s loopback address)')
+        if not tag:
+            raise PolicyError('the remote signer needs a release tag')
+        self.url = hub + REMOTE_SIGN_PATH
+        self.tag = tag
+        self.public = trusted_public_pem
+        self.key_id = key_id(trusted_public_pem)
+        self._last_stamp = 0
+
+    def _stamp(self) -> int:
+        # The hub accepts a signed request once: never reuse a second.
+        stamp = int(time.time())
+        while stamp <= self._last_stamp:
+            time.sleep(0.2)
+            stamp = int(time.time())
+        self._last_stamp = stamp
+        return stamp
+
+    def _body(self, kind: str, data: bytes) -> bytes:
+        stamp = str(self._stamp())
+        message = '\n'.join(('release-sign', self.tag, kind, hashlib.sha256(data).hexdigest(), stamp))
+        mac = hmac.new(self._key, message.encode('utf-8'), hashlib.sha256).hexdigest()
+        return json.dumps({'tag': self.tag, 'kind': kind, 'payload': base64.b64encode(data).decode('ascii'),
+                           'timestamp': stamp, 'signature': mac}).encode('utf-8')
+
+    def _post(self, kind: str, data: bytes) -> dict:
+        attempts = 1 + REMOTE_NETWORK_RETRIES
+        for attempt in range(1, attempts + 1):
+            request = urllib.request.Request(self.url, data=self._body(kind, data), method='POST',
+                                             headers={'Content-Type': 'application/json', 'Accept': 'application/json',
+                                                      'User-Agent': 'hnmo-package-signing'})
+            try:
+                with urllib.request.urlopen(request, timeout=REMOTE_TIMEOUT) as response:
+                    raw = response.read(1 << 16)
+                    status = response.status
+            except urllib.error.HTTPError as e:
+                try:
+                    detail = _short_code(json.loads(e.read(1 << 16).decode('utf-8')).get('error'))
+                except (ValueError, AttributeError, UnicodeDecodeError, OSError):
+                    detail = ''
+                raise HubError(f'the hub refused the {kind} signature: HTTP {e.code}'
+                               + (f', error: {detail}' if detail else ' (no error field)')) from None
+            except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+                reason = getattr(e, 'reason', None) or type(e).__name__
+                print(f'remote signer: {kind} attempt {attempt}/{attempts}: network error ({reason})', file=sys.stderr)
+                if attempt == attempts:
+                    raise HubError(f'the hub could not be reached for the {kind} signature after {attempts} attempts') from None
+                time.sleep(REMOTE_RETRY_WAIT)
+                continue
+            if status != 200:
+                raise HubError(f'the hub answered HTTP {status} for the {kind} signature')
+            try:
+                doc = json.loads(raw.decode('utf-8'))
+            except (UnicodeDecodeError, ValueError):
+                doc = None
+            if not isinstance(doc, dict):
+                raise HubError(f'the hub\'s answer for the {kind} signature is not a JSON object')
+            return doc
+        raise HubError('unreachable')
+
+    def sign(self, kind: str, data: bytes) -> bytes:
+        if kind not in ('integrity', 'manifest'):
+            raise ValueError(f'unknown signature kind {kind!r}')
+        if len(data) > REMOTE_MAX_PAYLOAD:
+            raise PolicyError(f'the {kind} payload ({len(data)} bytes) is over the hub\'s 5 MiB limit')
+        doc = self._post(kind, data)
+        kid, sig = doc.get('keyId'), doc.get('signature')
+        if not isinstance(kid, str) or not isinstance(sig, str):
+            raise HubError(f'the hub\'s answer for the {kind} signature has no keyId or signature')
+        try:
+            raw_sig = base64.b64decode(sig, validate=True)
+        except ValueError:
+            raise HubError(f'the hub\'s {kind} signature is not base64') from None
+        if len(raw_sig) != 64:
+            raise VerifyError(f'the hub\'s {kind} signature is not a 64-byte Ed25519 signature')
+        if kid.lower() != self.key_id:
+            raise PolicyError(f'the hub signed the {kind} with key {_short_code(kid) or "(invalid id)"}, not the trusted '
+                              f'key {self.key_id} (embedded integrity-pub.pem): wrong or rotated key')
+        if not verify_signature(data, raw_sig, self.public):
+            raise VerifyError(f'the hub\'s {kind} signature does not verify with the trusted key {self.key_id}')
+        return raw_sig
+
+
 def verify_signature(data: bytes, signature: bytes, public_pem: bytes) -> bool:
     work = tempfile.mkdtemp(prefix='hnmo-verify-')
     try:
@@ -320,7 +447,18 @@ def authorized_public_key(key: SigningKey, official: bool, trusted: str | None) 
     return public
 
 
-def sign_folder(folder: str, target: str, env: dict[str, str], official: bool, trusted: str | None) -> dict:
+def remote_public_key(official: bool, trusted: str | None) -> bytes:
+    """The key a remote signature must verify with: the embedded integrity-pub.pem (official releases only)."""
+    if not official:
+        raise PolicyError('the remote signer signs official releases only: add --official (or HNMO_OFFICIAL_RELEASE=1)')
+    if trusted:
+        raise PolicyError('an official build is signed only with the authorized key (no --trusted-public-key)')
+    with open(EMBEDDED_PUBLIC_KEY, 'rb') as f:
+        return f.read()
+
+
+def sign_folder(folder: str, target: str, env: dict[str, str], official: bool, trusted: str | None,
+                remote: bool = False, tag: str | None = None) -> dict:
     writer = _writer()
     version_path = os.path.join(folder, 'version.json')
     if not os.path.isfile(version_path):
@@ -333,23 +471,37 @@ def sign_folder(folder: str, target: str, env: dict[str, str], official: bool, t
     if metadata is not None and metadata.get('packageTarget') != target:
         raise VerifyError(f'version.json was built for {metadata.get("packageTarget")!r}, not {target!r}')
     project_id = stamp.split('-', 1)[1].rsplit('-', 1)[0] if stamp.count('-') >= 2 else ''
-    with SigningKey(env) as key:
-        if not key.present:
-            if official:
-                raise PolicyError('an official release must be signed: HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE is not set')
-            raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
-        public = authorized_public_key(key, official, trusted)
+
+    def write_signed(sign, public: bytes) -> list[str]:
+        """Integrity manifest + signature, then manifest.json again, then its signature (the order the hub expects)."""
         files = integrity_files(folder, target)
         created = _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         integrity = integrity_bytes(folder, files, project_id, stamp, created)
         write_atomic(os.path.join(folder, INTEGRITY_JSON), integrity)
-        write_atomic(os.path.join(folder, INTEGRITY_SIG), base64.b64encode(key.sign(integrity)))
+        write_atomic(os.path.join(folder, INTEGRITY_SIG), base64.b64encode(sign('integrity', integrity)))
         channel = 'official' if official else 'development'
         writer.write_outputs(folder, version, stamp, metadata, channel=channel)
         if read(folder, 'version.json') != version_raw:
             raise VerifyError('version.json changed while signing')
         manifest = read(folder, MANIFEST)
-        write_atomic(os.path.join(folder, MANIFEST_SIG), signature_file_bytes(key.sign(manifest), public))
+        write_atomic(os.path.join(folder, MANIFEST_SIG), signature_file_bytes(sign('manifest', manifest), public))
+        return files
+
+    if remote:
+        tag = (tag or version).strip()
+        if tag != version:
+            raise PolicyError(f'the release tag {tag!r} is not the version in version.json ({version!r})')
+        public = remote_public_key(official, trusted)
+        signer = RemoteSigner(env, tag, public)
+        files = write_signed(signer.sign, public)
+    else:
+        with SigningKey(env) as key:
+            if not key.present:
+                if official:
+                    raise PolicyError('an official release must be signed: HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE is not set')
+                raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
+            public = authorized_public_key(key, official, trusted)
+            files = write_signed(lambda _kind, data: key.sign(data), public)
     result = verify_folder(folder, target, [public])
     result['integrityFiles'] = files
     return result
@@ -450,6 +602,8 @@ def main(argv: list[str]) -> int:
     s.add_argument('--target', required=True)
     s.add_argument('--trusted-public-key')
     s.add_argument('--official', action='store_true')
+    s.add_argument('--remote-signer', action='store_true', help='sign through the developer hub (HUB_URL, RELEASE_PUBLISH_KEY)')
+    s.add_argument('--tag', help='release tag for the remote signer (default: the version in version.json)')
     v = sub.add_parser('verify')
     v.add_argument('--folder', required=True)
     v.add_argument('--target', required=True)
@@ -465,7 +619,10 @@ def main(argv: list[str]) -> int:
     try:
         if args.command == 'sign':
             official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
-            result = sign_folder(args.folder, args.target, env, official, args.trusted_public_key)
+            remote = args.remote_signer or truthy('HNMO_REMOTE_SIGNER', env)
+            if args.tag and not remote:
+                raise PolicyError('--tag is used with the remote signer only')
+            result = sign_folder(args.folder, args.target, env, official, args.trusted_public_key, remote, args.tag)
             print(f"Signed: {result['integrityCount']} file(s) in {INTEGRITY_JSON}, {result['manifestCount']} in "
                   f"{MANIFEST} (key {result['keyId']}, channel {result['channel']})")
         elif args.command == 'verify':
@@ -489,6 +646,9 @@ def main(argv: list[str]) -> int:
     except VerifyError as e:
         print(f'ERROR: verification failed: {e}', file=sys.stderr)
         return 4
+    except HubError as e:
+        print(f'ERROR: remote signer: {e}', file=sys.stderr)
+        return 5
     except (OSError, ValueError, KeyError) as e:
         print(f'ERROR: {e}', file=sys.stderr)
         return 2

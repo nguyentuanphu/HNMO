@@ -171,6 +171,39 @@ public class HostSettingsPageTests
         Assert.That(cut.Find("#license-status").TextContent, Does.Contain("Friends server").And.Contain("50"));
     }
 
+    /// <summary>
+    /// Verifies that idle socket timeout defaults to 120 seconds with EN/VI labels and validates before saving.
+    /// </summary>
+    [Test]
+    public void ConnectionIdleTimeoutDefaultsTo120WithEnglishAndVietnameseText()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        Assert.That(cut.Find("#connection-idle-timeout").GetAttribute("value"), Is.EqualTo("120"));
+
+        var enCulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+        var viCulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
+        var rm = HNMO.Web.AdminPanel.Properties.Resources.ResourceManager;
+        Assert.That(rm.GetString("HostSettingsConnectionIdleTimeout", enCulture), Does.Contain("Idle"));
+        Assert.That(rm.GetString("HostSettingsConnectionIdleTimeoutHint", enCulture), Does.Contain("120"));
+        Assert.That(rm.GetString("HostSettingsConnectionIdleTimeout", viCulture), Does.Contain("im lặng"));
+        Assert.That(rm.GetString("HostSettingsConnectionIdleTimeoutHint", viCulture), Does.Contain("120"));
+
+        cut.Find("#connection-idle-timeout").Change("4");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings, Is.Null);
+        Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain("ConnectionIdleTimeoutSeconds"));
+
+        cut.Find("#connection-idle-timeout").Change("180");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(fakeService.SavedSettings?.ConnectionIdleTimeoutSeconds, Is.EqualTo(180));
+    }
+
     /// <summary>The host computer's own request, or the same one forwarded by the website's admin path.</summary>
     private static Microsoft.AspNetCore.Http.HttpContextAccessor HostRequest(bool forwarded)
     {
@@ -239,6 +272,43 @@ public class HostSettingsPageTests
         {
             this.Requested = true;
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Q5: Saving a changed TimeZoneId displays a localized restart-required notice on Host Settings in both EN and VI.</summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void SavingTimeZoneShowsRestartNoticeInEnglishAndVietnamese(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            cut.Find("#host-settings-timezone").Change("Asia/Ho_Chi_Minh");
+            cut.Find("#save-host-settings-btn").Click();
+
+            Assert.That(fakeService.SavedSettings?.TimeZoneId, Is.EqualTo("Asia/Ho_Chi_Minh"));
+            var notice = cut.Find("#host-settings-timezone-restart-notice").TextContent;
+            if (culture == "vi")
+            {
+                Assert.That(notice, Does.Contain("khởi động lại"));
+            }
+            else
+            {
+                Assert.That(notice, Does.Contain("Restart"));
+            }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
         }
     }
 }

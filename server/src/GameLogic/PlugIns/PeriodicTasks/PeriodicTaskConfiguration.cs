@@ -91,13 +91,16 @@ public class PeriodicTaskConfiguration
     /// </param>
     /// <returns>Returns true if the invasion can be started.</returns>
     public virtual bool IsItTimeToStart(TimeZoneInfo serverTimeZone)
+        => this.IsItTimeToStart(serverTimeZone, DateTime.UtcNow);
+
+    internal bool IsItTimeToStart(TimeZoneInfo serverTimeZone, DateTime utcNow)
     {
         if (this.Timetable.Count == 0)
         {
             return false;
         }
 
-        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, serverTimeZone);
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), serverTimeZone);
         var nowTime = TimeOnly.FromDateTime(nowLocal);
         var earlier = nowTime.Add(TimeSpan.FromSeconds(-5));
 

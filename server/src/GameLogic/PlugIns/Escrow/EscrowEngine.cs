@@ -312,13 +312,17 @@ public sealed class EscrowEngine
     /// <param name="utcNow">Current UTC time.</param>
     /// <param name="paymentDebiter">Optional payment debiter callback invoked inside transaction lock.</param>
     /// <returns>Status code (<c>Ok</c>, <c>AlreadyClosed</c>, <c>Frozen</c>, <c>Expired</c>, <c>OwnContract</c>, <c>WrongBuyer</c>, <c>NeedsHighValueConfirmation</c>) and swap snapshot.</returns>
+    /// <param name="paymentDebiter">Payment callback executed atomically under the store lock.</param>
+    /// <param name="completedAttemptScope">Optional idempotency scope recorded on completion for safe replay.</param>
+    /// <returns>Outcome status and contract.</returns>
     public (string Error, EscrowContract? Contract) AcceptContractAtomic(
         string buyerLogin,
         string buyerCharacter,
         string contractId,
         bool confirmHighValue,
         DateTime utcNow,
-        Func<EscrowContract, bool>? paymentDebiter = null)
+        Func<EscrowContract, bool>? paymentDebiter = null,
+        string? completedAttemptScope = null)
     {
         if (string.IsNullOrWhiteSpace(buyerLogin) || string.IsNullOrWhiteSpace(contractId))
         {
@@ -331,6 +335,14 @@ public sealed class EscrowEngine
             if (contract is null)
             {
                 return (false, ("NotFound", (EscrowContract?)null));
+            }
+
+            if (contract.Status == EscrowContractStatus.Completed
+                && !string.IsNullOrEmpty(completedAttemptScope)
+                && string.Equals(contract.CompletedAttemptScope, completedAttemptScope, StringComparison.Ordinal)
+                && string.Equals(contract.AcceptedByLogin, buyerLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, ("ReplayCompleted", (EscrowContract?)contract));
             }
 
             if (contract.FrozenByAdmin || contract.Status == EscrowContractStatus.Frozen)
@@ -376,6 +388,7 @@ public sealed class EscrowEngine
             contract.AcceptedByLogin = buyerLogin;
             contract.AcceptedByCharacter = buyerCharacter;
             contract.ClosedAtUtc = utcNow;
+            contract.CompletedAttemptScope = completedAttemptScope;
 
             DateTime? cooldownUntil = this._cfg.PostEscrowTradeCooldownHours > 0
                 ? utcNow.AddHours(this._cfg.PostEscrowTradeCooldownHours)

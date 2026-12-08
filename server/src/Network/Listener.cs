@@ -31,6 +31,7 @@ public class Listener
     private readonly ILoggerFactory _loggerFactory;
     private readonly IPAddress _bindAddress;
     private readonly bool _bridge;
+    private readonly TimeSpan? _idleTimeout;
     private readonly object _lifecycleLock = new();
     private AcceptRun? _run;
     private AcceptRun? _lastRun;
@@ -45,7 +46,20 @@ public class Listener
     /// <param name="encryptorCreator">The encryptor creator function.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory)
-        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge: false)
+        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge: false, idleTimeout: null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Listener" /> class.
+    /// </summary>
+    /// <param name="port">The port on which the tcp listener should listen to.</param>
+    /// <param name="decryptorCreator">The decryptor creator function.</param>
+    /// <param name="encryptorCreator">The encryptor creator function.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="idleTimeout">Optional idle timeout after which silent connections are disconnected.</param>
+    public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, TimeSpan? idleTimeout)
+        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge: false, idleTimeout: idleTimeout)
     {
     }
 
@@ -62,9 +76,28 @@ public class Listener
     /// address; a connection without one is closed. <c>false</c>: a players' listener, which never reads such a line.
     /// </param>
     public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, bool bridge)
+        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge, idleTimeout: null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Listener" /> class.
+    /// </summary>
+    /// <param name="port">The port on which the tcp listener should listen to.</param>
+    /// <param name="decryptorCreator">The decryptor creator function.</param>
+    /// <param name="encryptorCreator">The encryptor creator function.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="bridge">
+    /// <c>true</c> for the listener of HNMO's web bridge: bound to this computer only, and every connection must start
+    /// with a valid "PROXY" line (<see cref="ProxyHeader.ReadRequiredAsync"/>), which gives the connection the player's
+    /// address; a connection without one is closed. <c>false</c>: a players' listener, which never reads such a line.
+    /// </param>
+    /// <param name="idleTimeout">Optional idle timeout after which silent connections are disconnected.</param>
+    public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, bool bridge, TimeSpan? idleTimeout)
     {
         this._port = port;
         this._bridge = bridge;
+        this._idleTimeout = idleTimeout;
         this._bindAddress = bridge ? IPAddress.Loopback : IPAddress.Any;
         this._decryptorCreator = decryptorCreator;
         this._encryptorCreator = encryptorCreator;
@@ -240,6 +273,21 @@ public class Listener
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
+
+    private static void ConfigureTcpKeepAlive(Socket socket)
+    {
+        try
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 10);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 2);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+        }
+        catch (SocketException)
+        {
+            // Some OS builds or socket types do not allow custom keep-alive intervals.
+        }
     }
 
     private static void StopQuietly(TcpListener listener)
@@ -443,6 +491,7 @@ public class Listener
             }
 
             socket.NoDelay = true; // todo: option?
+            ConfigureTcpKeepAlive(socket);
 
             // The web bridge's listener: the browser's address comes first, as a "PROXY" line; nothing else is
             // created before it was read, and a connection without a valid one is closed.
@@ -526,7 +575,7 @@ public class Listener
         try
         {
             socketConnection = SocketConnection.Create(clientSocket);
-            return new Connection(socketConnection, this.CreateDecryptor(socketConnection.Input), this.CreateEncryptor(socketConnection.Output), this._loggerFactory.CreateLogger<Connection>(), remoteEndPoint);
+            return new Connection(socketConnection, this.CreateDecryptor(socketConnection.Input), this.CreateEncryptor(socketConnection.Output), this._loggerFactory.CreateLogger<Connection>(), remoteEndPoint, this._idleTimeout);
         }
         catch
         {

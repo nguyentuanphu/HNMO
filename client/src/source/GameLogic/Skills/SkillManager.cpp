@@ -154,13 +154,17 @@ void CSkillManager::GetSkillInformation(int iType, int iLevel, wchar_t* lpszName
         // A master skill the hero learned costs more mana per level, as the server charges it (the server sends the
         // level in the skill list); the tooltip and the mana checks before a cast use this, not the data's base.
         int level = 0;
+        float manaReductionPct = 0.f;
         if (CharacterAttribute != nullptr && iType > 0)
         {
             const int slot = FindSkillIndex(iType);
             if (slot >= 0)
                 level = CharacterAttribute->SkillLevel[slot];
+            manaReductionPct = CharacterAttribute->MasterSkillInfo[AT_SKILL_ManaReduction].GetSkillValue()
+                             + CharacterAttribute->MasterSkillInfo[AT_SKILL_DecreaseMana].GetSkillValue();
         }
-        *piMana = GameLogic::Skills::MasterSkillManaCost(p->Mana, level);
+        const int baseWithLevel = GameLogic::Skills::MasterSkillManaCost(p->Mana, level);
+        *piMana = GameLogic::Skills::ApplyManaUsageReduction(baseWithLevel, manaReductionPct);
     }
     if (piDistance)
     {
@@ -264,7 +268,9 @@ bool CSkillManager::CheckSkillDelay(int SkillIndex)
 
     if (Delay > 0)
     {
-        if (CharacterAttribute->SkillDelay[SkillIndex] > 0)
+        const auto now = GameLogic::Skills::SkillCooldownMemory::Clock::now();
+        if (CharacterAttribute->SkillDelay[SkillIndex] > 0 ||
+            GameLogic::Skills::CooldownMemory().RemainingMs(CharacterAttribute->Name, Skill, now) > 0)
         {
             return false;
         }
@@ -277,9 +283,8 @@ bool CSkillManager::CheckSkillDelay(int SkillIndex)
         }
 
         CharacterAttribute->SkillDelay[SkillIndex] = Delay;
-        // Kept by character and skill too, so a relog or a reconnect can set the slots' cool times again.
-        GameLogic::Skills::CooldownMemory().Record(CharacterAttribute->Name, Skill, Delay,
-                                                   GameLogic::Skills::SkillCooldownMemory::Clock::now());
+        // Kept by (realm, account, character, canonical skill), so relog/reconnect/master-base sharing stays accurate.
+        GameLogic::Skills::CooldownMemory().Record(CharacterAttribute->Name, Skill, Delay, now);
     }
     return true;
 }

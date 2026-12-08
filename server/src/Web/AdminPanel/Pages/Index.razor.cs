@@ -35,6 +35,8 @@ public partial class Index : IDisposable
 
     private string _selectedTimeZoneId = string.Empty;
 
+    private string? _timeZoneNotice;
+
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
     [Inject]
@@ -190,7 +192,8 @@ public partial class Index : IDisposable
         try
         {
             this._timeZones = TimeZoneInfo.GetSystemTimeZones();
-            var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            var settings = (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService)?.Load()
+                ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
         }
         catch (Exception ex)
@@ -199,16 +202,35 @@ public partial class Index : IDisposable
         }
     }
 
-    private void OnTimeZoneChanged(ChangeEventArgs args)
+    private async Task OnTimeZoneChanged(ChangeEventArgs args)
     {
-        var value = args.Value?.ToString() ?? string.Empty;
+        var value = (args.Value?.ToString() ?? string.Empty).Trim();
+        if (!HostSettings.IsValidTimeZoneId(value))
+        {
+            this.Logger.LogWarning("Rejected invalid host timezone '{TimeZoneId}'.", value);
+            return;
+        }
+
         this._selectedTimeZoneId = value;
         try
         {
-            var path = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-            var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
-            settings.TimeZoneId = value;
-            HostSettingsStore.Save(path, settings);
+            if (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService is { } service)
+            {
+                var settings = service.Load();
+                settings.TimeZoneId = value;
+                await service.SaveAsync(settings, string.Empty).ConfigureAwait(true);
+            }
+            else
+            {
+                var path = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+                var settings = HostSettingsStore.TryLoad(path) ?? new HostSettings();
+                settings.TimeZoneId = value;
+                HostSettingsStore.Save(path, settings);
+            }
+
+            this._timeZoneNotice = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+                : "Timezone saved. Restart the game servers for schedule changes to take effect.";
         }
         catch (Exception ex)
         {

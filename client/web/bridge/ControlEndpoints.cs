@@ -99,7 +99,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/status", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -183,7 +183,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/ports", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -259,6 +259,10 @@ internal static class ControlEndpoints
             }
 
             var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
+            if (readiness is not null)
+            {
+                await readiness.ProbeAllAsync(ctx.RequestAborted).ConfigureAwait(false);
+            }
 
             // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
             // "starting" and isn't offered to web players until its probe passes).
@@ -307,7 +311,7 @@ internal static class ControlEndpoints
         var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -402,7 +406,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/maintenance-settings", (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -598,7 +602,7 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!HasHostToken(ctx))
             {
                 return Forbidden();
             }
@@ -916,9 +920,9 @@ internal static class ControlEndpoints
         return false;
     }
 
-    private static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot)
+    internal static (string Exe, string ArgsPrefix) BuildLaunchTarget(string contentRoot, string? processPath = null)
     {
-        var exe = Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
+        var exe = processPath ?? Environment.ProcessPath ?? Path.Combine(contentRoot, "HNMO");
         var fileName = Path.GetFileNameWithoutExtension(exe);
         if (string.Equals(fileName, "dotnet", StringComparison.OrdinalIgnoreCase))
         {
@@ -929,6 +933,12 @@ internal static class ControlEndpoints
         return (exe, string.Empty);
     }
 
+    internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
+    {
+        var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
+        return $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+    }
+
     private static void ConfigureService(bool install, string contentRoot)
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot);
@@ -936,7 +946,7 @@ internal static class ControlEndpoints
         {
             if (install)
             {
-                var binPath = $"\\\"{exe}\\\" {argsPrefix}--contentRoot \\\"{contentRoot}\\\" --service";
+                var binPath = BuildWindowsServiceBinPath(contentRoot);
                 RunElevatedSystemTool("sc.exe", $"create HNMO binPath= \"{binPath}\" start= auto");
             }
             else

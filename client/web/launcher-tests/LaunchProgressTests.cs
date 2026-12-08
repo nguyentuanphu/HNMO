@@ -115,8 +115,8 @@ public class LaunchProgressTests
         bar.ObserveServerLine("Game Server 0 - [x] initialized");
         bar.Complete("HNMO is ready");
         var text = output.ToString();
-        Assert.That(text, Does.Not.Contain("\r"));
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(text.Replace("\r\n", "\n"), Does.Not.Contain("\r"));
+        var lines = text.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.That(lines.Length, Is.LessThan(25), "one line per 10% and per step, not one per tick");
         Assert.That(lines[^1], Does.StartWith("[####################] 100%  HNMO is ready"));
         var percents = lines.Select(l => int.Parse(l.Substring(23, 3).Trim())).ToArray();

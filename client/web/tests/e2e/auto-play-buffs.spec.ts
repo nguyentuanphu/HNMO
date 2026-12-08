@@ -3,7 +3,7 @@
 // and the server's MagicEffectStatus puts the buff on the hero's buff strip. testgm's characters know
 // every skill of their class (the game master test account), so its first one has a buff to cast.
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface BuffsGame {
   online: { playerId: number; hero: { isWalking: boolean }; walkTo(cell: { x: number; y: number }): boolean; say(text: string): void };
@@ -35,9 +35,8 @@ test('auto play casts its buff on the hero', async ({ page }) => {
   const pick = SELF_BUFFS.find(([skill]) => known.includes(skill));
   expect(pick, `a self buff among the known skills ${known.join(', ')}`).toBeTruthy();
   const [skill, buff] = pick!;
-  // Out of Lorencia's safe zone (it stops auto play).
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await page.waitForTimeout(8_000);
+  // Out of Lorencia's safe zone (it stops auto play). Wait for moveAndLand so the warp settles before walking.
+  await moveAndLand(page, 'lorencia');
   for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => walking(page), { timeout: 60_000 }).toBe(false);

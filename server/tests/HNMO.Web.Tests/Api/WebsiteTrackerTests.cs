@@ -176,4 +176,20 @@ public sealed class WebsiteTrackerTests
 
     private static JsonArray Projection(IEnumerable<ActivityLogEntry> rows, bool showNames, WebsiteTrackerPrivacyStore privacy)
         => JsonSerializer.SerializeToNode(WebsiteTrackerController.Project(rows, showNames, privacy))!.AsArray();
+
+    /// <summary>Tracker timestamps and metadata follow the configured host time zone.</summary>
+    [Test]
+    public void TrackerProjectionUsesConfiguredHostTimeZone()
+    {
+        var privacy = new WebsiteTrackerPrivacyStore(new InMemoryHnmoPlayerStateRowBackend());
+        var now = new DateTime(2026, 11, 23, 0, 0, 0, DateTimeKind.Utc);
+        var hcm = HNMO.Interfaces.HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+        ActivityLogEntry[] rows =
+        [
+            new() { Kind = ActivityKind.Trade, TimestampUtc = now, Account = "accA", PartnerAccount = "accB", Character = "HeroA", PartnerCharacter = "HeroB" },
+        ];
+
+        var projected = JsonSerializer.SerializeToNode(WebsiteTrackerController.Project(rows, true, privacy, hcm))!.AsArray();
+        Assert.That(projected[0]!["time"]!.GetValue<DateTimeOffset>().Offset, Is.EqualTo(TimeSpan.FromHours(7)));
+    }
 }

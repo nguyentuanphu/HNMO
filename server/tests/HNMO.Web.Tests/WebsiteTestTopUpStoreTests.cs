@@ -100,10 +100,36 @@ public sealed class WebsiteTestTopUpStoreTests
         }
     }
 
-    private sealed class Clock(DateTimeOffset utc) : TimeProvider
+        private sealed class Clock(DateTimeOffset utc) : TimeProvider
     {
         public DateTimeOffset Utc { get; set; } = utc;
 
         public override DateTimeOffset GetUtcNow() => this.Utc;
+    }
+
+    /// <summary>Daily order quotas reset at midnight in the host's configured timezone rather than a fixed Sydney day.</summary>
+    [Test]
+    public void DailyQuotaFollowsConfiguredHostTimeZone()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var state = HnmoStateStore.Open(Path.Combine(directory.FullName, HnmoStateStore.StateFileName))!;
+            var now = new Clock(new DateTimeOffset(2026, 11, 24, 16, 59, 0, TimeSpan.Zero)); // 23:59 ICT (+7), already Nov 25 03:59 AEDT (+11)
+            var hcm = HNMO.Interfaces.HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+            var store = new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }, now, () => hcm);
+            store.SaveSettings(new TestTopUpSettings(true, 1, [Package]));
+
+            var owner = Guid.NewGuid();
+            Assert.That(store.TryCreate(owner, Guid.NewGuid(), Package.Id), Is.Not.Null);
+            Assert.That(store.TryCreate(owner, Guid.NewGuid(), Package.Id), Is.Null);
+
+            now.Utc = now.Utc.AddMinutes(2); // 17:01 UTC -> 00:01 ICT next day -> quota resets
+            Assert.That(store.TryCreate(owner, Guid.NewGuid(), Package.Id), Is.Not.Null);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
     }
 }

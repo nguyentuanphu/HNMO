@@ -87,6 +87,22 @@ public sealed class HostAccountCliTests
     }
 
     [Test]
+    public async Task CreateSendsTheSecretFromTheSaveFolderWhenPresent()
+    {
+        using var server = new FakeLauncher(needsFirstAccount: true, postStatus: "Done");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), $"{{ \"WebPort\": {server.Port} }}");
+        var token = HostSetupSecret.Create(this._save);
+        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
+        var output = new StringWriter();
+
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+
+        Assert.That(code, Is.Zero);
+        Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));
+        Assert.That(server.LastToken, Is.EqualTo(token));
+    }
+
+    [Test]
     public async Task RefusesToCreateWhenAnAccountExists()
     {
         using var server = new FakeLauncher(needsFirstAccount: false, postStatus: "Done");

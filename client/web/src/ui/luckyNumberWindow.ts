@@ -2,6 +2,7 @@
 // Displays active draw countdown (Sydney + local time), odds & prizes, number picker, owed jewels Take, and recent draw winners.
 
 import { currentLanguage } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { coinRewardsShown } from './coinRewards.js';
@@ -51,7 +52,6 @@ export interface LuckyNumberWindowOptions {
 }
 
 const ACTION = { Request: 1, Pick: 2, ClaimOwed: 3 } as const;
-const SYDNEY_TZ = 'Australia/Sydney';
 
 function L(en: string, vi: string): string {
   return currentLanguage() === 'vi' ? vi : en;
@@ -241,9 +241,10 @@ export class LuckyNumberWindow {
     const h = Math.floor(secLeft / 3600);
     const m = Math.floor((secLeft % 3600) / 60);
     const sec = secLeft % 60;
+    const hostTz = s.timeZone || getHostTimeZone();
     target.textContent = L(
-      `Round ${s.roundKey} · Draw at ${formatClock(s.nextDrawAt, SYDNEY_TZ)} (Sydney) / ${formatClock(s.nextDrawAt)} (Yours) · in ${h}h ${m}m ${sec}s`,
-      `Kỳ ${s.roundKey} · Quay lúc ${formatClock(s.nextDrawAt, SYDNEY_TZ)} (Sydney) / ${formatClock(s.nextDrawAt)} (Bạn) · còn ${h}g ${m}p ${sec}s`,
+      `Round ${s.roundKey} · Draw at ${formatClock(s.nextDrawAt, hostTz)} (Sydney) / ${formatClock(s.nextDrawAt)} (Yours) · in ${h}h ${m}m ${sec}s`,
+      `Kỳ ${s.roundKey} · Quay lúc ${formatClock(s.nextDrawAt, hostTz)} (Sydney) / ${formatClock(s.nextDrawAt)} (Bạn) · còn ${h}g ${m}p ${sec}s`,
     );
   }
 }

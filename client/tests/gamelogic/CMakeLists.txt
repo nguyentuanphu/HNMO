@@ -212,3 +212,12 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+
+mu_add_test(
+    NAME test_hnmo_skills
+    SOURCES
+        test_hnmo_skills.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Skills/HnmoSkills.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/Skills/SkillIconAtlas.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/Skills/MasterSkillTreeLayout.cpp
+)

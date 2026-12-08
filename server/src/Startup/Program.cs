@@ -101,10 +101,22 @@ internal sealed class Program : IDisposable
     }
 
     /// <summary>
-    /// Gets the resolved server time zone (from <see cref="SystemConfiguration.TimeZoneId"/>),
-    /// used to interpret the times of periodic event schedules. Defaults to <see cref="TimeZoneInfo.Utc"/>.
+    /// Gets the resolved server time zone unified on <see cref="HostSettings.TimeZoneId"/>
+    /// (default Sydney), used to interpret periodic event schedules, invasions, and Castle Siege.
     /// </summary>
-    internal static TimeZoneInfo ServerTimeZone { get; private set; } = TimeZoneInfo.Utc;
+    internal static TimeZoneInfo ServerTimeZone { get; private set; } = HNMO.Interfaces.HostSettings.ResolveTimeZone(null);
+
+    /// <summary>
+    /// Resolves the unified server time zone from <see cref="HostSettings"/>, defaulting to Sydney.
+    /// </summary>
+    /// <param name="settingsPath">Optional explicit path to <c>hnmo-settings.json</c>.</param>
+    /// <returns>The resolved host time zone.</returns>
+    internal static TimeZoneInfo ResolveUnifiedServerTimeZone(string? settingsPath = null)
+    {
+        var path = settingsPath ?? HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(path);
+        return HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
+    }
 
     /// <summary>
     /// The main method.
@@ -1321,26 +1333,7 @@ internal sealed class Program : IDisposable
             _systemConfiguration = config;
         }
 
-        ServerTimeZone = this.ResolveServerTimeZone(_systemConfiguration?.TimeZoneId);
-    }
-
-    private TimeZoneInfo ResolveServerTimeZone(string? timeZoneId)
-    {
-        if (string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            return TimeZoneInfo.Utc;
-        }
-
-        try
-        {
-            // FindSystemTimeZoneById accepts both IANA and Windows ids on all platforms since .NET 6 (ICU).
-            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            this._logger.Warning(ex, "Could not resolve configured server time zone '{TimeZoneId}'. Falling back to UTC.", timeZoneId);
-            return TimeZoneInfo.Utc;
-        }
+        ServerTimeZone = ResolveUnifiedServerTimeZone();
     }
 
     private async Task InitializeDataAsync(string version, ILoggerFactory loggerFactory, IPersistenceContextProvider contextProvider)

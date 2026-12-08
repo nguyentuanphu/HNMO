@@ -1,4 +1,5 @@
 import { hubItems, hubEvents, localized, hubTime, type HubItem, type HubLanguage, type HubEvent } from './accountHubDemoData.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 
 const words = {
   events: ['Item event log', 'Nhật ký vật phẩm'], passport: ['Item passport', 'Hồ sơ vật phẩm'],
@@ -89,7 +90,7 @@ export function eventLog(language: HubLanguage): HTMLElement {
   const listing = el('div'); const details = el('div'); const count = el('p'); count.setAttribute('aria-live', 'polite');
   const previous = action(tr('previous', language), () => { offset = Math.max(0, offset - pageSize); update(); }); const next = action(tr('next', language), () => { offset += pageSize; update(); });
   const open = (id: string): void => { details.replaceChildren(itemPassport(language, id)); };
-  const dateKey = (value: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+  const dateKey = (value: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: getHostTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
   function update(): void {
     const term = query.value.toLocaleLowerCase().trim(); filtered = hubEvents.filter(event => (!kind || event.kind === kind) && (!character || event.character === character) && (!from.value || dateKey(event.at) >= from.value) && (!to.value || dateKey(event.at) <= to.value) && `${event.traceId} ${event.character} ${event.location} ${localized(event.description, language)}`.toLocaleLowerCase().includes(term)).slice().reverse();
     if (offset >= filtered.length) offset = 0; count.textContent = `${filtered.length} ${tr('result', language)}`; listing.replaceChildren(filtered.length ? eventRows(filtered.slice(offset, offset + pageSize), language, open) : el('p', tr('noResults', language))); previous.disabled = offset === 0; next.disabled = offset + pageSize >= filtered.length;

@@ -1,0 +1,198 @@
+// Tests client-side EscrowWindow double-click locking, stable clientRequestId retries, and timeout recovery.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+class FakeElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.style = { cssText: '' };
+    this.listeners = new Map();
+    this.attributes = new Map();
+    this.disabled = false;
+    this.checked = false;
+    this.hidden = false;
+    this.value = '';
+    this.textContent = '';
+    this.id = '';
+    this.className = '';
+    this.type = '';
+    this.title = '';
+  }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  append(...nodes) {
+    for (const n of nodes) {
+      this.children.push(typeof n === 'string' ? { textContent: n, children: [], listeners: new Map() } : n);
+    }
+  }
+  appendChild(n) { this.children.push(n); return n; }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  click() {
+    if (this.disabled) return;
+    for (const fn of this.listeners.get('click') ?? []) fn({ target: this });
+  }
+  findButtons(label) {
+    const out = [];
+    const walk = (el) => {
+      if (el?.tagName === 'BUTTON' && el.textContent === label) out.push(el);
+      for (const c of el?.children ?? []) walk(c);
+    };
+    walk(this);
+    return out;
+  }
+}
+
+function installFakeDom() {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevNav = globalThis.navigator;
+  const body = new FakeElement('body');
+  const head = new FakeElement('head');
+  const byId = new Map();
+  globalThis.document = {
+    body,
+    head,
+    getElementById: (id) => byId.get(id) ?? null,
+    createElement: (tag) => {
+      const el = new FakeElement(tag);
+      return new Proxy(el, {
+        set(target, prop, value) {
+          target[prop] = value;
+          if (prop === 'id' && value) byId.set(value, target);
+          return true;
+        },
+      });
+    },
+    createTextNode: (text) => ({ textContent: text, children: [], listeners: new Map() }),
+  };
+  const winListeners = new Map();
+  globalThis.window = {
+    setTimeout: (...args) => globalThis.setTimeout(...args),
+    clearTimeout: (...args) => globalThis.clearTimeout(...args),
+    addEventListener: (t, fn) => {
+      if (!winListeners.has(t)) winListeners.set(t, []);
+      winListeners.get(t).push(fn);
+    },
+  };
+  if (!globalThis.navigator) {
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true });
+  }
+  return () => {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    if (prevNav === undefined) delete globalThis.navigator;
+  };
+}
+
+const restore = installFakeDom();
+const packets = await import(pathToFileURL(path.resolve(__dirname, '../public/js/net/packets.js')).href);
+const { EscrowWindow } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/escrowWindow.js')).href);
+restore();
+
+function statePacket(payload) {
+  return packets.write('ServerToClient', 'HnmoEscrowState', { Json: JSON.stringify(payload) });
+}
+
+function baseState(extra = {}) {
+  return {
+    enabled: true,
+    accountLogin: 'buyer1',
+    characterName: 'BuyerHero',
+    prefillTarget: '',
+    requiresPin: false,
+    feePercent: 10,
+    minFee: 1,
+    maxFee: 0,
+    feePayer: 'Buyer',
+    allowedCurrencies: ['WCoinC', 'JewelBless'],
+    highValueCoins: 100000,
+    highValueZen: 100000000,
+    highValueJewels: 1000,
+    cooldownHours: 0,
+    reputation: { loginName: 'buyer1', completed: 0, cancelled: 0, disputesLost: 0, score: 100 },
+    bagItems: [],
+    jewelBalances: { JewelBless: 100 },
+    openContracts: [
+      {
+        contractId: 'ESC-1',
+        mode: 'InGame',
+        status: 'Open',
+        createdAtSydney: '2026-12-08 00:00',
+        expiresAtSydney: '2026-12-09 00:00',
+        sellerLogin: '',
+        sellerCharacter: 'SellerHero',
+        targetBuyer: '',
+        items: [],
+        escrowedZen: 0,
+        escrowedJewels: [{ jewelKey: 'JewelBless', quantity: 10 }],
+        priceCurrency: 'WCoinC',
+        priceAmount: 100,
+        feePayer: 'Buyer',
+        feeAmount: 10,
+        buyerTotalDebit: 110,
+        netSellerProceeds: 100,
+        frozenByAdmin: false,
+        adminReason: '',
+      },
+    ],
+    historyContracts: [],
+    owedDeliveries: [],
+    ...extra,
+  };
+}
+
+test('EscrowWindow locks double-clicks, preserves clientRequestId on error retry, and unlocks cleanly', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const messages = [];
+    const win = new EscrowWindow({
+      send: (name, fields) => sent.push({ name, action: fields.Action, payload: JSON.parse(fields.Payload) }),
+      message: (msg) => messages.push(msg),
+    });
+
+    win.open('open');
+    win.handlePacket(statePacket(baseState()));
+    sent.length = 0;
+
+    // Rapid double click on Accept & Pay sends only one F5 4C Action=2 with clientRequestId.
+    const acceptBtns = win.panel.body.findButtons('Accept & Pay');
+    assert.equal(acceptBtns.length, 1);
+    acceptBtns[0].click();
+    acceptBtns[0].click();
+    assert.equal(sent.length, 1, 'second rapid click must be ignored while in-flight');
+    const firstReqId = sent[0].payload.clientRequestId;
+    assert.ok(typeof firstReqId === 'string' && firstReqId.length > 0);
+    // Re-rendered button is also disabled while in-flight.
+    assert.equal(win.panel.body.findButtons('Accept & Pay')[0].disabled, true);
+
+    // Server returns a transient error -> unlocks button, next retry keeps exact same clientRequestId.
+    win.handlePacket(statePacket(baseState({ isError: true, noticeEn: 'Try again later.' })));
+    const retryBtns = win.panel.body.findButtons('Accept & Pay');
+    assert.equal(retryBtns[0].disabled, false);
+    retryBtns[0].click();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].payload.clientRequestId, firstReqId, 'retry after error must reuse clientRequestId');
+
+    // Timeout fallback unlocks cleanly if packet is dropped before arriving.
+    t.mock.timers.tick(8000);
+    assert.equal(win.panel.body.findButtons('Accept & Pay')[0].disabled, false);
+
+    // Non-error state clears pending request IDs so next click gets a fresh id.
+    win.handlePacket(statePacket(baseState({ isError: false, noticeEn: 'Completed.' })));
+    win.panel.body.findButtons('Accept & Pay')[0].click();
+    assert.equal(sent.length, 3);
+    assert.notEqual(sent[2].payload.clientRequestId, firstReqId);
+  } finally {
+    undoDom();
+  }
+});

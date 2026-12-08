@@ -39,6 +39,8 @@ export interface GiftBoxLetterDetail {
   items: GiftBoxItemView[];
 }
 
+import { getHostTimeZone } from './hostTimeZone.js';
+
 export interface GiftBoxCharacterView {
   id: string;
   name: string;
@@ -54,21 +56,19 @@ export interface GiftBoxStateView {
   status: string | null;
 }
 
-const SYDNEY_FORMAT: Intl.DateTimeFormatOptions = {
-  timeZone: 'Australia/Sydney',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-};
-
-export function formatSydneyTime(isoUtc: string | null | undefined, language: 'en' | 'vi'): string {
+export function formatSydneyTime(isoUtc: string | null | undefined, language: 'en' | 'vi', timeZone = getHostTimeZone()): string {
   if (!isoUtc) return language === 'vi' ? 'Không giới hạn' : 'No expiry';
   const dt = new Date(isoUtc);
   if (Number.isNaN(dt.getTime())) return isoUtc;
   try {
-    return `${dt.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-AU', SYDNEY_FORMAT)} (Sydney)`;
+    return `${dt.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-AU', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })} (Sydney)`;
   } catch {
     return isoUtc;
   }
