@@ -43,6 +43,7 @@
     .hnmo-vault-pages .hnmo-stacks-button[hidden] { display: none; }
     select, input { background: #151a26; color: inherit; border: 1px solid #2c3446; border-radius: 4px; padding: 6px 8px; font: inherit; }
     #loading { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); width: min(520px, 86vw); }
+    body.ready #loading { bottom: 92px; z-index: 25; pointer-events: none; }
     #track { height: 4px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; margin-top: 6px; }
     #bar { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
     body.ready #track { display: none; }
@@ -230,7 +231,7 @@
       .hud-tools.expanded .hud-tools-items { flex-wrap: wrap; border-radius: 14px; max-width: calc(100vw - var(--helper-bar-right, 12px) - 20px); }
     }
     /* The new-player guide waiting as a button while its panel is closed (ui/onboardingWindow.ts). */
-    .hnmo-guide-button { position: fixed; z-index: 60; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(max(calc(5.5vh + 6px), env(safe-area-inset-top, 0px)) + 42px); height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--panel); color: #ffe9a8; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+    .hnmo-guide-button { position: fixed; z-index: 24; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(max(calc(5.5vh + 6px), env(safe-area-inset-top, 0px)) + 42px); height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--panel); color: #ffe9a8; font: 600 12px system-ui, sans-serif; cursor: pointer; }
     .hnmo-guide-button:hover { background: #2a2414; }
     .hnmo-guide-button[hidden] { display: none; }
     .hnmo-guide-button-flash { animation: hnmo-guide-flash 1.2s ease-in-out 3; }

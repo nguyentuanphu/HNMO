@@ -132,6 +132,46 @@ public class RankEightActiveSkillsGameplayTest
         Assert.That(plugIn.Casts, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// The cool time belongs to the character in its Realm: a new connection on the same Realm still cools down,
+    /// while another Realm (or restarted context) starts fresh.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CoolTimeSurvivesReconnectAndIsIsolatedPerRealmAsync()
+    {
+        var realmA = this.CreateGameContext();
+        var realmB = this.CreateGameContext();
+        var sharedCharacterId = Guid.NewGuid();
+
+        var conn1 = await this.CreatePlayerAsync(realmA, 17, (SkillNumber.IronDefenseLordEmperor, 10), (SkillNumber.IronDefenseStr, 20)).ConfigureAwait(false);
+        conn1.SelectedCharacter!.Id = sharedCharacterId;
+        conn1.Attributes![Stats.CurrentMana] = 1000;
+        conn1.Attributes[Stats.CurrentAbility] = 1000;
+
+        var now = new DateTime(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
+        CooldownSkillPlugInBase.UtcNow = () => now;
+        var plugIn = new SpendingIronDefensePlugIn();
+        await plugIn.PerformSkillAsync(conn1, conn1, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(plugIn.Casts, Is.EqualTo(1));
+
+        var conn2 = await this.CreatePlayerAsync(realmA, 17, (SkillNumber.IronDefenseLordEmperor, 10), (SkillNumber.IronDefenseStr, 20)).ConfigureAwait(false);
+        conn2.SelectedCharacter!.Id = sharedCharacterId;
+        conn2.Attributes![Stats.CurrentMana] = 1000;
+        conn2.Attributes[Stats.CurrentAbility] = 1000;
+        Assert.That(CooldownSkillPlugInBase.IsCoolingDown(conn2, 521), Is.True, "cooldown must survive disconnect/reconnect in same Realm");
+        await plugIn.PerformSkillAsync(conn2, conn2, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(plugIn.Casts, Is.EqualTo(1));
+
+        var otherRealmConn = await this.CreatePlayerAsync(realmB, 17, (SkillNumber.IronDefenseLordEmperor, 10), (SkillNumber.IronDefenseStr, 20)).ConfigureAwait(false);
+        otherRealmConn.SelectedCharacter!.Id = sharedCharacterId;
+        otherRealmConn.Attributes![Stats.CurrentMana] = 1000;
+        otherRealmConn.Attributes[Stats.CurrentAbility] = 1000;
+        Assert.That(CooldownSkillPlugInBase.IsCoolingDown(otherRealmConn, 521), Is.False, "cooldown must not leak to another Realm");
+        await plugIn.PerformSkillAsync(otherRealmConn, otherRealmConn, (ushort)SkillNumber.IronDefenseStr).ConfigureAwait(false);
+        Assert.That(plugIn.Casts, Is.EqualTo(2));
+    }
+
     /// <summary>Cure takes poison and stun off; buffs stay.</summary>
     /// <returns>A task.</returns>
     [Test]

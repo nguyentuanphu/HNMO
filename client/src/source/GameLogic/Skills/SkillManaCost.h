@@ -27,4 +27,16 @@ inline int MasterSkillManaCost(int baseMana, int level)
     const int extra = static_cast<int>(static_cast<float>(baseMana) * MasterSkillManaRate(level));
     return baseMana + extra;
 }
+
+// Applies the server's ManaUsageReduction factor (percentage 0..100 from Master Skills 357/604,
+// matching AttackableExtensions.GetRequiredValue's (int)(cost * (1 - reduction))).
+inline int ApplyManaUsageReduction(int manaCost, float reductionPercent)
+{
+    if (manaCost <= 0 || reductionPercent <= 0.f)
+        return manaCost;
+    const float factor = 1.0f - (reductionPercent / 100.0f);
+    if (factor <= 0.f)
+        return 0;
+    return static_cast<int>(static_cast<float>(manaCost) * factor);
+}
 } // namespace GameLogic::Skills

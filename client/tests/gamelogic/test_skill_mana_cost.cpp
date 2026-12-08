@@ -51,3 +51,15 @@ TEST_CASE("levels outside 1-20 add nothing, as on the server [gamelogic][skills]
     CHECK(MasterSkillManaCost(126, 21) == 126);
     CHECK(MasterSkillManaCost(126, -1) == 126);
 }
+
+TEST_CASE("ApplyManaUsageReduction matches server reduction for skill 346 and edge cases [gamelogic][skills]")
+{
+    using GameLogic::Skills::ApplyManaUsageReduction;
+    const int level20 = MasterSkillManaCost(87, 20);
+    CHECK(level20 == 100);
+    CHECK(ApplyManaUsageReduction(level20, 0.f) == 100);
+    CHECK(ApplyManaUsageReduction(level20, -10.f) == 100);
+    CHECK(ApplyManaUsageReduction(level20, 52.f) == 48);
+    CHECK(ApplyManaUsageReduction(level20, 100.f) == 0);
+    CHECK(ApplyManaUsageReduction(level20, 150.f) == 0);
+}
