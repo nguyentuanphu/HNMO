@@ -198,4 +198,34 @@ public class VipRulesTests
             }
         }
     }
+
+    /// <summary>Daily claims follow the host zone and refuse a second claim within 24 hours UTC when the host zone changes near midnight.</summary>
+    [Test]
+    public void CanClaimDailyFollowsHostZoneAndBlocksZoneSwitchWithin24HoursUtc()
+    {
+        var zone = HNMO.Interfaces.HostSettings.ResolveTimeZone("UTC");
+        var rules = new VipRules(this._configuration, VipStateStore.CreateInMemory(), () => zone);
+        var beforeUtcMidnight = new DateTime(2026, 11, 16, 23, 55, 0, DateTimeKind.Utc);
+        rules.Grant("ann", 1, beforeUtcMidnight.AddDays(10), "host", "Test grant", beforeUtcMidnight);
+
+        Assert.That(rules.CanClaimDaily("ann", beforeUtcMidnight), Is.True);
+        Assert.That(rules.RecordGrantedDailyBonus("ann", beforeUtcMidnight), Is.True);
+
+        // Switching to Australia/Sydney at 00:05 UTC (now already 2026-11-17 in Sydney too, after UTC midnight) still blocks within 24h UTC.
+        zone = HNMO.Interfaces.HostSettings.ResolveTimeZone("Australia/Sydney");
+        var tenMinutesLaterUtc = new DateTime(2026, 11, 17, 0, 5, 0, DateTimeKind.Utc);
+        Assert.That(rules.CanClaimDaily("ann", tenMinutesLaterUtc), Is.False);
+        Assert.That(rules.RecordGrantedDailyBonus("ann", tenMinutesLaterUtc), Is.False);
+
+        // Switching from HCM (+7) to Sydney (+11) at 13:05 UTC (13:05 UTC is Nov 15 20:05 ICT vs Nov 16 00:05 AEDT) is also blocked within 24h UTC.
+        zone = HNMO.Interfaces.HostSettings.ResolveTimeZone("Asia/Ho_Chi_Minh");
+        var dayStartUtc = new DateTime(2026, 11, 17, 12, 55, 0, DateTimeKind.Utc); // Nov 17 19:55 ICT
+        rules.Grant("bob", 1, dayStartUtc.AddDays(10), "host", "Test grant", dayStartUtc);
+        Assert.That(rules.RecordGrantedDailyBonus("bob", dayStartUtc), Is.True);
+
+        zone = HNMO.Interfaces.HostSettings.ResolveTimeZone("Australia/Sydney");
+        var crossedSydneyMidnight = new DateTime(2026, 11, 17, 13, 5, 0, DateTimeKind.Utc); // Nov 18 00:05 AEDT
+        Assert.That(rules.CanClaimDaily("bob", crossedSydneyMidnight), Is.False);
+        Assert.That(rules.CanClaimDaily("bob", dayStartUtc.AddHours(24)), Is.True);
+    }
 }

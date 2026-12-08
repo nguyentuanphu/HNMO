@@ -67,11 +67,25 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         }
     }
 
+    private static HttpRequestMessage CreateControlRequest(HttpMethod method, string uri)
+    {
+        var request = new HttpRequestMessage(method, new Uri(uri));
+        if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+        {
+            request.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+        }
+
+        return request;
+    }
+
     private async Task RefreshAsync(bool check)
     {
         try
         {
-            this._status = await Http.GetFromJsonAsync<Status>(new Uri($"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}"), this._stop.Token).ConfigureAwait(true);
+            using var request = CreateControlRequest(HttpMethod.Get, $"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}");
+            using var response = await Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            response.EnsureSuccessStatusCode();
+            this._status = await response.Content.ReadFromJsonAsync<Status>(this._stop.Token).ConfigureAwait(true);
             this._error = null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -92,11 +106,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         try
         {
             // The launcher's control API needs the host secret it gave this server at start (i072).
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"{LauncherUrl}/api/control/update"));
-            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
-            {
-                request.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
-            }
+            using var request = CreateControlRequest(HttpMethod.Post, $"{LauncherUrl}/api/control/update");
 
             using var response = await Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)

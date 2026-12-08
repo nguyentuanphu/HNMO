@@ -71,17 +71,7 @@ public partial class GiftBox
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static TimeZoneInfo ResolveSydneyZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private void AddItemFromPicker(ItemDefinition definition)
     {

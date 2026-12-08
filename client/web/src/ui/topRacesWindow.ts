@@ -8,6 +8,7 @@
 // (F5 19).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -64,7 +65,6 @@ interface TopRacesModel extends RmlModel {
 }
 
 const ACTION = { ClaimRewards: 1 } as const;
-const SYDNEY = 'Australia/Sydney';
 const STATE_SUBCODE = 0x18;
 
 function locale(): string { return currentLanguage() === 'vi' ? 'vi-VN' : 'en-AU'; }
@@ -295,7 +295,7 @@ export class TopRacesWindow {
         title: title(race),
         about: `${kindText(race.kind, race.event)} · ${periodText(race.period)} · ${scopeText(race)}${table}`,
         time: tr('Ends in %s', countdown(now, entry.end)),
-        when: tr('%s Sydney time (%s your time)', clockText(entry.end, SYDNEY), clockText(entry.end)),
+        when: tr('%s Sydney time (%s your time)', clockText(entry.end, getHostTimeZone()), clockText(entry.end)),
         mine,
         top: entry.top.map((line) => ({ line: `${line.rank}. ${line.name} · ${valueText(race.kind, line.value)}` })),
         has_top: entry.top.length > 0,
@@ -306,7 +306,7 @@ export class TopRacesWindow {
       };
     });
     m.upcoming = data.upcoming.map((u) => ({
-      line: `${title(u.race)} · ${kindText(u.race.kind, u.race.event)} · ${tr('starts in %s', countdown(now, u.start))} (${tr('%s Sydney time (%s your time)', clockText(u.start, SYDNEY), clockText(u.start))})`,
+      line: `${title(u.race)} · ${kindText(u.race.kind, u.race.event)} · ${tr('starts in %s', countdown(now, u.start))} (${tr('%s Sydney time (%s your time)', clockText(u.start, getHostTimeZone()), clockText(u.start))})`,
     }));
     m.has_upcoming = m.upcoming.length > 0;
     m.history = data.history.flatMap((h) => {
@@ -316,7 +316,7 @@ export class TopRacesWindow {
         const cls = t.cls >= 0 ? `${className(t.cls)}: ` : '';
         return `${cls}${first.name} (${valueText(h.kind, first.value)})`;
       }).filter((w) => w.length > 0);
-      return [{ line: `${title(h)} · ${clockText(h.end, SYDNEY)} · ${winners.length > 0 ? winners.join(', ') : tr('nobody took part')}` }];
+      return [{ line: `${title(h)} · ${clockText(h.end, getHostTimeZone())} · ${winners.length > 0 ? winners.join(', ') : tr('nobody took part')}` }];
     });
     m.has_history = m.history.length > 0;
     m.owed = data.owed.map((o) => ({

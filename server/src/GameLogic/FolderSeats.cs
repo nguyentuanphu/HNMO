@@ -357,7 +357,19 @@ public sealed class FolderSeats
         try
         {
             File.WriteAllText(temporary, JsonSerializer.Serialize(seat, JsonOptions));
-            File.Move(temporary, this.OwnFile, overwrite: true);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, this.OwnFile, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))
+                {
+                    // On Windows, another process or antivirus scan may briefly hold OwnFile during overwrite.
+                    System.Threading.Thread.Sleep(10 * (attempt + 1));
+                }
+            }
         }
         finally
         {

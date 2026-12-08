@@ -12,6 +12,9 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 #include "Core/Utilities/Log/ErrorReport.h"
 #include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
@@ -805,6 +808,22 @@ bool CServerSelWin::Update()
         if (GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(targetGen) &&
             UI::RmlBridge::GetActiveThemeName() != targetTheme)
         {
+            if (targetTheme == "s9")
+            {
+                const auto endpoint = CurrentMetadataEndpoint();
+                const auto localS9 = std::filesystem::current_path() / "Data_S9";
+                const auto imported = GameLogic::SeasonNine::EnsureS9BundleFromLocalOrHost(
+                    endpoint.ok ? &endpoint : nullptr, localS9);
+                if (imported.ok)
+                {
+                    UI::RmlBridge::ResetS9BundleCache();
+                }
+                else if (!imported.errorCode.empty())
+                {
+                    g_ErrorReport.Write(L"> S9 interface pack import failed: %hs\r\n",
+                                        imported.errorCode.c_str());
+                }
+            }
             UI::RmlBridge::SetActiveThemeName(targetTheme);
             UI::RmlBridge::ReloadAllThemedDocuments();
         }

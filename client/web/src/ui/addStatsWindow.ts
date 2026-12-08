@@ -48,8 +48,8 @@ export class AddStatsWindow {
     this.dockBtn.id = 'hnmo-add-stats-dock-btn';
     Object.assign(this.dockBtn.style, {
       position: 'fixed',
-      right: '200px',
-      top: '76px',
+      right: '295px',
+      top: '12px',
       zIndex: '62',
       padding: '6px 10px',
       background: '#2c2214',
@@ -113,6 +113,16 @@ export class AddStatsWindow {
       : tx('+ Add Stats', '+ Cộng điểm');
     this.dockBtn.title = tx('Open fast multi-point Add Stats window (Shift+A)', 'Mở cửa sổ cộng nhiều điểm nhanh (Shift+A)');
     this.dockBtn.style.display = this.characterWindowOpen ? 'block' : 'none';
+    if (this.characterWindowOpen) {
+      requestAnimationFrame(() => {
+        const panel = document.querySelector('.rml-character_info #panel') ?? document.querySelector('.rml-character_info');
+        const rect = panel?.getBoundingClientRect();
+        if (rect && rect.width > 0) {
+          this.dockBtn.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.left + 8))}px`;
+          this.dockBtn.style.top = `${Math.max(12, Math.round(rect.top + 8))}px`;
+        }
+      });
+    }
   }
 
   private plannedTotal(): number {

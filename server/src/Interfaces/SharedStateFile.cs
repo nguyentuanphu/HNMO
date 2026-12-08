@@ -71,7 +71,18 @@ public static class SharedStateFile
         try
         {
             File.WriteAllText(temporary, text);
-            File.Move(temporary, stateFile, overwrite: true);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporary, stateFile, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))
+                {
+                    Thread.Sleep(10 * (attempt + 1));
+                }
+            }
         }
         finally
         {

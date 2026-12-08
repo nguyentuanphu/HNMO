@@ -1,5 +1,5 @@
 @* The clock at the top of every page (#506 Phase 2): the time in the host's timezone (i050, HostSettings.TimeZoneId;
-   the computer's own timezone when none is set), which every time shown, daily reset and event schedule uses. *@
+   Sydney when none is set), which every time shown, daily reset and event schedule uses. *@
 @using System.Globalization
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
@@ -13,7 +13,7 @@
 </span>
 
 @code {
-    private TimeZoneInfo _zone = TimeZoneInfo.Local;
+    private TimeZoneInfo _zone = HostSettings.ResolveTimeZone(null);
     private TimeProvider _time = TimeProvider.System;
     private DateTimeOffset _now;
     private System.Threading.Timer? _timer;

@@ -28,6 +28,9 @@ public partial class HostSettingsPage
     private string _relayAllowedHostsText = string.Empty;
     private string _newDatabasePassword = string.Empty;
     private string? _statusMessage;
+    private string? _timeZoneNotice;
+    private string _initialTimeZoneId = string.Empty;
+    private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
     private bool _confirmRestart;
     private HashSet<int> _initialPorts = [];
     private string _licenseText = string.Empty;
@@ -60,7 +63,9 @@ public partial class HostSettingsPage
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
         // another proxy. The licence also from afar, signed in as an admin (owner, 2026-11-21).
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this._timeZones = TimeZoneInfo.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
+        this._initialTimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
         this._licenseStatus = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
@@ -106,6 +111,8 @@ public partial class HostSettingsPage
 
         this._errors.Clear();
         this._statusMessage = null;
+        this._timeZoneNotice = null;
+        this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         this._settings.GameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
@@ -126,11 +133,19 @@ public partial class HostSettingsPage
 
         try
         {
+            var savedTimeZoneId = this._settings.TimeZoneId;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             this._newDatabasePassword = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
             this._licenseStatus = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
             this._statusMessage = Resources.HostSettingsSaved;
+            if (!string.Equals(this._initialTimeZoneId, savedTimeZoneId, StringComparison.Ordinal))
+            {
+                this._initialTimeZoneId = savedTimeZoneId;
+                this._timeZoneNotice = L(
+                    "Timezone saved. Restart the game servers for schedule changes to take effect.",
+                    "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới.");
+            }
         }
         catch (Exception ex)
         {

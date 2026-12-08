@@ -23,11 +23,14 @@ test('stack kinds, the unlock, potions stacking and Shift + click splitting', as
   await moveAndLand(page, 'lorencia');
   await expect.poll(() => game(page, (g) => g.mapNumber), { timeout: 60_000 }).toBe(0);
   await expect.poll(() => page.evaluate(() => {
-    const g = (window as unknown as Win).__game;
-    g.online.walkTo({ x: 144, y: 113 });
+    const g = (window as unknown as Win & { __game: { online: { hero: { isWalking: boolean } } } }).__game;
     const keeper = [...g.online.characters.values()].find((c) => /Safety Guardian/.test(c.name));
-    if (keeper) g.online.talkTo(keeper);
-    return keeper !== undefined;
+    if (keeper) {
+      g.online.talkTo(keeper);
+      return true;
+    }
+    if (!g.online.hero.isWalking) g.online.walkTo({ x: 144, y: 113 });
+    return false;
   }), { timeout: 90_000 }).toBe(true);
   await page.waitForFunction(() => document.querySelector('.rml-storage'), null, { timeout: 120_000 });
 

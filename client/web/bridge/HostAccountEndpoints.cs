@@ -251,7 +251,7 @@ internal static class HostAccountEndpoints
     {
         app.MapGet("/api/control/host-account", async (HttpContext ctx) =>
         {
-            if (!HostOnly.IsHostRequest(ctx))
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
             {
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }

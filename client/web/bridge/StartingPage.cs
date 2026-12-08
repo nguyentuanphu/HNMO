@@ -95,7 +95,7 @@ internal static class StartingPage
             (int)Math.Max(0, snapshot.Elapsed.TotalSeconds));
     }
 
-    public static void Map(WebApplication app, GameLauncher launcher, string webRoot)
+    public static void Map(WebApplication app, GameLauncher launcher, string webRoot, Func<string>? expectedHostToken = null)
     {
         app.MapGet(PagePath, async (HttpContext context) =>
         {
@@ -115,7 +115,8 @@ internal static class StartingPage
         app.MapGet(ProgressPath, (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Json(Describe(launcher.GetStartupSnapshot(), HostOnly.IsHostRequest(context)));
+            var isHost = HostOnly.HasHostToken(context, expectedHostToken?.Invoke() ?? string.Empty);
+            return Results.Json(Describe(launcher.GetStartupSnapshot(), isHost));
         }).RequireRateLimiting("per-visitor");
     }
 

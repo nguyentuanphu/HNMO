@@ -1,6 +1,7 @@
 // HNMO Catch-up Level & Reset Cap in-game indicator + details viewer (F5 3C / F5 3D).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
@@ -42,7 +43,7 @@ function tx(en: string, vi: string): string {
 
 function sydneyText(ms: number): string {
   return new Intl.DateTimeFormat(isVi() ? 'vi-VN' : 'en-AU', {
-    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney',
+    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: getHostTimeZone(),
   }).format(ms);
 }
 

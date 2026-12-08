@@ -7,7 +7,9 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Net;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,14 +22,17 @@ using Microsoft.AspNetCore.Mvc;
 public class WebsiteSettingsController : Controller
 {
     private readonly IPersistenceContextProvider _contextProvider;
+    private readonly IHostSettingsService? _hostSettings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WebsiteSettingsController"/> class.
     /// </summary>
     /// <param name="contextProvider">The persistence context provider.</param>
-    public WebsiteSettingsController(IPersistenceContextProvider contextProvider)
+    /// <param name="hostSettings">Optional host settings service.</param>
+    public WebsiteSettingsController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null)
     {
         this._contextProvider = contextProvider;
+        this._hostSettings = hostSettings;
     }
 
     /// <summary>
@@ -41,7 +46,10 @@ public class WebsiteSettingsController : Controller
         var config = await this.ReadAsync().ConfigureAwait(false);
         var brand = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(this._contextProvider, typeof(GameNamePlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false) ?? new GameNameConfiguration();
         var vip = await PlugInSettings.ReadActiveAsync<VipConfiguration>(this._contextProvider, typeof(VipPlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
-        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, brand = WebsiteBrand.FromConfiguration(brand), vipEnabled = vip is { Enabled: true } });
+        var hostTimeZoneId = (this._hostSettings is not null
+            ? HostSettings.ResolveTimeZone(this._hostSettings.Load().TimeZoneId)
+            : HostSettings.CurrentTimeZone()).Id;
+        return this.Json(new { googleClientId = config.GoogleClientId.Trim(), theme = config.Theme.ToString().ToLowerInvariant(), requireWebsiteLogin = config.RequireWebsiteLogin, brand = WebsiteBrand.FromConfiguration(brand), vipEnabled = vip is { Enabled: true }, hostTimeZoneId });
     }
 
     /// <summary>

@@ -85,8 +85,23 @@ EXTRA_EFFECTS.swordEffect = {
   create: (o) => o.owner !== null,
   move: (o, system) => {
     const owner = o.owner;
-    // The desktop ends it when the swing's keys run out; the web's swing ends by playing another action.
-    if (!live(owner) || owner.currentAction?.() !== StrikeAction.GIANTSWING) {
+    if (!live(owner)) {
+      o.live = false;
+      return false;
+    }
+    const emitKey6Wave = (): void => {
+      const position = boneOffset(owner, 0, new THREE.Vector3(-180, 100, 0));
+      const angle = new THREE.Vector3(60, 0, owner.angle.z - 180);
+      system.createEffect('shockWave1', position, angle, new THREE.Vector3(0.4, 0.5, 1), 0, owner, 1);
+      system.createEffect('wolfHeadEffect2', o.position, o.angle, o.light, 3, owner);
+      if (o.target) {
+        system.createEffect('damage1', o.target.position, angle, new THREE.Vector3(0.4, 0.5, 1), 0, owner, 1.4, { target: o.target });
+      }
+      o.lifeTime = 45;
+    };
+    // A slow frame can carry GIANTSWING past key 6 to its end between updates: fire the key-6 wave once before ending.
+    if (owner.currentAction?.() !== StrikeAction.GIANTSWING) {
+      if (o.lifeTime > 50) emitKey6Wave();
       o.live = false;
       return false;
     }
@@ -94,13 +109,7 @@ EXTRA_EFFECTS.swordEffect = {
     system.createJoint('swordEff', bone(owner, 5), bone(owner, 4), owner.angle, 0, owner, 100);
     const target = o.target;
     if (frame > 6 && o.lifeTime > 50) {
-      const position = boneOffset(owner, 0, new THREE.Vector3(-180, 100, 0));
-      const angle = new THREE.Vector3(60, 0, owner.angle.z - 180);
-      system.createEffect('shockWave1', position, angle, new THREE.Vector3(0.4, 0.5, 1), 0, owner, 1);
-      system.createEffect('wolfHeadEffect2', o.position, o.angle, o.light, 3, owner);
-      if (!target) return true;
-      system.createEffect('damage1', target.position, angle, new THREE.Vector3(0.4, 0.5, 1), 0, owner, 1.4, { target });
-      o.lifeTime = 45;
+      emitKey6Wave();
     }
     if (frame > 11 && o.lifeTime > 20) {
       const position = boneOffset(owner, 4, new THREE.Vector3(-80, 120, 0));

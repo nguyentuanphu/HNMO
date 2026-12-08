@@ -57,6 +57,8 @@
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Skills/HnmoSkills.h"
+#include "GameLogic/Combat/HnmoSkillCast.h"
 #include "UI/Scaling/UITransform.h"
 #include "World/MapInfra/w_MapHeaders.h"
 #include "GameLogic/Combat/DuelMgr.h"
@@ -1496,6 +1498,10 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             if (GameLogic::Skills::MasterActives::IsMasterActive(iSkill))
             {
                 GameLogic::Combat::CastMasterActiveSkill(c, iSkill, Distance, true);
+            }
+            else if (GameLogic::Skills::Hnmo::IsHnmoSkill(iSkill))
+            {
+                GameLogic::Combat::CastHnmoSkill(c, iSkill, Distance, true);
             }
             break;
         }

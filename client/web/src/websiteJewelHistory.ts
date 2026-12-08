@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 
 type JewelStats = { enabled: false } | { enabled: true; available: false } | {
   enabled: true;
@@ -23,7 +24,7 @@ function render(): void {
   const vi = currentLanguage() === 'vi';
   const copy = (en: string, vietnamese: string) => vi ? vietnamese : en;
   const locale = vi ? 'vi-VN' : 'en-AU';
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Australia/Sydney' });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: getHostTimeZone() });
   const count = new Intl.NumberFormat(locale);
   document.querySelector('#jewel-history-heading')!.textContent = copy('Jewel totals and hunters', 'Tổng ngọc và thợ săn');
   document.querySelector('#jewel-item-link')!.textContent = copy('Item history', 'Lịch sử vật phẩm');

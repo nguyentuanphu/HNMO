@@ -94,8 +94,10 @@ public static class VipStateWriter
             }
         }
 
-        var daily = await context.GetCashShopCoinGrantByReferenceAsync(VipDailyCoins.ReferenceFor(account.GetId(), nowUtc)).ConfigureAwait(false);
-        var claimed = daily?.AccountId == account.GetId() && VipDailyCoins.ReadReceipt(daily.Reason) is { } dailyProof && dailyProof.AccountId == account.GetId();
+        var hostZone = HNMO.Interfaces.HostSettings.CurrentTimeZone();
+        var daily = await context.GetCashShopCoinGrantByReferenceAsync(VipDailyCoins.ReferenceFor(account.GetId(), nowUtc, hostZone)).ConfigureAwait(false);
+        var claimed = (daily?.AccountId == account.GetId() && VipDailyCoins.ReadReceipt(daily.Reason) is { } dailyProof && dailyProof.AccountId == account.GetId())
+            || await VipDailyCoins.FindRecentCrossZoneGrantAsync(context, account.GetId(), nowUtc, hostZone, default).ConfigureAwait(false) is not null;
         var legacy = active is null ? account.GetAccountAttributeValue(Stats.IsVip, nowUtc) : 0;
         var snapshot = new
         {

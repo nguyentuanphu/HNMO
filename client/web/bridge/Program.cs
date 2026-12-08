@@ -245,6 +245,12 @@ else if (Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableN
     // An admin panel started by hand (not by this program) with the same secret in its environment.
     launcherOptions.HostSetupToken = sharedToken;
 }
+else
+{
+    // Even without the full launcher (dev or E2E bridge), control endpoints fail closed without a secret.
+    launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
+    Environment.SetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName, launcherOptions.HostSetupToken);
+}
 
 // Web readiness per Realm (RealmReadiness.cs) and the Realms' endpoint snapshots (RealmEndpointCatalog.cs). The relay's
 // bridge offset is read here once, with its error when the value is invalid (no silent default).
@@ -457,7 +463,7 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
 });
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
 startingLauncher.WebReadiness = realmReadiness;
-StartingPage.Map(app, startingLauncher, webRoot);
+StartingPage.Map(app, startingLauncher, webRoot, () => launcherOptions.HostSetupToken);
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
@@ -675,6 +681,8 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
         },
     });
 });
+app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
+    S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
     // The season's own file first; then HNMO's own web data and the base game, as for every world.

@@ -1,4 +1,5 @@
 import type { AccountSectionContext } from './accountSections.js';
+import { getHostTimeZone } from './hostTimeZone.js';
 import type { MissionBoard } from './ui/missionsWindow.js';
 
 const texts = {
@@ -215,7 +216,7 @@ export class AccountMissions {
 
   private date(value: number): string {
     return new Intl.DateTimeFormat(this.options.language() === 'vi' ? 'vi-VN' : 'en-AU', {
-      timeZone: 'Australia/Sydney', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
+      timeZone: getHostTimeZone(), dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
     }).format(new Date(value));
   }
 }

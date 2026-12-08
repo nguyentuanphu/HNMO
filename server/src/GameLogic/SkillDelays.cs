@@ -72,6 +72,40 @@ public static class SkillDelays
         [621] = 60_000, // Shield-Burn
     }.ToFrozenDictionary();
 
+    private static readonly FrozenDictionary<short, short> CooldownGroupReplacements = new Dictionary<short, short>
+    {
+        [346] = 344, // Blood Storm Strengthener -> Blood Storm
+        [429] = 426, // Party Healing Strengthener -> Party Healing
+        [433] = 430, // Bless Strengthener -> Bless
+        [434] = 427, // Poison Arrow Strengthener -> Poison Arrow
+        [459] = 221, // Weakness Strengthener -> Weakness
+        [460] = 222, // Innovation Strengthener -> Innovation
+        [463] = 461, // Blind Strengthener -> Blind
+        [469] = 218, // Berserker Strengthener -> Berserker
+        [470] = 218, // Berserker Proficiency -> Berserker
+        [472] = 218, // Berserker Mastery -> Berserker
+        [497] = 495, // Earth Prison Strengthener -> Earth Prison
+        [512] = 62, // Earthshake Strengthener -> Earthshake
+        [516] = 62, // Earthshake Mastery -> Earthshake
+        [519] = 65, // Electric Spark Strengthener -> Electric Spike
+        [524] = 521, // Iron Defense Strengthener -> Iron Defense
+        [560] = 264, // Dragon Roar Strengthener -> Dragon Roar
+        [561] = 264, // Dragon Roar Mastery -> Dragon Roar
+        [564] = 265, // Dragon Slasher Strengthener -> Dragon Slasher
+        [566] = 265, // Dragon Slasher Mastery -> Dragon Slasher
+        [567] = 565, // Blood Howling Strengthener -> Blood Howling
+    }.ToFrozenDictionary();
+
+    private static readonly FrozenDictionary<short, short[]> CooldownGroupsByKey = DelaysInMilliseconds.Keys
+        .GroupBy(GetCooldownGroupKey)
+        .ToDictionary(g => g.Key, g => g.ToArray())
+        .ToFrozenDictionary();
+
+    /// <summary>
+    /// Gets all skill numbers that have a server-enforced delay.
+    /// </summary>
+    public static IEnumerable<short> AllDelayedSkills => DelaysInMilliseconds.Keys;
+
     /// <summary>
     /// Gets the delay of a skill.
     /// </summary>
@@ -79,6 +113,25 @@ public static class SkillDelays
     /// <returns>The delay; <see cref="TimeSpan.Zero"/> for a skill without delay.</returns>
     public static TimeSpan GetDelay(short skillNumber)
         => DelaysInMilliseconds.TryGetValue(skillNumber, out var delay) ? TimeSpan.FromMilliseconds(delay) : TimeSpan.Zero;
+
+    /// <summary>
+    /// Gets the canonical cooldown group key for a skill (strengtheners/masteries share their base delayed skill's cooldown).
+    /// </summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns>The canonical skill number.</returns>
+    public static short GetCooldownGroupKey(short skillNumber)
+        => CooldownGroupReplacements.TryGetValue(skillNumber, out var baseSkill) ? baseSkill : skillNumber;
+
+    /// <summary>
+    /// Gets all skill numbers in the same cooldown group as <paramref name="skillNumber"/>.
+    /// </summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns>The skill numbers sharing this cooldown group.</returns>
+    public static IReadOnlyList<short> GetCooldownGroupMembers(short skillNumber)
+    {
+        var key = GetCooldownGroupKey(skillNumber);
+        return CooldownGroupsByKey.TryGetValue(key, out var members) ? members : [skillNumber];
+    }
 
     /// <summary>
     /// Determines whether a skill which was last used at <paramref name="lastUse"/> may be used at <paramref name="now"/>.
@@ -91,5 +144,24 @@ public static class SkillDelays
     {
         var delay = GetDelay(skillNumber);
         return lastUse is null || delay <= TimeSpan.Zero || now - lastUse.Value >= delay * ToleranceFactor;
+    }
+
+    /// <summary>
+    /// Gets the remaining full client-display delay for a skill which was last used at <paramref name="lastUse"/>.
+    /// </summary>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <param name="lastUse">The time of the last use, if any.</param>
+    /// <param name="now">The current time.</param>
+    /// <returns>The remaining delay, or <see cref="TimeSpan.Zero"/> when ready.</returns>
+    public static TimeSpan GetRemainingDelay(short skillNumber, DateTime? lastUse, DateTime now)
+    {
+        var delay = GetDelay(skillNumber);
+        if (lastUse is null || delay <= TimeSpan.Zero)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var remaining = (lastUse.Value + delay) - now;
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
     }
 }

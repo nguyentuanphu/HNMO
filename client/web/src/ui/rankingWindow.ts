@@ -2,6 +2,7 @@
 // shows Top Characters (Resets/Master/Level), Online Leaders, Top Guilds, and Mini-Game Events.
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
@@ -80,7 +81,7 @@ function formatUpdatedSydney(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(currentLanguage() === 'vi' ? 'vi-VN' : 'en-AU', {
-    timeZone: 'Australia/Sydney',
+    timeZone: getHostTimeZone(),
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',

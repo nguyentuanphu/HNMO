@@ -422,33 +422,134 @@ export function skillUsableWithEquipment(skill: number, equipment: SkillEquipmen
  * The skills' cooldowns (CharacterAttribute->SkillDelay, CheckSkillDelay / CalcSkillDelay): a skill
  * whose data has a delay starts it when it's cast and can't be cast again until it ran out; the
  * skill bar's wipe shows the part that's left (ComputeSkillCooldownFraction).
+ *
+ * Scoped by (realm, account, character) and canonical base skill so another character, account,
+ * or Realm never inherits cooldowns, master/strengthener variants share cooldown with their base skill,
+ * and authoritative server sync (`C2 F5 62`) restores remaining cooldowns across relog/reload/device switches.
  */
+export interface ServerCooldownTuple {
+  skill: number;
+  remainingMs: number;
+  totalMs: number;
+}
+
+export function parseServerCooldownsPacket(bytes: Uint8Array): ServerCooldownTuple[] | null {
+  if (bytes.length < 6 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x62) return null;
+  let end = 5;
+  while (end < bytes.length && bytes[end] !== 0) end++;
+  const text = new TextDecoder().decode(bytes.subarray(5, end));
+  try {
+    const parsed = JSON.parse(text) as { c?: unknown };
+    if (!parsed || !Array.isArray(parsed.c)) return null;
+    const result: ServerCooldownTuple[] = [];
+    for (const row of parsed.c) {
+      if (!Array.isArray(row) || row.length < 2) continue;
+      const skill = Number(row[0]), remainingMs = Number(row[1]), totalMs = Number(row[2] ?? row[1]);
+      if (Number.isFinite(skill) && Number.isFinite(remainingMs) && skill > 0 && remainingMs > 0) {
+        result.push({ skill: Math.trunc(skill), remainingMs: Math.trunc(remainingMs), totalMs: Math.max(Math.trunc(remainingMs), Math.trunc(totalMs)) });
+      }
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 export class SkillCooldowns {
-  private readonly until = new Map<number, { end: number; length: number }>();
+  private readonly scopes = new Map<string, Map<number, { end: number; length: number }>>();
+  private activeScope = '';
+
+  private scopeKey(realm: string, account: string, character: string): string {
+    return `${realm}\0${account}\0${character}`;
+  }
+
+  private mapFor(scope = this.activeScope, create = false): Map<number, { end: number; length: number }> | undefined {
+    let map = this.scopes.get(scope);
+    if (!map && create) {
+      map = new Map();
+      this.scopes.set(scope, map);
+    }
+    return map;
+  }
+
+  /** Switch active (realm, account, character) scope without leaking from previous character/account/Realm. */
+  setScope(realm: string, account: string, character: string): void {
+    this.activeScope = this.scopeKey(realm, account, character);
+  }
+
+  get scope(): string {
+    return this.activeScope;
+  }
+
+  /** Clears the active scope (e.g. leaving world to character/server select) without deleting other scopes. */
+  resetActiveScope(): void {
+    this.scopes.delete(this.activeScope);
+  }
+
+  clearAll(): void {
+    this.scopes.clear();
+  }
+
+  /** Canonical cooldown group key: master/strengthener skills share their delayed base skill's cooldown. */
+  static canonicalSkill(skill: number): number {
+    const base = masterSkillToBaseSkill(skill);
+    if (base !== skill) {
+      const ownDelay = skillInfo(skill)?.delay ?? 0;
+      const baseDelay = skillInfo(base)?.delay ?? 0;
+      if (ownDelay > 0 && baseDelay === 0) return skill;
+    }
+    return base;
+  }
+
+  /** Replace/hydrate cooldowns for active scope from server `C2 F5 62` snapshot. */
+  applyServerSnapshot(entries: readonly ServerCooldownTuple[], now = performance.now()): void {
+    const map = this.mapFor(this.activeScope, true)!;
+    map.clear();
+    for (const entry of entries) {
+      if (entry.skill <= 0 || entry.remainingMs <= 0) continue;
+      const key = SkillCooldowns.canonicalSkill(entry.skill);
+      const length = Math.max(entry.remainingMs, entry.totalMs);
+      const prev = map.get(key);
+      const end = now + entry.remainingMs;
+      if (!prev || end > prev.end) {
+        map.set(key, { end, length });
+      }
+    }
+  }
 
   /** CheckSkillDelay: false while the skill is cooling down; otherwise starts its delay (if any). */
   tryStart(skill: number, delayMs: number, now = performance.now()): boolean {
     if (delayMs <= 0) return true;
-    if (this.remaining(skill, now) > 0) return false;
-    this.until.set(skill, { end: now + delayMs, length: delayMs });
+    const key = SkillCooldowns.canonicalSkill(skill);
+    if (this.remaining(key, now) > 0) return false;
+    this.mapFor(this.activeScope, true)!.set(key, { end: now + delayMs, length: delayMs });
     return true;
   }
 
   remaining(skill: number, now = performance.now()): number {
-    const entry = this.until.get(skill);
+    const map = this.mapFor(this.activeScope);
+    if (!map) return 0;
+    const key = SkillCooldowns.canonicalSkill(skill);
+    const entry = map.get(key);
     if (!entry) return 0;
     const left = entry.end - now;
-    if (left <= 0) { this.until.delete(skill); return 0; }
+    if (left <= 0) { map.delete(key); return 0; }
     return left;
   }
 
   /** The part of the delay still to run, 0..1 (the wipe's height). */
   fraction(skill: number, now = performance.now()): number {
-    const entry = this.until.get(skill);
-    return entry ? Math.min(1, this.remaining(skill, now) / entry.length) : 0;
+    const map = this.mapFor(this.activeScope);
+    if (!map) return 0;
+    const key = SkillCooldowns.canonicalSkill(skill);
+    const entry = map.get(key);
+    return entry ? Math.min(1, this.remaining(key, now) / entry.length) : 0;
   }
 
-  get active(): boolean { return this.until.size > 0; }
+  get active(): boolean {
+    const map = this.mapFor(this.activeScope);
+    return map ? map.size > 0 : false;
+  }
 }
 
 export const skillCooldowns = new SkillCooldowns();

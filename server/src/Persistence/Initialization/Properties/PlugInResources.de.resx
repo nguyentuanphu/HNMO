@@ -1010,4 +1010,6 @@
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Der Segenstrank erhöht den Schaden gegen Monster und Spieler nicht mehr; nur noch gegen Tore und Statuen der Burgbelagerung.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Karten und Kombinationen hinzufügen</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die vier Chaos-Karten (14-54, 14-92, 14-93, 14-95) hinzu, verknüpft die Kombination beim Chaos-Karten-Meister (MixType 40) und aktiviert die zugehörigen Shop-Pakete.</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode-1/2-Quests und Episode-19-Belohnungen</value></data>
+  <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die fehlenden Episode-1-Anfänger- und Episode-2-Chaos-Castle-Quests für NPC 257 hinzu und gleicht alle 120 Episode-19-Zufallsquest-Belohnungen (Erfahrung und Zen) an die Season-6-Serversuite an.</value></data>
 </root>

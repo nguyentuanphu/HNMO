@@ -6,14 +6,16 @@ namespace HNMO.GameLogic.PlugIns.Vip;
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using HNMO.Interfaces;
 
 /// <summary>Sends account-owned start and last-day notices once per paid interval in a game session.</summary>
 /// <remarks>Notice deduplication is ephemeral UI state. Entitlements and payment proof remain in the existing durable stores.</remarks>
 /// <param name="clock">The authoritative clock; injectable for tests.</param>
-public sealed class VipNotices(TimeProvider? clock = null)
+/// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+public sealed class VipNotices(TimeProvider? clock = null, Func<TimeZoneInfo>? resolveTimeZone = null)
 {
-    private static readonly TimeZoneInfo Sydney = HnmoStateStore.ResolveTimeZone(null);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
     private readonly ConditionalWeakTable<Player, NoticeState> _states = new();
 
     /// <summary>Checks actual paid proof while the caller owns the player's persistence lock.</summary>
@@ -42,7 +44,7 @@ public sealed class VipNotices(TimeProvider? clock = null)
             var intent = active.Intent;
             var until = intent.Membership.UntilUtc;
             var name = player.Culture.TwoLetterISOLanguageName == "vi" ? intent.NameVi : intent.NameEn;
-            var date = TimeZoneInfo.ConvertTimeFromUtc(until, Sydney).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+            var date = TimeZoneInfo.ConvertTimeFromUtc(until, this._resolveTimeZone()).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
             if (state.OperationId != intent.OperationId || state.UntilUtc != until)
             {
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.VipActiveNotice), name, date).ConfigureAwait(false);

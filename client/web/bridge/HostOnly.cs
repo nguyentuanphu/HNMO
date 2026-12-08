@@ -27,7 +27,7 @@ internal static class HostOnly
 
         if (string.IsNullOrEmpty(expectedToken))
         {
-            return true;
+            return false;
         }
 
         var header = context.Request.Headers[HostSetupSecret.HeaderName].ToString();

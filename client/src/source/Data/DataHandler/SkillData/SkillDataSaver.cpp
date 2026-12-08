@@ -59,7 +59,7 @@ bool SkillDataSaver::Save(wchar_t* fileName, std::string* outChangeLog)
     // Create standard save config with skill-specific parameters
     auto config = CreateStandardSaveConfig<SKILL_ATTRIBUTE, SKILL_ATTRIBUTE_FILE>(
         fileName,
-        MAX_SKILLS,
+        MAX_BMD_SKILLS,
         SkillAttribute,
         [](SKILL_ATTRIBUTE_FILE& dest, const SKILL_ATTRIBUTE& src) {
             CopySkillAttributeToDestination(dest, src);

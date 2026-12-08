@@ -44,11 +44,16 @@ public class HostTokenProxyTests
             Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(page.Headers.TryGetValues("Set-Cookie", out var pageCookies) ? pageCookies : [], Is.Empty);
 
-            // Without the secret: no stop, no logs, no start.
-            Assert.That((await visitor.PostAsync("/api/control/shutdown", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-            Assert.That((await visitor.GetAsync("/api/control/logs")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-            Assert.That((await visitor.GetAsync("/api/control/logs/download")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
-            Assert.That((await visitor.PostAsync("/api/control/start", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            // Without the secret: no status/ports/settings/update/stop/logs/start.
+            foreach (var getPath in new[] { "/api/control/status", "/api/control/ports", "/api/control/update", "/api/control/updates", "/api/control/maintenance-settings", "/api/control/logs", "/api/control/logs/download" })
+            {
+                Assert.That((await visitor.GetAsync(getPath)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), getPath);
+            }
+
+            foreach (var postPath in new[] { "/api/control/shutdown", "/api/control/start", "/api/control/stop", "/api/control/restart", "/api/control/backup", "/api/control/vacuum" })
+            {
+                Assert.That((await visitor.PostAsync(postPath, null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), postPath);
+            }
 
             // A wrong or missing secret claims nothing.
             Assert.That((await visitor.PostAsync("/api/control/claim", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
@@ -60,7 +65,16 @@ public class HostTokenProxyTests
                 Assert.That(refused.Headers.Contains("Set-Cookie"), Is.False);
             }
 
-            // HNMO's own link: the page trades the secret for the cookie, then the logs open.
+            // Forwarding headers or rewritten Host are refused even when carrying the valid secret.
+            foreach (var (hdrName, hdrVal) in new[] { ("X-Forwarded-For", "203.0.113.5"), ("X-Forwarded-Host", "play.example.com"), ("Origin", "https://evil.example") })
+            {
+                using var proxied = new HttpRequestMessage(HttpMethod.Get, "/api/control/status");
+                proxied.Headers.Add(HostSetupSecret.HeaderName, Secret);
+                proxied.Headers.TryAddWithoutValidation(hdrName, hdrVal);
+                Assert.That((await visitor.SendAsync(proxied)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), hdrName);
+            }
+
+            // HNMO's own link: the page trades the secret for the cookie, then status, settings and logs open.
             using (var claim = new HttpRequestMessage(HttpMethod.Post, "/api/control/claim"))
             {
                 claim.Headers.Add(HostSetupSecret.HeaderName, Secret);
@@ -69,7 +83,48 @@ public class HostTokenProxyTests
                 Assert.That(string.Join(";", claimed.Headers.GetValues("Set-Cookie")), Does.Contain(HostOnly.HostTokenCookieName + "="));
             }
 
+            Assert.That((await visitor.GetAsync("/api/control/status")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/ports")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/maintenance-settings")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/logs")).StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden));
+        }
+        finally
+        {
+            await app.StopAsync();
+            try { Directory.Delete(webRoot, true); } catch (IOException) { }
+        }
+    }
+
+    [Test]
+    public async Task EmptyHostTokenFailsClosedOnLoopbackAsync()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-hosttoken-empty-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(webRoot);
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        using var http = new HttpClient();
+        var options = new LauncherOptions { HostSetupToken = string.Empty, SavePath = Path.Combine(webRoot, "save") };
+        ControlEndpoints.Map(app, null, null, options, webRoot, webRoot, http, NullLogger.Instance);
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var visitor = new HttpClient { BaseAddress = new Uri(address) };
+
+            Assert.That((await visitor.GetAsync("/api/control/status")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await visitor.GetAsync("/api/control/maintenance-settings")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await visitor.PostAsync("/api/control/claim", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await visitor.PostAsync("/api/control/shutdown", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            var ipv6 = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            ipv6.Connection.RemoteIpAddress = IPAddress.IPv6Loopback;
+            ipv6.Request.Host = new Microsoft.AspNetCore.Http.HostString("[::1]", 8080);
+            Assert.That(HostOnly.HasHostToken(ipv6, string.Empty), Is.False);
+            ipv6.Request.Headers[HostSetupSecret.HeaderName] = Secret;
+            Assert.That(HostOnly.HasHostToken(ipv6, Secret), Is.True);
         }
         finally
         {

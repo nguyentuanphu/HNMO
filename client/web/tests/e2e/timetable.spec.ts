@@ -7,7 +7,7 @@ interface Sent { name: string; fields: Record<string, unknown> }
 type Win = Window & {
   __game: {
     connection: { send(group: string, name: string, fields?: Record<string, unknown>): void; dispatch(bytes: Uint8Array): void };
-    timetable?: { isOpen: boolean; handle(bytes: Uint8Array): void };
+    timetable?: { isOpen: boolean; pending?: number; handle(bytes: Uint8Array): void };
   };
   __sent: Sent[];
 };
@@ -94,9 +94,11 @@ test('in the game: H key and (i) guide open the timetable with Sydney time, maps
   };
 
   await page.keyboard.press('h');
-  // The window asks the real server, which answers "off" (the plug-in is off by default). Feed the test's state only after
-  // that answer, or a slow page shows the real answer on top of it.
+  // The window asks the real server, which answers "off" (the plug-in is off by default). Wait until every in-flight
+  // request (start + open) has received its real server answer before injecting the test state, so the delayed reply
+  // cannot overwrite the injected state back to "turned off".
   await expect(page.locator('#hnmoTimetable')).toBeVisible({ timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.timetable?.pending ?? 0), { timeout: 90_000 }).toBe(0);
   await expect(page.locator('#hnmoTimetable')).not.toContainText('Loading timetable', { timeout: 90_000 });
   await feed(page, payload);
 
@@ -119,8 +121,11 @@ test('in the game: H key and (i) guide open the timetable with Sydney time, maps
   await page.locator('#hudToolsToggle').click();
   await page.locator('#guideButton').click();
   await page.locator('#guideTimetable').click();
-  await feed(page, payload);
   await expect(modal).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.timetable?.pending ?? 0), { timeout: 90_000 }).toBe(0);
+  await feed(page, payload);
+  await modal.getByRole('button', { name: 'All' }).click();
+  await expect(modal).toContainText('Blood Castle');
 
   await expectNoPageErrors(errors);
 });

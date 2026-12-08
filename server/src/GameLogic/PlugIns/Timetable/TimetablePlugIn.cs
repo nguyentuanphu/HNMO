@@ -44,7 +44,7 @@ public sealed class TimetablePlugIn :
         var config = this.Configuration ??= new TimetableConfiguration();
         var sources = TimetableSourceCollector.CollectFromContext(gameContext, config, now);
         var winners = TimetableStore.Open(config.FileName).ReadFindGmWinners();
-        return TimetableEngine.BuildSnapshot(config, enabled: true, now, sources, winners);
+        return TimetableEngine.BuildSnapshot(config, enabled: true, now, sources, winners, gameContext.ServerTimeZone);
     }
 
     /// <summary>Sends the current timetable JSON to a player.</summary>

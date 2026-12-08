@@ -185,8 +185,7 @@ const SHOTS_DIR = process.env.SHOTS_DIR ?? 'test-results/skill-shots';
 const game = <T>(page: Page, read: (g: EffectsGame) => T): Promise<T> => page.evaluate(`(${read.toString()})(window.__game)`);
 
 async function goHunting(page: Page): Promise<void> {
-  await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
-  await page.waitForTimeout(6_000);
+  await moveAndLand(page, 'lorencia');
   for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 72 }]) {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => game(page, (g) => g.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
@@ -205,8 +204,12 @@ function cast(page: Page, skill: number, area: boolean, chain = false, action?: 
       const playOnce = Object.getPrototypeOf(actor).playOnce as (this: unknown, a: number, k?: number) => void;
       playOnce.call(actor, action, actionSpeed);
       actor.playOnce = () => { /* held for the test */ };
-      setTimeout(() => { delete (actor as { playOnce?: unknown }).playOnce; }, 15 / actionSpeed * 1000 + 1000);
     };
+    const e = (g.effects as unknown as { __seen?: Set<string>; __frozen?: boolean; __ticks?: number; __armed?: boolean });
+    e.__seen = new Set<string>();
+    e.__ticks = 0;
+    e.__frozen = false;
+    e.__armed = true;
     play();
     let best: Fighter | null = null, bestDistance = 8;
     for (const c of g.online.characters.values()) {
@@ -277,46 +280,69 @@ for (const [group, cases] of Object.entries(CASES)) {
       // the picture's tick the effects stop moving (they are still drawn) until the picture is taken,
       // so the pictures don't depend on how fast the test machine draws.
       await page.evaluate((freezeAt) => {
-        type Ticking = { step(): void; census(): Record<string, number>; __seen?: Set<string>; __frozen?: boolean; __ticks?: number; __step?: () => void };
+        type Ticking = { step(): void; census(): Record<string, number>; __seen?: Set<string>; __frozen?: boolean; __ticks?: number; __armed?: boolean; __freezeAt?: number; __step?: () => void };
         const e = (window as unknown as { __game: { effects: Ticking } }).__game.effects;
         e.__step ??= e.step;
         const step = e.__step;
         e.__seen = new Set<string>();
         e.__frozen = false;
         e.__ticks = 0;
+        e.__armed = false;
+        e.__freezeAt = freezeAt;
         e.step = function (this: Ticking) {
           if (this.__frozen) return;
           step.call(this);
+          if (!this.__armed) return;
           for (const key of Object.keys(this.census())) this.__seen?.add(key);
-          if (++this.__ticks! === freezeAt) this.__frozen = true;
+          if (++this.__ticks! === this.__freezeAt) this.__frozen = true;
         };
       }, Math.max(1, Math.round(c.shotAt / 40)));
-      if (c.buffs) await page.evaluate((list) => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, list); }, c.buffs);
-      await cast(page, c.skill, c.area ?? false, c.chain ?? false, c.action, c.other ?? false, c.hit ?? false, c.actionSpeed);
-      await page.waitForFunction(() => (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen === true, null, { timeout: 30_000 });
-      if (c.model) {
-        await page.waitForFunction((type) => (window as unknown as { __game: { effects: { effects: { type: string; model: unknown }[] } } }).__game.effects.effects
-          .some((e) => e.type === type && e.model !== null), c.model, { timeout: 180_000 });
-      }
-      await page.waitForTimeout(400); // a frame or two drawn
-      await page.screenshot({ path: `${SHOTS_DIR}/${group}-${c.name}.png` });
-      await page.evaluate(() => { (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen = false; });
-      // Some parts come late in effect ticks (Drain Life's energy trails rise for 20 ticks, then fly back to the
-      // Summoner, and only their arrival makes the green glow), and the effect system ticks once a drawn frame: a
-      // slow test machine needs more time, so what's missing is waited for instead of a fixed time.
-      const missing = async () => {
-        const seen = await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]);
-        return c.expect.filter((key) => !seen.includes(key));
-      };
-      await page.waitForTimeout(3_000);
-      await expect.poll(missing, { message: `${c.name} makes all of ${c.expect.join(', ')}`, timeout: 20_000, intervals: [500] }).toEqual([]);
-      if (c.buffs) await page.evaluate(() => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, []); });
-      // Everything it made ends (Soul Barrier's lights last while the buff does).
-      if (c.lasting) {
-        // The summoning circle stays its ten seconds: end it before the next case.
-        await expect.poll(() => game(page, (g) => g.effects.counts().effects + g.effects.counts().joints), { timeout: 30_000 }).toBe(0);
-      } else if (c.name !== 'soul-barrier') {
-        await expect.poll(() => game(page, (g) => g.effects.counts().effects + g.effects.counts().joints), { timeout: 20_000 }).toBe(0);
+      try {
+        if (c.buffs) await page.evaluate((list) => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, list); }, c.buffs);
+        await cast(page, c.skill, c.area ?? false, c.chain ?? false, c.action, c.other ?? false, c.hit ?? false, c.actionSpeed);
+        await page.waitForFunction(() => (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen === true, null, { timeout: 30_000 });
+        if (c.model) {
+          await page.waitForFunction((type) => (window as unknown as { __game: { effects: { effects: { type: string; model: unknown }[] } } }).__game.effects.effects
+            .some((e) => e.type === type && e.model !== null), c.model, { timeout: 180_000 });
+        }
+        const fxState = await page.evaluate((modelType) => {
+          const fx = (window as unknown as { __game: { effects: { __ticks?: number; __frozen?: boolean; effects: { type: string; model: unknown }[]; census(): Record<string, number> } } }).__game.effects;
+          const matching = modelType ? fx.effects.filter((e) => e.type === modelType) : [];
+          return {
+            ticks: fx.__ticks ?? 0,
+            frozen: fx.__frozen ?? false,
+            modelReady: modelType ? matching.some((e) => e.model !== null) : true,
+            census: fx.census(),
+          };
+        }, c.model ?? null);
+        console.log(`[skill-fx] ${group}/${c.name} model=${c.model ?? 'none'} ready=${fxState.modelReady} ticks=${fxState.ticks} frozen=${fxState.frozen} ${JSON.stringify(fxState.census)}`);
+        await page.waitForTimeout(400); // a frame or two drawn
+        await page.screenshot({ path: `${SHOTS_DIR}/${group}-${c.name}.png` });
+        await page.evaluate(() => { (window as unknown as { __game: { effects: { __frozen?: boolean } } }).__game.effects.__frozen = false; });
+        // Some parts come late in effect ticks (Drain Life's energy trails rise for 20 ticks, then fly back to the
+        // Summoner, and only their arrival makes the green glow), and the effect system ticks once a drawn frame: a
+        // slow test machine needs more time, so what's missing is waited for instead of a fixed time.
+        const missing = async () => {
+          const seen = await page.evaluate(() => [...((window as unknown as { __game: { effects: { __seen?: Set<string> } } }).__game.effects.__seen ?? [])]);
+          return c.expect.filter((key) => !seen.includes(key));
+        };
+        await page.waitForTimeout(3_000);
+        await expect.poll(missing, { message: `${c.name} makes all of ${c.expect.join(', ')}`, timeout: 20_000, intervals: [500] }).toEqual([]);
+        if (c.buffs) await page.evaluate(() => { const g = (window as unknown as { __game: { buffs: { replace(id: number, b: number[]): void }; online: { playerId: number } } }).__game; g.buffs.replace(g.online.playerId, []); });
+        // Everything it made ends (Soul Barrier's lights last while the buff does).
+        if (c.lasting) {
+          // The summoning circle stays its ten seconds: end it before the next case.
+          await expect.poll(() => game(page, (g) => g.effects.counts().effects + g.effects.counts().joints), { timeout: 30_000 }).toBe(0);
+        } else if (c.name !== 'soul-barrier') {
+          await expect.poll(() => game(page, (g) => g.effects.counts().effects + g.effects.counts().joints), { timeout: 20_000 }).toBe(0);
+        }
+      } finally {
+        await page.evaluate(() => {
+          const g = (window as unknown as { __game: { online: { hero: { playOnce?: unknown } }; effects: { __armed?: boolean; __frozen?: boolean } } }).__game;
+          delete g.online.hero.playOnce;
+          g.effects.__armed = false;
+          g.effects.__frozen = false;
+        });
       }
     }
     if (group === 'knight' && (!only || only.includes('weapon-trail'))) {
@@ -325,15 +351,22 @@ for (const [group, cases] of Object.entries(CASES)) {
       // hits don't interrupt it with the hero's shock meanwhile.
       await page.evaluate(() => {
         type Hero = { playOnce(action: number, keysPerSecond?: number): void };
-        const hero = (window as unknown as { __game: { online: { hero: Hero } } }).__game.online.hero;
-        const playOnce = hero.playOnce.bind(hero);
-        playOnce(63, 2);
-        hero.playOnce = () => { /* held for the test */ };
-        setTimeout(() => { hero.playOnce = playOnce; }, 4_000);
+        const hero = (window as unknown as { __game: { online: { hero: Hero } }; __origPlayOnce?: Hero['playOnce'] }).__game.online.hero;
+        (window as unknown as { __origPlayOnce?: Hero['playOnce'] }).__origPlayOnce = hero.playOnce.bind(hero);
+        hero.playOnce(63, 2);
+        hero.playOnce = () => { /* held until the trail finishes */ };
       });
-      await expect.poll(() => page.evaluate(() => (window as unknown as { __game: { weaponTrails?: { count: number } } }).__game.weaponTrails?.count ?? 0), { timeout: 5_000, intervals: [50] }).toBeGreaterThan(0);
-      await page.screenshot({ path: `${SHOTS_DIR}/knight-weapon-trail.png` });
-      await expect.poll(() => page.evaluate(() => (window as unknown as { __game: { weaponTrails?: { count: number } } }).__game.weaponTrails?.count ?? 0), { timeout: 10_000 }).toBe(0);
+      try {
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __game: { weaponTrails?: { count: number } } }).__game.weaponTrails?.count ?? 0), { timeout: 5_000, intervals: [50] }).toBeGreaterThan(0);
+        await page.screenshot({ path: `${SHOTS_DIR}/knight-weapon-trail.png` });
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __game: { weaponTrails?: { count: number } } }).__game.weaponTrails?.count ?? 0), { timeout: 10_000 }).toBe(0);
+      } finally {
+        await page.evaluate(() => {
+          type Hero = { playOnce(action: number, keysPerSecond?: number): void };
+          const w = window as unknown as { __game: { online: { hero: Hero } }; __origPlayOnce?: Hero['playOnce'] };
+          if (w.__origPlayOnce) { w.__game.online.hero.playOnce = w.__origPlayOnce; delete w.__origPlayOnce; }
+        });
+      }
     }
     expect(errors).toEqual([]);
   });
@@ -356,60 +389,73 @@ test('debuffs colour a monster and weakness leaves its lights', async ({ page })
   // warp's answer: that answer clears the characters in view, the test's monster too.
   await moveAndLand(page, 'lorencia');
   type Tinted = { id: number; kind: string; dead: boolean; cell: { x: number; y: number }; bodyTint: { r: number; g: number; b: number } | null; bodyGlow: unknown[] | null };
-  type DebuffGame = { buffs: { replace(id: number, b: number[]): void }; connection: { dispatch(bytes: Uint8Array): void }; online: { hero: { cell: { x: number; y: number } }; characters: Map<number, Tinted> } };
+  type DebuffGame = { buffs: { replace(id: number, b: number[]): void }; connection: { dispatch(bytes: Uint8Array): void }; online: { hero: { cell: { x: number; y: number }; bodyTint: Tinted['bodyTint'] }; characters: Map<number, Tinted> } };
   const TARGET = 0x7ff0; // object ids count up from 0x201 per map
   const BULL_FIGHTER = 0;
-  // Shows the test's monster two cells from the hero (again, should a late map answer have cleared it) and waits for it.
-  const showTarget = () => expect.poll(() => page.evaluate(({ id, type }) => {
+  // Collision check: fail loudly if TARGET id already exists before the synthetic dispatch.
+  expect(await page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.online.characters.has(id), TARGET), 'synthetic TARGET id must not collide').toBe(false);
+  // Single AddNpcsToScope dispatch after moveAndLand; never silently re-create mid-test.
+  await page.evaluate(({ id, type }) => {
     const g = (window as unknown as { __game: DebuffGame }).__game;
-    if (g.online.characters.has(id)) return true;
-    const w = window as unknown as { __targetAddedAt?: number };
-    if (w.__targetAddedAt === undefined || performance.now() - w.__targetAddedAt > 20_000) {
-      const x = g.online.hero.cell.x + 2, y = g.online.hero.cell.y;
-      // C2, length 15, AddNpcsToScope, one NPC: id, type (big endian), position, target (= position), rotation, no effects.
-      g.connection.dispatch(new Uint8Array([0xc2, 0, 15, 0x13, 1, id >> 8, id & 0xff, type >> 8, type & 0xff, x, y, x, y, 0, 0]));
-      w.__targetAddedAt = performance.now();
-    }
-    return false;
-  }, { id: TARGET, type: BULL_FIGHTER }), { message: 'the test monster shows next to the hero', timeout: 120_000 }).toBe(true);
+    const x = g.online.hero.cell.x + 2, y = g.online.hero.cell.y;
+    g.connection.dispatch(new Uint8Array([0xc2, 0, 15, 0x13, 1, id >> 8, id & 0xff, type >> 8, type & 0xff, x, y, x, y, 0, 0]));
+  }, { id: TARGET, type: BULL_FIGHTER });
+  await expect.poll(() => page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.online.characters.has(id), TARGET), { message: 'the test monster shows next to the hero', timeout: 30_000 }).toBe(true);
+
   const setDebuffs = async (list: number[]) => {
-    await showTarget();
     return page.evaluate(({ list, id }) => {
-      const g = (window as unknown as { __game: DebuffGame }).__game;
+      const g = (window as unknown as { __game: DebuffGame & { online: { hero: Tinted & { id?: number } } } }).__game;
       const target = g.online.characters.get(id);
-      if (!target) return null;
+      if (!target) throw new Error(`Synthetic monster 0x${id.toString(16)} disappeared unexpectedly (no silent re-create)`);
       g.buffs.replace(id, list);
-      return { id, tint: target.bodyTint ? [target.bodyTint.r, target.bodyTint.g, target.bodyTint.b] : null, glow: target.bodyGlow?.length ?? 0 };
+      return { id, tint: target.bodyTint ? [target.bodyTint.r, target.bodyTint.g, target.bodyTint.b] : null, glow: target.bodyGlow?.length ?? 0, heroTint: g.online.hero.bodyTint };
     }, { list, id: TARGET });
   };
-  const poisoned = await setDebuffs([55]);
-  expect(poisoned, 'the test monster').not.toBeNull();
-  expect(poisoned!.tint).toEqual([0.3, 1, 0.5]); // eDeBuff_Poison
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: `${SHOTS_DIR}/buffs-poison.png` });
-  const frozen = await setDebuffs([56]);
-  expect(frozen!.tint).toEqual([0.3, 0.5, 1]); // eDeBuff_Freeze
-  expect(frozen!.glow, 'a frozen body is drawn again, glowing').toBeGreaterThan(0);
-  await page.screenshot({ path: `${SHOTS_DIR}/buffs-freeze.png` });
-  await setDebuffs([57]); // eDeBuff_Harden: two ice shells stay on the monster while it lasts
-  await expect.poll(() => game(page, (g) => g.effects.census()['effect:ice'] ?? 0), { timeout: 10_000 }).toBe(2);
-  // The first shell sheds sparkles circling the hardened one (BITMAP_FIRE+2 SubType 10).
-  await expect.poll(() => game(page, (g) => g.effects.census()['particle:fire3'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: `${SHOTS_DIR}/buffs-harden.png` });
-  await setDebuffs([]);
-  await expect.poll(() => game(page, (g) => g.effects.census()['effect:ice'] ?? 0), { timeout: 10_000 }).toBe(0);
-  await setDebuffs([76]); // eDeBuff_AttackDown (Weakness)
-  await expect.poll(() => game(page, (g) => g.effects.census()['effect:shiny5'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
-  await expect.poll(() => game(page, (g) => g.effects.census()['particle:shiny5Particle'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: `${SHOTS_DIR}/buffs-weakness.png` });
-  const cleared = await setDebuffs([]);
-  expect(cleared!.tint).toBeNull();
-  await expect.poll(() => game(page, (g) => (g.effects.census()['effect:shiny5'] ?? 0) + (g.effects.census()['effect:pinLight'] ?? 0)), { timeout: 10_000 }).toBe(0);
-  // The test's monster leaves the view again (MapObjectOutOfScope, C1 14).
-  await page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.connection.dispatch(new Uint8Array([0xc1, 6, 0x14, 1, id >> 8, id & 0xff])), TARGET);
-  await expect.poll(() => page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.online.characters.has(id), TARGET)).toBe(false);
+  try {
+    // Negative controls: initial clean state and unknown/non-debuff state produce no tint or glow, and hero stays untinted.
+    const clean = await setDebuffs([]);
+    expect(clean.tint).toBeNull();
+    expect(clean.glow).toBe(0);
+    const unknown = await setDebuffs([999]);
+    expect(unknown.tint, 'unknown buff id leaves bodyTint null').toBeNull();
+    expect(unknown.glow, 'unknown buff id leaves bodyGlow empty').toBe(0);
+    const heroCleanBefore = await page.evaluate(() => (window as unknown as { __game: DebuffGame }).__game.online.hero.bodyTint);
+
+    const poisoned = await setDebuffs([55]);
+    expect(poisoned.tint).toEqual([0.3, 1, 0.5]); // eDeBuff_Poison
+    expect(poisoned.heroTint).toEqual(heroCleanBefore);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOTS_DIR}/buffs-poison.png` });
+    const frozen = await setDebuffs([56]);
+    expect(frozen.tint).toEqual([0.3, 0.5, 1]); // eDeBuff_Freeze
+    expect(frozen.glow, 'a frozen body is drawn again, glowing').toBeGreaterThan(0);
+    await page.screenshot({ path: `${SHOTS_DIR}/buffs-freeze.png` });
+    await setDebuffs([57]); // eDeBuff_Harden: two ice shells stay on the monster while it lasts
+    await expect.poll(() => game(page, (g) => g.effects.census()['effect:ice'] ?? 0), { timeout: 10_000 }).toBe(2);
+    // The first shell sheds sparkles circling the hardened one (BITMAP_FIRE+2 SubType 10).
+    await expect.poll(() => game(page, (g) => g.effects.census()['particle:fire3'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOTS_DIR}/buffs-harden.png` });
+    await setDebuffs([]);
+    await expect.poll(() => game(page, (g) => g.effects.census()['effect:ice'] ?? 0), { timeout: 10_000 }).toBe(0);
+    await setDebuffs([76]); // eDeBuff_AttackDown (Weakness)
+    await expect.poll(() => game(page, (g) => g.effects.census()['effect:shiny5'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(() => game(page, (g) => g.effects.census()['particle:shiny5Particle'] ?? 0), { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOTS_DIR}/buffs-weakness.png` });
+    const cleared = await setDebuffs([]);
+    expect(cleared.tint).toBeNull();
+    await expect.poll(() => game(page, (g) => (g.effects.census()['effect:shiny5'] ?? 0) + (g.effects.census()['effect:pinLight'] ?? 0)), { timeout: 10_000 }).toBe(0);
+  } finally {
+    await page.evaluate((id) => {
+      const g = (window as unknown as { __game?: DebuffGame }).__game;
+      if (g?.online.characters.has(id)) {
+        g.buffs.replace(id, []);
+        g.connection.dispatch(new Uint8Array([0xc1, 6, 0x14, 1, id >> 8, id & 0xff]));
+      }
+    }, TARGET);
+    await expect.poll(() => page.evaluate((id) => (window as unknown as { __game: DebuffGame }).__game.online.characters.has(id), TARGET)).toBe(false);
+  }
   expect(errors).toEqual([]);
 });
 

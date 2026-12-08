@@ -91,9 +91,11 @@
 #include "GameLogic/Skills/SummonSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Skills/MasterActiveSkills.h"
+#include "GameLogic/Skills/HnmoSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
+#include "GameLogic/Combat/HnmoSkillCast.h"
 
 #include "Character/CharacterManager.h"
 
@@ -675,10 +677,24 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         return;
     }
 
-    // A new game-server connection: the server keeps the skills' cool times with the connection, so they start over.
+    // Cooldowns belong to the (realm, account, character) in real time; setting the active scope keeps Realms and
+    // accounts isolated while preserving active cooldowns across disconnects/relogs/server hops on the same Realm.
     if (s_connectAttempt.kind == ConnectionKind::GameServer)
     {
-        GameLogic::Skills::CooldownMemory().Clear();
+        std::wstring realmScope;
+        if (s_connectAttempt.serverPick)
+        {
+            const auto activeRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+            realmScope = std::wstring(activeRealm == GameLogic::SeasonNine::RealmKey::SeasonNine
+                                          ? L"s9:"
+                                          : (activeRealm == GameLogic::SeasonNine::RealmKey::Arena ? L"arena:" : L"s6:")) +
+                         std::to_wstring(s_connectAttempt.serverId);
+        }
+        else
+        {
+            realmScope = s_connectAttempt.host + L":" + std::to_wstring(s_connectAttempt.port);
+        }
+        GameLogic::Skills::CooldownMemory().SetScope(realmScope, LogInID);
     }
 
     // A game server answered, so auto-reconnect can come back to it. Only game servers: a reconnect re-runs the
@@ -849,6 +865,10 @@ void ReceiveCharacterListExtended(const BYTE* ReceiveBuffer)
 #endif
 
     CharacterAttribute->IsVaultExtended = Data->IsVaultExtended;
+    for (int slot = 0; slot < MAX_CHARACTERS_PER_ACCOUNT; slot++)
+    {
+        DeleteCharacter(slot);
+    }
     for (int i = 0; i < Data->CharacterCount; i++)
     {
         auto Data2 = (LPPRECEIVE_CHARACTER_LIST_EXTENDED)(ReceiveBuffer + Offset);
@@ -4207,6 +4227,13 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
+    if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, tc, MagicNumber, sc->PositionX, sc->PositionY);
+        sc->AttackTime = 1;
+        return (TRUE);
+    }
+
     switch (MagicNumber)
     {
     case AT_SKILL_MONSTER_SUMMON:
@@ -5213,6 +5240,10 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     {
         // The rank 6-9 active master skills: the caster's action and the effect at the aimed cell.
         GameLogic::Combat::ShowMasterActiveSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
+    }
+    else if (GameLogic::Skills::Hnmo::IsHnmoSkill(MagicNumber))
+    {
+        GameLogic::Combat::ShowHnmoSkill(sc, nullptr, MagicNumber, Data->PositionX, Data->PositionY);
     }
     else if (so->Type == MODEL_PLAYER)
     {
@@ -13951,6 +13982,20 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (subcode == 0x62)
+        {
+            std::vector<GameLogic::Skills::ServerCooldownEntry> serverCooldowns;
+            if (GameLogic::Skills::ParseServerCooldownSnapshotPacket(ReceiveBuffer, Size, serverCooldowns))
+            {
+                const auto& memory = GameLogic::Skills::CooldownMemory();
+                const auto now = GameLogic::Skills::SkillCooldownMemory::Clock::now();
+                GameLogic::Skills::CooldownMemory().ApplyServerSnapshot(
+                    memory.CurrentRealm(), memory.CurrentAccount(), CharacterAttribute->Name, serverCooldowns, now);
+                GameLogic::Skills::RestoreSlotCooldowns(
+                    GameLogic::Skills::CooldownMemory(), CharacterAttribute->Name,
+                    CharacterAttribute->Skill, CharacterAttribute->SkillDelay, MAX_SKILLS, now);
+            }
         }
         else
         {

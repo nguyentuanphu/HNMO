@@ -557,7 +557,7 @@
                                 <span class="text-muted">@string.Format(Resources.DiscordChatBindingUnknownChannel, binding.ChannelId)</span>
                             }
                         </td>
-                        <td>@binding.BoundBy <span class="text-muted small">@binding.BoundAt.ToLocalTime()</span></td>
+                        <td>@binding.BoundBy <span class="text-muted small">@HostSettings.ConvertFromUtc(binding.BoundAt)</span></td>
                         <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this._bindingToRemove = binding.ChannelId">@UiText("DiscordUnbindChat")</button></td>
                     </tr>
                 }
