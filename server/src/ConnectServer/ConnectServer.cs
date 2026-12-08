@@ -127,11 +127,16 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await this.StartAsync().ConfigureAwait(false);
+        await this.StartAsyncCore(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async ValueTask StartAsync()
+    {
+        await this.StartAsyncCore(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async ValueTask StartAsyncCore(CancellationToken cancellationToken)
     {
         if (this.ServerState != ServerState.Stopped)
         {
@@ -143,16 +148,15 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         this.ServerState = HNMO.Interfaces.ServerState.Starting;
         try
         {
-            this.ClientListener.StartListener();
+            await this.ClientListener.StartListenerAsync(cancellationToken).ConfigureAwait(false);
             this.ServerState = HNMO.Interfaces.ServerState.Started;
+            this._logger.LogInformation("Finished starting");
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, ex.Message);
+            this._logger.LogError(ex, "ConnectServer failed to start on port {Port}: {Message}", this.Settings.ClientListenerPort, ex.Message);
             this.ServerState = oldState;
         }
-
-        this._logger.LogInformation("Finished starting");
     }
 
     /// <inheritdoc />
