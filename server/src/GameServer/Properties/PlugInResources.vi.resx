@@ -2858,4 +2858,10 @@
   <data name="HnmoSeasonNineClientRequestHandlerPlugIn_Description" xml:space="preserve">
     <value>Trả lời yêu cầu của web game bằng cài đặt client của realm Season 9; ngoài realm Season 9 đang bật thì không gửi gì.</value>
   </data>
+  <data name="PingResponseHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý phản hồi Ping</value>
+  </data>
+  <data name="PingResponseHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý gói phản hồi giữ kết nối (0x71) do client gửi lại.</value>
+  </data>
 </root>

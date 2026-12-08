@@ -31,7 +31,7 @@ const READD_MAX_OFFSET = 3 * TERRAIN_SCALE; // ...and drawn at most 3 cells (wor
 const READD_BLEND_SECONDS = 0.35; // ...eases into place this fast (see lastShown); anything else snaps
 const LAST_SHOWN_CAP = 64;      // at most this many remembered looks; the oldest go first
 
-const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4, PING_REQUEST: 0x71 };
+const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4 };
 const MAP_CHANGED_SUB_CODE = 0x0f;
 
 // The fields this file reads of the server's packets (server/src/Network/Packets).
@@ -198,7 +198,6 @@ export class OnlineWorld {
       else if (code === Code.OUT_OF_SCOPE && bytes[0] === 0xc1) this.remove(read<OutOfScopePacket>('ServerToClient', 'MapObjectOutOfScope', bytes));
       else if (code === Code.WALKED && bytes[0] === 0xc1) this.walked(read<ObjectWalkedPacket>('ServerToClient', 'ObjectWalkedExtended', bytes));
       else if (code === Code.MOVED && bytes[0] === 0xc1) this.moved(read<ObjectMovedPacket>('ServerToClient', 'ObjectMoved', bytes));
-      else if (code === Code.PING_REQUEST && bytes[0] === 0xc1) this.connection.send('ClientToServer', 'PingResponse');
     } catch (error) {
       console.warn('Packet not handled:', error);
     }

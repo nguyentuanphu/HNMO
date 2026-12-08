@@ -90,9 +90,10 @@ internal class ClientListener
         var delays = BindRetryDelays;
         var maxAttempts = delays.Count + 1;
 
+        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            var listener = new Listener(port, null, null, this._loggerFactory);
+            var listener = new Listener(port, null, null, this._loggerFactory, timeout);
             listener.ClientAccepting += this.OnClientAcceptingAsync;
             listener.ClientAccepted += this.OnClientAcceptedAsync;
             try

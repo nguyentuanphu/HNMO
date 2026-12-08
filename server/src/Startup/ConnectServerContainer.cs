@@ -156,6 +156,13 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             connectServerDefinition.ClientListenerPort,
             hostSettings?.ConnectServerPort,
             HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current));
+        var idleSeconds = hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 }
+            ? hostSettings.ConnectionIdleTimeoutSeconds
+            : 120;
+        if (connectServerDefinition.Timeout == TimeSpan.Zero || connectServerDefinition.Timeout > TimeSpan.FromSeconds(idleSeconds))
+        {
+            connectServerDefinition.Timeout = TimeSpan.FromSeconds(idleSeconds);
+        }
 
         var connectServer = this._connectServerFactory.CreateConnectServer(connectServerDefinition);
         this._servers.Add(connectServer);

@@ -72,6 +72,10 @@ export class Connection {
   }
 
   dispatch(bytes: Uint8Array): void {
+    // Reply to server PingRequest (C1 03 71) here so every stage (server list, login, character select, world) stays alive.
+    if (bytes.length >= 3 && bytes[0] === 0xc1 && bytes[2] === 0x71 && !this.closed && (!this.socket || this.socket.readyState === 1)) {
+      try { this.send('ClientToServer', 'PingResponse'); } catch { /* closing */ }
+    }
     // One handler's error mustn't keep the packet from the others.
     for (const handler of this.handlers) {
       try { handler(bytes); } catch (error) {
