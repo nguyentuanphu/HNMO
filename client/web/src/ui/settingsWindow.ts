@@ -188,6 +188,12 @@ export interface SettingsActions {
   groundNamesChanged?: (on: boolean) => void;
   /** Whether those names are on now (the Alt key toggles them too); none: what the settings say. */
   groundNamesState?: () => boolean;
+  /** Returns true while the player is in-world and can switch character or server. */
+  canSwitchSession?: () => boolean;
+  /** Returns to the character selection screen on the current server. */
+  switchCharacter?: () => void;
+  /** Returns to the server selection screen. */
+  switchServer?: () => void;
 }
 
 export class SettingsWindow {
@@ -201,6 +207,7 @@ export class SettingsWindow {
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
     textValue?: HTMLDivElement; textList?: HTMLDivElement; textOptions: HTMLDivElement[]; wordFilter?: HTMLDivElement;
+    switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement;
   } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
@@ -595,10 +602,27 @@ export class SettingsWindow {
     }
     const interfaceTab = panels[4];
     if (interfaceTab) {
+      const vi = currentLanguage() === 'vi';
       const filter = checkboxRow('Hide rude words in the chat', () => { setWordFilter(!wordFilterOn()); this.update(); });
       filter.row.id = 'hnmo_word_filter';
       interfaceTab.append(filter.row);
       this.extras.wordFilter = filter.box;
+      if (this.actions.switchCharacter) {
+        const row = this.actionRow('hnmo_switch_character', vi ? 'Đổi nhân vật' : 'Switch character', vi ? 'Đổi' : 'Switch', () => {
+          this.close();
+          this.actions.switchCharacter?.();
+        });
+        interfaceTab.append(row);
+        this.extras.switchCharRow = row;
+      }
+      if (this.actions.switchServer) {
+        const row = this.actionRow('hnmo_switch_server', vi ? 'Đổi máy chủ' : 'Switch server', vi ? 'Đổi' : 'Switch', () => {
+          this.close();
+          this.actions.switchServer?.();
+        });
+        interfaceTab.append(row);
+        this.extras.switchServerRow = row;
+      }
     }
     if (audio) {
       const mute = checkboxRow('Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
@@ -606,6 +630,22 @@ export class SettingsWindow {
       audio.append(mute.row);
       this.extras.mute = mute.box;
     }
+  }
+
+  // An action button row like the Performance report row (the HNMO rows).
+  private actionRow(id: string, text: string, buttonText: string, onClick: () => void): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'option-row hnmo-extra';
+    row.id = id;
+    const label = document.createElement('span');
+    label.className = 'option-row-label';
+    label.textContent = text;
+    const button = document.createElement('div');
+    button.className = 'hnmo-perf-button';
+    button.textContent = buttonText;
+    button.addEventListener('click', onClick);
+    row.append(label, button);
+    return row;
   }
 
   // A dropdown row like the window's own (the HNMO rows).
@@ -636,8 +676,11 @@ export class SettingsWindow {
   }
 
   private refreshExtras(): void {
-    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions } = this.extras;
+    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow } = this.extras;
     this.extras.wordFilter?.classList.toggle('checked', wordFilterOn());
+    const inWorld = this.actions.canSwitchSession?.() ?? false;
+    if (switchCharRow) switchCharRow.style.display = inWorld ? '' : 'none';
+    if (switchServerRow) switchServerRow.style.display = inWorld ? '' : 'none';
     if (textValue) textValue.textContent = TEXT_SIZE_LABELS[this.settings.textSize] ?? '';
     textList?.classList.toggle('hidden', this.model.open_dropdown !== TEXT_SIZE_DROPDOWN);
     textOptions.forEach((option, i) => option.classList.toggle('selected', i === this.settings.textSize));
