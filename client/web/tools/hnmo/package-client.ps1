@@ -42,6 +42,29 @@ if ($CrtDir) {
 Copy-Item -LiteralPath $LauncherExe -Destination (Join-Path $Out 'HNMO Launcher.exe')
 Set-Content -LiteralPath (Join-Path $Out 'version.txt') -Value $Version -Encoding ascii -NoNewline
 
+# Compress sound effects (.wav -> .ogg Vorbis) when ffmpeg is available; MiniAudioBackend falls back to .ogg.
+$ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
+if ($ffmpeg) {
+  $wavFiles = @()
+  foreach ($soundDir in @((Join-Path $Out 'Data\Sound'), (Join-Path $Out 'Data_S9\Sound'))) {
+    if (Test-Path -LiteralPath $soundDir -PathType Container) {
+      $wavFiles += @(Get-ChildItem -LiteralPath $soundDir -Recurse -File -Filter '*.wav')
+    }
+  }
+  $converted = 0
+  foreach ($wav in $wavFiles) {
+    $oggPath = [System.IO.Path]::ChangeExtension($wav.FullName, '.ogg')
+    & $ffmpeg.Source -nostdin -v error -y -i $wav.FullName -c:a libvorbis -q:a 3 $oggPath
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $oggPath) -and (Get-Item -LiteralPath $oggPath).Length -gt 0) {
+      Remove-Item -LiteralPath $wav.FullName -Force
+      $converted++
+    } elseif (Test-Path -LiteralPath $oggPath) {
+      Remove-Item -LiteralPath $oggPath -Force
+    }
+  }
+  Write-Host ("Converted {0}/{1} WAV sound effects to OGG Vorbis" -f $converted, $wavFiles.Count)
+}
+
 $readme = @"
 HNMO desktop client $Version (Windows 10/11, 64-bit)
 
