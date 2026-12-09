@@ -8,10 +8,10 @@ name: HNMO package
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', '.github/workflows/hnmo-package.yml']
+    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
   push:
     branches: [main]
-    paths: ['server/**', 'client/web/**', 'client/src/bin/**', '.github/workflows/hnmo-package.yml', 'VERSION']
+    paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
 
 # Only the newest push builds; an older build still running is cancelled.
 concurrency:
@@ -117,6 +117,61 @@ jobs:
             HNMO.zip
             HNMO-linux.deb
           retention-days: 14
+
+  # The desktop game client for Windows (owner, 2026-12-09): Main.exe, the game files and the launcher players open,
+  # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
+  # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
+  client:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+      - name: Build Main.exe (player build)
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          cd client
+          cmake --preset windows-x64
+          cmake --build --preset windows-x64-release
+      - name: Build the launcher (one self-contained .exe)
+        run: >
+          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -o launcher-out
+      - name: Assemble HNMO-client
+        shell: pwsh
+        run: |
+          & "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $crt = @(Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT")
+          if ($crt.Count -ne 1) { throw "Expected one Microsoft.VC*.CRT folder; found $($crt.Count)." }
+          $version = (Get-Content VERSION -Raw).Trim()
+          client/web/tools/hnmo/package-client.ps1 -BuildDir client/out/build/windows-x64/src/Release `
+            -LauncherExe launcher-out/HNMO.ClientLauncher.exe -Version $version -CrtDir $crt[0].FullName -Out HNMO-client
+      - name: Pack it
+        shell: pwsh
+        run: |
+          7z a -tzip -mx=7 -bso0 -bsp0 HNMO-client.zip HNMO-client
+          if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)." }
+          $hash = (Get-FileHash HNMO-client.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  HNMO-client.zip" | Out-File -Encoding ascii -NoNewline HNMO-client.zip.sha256
+          Get-Item HNMO-client.zip | Select-Object Name, Length | Format-Table -AutoSize
+          "### HNMO desktop client", "HNMO-client.zip: $([math]::Round((Get-Item HNMO-client.zip).Length / 1MB)) MB, SHA-256 $hash" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client
+          path: |
+            HNMO-client.zip
+            HNMO-client.zip.sha256
+          retention-days: 14
+          compression-level: 0
 
   # Official signing (Ed25519) of the built folder, on a push to main only. The developer hub makes and holds the
   # signing key; GitHub holds no signing key. The job asks the hub to sign (POST /api/release-sign, authenticated with
@@ -401,8 +456,8 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, macos-package, windows-start, linux-start, macos-start]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
+    needs: [sign, macos-package, windows-start, linux-start, macos-start, client]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -414,10 +469,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO-macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-client
       - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
         run: |
           unzip -q HNMO.zip -d tested
-          ls -la HNMO.zip HNMO-macos.zip HNMO-linux.deb
+          ls -la HNMO.zip HNMO-macos.zip HNMO-linux.deb HNMO-client.zip
+          sha256sum -c HNMO-client.zip.sha256
           test -f tested/HNMO/manifest.json
           test -f tested/HNMO/manifest.json.sig
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
@@ -432,6 +491,7 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           AWS_DEFAULT_REGION: auto
           HNMO_REQUIRE_SIGNED_RELEASE: "1"
+          HNMO_REQUIRE_CLIENT: "1"
         run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
       # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
       # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);
@@ -465,8 +525,8 @@ jobs:
         run: |
           # The same file also under the old name, so that earlier download links keep working.
           cp HNMO.zip HNMO-windows.zip
-          notes="Windows: extract HNMO.zip and open Start HNMO.bat. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
-          files=(HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip)
+          notes="Windows: extract HNMO.zip and open Start HNMO.bat. Desktop game client for players (Windows): extract HNMO-client.zip and open HNMO Launcher.exe. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and Debian: install HNMO-linux.deb and open HNMO from the applications menu. See the packaged README for first-launch and save instructions."
+          files=(HNMO.zip HNMO-windows.zip HNMO-linux.deb HNMO-macos.zip HNMO-client.zip)
           if gh release view hnmo-latest >/dev/null 2>&1; then
             gh release upload hnmo-latest "${files[@]}" --clobber
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hnmo-latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null

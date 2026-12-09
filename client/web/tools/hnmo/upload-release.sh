@@ -5,6 +5,9 @@
 #
 #   upload-release.sh <version> <unzipped HNMO folder> <folder holding HNMO.zip HNMO-macos.zip HNMO-linux.deb> [run number]
 #
+# The desktop game client (HNMO-client.zip, Windows) is stored with the archives when the downloads folder has it, under
+# the same write-once rule; HNMO_REQUIRE_CLIENT=1 (the release job) makes a missing one fail before anything is written.
+#
 # A version's objects are written once. When one is already there it must be the same bytes (size, and the SHA-256 kept
 # as object metadata, or the MD5 ETag of an older single-part upload); different bytes under the same version stop the
 # job with "version_conflict" before anything is written (raise VERSION for a new release). Rerunning after a stop in the
@@ -35,6 +38,11 @@ fi
 endpoint="${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}"
 bucket="$R2_BUCKET"
 archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
+if [ -s "$downloads/HNMO-client.zip" ]; then
+  archives+=(HNMO-client.zip)
+elif [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ]; then
+  echo "::error::HNMO_REQUIRE_CLIENT=1 and $downloads/HNMO-client.zip is missing or empty. Nothing was written."; exit 2
+fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
 r2() { "$AWS_BIN" "$@" --endpoint-url "$endpoint"; }

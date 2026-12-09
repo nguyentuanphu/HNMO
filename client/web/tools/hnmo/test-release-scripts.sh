@@ -289,6 +289,19 @@ else
   echo "(openssl not found: signed release cases skipped)"
 fi
 
+# the desktop client: stored with the archives when present; required with HNMO_REQUIRE_CLIENT=1
+echo "== upload-release.sh, desktop client"
+export FAKE_R2="$tmp/r2-client"; mkdir -p "$FAKE_R2/bkt"
+build "$tmp/c1" 1.0.7; printf 'client %s' 1.0.7 > "$tmp/c1/dl/HNMO-client.zip"
+upload "$tmp/c1" 1.0.7
+check "client: upload succeeds" "$RC" 0
+check "client: HNMO-client.zip stored" "$(cat "$FAKE_R2/bkt/releases/1.0.7/HNMO-client.zip" 2>/dev/null)" "client 1.0.7"
+check "client: stored before the manifest" "$(puts | awk '/^releases\/1.0.7\/manifest.json/ {m=NR} /^releases\/1.0.7\/HNMO-client.zip/ {c=NR} END {print (c && c < m) ? "yes" : "no"}')" yes
+build "$tmp/c2" 1.0.8
+upload "$tmp/c2" 1.0.8 HNMO_REQUIRE_CLIENT=1
+check "client required and missing: exit 2" "$RC" 2
+check "client required and missing: nothing written" "$(ls "$FAKE_R2/bkt/releases/1.0.8" 2>/dev/null | wc -l | tr -d ' ')" 0
+
 # missing secrets fail, naming the variables only
 OUT="$(env -u R2_BUCKET FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$tools/hnmo/upload-release.sh" 1.0.2 "$tmp/b1/HNMO" "$tmp/b1/dl" 2>&1)"; RC=$?
 check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names the variable" "$OUT" "R2_BUCKET"; lacks "missing R2 secrets: no values" "$OUT" "secret-value-xyz"
