@@ -370,6 +370,11 @@
       "renderStyle": "darkLordScroll"
     },
     {
+      "number": 26,
+      "file": "Data/Item/Gem06.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "number": 30,
       "model": "jewelOfBless",
       "inventory": {

@@ -188,6 +188,20 @@
       "renderStyle": "invisibilityCloak"
     },
     {
+      "number": 19,
+      "file": "Data/Item/EventBloodCastle03.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 20,
+      "file": "Data/Item/MagicRing00.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "rotation": [270, 0, 0],
+        "scale": 0.0023
+      }
+    },
+    {
       "number": 21,
       "file": "Data/Item/firering.bmd",
       "textureFolders": ["Item"],
@@ -1203,6 +1217,11 @@
       "renderStyle": "sealOfWealth"
     },
     {
+      "number": 95,
+      "file": "Data/Item/strongmark.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "number": 96,
       "file": "Data/Item/strongmark.bmd",
       "textureFolders": ["Item"]
@@ -1583,7 +1602,17 @@
       "textureFolders": ["Item"]
     },
     {
+      "number": 131,
+      "file": "Data/Item/ork_cham.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "number": 132,
+      "file": "Data/Item/goldenork_cham.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 133,
       "file": "Data/Item/goldenork_cham.bmd",
       "textureFolders": ["Item"]
     },
@@ -1842,6 +1871,11 @@
     {
       "number": 173,
       "file": "Data/s9/Item/finalgori.bmd",
+      "textureFolders": ["s9/Item"]
+    },
+    {
+      "number": 174,
+      "file": "Data/s9/Item/blockgori.bmd",
       "textureFolders": ["s9/Item"]
     },
     {

@@ -180,7 +180,7 @@ export class GroundItems {
     try {
       const model = await createItemModel({ group: look.group, number: look.number, glowLevel: look.level, excellent: look.excellent > 0, ancient: look.ancientSet > 0 }, 'ground');
       if (!model || this.drops.get(id) !== drop) return;
-      const display = itemModel(look.group, look.number)?.ground;
+      const display = itemModel(look.group, look.number, look.level)?.ground;
       // ItemGroundDisplay: its default turn, and armour at its height on the character's skeleton (BodyHeight).
       const [rx, ry, rz] = display?.rotation ?? [0, 0, -45];
       model.group.rotation.set(rx * DEG, ry * DEG, rz * DEG, 'ZYX');
