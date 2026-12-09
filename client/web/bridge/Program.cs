@@ -511,6 +511,27 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
 });
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, ctx.Request.Host.Host, launcherOptions.ConnectServerPort);
+    ctx.Response.Headers.CacheControl = "no-store";
+    ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
+    return Results.Text(json, "application/json; charset=utf-8");
+});
+app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var clientUrl = await ClientDownloadPage.ResolveClientUrlAsync(
+        clients.CreateClient(),
+        HNMO.Interfaces.DeveloperHubAddress.Url,
+        HNMO.Interfaces.DeveloperHubAddress.LatestRelease,
+        ctx.RequestAborted).ConfigureAwait(false);
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.Content(
+        ClientDownloadPage.RenderHtml(gameInfo.Item1, ctx.Request.Host.Host, launcherOptions.ConnectServerPort, clientUrl),
+        "text/html; charset=utf-8");
+});
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
