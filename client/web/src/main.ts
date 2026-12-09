@@ -3500,9 +3500,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
               location.reload();
               return;
             }
-            location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
+            if (reconnectPassword) {
+              savePasswordSwitch(reconnectPassword, false);
+              location.reload();
+              return;
+            }
+            location.href = '/index.html?session=ended';
           })
           .catch(() => {
+            if (reconnectPassword) savePasswordSwitch(reconnectPassword, false);
             location.reload();
           });
         return;
@@ -3724,10 +3730,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         .then((entry) => {
           if (entry !== 'signed-out') {
             location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
+          } else if (reconnectPassword) {
+            savePasswordSwitch(reconnectPassword, true);
           }
           location.reload();
         })
         .catch(() => {
+          if (reconnectPassword) savePasswordSwitch(reconnectPassword, true);
           location.reload();
         });
     },
@@ -3901,6 +3910,25 @@ let websiteSessionRevision = 0;
 window.addEventListener('hnmo-website-session-changed', () => { websiteSessionRevision++; });
 /** The return to the server choice after Cancel (one at a time), with its own abort. */
 let returnToChoice: AbortController | null = null;
+const PASSWORD_SWITCH_KEY = 'hnmo.passwordSwitch';
+
+function savePasswordSwitch(auth: { account: string; password: string }, resume: boolean): void {
+  try { sessionStorage.setItem(PASSWORD_SWITCH_KEY, JSON.stringify({ ...auth, resume })); } catch { /* ignore */ }
+}
+
+function consumePasswordSwitch(): { account: string; password: string; resume: boolean } | null {
+  try {
+    const raw = sessionStorage.getItem(PASSWORD_SWITCH_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PASSWORD_SWITCH_KEY);
+    const parsed = JSON.parse(raw) as { account?: unknown; password?: unknown; resume?: unknown };
+    if (typeof parsed.account !== 'string' || typeof parsed.password !== 'string') return null;
+    return { account: parsed.account, password: parsed.password, resume: parsed.resume === true };
+  } catch {
+    return null;
+  }
+}
+
 /** A password login's account and password, in this page only (a reconnect without a website session signs in with it). */
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
@@ -4272,6 +4300,27 @@ function initLogin() {
   const pendingTicket = readTicketFromHash();
   if (pendingTicket) {
     startPendingTicket(pendingTicket);
+  } else {
+    const pwSwitch = consumePasswordSwitch();
+    if (pwSwitch) {
+      ticketStarted = true;
+      document.body.classList.add('ticket-entry');
+      const form: LoginSettings = {
+        username: pwSwitch.account,
+        password: pwSwitch.password,
+        host: String(initial.host),
+        port: String(initial.port),
+        relay: String(initial.relay),
+      };
+      const plan = pwSwitch.resume ? loadResumePlan(pwSwitch.account) : null;
+      if (plan) {
+        resuming = plan;
+        showReconnectBox('page').set('connecting');
+        startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, undefined, undefined, plan));
+      } else {
+        startGame(async () => playOnline(await resolveConnectPort(form)));
+      }
+    }
   }
   window.addEventListener('hashchange', () => {
     const ticket = readTicketFromHash();
