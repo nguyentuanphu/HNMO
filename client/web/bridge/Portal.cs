@@ -299,7 +299,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         var apiKey = this.ApiKey;
         if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -362,7 +362,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         var expectedHostToken = Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty;
         if (!HostOnly.HasHostToken(context, expectedHostToken))
         {
-            return Results.Json(new { error = "The setup only works on the host computer (http://localhost:8080/account.html)." }, statusCode: 403);
+            return Results.Json(new { error = "The setup only works on the host computer (/control, Website connection card)." }, statusCode: 403);
         }
 
         Dictionary<string, string>? body;
@@ -601,7 +601,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on the host computer." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control." }, statusCode: 503);
         }
 
         var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
