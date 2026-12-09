@@ -686,9 +686,19 @@ app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fil
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
     // The season's own file first; then HNMO's own web data and the base game, as for every world.
-    if (s9Files is not null && SeasonData.IsSeasonFolder(path) && await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
+    if (s9Files is not null && SeasonData.IsSeasonFolder(path))
     {
-        return;
+        if (await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // Never serve Season 6's .ktx2 when Season 9 has its own source texture for this path.
+        if (s9Files.HasSourceTextureForKtx2(path))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
     }
 
     if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
@@ -698,11 +708,26 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 
     // A Season 9 object's texture found nowhere in its own folder: Season 9 objects that are items on display use the
     // item's texture from Item/ (SeasonData.ItemFolderTextureFor).
-    if (SeasonData.ItemFolderTextureFor(path) is { } itemTexture
-        && ((s9Files is not null && await s9Files.TryServeAsync(context, itemTexture).ConfigureAwait(false))
-            || await gameFiles.TryServeAsync(context, itemTexture).ConfigureAwait(false)))
+    if (SeasonData.ItemFolderTextureFor(path) is { } itemTexture)
     {
-        return;
+        if (s9Files is not null)
+        {
+            if (await s9Files.TryServeAsync(context, itemTexture).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            if (s9Files.HasSourceTextureForKtx2(itemTexture))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+        }
+
+        if (await gameFiles.TryServeAsync(context, itemTexture).ConfigureAwait(false))
+        {
+            return;
+        }
     }
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
