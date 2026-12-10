@@ -94,7 +94,7 @@ echo "Building HNMO for $RUNTIME into $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-if [ "$RUNTIME" = portable ]; then
+if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # One folder for every system: the server and the web server as portable .NET programs (built once),
   # and Microsoft's .NET runtime for each system next to them (runtime/<system>). The start files pick
   # the runtime of the computer they run on; the web server starts the game server with the same one.
@@ -116,8 +116,14 @@ if [ "$RUNTIME" = portable ]; then
   NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
   ASPNET_VERSION="${HNMO_RUNTIME_VERSION:-$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.AspNetCore.App" && index($2, major ".") == 1 {v=$2} END{print v}')}"
   if [ -z "$ASPNET_VERSION" ]; then echo "No .NET $NET_MAJOR runtime installed here (dotnet --list-runtimes)" >&2; exit 1; fi
-  echo "Adding the .NET runtime $ASPNET_VERSION for Windows, Linux and macOS"
-  for rid in win-x64 linux-x64 linux-arm64 osx-arm64 osx-x64; do
+  if [ "$RUNTIME" = macos ]; then
+    echo "Adding the .NET runtime $ASPNET_VERSION for macOS (osx-arm64, osx-x64)"
+    runtime_rids=(osx-arm64 osx-x64)
+  else
+    echo "Adding the .NET runtime $ASPNET_VERSION for Windows, Linux and macOS"
+    runtime_rids=(win-x64 linux-x64 linux-arm64 osx-arm64 osx-x64)
+  fi
+  for rid in "${runtime_rids[@]}"; do
     ext=$([ "$rid" = win-x64 ] && echo zip || echo tar.gz)
     url="https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$ASPNET_VERSION/aspnetcore-runtime-$ASPNET_VERSION-$rid.$ext"
     mkdir -p "$OUT/runtime/$rid"
@@ -169,7 +175,7 @@ if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
   OBF_OUT="$OBF_WORK/out"
   mkdir -p "$OBF_OUT"
   SEARCH_XML="  <AssemblySearchPath path=\"$(to_native_path "$OUT/server")\" />"
-  if [ "$RUNTIME" = portable ]; then
+  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     NET_BASE="$(dirname "$(dotnet --list-runtimes | awk -v major="$NET_MAJOR" '$1 == "Microsoft.NETCore.App" && index($2, major ".") == 1 {p=$NF; sub(/\[/,"",p); gsub(/\]/,"",p); dir=p} END{print dir}')" 2>/dev/null || true)"
     # A portable server has no framework assemblies of its own: Obfuscar reads them from the newest installed .NET and
     # ASP.NET Core runtimes of this major version, one of each (a machine with two .NET runtimes of the major version
@@ -252,17 +258,22 @@ done
 
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
-if [ -n "${POSTGRES_DIR:-}" ]; then
+if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
 
-if [ -n "${POSTGRES_UNIX_DIR:-}" ]; then
+if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ "$RUNTIME" != win-x64 ]; then
   POSTGRES_BIN_IN_FOLDER="../postgres/bin"
   mkdir -p "$OUT/postgres"
-  for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+  case "$RUNTIME" in
+    portable) pg_rids=(linux-x64 linux-arm64 osx-x64 osx-arm64) ;;
+    macos)    pg_rids=(osx-x64 osx-arm64) ;;
+    *)        pg_rids=("$RUNTIME") ;;
+  esac
+  for rid in "${pg_rids[@]}"; do
     if [ -d "$POSTGRES_UNIX_DIR/$rid" ]; then
       test -x "$POSTGRES_UNIX_DIR/$rid/bin/pg_ctl"
       cp -R "$POSTGRES_UNIX_DIR/$rid" "$OUT/postgres/"

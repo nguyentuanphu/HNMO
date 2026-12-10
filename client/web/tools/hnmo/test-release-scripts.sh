@@ -293,6 +293,19 @@ fi
 OUT="$(env -u R2_BUCKET FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$tools/hnmo/upload-release.sh" 1.0.2 "$tmp/b1/HNMO" "$tmp/b1/dl" 2>&1)"; RC=$?
 check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names the variable" "$OUT" "R2_BUCKET"; lacks "missing R2 secrets: no values" "$OUT" "secret-value-xyz"
 
+# I7: per-OS manifests upload before manifest.json, and HNMO_REQUIRE_PER_OS=1 fails if any OS is missing
+export FAKE_R2="$tmp/r2-os"; mkdir -p "$FAKE_R2/bkt" "$tmp/b1/dl/os-manifests"
+for t in win-x64 macos linux-x64; do
+  printf '{"version":"1.0.2","target":"%s","files":[]}' "$t" > "$tmp/b1/dl/os-manifests/manifest-$t.json"
+done
+: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "missing linux-arm64 with HNMO_REQUIRE_PER_OS=1: exit 2" "$RC" 2; check "missing-OS: nothing written" "$(puts | wc -l)" 0
+printf '{"version":"1.0.2","target":"linux-arm64","files":[]}' > "$tmp/b1/dl/os-manifests/manifest-linux-arm64.json"
+: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "all 4 per-OS manifests with HNMO_REQUIRE_PER_OS=1: exit 0" "$RC" 0
+check "per-OS manifests uploaded before manifest.json" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
+check "all 4 per-OS manifests stored" "$(ls "$FAKE_R2/bkt/releases/1.0.2"/manifest-*.json | wc -l)" 4
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

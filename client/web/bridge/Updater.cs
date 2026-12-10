@@ -86,6 +86,25 @@ internal sealed class HnmoUpdater
     /// <summary>The detached signature of manifest.json (tools/package-signing.py).</summary>
     public const string SignatureFileName = "manifest.json.sig";
 
+    /// <summary>Gets the per-OS package target for the running host.</summary>
+    /// <returns>win-x64, macos, linux-arm64 or linux-x64.</returns>
+    public static string CurrentHostTarget()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return "win-x64";
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return "macos";
+        }
+
+        return System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+            ? "linux-arm64"
+            : "linux-x64";
+    }
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     private readonly string _root;
@@ -357,7 +376,8 @@ internal sealed class HnmoUpdater
         }
 
         var installedTarget = PackageBuildInfo.Read(this._root).PackageTarget;
-        if (installedTarget is not null && !string.Equals(installedTarget, signed.PackageTarget, StringComparison.Ordinal))
+        var migratingFromPortable = string.Equals(installedTarget, "portable", StringComparison.Ordinal);
+        if (installedTarget is not null && !migratingFromPortable && !string.Equals(installedTarget, signed.PackageTarget, StringComparison.Ordinal))
         {
             problem = $"the signed release is for {signed.PackageTarget}, this folder is {installedTarget}";
             return null;
@@ -524,6 +544,7 @@ internal sealed class HnmoUpdater
         var hasLicence = !string.IsNullOrWhiteSpace(licenceText);
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
+        var target = CurrentHostTarget();
         object requestBody = hasLicence
             ? new
             {
@@ -531,6 +552,7 @@ internal sealed class HnmoUpdater
                 machineId,
                 legacyMachineId,
                 buildStamp = this.ReadBuildStamp(),
+                target,
                 licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText)),
             }
             : new
@@ -538,6 +560,7 @@ internal sealed class HnmoUpdater
                 machineId,
                 legacyMachineId,
                 buildStamp = this.ReadBuildStamp(),
+                target,
             };
 
         try

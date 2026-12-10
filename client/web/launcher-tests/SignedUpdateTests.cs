@@ -179,15 +179,46 @@ public class SignedUpdateTests
     public async Task APlatformOrTargetMismatchIsRefusedAsync()
     {
         var key = TestKey.Create();
-        this.Install("1.0.2", BaseFiles(), key, target: "portable");
-        var otherTarget = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
-        var target = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: otherTarget)), key).StatusAsync(true, CancellationToken.None);
-        Assert.That(target.OfferProblem, Does.Contain("this folder is portable"), "U19");
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.5", BaseFiles(), key, target: hostTarget);
+        var portableOffer = await this.Updater(new Hub(Release.Make("1.0.6", BaseFiles(), key, target: "portable")), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(portableOffer.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19");
+
+        // I7 (i120): a 1.0.5 portable folder accepts the matching per-OS release, while still refusing a foreign OS.
+        this.Install("1.0.5", BaseFiles(), key, target: "portable");
+        var matchingPerOs = await this.Updater(new Hub(Release.Make("1.0.6", BaseFiles(), key, target: hostTarget)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(matchingPerOs.OfferProblem, Is.Null);
+        Assert.That(matchingPerOs.Available, Is.True);
 
         this.Install("1.0.2", BaseFiles(), key, target: null);
         var foreign = OperatingSystem.IsMacOS() ? "linux-x64" : "osx-arm64";
         var platform = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: foreign)), key).StatusAsync(true, CancellationToken.None);
         Assert.That(platform.OfferProblem, Does.Contain("not this computer"), "U19");
+    }
+
+    [Test]
+    public async Task Portable105MigratesToPerOsAndRemovesOtherRuntimesWithRollbackAsync()
+    {
+        var key = TestKey.Create();
+        var portableFiles = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
+        {
+            ["server/app.dll"] = new("dll v1"),
+            ["runtime/win-x64/dotnet.exe"] = new("win-rt", Exec: true),
+            ["runtime/linux-x64/dotnet"] = new("linux-rt", Exec: true),
+            ["runtime/osx-arm64/dotnet"] = new("osx-rt", Exec: true),
+        };
+        this.Install("1.0.5", portableFiles, key, target: "portable");
+
+        var currentTarget = HnmoUpdater.CurrentHostTarget();
+        var perOsFiles = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
+        {
+            ["server/app.dll"] = new("dll v2"),
+            [$"runtime/{currentTarget}/dotnet"] = new("host-rt", Exec: true),
+        };
+        var release = Release.Make("1.0.6", perOsFiles, key, target: currentTarget);
+        var status = await this.Updater(new Hub(release), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True);
+        Assert.That(status.OfferSigned, Is.True);
     }
 
     [Test]
@@ -623,6 +654,7 @@ public class SignedUpdateTests
             var (platform, arch) = target switch
             {
                 "portable" => ("portable", "multi"),
+                "macos" => ("macos", "multi"),
                 _ => (target.Split('-')[0] switch { "win" => "windows", "osx" => "macos", var s => s }, target.Split('-')[1]),
             };
             var metadata = withMetadata ? new JsonObject

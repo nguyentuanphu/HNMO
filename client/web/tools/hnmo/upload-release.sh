@@ -35,6 +35,21 @@ fi
 endpoint="${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}"
 bucket="$R2_BUCKET"
 archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
+for extra_arch in HNMO-client.zip HNMO-linux-x64.deb HNMO-linux-arm64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.tar.gz; do
+  if [ -s "$downloads/$extra_arch" ]; then archives+=("$extra_arch"); fi
+done
+
+per_os_targets=(win-x64 macos linux-x64 linux-arm64)
+per_os_manifests=()
+os_manifests_dir="$downloads/os-manifests"
+for os_target in "${per_os_targets[@]}"; do
+  mfile="manifest-$os_target.json"
+  if [ -f "$os_manifests_dir/$mfile" ]; then
+    per_os_manifests+=("$mfile")
+  elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
+    echo "::error::HNMO_REQUIRE_PER_OS=1 and $os_manifests_dir/$mfile is missing. Nothing was written."; exit 2
+  fi
+done
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
 r2() { "$AWS_BIN" "$@" --endpoint-url "$endpoint"; }
@@ -136,6 +151,26 @@ if [ "$signed" = 1 ]; then
       if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
   esac
 fi
+for mfile in "${per_os_manifests[@]}"; do
+  rc=0; head_object "releases/$version/$mfile" || rc=$?
+  case "$rc" in
+    1) state[$mfile]=write ;;
+    2) fail "The storage did not answer for releases/$version/$mfile (not treated as missing)." ;;
+    0)
+      r2 s3 cp "s3://$bucket/releases/$version/$mfile" "$work/remote-$mfile" --only-show-errors || fail "Could not read stored $mfile."
+      if cmp -s "$work/remote-$mfile" "$os_manifests_dir/$mfile"; then state[$mfile]=same; else conflicts+=("$mfile (differs)"); fi ;;
+  esac
+  if [ -f "$os_manifests_dir/$mfile.sig" ]; then
+    rc=0; head_object "releases/$version/$mfile.sig" || rc=$?
+    case "$rc" in
+      1) state[$mfile.sig]=write ;;
+      2) fail "The storage did not answer for releases/$version/$mfile.sig (not treated as missing)." ;;
+      0)
+        r2 s3 cp "s3://$bucket/releases/$version/$mfile.sig" "$work/remote-$mfile.sig" --only-show-errors || fail "Could not read stored $mfile.sig."
+        if cmp -s "$work/remote-$mfile.sig" "$os_manifests_dir/$mfile.sig"; then state[$mfile.sig]=same; else conflicts+=("$mfile.sig (differs)"); fi ;;
+    esac
+  fi
+done
 if [ "${#conflicts[@]}" -gt 0 ]; then
   echo "::error::version_conflict: HNMO $version is already stored with different bytes: ${conflicts[*]}. Nothing was written. Raise VERSION for a new release."
   exit 3
@@ -183,6 +218,18 @@ bad = [l.split('\t')[2].strip() for l in open(sys.argv[1]) if got.get(l.split('\
 if bad:
     print(f"missing or wrong size: {len(bad)} (first: {bad[0]})"); sys.exit(1)
 PY
+
+# Per-OS manifests & signatures go up before the primary manifest.json.
+for mfile in "${per_os_manifests[@]}"; do
+  if [ -f "$os_manifests_dir/$mfile.sig" ] && [ "${state[$mfile.sig]:-}" = write ]; then
+    r2 s3 cp "$os_manifests_dir/$mfile.sig" "s3://$bucket/releases/$version/$mfile.sig" --content-type application/json --only-show-errors || fail "Upload of $mfile.sig failed."
+    echo "Uploaded releases/$version/$mfile.sig"
+  fi
+  if [ "${state[$mfile]:-}" = write ]; then
+    r2 s3 cp "$os_manifests_dir/$mfile" "s3://$bucket/releases/$version/$mfile" --content-type application/json --only-show-errors || fail "Upload of $mfile failed."
+    echo "Uploaded releases/$version/$mfile"
+  fi
+done
 
 # The signature goes up before the manifest: a stored manifest of a signed release always has its signature next to it.
 if [ "$signed" = 1 ]; then
