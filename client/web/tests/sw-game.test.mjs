@@ -121,7 +121,7 @@ test('/data/seasons.json goes to the network alone with no-store, whatever its q
 
 test('relay, API and live routes, other origins and other methods are left to the browser', async () => {
   const w = makeWorker();
-  for (const pathname of ['/relay', '/api/x', '/website/a', '/game-name.json', '/manifest.webmanifest', '/health']) {
+  for (const pathname of ['/relay', '/api/x', '/website/a', '/portal/topup', '/login', '/game-name.json', '/manifest.webmanifest', '/health']) {
     assert.equal(await w.dispatch(w.request(pathname)), null, pathname);
   }
 

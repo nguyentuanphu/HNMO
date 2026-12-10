@@ -340,9 +340,20 @@ else if (this._plainServers.Count > 0)
 
     private async Task OnReloadAndRestartClickAsync()
     {
+      if (this._isRestarting)
+      {
+        return;
+      }
+
       if (!await this.PolicyGuard.IsAuthorizedAsync(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator).ConfigureAwait(true))
       {
         this._toastService?.ShowError(L("The operation is not allowed for this caller.", "Bạn không có quyền thực hiện thao tác này."));
+        return;
+      }
+
+      if (this._servers?.All(s => s.Type != ServerType.GameServer) ?? true)
+      {
+        this._toastService?.ShowInfo(L("No game servers to reload and restart.", "Không có máy chủ game nào để tải lại và khởi động lại."));
         return;
       }
 
@@ -353,9 +364,20 @@ else if (this._plainServers.Count > 0)
             await this.ServerInstanceManager!.RestartAllAsync(false);
             this._toastService?.ShowSuccess(L("All Game Servers reloaded and restarted.", "Đã tải lại cấu hình và khởi động lại tất cả Máy Chủ Game."));
       }
-      catch (Exception ex)
+      catch (RestartInProgressException)
       {
-        this._toastService?.ShowError(L($"Failed to reload and restart Game Servers: {ex.Message}", $"Lỗi tải lại và khởi động lại Máy Chủ Game: {ex.Message}"));
+        this._toastService?.ShowError(L("A reload and restart is already in progress.", "Đang có tiến trình tải lại và khởi động lại khác."));
+      }
+      catch (GameServerRestartException restartEx)
+      {
+        var names = string.Join(", ", restartEx.FailedServers);
+        this._toastService?.ShowError(L(
+            $"{restartEx.FailedCount} of {restartEx.TotalCount} Game Server(s) failed to restart: {names}.",
+            $"{restartEx.FailedCount}/{restartEx.TotalCount} Máy Chủ Game khởi động lại thất bại: {names}."));
+      }
+      catch (Exception)
+      {
+        this._toastService?.ShowError(L("Failed to reload and restart Game Servers. Check server logs.", "Lỗi tải lại và khởi động lại Máy Chủ Game. Vui lòng kiểm tra log."));
       }
       finally
       {

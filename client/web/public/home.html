@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#11110e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/images/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/images/icon-192.png" />
     <title>{game}</title>
     <link rel="stylesheet" href="/home.css" />
@@ -568,7 +570,7 @@
       </span>
     </footer>
     <script type="module" src="/js/website.js"></script>
-    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
+    <script>if ('serviceWorker' in navigator && navigator.serviceWorker) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
     <script type="module" src="/js/websiteInformation.js"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@
 
 namespace HNMO.AdminPanel.Host;
 
+using System.Threading;
 using HNMO.Dapr.Common;
 using HNMO.Interfaces;
 
@@ -13,6 +14,7 @@ using HNMO.Interfaces;
 public class DockerGameServerInstanceManager : IGameServerInstanceManager
 {
     private readonly IServerProvider _serverProvider;
+    private readonly SemaphoreSlim _restartGate = new(1, 1);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DockerGameServerInstanceManager"/> class.
@@ -26,11 +28,36 @@ public class DockerGameServerInstanceManager : IGameServerInstanceManager
     /// <inheritdoc />
     public async ValueTask RestartAllAsync(bool onDatabaseInit)
     {
-        var gameServers = this._serverProvider.Servers.OfType<GameServerClient>().ToList();
-        foreach (var gameServer in gameServers)
+        if (!await this._restartGate.WaitAsync(0).ConfigureAwait(false))
         {
-            // The process ends, and it's started again by the restart policy of its container.
-            await gameServer.RestartAsync().ConfigureAwait(false);
+            throw new RestartInProgressException();
+        }
+
+        try
+        {
+            var gameServers = this._serverProvider.Servers.OfType<GameServerClient>().ToList();
+            var failed = new List<string>();
+            foreach (var gameServer in gameServers)
+            {
+                try
+                {
+                    // The process ends, and it's started again by the restart policy of its container.
+                    await gameServer.RestartAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    failed.Add(string.IsNullOrWhiteSpace(gameServer.Description) ? $"GameServer {gameServer.Id}" : gameServer.Description);
+                }
+            }
+
+            if (failed.Count > 0)
+            {
+                throw new GameServerRestartException(failed.Count, gameServers.Count, failed);
+            }
+        }
+        finally
+        {
+            this._restartGate.Release();
         }
     }
 
