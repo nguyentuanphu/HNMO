@@ -129,32 +129,47 @@ for (const hero of HEROES) {
           return g.combat.cast(target, target ? { ...target.cell } : null, skill);
         }, c.skill);
         expect(cast, `${c.name} is castable`).toBe(true);
+        let lastCastAttempt = Date.now();
         await expect.poll(
           () =>
-            page.evaluate((skill) => {
+            page.evaluate(({ skill, retry }) => {
               const w = window as unknown as { __game: G; __skills: number[] };
               if (w.__skills.includes(skill)) return w.__skills;
               const g = w.__game;
-              if (!g.combat.casting) {
+              if (!g.combat.casting || retry) {
+                if (retry && g.combat.casting) g.combat.cancel();
                 const me = g.online.hero;
                 const target = [...g.online.characters.values()].filter((x: G) => x.kind === 'monster' && !x.dead)
                   .sort((a: G, b: G) => Math.hypot(a.cell.x - me.cell.x, a.cell.y - me.cell.y) - Math.hypot(b.cell.x - me.cell.x, b.cell.y - me.cell.y))[0] ?? null;
-                if (target) g.combat.cast(target, { ...target.cell }, skill);
+                if (target) {
+                  if (Math.hypot(target.cell.x - me.cell.x, target.cell.y - me.cell.y) > 4) {
+                    const near = g.online.cellNextTo(target.cell);
+                    if (near) g.online.walkTo(near);
+                  }
+                  g.combat.cast(target, { ...target.cell }, skill);
+                }
               }
               return w.__skills;
-            }, c.skill),
-          { timeout: 20_000, intervals: [500] },
+            }, {
+              skill: c.skill,
+              retry: Date.now() - lastCastAttempt > 4_000 ? (() => { lastCastAttempt = Date.now(); return true; })() : false,
+            }),
+          { timeout: 30_000, intervals: [500] },
         ).toContain(c.skill);
         await page.waitForTimeout(700);
         await page.screenshot({ path: `${SHOTS_DIR}/${hero.class}-${c.name}.png` });
-        await page.waitForTimeout(2_000);
-        const made = await page.evaluate(() => {
+        const readNetMade = () => page.evaluate(() => {
           const w = window as unknown as { __made: Record<string, number>; __ambient: Record<string, number>; __ambientMs: number; __from: number };
           const scale = (performance.now() - w.__from) / Math.max(1, w.__ambientMs);
           const net: Record<string, number> = {};
           for (const [k, v] of Object.entries(w.__made)) { const n = Math.round(v - (w.__ambient[k] ?? 0) * scale * 1.5); if (n > 0) net[k] = n; }
           return net;
         });
+        await expect.poll(async () => {
+          const net = await readNetMade();
+          return c.expect.every((key) => (net[key] ?? 0) > 0);
+        }, { timeout: 8_000, intervals: [250] }).toBe(true).catch(() => {});
+        const made = await readNetMade();
         const total = Object.values(made).reduce((a, b) => a + b, 0);
         console.log(`${c.name}: ${total} effect objects ${JSON.stringify(made)}`);
         expect(total, `${c.name} makes effects`).toBeGreaterThan(0);

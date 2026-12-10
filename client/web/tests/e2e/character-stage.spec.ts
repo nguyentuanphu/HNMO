@@ -74,9 +74,11 @@ test('a picked character is deleted after a yes and the account\'s code; a wrong
   await expect.poll(() => page.evaluate((s) => (window as unknown as Win).__game.characterStage?.slots.includes(s) ?? false, slot), { timeout: 60_000 }).toBe(true);
 
   const pick = async () => {
-    await page.waitForTimeout(500);
-    const point = await page.evaluate((s) => (window as unknown as Win).__game.characterStage?.screenPointOf(s) ?? null, slot);
-    expect(point).not.toBeNull();
+    let point: { x: number; y: number } | null = null;
+    await expect.poll(async () => {
+      point = await page.evaluate((s) => (window as unknown as Win).__game.characterStage?.screenPointOf(s) ?? null, slot);
+      return point;
+    }, { timeout: 30_000, intervals: [200] }).not.toBeNull();
     await page.mouse.click(point!.x, point!.y);
     await expect(page.locator(`#characters .choice[data-slot="${slot}"]`)).toHaveClass(/selected/);
   };

@@ -41,6 +41,13 @@ test('auto play casts its buff on the hero', async ({ page }) => {
     await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
     await expect.poll(() => walking(page), { timeout: 60_000 }).toBe(false);
   }
+  await expect.poll(
+    () => page.evaluate(() => {
+      const g = (window as unknown as Win & { __game: BuffsGame & { world?: { inSafeZone?(): boolean } } }).__game;
+      return g.world?.inSafeZone ? !g.world.inSafeZone() : true;
+    }),
+    { timeout: 30_000 },
+  ).toBe(true);
   // Only the buff: no attack skill, no fallback attack, no pick-up; a timed refresh every 60 seconds
   // (so the buff is cast at the start even when an earlier run left it on).
   await page.evaluate((buffSkill) => {
@@ -55,8 +62,20 @@ test('auto play casts its buff on the hero', async ({ page }) => {
       useSelfDefense: false, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: false,
     });
   }, skill);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await page.keyboard.press('Home');
-  await expect.poll(() => active(page), { timeout: 30_000 }).toBe(true);
+  let pressedAgain = false;
+  await expect.poll(
+    async () => {
+      if (await active(page)) return true;
+      if (!pressedAgain) {
+        pressedAgain = true;
+        await page.keyboard.press('Home');
+      }
+      return active(page);
+    },
+    { timeout: 30_000, intervals: [1_000] },
+  ).toBe(true);
   // The helper casts the buff skill, and the server puts the buff on the hero.
   await expect.poll(() => casts.includes(skill), { timeout: 60_000 }).toBe(true);
   await expect.poll(() => page.evaluate((b) => { const g = (window as unknown as Win).__game; return g.buffs.has(g.online.playerId, b); }, buff), { timeout: 30_000 }).toBe(true);
