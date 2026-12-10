@@ -237,7 +237,7 @@ export class MiniMap {
     const mapNumber = this.opts.mapNumber();
     if (mapNumber === null || !this.opts.hero()) return;
     const data = await loadMiniMapData(mapNumber);
-    const picture = data ? await pictureOf(data.pictureUrl) : null;
+    const picture = data ? ((await pictureOf(data.pictureUrl)) ?? (data.naviMapUrl ? await pictureOf(data.naviMapUrl) : null)) : null;
     if (!data || !picture || this.opts.mapNumber() !== mapNumber) return;
     this.markers = data.markers;
     this.model.map_source = picture;

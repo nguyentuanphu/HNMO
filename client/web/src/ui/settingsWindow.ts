@@ -13,6 +13,7 @@
 // and applied when the page loads.
 
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { setUiScalePercent, typographyScale } from './nativeText.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
@@ -668,6 +669,15 @@ export class SettingsWindow {
       fb.setAttribute('aria-label', fb.title);
       fb.style.cssText = 'color:#d4af37;text-decoration:none;';
       linksRow.append(site, dot, fb);
+      if (currentSeason() === 's9') {
+        const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };
+        interfaceTab.append(
+          this.actionRow('hnmo_s9_gremory', vi ? 'Kho Thưởng Gremory (Alt+K)' : 'Gremory Case (Alt+K)', vi ? 'Mở' : 'Open', s9Open('hnmo-gremory-open')),
+          this.actionRow('hnmo_s9_rummy', vi ? 'Túi Sự Kiện & MU Rummy' : 'Event Inventory & MU Rummy', vi ? 'Mở' : 'Open', s9Open('hnmo-rummy-open')),
+          this.actionRow('hnmo_s9_matching', vi ? 'Tìm Nhóm / Bang Hội' : 'Party / Guild Matching', vi ? 'Mở' : 'Open', s9Open('hnmo-matching-open')),
+          this.actionRow('hnmo_s9_store_search', vi ? 'Tìm Cửa Hàng Cá Nhân' : 'Personal Store Search', vi ? 'Mở' : 'Open', s9Open('hnmo-store-search-open')),
+        );
+      }
       interfaceTab.append(linksRow);
     }
     if (audio) {
