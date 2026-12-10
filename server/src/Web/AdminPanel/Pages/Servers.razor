@@ -347,9 +347,15 @@ else if (this._plainServers.Count > 0)
       }
 
       this._isRestarting = true;
+      this._toastService?.ShowInfo(L("Reloading configuration and restarting all Game Servers...", "Đang tải lại cấu hình và khởi động lại tất cả Máy Chủ Game..."));
       try
       {
             await this.ServerInstanceManager!.RestartAllAsync(false);
+            this._toastService?.ShowSuccess(L("All Game Servers reloaded and restarted.", "Đã tải lại cấu hình và khởi động lại tất cả Máy Chủ Game."));
+      }
+      catch (Exception ex)
+      {
+        this._toastService?.ShowError(L($"Failed to reload and restart Game Servers: {ex.Message}", $"Lỗi tải lại và khởi động lại Máy Chủ Game: {ex.Message}"));
       }
       finally
       {

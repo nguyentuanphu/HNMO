@@ -5131,7 +5131,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure custom Teleport NPC warp destinations, required level/Zen/coins, cooldowns, and VIP/faction restrictions.</value>
   </data>
   <data name="PageHelpTextTimetable" xml:space="preserve">
-    <value>View and edit the unified Sydney-time Event &amp; Boss Timetable shown in-game (F8) and on the website homepage so players see accurate countdowns.</value>
+    <value>View and edit the unified Sydney-time Event &amp; Boss Timetable shown in-game (H) and on the website homepage so players see accurate countdowns.</value>
   </data>
   <data name="PageHelpTextTopUpMilestones" xml:space="preserve">
     <value>Configure cumulative VND top-up reward tiers so accounts can claim one-time Coin, Zen, and Item bundles automatically on the account page or in game.</value>
