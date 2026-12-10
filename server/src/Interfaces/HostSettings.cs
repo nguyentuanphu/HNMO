@@ -183,6 +183,11 @@ public sealed class HostSettings
     public string? HostDisclaimerVersion { get; set; }
 
     /// <summary>
+    /// Gets or sets seeded test account login names whose passwords were changed and need host review.
+    /// </summary>
+    public List<string> TestAccountReviewAccounts { get; set; } = [];
+
+    /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
     /// keep Sydney schedules until the host picks another zone.
     /// </summary>
