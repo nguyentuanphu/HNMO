@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../bridge/HNMO.Web.csproj" />
+    <Compile Include="../../../server/src/ClientLauncher/ClientHostUpdater.cs" Link="ClientHostUpdater.cs" />
   </ItemGroup>
 </Project>

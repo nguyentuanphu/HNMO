@@ -176,6 +176,26 @@
       <div id="updateInfo" style="color:var(--muted);font-size:0.9rem"></div>
     </section>
 
+    <section class="card" id="clientUpdateCard">
+      <h2 data-i18n="clientUpdateTitle">Desktop client updates</h2>
+      <p data-i18n="clientUpdateHint" style="color:var(--muted);font-size:0.9rem">
+        Place files to distribute inside the folder below, then publish a manifest for your host-branded launcher.
+      </p>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label><span data-i18n="lblClientVersion">Version</span><input id="cuVersion" type="text" placeholder="1.0.6" /></label>
+        <label><span data-i18n="lblClientMinVersion">Min version</span><input id="cuMinVersion" type="text" placeholder="1.0.0" /></label>
+        <label><span data-i18n="lblClientBrand">Brand name</span><input id="cuBrand" type="text" placeholder="My MU" /></label>
+      </div>
+      <div class="row" style="margin-top:8px;align-items:center;gap:12px">
+        <label style="display:flex;align-items:center;gap:6px">
+          <input id="cuForce" type="checkbox" />
+          <span data-i18n="lblClientForce">Force update (block older versions)</span>
+        </label>
+        <button type="button" id="btnPublishClientUpdate" data-i18n="btnPublishClientUpdate">Publish client update</button>
+      </div>
+      <div id="clientUpdateInfo" style="color:var(--muted);font-size:0.9rem;margin-top:8px"></div>
+    </section>
+
     <section class="card control-main-card">
       <h2 data-i18n="logsTitle">Logs (View / Search / Download)</h2>
       <div class="row" style="margin-bottom:10px">
@@ -246,6 +266,13 @@
         colSize: 'Size',
         updatesTitle: 'Updates',
         btnCheckUpdates: 'Check for updates',
+        clientUpdateTitle: 'Desktop client updates',
+        clientUpdateHint: 'Place files to distribute inside the folder below, then publish a manifest for your host-branded launcher.',
+        lblClientVersion: 'Version',
+        lblClientMinVersion: 'Min version',
+        lblClientBrand: 'Brand name',
+        lblClientForce: 'Force update (block older versions)',
+        btnPublishClientUpdate: 'Publish client update',
         logsTitle: 'Logs (View / Search / Download)',
         btnSearchLogs: 'Search',
         btnDownloadLog: 'Download',
@@ -308,6 +335,13 @@
         colSize: 'Dung lượng',
         updatesTitle: 'Cập nhật',
         btnCheckUpdates: 'Kiểm tra cập nhật',
+        clientUpdateTitle: 'Cập nhật client máy tính',
+        clientUpdateHint: 'Đặt tệp cần phát hành vào thư mục bên dưới, rồi phát hành manifest cho launcher riêng của máy chủ.',
+        lblClientVersion: 'Phiên bản',
+        lblClientMinVersion: 'Phiên bản tối thiểu',
+        lblClientBrand: 'Tên thương hiệu',
+        lblClientForce: 'Bắt buộc cập nhật (chặn bản cũ)',
+        btnPublishClientUpdate: 'Phát hành bản cập nhật client',
         logsTitle: 'Nhật ký (Xem / Tìm / Tải xuống)',
         btnSearchLogs: 'Tìm kiếm',
         btnDownloadLog: 'Tải xuống',
@@ -885,6 +919,49 @@
         info.innerHTML = `<strong>${esc(u.latestTag)}</strong> (${esc(u.publishedAtSydney)}) — ${copy(u.isUpdateAvailable ? 'updateAvailable' : 'upToDate')} — <a href="${link}" target="_blank" rel="noopener">${copy('download')}</a><pre style="margin-top:8px">${esc(u.releaseNotes || '')}</pre>`;
       } catch (e) { showMsg(e.message, true); }
     };
+
+    async function refreshClientUpdate() {
+      const info = document.getElementById('clientUpdateInfo');
+      if (!info) return;
+      try {
+        const data = await api('/api/control/client-update');
+        const m = data.manifest;
+        const folderLine = `<div>${lang === 'vi' ? 'Thư mục tệp' : 'Files folder'}: <code>${esc(data.filesDir || '')}</code> (${Number(data.stagedFileCount || 0)} ${lang === 'vi' ? 'tệp' : 'files'})</div>`;
+        if (m) {
+          document.getElementById('cuVersion').value ||= m.version || '';
+          document.getElementById('cuMinVersion').value ||= m.minVersion || '';
+          document.getElementById('cuBrand').value ||= m.brandName || '';
+          document.getElementById('cuForce').checked = !!m.forceUpdate;
+          info.innerHTML = folderLine + `<div>${lang === 'vi' ? 'Đã phát hành' : 'Published'}: <strong>${esc(m.version)}</strong> (${(m.files || []).length} ${lang === 'vi' ? 'tệp' : 'files'}, ${esc(m.publishedUtc || '')})</div>`;
+        } else {
+          info.innerHTML = folderLine + `<div>${lang === 'vi' ? 'Chưa phát hành manifest nào.' : 'No manifest published yet.'}</div>`;
+        }
+      } catch (e) {
+        info.textContent = e.message;
+      }
+    }
+
+    document.getElementById('btnPublishClientUpdate').onclick = async () => {
+      try {
+        const version = document.getElementById('cuVersion').value.trim();
+        const minVersion = document.getElementById('cuMinVersion').value.trim() || null;
+        const brandName = document.getElementById('cuBrand').value.trim() || null;
+        const forceUpdate = !!document.getElementById('cuForce').checked;
+        if (!version) {
+          showMsg(lang === 'vi' ? 'Vui lòng nhập phiên bản.' : 'Please enter a version.', true);
+          return;
+        }
+        const res = await api('/api/control/client-update/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ version, minVersion, forceUpdate, brandName }),
+        });
+        showMsg(lang === 'vi'
+          ? `Đã phát hành bản cập nhật client ${res.manifest.version} (${(res.manifest.files || []).length} tệp).`
+          : `Published client update ${res.manifest.version} (${(res.manifest.files || []).length} files).`);
+        await refreshClientUpdate();
+      } catch (e) { showMsg(e.message, true); }
+    };
     // The host account: shown while no admin user exists (the control page is only for this computer).
     let hostAccountBusy = false;
     async function refreshHostAccount() {
@@ -942,6 +1019,7 @@
     refresh();
     refreshBuild();
     refreshHostAccount();
+    refreshClientUpdate();
     setInterval(refreshHostAccount, 4000);
 
     setInterval(refresh, 4000);

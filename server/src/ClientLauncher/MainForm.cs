@@ -7,6 +7,7 @@ namespace HNMO.ClientLauncher;
 
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
 using System.Windows.Forms;
 using System.Xml.Serialization;
 
@@ -77,6 +78,11 @@ public partial class MainForm : Form
     /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
     private void LaunchClick(object sender, EventArgs e)
     {
+        _ = this.LaunchAsync();
+    }
+
+    private async Task LaunchAsync()
+    {
         try
         {
             Launcher launcher;
@@ -84,6 +90,11 @@ public partial class MainForm : Form
             {
                 case HostProfileStatus.Valid:
                     var profile = this._hostProfile.Profile!;
+                    if (!await this.EnsureHostClientUpToDateAsync(profile).ConfigureAwait(true))
+                    {
+                        return;
+                    }
+
                     launcher = new Launcher { HostAddress = profile.Host, HostPort = profile.Port, IsRegistryOptional = true };
                     break;
                 case HostProfileStatus.Invalid:
@@ -112,6 +123,44 @@ public partial class MainForm : Form
         catch (Exception ex)
         {
             MessageBox.Show("Error Starting MU. Path correct?" + Environment.NewLine + ex.Message);
+        }
+    }
+
+    private async Task<bool> EnsureHostClientUpToDateAsync(HostProfile profile)
+    {
+        var baseUrl = $"https://{profile.Host}";
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var manifest = await ClientHostUpdater.FetchManifestAsync(http, baseUrl).ConfigureAwait(true);
+            if (manifest is null)
+            {
+                return true;
+            }
+
+            var plan = ClientHostUpdater.PlanUpdate(manifest, HostProfileLoader.LauncherDirectory);
+            if (!plan.UpdateAvailable)
+            {
+                return true;
+            }
+
+            var brand = string.IsNullOrWhiteSpace(manifest.BrandName) ? profile.DisplayName : manifest.BrandName;
+            var msg = plan.ForceRequired
+                ? $"{brand} requires client update {manifest.Version} ({plan.FilesToDownload.Count} file(s)) before playing. Download now?"
+                : $"{brand} has client update {manifest.Version} ({plan.FilesToDownload.Count} file(s)). Download now?";
+            var answer = MessageBox.Show(this, msg, brand, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer != DialogResult.Yes)
+            {
+                return !plan.ForceRequired;
+            }
+
+            using var dlHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            await ClientHostUpdater.ApplyUpdateAsync(dlHttp, baseUrl, HostProfileLoader.LauncherDirectory, manifest, plan).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex) when (!string.IsNullOrEmpty(ex.Message))
+        {
+            return true;
         }
     }
 
