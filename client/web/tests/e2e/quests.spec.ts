@@ -123,13 +123,21 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
     return Math.hypot(x - 185, y - 128);
   }), { timeout: 30_000 }).toBeLessThanOrEqual(8);
 
-  const spiderId = await expect.poll(async () => page.evaluate(() => {
-    const { hero, characters } = (window as unknown as Win).__game.online;
-    const { x, y } = hero.cell;
-    const spiders = [...characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
-    spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
-    return spiders[0]?.id ?? null;
-  }), { timeout: 30_000 }).not.toBeNull().then(() => page.evaluate(() => {
+  let patrolStep = 0;
+  const spiderId = await expect.poll(async () => {
+    const step = patrolStep++;
+    return page.evaluate((s) => {
+      const { online } = (window as unknown as Win).__game;
+      const { x, y } = online.hero.cell;
+      const spiders = [...online.characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
+      spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
+      if (spiders[0]) return spiders[0].id;
+      const waypoints = [{ x: 185, y: 128 }, { x: 196, y: 128 }, { x: 196, y: 140 }, { x: 182, y: 140 }];
+      const wp = waypoints[Math.floor(s / 3) % waypoints.length]!;
+      online.walkTo(wp);
+      return null;
+    }, step);
+  }, { timeout: 45_000, intervals: [1_500] }).not.toBeNull().then(() => page.evaluate(() => {
     const { hero, characters } = (window as unknown as Win).__game.online;
     const { x, y } = hero.cell;
     const spiders = [...characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
