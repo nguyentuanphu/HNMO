@@ -37,6 +37,12 @@ START
   "Enter the game" starts it (also at http://localhost:8080/index.html). The very
   first start sets up the save game and takes up to a few minutes.
 
+PLAY ON IPHONE (TAILSCALE)
+  EN: Install Tailscale on this PC and on your iPhone, sign in to the same Tailscale
+      account, then open the Tailscale link (or scan the QR code) shown on /control.
+  VI: Cài Tailscale trên máy tính này và trên iPhone, đăng nhập cùng tài khoản Tailscale,
+      rồi mở liên kết Tailscale (hoặc quét mã QR) hiển thị trên trang /control.
+
   Windows may warn "Windows protected your PC" (the files aren't signed):
   click "More info" and "Run anyway". (Tiếng Việt: Bấm "More info" -> "Run anyway".)
   macOS may ask you to approve a build downloaded from the official HNMO release.

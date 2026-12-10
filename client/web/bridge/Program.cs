@@ -773,6 +773,13 @@ app.Map("/relay", async context =>
         return;
     }
 
+    if (!HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context))
+    {
+        app.Logger.LogWarning("Refused relay WebSocket from disallowed Origin {Origin}.", context.Request.Headers.Origin.ToString());
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
     var host = context.Request.Query["host"].ToString();
     var encrypted = context.Request.Query["encrypted"] == "1";
     if (!int.TryParse(context.Request.Query["port"], out var port) || port is <= 0 or > 65535)
