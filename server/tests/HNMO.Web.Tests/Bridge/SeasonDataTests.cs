@@ -55,4 +55,18 @@ public class SeasonDataTests
     {
         Assert.That(SeasonData.IsSeasonFolder(path), Is.EqualTo(expected));
     }
+
+    /// <summary>Season 9 item textures in <c>Item/Texture/</c> and <c>Item/&lt;sub&gt;/Texture/</c> resolve cleanly.</summary>
+    /// <param name="path">The path below <c>/data/s9/</c>.</param>
+    /// <param name="expected">The <c>Texture/</c> subfolder candidate, or null.</param>
+    [TestCase("Item/Item2003_sward_edge.jpg", "Item/Texture/Item2003_sward_edge.jpg")]
+    [TestCase("Item/cherryblossom/branch.tga", "Item/cherryblossom/Texture/branch.tga")]
+    [TestCase("Item/Texture/Item2003_sward_edge.jpg", null)]
+    [TestCase("Item/HelmMale56.bmd", null)]
+    [TestCase("Player/skin.jpg", null)]
+    [TestCase("Item/../secret.jpg", null)]
+    public void SeasonNineItemTexturesAlsoLookInTextureSubfolder(string path, string? expected)
+    {
+        Assert.That(SeasonData.ItemTextureSubfolderFor(path), Is.EqualTo(expected));
+    }
 }

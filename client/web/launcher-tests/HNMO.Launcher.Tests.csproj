@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../bridge/HNMO.Web.csproj" />
+    <Compile Include="../tray/TrayState.cs" Link="TrayState.cs" />
   </ItemGroup>
 </Project>
