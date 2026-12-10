@@ -514,7 +514,8 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
 app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
-    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, ctx.Request.Host.Host, launcherOptions.ConnectServerPort);
+    var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
+    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, launcherOptions.ConnectServerPort);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
@@ -529,7 +530,7 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
         ctx.RequestAborted).ConfigureAwait(false);
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
-        ClientDownloadPage.RenderHtml(gameInfo.Item1, ctx.Request.Host.Host, launcherOptions.ConnectServerPort, clientUrl),
+        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl),
         "text/html; charset=utf-8");
 });
 

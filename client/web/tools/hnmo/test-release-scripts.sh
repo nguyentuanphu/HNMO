@@ -289,14 +289,39 @@ else
   echo "(openssl not found: signed release cases skipped)"
 fi
 
-# the desktop client: stored with the archives when present; required with HNMO_REQUIRE_CLIENT=1
+# the desktop client: stored with the archives when present; required with HNMO_REQUIRE_CLIENT=1 (T20-T23)
 echo "== upload-release.sh, desktop client"
 export FAKE_R2="$tmp/r2-client"; mkdir -p "$FAKE_R2/bkt"
-build "$tmp/c1" 1.0.7; printf 'client %s' 1.0.7 > "$tmp/c1/dl/HNMO-client.zip"
-upload "$tmp/c1" 1.0.7
-check "client: upload succeeds" "$RC" 0
-check "client: HNMO-client.zip stored" "$(cat "$FAKE_R2/bkt/releases/1.0.7/HNMO-client.zip" 2>/dev/null)" "client 1.0.7"
-check "client: stored before the manifest" "$(puts | awk '/^releases\/1.0.7\/manifest.json/ {m=NR} /^releases\/1.0.7\/HNMO-client.zip/ {c=NR} END {print (c && c < m) ? "yes" : "no"}')" yes
+if command -v openssl >/dev/null 2>&1; then
+  openssl genpkey -algorithm Ed25519 -out "$tmp/ck1.pem" 2>/dev/null
+  openssl pkey -in "$tmp/ck1.pem" -pubout -out "$tmp/ck1.pub.pem" 2>/dev/null
+  # T20: missing manifest/sig when HNMO_REQUIRE_CLIENT=1 fails before any write
+  build "$tmp/c20" 1.0.7; printf 'client %s' 1.0.7 > "$tmp/c20/dl/HNMO-client.zip"
+  upload "$tmp/c20" 1.0.7 HNMO_REQUIRE_CLIENT=1
+  check "T20: missing client manifest/sig fails (exit 5)" "$RC" 5
+  check "T20: nothing written" "$(ls "$FAKE_R2/bkt/releases/1.0.7" 2>/dev/null | wc -l | tr -d ' ')" 0
+  # T21: valid zip + signed manifest + .sig uploads all 3 idempotently
+  build "$tmp/c21" 1.0.7; printf 'client %s' 1.0.7 > "$tmp/c21/dl/HNMO-client.zip"
+  HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --zip "$tmp/c21/dl/HNMO-client.zip" --version 1.0.7 --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" >/dev/null
+  upload "$tmp/c21" 1.0.7 HNMO_REQUIRE_CLIENT=1 HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem"
+  check "T21: signed client upload succeeds" "$RC" 0
+  check "T21: HNMO-client.zip stored" "$(cat "$FAKE_R2/bkt/releases/1.0.7/HNMO-client.zip" 2>/dev/null)" "client 1.0.7"
+  check "T21: HNMO-client.manifest.json stored" "$([ -s "$FAKE_R2/bkt/releases/1.0.7/HNMO-client.manifest.json" ] && echo yes || echo no)" yes
+  check "T21: HNMO-client.manifest.json.sig stored" "$([ -s "$FAKE_R2/bkt/releases/1.0.7/HNMO-client.manifest.json.sig" ] && echo yes || echo no)" yes
+  check "T21: stored before manifest.json" "$(puts | awk '/^releases\/1.0.7\/manifest.json$/ {m=NR} /^releases\/1.0.7\/HNMO-client.zip$/ {c=NR} END {print (c && c < m) ? "yes" : "no"}')" yes
+  # T22: invalid/tampered client signature fails (exit 5) before any write
+  build "$tmp/c22" 1.0.8; printf 'client %s' 1.0.8 > "$tmp/c22/dl/HNMO-client.zip"
+  HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --zip "$tmp/c22/dl/HNMO-client.zip" --version 1.0.8 --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" >/dev/null
+  printf 'tamper' >> "$tmp/c22/dl/HNMO-client.zip"
+  upload "$tmp/c22" 1.0.8 HNMO_REQUIRE_CLIENT=1 HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem"
+  check "T22: tampered client fails (exit 5)" "$RC" 5
+  check "T22: nothing written" "$(ls "$FAKE_R2/bkt/releases/1.0.8" 2>/dev/null | wc -l | tr -d ' ')" 0
+  # T23: same version with different HNMO-client.zip bytes fails with version_conflict (exit 3)
+  build "$tmp/c23" 1.0.7; printf 'client %s-diff' 1.0.7 > "$tmp/c23/dl/HNMO-client.zip"
+  HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --zip "$tmp/c23/dl/HNMO-client.zip" --version 1.0.7 --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" >/dev/null
+  upload "$tmp/c23" 1.0.7 HNMO_REQUIRE_CLIENT=1 HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem"
+  check "T23: same version different client bytes -> version_conflict (exit 3)" "$RC" 3
+fi
 build "$tmp/c2" 1.0.8
 upload "$tmp/c2" 1.0.8 HNMO_REQUIRE_CLIENT=1
 check "client required and missing: exit 2" "$RC" 2

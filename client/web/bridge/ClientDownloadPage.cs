@@ -14,6 +14,43 @@ internal static class ClientDownloadPage
     public const int SchemaVersion = 1;
     public const int MaxDisplayNameLength = 64;
     private const string FallbackHubUrl = "https://hnmo.au";
+    private static readonly string[] OfficialDownloadHosts = ["download.hnmo.au", "hnmo.au"];
+
+    public static bool IsAllowedClientDownloadUri(Uri uri)
+    {
+        return uri.IsAbsoluteUri
+            && uri.Scheme == Uri.UriSchemeHttps
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && OfficialDownloadHosts.Any(allowed => uri.Host.Equals(allowed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string SanitizeHost(string? host, string? xForwardedHost = null)
+    {
+        // Never trust X-Forwarded-Host for hnmo-server.json profile generation.
+        _ = xForwardedHost;
+        var candidate = (host ?? string.Empty).Trim().Trim('[', ']');
+        if (candidate.Length is 0 or > 253)
+        {
+            return "127.0.0.1";
+        }
+
+        foreach (var c in candidate)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '/' or '\\' or '@' or '?' or '#')
+            {
+                return "127.0.0.1";
+            }
+        }
+
+        if (candidate.Contains(':') && Uri.CheckHostName(candidate) != UriHostNameType.IPv6)
+        {
+            return "127.0.0.1";
+        }
+
+        return Uri.CheckHostName(candidate) is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6
+            ? candidate
+            : "127.0.0.1";
+    }
 
     public static string BuildServerProfileJson(string? displayName, string? host, int port)
     {
@@ -27,11 +64,7 @@ internal static class ClientDownloadPage
             cleanName = cleanName[..MaxDisplayNameLength];
         }
 
-        var cleanHost = (host ?? string.Empty).Trim().Trim('[', ']');
-        if (cleanHost.Length == 0)
-        {
-            cleanHost = "127.0.0.1";
-        }
+        var cleanHost = SanitizeHost(host);
 
         var validPort = port is >= 1 and <= 65535 ? port : 44406;
 
@@ -74,7 +107,7 @@ internal static class ClientDownloadPage
             if (document.RootElement.TryGetProperty("client_url", out var clientUrlProp)
                 && clientUrlProp.GetString() is { } rawUrl
                 && Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps)
+                && IsAllowedClientDownloadUri(uri))
             {
                 return uri.ToString();
             }
@@ -90,7 +123,7 @@ internal static class ClientDownloadPage
     public static string RenderHtml(string gameName, string host, int port, string clientUrl)
     {
         var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(gameName) ? "HenryN Mu Online" : gameName);
-        var safeHost = WebUtility.HtmlEncode(host);
+        var safeHost = WebUtility.HtmlEncode(SanitizeHost(host));
         var safeUrl = WebUtility.HtmlEncode(clientUrl);
         return $$"""
 <!doctype html>

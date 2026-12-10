@@ -38,10 +38,18 @@ fi
 endpoint="${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}"
 bucket="$R2_BUCKET"
 archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
-if [ -s "$downloads/HNMO-client.zip" ]; then
-  archives+=(HNMO-client.zip)
-elif [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ]; then
-  echo "::error::HNMO_REQUIRE_CLIENT=1 and $downloads/HNMO-client.zip is missing or empty. Nothing was written."; exit 2
+client_present=0
+if [ -s "$downloads/HNMO-client.zip" ] || [ -s "$downloads/HNMO-client.manifest.json" ] || [ -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+  client_present=1
+fi
+if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+  if [ ! -s "$downloads/HNMO-client.zip" ]; then
+    echo "::error::HNMO-client.zip is missing or empty. Nothing was written."; exit 2
+  fi
+  if [ ! -s "$downloads/HNMO-client.manifest.json" ] || [ ! -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+    echo "::error::HNMO-client.manifest.json or HNMO-client.manifest.json.sig is missing or empty. Nothing was written."; exit 5
+  fi
+  archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
 fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
@@ -100,6 +108,14 @@ elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
   echo "::error::HNMO_REQUIRE_SIGNED_RELEASE=1 and the folder has no manifest.json.sig: an unsigned build is not released. Nothing was written."; exit 5
 else
   echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
+fi
+
+if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+  verify_args=(verify-client --zip "$downloads/HNMO-client.zip" --manifest "$downloads/HNMO-client.manifest.json" --sig "$downloads/HNMO-client.manifest.json.sig" --version "$version")
+  if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
+    verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+  fi
+  python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The desktop client signature does not verify. Nothing was written."; exit 5; }
 fi
 
 # 2. Compare what is already stored for this version with this build, before anything is written.
