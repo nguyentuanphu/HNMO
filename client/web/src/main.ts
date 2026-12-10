@@ -101,7 +101,7 @@ import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './u
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { confirmInGame } from './ui/confirmDialog.js';
-import { installExtraNpcWindows } from './ui/npcWindows.js';
+import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -3448,7 +3448,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); },
   });
   const talkBeforeKanturu = online.onTalk;
-  online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
+  online.onTalk = (npc) => {
+    talkBeforeKanturu?.(npc);
+    kanturuGateway.talkedTo(npc);
+    if (npc.monsterNumber !== null) {
+      void openClientNpcDialog(npc.monsterNumber, {
+        inventory,
+        send: (name, fields) => connection.send('ClientToServer', name, fields),
+        message: (text) => chat.add(text, 'system'),
+        heroMoney: () => inventory.money,
+      });
+    }
+  };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
   partyList = new PartyList(party, {
