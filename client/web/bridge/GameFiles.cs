@@ -15,6 +15,8 @@ internal sealed class GameFiles : IDisposable
     private const int OztPrefixBytes = 4;
     private const int OzpPrefixBytes = 4;
 
+    private static readonly string[] SourceTextureExtensions = [".ozj", ".ozt", ".jpg", ".jpeg", ".png", ".tga"];
+
     private static readonly Dictionary<string, string> FallbackExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         [".jpg"] = ".ozj",
@@ -327,6 +329,29 @@ internal sealed class GameFiles : IDisposable
 
         size = new FileInfo(file).Length;
         return true;
+    }
+
+    /// <summary>
+    /// True when a <c>.ktx2</c> path has a source texture (<c>.ozj</c>, <c>.ozt</c>, <c>.jpg</c>, <c>.jpeg</c>, <c>.png</c>, <c>.tga</c>)
+    /// in this asset root, so a season overlay route never falls back to a base-season <c>.ktx2</c> of the same name.
+    /// </summary>
+    public bool HasSourceTextureForKtx2(string relativePath)
+    {
+        if (!relativePath.EndsWith(".ktx2", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var stem = relativePath[..^5];
+        foreach (var ext in SourceTextureExtensions)
+        {
+            if (this.TryGetSize(stem + ext, out _))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private string? Resolve(string relativePath)
