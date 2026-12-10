@@ -49,6 +49,36 @@ internal static partial class SeasonData
         return file.Length > 0 && !file.Contains("..", StringComparison.Ordinal) && TextureFile().IsMatch(file) ? "Item/" + file : null;
     }
 
+    /// <summary>
+    /// Season 9 places many item textures inside a <c>Texture/</c> subfolder (for example
+    /// <c>Item/Texture/&lt;file&gt;</c> or <c>Item/cherryblossom/Texture/&lt;file&gt;</c>).
+    /// </summary>
+    /// <param name="relativePath">The path below <c>/data/s9/</c>.</param>
+    /// <returns>The <c>Texture/</c> subfolder candidate, or <c>null</c> if not an item texture path.</returns>
+    public static string? ItemTextureSubfolderFor(string relativePath)
+    {
+        var path = relativePath.TrimStart('/').Replace('\\', '/');
+        if (!path.StartsWith("Item/", StringComparison.OrdinalIgnoreCase) || path.Contains("..", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var lastSlash = path.LastIndexOf('/');
+        if (lastSlash < 0)
+        {
+            return null;
+        }
+
+        var dir = path[..lastSlash];
+        var file = path[(lastSlash + 1)..];
+        if (file.Length == 0 || dir.EndsWith("/Texture", StringComparison.OrdinalIgnoreCase) || !TextureFile().IsMatch(file))
+        {
+            return null;
+        }
+
+        return $"{dir}/Texture/{file}";
+    }
+
     [GeneratedRegex(@"^(World\d+|Object\d+|Monster|Item|Skill|Effect|Player|NPC|Sound|Music)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SeasonFolder();
 

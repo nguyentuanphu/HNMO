@@ -2066,6 +2066,31 @@
       }
     },
     {
+      "number": 164,
+      "file": "Data/Item/AncientStatue.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 165,
+      "file": "Data/Item/MagicCloth.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 166,
+      "file": "Data/Item/SpaceCloth.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 167,
+      "file": "Data/Item/PhaseCloth.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 168,
+      "file": "Data/Item/DimensionCloth.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "number": 169,
       "model": "characterCard",
       "inventory": {

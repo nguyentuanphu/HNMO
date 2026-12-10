@@ -396,7 +396,7 @@ TEST_CASE("Every model file that several items use is a shared model [data][item
         INFO(shared.name << " " << shared.file);
         CHECK(sharedFiles.insert(shared.file).second);
     }
-    CHECK(ShippedModels().sharedModels.size() == 88);
+    CHECK(ShippedModels().sharedModels.size() == 91);
 
     const ItemModelDefinition* parchment = FindModel(ShippedModels().models, 15, 19);
     REQUIRE(parchment != nullptr);
@@ -993,7 +993,7 @@ TEST_CASE("Season 9 pack item model files and texture folders exist [data][items
                    std::filesystem::is_directory(DataDirectory / folder)));
         }
     }
-    CHECK(seasonModels == 289);
+    CHECK(seasonModels == 290);
 }
 
 // Every one of them opens, as the game opens it in a Season 9 Realm.

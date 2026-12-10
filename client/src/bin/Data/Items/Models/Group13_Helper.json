@@ -188,6 +188,20 @@
       "renderStyle": "invisibilityCloak"
     },
     {
+      "number": 19,
+      "file": "Data/Item/EventBloodCastle03.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
+      "number": 20,
+      "file": "Data/Item/MagicRing00.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "rotation": [270, 0, 0],
+        "scale": 0.0023
+      }
+    },
+    {
       "number": 21,
       "file": "Data/Item/firering.bmd",
       "textureFolders": ["Item"],
@@ -1203,9 +1217,12 @@
       "renderStyle": "sealOfWealth"
     },
     {
+      "number": 95,
+      "model": "sealOfStrength"
+    },
+    {
       "number": 96,
-      "file": "Data/Item/strongmark.bmd",
-      "textureFolders": ["Item"]
+      "model": "sealOfStrength"
     },
     {
       "number": 97,
@@ -1462,7 +1479,7 @@
     },
     {
       "number": 120,
-      "file": "Data/Item/Ingameshop/FRpotionD.bmd",
+      "file": "Data/Item/Ingameshop/frpotiond.bmd",
       "textureFolders": ["Item/Ingameshop"]
     },
     {
@@ -1579,13 +1596,19 @@
     },
     {
       "number": 130,
-      "file": "Data/Item/ork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "oakCharm"
+    },
+    {
+      "number": 131,
+      "model": "oakCharm"
     },
     {
       "number": 132,
-      "file": "Data/Item/goldenork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "goldenOakCharm"
+    },
+    {
+      "number": 133,
+      "model": "goldenOakCharm"
     },
     {
       "number": 134,
@@ -1842,6 +1865,11 @@
     {
       "number": 173,
       "file": "Data/s9/Item/finalgori.bmd",
+      "textureFolders": ["s9/Item"]
+    },
+    {
+      "number": 174,
+      "file": "Data/s9/Item/blockgori.bmd",
       "textureFolders": ["s9/Item"]
     },
     {
