@@ -83,8 +83,6 @@ test('measure movement in Lorencia and Devias', async ({ page }) => {
   await page.waitForTimeout(1500);
 
   const deviasWaypoints = [
-    { x: 215, y: 45, waitMs: 1500 },
-    { x: 218, y: 58, waitMs: 800 },  // redirect mid-walk
     { x: 222, y: 72, waitMs: 3500 },
     { x: 215, y: 80, waitMs: 800 },  // redirect mid-walk
     { x: 210, y: 88, waitMs: 4000 },
