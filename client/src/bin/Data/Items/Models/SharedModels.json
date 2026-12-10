@@ -92,13 +92,13 @@
       "textureFolders": ["Item/Ingameshop"]
     },
     {
-      "name": "higherRefiningStone",
-      "file": "Data/Item/HighRefineStone.bmd",
+      "name": "goldenOakCharm",
+      "file": "Data/Item/goldenork_cham.bmd",
       "textureFolders": ["Item"]
     },
     {
-      "name": "goldenOakCharm",
-      "file": "Data/Item/goldenork_cham.bmd",
+      "name": "higherRefiningStone",
+      "file": "Data/Item/HighRefineStone.bmd",
       "textureFolders": ["Item"]
     },
     {
@@ -357,6 +357,11 @@
       "textureFolders": ["s9/Item", "Effect"]
     },
     {
+      "name": "sealOfStrength",
+      "file": "Data/Item/strongmark.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "name": "secromiconFragment",
       "file": "Data/Item/secromicon_piece.bmd",
       "textureFolders": ["Item"]
@@ -375,11 +380,6 @@
       "name": "seedSphere3",
       "file": "Data/Item/s30_sphere03.bmd",
       "textureFolders": ["Item", "Effect"]
-    },
-    {
-      "name": "sealOfStrength",
-      "file": "Data/Item/strongmark.bmd",
-      "textureFolders": ["Item"]
     },
     {
       "name": "seedSphere4",
