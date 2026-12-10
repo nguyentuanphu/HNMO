@@ -691,6 +691,12 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
         return;
     }
 
+    if (s9Files is not null && SeasonData.ItemTextureSubfolderFor(path) is { } s9ItemTexture
+        && await s9Files.TryServeAsync(context, s9ItemTexture).ConfigureAwait(false))
+    {
+        return;
+    }
+
     if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
     {
         return;
