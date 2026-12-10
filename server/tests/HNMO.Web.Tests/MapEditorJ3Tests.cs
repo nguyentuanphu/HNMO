@@ -168,6 +168,16 @@ public class MapEditorJ3Tests
             Assert.Ignore("Set HNMO_TEST_POSTGRES to run PostgreSQL MapEditor J3 tests.");
         }
 
+        if (!HNMO.PlugIns.JsonConverterRegistry.Converters.OfType<HNMO.Interfaces.LocalizedStringJsonConverter>().Any())
+        {
+            HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Interfaces.LocalizedStringJsonConverter());
+        }
+
+        if (!HNMO.PlugIns.JsonConverterRegistry.Converters.OfType<HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter>().Any())
+        {
+            HNMO.PlugIns.JsonConverterRegistry.RegisterConverter(new HNMO.Persistence.EntityFramework.Json.BinaryAsHexJsonConverter());
+        }
+
         var dbName = "hnmo_mapeditor_j3_" + Guid.NewGuid().ToString("N");
         var server = new NpgsqlConnectionStringBuilder(connectionString);
         var dbConn = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={dbName};Command Timeout=120;";
@@ -188,7 +198,7 @@ public class MapEditorJ3Tests
             await provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
             await new Persistence.Initialization.Version075.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
 
-            using var configContext = provider.CreateNewConfigurationContext();
+            using var configContext = provider.CreateNewContext();
             var config = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
             var maps = config.Maps.OrderBy(m => m.Number).ToList();
             var map = maps[0];
@@ -225,7 +235,8 @@ public class MapEditorJ3Tests
 
             async Task<List<Guid>> LoadKeysAsync()
             {
-                using var verifyContext = provider.CreateNewConfigurationContext();
+                var verifyProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+                using var verifyContext = verifyProvider.CreateNewConfigurationContext();
                 var reloadedConfig = (await verifyContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
                 return reloadedConfig.Maps.First(m => m.GetId() == map.GetId()).MonsterSpawns.Select(s => s.GetId()).OrderBy(id => id).ToList();
             }
