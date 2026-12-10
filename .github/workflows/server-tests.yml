@@ -50,12 +50,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Allow prepared transactions (the two-database coin coordinator uses them)
+      - name: Allow prepared transactions and more connections (coin coordinator; 100 concurrent escrow claims)
         run: |
           psql -d postgres -qc "ALTER SYSTEM SET max_prepared_transactions = 64"
+          psql -d postgres -qc "ALTER SYSTEM SET max_connections = 400"
           docker restart "${{ job.services.postgres.id }}"
           for i in $(seq 1 60); do pg_isready -q && break; sleep 1; done
-          psql -d postgres -Atc "SHOW max_prepared_transactions"
+          psql -d postgres -Atc "SHOW max_prepared_transactions; SHOW max_connections"
       - name: Build
         run: dotnet build server/src/HNMO.sln -c Release
       - name: Run every PostgreSQL test class on its own
