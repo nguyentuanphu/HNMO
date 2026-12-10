@@ -325,6 +325,6 @@
   </div>
   <div id="loading" class="chip"><div id="status">Log in to play.</div><div id="track"><div id="bar"></div></div></div>
   <script type="module" src="/js/main.js"></script>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
+  <script>if ('serviceWorker' in navigator && navigator.serviceWorker) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
 </body>
 </html>

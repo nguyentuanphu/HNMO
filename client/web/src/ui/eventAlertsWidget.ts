@@ -128,7 +128,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
     enableBtn.textContent = tx('Enable Browser Alerts', 'Bật Thông Báo Trình Duyệt');
     enableBtn.addEventListener('click', async () => {
       try {
-        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        if (!('serviceWorker' in navigator && navigator.serviceWorker) || !('PushManager' in window)) {
           throw new Error(tx('This browser does not support Web Push notifications.', 'Trình duyệt này chưa hỗ trợ Web Push.'));
         }
         const permission = await Notification.requestPermission();
@@ -168,7 +168,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
     disableBtn.textContent = tx('Unsubscribe', 'Hủy Đăng Ký');
     disableBtn.addEventListener('click', async () => {
       try {
-        const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/sw-alerts.js') : null;
+        const reg = 'serviceWorker' in navigator && navigator.serviceWorker ? await navigator.serviceWorker.getRegistration('/sw-alerts.js') : null;
         const sub = reg ? await reg.pushManager.getSubscription() : null;
         if (sub) {
           await fetch('/website/event-alerts/unsubscribe', {

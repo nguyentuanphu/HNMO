@@ -13,7 +13,7 @@ let initialized = false;
 const promptListeners = new Set<() => void>();
 
 export function isServiceWorkerSupported(): boolean {
-  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && Boolean(navigator.serviceWorker);
 }
 
 export function isStandalonePwa(): boolean {

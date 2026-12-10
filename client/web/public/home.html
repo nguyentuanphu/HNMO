@@ -570,7 +570,7 @@
       </span>
     </footer>
     <script type="module" src="/js/website.js"></script>
-    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
+    <script>if ('serviceWorker' in navigator && navigator.serviceWorker) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
     <script type="module" src="/js/websiteInformation.js"></script>
 </body>
 </html>

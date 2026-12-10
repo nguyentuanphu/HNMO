@@ -43,7 +43,7 @@ test('loads cleanly with no errors when serviceWorker is unavailable (plain HTTP
   });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/index.html');
   await expect(page.locator('#login')).toBeVisible();
   await expectNoPageErrors(errors);
 });
