@@ -97,6 +97,11 @@
       "textureFolders": ["Item"]
     },
     {
+      "name": "goldenOakCharm",
+      "file": "Data/Item/goldenork_cham.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "name": "jackOLanternScroll",
       "file": "Data/Item/hellowinscroll.bmd",
       "textureFolders": ["Item"]
@@ -165,6 +170,11 @@
       "name": "membershipItem",
       "file": "Data/Item/Ingameshop/primium_membership_item.bmd",
       "textureFolders": ["Item/Ingameshop"]
+    },
+    {
+      "name": "oakCharm",
+      "file": "Data/Item/ork_cham.bmd",
+      "textureFolders": ["Item"]
     },
     {
       "name": "packageBox",
@@ -365,6 +375,11 @@
       "name": "seedSphere3",
       "file": "Data/Item/s30_sphere03.bmd",
       "textureFolders": ["Item", "Effect"]
+    },
+    {
+      "name": "sealOfStrength",
+      "file": "Data/Item/strongmark.bmd",
+      "textureFolders": ["Item"]
     },
     {
       "name": "seedSphere4",

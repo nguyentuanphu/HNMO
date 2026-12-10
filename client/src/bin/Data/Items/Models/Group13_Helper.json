@@ -1218,13 +1218,11 @@
     },
     {
       "number": 95,
-      "file": "Data/Item/strongmark.bmd",
-      "textureFolders": ["Item"]
+      "model": "sealOfStrength"
     },
     {
       "number": 96,
-      "file": "Data/Item/strongmark.bmd",
-      "textureFolders": ["Item"]
+      "model": "sealOfStrength"
     },
     {
       "number": 97,
@@ -1598,23 +1596,19 @@
     },
     {
       "number": 130,
-      "file": "Data/Item/ork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "oakCharm"
     },
     {
       "number": 131,
-      "file": "Data/Item/ork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "oakCharm"
     },
     {
       "number": 132,
-      "file": "Data/Item/goldenork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "goldenOakCharm"
     },
     {
       "number": 133,
-      "file": "Data/Item/goldenork_cham.bmd",
-      "textureFolders": ["Item"]
+      "model": "goldenOakCharm"
     },
     {
       "number": 134,
