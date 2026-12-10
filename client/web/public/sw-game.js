@@ -5,7 +5,7 @@
 // It never touches /relay or live API routes.
 
 const CACHE_PREFIX = 'hnmo-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v2';
+const CACHE_NAME = CACHE_PREFIX + 'v3';
 const SHELL_URLS = [
   '/index.html',
   '/home.html',
@@ -14,7 +14,7 @@ const SHELL_URLS = [
   '/images/icon-512.png',
 ];
 
-const NEVER_CACHE_PREFIXES = ['/relay', '/api/', '/website/', '/game-name.json', '/manifest.webmanifest', '/health'];
+const NEVER_CACHE_PREFIXES = ['/relay', '/api/', '/website/', '/portal/', '/login', '/game-name.json', '/manifest.webmanifest', '/health'];
 // Answered by the network alone with no-store, by pathname (the query string is ignored): which seasons this server has.
 const NO_STORE_PATHS = ['/data/seasons.json'];
 

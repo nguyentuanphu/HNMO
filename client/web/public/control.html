@@ -105,6 +105,16 @@
       <p id="adminPathLine" style="margin:12px 0 0"><span data-i18n="adminPathLabel">Admin panel through the website (keep it secret):</span> <code id="adminPath"></code></p>
     </section>
 
+    <section class="card" id="tailscaleCard" style="display:none">
+      <h2 data-i18n="tailscaleTitle">Play on iPhone / Tailscale</h2>
+      <p class="muted" style="margin:0 0 8px" data-i18n="tailscaleHint">Open this link on your iPhone (with Tailscale connected) or scan the QR code:</p>
+      <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <a id="tailscaleLink" href="#" target="_blank" rel="noopener"><code id="tailscaleUrlText"></code></a>
+        <button type="button" id="btnCopyTailscale" data-i18n="btnCopyTailscale">Copy link</button>
+      </div>
+      <div id="tailscaleQr" style="margin-top:10px;max-width:160px;background:#fff;padding:6px;border-radius:6px;display:inline-block"></div>
+    </section>
+
     <section class="card control-main-card" id="websiteConnectionCard">
       <h2 data-copy="wcTitle">Website connection</h2>
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
@@ -301,6 +311,9 @@
         lblClientBrand: 'Brand name',
         lblClientForce: 'Force update (block older versions)',
         btnPublishClientUpdate: 'Publish client update',
+        tailscaleTitle: 'Play on iPhone / Tailscale',
+        tailscaleHint: 'Open this link on your iPhone (with Tailscale connected) or scan the QR code:',
+        btnCopyTailscale: 'Copy link',
         logsTitle: 'Logs (View / Search / Download)',
         btnSearchLogs: 'Search',
         btnDownloadLog: 'Download',
@@ -370,6 +383,9 @@
         lblClientBrand: 'Tên thương hiệu',
         lblClientForce: 'Bắt buộc cập nhật (chặn bản cũ)',
         btnPublishClientUpdate: 'Phát hành bản cập nhật client',
+        tailscaleTitle: 'Chơi trên iPhone / Tailscale',
+        tailscaleHint: 'Mở liên kết này trên iPhone (đã bật Tailscale) hoặc quét mã QR:',
+        btnCopyTailscale: 'Sao chép liên kết',
         logsTitle: 'Nhật ký (Xem / Tìm / Tải xuống)',
         btnSearchLogs: 'Tìm kiếm',
         btnDownloadLog: 'Tải xuống',
@@ -425,6 +441,9 @@
       "lblClientBrand": "Markenname",
       "lblClientForce": "Update erzwingen (ältere Versionen blockieren)",
       "btnPublishClientUpdate": "Client-Update veröffentlichen",
+      "tailscaleTitle": "Auf iPhone / Tailscale spielen",
+      "tailscaleHint": "Öffnen Sie diesen Link auf Ihrem iPhone (mit aktiviertem Tailscale) oder scannen Sie den QR-Code:",
+      "btnCopyTailscale": "Link kopieren",
       "logsTitle": "Protokolle anzeigen, durchsuchen und herunterladen",
       "btnSearchLogs": "Suchen",
       "btnDownloadLog": "Herunterladen",
@@ -486,6 +505,9 @@
       "lblClientBrand": "品牌名称",
       "lblClientForce": "强制更新（阻止旧版本）",
       "btnPublishClientUpdate": "发布客户端更新",
+      "tailscaleTitle": "在 iPhone / Tailscale 上游玩",
+      "tailscaleHint": "在连接 Tailscale 的 iPhone 上打开此链接或扫描二维码：",
+      "btnCopyTailscale": "复制链接",
       "logsTitle": "查看、搜索或下载日志",
       "btnSearchLogs": "搜索",
       "btnDownloadLog": "下载",
@@ -753,6 +775,18 @@
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
         document.getElementById('openGame').href = s.gameUrl;
         document.getElementById('openAdmin').href = s.adminUrl;
+        const tsCard = document.getElementById('tailscaleCard');
+        if (tsCard) {
+          if (s.tailscaleUrl) {
+            tsCard.style.display = 'block';
+            document.getElementById('tailscaleLink').href = s.tailscaleUrl;
+            document.getElementById('tailscaleUrlText').textContent = s.tailscaleUrl;
+            document.getElementById('tailscaleQr').innerHTML = s.tailscaleQrSvg || '';
+            document.getElementById('btnCopyTailscale').onclick = () => navigator.clipboard?.writeText(s.tailscaleUrl);
+          } else {
+            tsCard.style.display = 'none';
+          }
+        }
         document.getElementById('adminPath').textContent = s.websiteAdminPath
           ? `${location.protocol}//${location.host}${s.websiteAdminPath}/`
           : copy('adminOff');

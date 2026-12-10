@@ -118,6 +118,7 @@ const BASE = { KNIGHT: 1, DARK: 3, DARK_LORD: 4, RAGE_FIGHTER: 6 } as const;
 
 export class QuestLog {
   // CQuestMng
+  lastNpcQuestPacket: { group: number; number: number }[] = [];
   npcIndex = 0;
   private readonly requestRewards = new Map<number, RequestReward>();
   private readonly epState = new Map<number, boolean>();
@@ -213,7 +214,14 @@ export class QuestLog {
         case 0x0a: { // ReceiveQuestByNPCEPList
           const count = u16(body + 2);
           const list: number[] = [];
-          for (let i = 0; i < count && i < 20; i++) list.push(questIndexOf(u16(body + 4 + i * 4 + 2), u16(body + 4 + i * 4)));
+          const decoded: { group: number; number: number }[] = [];
+          for (let i = 0; i < count && i < 20; i++) {
+            const number = u16(body + 4 + i * 4);
+            const group = u16(body + 4 + i * 4 + 2);
+            list.push(questIndexOf(group, number));
+            decoded.push({ group, number });
+          }
+          this.lastNpcQuestPacket = decoded;
           this.events.questList(list);
           return;
         }

@@ -140,6 +140,9 @@ internal static class ControlEndpoints
             // webGame: Season 6.3's web readiness (its server list and game servers' greetings through /relay), not
             // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
             var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+            var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
+            var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -147,6 +150,8 @@ internal static class ControlEndpoints
                 webGameReason = s6Readiness?.Reason,
                 desktopReady = s6Readiness?.DesktopReady,
                 realms = readiness?.All() ?? [],
+                tailscaleUrl,
+                tailscaleQrSvg,
                 database = dbUp,
                 gameServer = gameUp,
                 gameServerDownReason = gameUp ? null : launcher?.DownReason,

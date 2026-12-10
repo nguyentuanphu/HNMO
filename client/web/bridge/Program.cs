@@ -527,13 +527,14 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
             short_name = name.Length <= 12 ? name : "HNMO",
             start_url = "/",
             display = "fullscreen",
+            display_override = new[] { "fullscreen", "standalone" },
             orientation = "landscape",
             background_color = "#11110e",
             theme_color = "#11110e",
             icons = new[]
             {
-                new { src = "/images/icon-192.png", sizes = "192x192", type = "image/png" },
-                new { src = "/images/icon-512.png", sizes = "512x512", type = "image/png" },
+                new { src = "/images/icon-192.png", sizes = "192x192", type = "image/png", purpose = "any" },
+                new { src = "/images/icon-512.png", sizes = "512x512", type = "image/png", purpose = "any maskable" },
             },
         },
         contentType: "application/manifest+json");
@@ -770,6 +771,13 @@ app.Map("/relay", async context =>
     if (!context.WebSockets.IsWebSocketRequest)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+
+    if (!HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context))
+    {
+        app.Logger.LogWarning("Refused relay WebSocket from disallowed Origin {Origin}.", context.Request.Headers.Origin.ToString());
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
 
