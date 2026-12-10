@@ -10,12 +10,17 @@ const s9Root = path.resolve(__dirname, '../../../client/src/bin/Data_S9');
 const itemsDir = path.join(dataRoot, 'Items');
 const modelsDir = path.join(itemsDir, 'Models');
 
-function resolveDataFile(relFromData) {
+function existsExactCase(relFromData) {
   const clean = relFromData.replace(/^Data\//i, '');
-  if (clean.toLowerCase().startsWith('s9/')) {
-    return path.join(s9Root, clean.slice(3));
+  let cur = clean.toLowerCase().startsWith('s9/') ? s9Root : dataRoot;
+  const parts = (clean.toLowerCase().startsWith('s9/') ? clean.slice(3) : clean).split('/').filter(Boolean);
+  for (const part of parts) {
+    if (!fs.existsSync(cur)) return false;
+    const entries = fs.readdirSync(cur);
+    if (!entries.includes(part)) return false;
+    cur = path.join(cur, part);
   }
-  return path.join(dataRoot, clean);
+  return fs.existsSync(cur);
 }
 
 test('every item definition has a model entry and every model BMD file exists in Data or Data_S9', () => {
@@ -44,8 +49,7 @@ test('every item definition has a model entry and every model BMD file exists in
         missingEntries.push(`${defs.group}/${item.number} (missing file/shared model '${entry.model}')`);
         continue;
       }
-      const diskPath = resolveDataFile(target.file);
-      if (!fs.existsSync(diskPath)) {
+      if (!existsExactCase(target.file)) {
         missingFiles.push(`${defs.group}/${item.number} -> ${target.file}`);
       }
     }
