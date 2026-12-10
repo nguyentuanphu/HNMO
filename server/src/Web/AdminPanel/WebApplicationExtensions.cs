@@ -234,6 +234,8 @@ public static class WebApplicationExtensions
     {
         services.AddWebsiteAccountMail();
         services.AddHttpClient();
+        services.TryAddSingleton(provider => new MoneyGateSettingsStore(
+            HnmoStateStore.Open(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!));
         services.TryAddSingleton(provider => new WebsiteStripeTestSettings(
             HnmoStateStore.Open(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!,
             provider.GetRequiredService<IDataProtectionProvider>()));

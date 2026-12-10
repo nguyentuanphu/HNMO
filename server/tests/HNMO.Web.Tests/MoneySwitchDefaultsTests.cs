@@ -20,6 +20,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -97,6 +98,27 @@ public class MoneySwitchDefaultsTests
             var form = stripe.Read();
             Assert.That(form.Enabled, Is.False);
             Assert.That(stripe.CanCheckout, Is.False);
+            Assert.Throws<ArgumentException>(() =>
+                stripe.Save(true, "https://example.test", "sk_live_notallowed123", "whsec_test123"));
+
+            var moneyGates = new MoneyGateSettingsStore(store).Read();
+            Assert.That(moneyGates.BankTopUp, Is.False);
+            Assert.That(moneyGates.DirectVndEscrow, Is.False);
+            Assert.That(moneyGates.HostVndEscrow, Is.False);
+            Assert.That(moneyGates.TradeCredit, Is.False);
+            Assert.That(moneyGates.LiveCardPayments, Is.False);
+            Assert.That(moneyGates.PayOs, Is.False);
+            Assert.That(moneyGates.IsAnyRealMoneyGateEnabled, Is.False);
+
+            var liveTopUpStore = new WebsiteTestTopUpStore(store);
+            Assert.That(liveTopUpStore.CanRun, Is.False);
+            Assert.That(liveTopUpStore.Settings.BankSimulationEnabled, Is.False);
+            Assert.That(liveTopUpStore.PublicSettings.BankSimulationEnabled, Is.False);
+            Assert.That(liveTopUpStore.PublicSettings.Packages, Is.Empty);
+
+            var demoTopUpStore = new WebsiteTestTopUpStore(store, new AdminAuditSettings { IsDemo = true });
+            Assert.That(demoTopUpStore.Settings.BankSimulationEnabled, Is.False);
+            Assert.That(demoTopUpStore.PublicSettings.BankSimulationEnabled, Is.False);
         }
         finally
         {
