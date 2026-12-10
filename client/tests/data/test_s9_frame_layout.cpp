@@ -701,6 +701,27 @@ TEST_CASE("The S9 theme lays help, gens and the message box out on their S9 fram
     CHECK(caution->root == "g_mcCaution/mcCaution");
     CHECK(caution->dp);
     CHECK(caution->scale == doctest::Approx(0.625f));
+
+    // Remaining S9-only & event/HUD windows (i129, Windows).
+    const auto muun = UI::RmlBridge::ParseS9DocumentEntry(documents["muun_window.rml"]);
+    REQUIRE(muun);
+    CHECK(muun->frame == "PetInventoryFrame");
+    CHECK(muun->root == "g_mcPetInventory");
+
+    const auto pentagram = UI::RmlBridge::ParseS9DocumentEntry(documents["pentagram_window.rml"]);
+    REQUIRE(pentagram);
+    CHECK(pentagram->frame == "Pentagram");
+    CHECK(pentagram->root == "g_mcPentagram");
+
+    const auto bc = UI::RmlBridge::ParseS9DocumentEntry(documents["blood_castle_enter.rml"]);
+    REQUIRE(bc);
+    CHECK(bc->frame == "EnterBloodCastle");
+    CHECK(bc->root == "g_mcEnterBloodCastle");
+
+    const auto eg = UI::RmlBridge::ParseS9DocumentEntry(documents["empire_guardian_enter.rml"]);
+    REQUIRE(eg);
+    CHECK(eg->frame == "EnterEmpireGuardian");
+    CHECK(eg->root == "g_mcEnterEmpireGuardian");
 }
 
 TEST_CASE("The S9 message box has an opaque backing and keeps its item preview inside the frame [ui][season]")
