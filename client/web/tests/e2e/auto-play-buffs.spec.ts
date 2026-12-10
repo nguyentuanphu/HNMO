@@ -37,10 +37,28 @@ test('auto play casts its buff on the hero', async ({ page }) => {
   const [skill, buff] = pick!;
   // Out of Lorencia's safe zone (it stops auto play). Wait for moveAndLand so the warp settles before walking.
   await moveAndLand(page, 'lorencia');
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
-    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
-    await expect.poll(() => walking(page), { timeout: 60_000 }).toBe(false);
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as Win & { __game: { world: unknown } }).__game.world)), { timeout: 60_000 }).toBe(true);
+  for (const goal of [{ x: 160, y: 127 }, { x: 182, y: 127 }]) {
+    await expect.poll(
+      () => page.evaluate((cell) => {
+        const g = (window as unknown as Win & { __game: BuffsGame & { online: BuffsGame['online'] & { goal: unknown; hero: { cell: { x: number; y: number } } } } }).__game;
+        const c = g.online.hero.cell;
+        if (!g.online.hero.isWalking && !g.online.goal && Math.hypot(c.x - cell.x, c.y - cell.y) <= 3) return true;
+        if (!g.online.hero.isWalking && !g.online.goal) g.online.walkTo(cell);
+        return false;
+      }, goal),
+      { timeout: 60_000, intervals: [250] },
+    ).toBe(true);
   }
+  await expect.poll(
+    () => page.evaluate(() => {
+      const g = (window as unknown as Win & { __game: BuffsGame & { world: { flags: Uint8Array } | null; online: BuffsGame['online'] & { hero: { cell: { x: number; y: number } } } } }).__game;
+      if (!g.world) return false;
+      const c = g.online.hero.cell;
+      return (g.world.flags[c.y * 256 + c.x] & 0x01) === 0;
+    }),
+    { timeout: 30_000 },
+  ).toBe(true);
   // Only the buff: no attack skill, no fallback attack, no pick-up; a timed refresh every 60 seconds
   // (so the buff is cast at the start even when an earlier run left it on).
   await page.evaluate((buffSkill) => {
@@ -55,6 +73,7 @@ test('auto play casts its buff on the hero', async ({ page }) => {
       useSelfDefense: false, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: false,
     });
   }, skill);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await page.keyboard.press('Home');
   await expect.poll(() => active(page), { timeout: 30_000 }).toBe(true);
   // The helper casts the buff skill, and the server puts the buff on the hero.
