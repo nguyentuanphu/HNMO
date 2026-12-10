@@ -157,7 +157,7 @@ jobs:
       - name: Pack it
         shell: pwsh
         run: |
-          7z a -tzip -mx=7 -bso0 -bsp0 HNMO-client.zip HNMO-client
+          7z a -tzip -mx=9 -bso0 -bsp0 HNMO-client.zip HNMO-client
           if ($LASTEXITCODE -ne 0) { throw "7z failed ($LASTEXITCODE)." }
           $hash = (Get-FileHash HNMO-client.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  HNMO-client.zip" | Out-File -Encoding ascii -NoNewline HNMO-client.zip.sha256
