@@ -264,15 +264,17 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
     }
 
     /// <summary>
-    /// The player reports queued for the HNMO developer (at most 50).
+    /// The player reports queued for the HNMO developer.
     /// </summary>
+    /// <param name="maxCount">Maximum number of reports to return (capped at 50).</param>
     /// <returns>The hub's messages, with their ids.</returns>
-    public List<(string Id, System.Text.Json.Nodes.JsonObject Message)> QueuedForDeveloper()
+    public List<(string Id, System.Text.Json.Nodes.JsonObject Message)> QueuedForDeveloper(int maxCount = 50)
     {
+        var limit = Math.Clamp(maxCount, 1, 50);
         var share = this.Settings.ShareCharacterNames;
         return this.Store.Read(data => data.Reports
             .Where(r => r.QueuedUtc is not null && r.ForwardedUtc is null && BugReportEngine.MayBeForwarded(r))
-            .Take(50)
+            .Take(limit)
             .Select(r => (r.Id, HubMessage(r, share)))
             .ToList());
     }

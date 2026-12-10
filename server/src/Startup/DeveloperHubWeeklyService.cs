@@ -95,11 +95,17 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             if (state.SetupReportedUtc is null && (state.SetupTriedUtc is not { } setupTried || now - setupTried >= TimeSpan.FromHours(6)))
             {
                 await this.SendSetupAsync().ConfigureAwait(false);
+                state = DeveloperHub.ReadState();
             }
 
-            var due = state.LastWeeklyUtc is not { } last || now - last >= TimeSpan.FromDays(DeveloperHub.WeeklyDays);
-            var triedLately = state.LastWeeklyTryUtc is { } tried && now - tried < TimeSpan.FromHours(6);
-            if (due && !triedLately)
+            if (IsBugsDue(state, now))
+            {
+                var maxBugs = Math.Max(1, state.Reports?.BugsPerDay ?? DeveloperHub.DefaultBugsPerDay);
+                await this.SendBugsAsync(maxBugs).ConfigureAwait(false);
+                state = DeveloperHub.ReadState();
+            }
+
+            if (IsWeeklyDue(state, now))
             {
                 await this.SendWeeklyAsync(state.LastWeeklyUtc).ConfigureAwait(false);
             }
@@ -132,6 +138,65 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         else
         {
             this._logger.LogInformation("HNMO developer hub: the first-setup report wasn't taken ({Error}); it is tried again later.", error);
+        }
+    }
+
+    internal static bool IsBugsDue(DeveloperHubState state, DateTime now)
+    {
+        if (state.BugsNextUtc is { } next && now < next)
+        {
+            return false;
+        }
+
+        var bugHours = Math.Max(1, state.Reports?.BugHours ?? DeveloperHub.DefaultBugHours);
+        var due = state.LastBugsUtc is not { } last || now - last >= TimeSpan.FromHours(bugHours);
+        var triedLately = state.BugsNextUtc is null && state.LastBugsTryUtc is { } tried && now - tried < TimeSpan.FromHours(Math.Min(6, bugHours));
+        return due && !triedLately;
+    }
+
+    internal static bool IsWeeklyDue(DeveloperHubState state, DateTime now)
+    {
+        if (state.WeeklyNextUtc is { } next && now < next)
+        {
+            return false;
+        }
+
+        var minDays = Math.Max(1, state.Reports?.WeeklyMinDays ?? DeveloperHub.WeeklyDays);
+        var due = state.LastWeeklyUtc is not { } last || now - last >= TimeSpan.FromDays(minDays);
+        var triedLately = state.WeeklyNextUtc is null && state.LastWeeklyTryUtc is { } tried && now - tried < TimeSpan.FromHours(6);
+        return due && !triedLately;
+    }
+
+    internal async Task SendBugsAsync(int maxBugs, HttpClient? client = null)
+    {
+        var first = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).FirstOrDefault();
+        var bugReports = first is null ? null : BugReportsPlugIn.Get(first);
+        var queued = bugReports?.QueuedForDeveloper(maxBugs) ?? [];
+        if (queued.Count == 0)
+        {
+            return;
+        }
+
+        var bugs = new JsonArray();
+        foreach (var (_, message) in queued)
+        {
+            bugs.Add(message);
+        }
+
+        var payload = new JsonObject { ["bugs"] = bugs };
+        var (ok, acceptedCount, error) = await DeveloperHub.SendBugsAsync(payload, client).ConfigureAwait(false);
+        if (ok)
+        {
+            if (acceptedCount > 0)
+            {
+                bugReports?.MarkSentToDeveloper(queued.Take(acceptedCount).Select(q => q.Id).ToList());
+            }
+
+            this._logger.LogInformation("HNMO developer hub: {Accepted}/{Sent} forwarded bug reports taken.", acceptedCount, queued.Count);
+        }
+        else
+        {
+            this._logger.LogInformation("HNMO developer hub: forwarded bug reports weren't taken ({Error}); queued reports stay for later.", error);
         }
     }
 

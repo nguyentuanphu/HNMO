@@ -73,6 +73,8 @@
           <div><label for="haEmail" data-copy="haEmail">E-mail (private)</label><input id="haEmail" type="email" maxlength="254" required autocomplete="email" /></div>
           <div><label for="haPassword" data-copy="haPassword">Password (12 or more characters)</label><input id="haPassword" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
           <div><label for="haConfirm" data-copy="haConfirm">Password again</label><input id="haConfirm" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
+          <div><label for="haHostName" data-copy="haHostName">Host name (optional)</label><input id="haHostName" type="text" maxlength="100" autocomplete="organization" /></div>
+          <div><label for="haHostContact" data-copy="haHostContact">Contact (optional, Discord/Telegram/e-mail)</label><input id="haHostContact" type="text" maxlength="200" autocomplete="off" /></div>
         </div>
         <label class="row" style="margin-top:12px;gap:8px;cursor:pointer;color:var(--text)">
           <input id="haDisclaimerCheck" type="checkbox" required style="width:auto" />
@@ -487,6 +489,8 @@
       haEmail: ["E-mail (private)", "E-mail (riêng tư)", "E-Mail (privat)", "电子邮件（私密）"],
       haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
       haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
+      haHostName: ["Host name (optional)", "Tên chủ máy chủ (tuỳ chọn)", "Host-Name (optional)", "主机名称（可选）"],
+      haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
       haSubmit: ["Create account and open the admin panel", "Tạo tài khoản và mở trang quản trị", "Konto erstellen und Admin-Panel öffnen", "创建账户并打开管理面板"],
       haDifferent: ["The two passwords differ.", "Hai mật khẩu không giống nhau.", "Die Passwörter stimmen nicht überein.", "两次输入的密码不一致。"],
       haShort: ["The password needs 12 or more characters.", "Mật khẩu cần từ 12 ký tự.", "Das Passwort braucht mindestens 12 Zeichen.", "密码至少需要 12 个字符。"],
@@ -1077,6 +1081,8 @@
             confirmation,
             disclaimerAccepted: true,
             disclaimerVersion: '2026-12-10',
+            hostName: document.getElementById('haHostName').value.trim(),
+            hostContact: document.getElementById('haHostContact').value.trim(),
           }),
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
