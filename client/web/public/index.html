@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#11110e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/images/icon-192.png">
   <title>HenryN Mu Online</title>
   <style>
@@ -324,6 +325,6 @@
   </div>
   <div id="loading" class="chip"><div id="status">Log in to play.</div><div id="track"><div id="bar"></div></div></div>
   <script type="module" src="/js/main.js"></script>
-  <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
+  <script>if ('serviceWorker' in navigator && navigator.serviceWorker) { navigator.serviceWorker.register('/sw-game.js').catch(function () {}); }</script>
 </body>
 </html>

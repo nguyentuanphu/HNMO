@@ -28,6 +28,7 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { setUpGuide } from './ui/guide.js';
 import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
@@ -4364,6 +4365,7 @@ function initLogin() {
 
 resize();
 initLogin();
+initPwaSupport();
 setUpGuide();
 gameOptionsWindow = settingsWindow = setUpSettings(
   { renderer, scene, camera, effects: () => state.effects?.root },
