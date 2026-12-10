@@ -6,7 +6,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
 
-interface Npc { id: number; kind: string; monsterNumber: number | null; cell: { x: number; y: number } }
+interface Npc { id: number; kind: string; monsterNumber: number | null; dead?: boolean; cell: { x: number; y: number } }
 interface QuestGame {
   online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number } }; walkTo(cell: { x: number; y: number }): boolean; talkTo(npc: unknown): void; say(text: string): void };
   combat: { attack(target: unknown): void };
@@ -116,18 +116,54 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   await page.screenshot({ path: 'test-results/quests-info.png' });
 
   // G1: Killing a Spider outside Lorencia updates the open quest window from 0/10 to 1/10 without reopening.
+  // Walk outside town first, then attack a single living Spider outside expect.poll so multiple kills cannot skip 1/10.
   await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 185, y: 128 }));
-  await expect.poll(async () => {
-    await page.evaluate(() => {
-      const g = (window as unknown as Win).__game;
-      const { x, y } = g.online.hero.cell;
-      const spiders = [...g.online.characters.values()].filter((c) => c.monsterNumber === 3);
+  await expect.poll(() => page.evaluate(() => {
+    const { x, y } = (window as unknown as Win).__game.online.hero.cell;
+    return Math.hypot(x - 185, y - 128);
+  }), { timeout: 30_000 }).toBeLessThanOrEqual(8);
+
+  let patrolStep = 0;
+  const spiderId = await expect.poll(async () => {
+    const step = patrolStep++;
+    return page.evaluate((s) => {
+      const { online } = (window as unknown as Win).__game;
+      const { x, y } = online.hero.cell;
+      const spiders = [...online.characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
       spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
-      if (spiders[0]) g.combat.attack(spiders[0]);
-      else g.online.walkTo({ x: 185, y: 128 });
-    });
-    return await texts(page, '.rml-my_quest_info .quest-content-row');
-  }, { timeout: 60_000, intervals: [1_500] }).toContain('Mon.: Spider x 1/10');
+      if (spiders[0]) return spiders[0].id;
+      const waypoints = [{ x: 185, y: 128 }, { x: 196, y: 128 }, { x: 196, y: 140 }, { x: 182, y: 140 }];
+      const wp = waypoints[Math.floor(s / 3) % waypoints.length]!;
+      online.walkTo(wp);
+      return null;
+    }, step);
+  }, { timeout: 45_000, intervals: [1_500] }).not.toBeNull().then(() => page.evaluate(() => {
+    const { hero, characters } = (window as unknown as Win).__game.online;
+    const { x, y } = hero.cell;
+    const spiders = [...characters.values()].filter((c) => c.monsterNumber === 3 && !c.dead);
+    spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
+    return spiders[0]!.id;
+  }));
+
+  await page.evaluate((id) => {
+    const g = (window as unknown as Win).__game;
+    const spider = g.online.characters.get(id);
+    if (spider && !spider.dead) g.combat.attack(spider);
+  }, spiderId);
+
+  await expect.poll(async () => {
+    const alive = await page.evaluate((id) => {
+      const g = (window as unknown as Win).__game;
+      const spider = g.online.characters.get(id);
+      if (!spider || spider.dead) return false;
+      g.combat.attack(spider);
+      return true;
+    }, spiderId);
+    return alive;
+  }, { timeout: 45_000, intervals: [1_000] }).toBe(false);
+
+  await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), { timeout: 30_000 })
+    .toContain('Mon.: Spider x 1/10');
   await page.screenshot({ path: 'test-results/quests-info-after-kill.png' });
 
   // Giving up (QuestCancelRequest, after the question) takes it off the list.
