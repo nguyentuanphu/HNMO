@@ -350,7 +350,25 @@ export function applyItemOverrides(targetCatalog: ItemCatalog, overrides: Websit
   }
 }
 
-export function itemModel(group: number, number: number): ItemModelSource | null {
+export function itemModel(group: number, number: number, level = 0): ItemModelSource | null {
+  if (group === 13 && number === 20 && level >= 1 && level <= 3) {
+    // Ring of Warrior (levels 1..3 of Wizard's Ring, ItemDisplay.cpp:91 & 286).
+    return {
+      dir: 'Item',
+      fileName: 'RingOfLordEvent00.bmd',
+      textureDir: ['Item'],
+      look: {},
+      glow: {},
+      inventory: { rotation: [255, 160, 0], scale: 0.0028 },
+      ground: null,
+    };
+  }
+  if (group === 13 && number === 19) {
+    // Absolute Weapon of Archangel (ItemDropModel.cpp:73-84): level 0 Staff, 1 Sword, 2 Crossbow.
+    if (level === 0) return catalog?.models.get('5:10') ?? catalog?.models.get('13:19') ?? null;
+    if (level === 1) return catalog?.models.get('0:19') ?? catalog?.models.get('13:19') ?? null;
+    if (level === 2) return catalog?.models.get('4:18') ?? catalog?.models.get('13:19') ?? null;
+  }
   return catalog?.models.get(`${group}:${number}`) ?? null;
 }
 

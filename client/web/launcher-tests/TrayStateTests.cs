@@ -1,0 +1,63 @@
+// <copyright file="TrayStateTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Launcher.Tests;
+
+using System.Globalization;
+using HNMO.Tray;
+using NUnit.Framework;
+
+/// <summary>
+/// Unit tests for C6 (i118) <see cref="TrayState"/> (ports, host-token control URL, single-instance key, EN/VI status).
+/// </summary>
+[TestFixture]
+public class TrayStateTests
+{
+    [Test]
+    public void ReadsConfiguredPortsAndFallsBackOnMissingOrInvalidSettings()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8095)));
+
+            File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{\"WebPort\":18081,\"AdminPort\":18095}");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 18095)));
+
+            File.WriteAllText(Path.Combine(dir, "save", "hnmo-settings.json"), "{bad json");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8095)));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void BuildsUrlsWithHostTokenAndSingleInstanceKey()
+    {
+        Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
+        Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://localhost:8095/"));
+        Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://localhost:8095/server-log"));
+        Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
+        Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
+
+        var key1 = TrayState.SingleInstanceKey(@"C:\Games\HNMO\");
+        var key2 = TrayState.SingleInstanceKey(@"c:\games\hnmo");
+        Assert.That(key1, Does.StartWith("Local\\HNMO.Tray."));
+        Assert.That(key1, Is.EqualTo(key2));
+    }
+
+    [Test]
+    public void LocalizesStatusTextInEnglishAndVietnamese()
+    {
+        var en = CultureInfo.InvariantCulture;
+        var vi = CultureInfo.GetCultureInfo("vi");
+
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, en), Is.EqualTo("HNMO is ready"));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, vi), Is.EqualTo("HNMO đã sẵn sàng"));
+        Assert.That(TrayState.StatusText(TrayStatus.Starting, vi), Is.EqualTo("HNMO đang khởi động..."));
+    }
+}

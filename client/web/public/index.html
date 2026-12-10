@@ -246,6 +246,10 @@
     #guide .close { position: absolute; right: 10px; top: 10px; padding: 4px 10px; }
     #guide .onboarding { position: absolute; right: 80px; top: 10px; padding: 4px 10px; }
     #guide .timetable { position: absolute; right: 205px; top: 10px; padding: 4px 10px; }
+    body.in-world #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
+    #hnmoCommunityCorner { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); z-index: 35; display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; }
+    #hnmoCommunityCorner a { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(16, 20, 30, 0.55); border: 1px solid rgba(212, 175, 55, 0.25); color: rgba(230, 232, 239, 0.65); text-decoration: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
+    #hnmoCommunityCorner a:hover, #hnmoCommunityCorner a:focus-visible { color: var(--gold); border-color: var(--gold); background: rgba(27, 20, 8, 0.85); outline: 2px solid var(--gold); outline-offset: 1px; }
     .map-picker { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; align-items: center; }
     .map-picker label { color: var(--muted); font-size: 12px; }
   </style>
@@ -267,6 +271,10 @@
   <div id="labels"></div>
   <div id="guide" hidden role="dialog" aria-label="Guide" data-game-name="{game} guide" data-game-name-attr="aria-label">
     <div class="frame"><iframe title="Guide" src="about:blank"></iframe><button type="button" class="timetable" id="guideTimetable" title="Event and boss timetable (H)">Timetable (H)</button><button type="button" class="onboarding" id="guideOnboarding" title="The guided first steps for new characters (Y)">New-player guide</button><button type="button" class="close">Close</button></div>
+  </div>
+  <div id="hnmoCommunityCorner" aria-label="HNMO links">
+    <a id="hnmoStageWebsite" href="https://hnmo.au" target="_blank" rel="noopener noreferrer" title="HNMO website" aria-label="HNMO website"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></a>
+    <a id="hnmoStageFacebook" href="https://www.facebook.com/hnmodevelopments" target="_blank" rel="noopener noreferrer" title="HNMO on Facebook" aria-label="HNMO on Facebook"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 3h-3a5 5 0 0 0-5 5v3H4v4h3v7h4v-7h3l1-4h-4V8a1 1 0 0 1 1-1h3z"/></svg></a>
   </div>
   <div class="hud" id="hud" hidden>
     <!-- Right beside Auto play: touch-expandable settings/tools toggle followed by hero name and FPS frame rate. -->

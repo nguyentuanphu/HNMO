@@ -9,7 +9,7 @@
 namespace GameLogic::SeasonNine
 {
 inline constexpr std::uint32_t kS9ImportSchemaVersion = 1;
-inline constexpr std::uint32_t kS9ImportRecipeVersion = 1;
+inline constexpr std::uint32_t kS9ImportRecipeVersion = 2;
 // 2: placements carry their frame; sprites their removals and frame labels (button states).
 // 3: every bitmap fill of a shape (NewStyles too), each with the extent its edges draw.
 // 4: textures scaled back from their power-of-two DDS to their GFx size, not cropped to it.

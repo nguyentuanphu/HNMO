@@ -207,7 +207,8 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
+if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
+    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
 {
     launcherOptions.OpenBrowserUrl = null;
 }
@@ -699,6 +700,12 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
+    }
+
+    if (s9Files is not null && SeasonData.ItemTextureSubfolderFor(path) is { } s9ItemTexture
+        && await s9Files.TryServeAsync(context, s9ItemTexture).ConfigureAwait(false))
+    {
+        return;
     }
 
     if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))

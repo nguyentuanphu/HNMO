@@ -26,10 +26,11 @@ when you learn something new about how they work (see the `hnmo` skill).
   draft PR per area (each fix still with its test); GitHub runs every suite on the PR; main merges only on green checks
   and runs the full suites once per merge batch.
 - **Report:** say what was verified and what wasn't; give download links for builds.
-- **No hub reports from tests:** before running the HNMO server in tests, set `HNMO_DEVELOPER_HUB` to empty (`off` on
+- **No hub reports from tests & local demo stack:** before running the HNMO server in tests, set `HNMO_DEVELOPER_HUB` to empty (`off` on
   Windows, which drops empty variables). That covers the packaged folder, the demo server, the bridge, CI and every
   headless Chromium run. A server that runs more than 10 minutes otherwise sends setup and weekly reports to the real
   hub as if it were a host. Real hosts' `start-hnmo.sh` / `Start HNMO.bat` don't set it and keep reporting.
+  For local dev/E2E without touching live ports (`44405/44406/8080/8095`), use `HNMO_PORT_OFFSET=3000` (game `47405/47406`, admin `18095`, web bridge `18081`).
 
 ## Layout
 
@@ -70,10 +71,12 @@ A release is not finished when the package workflow is green. In this order:
      can show conflicts even though its tree already contains everything. Run `git merge origin/main`, resolve
      conflicts hunk by hunk, and run the tests on the merged tree. Never use `-s ours` and never force-push.
 3. The `HNMO package` workflow on `main` (a push; a manual run only builds and tests) builds the folder and starts it on
-   Windows, Linux and macOS. Then its release job, from those same tested artifacts, uploads `releases/<version>/` to
-   Cloudflare R2 with `client/web/tools/hnmo/upload-release.sh`: HNMO.zip, HNMO-macos.zip, HNMO-linux.deb and the
-   `files/<sha256>` objects first, `manifest.json` last (a manifest means a complete release). It fails without the R2
-   secrets, and with `version_conflict` if that version is already stored with other bytes. Check the run is green.
+   Windows, Linux and macOS. Then its release job, from those same tested artifacts, signs `manifest.json` via the hub's
+   `POST /api/release-sign` (`manifest.json.sig`, Ed25519) and uploads `releases/<version>/` to Cloudflare R2 (served
+   via `https://download.hnmo.au`) with `client/web/tools/hnmo/upload-release.sh`: `HNMO.zip`, `HNMO-macos.zip`,
+   `HNMO-linux.deb` and `files/<sha256>` objects first, `manifest.json` and `manifest.json.sig` last. It fails without
+   the R2 secrets, and with `version_conflict` if that version is already stored with other bytes. Check the run is green.
+   When packaging `Data_S9`, run `client/web/tools/hnmo/check-s9-leak.py` on the output so no forbidden S9/client leaks ship.
 4. **Latest release on the hub** (downloads at `hnmo.au/download`, `/api/latest` and servers' update checks
    read this tag, not R2; skipping it made players download 1.0.0 after 1.0.1 was out). Automatic when the secrets exist:
    the release job's next step (`client/web/tools/hnmo/publish-latest.sh`) signs `{tag, timestamp}` and calls the hub's

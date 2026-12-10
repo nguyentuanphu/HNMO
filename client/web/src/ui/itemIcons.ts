@@ -111,7 +111,7 @@ export async function drawItem(canvas: HTMLCanvasElement, item: Item, { spin = n
   const context = canvas.getContext('2d')!;
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (!model) return false;
-  const display: InventoryDisplay = itemModel(item.group, item.number)?.inventory ?? {};
+  const display: InventoryDisplay = itemModel(item.group, item.number, item.level ?? 0)?.inventory ?? {};
   const [rx, ry, rz] = display.rotation ?? DEFAULT_ROTATION;
   const scene = new THREE.Scene();
   const holder = new THREE.Group();

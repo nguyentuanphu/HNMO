@@ -179,7 +179,7 @@ async function drawMaterial(textureDir: string[], textureName: string, draw: Mes
  * `place`: worn by a character, in a window, or on the ground (some looks differ).
  */
 export async function createItemModel(item: AppearanceItem, place: ItemPlace = 'worn'): Promise<AnimatedModel | null> {
-  const source = itemModel(item.group, item.number);
+  const source = itemModel(item.group, item.number, item.glowLevel ?? 0);
   return source ? createSourceModel(source, item, place) : null;
 }
 

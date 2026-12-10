@@ -34,8 +34,12 @@ if /i "%~1"=="--foreground" goto :window
 if defined HNMO_WINDOW goto :window
 if defined HNMO_CONSOLE goto :window
 if exist "save\hnmo-settings.json" findstr /I /R /C:"\"ConsoleWindow\"[ ]*:[ ]*true" "save\hnmo-settings.json" >nul 2>nul && goto :window
+if exist "launcher\Start HNMO.exe" goto :starttray
 if not exist "launcher\start-hidden.vbs" goto :window
 start "" wscript.exe //nologo "%~dp0launcher\start-hidden.vbs"
+exit /b
+:starttray
+start "" "%~dp0launcher\Start HNMO.exe"
 exit /b
 :window
 if defined HNMO_WINDOW goto :start
