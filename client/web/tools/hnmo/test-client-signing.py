@@ -83,7 +83,8 @@ class ClientSigningTests(unittest.TestCase):
 
     def test_t04_tampered_manifest_fails_verify(self) -> None:
         self._sign()
-        raw = open(self.manifest, 'rb').read().replace(b'1.0.6', b'1.0.7')
+        with open(self.manifest, 'rb') as f:
+            raw = f.read().replace(b'1.0.6', b'1.0.7')
         with open(self.manifest, 'wb') as f:
             f.write(raw)
         with self.assertRaises(ps.VerifyError):
@@ -91,7 +92,8 @@ class ClientSigningTests(unittest.TestCase):
 
     def test_t05_tampered_sig_fails_verify(self) -> None:
         self._sign()
-        sig_doc = json.loads(open(self.sig, encoding='utf-8').read())
+        with open(self.sig, encoding='utf-8') as f:
+            sig_doc = json.load(f)
         sig_doc['signature'] = 'A' * 86 + '=='
         with open(self.sig, 'w', encoding='utf-8') as f:
             json.dump(sig_doc, f)
@@ -124,8 +126,10 @@ class ClientSigningTests(unittest.TestCase):
 
     def test_t09_client_manifest_signature_does_not_verify_as_raw_manifest(self) -> None:
         self._sign()
-        manifest_bytes = open(self.manifest, 'rb').read()
-        _, raw_sig = ps.parse_signature_file(open(self.sig, 'rb').read())
+        with open(self.manifest, 'rb') as f:
+            manifest_bytes = f.read()
+        with open(self.sig, 'rb') as f:
+            _, raw_sig = ps.parse_signature_file(f.read())
         self.assertFalse(ps.verify_signature(manifest_bytes, raw_sig, self.pub1))
 
     def test_t10_manifest_key_id_mismatch_rejected(self) -> None:
