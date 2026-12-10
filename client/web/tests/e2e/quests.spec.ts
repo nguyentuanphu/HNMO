@@ -82,7 +82,12 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   await page.locator('.rml-npc_dialogue .nd-answer-row', { hasText: 'Accept a quest.' }).click();
   await expect.poll(() => texts(page, '.rml-npc_dialogue .nd-answer-row'), OPEN).toContain('1. [Q]Spider Hunt!');
   const availableRows = await texts(page, '.rml-npc_dialogue .nd-answer-row');
-  expect(new Set(availableRows).size).toBe(availableRows.length);
+  const strippedTitles = availableRows.map((row) => row.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+  expect(strippedTitles.filter((title) => title === '[Q]Spider Hunt!')).toHaveLength(1);
+  const packetQuests = await page.evaluate(() => (window as unknown as { __game: { quests?: { log?: { lastNpcQuestPacket?: { group: number; number: number }[] } } } }).__game.quests?.log?.lastNpcQuestPacket ?? []);
+  expect(packetQuests.length).toBeGreaterThan(0);
+  expect(new Set(packetQuests.map((q) => `${q.group}:${q.number}`)).size).toBe(packetQuests.length);
+  expect(packetQuests.filter((q) => q.group === 18 && q.number === 0)).toHaveLength(1);
   await expect(page.locator('.rml-npc_dialogue .nd-line').first()).toContainText('Select a quest.');
 
   // Choosing it (QuestSelectRequest) opens the quest's window with its subject and words; the dialogue closes.
