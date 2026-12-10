@@ -289,7 +289,9 @@ export class Combat {
       if (distance > range) {
         if (!this.hero.isWalking) {
           const near = target ? this.online.cellNextTo(target.cell) : aim;
-          if (near) this.online.walkTo(near, { keepTalk: false, keepAttack: true });
+          if (!near || !this.online.walkTo(near, { keepTalk: false, keepAttack: true })) {
+            this.pendingSkill = null;
+          }
         }
         return;
       }

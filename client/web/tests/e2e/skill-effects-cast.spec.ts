@@ -129,32 +129,21 @@ for (const hero of HEROES) {
           return g.combat.cast(target, target ? { ...target.cell } : null, skill);
         }, c.skill);
         expect(cast, `${c.name} is castable`).toBe(true);
-        let lastCastAttempt = Date.now();
         await expect.poll(
           () =>
-            page.evaluate(({ skill, retry }) => {
+            page.evaluate((skill) => {
               const w = window as unknown as { __game: G; __skills: number[] };
               if (w.__skills.includes(skill)) return w.__skills;
               const g = w.__game;
-              if (!g.combat.casting || retry) {
-                if (retry && g.combat.casting) g.combat.cancel();
+              if (!g.combat.casting) {
                 const me = g.online.hero;
                 const target = [...g.online.characters.values()].filter((x: G) => x.kind === 'monster' && !x.dead)
                   .sort((a: G, b: G) => Math.hypot(a.cell.x - me.cell.x, a.cell.y - me.cell.y) - Math.hypot(b.cell.x - me.cell.x, b.cell.y - me.cell.y))[0] ?? null;
-                if (target) {
-                  if (Math.hypot(target.cell.x - me.cell.x, target.cell.y - me.cell.y) > 4) {
-                    const near = g.online.cellNextTo(target.cell);
-                    if (near) g.online.walkTo(near);
-                  }
-                  g.combat.cast(target, { ...target.cell }, skill);
-                }
+                if (target) g.combat.cast(target, { ...target.cell }, skill);
               }
               return w.__skills;
-            }, {
-              skill: c.skill,
-              retry: Date.now() - lastCastAttempt > 4_000 ? (() => { lastCastAttempt = Date.now(); return true; })() : false,
-            }),
-          { timeout: 30_000, intervals: [500] },
+            }, c.skill),
+          { timeout: 20_000, intervals: [500] },
         ).toContain(c.skill);
         await page.waitForTimeout(700);
         await page.screenshot({ path: `${SHOTS_DIR}/${hero.class}-${c.name}.png` });
