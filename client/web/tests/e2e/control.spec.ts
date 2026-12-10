@@ -210,3 +210,99 @@ test('launcher serves the full console only inside its primary local admin origi
   await expect(page.locator('#portInfo')).toContainText('44406');
   await expect(page.locator('#hostSignIn')).toHaveCount(0);
 });
+
+test('F1: website setup is removed from account.html and lives on /control with EN + VI and rotate', async ({ page }) => {
+  await page.route('**/portal/status', route => route.fulfill({ json: { ready: false } }));
+  await page.goto('/account.html', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#setupPanel')).toHaveCount(0);
+  await expect(page.locator('#setupForm')).toHaveCount(0);
+
+  const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
+  const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
+  expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
+
+  let ready = false;
+  const setupRequests: { apiKey?: string; rotate?: string }[] = [];
+  await page.unroute('**/portal/status');
+  await page.route('**/portal/status', route => route.fulfill({ json: { ready } }));
+  await page.route('**/portal/setup', async route => {
+    const body = route.request().postDataJSON() as { apiKey?: string; rotate?: string };
+    setupRequests.push(body);
+    if (body.apiKey === 'bad-key') {
+      await route.fulfill({ status: 400, json: { error: 'The game server refused this key (Unauthorized).' } });
+      return;
+    }
+    ready = true;
+    await route.fulfill({ json: { saved: true } });
+  });
+  await page.route('**/api/control/host-account', route => route.fulfill({
+    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+  }));
+
+  await page.goto('about:blank');
+  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
+  await page.click('#langEn');
+  await expect(page.locator('#websiteConnectionCard')).toBeVisible();
+  await expect(page.locator('#wcStatusText')).toHaveText('Not connected');
+  await page.locator('#websiteConnectionCard').screenshot({ path: 'test-results/f1-control-not-connected-en.png' });
+
+  await page.fill('#wcApiKey', 'bad-key');
+  await page.click('#wcSubmit');
+  await expect(page.locator('#wcMessage')).toContainText('The game server refused this key');
+
+  await page.fill('#wcApiKey', 'valid-key-123');
+  await page.click('#wcSubmit');
+  await expect(page.locator('#wcMessage')).toContainText('Saved. Registration is ready.');
+  await expect(page.locator('#wcStatusText')).toHaveText('Connected');
+  await expect(page.locator('#btnWcReplace')).toBeVisible();
+
+  await page.click('#btnWcReplace');
+  await expect(page.locator('#wcSetupBox')).toBeVisible();
+  await page.fill('#wcApiKey', 'rotated-key-456');
+  await page.click('#wcSubmit');
+  expect(setupRequests.at(-1)).toEqual({ apiKey: 'rotated-key-456', rotate: 'true' });
+
+  await page.click('#langVi');
+  await expect(page.locator('#wcStatusText')).toHaveText('Đã kết nối');
+  await expect(page.locator('#btnWcReplace')).toHaveText('Thay khóa');
+  await page.locator('#websiteConnectionCard').screenshot({ path: 'test-results/f1-control-connected-vi.png' });
+});
+
+test('F2: host account setup requires reading and accepting the developer disclaimer in EN + VI', async ({ page }) => {
+  const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
+  const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
+  expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
+
+  let postedBody: Record<string, unknown> | null = null;
+  await page.route('**/api/control/host-account', async route => {
+    if (route.request().method() === 'POST') {
+      postedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ status: 400, json: { status: 'InvalidName' } });
+      return;
+    }
+    await route.fulfill({ json: { adminReachable: true, needsFirstAccount: true, databaseReady: true } });
+  });
+
+  await page.goto('about:blank');
+  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
+  await page.click('#langEn');
+  await expect(page.locator('#hostAccountCard')).toBeVisible();
+  await expect(page.locator('#haDisclaimerBox')).toContainText('HNMO Developments only develops the HNMO software.');
+  await expect(page.locator('#haSubmit')).toBeDisabled();
+  await page.locator('#hostAccountCard').screenshot({ path: 'test-results/f2-host-account-en.png' });
+
+  await page.click('#langVi');
+  await expect(page.locator('#haDisclaimerBox')).toContainText('HNMO Developments chỉ phát triển phần mềm HNMO.');
+  await expect(page.locator('#haSubmit')).toBeDisabled();
+  await page.locator('#hostAccountCard').screenshot({ path: 'test-results/f2-host-account-vi.png' });
+
+  await page.fill('#haEmail', 'host@example.com');
+  await page.fill('#haPassword', 'very-strong-host-pass');
+  await page.fill('#haConfirm', 'very-strong-host-pass');
+  await page.check('#haDisclaimerCheck');
+  await expect(page.locator('#haSubmit')).toBeEnabled();
+  await page.click('#haSubmit');
+
+  await expect.poll(() => postedBody).not.toBeNull();
+  expect(postedBody).toMatchObject({ disclaimerAccepted: true, disclaimerVersion: '2026-12-10' });
+});

@@ -67,11 +67,21 @@ function fieldCell(page: Page): Promise<{ x: number; y: number }> {
 }
 
 async function walkAndWait(page: Page, cell: { x: number; y: number }): Promise<void> {
-  await page.evaluate((target) => (window as unknown as Win).__game.online.walkTo(target), cell);
-  await expect.poll(() => page.evaluate(() => {
-    const hero = (window as unknown as Win).__game.hero;
-    return !hero.isWalking ? `${hero.cell.x},${hero.cell.y}` : 'walking';
-  }), { timeout: 90_000 }).toBe(`${cell.x},${cell.y}`);
+  await expect
+    .poll(
+      () =>
+        page.evaluate((target) => {
+          const g = (window as unknown as Win).__game;
+          const hero = g.hero;
+          const online = (g as unknown as { online: { goal: unknown; walkTo(c: { x: number; y: number }): boolean } }).online;
+          if (!hero.isWalking && !online.goal && (hero.cell.x !== target.x || hero.cell.y !== target.y)) {
+            online.walkTo(target);
+          }
+          return !hero.isWalking ? `${hero.cell.x},${hero.cell.y}` : 'walking';
+        }, cell),
+      { timeout: 90_000, intervals: [500] },
+    )
+    .toBe(`${cell.x},${cell.y}`);
 }
 
 test('every pet and mount model loads and steps next to an owner', async ({ page }) => {

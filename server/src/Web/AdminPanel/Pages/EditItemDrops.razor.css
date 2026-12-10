@@ -1,9 +1,10 @@
 .item-drops-toolbar {
     position: sticky;
-    top: 0;
-    z-index: 10;
+    top: var(--hn-header-height, 3.5rem);
+    z-index: 20;
     padding: 0.5rem 0;
-    background-color: var(--bs-body-bg, #fff);
+    background-color: var(--hn-surface, var(--bs-body-bg, #fff));
+    border-bottom: 1px solid var(--hn-border, rgba(0, 0, 0, 0.08));
 }
 
 .monster-max-drops {

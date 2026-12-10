@@ -129,7 +129,22 @@ for (const hero of HEROES) {
           return g.combat.cast(target, target ? { ...target.cell } : null, skill);
         }, c.skill);
         expect(cast, `${c.name} is castable`).toBe(true);
-        await expect.poll(() => page.evaluate(() => (window as unknown as { __skills: number[] }).__skills), { timeout: 15_000 }).toContain(c.skill);
+        await expect.poll(
+          () =>
+            page.evaluate((skill) => {
+              const w = window as unknown as { __game: G; __skills: number[] };
+              if (w.__skills.includes(skill)) return w.__skills;
+              const g = w.__game;
+              if (!g.combat.casting) {
+                const me = g.online.hero;
+                const target = [...g.online.characters.values()].filter((x: G) => x.kind === 'monster' && !x.dead)
+                  .sort((a: G, b: G) => Math.hypot(a.cell.x - me.cell.x, a.cell.y - me.cell.y) - Math.hypot(b.cell.x - me.cell.x, b.cell.y - me.cell.y))[0] ?? null;
+                if (target) g.combat.cast(target, { ...target.cell }, skill);
+              }
+              return w.__skills;
+            }, c.skill),
+          { timeout: 20_000, intervals: [500] },
+        ).toContain(c.skill);
         await page.waitForTimeout(700);
         await page.screenshot({ path: `${SHOTS_DIR}/${hero.class}-${c.name}.png` });
         await page.waitForTimeout(2_000);

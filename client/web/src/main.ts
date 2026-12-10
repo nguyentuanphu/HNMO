@@ -101,7 +101,7 @@ import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './u
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
 import { confirmInGame } from './ui/confirmDialog.js';
-import { installExtraNpcWindows } from './ui/npcWindows.js';
+import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -141,7 +141,7 @@ import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, CLASSES } from './net/session.js';
+import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
@@ -319,6 +319,9 @@ export interface GameState {
   perfReport?: PerfReportWindow;
   /** What tests and the console reach in the dev build and the packaged bundle alike. */
   debug?: GameDebug;
+  /** Actions to leave the current world (shared by PC tools/settings and phone menu). */
+  switchCharacter?: () => void;
+  switchServer?: () => void;
 }
 
 export interface GameDebug {
@@ -1524,6 +1527,10 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
   classSelect.addEventListener('change', showClass);
   showClass();
   form.querySelector('#randomName')!.addEventListener('click', () => { nameInput.value = randomCharacterName(); });
+  nameInput.addEventListener('input', () => {
+    const cleaned = sanitizeCharacterNameInput(nameInput.value);
+    if (nameInput.value !== cleaned) nameInput.value = cleaned;
+  });
   nameInput.focus();
   const done = (value: { name: string; classIndex: number } | null, resolve: (v: { name: string; classIndex: number } | null) => void) => {
     void characterStage?.showPreview(null);
@@ -1534,7 +1541,8 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
     form.querySelector('#cancelIt')!.addEventListener('click', () => done(null, resolve), { once: true });
     form.querySelector('#createIt')!.addEventListener('click', () => {
       const name = nameInput.value.trim();
-      if (name.length < 4 || name.length > 10) { showError(new Error('A character name has 4 to 10 letters or digits.')); return; }
+      const invalid = validateCharacterName(name, currentLanguage());
+      if (invalid) { showError(new Error(invalid)); return; }
       if (!creatable[Number(classSelect.value)]) return;
       ui.loginError.hidden = true;
       done({ name, classIndex: Number(classSelect.value) }, resolve);
@@ -3445,7 +3453,18 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); },
   });
   const talkBeforeKanturu = online.onTalk;
-  online.onTalk = (npc) => { talkBeforeKanturu?.(npc); kanturuGateway.talkedTo(npc); };
+  online.onTalk = (npc) => {
+    talkBeforeKanturu?.(npc);
+    kanturuGateway.talkedTo(npc);
+    if (npc.monsterNumber !== null) {
+      void openClientNpcDialog(npc.monsterNumber, {
+        inventory,
+        send: (name, fields) => connection.send('ClientToServer', name, fields),
+        message: (text) => chat.add(text, 'system'),
+        heroMoney: () => inventory.money,
+      });
+    }
+  };
   // The master level and skill tree (A, the character window's button; ui/masterLevelWindow.ts).
   setupMasterLevel({ connection, classNumber: character.classNumber ?? character.classIndex * 4, classIndex: character.classIndex, stats, skills, inventory, hud, characterWindow, earlyPackets, click: () => sounds.click(), closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); } });
   partyList = new PartyList(party, {
@@ -3487,13 +3506,38 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!yes) return;
       leavingPage = true; // the server closes the connection after the logout: no reconnect
       try { connection.send('ClientToServer', 'LogOut', { Type: logOutType }); } catch { /* closing */ }
+      if (logOutType === 2) {
+        clearResumePlan();
+        const controller = new AbortController();
+        void reconnectTicket({ ...comeBack, character: '', attempt: 0, lostAt: Date.now() }, controller.signal)
+          .then((entry) => {
+            if (entry !== 'signed-out') {
+              location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
+              location.reload();
+              return;
+            }
+            if (reconnectPassword) {
+              savePasswordSwitch(reconnectPassword, false);
+              location.reload();
+              return;
+            }
+            location.href = '/index.html?session=ended';
+          })
+          .catch(() => {
+            if (reconnectPassword) savePasswordSwitch(reconnectPassword, false);
+            location.reload();
+          });
+        return;
+      }
       window.setTimeout(() => window.location.reload(), 120);
     });
   };
+  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn máy chủ?' : 'Return to the server selection screen?');
+  state.switchServer = doSwitchServer;
   const sysMenu = new SysMenu({
     click: () => sounds.click(),
-    onExitGame: () => leaveWorld(0, 'Are you sure you want to exit the game?'),
-    onSelectServer: () => leaveWorld(2, 'Return to the server selection screen?'),
+    onExitGame: () => leaveWorld(0, currentLanguage() === 'vi' ? 'Bạn có chắc muốn thoát game?' : 'Are you sure you want to exit the game?'),
+    onSelectServer: doSwitchServer,
     onOptions: () => { void gameOptionsWindow?.open(); },
   });
   state.sysMenu = sysMenu;
@@ -3692,7 +3736,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         chat.add(`Self-repair requested for ${slots.length} equipped item(s) (2.5× cost).`, 'system');
       });
     },
-    switchCharacter: () => {
+    switchCharacter: state.switchCharacter = () => {
       const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };
       saveResumePlan(switchPlan);
       leavingPage = true;
@@ -3702,10 +3746,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         .then((entry) => {
           if (entry !== 'signed-out') {
             location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
+          } else if (reconnectPassword) {
+            savePasswordSwitch(reconnectPassword, true);
           }
           location.reload();
         })
         .catch(() => {
+          if (reconnectPassword) savePasswordSwitch(reconnectPassword, true);
           location.reload();
         });
     },
@@ -3879,6 +3926,25 @@ let websiteSessionRevision = 0;
 window.addEventListener('hnmo-website-session-changed', () => { websiteSessionRevision++; });
 /** The return to the server choice after Cancel (one at a time), with its own abort. */
 let returnToChoice: AbortController | null = null;
+const PASSWORD_SWITCH_KEY = 'hnmo.passwordSwitch';
+
+function savePasswordSwitch(auth: { account: string; password: string }, resume: boolean): void {
+  try { sessionStorage.setItem(PASSWORD_SWITCH_KEY, JSON.stringify({ ...auth, resume })); } catch { /* ignore */ }
+}
+
+function consumePasswordSwitch(): { account: string; password: string; resume: boolean } | null {
+  try {
+    const raw = sessionStorage.getItem(PASSWORD_SWITCH_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PASSWORD_SWITCH_KEY);
+    const parsed = JSON.parse(raw) as { account?: unknown; password?: unknown; resume?: unknown };
+    if (typeof parsed.account !== 'string' || typeof parsed.password !== 'string') return null;
+    return { account: parsed.account, password: parsed.password, resume: parsed.resume === true };
+  } catch {
+    return null;
+  }
+}
+
 /** A password login's account and password, in this page only (a reconnect without a website session signs in with it). */
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
@@ -4217,8 +4283,10 @@ function initLogin() {
     return form;
   };
 
-  const pendingTicket = readTicketFromHash();
-  if (pendingTicket) {
+  let ticketStarted = false;
+  const startPendingTicket = (pendingTicket: NonNullable<ReturnType<typeof readTicketFromHash>>): void => {
+    if (ticketStarted) return;
+    ticketStarted = true;
     // Entering with the website's ticket: nothing of the login screen shows, only what comes next (index.html).
     document.body.classList.add('ticket-entry');
     const form: LoginSettings = {
@@ -4243,10 +4311,41 @@ function initLogin() {
     } else {
       startGame(async () => playOnline(await resolveConnectPort(form, true), pendingTicket.ticket, pendingTicket.go));
     }
+  };
+
+  const pendingTicket = readTicketFromHash();
+  if (pendingTicket) {
+    startPendingTicket(pendingTicket);
+  } else {
+    const pwSwitch = consumePasswordSwitch();
+    if (pwSwitch) {
+      ticketStarted = true;
+      document.body.classList.add('ticket-entry');
+      const form: LoginSettings = {
+        username: pwSwitch.account,
+        password: pwSwitch.password,
+        host: String(initial.host),
+        port: String(initial.port),
+        relay: String(initial.relay),
+      };
+      const plan = pwSwitch.resume ? loadResumePlan(pwSwitch.account) : null;
+      if (plan) {
+        resuming = plan;
+        showReconnectBox('page').set('connecting');
+        startGame(async () => playOnline({ ...(await resolveConnectPort(form)), relay: plan.relay }, undefined, undefined, plan));
+      } else {
+        startGame(async () => playOnline(await resolveConnectPort(form)));
+      }
+    }
   }
+  window.addEventListener('hashchange', () => {
+    const ticket = readTicketFromHash();
+    if (ticket) startPendingTicket(ticket);
+  });
 
   ui.loginForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    ticketStarted = true;
     // The form's text inputs, by name.
     const data = new FormData(ui.loginForm);
     const field = (name: keyof LoginSettings) => String(data.get(name) ?? '');
@@ -4279,6 +4378,9 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
+    canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
+    switchCharacter: () => { state.switchCharacter?.(); },
+    switchServer: () => { state.switchServer?.(); },
   },
 );
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
@@ -4306,6 +4408,20 @@ if (hudTools && hudToolsToggle) {
     setToolsExpanded(!hudTools.classList.contains('expanded'));
   });
   document.getElementById('guideButton')?.addEventListener('click', () => setToolsExpanded(false));
+  const switchCharacterButton = document.getElementById('switchCharacterButton');
+  if (switchCharacterButton) {
+    const updateSwitchBtn = () => {
+      const label = currentLanguage() === 'vi' ? 'Đổi nhân vật' : 'Switch character';
+      switchCharacterButton.title = label;
+      switchCharacterButton.setAttribute('aria-label', label);
+    };
+    updateSwitchBtn();
+    onLanguageChange(updateSwitchBtn);
+    switchCharacterButton.addEventListener('click', () => {
+      setToolsExpanded(false);
+      state.switchCharacter?.();
+    });
+  }
   document.getElementById('settingsButton')?.addEventListener('click', () => setToolsExpanded(false));
   document.getElementById('hnmoBugButton')?.addEventListener('click', () => setToolsExpanded(false));
   document.addEventListener('pointerdown', (e) => {

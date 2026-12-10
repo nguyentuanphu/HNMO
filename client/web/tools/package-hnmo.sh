@@ -373,6 +373,24 @@ if [ "$WITH_DATA" = 1 ]; then
   find "$OUT/Data" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
   DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_AFTER_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
+
+  if [ -d "$OUT/Data_S9" ]; then
+    S9_BEFORE_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
+    S9_BEFORE_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+    S9_ALLOWLIST_FILE="$(mktemp)"
+    echo "Building web Data_S9 allowlist and packing Data_S9/packs"
+    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
+    if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+      echo "Converting Data_S9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+      node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data_S9" "$S9_ALLOWLIST_FILE"
+    fi
+    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE"
+    rm -f "$S9_ALLOWLIST_FILE"
+    find "$OUT/Data_S9" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
+    S9_AFTER_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
+    S9_AFTER_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+  fi
 else
   mkdir -p "$OUT/Data"
 fi
@@ -466,7 +484,7 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["bu
 echo ""
 echo "Package summary ($OUT):"
 printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
-for dir in Data server web postgres licenses; do
+for dir in Data Data_S9 server web postgres licenses; do
   if [ -d "$OUT/$dir" ]; then
     fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
     mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
@@ -476,6 +494,10 @@ done
 if [ -n "${DATA_BEFORE_FILES:-}" ]; then
   printf '  Data before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
     "$DATA_BEFORE_FILES" "$DATA_BEFORE_MB" "$DATA_AFTER_FILES" "$DATA_AFTER_MB"
+fi
+if [ -n "${S9_BEFORE_FILES:-}" ]; then
+  printf '  Data_S9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
+    "$S9_BEFORE_FILES" "$S9_BEFORE_MB" "$S9_AFTER_FILES" "$S9_AFTER_MB"
 fi
 if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then
   printf '  server/wwwroot before: %s files, %s MB -> after: %s files, %s MB\n' \

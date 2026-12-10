@@ -498,7 +498,7 @@ The desktop code stays the reference for how the classic game behaves (parity ru
   `--Launcher:ArenaEnabled=true` to see the Arena column.
 
 ## Developer hub (2026-11-20)
-- The hub is the Netlify site `hnmobug` (https://hnmobug.netlify.app); its production deploy follows the hub repo's
+- The hub is the Netlify site `hnmobug` (https://hnmo.au; https://hnmobug.netlify.app also answers); its production deploy follows the hub repo's
   working branch. Visitor access must protect non-production deploys only (all deploys = 401 for HNMO servers).
   The Netlify MCP tools can read deploys, function logs (observability) and change visitor access.
 - The hub allows 3 licence requests per computer and per address a Sydney day: don't probe /api/request with curl.

@@ -9,6 +9,7 @@ import { enterWorld, expectNoPageErrors } from './helpers.js';
 interface Npc { id: number; kind: string; monsterNumber: number | null; cell: { x: number; y: number } }
 interface QuestGame {
   online: { characters: Map<number, Npc>; hero: { cell: { x: number; y: number } }; walkTo(cell: { x: number; y: number }): boolean; talkTo(npc: unknown): void; say(text: string): void };
+  combat: { attack(target: unknown): void };
 }
 type Win = Window & { __game: QuestGame };
 
@@ -80,6 +81,8 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   // "Accept a quest." asks the server for the NPC's quests (AvailableQuestsRequest): Spider Hunt and "Go back."
   await page.locator('.rml-npc_dialogue .nd-answer-row', { hasText: 'Accept a quest.' }).click();
   await expect.poll(() => texts(page, '.rml-npc_dialogue .nd-answer-row'), OPEN).toContain('1. [Q]Spider Hunt!');
+  const availableRows = await texts(page, '.rml-npc_dialogue .nd-answer-row');
+  expect(new Set(availableRows).size).toBe(availableRows.length);
   await expect(page.locator('.rml-npc_dialogue .nd-line').first()).toContainText('Select a quest.');
 
   // Choosing it (QuestSelectRequest) opens the quest's window with its subject and words; the dialogue closes.
@@ -111,6 +114,21 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), OPEN).toContain('Mon.: Spider x 0/10');
   expect(await texts(page, '.rml-my_quest_info .quest-content-row')).toContain('Spider Hunt!');
   await page.screenshot({ path: 'test-results/quests-info.png' });
+
+  // G1: Killing a Spider outside Lorencia updates the open quest window from 0/10 to 1/10 without reopening.
+  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 185, y: 128 }));
+  await expect.poll(async () => {
+    await page.evaluate(() => {
+      const g = (window as unknown as Win).__game;
+      const { x, y } = g.online.hero.cell;
+      const spiders = [...g.online.characters.values()].filter((c) => c.monsterNumber === 3);
+      spiders.sort((a, b) => Math.hypot(a.cell.x - x, a.cell.y - y) - Math.hypot(b.cell.x - x, b.cell.y - y));
+      if (spiders[0]) g.combat.attack(spiders[0]);
+      else g.online.walkTo({ x: 185, y: 128 });
+    });
+    return await texts(page, '.rml-my_quest_info .quest-content-row');
+  }, { timeout: 60_000, intervals: [1_500] }).toContain('Mon.: Spider x 1/10');
+  await page.screenshot({ path: 'test-results/quests-info-after-kill.png' });
 
   // Giving up (QuestCancelRequest, after the question) takes it off the list.
   await giveUpAll(page);
