@@ -173,6 +173,44 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  # Official signing (Ed25519) of the desktop client, on a push to main only (J8, owner 2026-12-10): the hub signs
+  # "HNMO-CLIENT-MANIFEST-V1" + newline + HNMO-client.manifest.json (kind client-manifest; the manifest holds the zip's SHA-256,
+  # version, commit and key id), and the answer is verified with the key embedded in the repository before it is kept.
+  sign-client:
+    needs: client
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-signing
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-client
+      - name: Sign HNMO-client.zip through the hub and verify it
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          sha256sum -c HNMO-client.zip.sha256
+          version="$(tr -d '[:space:]' < VERSION)"
+          python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip HNMO-client.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig
+          python3 client/web/tools/package-signing.py verify-client --zip HNMO-client.zip --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig --version "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client-signed
+          path: |
+            HNMO-client.zip
+            HNMO-client.zip.sha256
+            HNMO-client.manifest.json
+            HNMO-client.manifest.json.sig
+          retention-days: 14
+          compression-level: 0
+
   # Official signing (Ed25519) of the built folder, on a push to main only. The developer hub makes and holds the
   # signing key; GitHub holds no signing key. The job asks the hub to sign (POST /api/release-sign, authenticated with
   # RELEASE_PUBLISH_KEY) and runs in the environment "release-signing" (deployment branch: main only; no required
@@ -456,8 +494,8 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, macos-package, windows-start, linux-start, macos-start, client]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
+    needs: [sign, macos-package, windows-start, linux-start, macos-start, client, sign-client]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -471,7 +509,7 @@ jobs:
           name: HNMO-macos
       - uses: actions/download-artifact@v4
         with:
-          name: HNMO-client
+          name: HNMO-client-signed
       - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
         run: |
           unzip -q HNMO.zip -d tested
