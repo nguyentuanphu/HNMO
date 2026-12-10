@@ -255,7 +255,8 @@ function writeValue(key: string, value: string): void {
 }
 
 /** The grouped menu (left: groups, right: buttons); keys and window events as the desktop's keys open them. */
-interface MenuEntry { icon: string; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
+interface MenuEntry { icon: string; svg?: string; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
+const BUG_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5 7.5 3M15 5.5 16.5 3"/><circle cx="12" cy="7.5" r="2.5" fill="currentColor" stroke="none"/><ellipse cx="12" cy="14.5" rx="5.5" ry="6.5"/><path d="M12 8.5v12.5M6.5 12H4m2.5 3.5H3.5M7.5 19l-2 1.5M17.5 12H20m-2.5 3.5h3M16.5 19l2 1.5"/><circle cx="9.7" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="9.7" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="16.8" r="1" fill="currentColor" stroke="none"/></svg>';
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
     { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
@@ -308,7 +309,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', run: (hud) => hud.openGuideFromMenu() },
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
-    { icon: '!', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
+    { icon: 'BUG', svg: BUG_ICON_SVG, en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
   ] },
   { id: 'switchChar', entries: [
     { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
@@ -1743,7 +1744,8 @@ export class MobileHud {
         if (entry.key) b.dataset.key = entry.key;
         const icon = document.createElement('span');
         icon.className = 'mh-menu-icon';
-        icon.textContent = entry.icon;
+        if (entry.svg) icon.innerHTML = entry.svg;
+        else icon.textContent = entry.icon;
         const name = document.createElement('span');
         name.textContent = vi ? entry.vi : entry.en;
         b.append(icon, name);

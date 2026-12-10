@@ -424,7 +424,7 @@ async function showSignedIn(): Promise<void> {
   for (const id of ['play', 'gift', 'resets', 'safety']) element(id).hidden = false;
   element('accountDashboard').hidden = false; element('accountPanels').hidden = false; element('accountToolbar').hidden = false;
   element('accountDashboard').classList.add('authenticated');
-  element('registerForm').hidden = true; element('setupPanel').hidden = true;
+  element('registerForm').hidden = true;
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);

@@ -5,10 +5,11 @@ import { test, expect } from '@playwright/test';
 import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface NewSkillsGame {
+  world?: { flags: Uint8Array };
   skills: { count: number; skillAt(index: number): number };
   combat: { cast(target: unknown, cell: { x: number; y: number } | null, skill?: number): boolean };
   buffs: { has(id: number, buff: number): boolean };
-  online: { playerId: number; say(text: string): void; walkTo(cell: { x: number; y: number }): void; hero: { isWalking: boolean; cell: { x: number; y: number } } };
+  online: { playerId: number; say(text: string): void; walkTo(cell: { x: number; y: number }): boolean; goal: { x: number; y: number } | null; hero: { isWalking: boolean; cell: { x: number; y: number } } };
   effects?: { counts(): { effects: number; particles: number; joints: number; sprites: number }; root: { children: { name: string }[] } };
   mapNumber: number | null;
 }
@@ -23,12 +24,40 @@ test('a Dark Knight has its new skills by level and casts them', async ({ page }
   // Learnt on entering (levels 80, 150, 220).
   const known = () => game(page, (g) => { const list: number[] = []; for (let i = 0; i < 80; i++) { const s = g.skills.skillAt(i); if (s) list.push(s); } return list; });
   await expect.poll(async () => (await known()).filter((s) => s >= 700 && s <= 702).sort(), { timeout: 60_000 }).toEqual([700, 701, 702]);
-  // Out of town (no skills in a safe zone). Wait for moveAndLand so an already-in-Lorencia warp settles first.
+  // Out of town (no skills in a safe zone). Wait for moveAndLand so an already-in-Lorencia warp settles first,
+  // then BFS on world.flags for a walkable cell 4 steps outside the safe zone (0x01) and walk until we are outside it.
   await moveAndLand(page, 'lorencia');
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
-    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
-    await expect.poll(() => game(page, (g) => g.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
-  }
+  const fieldTarget = await game(page, (g) => {
+    const flags = g.world!.flags;
+    const start = g.online.hero.cell;
+    const seen = new Set<number>([start.y * 256 + start.x]);
+    const queue = [{ x: start.x, y: start.y, outside: 0 }];
+    while (queue.length) {
+      const cell = queue.shift()!;
+      const outside = (flags[cell.y * 256 + cell.x] & 0x01) === 0 ? cell.outside + 1 : 0;
+      if (outside >= 4) return { x: cell.x, y: cell.y };
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = cell.x + dx, y = cell.y + dy;
+        if (x < 0 || y < 0 || x > 255 || y > 255 || seen.has(y * 256 + x) || (flags[y * 256 + x] & 0x0c)) continue;
+        seen.add(y * 256 + x);
+        queue.push({ x, y, outside });
+      }
+    }
+    return { x: 180, y: 127 };
+  });
+  await expect
+    .poll(
+      () =>
+        page.evaluate((target) => {
+          const g = (window as unknown as Win).__game;
+          const { x, y } = g.online.hero.cell;
+          const outsideSafe = (g.world!.flags[y * 256 + x] & 0x01) === 0;
+          if (!g.online.hero.isWalking && !g.online.goal && !outsideSafe) g.online.walkTo(target);
+          return outsideSafe && !g.online.hero.isWalking;
+        }, fieldTarget),
+      { timeout: 60_000, intervals: [500] },
+    )
+    .toBe(true);
   // Iron Guard: the buff on the hero and on the strip.
   expect(await game(page, (g) => g.combat.cast(null, { ...g.online.hero.cell }, 702))).toBe(true);
   await expect.poll(() => game(page, (g) => g.buffs.has(g.online.playerId, 180)), { timeout: 30_000 }).toBe(true);

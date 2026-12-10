@@ -4,7 +4,7 @@
 // chat when the player enters the game. No screenshots (owner's choice, 2026-11-20).
 
 import { read, type PacketValues } from '../net/packets.js';
-import { currentLanguage } from '../i18n.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
 /** A report of the player, as the server lists it. */
@@ -127,14 +127,23 @@ export function isBugReportShortcut(event: Pick<KeyboardEvent, 'code' | 'altKey'
   return event.code === 'KeyB' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
+function updateBugButtonLabel(button: HTMLElement): void {
+  const title = tx('Report a bug (Alt+B)', 'Báo lỗi (Alt+B)');
+  button.title = title;
+  button.setAttribute('aria-label', tx('Report a bug', 'Báo lỗi'));
+}
+
 /**
- * The 🐞 button for PCs and Macs, in the drawer of the top bar's ⚙, next to the guide's "i" (index.html; phones have it in their
- * menus).
+ * The ladybug bug-report button for PCs and Macs, in the drawer of the top bar's ⚙, next to the guide's "i"
+ * (index.html; phones have it in their menus).
  */
 function installDesktopButton(toggle: () => void): void {
   const button = document.getElementById('hnmoBugButton');
-  if (!button || button.dataset.bound) return;
+  if (!button) return;
+  updateBugButtonLabel(button);
+  if (button.dataset.bound) return;
   button.dataset.bound = '1';
+  onLanguageChange(() => updateBugButtonLabel(button));
   // The world below shouldn't take the click as a walk.
   button.addEventListener('pointerdown', (event) => { event.stopPropagation(); });
   button.addEventListener('click', (event) => { event.stopPropagation(); button.blur(); toggle(); });

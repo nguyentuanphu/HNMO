@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sanitizeCharacterNameInput, validateCharacterName } from '../public/js/net/session.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(__dirname, '..');
+
+test('A2: character name input strips spaces/symbols and validates 3-10 alphanumeric chars in EN and VI', () => {
+  assert.equal(sanitizeCharacterNameInput('Rhoen73 as'), 'Rhoen73as');
+  assert.equal(sanitizeCharacterNameInput('Ab!@#123456789'), 'Ab12345678');
+  assert.equal(validateCharacterName('Rhoen73', 'en'), null);
+  assert.equal(validateCharacterName('Abc', 'en'), null);
+  assert.equal(validateCharacterName('Rhoen73 as', 'en'), 'Names can use only letters and numbers, 3–10 characters.');
+  assert.equal(validateCharacterName('Ab', 'vi'), 'Tên nhân vật chỉ được dùng chữ cái và chữ số, 3–10 ký tự.');
+  assert.equal(validateCharacterName('12345678901', 'en'), 'Names can use only letters and numbers, 3–10 characters.');
+});
+
+test('A1: enterGame reloads with new hash when already on /index.html or /', async () => {
+  const prevWindow = globalThis.window;
+  const prevLocation = globalThis.location;
+  const prevFetch = globalThis.fetch;
+  const prevBroadcastChannel = globalThis.BroadcastChannel;
+  const prevTimeout = AbortSignal.timeout;
+  try {
+    let reloaded = 0;
+    const loc = {
+      origin: 'http://127.0.0.1:18081',
+      href: 'http://127.0.0.1:18081/index.html',
+      pathname: '/index.html',
+      hash: '',
+      reload() { reloaded += 1; },
+    };
+    globalThis.BroadcastChannel = undefined;
+    AbortSignal.timeout = () => new AbortController().signal;
+    globalThis.window = {
+      dispatchEvent() { return true; },
+      fetch: async (input) => {
+        const url = String(input);
+        if (url.endsWith('/portal/session')) {
+          return new Response(JSON.stringify({ authenticated: true }), { status: 200 });
+        }
+        if (url.endsWith('/portal/login-ticket')) {
+          return new Response(JSON.stringify({ ticket: 't123', loginName: 'test400' }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      },
+    };
+    globalThis.location = loc;
+    globalThis.fetch = globalThis.window.fetch;
+
+    const { enterGame } = await import('../public/js/websiteSession.js');
+    await enterGame();
+    assert.equal(reloaded, 1);
+    assert.match(loc.hash, /ticket=t123/);
+    assert.match(loc.hash, /account=test400/);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.location = prevLocation;
+    globalThis.fetch = prevFetch;
+    globalThis.BroadcastChannel = prevBroadcastChannel;
+    AbortSignal.timeout = prevTimeout;
+  }
+});
+
+test('A3/A4/A5: index.html has ladybug SVG on #hnmoBugButton, #switchCharacterButton, and aligned .hud rules', () => {
+  const html = fs.readFileSync(path.join(webRoot, 'public/index.html'), 'utf8');
+  assert.match(html, /id="hnmoBugButton"[^>]*><svg\b/);
+  assert.doesNotMatch(html, /id="hnmoBugButton"[^>]*>!<\/button>/);
+  assert.match(html, /id="switchCharacterButton"/);
+  assert.match(html, /--helper-bar-top/);
+  assert.match(html, /--helper-bar-height/);
+});

@@ -70,9 +70,11 @@ export class AutoPlayBar {
     const box = panel.getBoundingClientRect();
     if (box.width <= 0) return;
     const style = document.documentElement.style;
+    style.setProperty('--helper-bar-top', `${Math.round(box.top)}px`);
     style.setProperty('--helper-bar-right', `${Math.round(box.right)}px`);
     style.setProperty('--helper-bar-middle', `${Math.round(box.top + box.height / 2)}px`);
     style.setProperty('--helper-bar-bottom', `${Math.round(box.bottom)}px`);
+    style.setProperty('--helper-bar-height', `${Math.round(box.height)}px`);
   }
 
   /** The map name and the hero's cell, and whether auto play runs. */

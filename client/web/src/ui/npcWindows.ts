@@ -18,6 +18,13 @@ export const EXTRA_NPC_WINDOW = {
   LUCKY_ITEM: 0x26,
 } as const;
 
+export const CLIENT_DIALOG_NPC = {
+  QUARREL: 407,
+  GATEKEEPER: 408,
+} as const;
+
+const WEREWOLF_BARRACKS_ZEN = 3_000_000;
+
 const EVENT_CHIP_REGISTRATION_RESULT_CODE = 0x94;
 
 export interface NpcWindowCoordinatorOptions {
@@ -33,6 +40,53 @@ interface EventChipResultPacket {
   Result: number;
   RegisteredCount: number;
   RemainingInventoryCount: number;
+}
+
+export interface ClientNpcDialogOptions {
+  inventory: Inventory;
+  send: (name: string, fields: PacketValues) => void;
+  message: (text: string) => void;
+  confirm?: (text: string) => Promise<boolean>;
+  heroMoney?: () => number;
+}
+
+/** Handles client-side NPC confirmation dialogs (Werewolf Quarrel 407, Gatekeeper 408) where the server leaves dialog open without sending NpcWindowResponse. */
+export async function openClientNpcDialog(npcNumber: number, options: ClientNpcDialogOptions): Promise<boolean> {
+  const { inventory, send, message, heroMoney } = options;
+  const confirm = options.confirm ?? confirmInGame;
+  const closeNpc = () => {
+    send('CloseNpcRequest', {});
+    inventory.openWindow = null;
+  };
+
+  if (npcNumber === CLIENT_DIALOG_NPC.QUARREL) {
+    const ok = await confirm('Werewolf Guardsman\n\nEnter the Barracks of Balgass? (3,000,000 Zen)');
+    if (!ok) {
+      closeNpc();
+      return true;
+    }
+    if (heroMoney && heroMoney() < WEREWOLF_BARRACKS_ZEN) {
+      message('You are short of Zen (3,000,000 required).');
+      closeNpc();
+      return true;
+    }
+    send('EnterOnWerewolfRequest', {});
+    inventory.openWindow = null;
+    return true;
+  }
+
+  if (npcNumber === CLIENT_DIALOG_NPC.GATEKEEPER) {
+    const ok = await confirm('Gatekeeper\n\nEnter the Refuge of Balgass?');
+    if (ok) {
+      send('EnterOnGatekeeperRequest', {});
+      inventory.openWindow = null;
+    } else {
+      closeNpc();
+    }
+    return true;
+  }
+
+  return false;
 }
 
 export function installExtraNpcWindows(options: NpcWindowCoordinatorOptions): () => void {
