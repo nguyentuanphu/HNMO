@@ -14,7 +14,6 @@ const copy = {
   googleKnown: ['This Google account is already linked. Sign in below, or set a new game password with Google.', 'Tài khoản Google này đã liên kết. Đăng nhập bên dưới, hoặc đặt mật khẩu game mới bằng Google.'],
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
   startingCoins: ['New accounts receive {0} for the cash shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
-  setupSaved: ['Saved. Registration is ready.', 'Đã lưu. Có thể đăng ký tài khoản.'],
 } as const;
 class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken') { super(key); } }
 let googleCredential = '';
@@ -98,9 +97,6 @@ reset.onsubmit = event => { event.preventDefault(); save.disabled = true; const 
   if (typeof answer.loginName !== 'string') throw new RegistrationError('error'); return finish(answer.loginName, next);
 }).catch(() => { say('google-message', 'error'); }).finally(() => { password.value = ''; save.disabled = false; }); };
 void setupGoogle();
-void fetch('/portal/status').then(response => response.json()).then((status: { ready?: boolean; startingCoins?: string }) => {
-  const onHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  el('setupPanel').hidden = !!status.ready || !onHost;
+void fetch('/portal/status').then(response => response.json()).then((status: { startingCoins?: string }) => {
   if (status.startingCoins) el('welcomeCoins').textContent = t('startingCoins').replace('{0}', status.startingCoins);
 }).catch(() => {});
-el('setupForm').addEventListener('submit', event => { event.preventDefault(); void post('/portal/setup', { apiKey: el<HTMLInputElement>('apiKey').value }).then(() => { say('setupMessage', 'setupSaved'); el<HTMLInputElement>('apiKey').value = ''; }).catch(() => { say('setupMessage', 'error'); }); });

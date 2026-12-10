@@ -60,20 +60,8 @@ public static class HostSetupEndpoints
 
         endpoints.MapPost(
                 FirstAccountPath,
-                async (HttpContext context, FirstAccountRequest request, FirstHostAccountService service) =>
-                {
-                    if (!IsAllowedCaller(context, tokenRequired: false))
-                    {
-                        return Results.StatusCode(StatusCodes.Status403Forbidden);
-                    }
-
-                    var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
-                    context.Response.Headers.CacheControl = "no-store";
-                    var signInToken = created.Status == HostAccountStatus.Done && !string.IsNullOrWhiteSpace(request.Name)
-                        ? service.CreateOneTimeSignInToken(request.Name.Trim())
-                        : null;
-                    return ToResult(created.Status, created.WebsiteKey, signInToken);
-                })
+                async (HttpContext context, FirstAccountRequest request, FirstHostAccountService service)
+                    => await HandleFirstAccountAsync(context, request, service).ConfigureAwait(false))
             .AllowAnonymous()
             .DisableAntiforgery();
 
@@ -232,6 +220,38 @@ public static class HostSetupEndpoints
             ClaimTypes.Name,
             ClaimTypes.Role));
 
+    internal static async Task<IResult> HandleFirstAccountAsync(HttpContext context, FirstAccountRequest request, FirstHostAccountService service)
+    {
+        if (!IsAllowedCaller(context, tokenRequired: false))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!request.DisclaimerAccepted)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        context.Response.Headers.CacheControl = "no-store";
+        if (created.Status == HostAccountStatus.Done)
+        {
+            var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
+            settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
+            settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
+                ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
+                : request.DisclaimerVersion.Trim();
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+        }
+
+        var signInToken = created.Status == HostAccountStatus.Done && !string.IsNullOrWhiteSpace(request.Name)
+            ? service.CreateOneTimeSignInToken(request.Name.Trim())
+            : null;
+        return ToResult(created.Status, created.WebsiteKey, signInToken);
+    }
+
     private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null)
     {
         var code = status switch
@@ -256,7 +276,15 @@ public static class HostSetupEndpoints
     /// <param name="Email">The private e-mail address.</param>
     /// <param name="Password">The password.</param>
     /// <param name="Confirmation">The password again.</param>
-    public sealed record FirstAccountRequest(string? Name, string? Email, string? Password, string? Confirmation);
+    /// <param name="DisclaimerAccepted">Whether the host read and accepted the developer disclaimer.</param>
+    /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
+    public sealed record FirstAccountRequest(
+        string? Name,
+        string? Email,
+        string? Password,
+        string? Confirmation,
+        bool DisclaimerAccepted = false,
+        string? DisclaimerVersion = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>
