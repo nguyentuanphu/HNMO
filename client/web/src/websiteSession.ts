@@ -73,5 +73,11 @@ export async function enterGame(): Promise<void> {
   if (!await hasWebsiteSession()) { location.href = '/account.html?play=1'; return; }
   const entry = await requestLoginTicket();
   if (entry === 'signed-out') { location.href = '/account.html?play=1'; return; }
-  location.href = `/index.html#${new URLSearchParams({ ticket: entry.ticket, account: entry.loginName })}`;
+  const hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName }).toString();
+  if (location.pathname === '/index.html' || location.pathname === '/') {
+    location.hash = hash;
+    location.reload();
+    return;
+  }
+  location.href = `/index.html#${hash}`;
 }

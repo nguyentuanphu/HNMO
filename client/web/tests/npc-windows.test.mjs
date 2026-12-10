@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installExtraNpcWindows, EXTRA_NPC_WINDOW } from '../public/js/ui/npcWindows.js';
+import { installExtraNpcWindows, EXTRA_NPC_WINDOW, openClientNpcDialog, CLIENT_DIALOG_NPC } from '../public/js/ui/npcWindows.js';
 import { MIX_NPC_WINDOWS } from '../public/js/ui/mixWindow.js';
 import { MixType } from '../public/js/game/mixRecipes.js';
 import { write } from '../public/js/net/packets.js';
@@ -95,4 +95,37 @@ test('installExtraNpcWindows handles 0x09 Lahap, 0x19 Stat Re-Initializer, 0x25 
   assert.equal(sent.at(-1).name, 'EventChipExitDialog');
 
   dispose();
+});
+
+test('openClientNpcDialog handles Werewolf Quarrel (407) and Gatekeeper (408) confirm dialogs', async () => {
+  const sent = [];
+  const messages = [];
+  const inventory = { openWindow: null, onChange: () => () => {} };
+  let confirmReply = true;
+  let money = 5_000_000;
+  const opts = {
+    inventory,
+    send: (name, fields) => sent.push({ name, fields }),
+    message: (text) => messages.push(text),
+    confirm: async () => confirmReply,
+    heroMoney: () => money,
+  };
+
+  assert.equal(await openClientNpcDialog(CLIENT_DIALOG_NPC.QUARREL, opts), true);
+  assert.equal(sent.at(-1).name, 'EnterOnWerewolfRequest');
+
+  money = 100;
+  assert.equal(await openClientNpcDialog(CLIENT_DIALOG_NPC.QUARREL, opts), true);
+  assert.equal(sent.at(-1).name, 'CloseNpcRequest');
+  assert.match(messages.at(-1), /3,000,000/);
+
+  confirmReply = false;
+  assert.equal(await openClientNpcDialog(CLIENT_DIALOG_NPC.GATEKEEPER, opts), true);
+  assert.equal(sent.at(-1).name, 'CloseNpcRequest');
+
+  confirmReply = true;
+  assert.equal(await openClientNpcDialog(CLIENT_DIALOG_NPC.GATEKEEPER, opts), true);
+  assert.equal(sent.at(-1).name, 'EnterOnGatekeeperRequest');
+
+  assert.equal(await openClientNpcDialog(255, opts), false);
 });

@@ -159,13 +159,14 @@ export class SysMenu {
   private readonly onResize = () => this.place();
 
   constructor(private readonly options: SysMenuOptions) {
+    const vi = typeof document !== 'undefined' && document.documentElement.lang === 'vi';
     this.model = {
       select_server_hidden: !options.onSelectServer,
-      system_menu_label: 'System',
-      exit_game_label: 'Exit Game',
-      select_server_label: 'Select Server',
-      option_label: 'Options',
-      close_label: 'Close',
+      system_menu_label: vi ? 'Hệ thống' : 'System',
+      exit_game_label: vi ? 'Thoát game' : 'Exit Game',
+      select_server_label: vi ? 'Đổi máy chủ' : 'Select Server',
+      option_label: vi ? 'Cài đặt' : 'Options',
+      close_label: vi ? 'Đóng' : 'Close',
       sysmenu_exit_game_click: () => { this.options.click?.(); this.close(); this.options.onExitGame(); },
       sysmenu_select_server_click: () => { this.options.click?.(); this.close(); this.options.onSelectServer?.(); },
       sysmenu_option_click: () => { this.options.click?.(); this.close(); this.options.onOptions(); },

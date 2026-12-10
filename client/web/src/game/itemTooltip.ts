@@ -19,6 +19,7 @@ import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
 import { currentLanguage } from '../i18n.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
+import { loadSkillData, skillInfo } from './skills.js';
 
 /** A row of the tooltip. */
 export interface TooltipLine {
@@ -312,6 +313,7 @@ async function load(): Promise<TooltipData> {
     fetchBytes('/data/Local/Eng/SocketItem_Eng.bmd'),
     fetchBytes('/data/Local/ItemAddOption.bmd'),
     loadMonsterCatalog().catch(() => null),
+    loadSkillData().catch(() => null),
   ]);
   data = {
     texts: tooltip.texts,
@@ -1154,10 +1156,14 @@ function fillText(text: string, bound: Record<string, string> | undefined, defin
 function placeholderValue(name: string, definition: TooltipDefinition | null, context: TooltipContext): string | undefined {
   const gameData = /^(skillMana|skillName|monsterName):(\d{1,4})$/.exec(name);
   if (gameData) {
-    // The skill list isn't loaded in the web client: such a line shows as written from there on.
-    if (gameData[1] !== 'monsterName') return undefined;
-    const monster = loaded().monsters?.byNumber.get(Number(gameData[2]));
-    return monster ? localName(monster.name) : undefined;
+    const id = Number(gameData[2]);
+    if (gameData[1] === 'monsterName') {
+      const monster = loaded().monsters?.byNumber.get(id);
+      return monster ? localName(monster.name) : undefined;
+    }
+    const skill = skillInfo(id);
+    if (!skill) return undefined;
+    return gameData[1] === 'skillName' ? (skill.name || undefined) : String(skill.mana);
   }
   const levelValues = definition?.levelValues?.[name];
   if (levelValues) {

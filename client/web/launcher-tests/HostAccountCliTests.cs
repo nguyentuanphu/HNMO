@@ -75,7 +75,7 @@ public sealed class HostAccountCliTests
         Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
         var output = new StringWriter();
 
-        var code = await HostAccountCli.RunAsync(["--create-admin", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
 
         Assert.That(code, Is.Zero);
         Assert.That(output.ToString(), Does.Contain("was created").And.Not.Contain("a long enough host password"));
@@ -83,7 +83,23 @@ public sealed class HostAccountCliTests
         Assert.That(body.RootElement.GetProperty("name").GetString(), Is.EqualTo("admin"));
         Assert.That(body.RootElement.GetProperty("email").GetString(), Is.EqualTo("me@example.com"));
         Assert.That(body.RootElement.GetProperty("confirmation").GetString(), Is.EqualTo("a long enough host password"));
+        Assert.That(body.RootElement.GetProperty("disclaimerAccepted").GetBoolean(), Is.True);
         Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));
+    }
+
+    [Test]
+    public async Task CreateRefusesWithoutDisclaimerAcceptance()
+    {
+        using var server = new FakeLauncher(needsFirstAccount: true, postStatus: "Done");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), $"{{ \"WebPort\": {server.Port} }}");
+        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
+        var output = new StringWriter();
+
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+
+        Assert.That(code, Is.EqualTo(2));
+        Assert.That(output.ToString(), Does.Contain("disclaimer"));
+        Assert.That(server.LastBody, Is.Null);
     }
 
     [Test]
@@ -95,7 +111,7 @@ public sealed class HostAccountCliTests
         Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
         var output = new StringWriter();
 
-        var code = await HostAccountCli.RunAsync(["--create-admin", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
 
         Assert.That(code, Is.Zero);
         Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));
