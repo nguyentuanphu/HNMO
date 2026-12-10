@@ -120,6 +120,46 @@ public class PrimaryListenerBindRetryTests
         }
     }
 
+    /// <summary>Default bind retry window covers at least 30 seconds for transient ephemeral port holds.</summary>
+    [Test]
+    public void DefaultBindRetryWindowCoversAtLeastThirtySeconds()
+    {
+        var total = this._savedDelays.Aggregate(TimeSpan.Zero, (acc, d) => acc + d);
+        Assert.That(total, Is.GreaterThanOrEqualTo(TimeSpan.FromSeconds(30)));
+    }
+
+    /// <summary>ConnectServer starts and stops 20 consecutive times on the same port without SocketException.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwentyConsecutiveStartStopCycles_RebindSamePortCleanlyAsync()
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var loggerFactory = new RecordingLoggerFactory();
+
+        for (var i = 0; i < 20; i++)
+        {
+            var server = new ConnectServer(CreateSettings(port), loggerFactory);
+            try
+            {
+                await server.StartAsync(CancellationToken.None).ConfigureAwait(false);
+                Assert.That(server.ServerState, Is.EqualTo(ServerState.Started), $"cycle {i + 1}");
+                using var probe = new TcpClient();
+                await probe.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+                Assert.That(probe.Connected, Is.True, $"cycle {i + 1} probe");
+            }
+            finally
+            {
+                await server.ShutdownAsync().ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(
+            loggerFactory.Entries.Any(e => e.Level == LogLevel.Error),
+            Is.False,
+            "expected zero error logs across 20 consecutive start/stop cycles");
+    }
+
     private static IConnectServerSettings CreateSettings(int port)
     {
         var client = new Mock<IGameClientVersion>();
