@@ -39,7 +39,7 @@ public class ShowAvailableQuestsPlugIn : IShowAvailableQuestsPlugIn
             return;
         }
 
-        var totalQuests = this._player.GetAvailableQuestsOfOpenedNpc().ToList();
+        var totalQuests = DistinctQuests(this._player.GetAvailableQuestsOfOpenedNpc());
         var questCount = totalQuests.Count;
         int Write()
         {
@@ -64,4 +64,14 @@ public class ShowAvailableQuestsPlugIn : IShowAvailableQuestsPlugIn
 
         await connection.SendAsync(Write).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Deduplicates available quests by <c>(Group, StartingNumber)</c> so multi-step or per-class quest rows with the
+    /// same starting entry only appear once in the NPC's quest list.
+    /// </summary>
+    /// <param name="quests">The raw available quests.</param>
+    /// <returns>The distinct quests in order.</returns>
+    public static IReadOnlyList<HNMO.DataModel.Configuration.Quests.QuestDefinition> DistinctQuests(
+        IEnumerable<HNMO.DataModel.Configuration.Quests.QuestDefinition> quests)
+        => quests.DistinctBy(quest => (quest.Group, quest.StartingNumber)).ToList();
 }
