@@ -145,13 +145,6 @@ public class Listener
             }
 
             var tcpListener = new TcpListener(this._bindAddress, this._port);
-            if (!OperatingSystem.IsWindows())
-            {
-                // Allow immediate rebind over TIME_WAIT sockets (e.g. Linux ephemeral port reuse / fast restarts).
-                // On Windows, SO_REUSEADDR allows hijacking active listeners, so keep Windows default behavior.
-                tcpListener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            }
-
             try
             {
                 tcpListener.Start(backlog);

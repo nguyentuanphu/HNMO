@@ -162,7 +162,7 @@ public class PrimaryListenerBindRetryTests
 
     /// <summary>A second Listener on a port already actively listening must still fail with AddressAlreadyInUse.</summary>
     [Test]
-    public void ActiveListenerPortClashStillFails_EvenWithReuseAddress()
+    public void ActiveListenerPortClashStillFails()
     {
         var (port, _) = GetFreePortPair();
         var loggerFactory = new RecordingLoggerFactory();
