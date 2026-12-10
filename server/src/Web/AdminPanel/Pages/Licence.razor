@@ -155,6 +155,11 @@ else
             </div>
         }
 
+        <div class="alert alert-warning py-2 small mb-3" id="licence-no-refunds">
+            <strong>@L("No refunds.", "Không hoàn tiền.")</strong>
+            @L("Paid plan and add-on purchases are not refunded. Please use the 14-day free preview before buying.", "Gói trả phí và gói thêm không hoàn tiền. Vui lòng trải nghiệm miễn phí 14 ngày trước khi mua.")
+        </div>
+
         <div class="row row-cols-1 row-cols-md-3 g-3 mb-4" id="licence-plans">
             @foreach (var p in this.Plans())
             {
