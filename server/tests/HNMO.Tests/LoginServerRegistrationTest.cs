@@ -53,6 +53,7 @@ public class LoginServerRegistrationTest
     {
         Player? player = null;
         Task? disconnect = null;
+        var logOffCount = 0;
         var loginServer = new Mock<ILoginServer>();
         loginServer
             .Setup(server => server.TryLoginAsync(LoginName, It.IsAny<byte>()))
@@ -62,6 +63,10 @@ public class LoginServerRegistrationTest
                 disconnect = Task.Run(() => player!.DisconnectAsync().AsTask());
                 return Task.FromResult(true);
             });
+        loginServer
+            .Setup(server => server.LogOffAsync(LoginName, It.IsAny<byte>()))
+            .Callback(() => System.Threading.Interlocked.Increment(ref logOffCount))
+            .Returns(ValueTask.CompletedTask);
         var gameContext = await this.CreateGameServerContextAsync(loginServer.Object).ConfigureAwait(false);
         player = new LoginTestPlayer(gameContext);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
@@ -75,7 +80,9 @@ public class LoginServerRegistrationTest
         await new LoginAction().LoginAsync(player, LoginName, Password).ConfigureAwait(false);
         await disconnect!.ConfigureAwait(false);
 
-        Assert.That(releasedAtDisconnect, Is.EqualTo(LoginName));
+        // Either CompleteLoginAsync (if it sees Disconnected first) or PlayerDisconnected releases the registration, exactly once.
+        var releasedByDisconnect = releasedAtDisconnect == LoginName ? 1 : 0;
+        Assert.That(releasedByDisconnect + logOffCount, Is.EqualTo(1));
         Assert.That(player.ReleaseLoginServerRegistration(), Is.Null);
     }
 
