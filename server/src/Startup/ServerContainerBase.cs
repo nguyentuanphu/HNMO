@@ -5,6 +5,7 @@
 namespace HNMO.Startup;
 
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public abstract class ServerContainerBase : IHostedService
 {
     private readonly SetupService _setupService;
     private readonly ILogger _logger;
+    private readonly SemaphoreSlim _restartGate = new(1, 1);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServerContainerBase"/> class.
@@ -50,10 +52,22 @@ public abstract class ServerContainerBase : IHostedService
     /// <param name="onDatabaseInit">If set to <c>true</c>, this method is called during a database initialization.</param>
     public virtual async ValueTask RestartAllAsync(bool onDatabaseInit)
     {
-        await this.StopAsync(default).ConfigureAwait(false);
-        await this.BeforeStartAsync(onDatabaseInit, default).ConfigureAwait(false);
-        await this.StartAsync(default).ConfigureAwait(false);
-        await this.StartListenersAsync(default).ConfigureAwait(false);
+        if (!await this._restartGate.WaitAsync(0).ConfigureAwait(false))
+        {
+            throw new RestartInProgressException();
+        }
+
+        try
+        {
+            await this.StopAsync(default).ConfigureAwait(false);
+            await this.BeforeStartAsync(onDatabaseInit, default).ConfigureAwait(false);
+            await this.StartAsync(default).ConfigureAwait(false);
+            await this.StartListenersAsync(default).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._restartGate.Release();
+        }
     }
 
     /// <summary>

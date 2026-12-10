@@ -18,11 +18,13 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared;
 using HNMO.Web.Shared.Components.MapEditor;
+using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -81,6 +83,7 @@ public class AdminBugsH1ToH5Tests
         var gameConfigSource = new Mock<IDataSource<GameConfiguration>>();
         gameConfigSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
         ctx.Services.AddLogging();
+        ctx.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<LoadingOverlayService>();
         ctx.Services.AddSingleton<IPersistenceContextProvider>(persistence);
         ctx.Services.AddSingleton(gameConfigSource.Object);
@@ -108,8 +111,10 @@ public class AdminBugsH1ToH5Tests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
 
+        var gameServer = new Mock<IManageableServer>();
+        gameServer.SetupGet(s => s.Type).Returns(ServerType.GameServer);
         var serverProvider = new Mock<IServerProvider>();
-        serverProvider.SetupGet(p => p.Servers).Returns(new List<IManageableServer>());
+        serverProvider.SetupGet(p => p.Servers).Returns(new List<IManageableServer> { gameServer.Object });
         var instanceManager = new Mock<IGameServerInstanceManager>();
         instanceManager.Setup(m => m.RestartAllAsync(false)).Returns(ValueTask.CompletedTask);
         var toast = new Mock<IToastService>();
@@ -120,14 +125,22 @@ public class AdminBugsH1ToH5Tests
             .ReturnsAsync(AuthorizationResult.Success());
 
         ctx.Services.AddLogging();
+        ctx.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(serverProvider.Object);
         ctx.Services.AddSingleton(instanceManager.Object);
+        ctx.Services.AddSingleton(Mock.Of<IConnectServerInstanceManager>());
+        ctx.Services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+        ctx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+        ctx.Services.AddSingleton(Mock.Of<IModalService>());
+        ctx.Services.AddSingleton(new AdminWriteSettings { ReadOnly = false });
+        ctx.Services.AddSingleton(HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor());
+        ctx.Services.AddSingleton<ServerWriteOperations>();
         ctx.Services.AddSingleton(toast.Object);
         ctx.Services.AddSingleton<AuthenticationStateProvider>(authProvider);
         ctx.Services.AddSingleton(new AdminPolicyGuard(authProvider, authService.Object));
 
-        var cut = ctx.Render<Servers>();
+        var cut = ctx.Render<Servers>(p => p.AddCascadingValue(authProvider.GetAuthenticationStateAsync()));
         cut.FindAll("button").First(b => b.TextContent.Contains(Resources.ReloadConfigurationAndRestartAllGameServers, StringComparison.Ordinal)).Click();
 
         instanceManager.Verify(m => m.RestartAllAsync(false), Times.Once);
