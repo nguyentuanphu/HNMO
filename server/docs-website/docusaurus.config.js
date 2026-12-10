@@ -10,10 +10,8 @@ import {themes as prismThemes} from "prism-react-renderer";
  * The base url of the deployed site. Can be overridden by an environment
  * variable, so that a fork or a preview deployment doesn"t need a code change.
  */
-const siteUrl = process.env.DOCS_URL ?? "https://github.com/nguyentuanphu/HNMO";
+const siteUrl = process.env.DOCS_URL ?? "https://hnmo.au";
 const baseUrl = process.env.DOCS_BASE_URL ?? "/";
-
-const githubRepo = "https://github.com/nguyentuanphu/HNMO";
 
 /** @type {import("@docusaurus/types").Config} */
 const config = {
@@ -58,7 +56,6 @@ const config = {
         docs: {
           routeBasePath: "/",
           sidebarPath: "./sidebars.js",
-          editUrl: `${githubRepo}/tree/master/docs-website/`,
           showLastUpdateTime: true,
         },
         blog: false,
@@ -112,11 +109,6 @@ highlightSearchTermsOnTargetPage: true,
             label: "Discord",
             position: "right",
           },
-          {
-            href: githubRepo,
-            label: "GitHub",
-            position: "right",
-          },
         ],
       },
       footer: {
@@ -135,17 +127,14 @@ highlightSearchTermsOnTargetPage: true,
             title: "Community",
             items: [
               {label: "Discord", href: "the project's issue tracker"},
-              {label: "Blog", href: "https://github.com/nguyentuanphu/HNMO"},
             ],
           },
           {
             title: "More",
             items: [
-              {label: "GitHub", href: githubRepo},
-              {label: "Issues", href: `${githubRepo}/issues`},
               {
                 label: "License (MIT)",
-                href: `${githubRepo}/blob/master/LICENSE`,
+                href: "https://hnmo.au/terms",
               },
             ],
           },
