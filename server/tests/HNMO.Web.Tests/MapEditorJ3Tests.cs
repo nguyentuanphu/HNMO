@@ -190,14 +190,84 @@ public class MapEditorJ3Tests
 
             using var configContext = provider.CreateNewConfigurationContext();
             var config = (await configContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-            var map = config.Maps.First();
+            var maps = config.Maps.OrderBy(m => m.Number).ToList();
+            var map = maps[0];
+            var map2 = maps[1];
             var initialKeys = map.MonsterSpawns.Select(s => s.GetId()).OrderBy(id => id).ToList();
+            var target = map.MonsterSpawns.First(s => s.MonsterDefinition is not null);
 
-            // Verify a fresh context sees the exact same keys (no accidental deletion).
-            using var verifyContext = provider.CreateNewConfigurationContext();
-            var reloadedConfig = (await verifyContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-            var reloadedKeys = reloadedConfig.Maps.First(m => m.GetId() == map.GetId()).MonsterSpawns.Select(s => s.GetId()).OrderBy(id => id).ToList();
-            Assert.That(reloadedKeys, Is.EqualTo(initialKeys));
+            using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            var toast = new Mock<IToastService>();
+            var gameConfigSource = new Mock<IDataSource<GameConfiguration>>();
+            gameConfigSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(config);
+            ctx.Services.AddLogging();
+            ctx.Services.AddSingleton<LoadingOverlayService>();
+            ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            ctx.Services.AddSingleton(gameConfigSource.Object);
+            ctx.Services.AddSingleton(configContext);
+            ctx.Services.AddSingleton(new Mock<IChangeNotificationService>().Object);
+            ctx.Services.AddSingleton(toast.Object);
+            ctx.Services.AddSingleton<ILookupController>(new Mock<ILookupController>().Object);
+
+            var failNextSave = false;
+            var cut = RenderEditor(ctx, configContext, maps, map, async () =>
+            {
+                if (failNextSave)
+                {
+                    failNextSave = false;
+                    throw new InvalidOperationException("Simulated PostgreSQL failure");
+                }
+
+                await configContext.SaveChangesAsync().ConfigureAwait(false);
+            });
+            var saveMethod = typeof(MapEditor).GetMethod("SaveAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+            async Task<List<Guid>> LoadKeysAsync()
+            {
+                using var verifyContext = provider.CreateNewConfigurationContext();
+                var reloadedConfig = (await verifyContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+                return reloadedConfig.Maps.First(m => m.GetId() == map.GetId()).MonsterSpawns.Select(s => s.GetId()).OrderBy(id => id).ToList();
+            }
+
+            // 1. Draft + Cancel -> Save: DB row keys unchanged.
+            cut.Find("div[role='group'] button").Click();
+            cut.Find("#cancelCreate").Click();
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(initialKeys), "Draft + Cancel must not alter DB row keys");
+
+            // 2. Draft + Change map -> switch back -> Save: DB row keys unchanged.
+            cut.Find("div[role='group'] button").Click();
+            cut.Find("#mapSelect").Change(map2.GetId().ToString());
+            cut.Find("#mapSelect").Change(map.GetId().ToString());
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(initialKeys), "Draft + Change map must not alter DB row keys");
+
+            // 3. Confirm + Undo -> Save: DB row keys unchanged.
+            cut.Find("div[role='group'] button").Click();
+            cut.Find("#applyCreate").Click();
+            cut.Find("button[title='Undo']").Click();
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(initialKeys), "Confirm + Undo must not alter DB row keys");
+
+            // 4. Delete + Undo -> Save: DB row keys unchanged.
+            await cut.InvokeAsync(() => cut.Instance.OnPointerDown(target.X1, target.Y1)).ConfigureAwait(false);
+            cut.Find("#removeFocused").Click();
+            cut.Find("button[title='Undo']").Click();
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(initialKeys), "Delete + Undo must not alter DB row keys");
+
+            // 5. Delete + Failed Save -> DB row keys unchanged -> Retry Save -> target removed.
+            await cut.InvokeAsync(() => cut.Instance.OnPointerDown(target.X1, target.Y1)).ConfigureAwait(false);
+            cut.Find("#removeFocused").Click();
+            failNextSave = true;
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            toast.Verify(t => t.ShowError(It.IsAny<string>()), Times.Once);
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(initialKeys), "Failed save must leave DB row keys intact");
+
+            await cut.InvokeAsync(() => (Task)saveMethod.Invoke(cut.Instance, null)!).ConfigureAwait(false);
+            var expectedAfterDelete = initialKeys.Where(id => id != target.GetId()).ToList();
+            Assert.That(await LoadKeysAsync().ConfigureAwait(false), Is.EqualTo(expectedAfterDelete), "Retry save must persist deletion");
         }
         finally
         {
