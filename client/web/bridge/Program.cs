@@ -207,7 +207,8 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
+if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
+    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
 {
     launcherOptions.OpenBrowserUrl = null;
 }
