@@ -82,7 +82,12 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   await page.locator('.rml-npc_dialogue .nd-answer-row', { hasText: 'Accept a quest.' }).click();
   await expect.poll(() => texts(page, '.rml-npc_dialogue .nd-answer-row'), OPEN).toContain('1. [Q]Spider Hunt!');
   const availableRows = await texts(page, '.rml-npc_dialogue .nd-answer-row');
-  expect(new Set(availableRows).size).toBe(availableRows.length);
+  const strippedTitles = availableRows.map((row) => row.replace(/^\d+\.\s*/, '').trim()).filter(Boolean);
+  expect(strippedTitles.filter((title) => title === '[Q]Spider Hunt!')).toHaveLength(1);
+  const packetQuests = await page.evaluate(() => (window as unknown as { __game: { quests?: { log?: { lastNpcQuestPacket?: { group: number; number: number }[] } } } }).__game.quests?.log?.lastNpcQuestPacket ?? []);
+  expect(packetQuests.length).toBeGreaterThan(0);
+  expect(new Set(packetQuests.map((q) => `${q.group}:${q.number}`)).size).toBe(packetQuests.length);
+  expect(packetQuests.filter((q) => q.group === 18 && q.number === 0)).toHaveLength(1);
   await expect(page.locator('.rml-npc_dialogue .nd-line').first()).toContainText('Select a quest.');
 
   // Choosing it (QuestSelectRequest) opens the quest's window with its subject and words; the dialogue closes.
@@ -116,7 +121,7 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
   await page.screenshot({ path: 'test-results/quests-info.png' });
 
   // G1: Killing a Spider outside Lorencia updates the open quest window from 0/10 to 1/10 without reopening.
-  // Walk outside town first, then attack a single living Spider outside expect.poll so multiple kills cannot skip 1/10.
+  // Walk outside town first, patrol nearby Spider spawns if needed, then kill a single living Spider outside expect.poll.
   await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 185, y: 128 }));
   await expect.poll(() => page.evaluate(() => {
     const { x, y } = (window as unknown as Win).__game.online.hero.cell;
@@ -151,20 +156,25 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
     if (spider && !spider.dead) g.combat.attack(spider);
   }, spiderId);
 
-  await expect.poll(async () => {
-    const alive = await page.evaluate((id) => {
-      const g = (window as unknown as Win).__game;
-      const spider = g.online.characters.get(id);
-      if (!spider || spider.dead) return false;
-      g.combat.attack(spider);
-      return true;
-    }, spiderId);
-    return alive;
-  }, { timeout: 45_000, intervals: [1_000] }).toBe(false);
+  await expect.poll(async () => page.evaluate((id) => {
+    const g = (window as unknown as Win).__game;
+    const spider = g.online.characters.get(id);
+    if (!spider || spider.dead) return false;
+    g.combat.attack(spider);
+    return true;
+  }, spiderId), { timeout: 45_000, intervals: [1_000] }).toBe(false);
 
   await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), { timeout: 30_000 })
     .toContain('Mon.: Spider x 1/10');
   await page.screenshot({ path: 'test-results/quests-info-after-kill.png' });
+
+  // Disconnect and reconnect: quest progress (1/10) is preserved.
+  await enterWorld(page, 'test0');
+  await page.keyboard.press('t');
+  await expect(page.locator('.rml-my_quest_info #panel')).toBeVisible(OPEN);
+  await expect.poll(() => texts(page, '.rml-my_quest_info .quest-row'), OPEN).toEqual(['1.Spider Hunt!']);
+  await page.locator('.rml-my_quest_info .quest-row').first().click();
+  await expect.poll(() => texts(page, '.rml-my_quest_info .quest-content-row'), OPEN).toContain('Mon.: Spider x 1/10');
 
   // Giving up (QuestCancelRequest, after the question) takes it off the list.
   await giveUpAll(page);
