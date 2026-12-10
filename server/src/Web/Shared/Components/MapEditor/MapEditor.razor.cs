@@ -13,6 +13,7 @@ using BlazorInputFile;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.Persistence;
+using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -50,6 +51,7 @@ public partial class MapEditor : IAsyncDisposable
 
     private GameMapDefinition? _selectedMap;
     private object? _focusedObject;
+    private object? _sessionDraft;
 
     private bool _isInitialized;
     private bool _createMode;
@@ -111,6 +113,9 @@ public partial class MapEditor : IAsyncDisposable
 
     [Inject]
     private LoadingOverlayService LoadingOverlay { get; set; } = null!;
+
+    [Inject]
+    private IToastService ToastService { get; set; } = null!;
 
     /// <summary>
     /// Gets the current zoom level expressed as a rounded percentage.
@@ -626,30 +631,61 @@ public partial class MapEditor : IAsyncDisposable
     private void CreateNewSpawnArea()
     {
         this._createMode = true;
-        this._focusedObject = this._crudService!.CreateSpawnArea(this.SelectedMap);
+        this._sessionDraft = this._focusedObject = this._crudService!.CreateSpawnArea(this.SelectedMap);
     }
 
     private void CreateNewEnterGate()
     {
         this._createMode = true;
-        this._focusedObject = this._crudService!.CreateEnterGate(this.SelectedMap);
+        this._sessionDraft = this._focusedObject = this._crudService!.CreateEnterGate(this.SelectedMap);
     }
 
     private void CreateNewExitGate()
     {
         this._createMode = true;
-        this._focusedObject = this._crudService!.CreateExitGate(this.SelectedMap);
+        this._sessionDraft = this._focusedObject = this._crudService!.CreateExitGate(this.SelectedMap);
+    }
+
+    private void ConfirmCreation()
+    {
+        this._createMode = false;
+        this._sessionDraft = null;
     }
 
     private void CancelCreation()
     {
-        if (!this._createMode)
+        if (!this._createMode && this._sessionDraft is null)
         {
             return;
         }
 
+        var draft = this._sessionDraft;
         this._createMode = false;
-        this.RemoveFocusedObject();
+        this._sessionDraft = null;
+        if (draft is null)
+        {
+            return;
+        }
+
+        switch (draft)
+        {
+            case MonsterSpawnArea spawnArea:
+                this.SelectedMap.MonsterSpawns.Remove(spawnArea);
+                break;
+            case EnterGate enterGate:
+                this.SelectedMap.EnterGates.Remove(enterGate);
+                break;
+            case ExitGate exitGate:
+                this.SelectedMap.ExitGates.Remove(exitGate);
+                break;
+        }
+
+        this._history.RemoveFor(draft);
+        this.PersistenceContext.Detach(draft);
+        if (ReferenceEquals(this._focusedObject, draft))
+        {
+            this._focusedObject = null;
+        }
     }
 
     private void RemoveFocusedObject()
@@ -740,28 +776,43 @@ public partial class MapEditor : IAsyncDisposable
     private async Task SaveAsync()
     {
         this.CancelCreation();
-        foreach (var emptySpawn in this.SelectedMap.MonsterSpawns.Where(s => s.MonsterDefinition is null).ToList())
+
+        var invalidSpawns = this.SelectedMap.MonsterSpawns.Where(s => s.MonsterDefinition is null).ToList();
+        if (invalidSpawns.Count > 0)
         {
-            this._crudService!.RemoveFromMap(this.SelectedMap, emptySpawn, this._pendingDeletions);
-            if (ReferenceEquals(this._focusedObject, emptySpawn))
+            var summary = string.Join(", ", invalidSpawns.Select(s => $"({s.X1},{s.Y1})-({s.X2},{s.Y2})"));
+            this.ToastService.ShowError($"Cannot save: {invalidSpawns.Count} spawn(s) have no monster assigned ({summary}).");
+            return;
+        }
+
+        try
+        {
+            foreach (var obj in this._pendingDeletions)
             {
-                this._focusedObject = null;
+                await this.DeleteObjectAsync(obj).ConfigureAwait(true);
             }
+
+            if (this.OnValidSubmit.HasDelegate)
+            {
+                await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+            }
+
+            this._pendingDeletions.Clear();
+            this._history.Clear();
         }
-
-        foreach (var obj in this._pendingDeletions)
+        catch (Exception)
         {
-            await this.PersistenceContext.DeleteAsync(obj).ConfigureAwait(true);
-        }
-
-        this._pendingDeletions.Clear();
-        this._history.Clear();
-
-        if (this.OnValidSubmit.HasDelegate)
-        {
-            await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+            this.ToastService.ShowError("Save failed. Please retry.");
         }
     }
+
+    private ValueTask<bool> DeleteObjectAsync(object obj) => obj switch
+    {
+        MonsterSpawnArea spawn => this.PersistenceContext.DeleteAsync(spawn),
+        EnterGate enterGate => this.PersistenceContext.DeleteAsync(enterGate),
+        ExitGate exitGate => this.PersistenceContext.DeleteAsync(exitGate),
+        _ => this.PersistenceContext.DeleteAsync(obj),
+    };
 
     private void OnStartResizing(Resizers.ResizerPosition? position)
     {
