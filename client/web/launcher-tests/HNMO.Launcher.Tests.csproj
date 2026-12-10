@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../bridge/HNMO.Web.csproj" />
+    <Compile Include="../../../server/src/ClientLauncher/ClientHostUpdater.cs" Link="ClientHostUpdater.cs" />
     <Compile Include="../tray/TrayState.cs" Link="TrayState.cs" />
   </ItemGroup>
 </Project>
