@@ -196,6 +196,22 @@ public class QuestMonsterKillCountAndAvailableQuestsTest
             Assert.That(distinct[0], Is.SameAs(eligibleStep2Reversed), "keeps the first eligible entry in sequence");
             Assert.That(distinct[0].QualifiedCharacter, Is.SameAs(eligibleClass));
         });
+
+        // Reversed eligible input order gives the same (Group, StartingNumber) set and still excludes ineligible entries.
+        npcDef.Quests.Clear();
+        npcDef.Quests.Add(ineligibleClassFirst);
+        npcDef.Quests.Add(sameTitleGroup19);
+        npcDef.Quests.Add(sameTitleGroup18);
+        npcDef.Quests.Add(eligibleStep1);
+        npcDef.Quests.Add(eligibleStep2Reversed);
+        npcDef.Quests.Add(ineligibleLevel);
+
+        var distinctReversed = ShowAvailableQuestsPlugIn.DistinctQuests(player.GetAvailableQuestsOfOpenedNpc());
+        Assert.Multiple(() =>
+        {
+            Assert.That(distinctReversed.Select(q => (q.Group, q.StartingNumber)).ToList(), Is.EquivalentTo(distinct.Select(q => (q.Group, q.StartingNumber)).ToList()));
+            Assert.That(distinctReversed.All(q => ReferenceEquals(q.QualifiedCharacter, eligibleClass)), Is.True);
+        });
     }
 
     private static Monster CreateMonster(Player player, BasicModel.MonsterDefinition def)
