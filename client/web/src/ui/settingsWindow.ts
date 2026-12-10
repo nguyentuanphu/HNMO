@@ -599,6 +599,32 @@ export class SettingsWindow {
       filter.row.id = 'hnmo_word_filter';
       interfaceTab.append(filter.row);
       this.extras.wordFilter = filter.box;
+      const vi = currentLanguage() === 'vi';
+      const linksRow = document.createElement('div');
+      linksRow.className = 'option-row hnmo-extra hnmo-community-row';
+      linksRow.id = 'hnmo_community_links';
+      linksRow.style.cssText = 'justify-content:center;gap:8px;opacity:0.8;margin-top:8px;font-size:12px;';
+      const site = document.createElement('a');
+      site.href = 'https://hnmo.au';
+      site.target = '_blank';
+      site.rel = 'noopener noreferrer';
+      site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
+      site.title = site.textContent;
+      site.setAttribute('aria-label', site.textContent);
+      site.style.cssText = 'color:#d4af37;text-decoration:none;';
+      const dot = document.createElement('span');
+      dot.textContent = '·';
+      dot.setAttribute('aria-hidden', 'true');
+      const fb = document.createElement('a');
+      fb.href = 'https://www.facebook.com/hnmodevelopments';
+      fb.target = '_blank';
+      fb.rel = 'noopener noreferrer';
+      fb.textContent = 'Facebook';
+      fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
+      fb.setAttribute('aria-label', fb.title);
+      fb.style.cssText = 'color:#d4af37;text-decoration:none;';
+      linksRow.append(site, dot, fb);
+      interfaceTab.append(linksRow);
     }
     if (audio) {
       const mute = checkboxRow('Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });

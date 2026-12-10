@@ -177,6 +177,11 @@ const showLanguage = (language: Language) => {
     const more = picker.querySelector<HTMLSelectElement>('select.language-more');
     if (more) more.value = MAIN_LANGUAGES.includes(language) ? '' : language;
   }
+  const vi = language === 'vi';
+  const web = document.getElementById('hnmoStageWebsite');
+  if (web) { const label = vi ? 'Trang web HNMO' : 'HNMO website'; web.title = label; web.setAttribute('aria-label', label); }
+  const fb = document.getElementById('hnmoStageFacebook');
+  if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
 };
 const chooseLanguage = (language: Language, from: HTMLElement) => {
   void setLanguage(language).catch(() => showLanguage(currentLanguage()));
