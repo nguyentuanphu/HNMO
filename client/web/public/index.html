@@ -17,8 +17,8 @@
     #stage { position: fixed; inset: 0; }
     #view { width: 100%; height: 100%; display: block; }
     .hud { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); top: max(calc(5.5vh + 6px), env(safe-area-inset-top, 0px)); display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; pointer-events: none; z-index: 45; }
-    /* In the game, on the line of the map's frame (the auto play bar: map, cell, helper buttons), right of it across all viewports (ui/autoPlayBar.ts measures it). */
-    html[style*="--helper-bar-right"] .hud { left: calc(var(--helper-bar-right) + 6px); top: calc(var(--helper-bar-middle) - 17px); right: auto; flex-wrap: nowrap; max-width: calc(100vw - var(--helper-bar-right) - 10px); }
+    /* In the game, aligned to the map's frame (the auto play bar: map, cell, helper buttons), right of it across all viewports (ui/autoPlayBar.ts measures it). */
+    html[style*="--helper-bar-right"] .hud { left: calc(var(--helper-bar-right) + 6px); top: max(0px, var(--helper-bar-top, 0px)); height: var(--helper-bar-height, 26px); right: auto; flex-wrap: nowrap; align-items: center; max-width: calc(100vw - var(--helper-bar-right) - 10px); }
     @media (min-width: 821px) {
       html[style*="--helper-bar-right"] .hnmo-guide-button { top: calc(var(--helper-bar-bottom) + 6px); }
     }
@@ -205,20 +205,21 @@
     .language-picker select { height: 30px; max-width: 120px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 12px system-ui, sans-serif; }
     #guideButton { pointer-events: auto; width: 30px; height: 30px; padding: 0; border-radius: 50%; font: italic 700 16px/1 Georgia, serif; color: var(--gold); background: var(--panel); border: 1px solid var(--gold); }
     #settingsButton { pointer-events: auto; width: 30px; height: 30px; padding: 0; border-radius: 50%; font: 700 16px/1 system-ui, sans-serif; color: var(--gold); background: var(--panel); border: 1px solid var(--gold); }
-    /* The bar: two groups of one height, each one panel; the buttons inside are flat. */
-    .hud-group { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; font-variant-numeric: tabular-nums; }
-    .hud-status { padding: 0 10px; gap: 6px; font-size: 13px; white-space: nowrap; min-width: 0; }
+    /* The bar: two groups matching the game-art location frame's height, top, and gold-edged dark style. */
+    .hud-group { display: inline-flex; align-items: center; gap: 2px; height: clamp(24px, var(--helper-bar-height, 26px), 34px); box-sizing: border-box; padding: 0 6px; background: var(--panel); border: 1px solid rgba(201, 162, 74, 0.45); border-radius: 6px; font-variant-numeric: tabular-nums; }
+    .hud-status { padding: 0 8px; gap: 6px; font-size: 12px; line-height: 1; white-space: nowrap; min-width: 0; }
     .hud-status #heroName { font-weight: 600; color: var(--text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hud-status #fps { color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .hud-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
-    .hud-tools { position: relative; pointer-events: auto; padding: 0 3px; flex-shrink: 0; touch-action: manipulation; }
-    #hudToolsToggle { width: 28px; height: 28px; padding: 0; border-radius: 50%; font: 700 16px/1 system-ui, sans-serif; color: var(--gold); background: transparent; border: 1px solid transparent; cursor: pointer; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; }
+    .hud-status #fps { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+    .hud-sep { width: 1px; height: 14px; background: var(--line); margin: 0 3px; }
+    .hud-tools { position: relative; pointer-events: auto; padding: 0 2px; flex-shrink: 0; touch-action: manipulation; }
+    #hudToolsToggle { width: 22px; height: 22px; padding: 0; border-radius: 4px; font: 700 14px/1 system-ui, sans-serif; color: var(--gold); background: transparent; border: 1px solid transparent; cursor: pointer; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; }
     #hudToolsToggle:hover, .hud-tools.expanded #hudToolsToggle { border-color: var(--gold); background: rgba(212, 175, 55, 0.16); }
-    .hud-tools-items { display: none; position: absolute; left: 0; top: calc(100% + 6px); align-items: center; gap: 3px; min-height: 36px; padding: 3px 8px; background: var(--panel); border: 1px solid var(--gold); border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65); white-space: nowrap; z-index: 60; touch-action: manipulation; }
+    .hud-tools-items { display: none; position: absolute; left: 0; top: calc(100% + 6px); align-items: center; gap: 3px; min-height: 34px; padding: 3px 8px; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65); white-space: nowrap; z-index: 60; touch-action: manipulation; }
     .hud-tools.expanded .hud-tools-items { display: inline-flex; }
-    #hnmoBugButton { padding: 0; border-radius: 50%; font: 14px/1 system-ui, sans-serif; color: var(--gold); border: 1px solid transparent; cursor: pointer; }
-    .hud-tools #soundButton, .hud-tools #guideButton, .hud-tools #settingsButton, .hud-tools #hnmoBugButton { width: 30px; height: 30px; background: transparent; border-color: transparent; touch-action: manipulation; }
-    .hud-tools #soundButton:hover, .hud-tools #guideButton:hover, .hud-tools #settingsButton:hover, .hud-tools #hnmoBugButton:hover { border-color: var(--gold); }
+    #hnmoBugButton { padding: 0; border-radius: 50%; font: 14px/1 system-ui, sans-serif; color: var(--gold); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    #switchCharacterButton { padding: 0; border-radius: 50%; color: var(--gold); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .hud-tools #soundButton, .hud-tools #guideButton, .hud-tools #settingsButton, .hud-tools #hnmoBugButton, .hud-tools #switchCharacterButton { width: 30px; height: 30px; background: transparent; border-color: transparent; touch-action: manipulation; }
+    .hud-tools #soundButton:hover, .hud-tools #guideButton:hover, .hud-tools #settingsButton:hover, .hud-tools #hnmoBugButton:hover, .hud-tools #switchCharacterButton:hover { border-color: var(--gold); }
     .hud-tools .language-picker button, .hud-tools .language-picker select { height: 28px; background: transparent; border-color: transparent; touch-action: manipulation; }
     .hud-tools .language-picker select { padding: 0 4px; line-height: 26px; vertical-align: middle; }
     .hud-tools .language-picker select option { background: #1b2131; color: var(--text); }
@@ -274,10 +275,11 @@
       <span class="hud-tools-items" id="hudToolsDrawer">
         <button type="button" id="soundButton" title="Sound on / off" aria-label="Sound on or off" aria-pressed="false">♪</button>
         <button type="button" id="guideButton" title="Guide: what to play and what each feature does" aria-label="Open the guide" data-game-name="Open the {game} guide" data-game-name-attr="aria-label">i</button>
-        <button type="button" id="hnmoBugButton" title="Report a bug (Alt+B)" aria-label="Report a bug">!</button>
+        <button type="button" id="hnmoBugButton" title="Report a bug (Alt+B)" aria-label="Report a bug"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5 7.5 3M15 5.5 16.5 3"/><circle cx="12" cy="7.5" r="2.5" fill="currentColor" stroke="none"/><ellipse cx="12" cy="14.5" rx="5.5" ry="6.5"/><path d="M12 8.5v12.5M6.5 12H4m2.5 3.5H3.5M7.5 19l-2 1.5M17.5 12H20m-2.5 3.5h3M16.5 19l2 1.5"/><circle cx="9.7" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="9.7" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="16.8" r="1" fill="currentColor" stroke="none"/></svg></button>
         <span class="hud-sep" aria-hidden="true"></span>
         <span class="language-picker" data-no-i18n role="group" aria-label="Language / Ngôn ngữ"><button type="button" data-lang="en" aria-pressed="true" title="English">EN</button><button type="button" data-lang="vi" aria-pressed="false" title="Tiếng Việt">VN</button></span>
         <span class="hud-sep" aria-hidden="true"></span>
+        <button type="button" id="switchCharacterButton" title="Switch character" aria-label="Switch character"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><path d="M16 11h5m-2-2 2 2-2 2"/></svg></button>
         <button type="button" id="settingsButton" title="Settings (O)" aria-label="Open the settings">⚙</button>
       </span>
     </span>

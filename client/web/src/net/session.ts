@@ -285,13 +285,46 @@ export async function fetchCharacters(connection: Connection): Promise<Character
   }));
 }
 
+/** Server CharacterNameRegex default (`^[a-zA-Z0-9]{3,10}$`). */
+export const CHARACTER_NAME_PATTERN = /^[A-Za-z0-9]{3,10}$/;
+
+/** Strips characters outside [A-Za-z0-9] and caps at 10 chars, matching the server's character name rule. */
+export function sanitizeCharacterNameInput(value: string): string {
+  return value.replace(/[^A-Za-z0-9]/g, '').slice(0, 10);
+}
+
+/** Validates a character name against the server's rule; returns a localized error or null when valid. */
+export function validateCharacterName(name: string, lang = 'en'): string | null {
+  if (CHARACTER_NAME_PATTERN.test(name)) return null;
+  return lang === 'vi'
+    ? 'Tên nhân vật chỉ được dùng chữ cái và chữ số, 3–10 ký tự.'
+    : 'Names can use only letters and numbers, 3–10 characters.';
+}
+
 // Creates a character (CharacterScene / CharMakeWin). The class goes as the server's class
 // number, four apart for each base class. Classes the account hasn't unlocked yet
 // (e.g. Magic Gladiator) are refused by the server.
 export async function createCharacter(connection: Connection, name: string, classIndex: number): Promise<CharacterCreated> {
-  const result = await connection.request<CharacterCreated>('ClientToServer', 'CreateCharacter', { Name: name, Class: classIndex * 4 }, 'ServerToClient', 'CharacterCreationSuccessful');
-  if (result.Success !== true) throw new Error(`The server didn't create ${name}: the name may be taken or not allowed, or the class isn't unlocked yet.`);
-  return result;
+  let serverReason: string | null = null;
+  const [serverMsgCode] = packetOf('ServerToClient', 'ServerMessage');
+  const unsubscribe = connection.onPacket((bytes) => {
+    if (bytes.length < 4 || (bytes[0] !== 0xc1 && bytes[0] !== 0xc3) || bytes[2] !== serverMsgCode) return;
+    try {
+      const msg = read<{ Message?: string }>('ServerToClient', 'ServerMessage', bytes);
+      const text = typeof msg.Message === 'string' ? msg.Message.trim() : '';
+      if (text) serverReason = text;
+    } catch { /* ignore malformed server message */ }
+  });
+  try {
+    const result = await connection.request<CharacterCreated>('ClientToServer', 'CreateCharacter', { Name: name, Class: classIndex * 4 }, 'ServerToClient', 'CharacterCreationSuccessful');
+    if (result.Success !== true) {
+      if (serverReason) throw new Error(`The server didn't create ${name}: ${serverReason}`);
+      throw new Error(`The server didn't create ${name}: the name may already be taken or not allowed, or the class isn't unlocked yet.`);
+    }
+    return result;
+  } finally {
+    unsubscribe();
+  }
 }
 
 /** How a delete ended (CharacterDeleteResult). */
