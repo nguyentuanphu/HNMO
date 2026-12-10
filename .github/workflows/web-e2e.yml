@@ -32,6 +32,9 @@ jobs:
       BASE_URL: http://127.0.0.1:8081
     steps:
       - uses: actions/checkout@v4
+      - name: Reserve HNMO ports from Linux ephemeral range (i179)
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=44405-44606,45901-45999,55901-55999
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
