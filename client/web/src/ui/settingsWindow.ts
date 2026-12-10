@@ -22,6 +22,10 @@ import {
   type HudMode, type QualitySettings, type QualityTarget,
 } from '../render/quality.js';
 import { currentLanguage } from '../i18n.js';
+import {
+  canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
+  isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
+} from './pwaInstall.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -207,7 +211,7 @@ export class SettingsWindow {
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
     textValue?: HTMLDivElement; textList?: HTMLDivElement; textOptions: HTMLDivElement[]; wordFilter?: HTMLDivElement;
-    switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement;
+    switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement; installAppRow?: HTMLDivElement;
   } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
@@ -623,6 +627,23 @@ export class SettingsWindow {
         interfaceTab.append(row);
         this.extras.switchServerRow = row;
       }
+      if (isServiceWorkerSupported() && !isStandalonePwa()) {
+        const row = this.actionRow(
+          'hnmo_pwa_install',
+          vi ? 'Cài lên màn hình chính' : 'Install / Add to Home Screen',
+          canPromptInstall() ? (vi ? 'Cài' : 'Install') : (vi ? 'Hướng dẫn' : 'How to'),
+          () => {
+            if (canPromptInstall()) {
+              void triggerInstallPrompt().then(() => this.refreshExtras());
+            } else if (isIosSafari()) {
+              this.showPerfToast(iosInstallInstructions(false), iosInstallInstructions(true), true);
+            }
+          },
+        );
+        interfaceTab.append(row);
+        this.extras.installAppRow = row;
+        onInstallPromptChange(() => this.refreshExtras());
+      }
     }
     if (audio) {
       const mute = checkboxRow('Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
@@ -676,11 +697,20 @@ export class SettingsWindow {
   }
 
   private refreshExtras(): void {
-    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow } = this.extras;
+    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow, installAppRow } = this.extras;
     this.extras.wordFilter?.classList.toggle('checked', wordFilterOn());
     const inWorld = this.actions.canSwitchSession?.() ?? false;
     if (switchCharRow) switchCharRow.style.display = inWorld ? '' : 'none';
     if (switchServerRow) switchServerRow.style.display = inWorld ? '' : 'none';
+    if (installAppRow) {
+      const showInstall = isServiceWorkerSupported() && !isStandalonePwa() && (canPromptInstall() || isIosSafari());
+      installAppRow.style.display = showInstall ? '' : 'none';
+      const btn = installAppRow.querySelector<HTMLElement>('.hnmo-perf-button');
+      if (btn) {
+        const vi = currentLanguage() === 'vi';
+        btn.textContent = canPromptInstall() ? (vi ? 'Cài' : 'Install') : (vi ? 'Hướng dẫn' : 'How to');
+      }
+    }
     if (textValue) textValue.textContent = TEXT_SIZE_LABELS[this.settings.textSize] ?? '';
     textList?.classList.toggle('hidden', this.model.open_dropdown !== TEXT_SIZE_DROPDOWN);
     textOptions.forEach((option, i) => option.classList.toggle('selected', i === this.settings.textSize));
