@@ -3079,7 +3079,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'k' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {
+    if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {
       event.preventDefault();
       gremoryCase.toggle();
     }

@@ -672,7 +672,7 @@ export class SettingsWindow {
       if (currentSeason() === 's9') {
         const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };
         interfaceTab.append(
-          this.actionRow('hnmo_s9_gremory', vi ? 'Kho Thưởng Gremory (K)' : 'Gremory Case (K)', vi ? 'Mở' : 'Open', s9Open('hnmo-gremory-open')),
+          this.actionRow('hnmo_s9_gremory', vi ? 'Kho Thưởng Gremory (Alt+K)' : 'Gremory Case (Alt+K)', vi ? 'Mở' : 'Open', s9Open('hnmo-gremory-open')),
           this.actionRow('hnmo_s9_rummy', vi ? 'Túi Sự Kiện & MU Rummy' : 'Event Inventory & MU Rummy', vi ? 'Mở' : 'Open', s9Open('hnmo-rummy-open')),
           this.actionRow('hnmo_s9_matching', vi ? 'Tìm Nhóm / Bang Hội' : 'Party / Guild Matching', vi ? 'Mở' : 'Open', s9Open('hnmo-matching-open')),
           this.actionRow('hnmo_s9_store_search', vi ? 'Tìm Cửa Hàng Cá Nhân' : 'Personal Store Search', vi ? 'Mở' : 'Open', s9Open('hnmo-store-search-open')),

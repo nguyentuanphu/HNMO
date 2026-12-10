@@ -70,9 +70,9 @@ export class GremoryCaseWindow {
   private items: GremoryRewardItem[] = [];
 
   constructor(private readonly options: { message: (text: string) => void }) {
-    this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (K)', 'Kho Thưởng Gremory (K)'));
+    this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
     onLanguageChange(() => {
-      this.panel.setTitle(tx('Gremory Case (K)', 'Kho Thưởng Gremory (K)'));
+      this.panel.setTitle(tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
       if (this.panel.isOpen()) this.render();
     });
   }
