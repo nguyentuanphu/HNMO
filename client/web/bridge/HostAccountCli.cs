@@ -7,7 +7,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 
-internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir)
+internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false)
 {
     public static HostAccountCliArguments? Parse(string[] args)
     {
@@ -24,7 +24,8 @@ internal sealed record HostAccountCliArguments(bool Create, bool Reset, string N
             return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
         }
 
-        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"));
+        var acceptDisclaimer = args.Contains("--accept-disclaimer", StringComparer.OrdinalIgnoreCase);
+        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer);
     }
 
     public static bool IsHostAccountCommand(string[] args)
@@ -77,6 +78,19 @@ internal static class HostAccountCli
             return 1;
         }
 
+        if (parsed.Create && !parsed.AcceptDisclaimer)
+        {
+            await output.WriteLineAsync("HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game, your players must contact you, not HNMO Developments.").ConfigureAwait(false);
+            await output.WriteAsync("Have you read and accepted this? [y/N]: ").ConfigureAwait(false);
+            var answer = input.ReadLine()?.Trim();
+            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+            {
+                await output.WriteLineAsync("Host disclaimer not accepted (pass --accept-disclaimer or answer y).").ConfigureAwait(false);
+                return 2;
+            }
+        }
+
         var password = Environment.GetEnvironmentVariable("HNMO_ADMIN_PASSWORD");
         string? confirmation;
         if (!string.IsNullOrEmpty(password))
@@ -97,7 +111,15 @@ internal static class HostAccountCli
             baseUrl + (parsed.Reset ? "/api/control/host-account/reset" : "/api/control/host-account"))
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new { name = parsed.Name, email = parsed.Email, password, confirmation }),
+                JsonSerializer.Serialize(new
+                {
+                    name = parsed.Name,
+                    email = parsed.Email,
+                    password,
+                    confirmation,
+                    disclaimerAccepted = parsed.Create,
+                    disclaimerVersion = "2026-12-10",
+                }),
                 Encoding.UTF8,
                 "application/json"),
         };
@@ -140,8 +162,9 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: in the admin panel, API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html trên máy này.",
+                _ => " The website still needs a key: in the admin panel, API keys, create an Operator + CashShop key and paste it in the Website connection card on /control on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại thẻ Kết nối trang web trên /control.",
             },
+        "DisclaimerRequired" => "You must accept the host responsibility disclaimer before creating the host account.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
         "InvalidName" => "The name needs 3 to 100 characters.",

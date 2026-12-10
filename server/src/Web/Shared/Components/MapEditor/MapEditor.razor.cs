@@ -138,6 +138,7 @@ public partial class MapEditor : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        this.CancelCreation();
         this._dotNetRef?.Dispose();
         this.NotificationService.PropertyChanged -= this.OnPropertyChanged;
 
@@ -686,6 +687,7 @@ public partial class MapEditor : IAsyncDisposable
             return;
         }
 
+        this.CancelCreation();
         this.SelectedMap = this.Maps.First(m => m.GetId() == mapId);
         this._focusedObject = null;
         this._isInitialized = false;
@@ -737,6 +739,16 @@ public partial class MapEditor : IAsyncDisposable
 
     private async Task SaveAsync()
     {
+        this.CancelCreation();
+        foreach (var emptySpawn in this.SelectedMap.MonsterSpawns.Where(s => s.MonsterDefinition is null).ToList())
+        {
+            this._crudService!.RemoveFromMap(this.SelectedMap, emptySpawn, this._pendingDeletions);
+            if (ReferenceEquals(this._focusedObject, emptySpawn))
+            {
+                this._focusedObject = null;
+            }
+        }
+
         foreach (var obj in this._pendingDeletions)
         {
             await this.PersistenceContext.DeleteAsync(obj).ConfigureAwait(true);

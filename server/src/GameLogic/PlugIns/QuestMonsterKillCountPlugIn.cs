@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Views.Quest;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -54,17 +55,21 @@ public class QuestMonsterKillCountPlugIn : IAttackableGotKilledPlugIn, ISupportC
 
                 requirementState!.KillCount++;
 
-                if (killRequirement.MinimumNumber >= requirementState!.KillCount
-                    && configuration.Message.GetTranslation(player.Culture) is { Length: > 0 } translation)
+                if (killRequirement.MinimumNumber >= requirementState!.KillCount)
                 {
-                    var message = string.Format(
-                        translation,
-                        questState.ActiveQuest.Name.GetTranslation(player.Culture),
-                        monster.Definition.Designation.GetTranslation(player.Culture),
-                        requirementState.KillCount,
-                        killRequirement.MinimumNumber);
+                    await player.InvokeViewPlugInAsync<IQuestStateResponsePlugIn>(p => p.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
-                    await player.ShowBlueMessageAsync(message).ConfigureAwait(false);
+                    if (configuration.Message.GetTranslation(player.Culture) is { Length: > 0 } translation)
+                    {
+                        var message = string.Format(
+                            translation,
+                            questState.ActiveQuest.Name.GetTranslation(player.Culture),
+                            monster.Definition.Designation.GetTranslation(player.Culture),
+                            requirementState.KillCount,
+                            killRequirement.MinimumNumber);
+
+                        await player.ShowBlueMessageAsync(message).ConfigureAwait(false);
+                    }
                 }
             }
         }

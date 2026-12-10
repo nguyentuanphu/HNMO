@@ -91,13 +91,20 @@ interface TextureKind {
   hidden: boolean;
 }
 
+const SCRIPT_TOKEN_RE = /^(?:[RHSN]|DC|DT)+$/;
+
 function textureKind(name: string): TextureKind {
   const lower = name.toLowerCase();
+  const isTga = lower.endsWith('.tga');
+  if (lower === 'mu_rgb_lights.jpg') {
+    return { isTga, additive: true, hidden: false };
+  }
   const underscore = name.indexOf('_');
-  const script = underscore < 0 ? '' : name.slice(underscore + 1, underscore + 5).split('.')[0];
+  const rawScript = underscore < 0 ? '' : name.slice(underscore + 1, underscore + 5).split('.')[0];
+  const script = SCRIPT_TOKEN_RE.test(rawScript) ? rawScript : '';
   const isHair = lower.startsWith('hair');
   return {
-    isTga: lower.endsWith('.tga'),
+    isTga,
     additive: script.includes('R') && !script.includes('N') && !isHair,
     hidden: script.includes('H'),
   };

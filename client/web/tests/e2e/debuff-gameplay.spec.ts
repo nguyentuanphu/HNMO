@@ -44,18 +44,40 @@ test('MagicEffectStatus through connection.dispatch drives BuffTracker, bodyTint
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test400');
+  await moveAndLand(page, 'lorencia');
 
-  // Walk outside Lorencia gate so a real monster is in view.
-  await page.evaluate(() => (window as unknown as Win).__game.online.walkTo({ x: 180, y: 127 }));
+  // Walk outside Lorencia East gate until a real monster is in view (retrying nearby spots if occupied/empty).
   await expect
     .poll(
       () =>
         page.evaluate(() => {
-          const g = (window as unknown as Win).__game;
+          type G = {
+            world?: { flags: Uint8Array };
+            online: { hero: { cell: { x: number; y: number }; isWalking: boolean }; characters: Map<number, DebuffChar>; walkTo(cell: { x: number; y: number }): boolean };
+          };
+          const g = (window as unknown as { __game: G }).__game;
           const m = [...g.online.characters.values()].find((c) => c.kind === 'monster' && !c.dead);
-          return m?.id ?? null;
+          if (m) return m.id;
+          if (g.online.hero.isWalking) return null;
+          const { x: hx, y: hy } = g.online.hero.cell;
+          const flags = g.world?.flags;
+          for (const t of [{ x: 180, y: 127 }, { x: 192, y: 127 }, { x: 180, y: 118 }, { x: 180, y: 136 }]) {
+            if (g.online.walkTo(t)) return null;
+            if (!flags) continue;
+            for (let r = 1; r <= 4; r++) {
+              for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                  const nx = t.x + dx, ny = t.y + dy;
+                  if (nx >= 0 && nx < 256 && ny >= 0 && ny < 256 && (flags[ny * 256 + nx] & 0x0c) === 0 && (nx !== hx || ny !== hy)) {
+                    if (g.online.walkTo({ x: nx, y: ny })) return null;
+                  }
+                }
+              }
+            }
+          }
+          return null;
         }),
-      { timeout: 30_000 },
+      { timeout: 60_000, intervals: [500] },
     )
     .not.toBeNull();
 

@@ -62,6 +62,18 @@ test('the Muun window shows the active Muun and sends the bag actions', async ({
   const sent = await page.evaluate(() => (window as unknown as Win).__sent.slice(1).map((s) => s.fields));
   expect(sent).toEqual([{ Action: 5, Slot: 13 }, { Action: 6, Slot: 0 }, { Action: 2, Slot: 13 }]);
 
+  // Verify Convert + LevelUp + Exchange server result handling updates UI and chat cleanly.
+  await feed(page, {
+    v: 1, enabled: true, active: { ...luki, level: 2, bonus: 55, bonusEn: 'Increase Defense +55' }, energy: 8, stones: 1, converters: 0,
+    bag: [{ slot: 12, group: 13, number: 212, name: 'Luki', level: 2, evolved: false, active: true, energy: 4 }],
+    event: { result: 'LeveledUp', textEn: 'Luki reached level 2!', textVi: 'Luki đã lên cấp 2!' },
+    exchange: [{ index: 0, wizardryStones: 2, energyRequired: 10 }],
+    received: { nameEn: 'Evolution Stone', nameVi: 'Đá Tiến Hóa', count: 1 },
+  });
+  await expect(panel.locator('#muun-active')).toContainText('level 2/4');
+  await expect(panel.locator('#muun-active')).toContainText('Increase Defense +55');
+  expect(await page.evaluate(() => (window as unknown as Win).__chat)).toContain('Luki reached level 2!');
+
   await feed(page, { v: 1, enabled: false, active: null, bag: [], energy: 0 });
   await expect(panel).toContainText('Muuns are off on this server');
   expect(errors).toEqual([]);

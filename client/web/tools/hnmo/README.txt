@@ -56,7 +56,7 @@ SAVE GAME
   game and delete the "save" folder.
 
 ACCOUNTS AND COINS
-  On the website (Account section) or http://localhost:8080/account.html
+  On the website (Account section) or /account.html
   (friends use your address instead of localhost).
   - Sign in with Google: set a Google client id in the admin panel, Plugins,
     "Website (admin address, Google sign-in)".
@@ -73,7 +73,7 @@ ACCOUNTS AND COINS
     together with the host account and saved in save/api-key.txt: nothing more to do. Only if the
     control page says it could not be made, or you upgraded from a version which did not make it:
     2. In the admin panel open "API keys", create a key with the role "Administrator", copy it.
-    3. Open http://localhost:8080/account.html on this computer and paste the key into the setup box.
+    3. Open http://localhost:8080/control on this computer and paste the key into the Website connection card.
   Test accounts also work: test0 ... test9, test300, test400 (password = name).
 
 IN THE GAME

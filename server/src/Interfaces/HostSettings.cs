@@ -162,10 +162,25 @@ public sealed class HostSettings
     public string LicenseFilePath { get; set; } = "license.hnmo";
 
     /// <summary>
+    /// The current version identifier of the host responsibility disclaimer.
+    /// </summary>
+    public const string CurrentHostDisclaimerVersion = "2026-12-10";
+
+    /// <summary>
     /// Gets or sets the host timezone ID for the admin panel and daily schedules.
     /// Empty defaults to Sydney (<c>Australia/Sydney</c>).
     /// </summary>
     public string TimeZoneId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the UTC timestamp when the host accepted the software developer disclaimer.
+    /// </summary>
+    public DateTimeOffset? HostDisclaimerAcceptedAtUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the version of the host disclaimer that was accepted.
+    /// </summary>
+    public string? HostDisclaimerVersion { get; set; }
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
