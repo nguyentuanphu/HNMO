@@ -160,6 +160,28 @@ public class PrimaryListenerBindRetryTests
             "expected zero error logs across 20 consecutive start/stop cycles");
     }
 
+    /// <summary>A second Listener on a port already actively listening must still fail with AddressAlreadyInUse.</summary>
+    [Test]
+    public void ActiveListenerPortClashStillFails_EvenWithReuseAddress()
+    {
+        var (port, _) = GetFreePortPair();
+        var loggerFactory = new RecordingLoggerFactory();
+        var first = new Listener(port, null, null, loggerFactory);
+        var second = new Listener(port, null, null, loggerFactory);
+        first.Start(10);
+        try
+        {
+            var ex = Assert.Throws<SocketException>(() => second.Start(10));
+            Assert.That(ex!.SocketErrorCode, Is.EqualTo(SocketError.AddressAlreadyInUse));
+            Assert.That(second.IsBound, Is.False);
+        }
+        finally
+        {
+            second.Stop();
+            first.Stop();
+        }
+    }
+
     private static IConnectServerSettings CreateSettings(int port)
     {
         var client = new Mock<IGameClientVersion>();
