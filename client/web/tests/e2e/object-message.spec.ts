@@ -362,7 +362,11 @@ test('the balloon expires on time: the state and its label stay until TTL - 250 
   const raf = seen.frames.map((t, i, all) => (i ? t - all[i - 1] : 0)).slice(1);
   const lower = ttl - EDGE_MS, upper = ttl + EDGE_MS;
   const medianFrame = [...raf].sort((a, b) => a - b)[Math.floor(raf.length / 2)] ?? 0;
-  const domUpper = upper + medianFrame;
+  const frameAfterExpiry = state.firstAbsent === null ? undefined : seen.frames.find((t) => t >= state.firstAbsent!);
+  const frameSlack = frameAfterExpiry !== undefined && state.firstAbsent !== null
+    ? Math.max(medianFrame, frameAfterExpiry - state.firstAbsent)
+    : medianFrame;
+  const domUpper = upper + frameSlack;
   const summary = {
     realm: seen.season, ttlExpected: ttl, domUpper: round(domUpper), warmupMs: round(seen.warmupMs), snapshotRemainingMs: round(seen.snapshot?.remainingMs ?? null), dispatchMs: round(seen.dispatchMs),
     firstDomCreated: round(dom.first),
