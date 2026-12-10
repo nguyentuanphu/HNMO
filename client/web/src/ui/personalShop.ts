@@ -348,6 +348,15 @@ class ShopTitles {
     requestAnimationFrame(frame);
   }
 
+  entries(): Array<{ id: number; title: string }> {
+    const out: Array<{ id: number; title: string }> = [];
+    for (const [id, box] of this.boxes) {
+      const title = box.dataset.title ?? '';
+      if (title) out.push({ id, title });
+    }
+    return out;
+  }
+
   set(id: number, title: string): void {
     let box = this.boxes.get(id);
     if (!box) {
@@ -735,6 +744,18 @@ export class PersonalShop {
     if (lower === '/view store on') { this.titles.shown = true; this.options.message(SHOP_TEXT.canView); return true; }
     if (lower === '/view store off') { this.titles.shown = false; this.options.message(SHOP_TEXT.cannotView); return true; }
     return false;
+  }
+
+  /** Open personal stores currently in view, excluding the player's own store. */
+  nearbyOpenStores(): Array<{ id: number; seller: string; title: string }> {
+    const selfId = this.options.heroId();
+    return this.titles.entries()
+      .filter((entry) => entry.id !== selfId)
+      .map((entry) => ({
+        id: entry.id,
+        seller: this.nameOf(entry.id) || `#${entry.id}`,
+        title: entry.title,
+      }));
   }
 
   private nameOf(id: number): string {
