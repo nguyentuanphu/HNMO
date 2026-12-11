@@ -22,7 +22,7 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     internal IAdminAuditRepository Audit => audit;
 
     /// <summary>Gets the K3 gift check: host or delegate, reason, daily limit. Call it before giving items, zen, coins or points.</summary>
-    public AdminGiftAuthority Gifts => new(audit, users);
+    public AdminGiftAuthority Gifts => new(audit, users, auditSettings.IsDemo);
 
     /// <summary>Checks an operation's role independently of its front end.</summary>
     /// <param name="role">The minimum role.</param>

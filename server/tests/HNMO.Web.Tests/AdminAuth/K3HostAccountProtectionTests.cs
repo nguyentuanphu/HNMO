@@ -1,9 +1,10 @@
-// <copyright file="K3HostAccountProtectionTests.cs" company="HNMO">
+﻿// <copyright file="K3HostAccountProtectionTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.Web.Tests.AdminAuth;
 
+using System.IO;
 using System.Security.Claims;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
@@ -97,6 +98,58 @@ public class K3HostAccountProtectionTests
 
         // Negative control: the host deletes the other Administrator.
         Assert.That(await this.CreateService(this._host.Id).DeleteAsync(this._other).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>
+    /// The in-memory demo with no admin user opens the panel to anyone (the e2e tests use it so), so its anonymous
+    /// user passes the host-only and reward-settings checks there. Negative controls: the same user is refused outside
+    /// the demo, and in the demo once an admin user exists; gifts stay refused.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task OnlyTheDemoWithoutAdminUsersLetsTheAnonymousUserChangeHostSettingsAsync()
+    {
+        var anonymous = new AdminActor(string.Empty, "anonymous", "panel", [AdminRoles.Administrator]);
+        var empty = new InMemoryAdminUserRepository();
+
+        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true).RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false);
+        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true).RequireHostAsync(anonymous, "grant VIP").ConfigureAwait(false);
+
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: false)
+            .RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false), "not the demo");
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), this._repo, isDemo: true)
+            .RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false), "the demo with an admin user");
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true)
+            .AuthorizeAsync(anonymous, "a reason of ten", 1, 0).ConfigureAwait(false), "gifts");
+    }
+
+    /// <summary>
+    /// The first settings file starts from the demo's defaults (writing it must not drop the demo's host game
+    /// accounts); without demo defaults it starts empty.
+    /// </summary>
+    [Test]
+    public void TheFirstSettingsFileKeepsTheDemoDefaults()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "hnmo-k3-" + Guid.NewGuid().ToString("N"));
+        var previous = HostSettingsStore.DefaultsWhenMissing;
+        try
+        {
+            HostSettingsStore.DefaultsWhenMissing = static () => new HostSettings { HostGameAccounts = ["testgm"], GmItemChatCommandEnabled = true };
+            var written = HostSettingsStore.LoadOrMigrate(Path.Combine(directory, "demo.json"));
+            Assert.That(written.HostGameAccounts, Is.EqualTo(new[] { "testgm" }));
+            Assert.That(HostSettingsStore.TryLoad(Path.Combine(directory, "demo.json"))!.HostGameAccounts, Is.EqualTo(new[] { "testgm" }));
+
+            HostSettingsStore.DefaultsWhenMissing = null;
+            Assert.That(HostSettingsStore.LoadOrMigrate(Path.Combine(directory, "real.json")).HostGameAccounts, Is.Empty);
+        }
+        finally
+        {
+            HostSettingsStore.DefaultsWhenMissing = previous;
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, true);
+            }
+        }
     }
 
     private AdminUserManagementService CreateService(Guid actingUserId)

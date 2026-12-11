@@ -129,7 +129,8 @@ public static class HostSettingsStore
             return existing;
         }
 
-        var settings = new HostSettings();
+        // The first file starts from the demo's defaults when there are any, so writing it doesn't drop them.
+        var settings = DefaultsWhenMissing?.Invoke() ?? new HostSettings();
         if (!string.IsNullOrWhiteSpace(webAppSettingsPath) && File.Exists(webAppSettingsPath))
         {
             MigrateFromWebAppSettings(settings, webAppSettingsPath);

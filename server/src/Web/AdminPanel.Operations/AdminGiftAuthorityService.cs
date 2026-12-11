@@ -446,14 +446,22 @@ public sealed class AdminGiftAuthority
 {
     private readonly IAdminAuditRepository audit;
     private readonly IAdminUserRepository? users;
+    private readonly bool isDemo;
 
     /// <summary>Initializes a new instance of the <see cref="AdminGiftAuthority"/> class.</summary>
     /// <param name="audit">The audit repository (daily limits).</param>
     /// <param name="users">The admin users (the host); without them only a saved host id or name is compared.</param>
-    public AdminGiftAuthority(IAdminAuditRepository audit, IAdminUserRepository? users)
+    /// <param name="isDemo">
+    /// Whether this is the in-memory demo (<c>-demo</c>). Only there, and only while no admin user exists, is the
+    /// anonymous panel user treated as the host by <see cref="RequireHostAsync"/> and
+    /// <see cref="RequireHostOrDelegateAsync"/>: the same rule that lets it open the panel at all. Gifts are not
+    /// affected.
+    /// </param>
+    public AdminGiftAuthority(IAdminAuditRepository audit, IAdminUserRepository? users, bool isDemo = false)
     {
         this.audit = audit;
         this.users = users;
+        this.isDemo = isDemo;
     }
 
     /// <summary>Throws unless <paramref name="actor"/> may give this much now.</summary>
@@ -506,7 +514,8 @@ public sealed class AdminGiftAuthority
     /// <returns>A task.</returns>
     public async ValueTask RequireHostAsync(AdminActor actor, string what, CancellationToken cancellationToken = default)
     {
-        if (!await this.IsHostAsync(actor.Name, actor.Id, cancellationToken).ConfigureAwait(false))
+        if (!await this.IsHostAsync(actor.Name, actor.Id, cancellationToken).ConfigureAwait(false)
+            && !await this.IsDemoWithoutUsersAsync(cancellationToken).ConfigureAwait(false))
         {
             throw new AdminOperationException($"Only the host account may {what}.", AdminOperationErrorKind.Forbidden);
         }
@@ -522,7 +531,8 @@ public sealed class AdminGiftAuthority
     /// <returns>A task.</returns>
     public async ValueTask RequireHostOrDelegateAsync(AdminActor actor, string what, CancellationToken cancellationToken = default)
     {
-        if (await this.IsHostAsync(actor.Name, actor.Id, cancellationToken).ConfigureAwait(false))
+        if (await this.IsHostAsync(actor.Name, actor.Id, cancellationToken).ConfigureAwait(false)
+            || await this.IsDemoWithoutUsersAsync(cancellationToken).ConfigureAwait(false))
         {
             return;
         }
@@ -542,4 +552,15 @@ public sealed class AdminGiftAuthority
     /// <returns><see langword="true"/> for the host.</returns>
     public ValueTask<bool> IsHostAsync(string actorName, string? actorId, CancellationToken cancellationToken = default)
         => AdminGiftAuthorityService.IsHostAsync(actorName, actorId, this.users, cancellationToken: cancellationToken);
+
+    private async ValueTask<bool> IsDemoWithoutUsersAsync(CancellationToken cancellationToken)
+    {
+        if (!this.isDemo || this.users is null)
+        {
+            return false;
+        }
+
+        var all = await this.users.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return all.Count == 0;
+    }
 }
