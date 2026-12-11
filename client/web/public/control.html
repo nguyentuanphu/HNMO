@@ -1105,7 +1105,10 @@
         if (!res.ok) throw new Error('host-account failed');
         const d = await res.json();
         card.dataset.adminUrl = d.adminUrl || '';
-        const needsSetup = !d.setupComplete;
+        // Setup is done once the host account exists: now (admin panel up), or noted earlier in host-account-ready.json
+        // (so an install from before K1 whose admin panel is down still gets the Control tools).
+        const setupDone = Boolean(d.setupComplete || d.hostAccountReady || (d.adminReachable && d.databaseReady && !d.needsFirstAccount));
+        const needsSetup = !setupDone;
         if (needsSetup && (!d.adminReachable || !d.databaseReady)) {
           if (progressCard) progressCard.style.display = 'block';
           card.style.display = 'none';
@@ -1121,7 +1124,7 @@
           setControlMainVisible(false);
           return;
         }
-        if (d.setupComplete || (d.adminReachable && d.databaseReady && !d.needsFirstAccount)) {
+        if (setupDone) {
           if (progressCard) progressCard.style.display = 'none';
           card.style.display = 'none';
           setControlMainVisible(true);

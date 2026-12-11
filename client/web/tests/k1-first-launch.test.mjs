@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const controlHtmlPath = path.resolve(__dirname, '../public/control.html');
 
-test('K1: control.html hides every Control section by default until setup-complete.json exists', () => {
+test('K1: control.html hides every Control section by default until setup is done', () => {
   const html = fs.readFileSync(controlHtmlPath, 'utf8');
 
   const sections = [...html.matchAll(/<section[^>]*>/g)].map(([tag]) => tag);
@@ -30,5 +30,7 @@ test('K1: control.html hides every Control section by default until setup-comple
   assert.match(html, /id="haDisclaimerBox"/);
   assert.match(html, /firstRunStarting:\s*\[\s*"Starting HNMO… \{percent\}%"\s*,\s*"Đang khởi động HNMO… \{percent\}%"/);
   assert.match(html, /if \(needsSetup && \(!d\.adminReachable \|\| !d\.databaseReady\)\)/);
+  // Setup counts as done once the host account exists, also when only host-account-ready.json says so (admin panel down).
+  assert.match(html, /const setupDone = Boolean\(d\.setupComplete \|\| d\.hostAccountReady \|\| \(d\.adminReachable && d\.databaseReady && !d\.needsFirstAccount\)\)/);
   assert.match(html, /setControlMainVisible\(false\)/);
 });

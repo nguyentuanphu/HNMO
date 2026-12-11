@@ -247,9 +247,20 @@ internal static class HostAccountEndpoints
 {
     private const int MaxBodyBytes = 8 * 1024;
 
-    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath, string? setupMarkerPath = null)
+    /// <summary>
+    /// K1: written once the host account exists, so /control still shows the Control tools when the admin panel is down.
+    /// It must never be <c>setup-complete.json</c>: that file makes /control serve the recovery page and turns off the
+    /// launcher's first-run, and a packaged install never writes it.
+    /// </summary>
+    public const string HostAccountReadyFileName = "host-account-ready.json";
+
+    /// <param name="saveDir">The save folder. Read: <c>setup-complete.json</c>. Written: <see cref="HostAccountReadyFileName"/> only.</param>
+    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath, string? saveDir = null)
     {
+        var setupMarkerPath = string.IsNullOrEmpty(saveDir) ? null : Path.Combine(saveDir, "setup-complete.json");
+        var hostAccountReadyPath = string.IsNullOrEmpty(saveDir) ? null : Path.Combine(saveDir, HostAccountReadyFileName);
         bool IsSetupComplete() => !string.IsNullOrEmpty(setupMarkerPath) && File.Exists(setupMarkerPath);
+        bool IsHostAccountReady() => !string.IsNullOrEmpty(hostAccountReadyPath) && File.Exists(hostAccountReadyPath);
 
         app.MapGet("/api/control/host-account", async (HttpContext ctx) =>
         {
@@ -259,23 +270,24 @@ internal static class HostAccountEndpoints
             }
 
             var setupComplete = IsSetupComplete();
+            var hostAccountReady = IsHostAccountReady();
             try
             {
                 using var response = await SendAsync(http, options, HttpMethod.Get, null, ctx.RequestAborted).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, setupComplete, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
+                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
                 }
 
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false));
                 var databaseReady = document.RootElement.GetProperty("databaseReady").GetBoolean();
                 var needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean();
-                if (!setupComplete && databaseReady && !needsFirstAccount)
+                if (!hostAccountReady && databaseReady && !needsFirstAccount)
                 {
-                    // K1: an install from before the marker already has its host account. Mark it once, so a later
-                    // start with the admin panel down still shows the Control tools and not the first-run progress.
-                    await WriteSetupMarkerAsync(setupMarkerPath, ctx.RequestAborted).ConfigureAwait(false);
-                    setupComplete = IsSetupComplete();
+                    // K1: an install from before K1 already has its host account. Note it once, so a later start with the
+                    // admin panel down still shows the Control tools and not the first-run progress.
+                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
+                    hostAccountReady = IsHostAccountReady();
                 }
 
                 return Results.Json(new
@@ -284,6 +296,7 @@ internal static class HostAccountEndpoints
                     databaseReady,
                     needsFirstAccount,
                     setupComplete,
+                    hostAccountReady,
                     launcherEnabled = options.Enabled,
                     adminUrl = options.AdminUrl,
                 });
@@ -291,7 +304,7 @@ internal static class HostAccountEndpoints
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
             {
                 // The admin panel isn't up yet (first setup takes minutes): the page waits and asks again.
-                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, setupComplete, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
+                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
             }
         });
 
@@ -302,7 +315,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, setupMarkerPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -317,7 +330,7 @@ internal static class HostAccountEndpoints
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? setupMarkerPath = null)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -348,7 +361,7 @@ internal static class HostAccountEndpoints
 
                 if (response.IsSuccessStatusCode)
                 {
-                    await WriteSetupMarkerAsync(setupMarkerPath, ctx.RequestAborted).ConfigureAwait(false);
+                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
                 }
             }
 
@@ -360,21 +373,21 @@ internal static class HostAccountEndpoints
         }
     }
 
-    private static async Task WriteSetupMarkerAsync(string? setupMarkerPath, CancellationToken cancellationToken)
+    private static async Task WriteHostAccountReadyAsync(string? hostAccountReadyPath, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(setupMarkerPath) || File.Exists(setupMarkerPath))
+        if (string.IsNullOrEmpty(hostAccountReadyPath) || File.Exists(hostAccountReadyPath))
         {
             return;
         }
 
-        var dir = Path.GetDirectoryName(setupMarkerPath);
+        var dir = Path.GetDirectoryName(hostAccountReadyPath);
         if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
         }
 
         await File.WriteAllTextAsync(
-            setupMarkerPath,
+            hostAccountReadyPath,
             JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
             cancellationToken).ConfigureAwait(false);
     }
