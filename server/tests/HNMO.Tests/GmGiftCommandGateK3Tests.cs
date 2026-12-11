@@ -28,7 +28,8 @@ public class GmGiftCommandGateK3Tests
         GmCommandLogRegistry.ResetForTests();
         GmGiftCommandGate.Authority = null;
         this._settingsFile = Path.Combine(Path.GetTempPath(), $"hnmo-k3-gm-{Guid.NewGuid():N}.json");
-        HostSettingsStore.Save(this._settingsFile, new HostSettings { HostLoginName = "owner" });
+        // K3 review #9: the host's game accounts are named explicitly; the admin login is never compared to a game login.
+        HostSettingsStore.Save(this._settingsFile, new HostSettings { HostLoginName = "owner-admin", HostGameAccounts = ["owner"] });
         GmGiftCommandGate.HostSettingsPathOverride = this._settingsFile;
     }
 
@@ -105,6 +106,7 @@ public class GmGiftCommandGateK3Tests
     [TestCase("owner", true)]
     [TestCase("plaingm", false)]
     [TestCase("admin", false)]
+    [TestCase("owner-admin", false)]
     public async Task WithoutThePanelOnlyTheHostMayAsync(string login, bool allowed)
     {
         var gm = await CreateGmAsync(login).ConfigureAwait(false);
@@ -114,6 +116,51 @@ public class GmGiftCommandGateK3Tests
 
         Assert.That(gm.SelectedCharacter.LevelUpPoints, Is.EqualTo(allowed ? 99 : 7));
         Assert.That(GmCommandLogRegistry.Store.ReadPage(0, 10).Items.Single().Outcome, Is.EqualTo(allowed ? GmGiftCommandGate.Allowed : GmGiftCommandGate.Refused));
+    }
+
+    /// <summary>
+    /// K3 review #8: <c>/item</c> puts the item into the GM's own bag with a gift tag (never onto the ground); a GM
+    /// that is not a host game account gets nothing.
+    /// </summary>
+    /// <param name="login">The GM's account login.</param>
+    /// <param name="allowed">Whether the command should go through.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("owner", true)]
+    [TestCase("owner-admin", false)]
+    public async Task ItemGoesIntoTheGmsBagAsync(string login, bool allowed)
+    {
+        HostSettingsStore.Save(this._settingsFile, new HostSettings { HostLoginName = "owner-admin", HostGameAccounts = ["owner"], GmItemChatCommandEnabled = true, GiftBoundByDefault = true });
+        var previous = ItemChatCommandPlugIn.HostSettingsPathOverride;
+        ItemChatCommandPlugIn.HostSettingsPathOverride = this._settingsFile;
+        GiftItemRegistry.ResetForTests();
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext([]);
+            var gm = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            gm.Account!.LoginName = login;
+            gm.SelectedCharacter!.CharacterStatus = HNMO.DataModel.Entities.CharacterStatus.GameMaster;
+            var bless = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1 };
+            context.Configuration.Items.Add(bless);
+            var before = gm.Inventory!.Items.Count();
+
+            await new ItemChatCommandPlugIn().HandleCommandAsync(gm, "/item 14 13").ConfigureAwait(false);
+
+            var given = gm.Inventory.Items.Where(i => i.Definition == bless).ToList();
+            Assert.That(given, Has.Count.EqualTo(allowed ? 1 : 0));
+            Assert.That(gm.Inventory.Items.Count(), Is.EqualTo(before + (allowed ? 1 : 0)));
+            if (allowed)
+            {
+                var tag = GiftItemRegistry.GetTag(given.Single().Serial);
+                Assert.That(tag, Is.Not.Null);
+                Assert.That(tag!.IsBound, Is.True);
+                Assert.That(tag.GrantedBy, Is.EqualTo("owner"));
+            }
+        }
+        finally
+        {
+            ItemChatCommandPlugIn.HostSettingsPathOverride = previous;
+            GiftItemRegistry.ResetForTests();
+        }
     }
 
     private static async Task<Player> CreateGmAsync(string login)

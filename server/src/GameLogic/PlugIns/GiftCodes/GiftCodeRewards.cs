@@ -106,6 +106,7 @@ public static class GiftCodeRewards
         }
 
         var added = new List<Item>();
+        var bound = (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings()).GiftBoundByDefault;
         async ValueTask TakeBackAsync()
         {
             foreach (var back in added)
@@ -151,6 +152,21 @@ public static class GiftCodeRewards
                     return false;
                 }
 
+                // K3: a gift code's items get their tag before they are in the bag, with the code's own bound choice and
+                // trace (the admin who saved the code and its reason). A code from before K3 has none: the host's
+                // default. Goods that are not a gift code (a Jewel Bank withdrawal, a market purchase) get no tag.
+                if (reward.IsGiftCode)
+                {
+                    GiftItemRegistry.Register(new GiftItemTag(
+                        temporary.EnsureSerial(),
+                        IsGift: true,
+                        IsBound: reward.Bound ?? bound,
+                        GiftId: Guid.NewGuid(),
+                        Source: "GiftCode",
+                        GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "GiftCode" : reward.GrantedBy,
+                        Reason: string.IsNullOrWhiteSpace(reward.Reason) ? $"Gift code {reward.Code}" : reward.Reason,
+                        CreatedAtUtc: DateTimeOffset.UtcNow));
+                }
                 var item = temporary.MakePersistent(player.PersistenceContext);
                 if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {
@@ -159,17 +175,6 @@ public static class GiftCodeRewards
                     return false;
                 }
 
-                var serial = item.EnsureSerial();
-                var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
-                GiftItemRegistry.Register(new GiftItemTag(
-                    serial,
-                    IsGift: true,
-                    IsBound: hostSettings.GiftBoundByDefault,
-                    GiftId: Guid.NewGuid(),
-                    Source: "GiftCode",
-                    GrantedBy: "GiftCode",
-                    Reason: "Gift code redemption",
-                    CreatedAtUtc: DateTimeOffset.UtcNow));
                 added.Add(item);
             }
         }

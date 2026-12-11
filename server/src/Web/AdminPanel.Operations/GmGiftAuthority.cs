@@ -12,9 +12,11 @@ using HNMO.Persistence.AdminAuth;
 using Microsoft.Extensions.Hosting;
 
 /// <summary>
-/// K3: the admin panel's gift rules for GM chat commands. The GM's account login is checked like an admin login: the
-/// host may always, a delegate needs a reason and stays inside the daily limits, anyone else is refused. An allowed
-/// command is written to the hash-chained admin audit as <c>gm_command</c>, so it counts towards the same limits.
+/// K3: the admin panel's gift rules for GM chat commands. The host names the game accounts that act as the host
+/// (<see cref="HostSettings.HostGameAccounts"/>) and as each delegate (<see cref="GiftDelegateRule.GameAccounts"/>): a
+/// host game account may always, a delegate's game account needs a reason and stays inside the delegate's daily
+/// limits, anyone else is refused. An allowed command is written to the hash-chained admin audit as
+/// <c>gm_command</c>, so it counts towards the same limits.
 /// </summary>
 public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepository? users = null) : IGmGiftAuthority
 {
@@ -37,20 +39,35 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
         CancellationToken cancellationToken = default)
     {
         var settings = this.SettingsOverride ?? AdminGiftAuthorityService.LoadHostSettings();
-        var actor = new AdminActor(accountLogin, accountLogin, "GameChat", []);
-        var isHost = await AdminGiftAuthorityService.IsHostAsync(accountLogin, accountLogin, users, settings, cancellationToken).ConfigureAwait(false);
-        if (hostOnly && !isHost)
-        {
-            return "Only the host account may use this command.";
-        }
 
-        try
+        // A game account is the host, or a delegate, only when the host listed it as one. Its login is never compared
+        // with an admin login: a game account named like the host's admin login is just a game account.
+        if (!AdminGiftAuthorityService.IsHostGameAccount(accountLogin, settings))
         {
-            await AdminGiftAuthorityService.AuthorizeGiftAsync(actor, reason, itemCount, coinCount, audit, users, settings, cancellationToken).ConfigureAwait(false);
-        }
-        catch (AdminOperationException ex)
-        {
-            return ex.Message;
+            if (hostOnly)
+            {
+                return "Only the host's game accounts may use this command.";
+            }
+
+            if (AdminGiftAuthorityService.FindDelegateByGameAccount(accountLogin, settings) is not { } rule)
+            {
+                return "Only the host's game accounts or a delegate's game accounts may use this command.";
+            }
+
+            // The delegate's own limits, shared with what they give in the admin panel; the row written here is the
+            // command's audit entry and what the limits count.
+            var refusal = await AdminGiftAuthorityService.ReserveDelegateGiftAsync(
+                rule,
+                rule.LoginName,
+                rule.LoginName,
+                "GameChat",
+                AuditOperation,
+                reason,
+                new GiftAmounts(itemCount, coinCount),
+                new { command, target, values, gameAccount = accountLogin },
+                audit,
+                cancellationToken).ConfigureAwait(false);
+            return refusal?.Message;
         }
 
         var now = DateTime.UtcNow;

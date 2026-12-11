@@ -16,6 +16,9 @@ using Microsoft.EntityFrameworkCore;
 /// <param name="users">The repository which owns admin schema migrations.</param>
 public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAuditRepository
 {
+    /// <summary>The advisory lock of the K3 daily gift limits (different from the chain and mutation locks).</summary>
+    private const string GiftReservationLockSql = "SELECT pg_advisory_xact_lock(728391047)";
+
     /// <inheritdoc />
     public async ValueTask AddAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default)
     {
@@ -78,6 +81,49 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
                 && (e.PrincipalId == principalId || e.PrincipalName == principalName))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<string?> ReserveAsync(
+        string principalId,
+        string principalName,
+        DateTime sinceUtc,
+        IReadOnlyCollection<string> operations,
+        Func<IReadOnlyList<AdminAuditEntry>, string?> check,
+        AdminAuditEntry reservation,
+        CancellationToken cancellationToken = default)
+    {
+        await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
+        await using var context = new AdminPanelContext();
+        await using var transaction = context.Database.IsNpgsql()
+            ? await context.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false)
+            : null;
+        if (transaction is not null)
+        {
+            // Every process that gives gifts takes this lock until its reservation is committed.
+            await context.Database.ExecuteSqlRawAsync(GiftReservationLockSql, cancellationToken).ConfigureAwait(false);
+        }
+
+        var entries = await context.AdminAuditEntries.AsNoTracking()
+            .Where(e => e.StartedAt >= sinceUtc
+                && e.Outcome == "Succeeded"
+                && operations.Contains(e.Operation)
+                && (e.PrincipalId == principalId || e.PrincipalName == principalName))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (check(entries) is { } refusal)
+        {
+            return refusal;
+        }
+
+        context.AdminAuditEntries.Add(reservation);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     /// <inheritdoc />

@@ -42,6 +42,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<ItemExchangeOperations>();
         services.TryAddScoped<IAdminOperationContext, UnconfiguredAdminOperationContext>();
         services.TryAddSingleton<IAdminAuditRepository, UnconfiguredAdminAuditRepository>();
+        services.TryAddSingleton<AdminAuditChainMonitor>();
         services.TryAddSingleton<AdminWriteSettings>();
         services.TryAddSingleton<AdminAuditSettings>();
         services.TryAddSingleton<AdminLogAccess>();

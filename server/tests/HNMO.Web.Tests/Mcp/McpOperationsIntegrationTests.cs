@@ -30,13 +30,15 @@ public sealed class McpOperationsIntegrationTests
     [SetUp]
     public async Task SetUpAsync()
     {
-        // K3: this test key belongs to the host, so it may give items and coins.
-        K3TestHostSetup.UseHost("operator");
         this._host = new McpIntegrationTests { EnableWrites = true };
         await this._host.SetUpAsync().ConfigureAwait(false);
         this._audit = (InMemoryAdminAuditRepository)this._host.App.Services.GetRequiredService<IAdminAuditRepository>();
         var keys = (InMemoryApiKeyRepository)this._host.App.Services.GetRequiredService<IApiKeyRepository>();
-        await keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "operator", KeyHash = ApiKeyGenerator.Hash("omu_operations-operator-test"), Roles = AdminRoles.Operator }).ConfigureAwait(false);
+        var operatorKeyId = Guid.NewGuid();
+        await keys.AddAsync(new ApiKey { Id = operatorKeyId, Name = "operator", KeyHash = ApiKeyGenerator.Hash("omu_operations-operator-test"), Roles = AdminRoles.Operator }).ConfigureAwait(false);
+
+        // K3: this test key belongs to the host (bound by its id), so it may give items and coins.
+        K3TestHostSetup.UseHost("operator", operatorKeyId.ToString());
     }
 
     /// <summary>Stops the HTTP host.</summary>
@@ -189,7 +191,7 @@ public sealed class McpOperationsIntegrationTests
     public async Task CashGrantsAreIdempotentAsync()
     {
         // K3: only the host (or a delegate) may give coins; here the cash shop key is the host's.
-        K3TestHostSetup.UseHost("test-cashshop");
+        K3TestHostSetup.UseHost("test-cashshop", McpIntegrationTests.CashShopKeyId.ToString());
         await using var client = await this._host.ConnectAsync("omu_cashshop-key-for-mcp-integration-tests").ConfigureAwait(false);
         var args = new Dictionary<string, object?> { ["loginName"] = "tester", ["coinType"] = "WCoinC", ["amount"] = 10, ["reason"] = "Event reward", ["reference"] = "event-unique-reference" };
         Assert.That((await client.CallToolAsync("cashshop_grant", args).ConfigureAwait(false)).IsError, Is.Not.True);

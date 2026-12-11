@@ -211,7 +211,10 @@ public class AdminPanelContext : DbContext
             entity.Property(e => e.EntryHash).IsRequired().HasMaxLength(64).HasDefaultValue(string.Empty);
             entity.Property(e => e.ChainSequence).HasDefaultValue(0L);
             entity.HasIndex(e => new { e.StartedAt, e.Id });
-            entity.HasIndex(e => e.ChainSequence);
+
+            // K3: one row per place in the chain. Unsealed rows (pending, or older than the chain) all have 0, so only
+            // sealed rows are unique (migration AddAdminAuditChainGuards).
+            entity.HasIndex(e => e.ChainSequence).IsUnique().HasFilter("\"ChainSequence\" > 0");
         });
 
         modelBuilder.Entity<AdminRbacRole>(entity =>

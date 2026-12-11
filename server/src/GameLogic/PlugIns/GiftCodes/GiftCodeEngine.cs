@@ -380,6 +380,10 @@ public sealed class GiftCodeEngine
                     Code = normalized,
                     Zen = Math.Max(0, code.Reward.Zen),
                     Items = code.Reward.Items.Where(i => i.Count > 0).Select(Copy).ToList(),
+                    IsGiftCode = true,
+                    Bound = code.Reward.Bound,
+                    GrantedBy = code.Reward.GrantedBy,
+                    Reason = code.Reward.Reason,
                 };
                 if (!data.Owed.TryGetValue(who.CharacterId, out var list))
                 {

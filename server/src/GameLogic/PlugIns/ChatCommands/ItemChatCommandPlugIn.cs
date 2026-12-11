@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -56,6 +57,16 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 return;
             }
 
+            var item = GameMasterItemFactory.CreateItem(itemDefinition!, new ItemSpecification(arguments.Group, arguments.Number, arguments.Level, arguments.Skill, arguments.Luck, arguments.Opt, arguments.ExcellentNumber, arguments.Ancient, arguments.AncientBonusLevel));
+
+            // K3: the item goes into the GM's own bag (never onto the ground, where anyone nearby could pick it up), so
+            // the GM's character is who receives it.
+            if (gameMaster.Inventory is not { } inventory || inventory.CheckInvSpace(item) is not { } slot)
+            {
+                await gameMaster.ShowBlueMessageAsync($"{Command}: the bag has no room for this item. Free space first.").ConfigureAwait(false);
+                return;
+            }
+
             // K3: the host, or a delegate with a reason of at least 10 characters inside the daily limits; logged either way.
             var values = $"{arguments.Group}:{arguments.Number}+{arguments.Level}";
             if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, gameMaster.SelectedCharacter?.Name ?? string.Empty, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
@@ -63,24 +74,30 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 return;
             }
 
-            var item = GameMasterItemFactory.CreateItem(itemDefinition!, new ItemSpecification(arguments.Group, arguments.Number, arguments.Level, arguments.Skill, arguments.Luck, arguments.Opt, arguments.ExcellentNumber, arguments.Ancient, arguments.AncientBonusLevel));
+            // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
+            // tradable for lack of its tag.
             var serial = item.EnsureSerial();
-            var giftId = Guid.NewGuid();
             GiftItemRegistry.Register(new GiftItemTag(
                 serial,
                 IsGift: true,
                 IsBound: settings.GiftBoundByDefault,
-                GiftId: giftId,
+                GiftId: Guid.NewGuid(),
                 Source: "GmChatCommand",
                 GrantedBy: actorLogin,
                 Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
                 CreatedAtUtc: DateTimeOffset.UtcNow));
-            AuditCallback?.Invoke(actorLogin, serial, $"{arguments.Group}:{arguments.Number}+{arguments.Level}", reason);
-            var dropCoordinates = gameMaster.CurrentMap.Terrain.GetRandomCoordinate(gameMaster.Position, 1);
-            var droppedItem = new DroppedItem(item, dropCoordinates, gameMaster.CurrentMap, gameMaster);
-            await gameMaster.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
-            ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, item, "GameMasterDrop");
-            await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, item).ConfigureAwait(false);
+            var persistent = item.MakePersistent(gameMaster.PersistenceContext);
+            if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
+            {
+                gameMaster.PersistenceContext.Detach(persistent);
+                await gameMaster.ShowBlueMessageAsync($"{Command}: the bag changed before the item could be added. Try again.").ConfigureAwait(false);
+                return;
+            }
+
+            AuditCallback?.Invoke(actorLogin, serial, values, reason);
+            await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
+            ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
+            await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
         }
     }
 

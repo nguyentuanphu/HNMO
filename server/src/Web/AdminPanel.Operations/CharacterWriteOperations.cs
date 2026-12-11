@@ -207,12 +207,19 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
 
             var operation = itemId is null ? "characters_update" : "characters_add_item";
 
-            // K3: giving an item, or raising money, level, resets or stats, is a gift: host or delegate only.
-            var gives = itemId is not null || RaisesValue(changes, character);
-            var bound = AdminGiftAuthorityService.ResolveBound(null);
-            if (gives)
+            // K3: raising money, level, master level, resets or stats sets a value, which only the host may do (like
+            // the /set... commands). Giving an item is a gift: the host, or a delegate inside the daily limits, counted
+            // only when the change is applied (a preview reserves nothing).
+            if (RaisesValue(changes, character))
             {
-                await executor.Gifts.AuthorizeAsync(actor, reason, itemId is null ? 0 : 1, 0, cancellationToken).ConfigureAwait(false);
+                await executor.Gifts.RequireHostAsync(actor, "raise a character's money, level, resets or stats", cancellationToken).ConfigureAwait(false);
+            }
+
+            var bound = AdminGiftAuthorityService.ResolveBound(null);
+            if (itemId is not null && apply)
+            {
+                var permit = await executor.Gifts.AuthorizeAsync(actor, reason, 1, 0, cancellationToken).ConfigureAwait(false);
+                bound = permit.ResolveBound(null);
             }
 
             result = await AdminChangeExecution.RunAsync(
@@ -264,9 +271,11 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         item.Durability = definition.Durability;
                         item.ItemSlot = freeSlot;
                         var serial = item.EnsureSerial();
+
+                        // K3: the tag first; an item is never saved without it.
+                        GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AdminAddItem", GrantedBy: actor.Name, Reason: reason?.Trim() ?? string.Empty, CreatedAtUtc: DateTimeOffset.UtcNow));
                         storage.Items.Add(item);
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
-                        GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AdminAddItem", GrantedBy: actor.Name, Reason: reason?.Trim() ?? string.Empty, CreatedAtUtc: DateTimeOffset.UtcNow));
                         return;
                     }
 

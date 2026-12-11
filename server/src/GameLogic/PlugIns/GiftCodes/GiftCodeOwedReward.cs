@@ -30,4 +30,23 @@ public sealed class GiftCodeOwedReward
 
     /// <summary>Gets or sets the items.</summary>
     public List<GiftCodeItem> Items { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this is a gift code redemption (K3). Only then are the items tagged as
+    /// gifts. Other features that deliver through <see cref="GiftCodeRewards.GiveGoodsAsync"/> (Jewel Bank withdrawals,
+    /// market purchases, escrow deliveries, ...) hand over the player's own goods, which must stay plain items.
+    /// </summary>
+    public bool IsGiftCode { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the items are bound, as saved with the code (K3). <see langword="null"/> (a code saved
+    /// before K3) uses the host's default.
+    /// </summary>
+    public bool? Bound { get; set; }
+
+    /// <summary>Gets or sets the admin who saved the code (K3 gift trace).</summary>
+    public string? GrantedBy { get; set; }
+
+    /// <summary>Gets or sets the reason saved with the code (K3 gift trace).</summary>
+    public string? Reason { get; set; }
 }

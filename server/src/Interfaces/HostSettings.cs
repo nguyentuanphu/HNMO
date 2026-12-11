@@ -189,6 +189,18 @@ public sealed class HostSettings
     public string HostLoginName { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the stable id of the host admin user (K3). Set once from <see cref="HostLoginName"/>; from then on
+    /// only this user is the host, so a login deleted and created again with the same name is not.
+    /// </summary>
+    public string HostAdminUserId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the game account logins that act as the host in the game (K3: GM chat commands that give items,
+    /// zen, points or stats). A game login is never matched against an admin login.
+    /// </summary>
+    public List<string> HostGameAccounts { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether admin-created/gift items are bound by default (K3).
     /// </summary>
     public bool GiftBoundByDefault { get; set; } = true;
@@ -326,11 +338,42 @@ public sealed class GiftDelegateRule
     /// <summary>Gets or sets the delegated admin's login name.</summary>
     public string LoginName { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the optional maximum items per host day (<see langword="null"/> = unlimited).</summary>
+    /// <summary>Gets or sets the game account logins that act as this delegate in the game (GM chat commands).</summary>
+    public List<string> GameAccounts { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the maximum items per host day. <see langword="null"/> (a rule saved before the limits were
+    /// required) counts as <see cref="DefaultDailyItemLimit"/>.
+    /// </summary>
     public int? DailyItemLimit { get; set; }
 
-    /// <summary>Gets or sets the optional maximum coins per host day (<see langword="null"/> = unlimited).</summary>
+    /// <summary>
+    /// Gets or sets the maximum coins per host day. <see langword="null"/> counts as <see cref="DefaultDailyCoinLimit"/>.
+    /// </summary>
     public int? DailyCoinLimit { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum zen per host day. <see langword="null"/> counts as <see cref="DefaultDailyZenLimit"/>.
+    /// </summary>
+    public long? DailyZenLimit { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum level-up, master-level-up and stat points per host day. <see langword="null"/> counts as
+    /// <see cref="DefaultDailyPointLimit"/>.
+    /// </summary>
+    public long? DailyPointLimit { get; set; }
+
+    /// <summary>Gets the item limit of a rule without one.</summary>
+    public static int DefaultDailyItemLimit => 20;
+
+    /// <summary>Gets the coin limit of a rule without one.</summary>
+    public static int DefaultDailyCoinLimit => 10_000;
+
+    /// <summary>Gets the zen limit of a rule without one.</summary>
+    public static long DefaultDailyZenLimit => 100_000_000;
+
+    /// <summary>Gets the point limit of a rule without one.</summary>
+    public static long DefaultDailyPointLimit => 1_000;
 
     /// <summary>Gets or sets the host login name who granted the delegation.</summary>
     public string GrantedBy { get; set; } = string.Empty;

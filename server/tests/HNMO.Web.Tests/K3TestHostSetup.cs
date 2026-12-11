@@ -31,8 +31,11 @@ public sealed class K3TestHostSetup
     {
         _path = Path.Combine(Directory.CreateTempSubdirectory("hnmo-k3-host-").FullName, "hnmo-settings.json");
         AdminGiftAuthorityService.HostSettingsPathOverride = _path;
-        AdminGiftAuthorityService.SaveHostSettings(new HostSettings { HostLoginName = HostLogin });
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings { HostLoginName = HostLogin, HostAdminUserId = HostId });
     }
+
+    /// <summary>The id of the test host account (the shared test admin's id).</summary>
+    internal const string HostId = "test-admin-id";
 
     /// <summary>Removes the shared test host settings.</summary>
     [OneTimeTearDown]
@@ -47,9 +50,14 @@ public sealed class K3TestHostSetup
 
     /// <summary>Makes <paramref name="loginName"/> the host in the shared test settings.</summary>
     /// <param name="loginName">The host login name.</param>
-    internal static void UseHost(string loginName)
+    /// <param name="id">The host's stable id (an admin user id, or in MCP tests the API key's id); the host is bound to it.</param>
+    internal static void UseHost(string loginName, string? id = null)
     {
         AdminGiftAuthorityService.HostSettingsPathOverride = SharedPath;
-        AdminGiftAuthorityService.SaveHostSettings(new HostSettings { HostLoginName = loginName });
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings
+        {
+            HostLoginName = loginName,
+            HostAdminUserId = id ?? (string.Equals(loginName, HostLogin, StringComparison.Ordinal) ? HostId : string.Empty),
+        });
     }
 }

@@ -70,7 +70,6 @@ public sealed class LiveGameOperations(IServerProvider servers, IPersistenceCont
     public async ValueTask<JsonObject> GiveItemAsync(string characterName, ItemSpecification item, bool apply, string? confirmationToken, CancellationToken cancellationToken, string? reason = null)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
-        await executor.Gifts.AuthorizeAsync(actor, reason, itemCount: 1, coinCount: 0, cancellationToken).ConfigureAwait(false);
         var configuration = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var definition = configuration.Items.SingleOrDefault(d => d.Group == item.Group && d.Number == item.Number);
         if (definition is null || !GameMasterItemFactory.IsValid(definition, item))
@@ -78,8 +77,14 @@ public sealed class LiveGameOperations(IServerProvider servers, IPersistenceCont
             throw new ArgumentException("The item or its options are outside the configured definition.", nameof(item));
         }
 
+        // K3: a preview only checks who may give; the applied gift is counted towards a delegate's daily limits.
+        // Only the host may choose bound or unbound per gift.
+        var permit = apply
+            ? await executor.Gifts.AuthorizeAsync(actor, reason, new GiftAmounts(1, 0), cancellationToken).ConfigureAwait(false)
+            : await executor.Gifts.PreviewAsync(actor, cancellationToken).ConfigureAwait(false);
+
         // The trace on the item names the real admin and reason; a requester can't set them.
-        var traced = item with { GrantedBy = actor.Name, GrantReason = reason?.Trim() ?? string.Empty, Bound = AdminGiftAuthorityService.ResolveBound(item.Bound) };
+        var traced = item with { GrantedBy = actor.Name, GrantReason = reason?.Trim() ?? string.Empty, Bound = permit.ResolveBound(item.Bound) };
         return await this.ChangePlayerAsync("players_give_item", characterName, new { item = traced, itemCount = 1, coinCount = 0, reason = reason ?? string.Empty, bound = traced.Bound }, apply, confirmationToken, (server, player) => ((IGameServerAdministration)server).GiveItemAsync(characterName, player.CharacterId, traced, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
@@ -94,7 +99,10 @@ public sealed class LiveGameOperations(IServerProvider servers, IPersistenceCont
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
     public async ValueTask<JsonObject> SetLevelAsync(string characterName, int level, bool master, bool apply, string? confirmationToken, CancellationToken cancellationToken)
     {
-        await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+
+        // K3: setting a level is a set-type change: host only.
+        await executor.Gifts.RequireHostAsync(actor, "set a character's level", cancellationToken).ConfigureAwait(false);
         var configuration = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         if (level < 1 || level > (master ? configuration.MaximumMasterLevel : configuration.MaximumLevel))
         {

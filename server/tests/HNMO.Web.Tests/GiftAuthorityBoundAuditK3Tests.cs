@@ -93,7 +93,7 @@ public class GiftAuthorityBoundAuditK3Tests
             PrincipalId = "gm1",
             PrincipalName = "gm1",
             Frontend = "AdminPanel",
-            Operation = "gift_box_send",
+            Operation = AdminGiftAuthorityService.ReservationOperation,
             ArgumentsJson = JsonSerializer.Serialize(new { itemCount = 2, coinCount = 400 }),
             ResultJson = "{}",
             Outcome = "Succeeded",
@@ -152,35 +152,122 @@ public class GiftAuthorityBoundAuditK3Tests
         Assert.That(ex!.Kind, Is.Not.EqualTo(AdminOperationErrorKind.InvalidInput));
     }
 
-    /// <summary>Counts written under "request" (changes run through the change executor) count towards the limit.</summary>
+    /// <summary>
+    /// K3 review #4: every allowed delegate gift writes one reservation row before it is given, and those rows are what
+    /// the limits count, for items, coins, zen and points alike.
+    /// </summary>
+    /// <param name="kind">Which amount is limited.</param>
     /// <returns>The test task.</returns>
-    [Test]
-    public async Task AuthorizeGift_CountsUsageNestedUnderRequestAsync()
+    [TestCase("items")]
+    [TestCase("coins")]
+    [TestCase("zen")]
+    [TestCase("points")]
+    public async Task AuthorizeGift_EachAmountIsCountedAgainstItsLimitAsync(string kind)
     {
         AdminGiftAuthorityService.SaveHostSettings(new HostSettings
         {
             HostLoginName = "owner",
-            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", DailyItemLimit = 1, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", DailyItemLimit = 3, DailyCoinLimit = 3, DailyZenLimit = 3, DailyPointLimit = 3, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
         });
         var gm1 = new AdminActor("gm1", "gm1", "AdminPanel", [AdminRoles.Administrator]);
         var audit = new FakeAuditRepo();
-        await audit.AddAsync(new AdminAuditEntry
+        var two = kind switch
         {
-            Id = Guid.NewGuid(),
-            StartedAt = DateTime.UtcNow,
-            CompletedAt = DateTime.UtcNow,
-            PrincipalId = "gm1",
-            PrincipalName = "gm1",
-            Frontend = "AdminPanel",
-            Operation = "players_give_item",
-            ArgumentsJson = JsonSerializer.Serialize(new { characterName = "Hero", request = new { itemCount = 1, coinCount = 0 } }),
-            ResultJson = "{}",
-            Outcome = "Succeeded",
-        }).ConfigureAwait(false);
+            "items" => new GiftAmounts(2, 0),
+            "coins" => new GiftAmounts(0, 2),
+            "zen" => new GiftAmounts(0, 0, Zen: 2),
+            _ => new GiftAmounts(0, 0, Points: 2),
+        };
+
+        await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", two, audit, null).ConfigureAwait(false);
+        Assert.That(audit.Entries.Single().Operation, Is.EqualTo(AdminGiftAuthorityService.ReservationOperation));
 
         var ex = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", two, audit, null).ConfigureAwait(false));
+        Assert.That(ex!.Message, Does.Contain("limit"));
+        Assert.That(audit.Entries, Has.Count.EqualTo(1), "a refused gift reserves nothing");
+    }
+
+    /// <summary>
+    /// K3 review #4(a): a delegation saved without limits (before they were required) is not unlimited; it gets the
+    /// default limits.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AuthorizeGift_ADelegationWithoutLimitsGetsTheDefaultLimitsAsync()
+    {
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings
+        {
+            HostLoginName = "owner",
+            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        });
+        var gm1 = new AdminActor("gm1", "gm1", "AdminPanel", [AdminRoles.Administrator]);
+        var audit = new FakeAuditRepo();
+
+        await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", GiftDelegateRule.DefaultDailyItemLimit, 0, audit, null).ConfigureAwait(false);
+        var ex = Assert.ThrowsAsync<AdminOperationException>(async () =>
             await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", 1, 0, audit, null).ConfigureAwait(false));
+        Assert.That(ex!.Message, Does.Contain($"({GiftDelegateRule.DefaultDailyItemLimit})"));
+    }
+
+    /// <summary>
+    /// K3 review #4(c): parallel gifts of one delegate are counted one after another, so exactly the limit passes.
+    /// The negative control without the reservation lock lets more through.
+    /// </summary>
+    /// <param name="withLock">Whether the reservation runs under its lock (the real code).</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AuthorizeGift_ParallelGiftsStayInsideTheLimitAsync(bool withLock)
+    {
+        const int limit = 5;
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings
+        {
+            HostLoginName = "owner",
+            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", DailyItemLimit = limit, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        });
+        var gm1 = new AdminActor("gm1", "gm1", "AdminPanel", [AdminRoles.Administrator]);
+        var audit = new FakeAuditRepo { SlowReads = true, BypassLock = !withLock };
+
+        var attempts = Enumerable.Range(0, 20).Select(_ => Task.Run(async () =>
+        {
+            try
+            {
+                await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", 1, 0, audit, null).ConfigureAwait(false);
+                return true;
+            }
+            catch (AdminOperationException)
+            {
+                return false;
+            }
+        })).ToArray();
+        var allowed = (await Task.WhenAll(attempts).ConfigureAwait(false)).Count(a => a);
+
+        if (withLock)
+        {
+            Assert.That(allowed, Is.EqualTo(limit));
+        }
+        else
+        {
+            Assert.That(allowed, Is.GreaterThan(limit), "without the lock the same check passes in parallel (the race the lock closes)");
+        }
+    }
+
+    /// <summary>
+    /// Owner answer (K3 review): a delegate can't choose "unbound"; only the host may override the default per gift.
+    /// </summary>
+    [Test]
+    public void ADelegatesUnboundChoiceIsRefusedButTheHostsIsKept()
+    {
+        var settings = new HostSettings { GiftBoundByDefault = true };
+        var delegatePermit = new GiftPermit(false, settings);
+        var hostPermit = new GiftPermit(true, settings);
+
+        var ex = Assert.Throws<AdminOperationException>(() => delegatePermit.ResolveBound(false));
         Assert.That(ex!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        Assert.That(delegatePermit.ResolveBound(null), Is.True);
+        Assert.That(delegatePermit.ResolveBound(true), Is.True);
+        Assert.That(hostPermit.ResolveBound(false), Is.False);
     }
 
     /// <summary>Verifies GiftItemRegistry bound flag, unbinding with reason, and default bound setting.</summary>
@@ -255,10 +342,64 @@ public class GiftAuthorityBoundAuditK3Tests
     {
         private readonly List<AdminAuditEntry> _entries = [];
 
+        /// <summary>Gets the entries written.</summary>
+        public IReadOnlyList<AdminAuditEntry> Entries
+        {
+            get
+            {
+                lock (this._entries)
+                {
+                    return this._entries.ToList();
+                }
+            }
+        }
+
+        /// <summary>Gets or sets a value indicating whether reading the day's entries takes a moment (widens a race).</summary>
+        public bool SlowReads { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the reservation skips its lock (negative control).</summary>
+        public bool BypassLock { get; set; }
+
         public ValueTask AddAsync(AdminAuditEntry entry, System.Threading.CancellationToken cancellationToken = default)
         {
-            this._entries.Add(entry);
+            lock (this._entries)
+            {
+                this._entries.Add(entry);
+            }
+
             return ValueTask.CompletedTask;
+        }
+
+        public async ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(string principalId, string principalName, DateTime sinceUtc, IReadOnlyCollection<string> operations, System.Threading.CancellationToken cancellationToken = default)
+        {
+            var result = this.Entries
+                .Where(e => e.StartedAt >= sinceUtc && e.Outcome == "Succeeded" && operations.Contains(e.Operation)
+                            && (e.PrincipalId == principalId || e.PrincipalName == principalName))
+                .ToList();
+            if (this.SlowReads)
+            {
+                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+
+        public async ValueTask<string?> ReserveAsync(string principalId, string principalName, DateTime sinceUtc, IReadOnlyCollection<string> operations, Func<IReadOnlyList<AdminAuditEntry>, string?> check, AdminAuditEntry reservation, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (!this.BypassLock)
+            {
+                // The interface's own implementation: one lock around read, check and write.
+                return await ((IAdminAuditRepository)new LockedView(this)).ReserveAsync(principalId, principalName, sinceUtc, operations, check, reservation, cancellationToken).ConfigureAwait(false);
+            }
+
+            var entries = await this.ReadSucceededSinceAsync(principalId, principalName, sinceUtc, operations, cancellationToken).ConfigureAwait(false);
+            if (check(entries) is { } refusal)
+            {
+                return refusal;
+            }
+
+            await this.AddAsync(reservation, cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
         public ValueTask CompleteAsync(Guid id, string outcome, string resultJson, System.Threading.CancellationToken cancellationToken = default)
@@ -268,6 +409,24 @@ public class GiftAuthorityBoundAuditK3Tests
             => ValueTask.FromResult(this._entries.FirstOrDefault(e => e.Id == id));
 
         public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, System.Threading.CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<(IReadOnlyList<AdminAuditEntry>, int)>((this._entries.Skip(offset).Take(limit).ToList(), this._entries.Count));
+        {
+            var all = this.Entries;
+            return ValueTask.FromResult<(IReadOnlyList<AdminAuditEntry>, int)>((all.Skip(offset).Take(limit).ToList(), all.Count));
+        }
+
+        /// <summary>Forwards everything but <see cref="IAdminAuditRepository.ReserveAsync"/>, so that one runs the interface's locked default.</summary>
+        private sealed class LockedView(FakeAuditRepo inner) : IAdminAuditRepository
+        {
+            public ValueTask AddAsync(AdminAuditEntry entry, System.Threading.CancellationToken cancellationToken = default) => inner.AddAsync(entry, cancellationToken);
+
+            public ValueTask CompleteAsync(Guid id, string outcome, string resultJson, System.Threading.CancellationToken cancellationToken = default) => inner.CompleteAsync(id, outcome, resultJson, cancellationToken);
+
+            public ValueTask<AdminAuditEntry?> GetAsync(Guid id, System.Threading.CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
+
+            public ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, System.Threading.CancellationToken cancellationToken = default) => inner.ReadAsync(offset, limit, cancellationToken);
+
+            public ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(string principalId, string principalName, DateTime sinceUtc, IReadOnlyCollection<string> operations, System.Threading.CancellationToken cancellationToken = default)
+                => inner.ReadSucceededSinceAsync(principalId, principalName, sinceUtc, operations, cancellationToken);
+        }
     }
 }

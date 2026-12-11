@@ -104,14 +104,7 @@ public static class GameMasterActions
             return new(false, "The live inventory has no free rectangle for this item. Free space first.");
         }
 
-        // Persist in the player's own context, including extension slots. Never save through an offline context.
-        var item = temporary.MakePersistent(player.PersistenceContext);
-        if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
-        {
-            player.PersistenceContext.Detach(item);
-            return new(false, "The inventory changed before the item could be inserted. Inspect it before retrying.");
-        }
-
+        // K3: the tag is written before the item exists, so a gift is never in the bag without its tag (tradable).
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
         GiftItemRegistry.Register(new GiftItemTag(
             serial,
@@ -122,6 +115,14 @@ public static class GameMasterActions
             GrantedBy: string.IsNullOrWhiteSpace(specification.GrantedBy) ? "unknown" : specification.GrantedBy,
             Reason: specification.GrantReason ?? string.Empty,
             CreatedAtUtc: DateTimeOffset.UtcNow));
+
+        // Persist in the player's own context, including extension slots. Never save through an offline context.
+        var item = temporary.MakePersistent(player.PersistenceContext);
+        if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+        {
+            player.PersistenceContext.Detach(item);
+            return new(false, "The inventory changed before the item could be inserted. Inspect it before retrying.");
+        }
 
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordGrant(player, item, "GameMaster");

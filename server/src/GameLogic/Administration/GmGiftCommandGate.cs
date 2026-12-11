@@ -19,8 +19,8 @@ public static class GmGiftCommandGate
     public const string Refused = "Refused";
 
     /// <summary>
-    /// Gets or sets the check of the admin panel. Without one (a game server without the admin panel), only the host
-    /// saved in <see cref="HostSettings.HostLoginName"/> may use these commands.
+    /// Gets or sets the check of the admin panel. Without one (a game server without the admin panel), only the host's
+    /// game accounts saved in <see cref="HostSettings.HostGameAccounts"/> may use these commands.
     /// </summary>
     public static IGmGiftAuthority? Authority { get; set; }
 
@@ -106,8 +106,8 @@ public static class GmGiftCommandGate
     private static string? CheckHostOnly(string login)
     {
         var settings = HostSettingsStore.TryLoad(HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
-        return !string.IsNullOrWhiteSpace(settings.HostLoginName) && string.Equals(login, settings.HostLoginName, StringComparison.OrdinalIgnoreCase)
+        return settings.HostGameAccounts.Any(a => string.Equals(a?.Trim(), login, StringComparison.OrdinalIgnoreCase))
             ? null
-            : "Only the host account may use this command.";
+            : "Only the host's game accounts may use this command.";
     }
 }

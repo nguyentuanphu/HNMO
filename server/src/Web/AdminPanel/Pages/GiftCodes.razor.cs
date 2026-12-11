@@ -445,11 +445,15 @@ public partial class GiftCodes : ComponentBase
         var unlimited = uses == 0;
         var itemCount = perUseItems == 0 ? 0 : unlimited ? long.MaxValue / 4 : perUseItems * uses;
         var coinCount = reward.Coins <= 0 ? 0 : unlimited ? long.MaxValue / 4 : (long)reward.Coins * uses;
+        var zenCount = reward.Zen <= 0 ? 0 : unlimited ? long.MaxValue / 4 : (long)reward.Zen * uses;
         AdminActor actor;
         try
         {
             actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
-            await this.Executor.Gifts.AuthorizeAsync(actor, draft.Code.Note, itemCount, coinCount).ConfigureAwait(true);
+            var permit = await this.Executor.Gifts.AuthorizeAsync(actor, draft.Code.Note, new GiftAmounts(itemCount, coinCount, zenCount)).ConfigureAwait(true);
+
+            // Only the host may choose bound or unbound per code; a delegate's code uses the host's default.
+            reward.Bound = permit.ResolveBound(reward.Bound);
         }
         catch (AdminOperationException ex)
         {
@@ -460,7 +464,6 @@ public partial class GiftCodes : ComponentBase
 
         reward.GrantedBy = actor.Name;
         reward.Reason = draft.Code.Note.Trim();
-        reward.Bound = AdminGiftAuthorityService.ResolveBound(reward.Bound);
         try
         {
             await this.Executor.ExecuteAsync(

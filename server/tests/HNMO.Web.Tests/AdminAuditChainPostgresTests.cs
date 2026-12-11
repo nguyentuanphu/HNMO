@@ -23,6 +23,7 @@ using NUnit.Framework;
 public class AdminAuditChainPostgresTests
 {
     private const string TriggerName = "AdminAuditEntryAppendOnly";
+    private const string NoTruncateTriggerName = "AdminAuditEntryNoTruncate";
     private const string Tampered = """{"itemCount":999}""";
     private const string Forged = """{"coinCount":999999}""";
     private const string EmptyJson = "{}";
@@ -59,15 +60,20 @@ public class AdminAuditChainPostgresTests
         this._repo = new AdminAuditRepository(new StorageReadyUsers());
     }
 
-    /// <summary>Empties the tables before each test (TRUNCATE doesn't fire the append-only row trigger).</summary>
+    /// <summary>
+    /// Empties the tables before each test. TRUNCATE doesn't fire the append-only row trigger, and the test switches the
+    /// TRUNCATE-refusing statement trigger off just for its own clean-up (the production table always keeps it on).
+    /// </summary>
     /// <returns>The task.</returns>
     [SetUp]
     public async Task SetUpAsync()
     {
         await this.ExecAsync(
             this._dbConn,
-            """
+            $"""
+            ALTER TABLE admin."AdminAuditEntry" DISABLE TRIGGER "{NoTruncateTriggerName}";
             TRUNCATE admin."AdminAuditEntry";
+            ALTER TABLE admin."AdminAuditEntry" ENABLE TRIGGER "{NoTruncateTriggerName}";
             DO $$ BEGIN IF to_regclass('data."GiftItemTag"') IS NOT NULL THEN TRUNCATE data."GiftItemTag"; END IF; END $$;
             DO $$ BEGIN IF to_regclass('data."GmCommandLog"') IS NOT NULL THEN TRUNCATE data."GmCommandLog"; END IF; END $$;
             """).ConfigureAwait(false);
@@ -227,6 +233,55 @@ public class AdminAuditChainPostgresTests
         Assert.That(status.FirstBrokenEntryId, Is.EqualTo(forgedId));
     }
 
+    /// <summary>
+    /// A plain TRUNCATE of the audit table is refused by the statement trigger (the chain alone could not see an emptied
+    /// table), and the rows are still there. Negative control: with that trigger off, the same TRUNCATE empties the table.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task APlainTruncateIsRefusedAsync()
+    {
+        await this._repo.AddAsync(Entry("owner", "gift_box_send", """{"itemCount":1}""", minutesAgo: 2)).ConfigureAwait(false);
+        await this._repo.AddAsync(Entry("owner", "gift_box_send", "{}", outcome: "Pending", minutesAgo: 1)).ConfigureAwait(false);
+
+        var truncate = Assert.ThrowsAsync<PostgresException>(() => this.ExecAsync(this._dbConn, """TRUNCATE admin."AdminAuditEntry" """));
+        Assert.That(truncate!.SqlState, Is.EqualTo(PostgresErrorCodes.InsufficientPrivilege));
+        Assert.That(await this.ReadAllAsync().ConfigureAwait(false), Has.Count.EqualTo(2));
+
+        await this.ExecAsync(
+            this._dbConn,
+            $"""
+            ALTER TABLE admin."AdminAuditEntry" DISABLE TRIGGER "{NoTruncateTriggerName}";
+            TRUNCATE admin."AdminAuditEntry";
+            ALTER TABLE admin."AdminAuditEntry" ENABLE TRIGGER "{NoTruncateTriggerName}";
+            """).ConfigureAwait(false);
+        Assert.That(await this.ReadAllAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// Two sealed rows can't share a place in the chain (unique index on ChainSequence among sealed rows), while any
+    /// number of unsealed rows keep sequence 0.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ASecondRowWithTheSameChainSequenceIsRefusedAsync()
+    {
+        await this._repo.AddAsync(Entry("owner", "gift_box_send", """{"itemCount":1}""", minutesAgo: 3)).ConfigureAwait(false);
+        await this._repo.AddAsync(Entry("owner", "gift_box_send", "{}", outcome: "Pending", minutesAgo: 2)).ConfigureAwait(false);
+        await this._repo.AddAsync(Entry("owner", "gift_box_send", "{}", outcome: "Pending", minutesAgo: 1)).ConfigureAwait(false);
+
+        var duplicate = Assert.ThrowsAsync<PostgresException>(() => this.ExecAsync(
+            this._dbConn,
+            $"""
+            INSERT INTO admin."AdminAuditEntry" ("Id", "StartedAt", "CompletedAt", "PrincipalId", "PrincipalName", "Frontend", "Operation", "ArgumentsJson", "ResultJson", "Outcome", "PrevHash", "EntryHash", "ChainSequence")
+            VALUES ('{Guid.NewGuid()}', now(), now(), 'gm9', 'gm9', 'AdminPanel', 'cashshop_grant', '{Forged}', '{EmptyJson}', 'Succeeded', '', '{new string('a', 64)}', 1)
+            """));
+        Assert.That(duplicate!.SqlState, Is.EqualTo(PostgresErrorCodes.UniqueViolation));
+
+        var stored = await this.ReadAllAsync().ConfigureAwait(false);
+        Assert.That(stored.Count(e => e.ChainSequence == 0), Is.EqualTo(2));
+    }
+
     /// <summary>The daily-usage query returns only that admin's succeeded gift entries since the start time.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -266,6 +321,56 @@ public class AdminAuditChainPostgresTests
         Assert.That(again!.IsBound, Is.False);
         Assert.That(again.IsGift, Is.True);
         Assert.That(again.UnboundReason, Is.EqualTo("Support ticket 42"));
+    }
+
+    /// <summary>
+    /// K3 review #5: an upsert of an existing tag writes its new gift time (ON CONFLICT updates CreatedAtUtc), so a
+    /// re-bound item counts its auto-unbind days from the newer gift.
+    /// </summary>
+    [Test]
+    public void AnUpsertUpdatesTheGiftTime()
+    {
+        var serial = Guid.NewGuid();
+        var old = DateTimeOffset.UtcNow.AddDays(-40);
+        var recent = DateTimeOffset.UtcNow.AddDays(-1);
+        var store = new PostgresGiftItemStore(this._dbConn);
+        var tag = new GiftItemTag(serial, IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "owner", Reason: "Launch event winner", CreatedAtUtc: old);
+        store.Upsert(tag);
+        store.Upsert(tag with { CreatedAtUtc = recent });
+
+        var loaded = new PostgresGiftItemStore(this._dbConn).TryGet(serial);
+        Assert.That(loaded!.CreatedAtUtc, Is.EqualTo(recent).Within(TimeSpan.FromMilliseconds(1)));
+    }
+
+    /// <summary>
+    /// K3 review #4(c): parallel delegate gifts on PostgreSQL are reserved one after another under the advisory lock,
+    /// so exactly the daily limit passes.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ParallelReservationsStayInsideTheLimitAsync()
+    {
+        const int limit = 5;
+        var since = DateTime.UtcNow.AddHours(-1);
+        var attempts = Enumerable.Range(0, 20).Select(_ => Task.Run(async () =>
+        {
+            var repo = new AdminAuditRepository(new StorageReadyUsers());
+            var reservation = Entry("gm1", "gift_reservation", """{"itemCount":1}""", minutesAgo: 0);
+            var refusal = await repo.ReserveAsync(
+                "gm1",
+                "gm1",
+                since,
+                ["gift_reservation"],
+                entries => entries.Count >= limit ? "limit" : null,
+                reservation).ConfigureAwait(false);
+            return refusal is null;
+        })).ToArray();
+
+        var allowed = (await Task.WhenAll(attempts).ConfigureAwait(false)).Count(a => a);
+
+        Assert.That(allowed, Is.EqualTo(limit));
+        var used = await this._repo.ReadSucceededSinceAsync("gm1", "gm1", since, ["gift_reservation"]).ConfigureAwait(false);
+        Assert.That(used, Has.Count.EqualTo(limit));
     }
 
     /// <summary>

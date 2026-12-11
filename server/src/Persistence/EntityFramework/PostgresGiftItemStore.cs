@@ -42,6 +42,7 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
             "Source" = EXCLUDED."Source",
             "GrantedBy" = EXCLUDED."GrantedBy",
             "Reason" = EXCLUDED."Reason",
+            "CreatedAtUtc" = EXCLUDED."CreatedAtUtc",
             "UnboundBy" = EXCLUDED."UnboundBy",
             "UnboundReason" = EXCLUDED."UnboundReason",
             "UnboundAtUtc" = EXCLUDED."UnboundAtUtc";
@@ -55,8 +56,14 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
 
     private const int MaxCachedSerials = 100_000;
 
-    private readonly ConcurrentDictionary<Guid, GiftItemTag?> _cache = new();
+    private readonly ConcurrentDictionary<Guid, (GiftItemTag? Tag, long ReadAt)> _cache = new();
     private volatile bool _tableEnsured;
+
+    /// <summary>
+    /// Gets or sets how long a read row is trusted. Another process (a second season server, the admin panel's host
+    /// Unbind) may change a row; after this time it is read again.
+    /// </summary>
+    public TimeSpan CacheTime { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <inheritdoc />
     public void Upsert(GiftItemTag tag)
@@ -84,9 +91,10 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
     /// <inheritdoc />
     public GiftItemTag? TryGet(Guid serial)
     {
-        if (this._cache.TryGetValue(serial, out var cached))
+        if (this._cache.TryGetValue(serial, out var cached)
+            && System.Diagnostics.Stopwatch.GetElapsedTime(cached.ReadAt) < this.CacheTime)
         {
-            return cached;
+            return cached.Tag;
         }
 
         this.EnsureTable();
@@ -124,7 +132,7 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
             this._cache.Clear();
         }
 
-        this._cache[serial] = tag;
+        this._cache[serial] = (tag, System.Diagnostics.Stopwatch.GetTimestamp());
     }
 
     private void EnsureTable()

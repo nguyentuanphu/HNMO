@@ -91,7 +91,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChainSequence");
+                    b.HasIndex("ChainSequence")
+                        .IsUnique()
+                        .HasFilter("\"ChainSequence\" > 0");
 
                     b.HasIndex("StartedAt", "Id");
 

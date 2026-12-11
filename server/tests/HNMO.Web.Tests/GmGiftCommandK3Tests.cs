@@ -26,8 +26,36 @@ public class GmGiftCommandK3Tests
     private static HostSettings Settings(int? dailyItems = null) => new()
     {
         HostLoginName = "owner",
-        GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", DailyItemLimit = dailyItems, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        HostGameAccounts = ["owner"],
+        GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", GameAccounts = ["gm1"], DailyItemLimit = dailyItems, GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
     };
+
+    /// <summary>
+    /// K3 review #9: a game account whose login equals the host's admin login is not the host; only the game accounts
+    /// the host listed are. Likewise a game account named like a delegate's admin login is not that delegate.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AGameAccountNamedLikeTheHostsAdminLoginIsNotTheHostAsync()
+    {
+        var audit = new MemoryAudit();
+        var settings = new HostSettings
+        {
+            HostLoginName = "owner",
+            HostGameAccounts = ["ownergame"],
+            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", GameAccounts = ["gm1game"], GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        };
+        var authority = new GmGiftAuthority(audit) { SettingsOverride = settings };
+
+        Assert.That(await authority.CheckAsync("owner", "/setmoney", "Hero", "money=1", null, 0, 0, hostOnly: true).ConfigureAwait(false), Does.Contain("host"));
+        Assert.That(await authority.CheckAsync("gm1", "/item", "Hero", "0:1+0", Reason, 1, 0, hostOnly: false).ConfigureAwait(false), Is.Not.Null);
+        Assert.That(audit.Entries, Is.Empty);
+
+        // The mapped accounts work.
+        Assert.That(await authority.CheckAsync("ownergame", "/setmoney", "Hero", "money=1", null, 0, 0, hostOnly: true).ConfigureAwait(false), Is.Null);
+        Assert.That(await authority.CheckAsync("gm1game", "/item", "Hero", "0:1+0", Reason, 1, 0, hostOnly: false).ConfigureAwait(false), Is.Null);
+        Assert.That(audit.Entries.Last().PrincipalName, Is.EqualTo("gm1"), "a delegate's game command counts for the delegate");
+    }
 
     /// <summary>The host may use a host-only command, and it is written to the audit.</summary>
     /// <returns>The test task.</returns>
@@ -91,7 +119,7 @@ public class GmGiftCommandK3Tests
             PrincipalId = "gm1",
             PrincipalName = "gm1",
             Frontend = "AdminPanel",
-            Operation = "gift_box_send",
+            Operation = AdminGiftAuthorityService.ReservationOperation,
             ArgumentsJson = JsonSerializer.Serialize(new { itemCount = 1, coinCount = 0 }),
             ResultJson = "{}",
             Outcome = "Succeeded",

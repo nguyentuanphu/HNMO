@@ -44,6 +44,8 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
                 throw new AdminOperationException("This graphical operation is available only to the panel.", AdminOperationErrorKind.Forbidden);
             }
 
+            // K3 (owner decision): NPC shop prices are reward settings: the host or a delegate only, audited here.
+            await executor.Gifts.RequireHostOrDelegateAsync(actor, "change NPC shop items or prices").ConfigureAwait(false);
             using var gate = await confirmation.Gate.LockAsync(cancellationToken).ConfigureAwait(false);
             await source.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
             var context = await source.GetContextAsync(cancellationToken).ConfigureAwait(false);

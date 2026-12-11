@@ -85,7 +85,7 @@ public partial class EditAccount : EditBase
         }
 
         var gift = before.GiftsIn(account);
-        if (gift.NewItems.Count == 0 && gift.Raised.Count == 0)
+        if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
             var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
             this._snapshot = AccountSnapshot.Take(account);
@@ -93,8 +93,9 @@ public partial class EditAccount : EditBase
         }
 
         var actor = await this.Executor.RequireAsync(AdminRoles.Operator, default).ConfigureAwait(true);
-        await this.Executor.Gifts.AuthorizeAsync(actor, null, gift.NewItems.Count, 0).ConfigureAwait(true);
+        await this.Executor.Gifts.RequireHostAsync(actor, "add or improve items, or raise money, points or stats, in the account editor").ConfigureAwait(true);
         var bound = AdminGiftAuthorityService.ResolveBound(null);
+        var tagged = gift.NewItems.Concat(gift.ImprovedItems).ToList();
         var saved = false;
         await this.Executor.ExecuteAsync(
             AdminRoles.Operator,
@@ -102,22 +103,28 @@ public partial class EditAccount : EditBase
             new
             {
                 account = account.LoginName,
-                itemCount = gift.NewItems.Count,
+                itemCount = tagged.Count,
                 coinCount = 0,
                 items = gift.NewItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot }).ToArray(),
+                improved = gift.ImprovedItems.Select(i => new { definition = i.Definition?.Name.ToString(), i.Level, i.ItemSlot, i.Durability, options = i.ItemOptions.Count }).ToArray(),
                 raised = gift.Raised,
                 reason = "Account editor (host only)",
                 bound,
             },
             async _ =>
             {
-                var serials = gift.NewItems.Select(i => i.EnsureSerial()).ToList();
-                saved = await context.SaveChangesAsync().ConfigureAwait(true);
-                foreach (var serial in serials)
+                // K3: the tags first; a new or improved item is never saved without one. An improved item that already
+                // was a gift keeps its gift and only becomes bound when the host's default binds.
+                foreach (var item in tagged)
                 {
-                    GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AccountEditor", GrantedBy: actor.Name, Reason: "Account editor (host only)", CreatedAtUtc: DateTimeOffset.UtcNow));
+                    var serial = item.EnsureSerial();
+                    var existing = GiftItemRegistry.GetTag(serial);
+                    GiftItemRegistry.Register(existing is null
+                        ? new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AccountEditor", GrantedBy: actor.Name, Reason: "Account editor (host only)", CreatedAtUtc: DateTimeOffset.UtcNow)
+                        : existing with { IsBound = existing.IsBound || bound, Source = "AccountEditor", GrantedBy = actor.Name, Reason = "Account editor (host only)", CreatedAtUtc = DateTimeOffset.UtcNow });
                 }
 
+                saved = await context.SaveChangesAsync().ConfigureAwait(true);
                 return new JsonObject { ["saved"] = saved };
             },
             default).ConfigureAwait(true);
@@ -125,10 +132,10 @@ public partial class EditAccount : EditBase
         return saved;
     }
 
-    /// <summary>What an account held when the page loaded: its items, money, points and stats.</summary>
-    private sealed class AccountSnapshot
+    /// <summary>What an account held when the page loaded: its items (and their state), money, points and stats.</summary>
+    internal sealed class AccountSnapshot
     {
-        private readonly HashSet<Item> _items = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Item, ItemState> _items = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
 
         public static AccountSnapshot Take(Account account)
@@ -136,7 +143,7 @@ public partial class EditAccount : EditBase
             var snapshot = new AccountSnapshot();
             foreach (var item in Items(account))
             {
-                snapshot._items.Add(item);
+                snapshot._items[item] = ItemState.Of(item);
             }
 
             foreach (var (key, value) in Values(account))
@@ -147,14 +154,61 @@ public partial class EditAccount : EditBase
             return snapshot;
         }
 
-        public (IReadOnlyList<Item> NewItems, IReadOnlyList<string> Raised) GiftsIn(Account account)
+        /// <summary>
+        /// Returns what was given since the snapshot: new items, existing items that are better (another item, a higher
+        /// level, more durability or stack, a skill, other options, more sockets), and raised money, points or stats.
+        /// </summary>
+        /// <param name="account">The account as it is now.</param>
+        /// <returns>The gifts.</returns>
+        public (IReadOnlyList<Item> NewItems, IReadOnlyList<Item> ImprovedItems, IReadOnlyList<string> Raised) GiftsIn(Account account)
         {
-            var newItems = Items(account).Where(i => !this._items.Contains(i)).ToList();
+            var newItems = new List<Item>();
+            var improved = new List<Item>();
+            foreach (var item in Items(account))
+            {
+                if (!this._items.TryGetValue(item, out var old))
+                {
+                    newItems.Add(item);
+                }
+                else if (ItemState.Of(item).IsBetterThan(old))
+                {
+                    improved.Add(item);
+                }
+            }
+
             var raised = Values(account)
                 .Where(v => v.Value > (this._values.TryGetValue(v.Key, out var old) ? old : 0))
                 .Select(v => v.Key)
                 .ToList();
-            return (newItems, raised);
+            return (newItems, improved, raised);
+        }
+
+        /// <summary>The state of one item that the account editor can change.</summary>
+        private sealed record ItemState(object? Definition, byte Level, double Durability, bool HasSkill, int SocketCount, string Options, string Sets, string? Errtels)
+        {
+            public static ItemState Of(Item item) => new(
+                item.Definition,
+                item.Level,
+                item.Durability,
+                item.HasSkill,
+                item.SocketCount,
+                string.Join(';', item.ItemOptions.Select(o => $"{Ref(o.ItemOption)}:{o.Level}:{o.Index}").Order(StringComparer.Ordinal)),
+                string.Join(';', item.ItemSetGroups.Select(s => $"{Ref(s.ItemSetGroup)}:{Ref(s.ItemDefinition)}").Order(StringComparer.Ordinal)),
+                item.PentagramErrtels);
+
+            /// <summary>The identity of a configuration object within the loaded context (the same instance while the page is open).</summary>
+            private static int Ref(object? value) => value is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+
+            /// <summary>Anything but a lower level or less durability counts as better: another item or other options too.</summary>
+            public bool IsBetterThan(ItemState old)
+                => !ReferenceEquals(this.Definition, old.Definition)
+                   || this.Level > old.Level
+                   || this.Durability > old.Durability
+                   || (this.HasSkill && !old.HasSkill)
+                   || this.SocketCount > old.SocketCount
+                   || !string.Equals(this.Options, old.Options, StringComparison.Ordinal)
+                   || !string.Equals(this.Sets, old.Sets, StringComparison.Ordinal)
+                   || !string.Equals(this.Errtels, old.Errtels, StringComparison.Ordinal);
         }
 
         private static IEnumerable<Item> Items(Account account)

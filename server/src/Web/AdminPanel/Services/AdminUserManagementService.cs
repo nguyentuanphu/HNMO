@@ -137,6 +137,12 @@ public class AdminUserManagementService
             return false;
         }
 
+        // K3: checked right before the change, so nothing between the dialog and the save can skip it.
+        if (!await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         var token = await this._userManager.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
         var identityResult = await this._userManager.ResetPasswordAsync(user, token, input.Password).ConfigureAwait(false);
         if (!identityResult.Succeeded)
@@ -157,7 +163,7 @@ public class AdminUserManagementService
     /// <param name="actorReauthSecret">Actor's password or 6-digit TOTP when changing Administrator access.</param>
     public async Task SetRoleAsync(AdminUser user, string role, string? actorReauthSecret = null)
     {
-        if (!this.EnsureIsEditable(user))
+        if (!this.EnsureIsEditable(user) || !await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
         {
             return;
         }
@@ -191,7 +197,7 @@ public class AdminUserManagementService
     /// <param name="user">The user.</param>
     public async Task ResetTwoFactorAsync(AdminUser user)
     {
-        if (!this.EnsureIsEditable(user))
+        if (!this.EnsureIsEditable(user) || !await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
         {
             return;
         }
@@ -207,7 +213,7 @@ public class AdminUserManagementService
     /// <returns><c>true</c>, if the user has been deleted; otherwise, <c>false</c>.</returns>
     public async Task<bool> DeleteAsync(AdminUser user)
     {
-        if (!this.EnsureIsEditable(user))
+        if (!this.EnsureIsEditable(user) || !await this.EnsureMayChangeHostAsync(user).ConfigureAwait(false))
         {
             return false;
         }
@@ -265,6 +271,26 @@ public class AdminUserManagementService
 
         return actor.IsTwoFactorEnabled
             && await this._userManager.VerifyTwoFactorTokenAsync(actor, this._userManager.Options.Tokens.AuthenticatorTokenProvider, secret.Trim()).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: the host account (bound by its id) can only be changed by the host: another Administrator can't reset its
+    /// password or second factor, change its role, or delete it to create the login again.
+    /// </summary>
+    /// <param name="user">The admin user to change.</param>
+    /// <returns><see langword="true"/> when the change may go ahead; otherwise an error toast was shown.</returns>
+    public async ValueTask<bool> EnsureMayChangeHostAsync(AdminUser user)
+    {
+        Guid? actingUserId = Guid.TryParse(this._httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedId)
+            ? parsedId
+            : null;
+        if (await HNMO.Web.AdminPanel.Operations.AdminGiftAuthorityService.MayChangeAdminUserAsync(user.Id, actingUserId, this._repository).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        this._toastService.ShowError("Only the host can change the host account.");
+        return false;
     }
 
     private bool EnsureIsEditable(AdminUser user)

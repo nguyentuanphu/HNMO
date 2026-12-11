@@ -132,6 +132,30 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// K3 (owner decision): the starter kit is a reward setting. An Administrator who is neither the host nor a
+    /// delegate can't save it; nothing changes. The test above is the control (the host saves).
+    /// </summary>
+    [Test]
+    public void AnAdministratorWhoIsNotTheHostCanNotSaveTheStarterKit()
+    {
+        var before = this._plugin.CustomConfiguration;
+        K3TestHostSetup.UseHost("someone-else", "someone-else-id");
+        try
+        {
+            var cut = this._context.Render<OnboardingStarterKit>();
+            cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count > 0, LoadTimeout);
+            cut.Find("#kit-zen").Change("12345");
+            cut.Find("#onboarding-save").Click();
+            Thread.Sleep(500);
+            Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+        }
+        finally
+        {
+            K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+        }
+    }
+
+    /// <summary>
     /// Invalid entries are listed and nothing is saved.
     /// </summary>
     [Test]

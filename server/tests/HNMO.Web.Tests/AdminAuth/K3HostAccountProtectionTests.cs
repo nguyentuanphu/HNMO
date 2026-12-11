@@ -1,0 +1,111 @@
+// <copyright file="K3HostAccountProtectionTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.AdminAuth;
+
+using System.Security.Claims;
+using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using Microsoft.AspNetCore.Http;
+using Moq;
+
+/// <summary>
+/// K3 review #1: the host is bound to the admin user's id. Another Administrator can't take the host over, neither by
+/// changing the host account (password, second factor, role, deletion) nor by deleting the login and creating it again.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class K3HostAccountProtectionTests
+{
+    private AdminUser _host = null!;
+    private AdminUser _other = null!;
+    private InMemoryAdminUserRepository _repo = null!;
+
+    /// <summary>Creates the host and a second Administrator; the host setting names the host by login only (an install from before the id binding).</summary>
+    /// <returns>The test task.</returns>
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        this._host = new AdminUser { Id = Guid.NewGuid(), LoginName = "owner", NormalizedLoginName = "OWNER", Roles = AdminRoles.Administrator, SecurityStamp = "s1", CreatedAt = DateTime.UtcNow.AddDays(-2) };
+        this._other = new AdminUser { Id = Guid.NewGuid(), LoginName = "second", NormalizedLoginName = "SECOND", Roles = AdminRoles.Administrator, SecurityStamp = "s2", CreatedAt = DateTime.UtcNow.AddDays(-1) };
+        this._repo = new InMemoryAdminUserRepository();
+        await this._repo.AddAsync(this._host).ConfigureAwait(false);
+        await this._repo.AddAsync(this._other).ConfigureAwait(false);
+        K3TestHostSetup.UseHost("owner", id: string.Empty);
+    }
+
+    /// <summary>Restores the shared test host.</summary>
+    [TearDown]
+    public void TearDown() => K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+
+    /// <summary>The host login is bound to its id on first use, and the id is saved.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TheHostIsBoundToItsIdOnFirstUseAsync()
+    {
+        Assert.That(await AdminGiftAuthorityService.IsHostAsync("owner", this._host.Id.ToString(), this._repo).ConfigureAwait(false), Is.True);
+        Assert.That(AdminGiftAuthorityService.LoadHostSettings().HostAdminUserId, Is.EqualTo(this._host.Id.ToString()));
+        Assert.That(await AdminGiftAuthorityService.IsHostAsync("second", this._other.Id.ToString(), this._repo).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>
+    /// Takeover route 2: another Administrator deletes the host login and creates it again with the same name. The new
+    /// account is not the host. (Deleting the host is refused anyway; this covers a delete done outside the panel.)
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ALoginDeletedAndCreatedAgainIsNotTheHostAsync()
+    {
+        Assert.That(await AdminGiftAuthorityService.IsHostAsync("owner", this._host.Id.ToString(), this._repo).ConfigureAwait(false), Is.True);
+        await this._repo.DeleteAsync(this._host).ConfigureAwait(false);
+        var impostor = new AdminUser { Id = Guid.NewGuid(), LoginName = "owner", NormalizedLoginName = "OWNER", Roles = AdminRoles.Administrator, SecurityStamp = "s3", CreatedAt = DateTime.UtcNow };
+        await this._repo.AddAsync(impostor).ConfigureAwait(false);
+
+        Assert.That(await AdminGiftAuthorityService.IsHostAsync("owner", impostor.Id.ToString(), this._repo).ConfigureAwait(false), Is.False);
+        var permitError = Assert.ThrowsAsync<AdminOperationException>(async () => await AdminGiftAuthorityService
+            .AuthorizeGiftAsync(new AdminActor(impostor.Id.ToString(), "owner", "panel", [AdminRoles.Administrator]), null, 1, 0, null, this._repo)
+            .ConfigureAwait(false));
+        Assert.That(permitError!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+    }
+
+    /// <summary>
+    /// Takeover route 1: another Administrator may not reset the host's password (or second factor), change its role
+    /// or delete it. The host may change the other Administrator.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AnotherAdministratorMayNotChangeTheHostAccountAsync()
+    {
+        Assert.That(await AdminGiftAuthorityService.MayChangeAdminUserAsync(this._host.Id, this._other.Id, this._repo).ConfigureAwait(false), Is.False, "password reset by another admin");
+        Assert.That(await AdminGiftAuthorityService.MayChangeAdminUserAsync(this._host.Id, this._host.Id, this._repo).ConfigureAwait(false), Is.True);
+        Assert.That(await AdminGiftAuthorityService.MayChangeAdminUserAsync(this._other.Id, this._host.Id, this._repo).ConfigureAwait(false), Is.True);
+
+        var service = this.CreateService(this._other.Id);
+
+        // A refused reset never reaches the authenticator service (null here): it would throw if it did.
+        await service.ResetTwoFactorAsync(this._host).ConfigureAwait(false);
+        await service.SetRoleAsync(this._host, AdminRoles.Viewer).ConfigureAwait(false);
+        Assert.That((await this._repo.GetByIdAsync(this._host.Id).ConfigureAwait(false))!.Roles, Is.EqualTo(AdminRoles.Administrator));
+        Assert.That(await service.DeleteAsync(this._host).ConfigureAwait(false), Is.False);
+        Assert.That(await this._repo.GetByIdAsync(this._host.Id).ConfigureAwait(false), Is.Not.Null);
+
+        // Negative control: the host deletes the other Administrator.
+        Assert.That(await this.CreateService(this._host.Id).DeleteAsync(this._other).ConfigureAwait(false), Is.True);
+    }
+
+    private AdminUserManagementService CreateService(Guid actingUserId)
+    {
+        var availability = new AdminUserAvailabilityService(this._repo, null!);
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, actingUserId.ToString())], "Cookies")),
+        };
+        return new AdminUserManagementService(null!, this._repo, null!, availability, Mock.Of<IModalService>(), Mock.Of<IToastService>(), null!, new HttpContextAccessor { HttpContext = httpContext });
+    }
+}

@@ -39,6 +39,10 @@ public partial class TeamPermissions : ComponentBase
     private string _delegateLogin = string.Empty;
     private int? _delegateDailyItems;
     private int? _delegateDailyCoins;
+    private long? _delegateDailyZen;
+    private long? _delegateDailyPoints;
+    private string _delegateGameAccounts = string.Empty;
+    private string _hostGameAccounts = string.Empty;
     private string _unbindSerial = string.Empty;
     private string _unbindReason = string.Empty;
 
@@ -83,6 +87,7 @@ public partial class TeamPermissions : ComponentBase
         this._giftBoundByDefault = hostSettings.GiftBoundByDefault;
         this._gmItemChatCommandEnabled = hostSettings.GmItemChatCommandEnabled;
         this._giftAutoUnbindDays = hostSettings.GiftAutoUnbindDays;
+        this._hostGameAccounts = string.Join(", ", hostSettings.HostGameAccounts);
         this._delegates = hostSettings.GiftDelegates.ToList();
         // K3: the same host check the server uses (no "admin"-name fallback; an unset host is the first administrator).
         this._isCurrentHost = await AdminGiftAuthorityService.IsHostAsync(
@@ -184,6 +189,14 @@ public partial class TeamPermissions : ComponentBase
 
     private async Task ToggleUserRoleAsync(AdminUser user, AdminRbacRole role)
     {
+        // K3: only the host may change the host account's roles.
+        if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Only the host can change the host account.", "Chỉ host mới được thay đổi tài khoản host.");
+            return;
+        }
+
         var currentIds = this._userRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToHashSet();
         var hadRole = currentIds.Contains(role.Id);
         if (!currentIds.Remove(role.Id))
@@ -283,9 +296,11 @@ public partial class TeamPermissions : ComponentBase
         settings.GmItemChatCommandEnabled = this._gmItemChatCommandEnabled;
         settings.GiftAutoUnbindDays = Math.Clamp(this._giftAutoUnbindDays, 0, 3650);
         this._giftAutoUnbindDays = settings.GiftAutoUnbindDays;
+        settings.HostGameAccounts = ParseLogins(this._hostGameAccounts);
+        this._hostGameAccounts = string.Join(", ", settings.HostGameAccounts);
         AdminGiftAuthorityService.SaveHostSettings(settings);
         HNMO.Interfaces.GiftItemRegistry.RefreshSettings();
-        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled, giftAutoUnbindDays = settings.GiftAutoUnbindDays }).ConfigureAwait(true);
+        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled, giftAutoUnbindDays = settings.GiftAutoUnbindDays, hostGameAccounts = settings.HostGameAccounts }).ConfigureAwait(true);
         this._statusError = false;
         this._statusMessage = this.L("Saved gift settings.", "Đã lưu cài đặt quà tặng.");
     }
@@ -300,21 +315,34 @@ public partial class TeamPermissions : ComponentBase
         var login = this._delegateLogin.Trim();
         var settings = AdminGiftAuthorityService.LoadHostSettings();
         settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, login, StringComparison.OrdinalIgnoreCase));
-        settings.GiftDelegates.Add(new GiftDelegateRule
+        // K3: a delegation always has limits; an empty field takes the default limit, never "unlimited".
+        var rule = new GiftDelegateRule
         {
             LoginName = login,
-            DailyItemLimit = this._delegateDailyItems,
-            DailyCoinLimit = this._delegateDailyCoins,
+            GameAccounts = ParseLogins(this._delegateGameAccounts),
+            DailyItemLimit = Math.Max(0, this._delegateDailyItems ?? GiftDelegateRule.DefaultDailyItemLimit),
+            DailyCoinLimit = Math.Max(0, this._delegateDailyCoins ?? GiftDelegateRule.DefaultDailyCoinLimit),
+            DailyZenLimit = Math.Max(0, this._delegateDailyZen ?? GiftDelegateRule.DefaultDailyZenLimit),
+            DailyPointLimit = Math.Max(0, this._delegateDailyPoints ?? GiftDelegateRule.DefaultDailyPointLimit),
             GrantedBy = this._currentLoginName,
             GrantedAtUtc = DateTimeOffset.UtcNow,
-        });
+        };
+        settings.GiftDelegates.Add(rule);
         AdminGiftAuthorityService.SaveHostSettings(settings);
-        await this.AuditAsync("gift_delegate_grant", new { loginName = login, dailyItemLimit = this._delegateDailyItems, dailyCoinLimit = this._delegateDailyCoins }).ConfigureAwait(true);
+        await this.AuditAsync("gift_delegate_grant", new { loginName = login, gameAccounts = rule.GameAccounts, dailyItemLimit = rule.DailyItemLimit, dailyCoinLimit = rule.DailyCoinLimit, dailyZenLimit = rule.DailyZenLimit, dailyPointLimit = rule.DailyPointLimit }).ConfigureAwait(true);
         this._delegates = settings.GiftDelegates.ToList();
         this._delegateLogin = string.Empty;
+        this._delegateGameAccounts = string.Empty;
         this._statusError = false;
         this._statusMessage = this.L("Delegation updated.", "Đã cập nhật quyền tặng quà.");
     }
+
+    /// <summary>Splits a comma- or space-separated list of game account logins.</summary>
+    private static List<string> ParseLogins(string? text)
+        => (text ?? string.Empty)
+            .Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private async Task RevokeDelegate(string loginName)
     {

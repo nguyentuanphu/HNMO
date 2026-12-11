@@ -471,6 +471,85 @@ public class BoundGiftItemK3Tests
         Assert.That(GiftItemRegistry.IsBound(result.Serial), Is.True);
     }
 
+    /// <summary>
+    /// K3 review #5: of several bound ingredients the newest gift time is kept, so mixing a new gift with an old one
+    /// can't make the new one tradable early.
+    /// </summary>
+    [Test]
+    public void FindBoundKeepsTheNewestGiftTime()
+    {
+        var old = CreateItem(bound: false);
+        var recent = CreateItem(bound: false);
+        var oldTime = DateTimeOffset.UtcNow.AddDays(-40);
+        var recentTime = DateTimeOffset.UtcNow.AddDays(-1);
+        GiftItemRegistry.Register(new GiftItemTag(old.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Old gift for the winner", oldTime));
+        GiftItemRegistry.Register(new GiftItemTag(recent.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "New gift for the winner", recentTime));
+
+        Assert.That(BoundItemInheritance.FindBound([old, recent])!.CreatedAtUtc, Is.EqualTo(recentTime));
+        Assert.That(BoundItemInheritance.FindBound([recent, old])!.CreatedAtUtc, Is.EqualTo(recentTime));
+    }
+
+    /// <summary>
+    /// K3 review #5: merging a newer bound gift onto an older bound stack moves the stack's gift time forward; an older
+    /// source never moves it back.
+    /// </summary>
+    /// <param name="sourceIsNewer">Whether the merged source is the newer gift.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MergingKeepsTheNewerGiftTime(bool sourceIsNewer)
+    {
+        var source = CreateItem(bound: false);
+        var target = CreateItem(bound: false);
+        var oldTime = DateTimeOffset.UtcNow.AddDays(-40);
+        var recentTime = DateTimeOffset.UtcNow.AddDays(-1);
+        GiftItemRegistry.Register(new GiftItemTag(source.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Source gift for the winner", sourceIsNewer ? recentTime : oldTime));
+        GiftItemRegistry.Register(new GiftItemTag(target.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Target gift for the winner", sourceIsNewer ? oldTime : recentTime));
+
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([source]), [target], "MergeStack");
+
+        Assert.That(GiftItemRegistry.GetTag(target.Serial)!.CreatedAtUtc, Is.EqualTo(recentTime));
+    }
+
+    /// <summary>
+    /// K3 review #8: picking a bound drop up onto a stack in the bag binds the stack (whole and partial pickup); an
+    /// unbound drop leaves it unbound.
+    /// </summary>
+    /// <param name="dropBound">Whether the drop is bound.</param>
+    /// <param name="overCap">Whether the drop is bigger than the room left on the stack (partial pickup).</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public async Task PickingABoundDropOntoAStackBindsTheStackAsync(bool dropBound, bool overCap)
+    {
+        var previousLimit = HNMO.DataModel.ItemExtensions.StackLimit;
+        try
+        {
+            var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext()).ConfigureAwait(false);
+            HNMO.DataModel.ItemExtensions.StackLimit = null;
+            var bless = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 5 };
+            var existing = new HNMO.Persistence.BasicModel.Item { Definition = bless, Durability = overCap ? (byte)4 : (byte)2, Serial = Guid.NewGuid() };
+            await player.Inventory!.AddItemAsync(InventorySlot, existing).ConfigureAwait(false);
+            var dropped = new HNMO.Persistence.BasicModel.Item { Definition = bless, Durability = 3, Serial = Guid.NewGuid() };
+            if (dropBound)
+            {
+                Bind(dropped);
+            }
+
+            var drop = new DroppedItem(dropped, player.Position, player.CurrentMap!, player);
+            await player.CurrentMap!.AddAsync(drop).ConfigureAwait(false);
+
+            var (success, _) = await drop.TryPickUpByAsync(player).ConfigureAwait(false);
+
+            Assert.That(success, Is.True);
+            Assert.That(GiftItemRegistry.IsBound(existing.Serial), Is.EqualTo(dropBound));
+        }
+        finally
+        {
+            HNMO.DataModel.ItemExtensions.StackLimit = previousLimit;
+        }
+    }
+
     private static Item CreateRealItem(bool bound)
     {
         var item = new HNMO.Persistence.BasicModel.Item

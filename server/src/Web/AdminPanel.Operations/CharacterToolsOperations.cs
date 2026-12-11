@@ -294,11 +294,11 @@ public sealed class CharacterToolsOperations(
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
             ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
 
-        // K3: raising Zen, level, resets or stats gives something: only the host or a delegated admin may do it.
+        // K3: raising Zen, level, resets or stats sets a value, which only the host may do (like the /set... commands).
         var current = account.Characters.FirstOrDefault(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
         if (current is null || RaisesValue(current, request))
         {
-            await executor.Gifts.AuthorizeAsync(caller, cleanReason, 0, 0, cancellationToken).ConfigureAwait(false);
+            await executor.Gifts.RequireHostAsync(caller, "raise a character's Zen, level, resets or stats", cancellationToken).ConfigureAwait(false);
         }
 
         var online = await login.GetSnapshotAsync().ConfigureAwait(false);
