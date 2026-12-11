@@ -9,6 +9,10 @@ using HNMO.Persistence.AdminAuth;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>Stores audit history in the isolated admin schema.</summary>
+/// <remarks>
+/// K3: final entries are sealed into the hash chain by <see cref="AdminPanelContext"/> when they are saved, and the
+/// database refuses to change or delete a sealed entry (migration <c>AddAdminAuditHashChain</c>).
+/// </remarks>
 /// <param name="users">The repository which owns admin schema migrations.</param>
 public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAuditRepository
 {
@@ -17,20 +21,8 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
     {
         await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
         await using var context = new AdminPanelContext();
-        await using var tx = await context.BeginSerializedMutationAsync(cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(entry.Outcome, "Pending", StringComparison.Ordinal))
-        {
-            var prevHash = await GetLatestChainHashAsync(context, cancellationToken).ConfigureAwait(false);
-            entry.PrevHash = prevHash;
-            entry.EntryHash = AdminAuditHashChain.ComputeHash(entry, prevHash);
-        }
-
         context.AdminAuditEntries.Add(entry);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        if (tx is not null)
-        {
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <inheritdoc />
@@ -38,7 +30,6 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
     {
         await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
         await using var context = new AdminPanelContext();
-        await using var tx = await context.BeginSerializedMutationAsync(cancellationToken).ConfigureAwait(false);
         var entry = await context.AdminAuditEntries.SingleAsync(e => e.Id == id, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(entry.Outcome, "Pending", StringComparison.Ordinal) || !string.IsNullOrEmpty(entry.EntryHash))
         {
@@ -48,14 +39,7 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
         entry.Outcome = outcome;
         entry.ResultJson = resultJson;
         entry.CompletedAt = DateTime.UtcNow;
-        var prevHash = await GetLatestChainHashAsync(context, cancellationToken).ConfigureAwait(false);
-        entry.PrevHash = prevHash;
-        entry.EntryHash = AdminAuditHashChain.ComputeHash(entry, prevHash);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        if (tx is not null)
-        {
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <inheritdoc />
@@ -83,54 +67,37 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(string principalId, string principalName, DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
+        await using var context = new AdminPanelContext();
+        return await context.AdminAuditEntries.AsNoTracking()
+            .Where(e => e.StartedAt >= sinceUtc
+                && e.Outcome == "Succeeded"
+                && operations.Contains(e.Operation)
+                && (e.PrincipalId == principalId || e.PrincipalName == principalName))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<AdminAuditChainStatus> VerifyChainAsync(CancellationToken cancellationToken = default)
     {
         await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
         await using var context = new AdminPanelContext();
-        var ordered = await context.AdminAuditEntries
+        var entries = await context.AdminAuditEntries
             .AsNoTracking()
-            .OrderBy(e => e.StartedAt)
-            .ThenBy(e => e.Id)
+            .Where(e => e.ChainSequence > 0 || e.EntryHash != string.Empty)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return AdminAuditHashChain.Verify(ordered);
+        return AdminAuditHashChain.Verify(entries);
     }
-
-    private static async Task<string> GetLatestChainHashAsync(AdminPanelContext context, CancellationToken cancellationToken)
-    {
-        return await context.AdminAuditEntries
-            .AsNoTracking()
-            .Where(e => e.EntryHash != string.Empty)
-            .OrderByDescending(e => e.StartedAt)
-            .ThenByDescending(e => e.Id)
-            .Select(e => e.EntryHash)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false) ?? string.Empty;
-    }
-
-    private bool _columnsEnsured;
 
     private async ValueTask EnsureStorageAsync(CancellationToken cancellationToken)
     {
         if (!await users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("Audit storage is unavailable; no action was executed.");
-        }
-
-        if (!this._columnsEnsured)
-        {
-            await using var context = new AdminPanelContext();
-            if (context.Database.IsNpgsql())
-            {
-                await context.Database.ExecuteSqlRawAsync(
-                    """
-                    ALTER TABLE admin."AdminAuditEntry" ADD COLUMN IF NOT EXISTS "PrevHash" character varying(64) NOT NULL DEFAULT '';
-                    ALTER TABLE admin."AdminAuditEntry" ADD COLUMN IF NOT EXISTS "EntryHash" character varying(64) NOT NULL DEFAULT '';
-                    """,
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            this._columnsEnsured = true;
         }
     }
 }

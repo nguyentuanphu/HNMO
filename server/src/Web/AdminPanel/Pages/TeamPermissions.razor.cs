@@ -82,9 +82,55 @@ public partial class TeamPermissions : ComponentBase
         this._giftBoundByDefault = hostSettings.GiftBoundByDefault;
         this._gmItemChatCommandEnabled = hostSettings.GmItemChatCommandEnabled;
         this._delegates = hostSettings.GiftDelegates.ToList();
-        this._isCurrentHost = string.IsNullOrWhiteSpace(hostSettings.HostLoginName)
-            ? string.Equals(this._currentLoginName, "admin", StringComparison.OrdinalIgnoreCase)
-            : string.Equals(this._currentLoginName, hostSettings.HostLoginName, StringComparison.OrdinalIgnoreCase);
+        // K3: the same host check the server uses (no "admin"-name fallback; an unset host is the first administrator).
+        this._isCurrentHost = await AdminGiftAuthorityService.IsHostAsync(
+            this._currentLoginName,
+            auth.User.FindFirstValue(ClaimTypes.NameIdentifier),
+            this.ServiceProvider.GetService<IAdminUserRepository>(),
+            hostSettings).ConfigureAwait(true);
+    }
+
+    /// <summary>Re-checks on the server that the caller is the host, right before a host-only change.</summary>
+    private async Task<bool> RequireHostAsync()
+    {
+        var auth = await this.AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+        var name = auth.User.Identity?.Name ?? string.Empty;
+        var isHost = await AdminGiftAuthorityService.IsHostAsync(
+            name,
+            auth.User.FindFirstValue(ClaimTypes.NameIdentifier),
+            this.ServiceProvider.GetService<IAdminUserRepository>()).ConfigureAwait(true);
+        if (!isHost)
+        {
+            this._isCurrentHost = false;
+            this._statusError = true;
+            this._statusMessage = this.L("Only the host account can change gift authority.", "Chỉ tài khoản chủ máy chủ mới được đổi quyền tặng quà.");
+        }
+
+        return isHost;
+    }
+
+    /// <summary>Writes a succeeded entry to the hash-chained admin audit.</summary>
+    private async Task AuditAsync(string operation, object arguments)
+    {
+        if (this.ServiceProvider.GetService<IAdminAuditRepository>() is not { } audit)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        await audit.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now,
+            CompletedAt = now,
+            PrincipalId = this._currentLoginName,
+            PrincipalName = this._currentLoginName,
+            Frontend = "AdminPanel",
+            Operation = operation,
+            ArgumentsJson = JsonSerializer.Serialize(arguments),
+            ResultJson = """{"saved":true}""",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(true);
     }
 
     private bool UserHasRole(Guid userId, Guid roleId, string csvRoles, string roleName)
@@ -223,9 +269,9 @@ public partial class TeamPermissions : ComponentBase
             : (res.Error ?? res.Status.ToString());
     }
 
-    private void SaveGiftSettings()
+    private async Task SaveGiftSettings()
     {
-        if (!this._isCurrentHost)
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -234,13 +280,14 @@ public partial class TeamPermissions : ComponentBase
         settings.GiftBoundByDefault = this._giftBoundByDefault;
         settings.GmItemChatCommandEnabled = this._gmItemChatCommandEnabled;
         AdminGiftAuthorityService.SaveHostSettings(settings);
+        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled }).ConfigureAwait(true);
         this._statusError = false;
         this._statusMessage = this.L("Saved gift settings.", "Đã lưu cài đặt quà tặng.");
     }
 
-    private void AddDelegate()
+    private async Task AddDelegate()
     {
-        if (!this._isCurrentHost || string.IsNullOrWhiteSpace(this._delegateLogin))
+        if (string.IsNullOrWhiteSpace(this._delegateLogin) || !await this.RequireHostAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -257,15 +304,16 @@ public partial class TeamPermissions : ComponentBase
             GrantedAtUtc = DateTimeOffset.UtcNow,
         });
         AdminGiftAuthorityService.SaveHostSettings(settings);
+        await this.AuditAsync("gift_delegate_grant", new { loginName = login, dailyItemLimit = this._delegateDailyItems, dailyCoinLimit = this._delegateDailyCoins }).ConfigureAwait(true);
         this._delegates = settings.GiftDelegates.ToList();
         this._delegateLogin = string.Empty;
         this._statusError = false;
         this._statusMessage = this.L("Delegation updated.", "Đã cập nhật quyền tặng quà.");
     }
 
-    private void RevokeDelegate(string loginName)
+    private async Task RevokeDelegate(string loginName)
     {
-        if (!this._isCurrentHost)
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -273,6 +321,7 @@ public partial class TeamPermissions : ComponentBase
         var settings = AdminGiftAuthorityService.LoadHostSettings();
         settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
         AdminGiftAuthorityService.SaveHostSettings(settings);
+        await this.AuditAsync("gift_delegate_revoke", new { loginName }).ConfigureAwait(true);
         this._delegates = settings.GiftDelegates.ToList();
         this._statusError = false;
         this._statusMessage = this.L("Delegation revoked.", "Đã thu hồi quyền tặng quà.");
@@ -280,7 +329,7 @@ public partial class TeamPermissions : ComponentBase
 
     private async Task UnbindItemAsync()
     {
-        if (!this._isCurrentHost)
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
         {
             return;
         }
@@ -308,23 +357,7 @@ public partial class TeamPermissions : ComponentBase
             return;
         }
 
-        if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
-        {
-            var now = DateTime.UtcNow;
-            await audit.AddAsync(new AdminAuditEntry
-            {
-                Id = Guid.NewGuid(),
-                StartedAt = now,
-                CompletedAt = now,
-                PrincipalId = this._currentLoginName,
-                PrincipalName = this._currentLoginName,
-                Frontend = "AdminPanel",
-                Operation = "gift_item_unbind",
-                ArgumentsJson = JsonSerializer.Serialize(new { serial, reason }),
-                ResultJson = """{"unbound":true}""",
-                Outcome = "Succeeded",
-            }).ConfigureAwait(true);
-        }
+        await this.AuditAsync("gift_item_unbind", new { serial, reason }).ConfigureAwait(true);
 
         this._unbindSerial = string.Empty;
         this._unbindReason = string.Empty;

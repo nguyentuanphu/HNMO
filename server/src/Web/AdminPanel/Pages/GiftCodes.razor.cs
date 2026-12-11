@@ -10,6 +10,7 @@ using System.Text.Json;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
@@ -54,6 +55,10 @@ public partial class GiftCodes : ComponentBase
 
     [Inject]
     private ILogger<GiftCodes> Logger { get; set; } = null!;
+
+    /// <summary>Gets or sets the audit executor (K3: a gift code gives items and coins).</summary>
+    [Inject]
+    private AdminOperationExecutor Executor { get; set; } = null!;
 
     /// <summary>
     /// Checks a code being made or edited and puts the cleaned values into it.
@@ -425,13 +430,70 @@ public partial class GiftCodes : ComponentBase
         }
     }
 
-    private void SaveCode()
+    private async Task SaveCodeAsync()
     {
         if (this._draft is not { } draft || this._engine is not { } engine)
         {
             return;
         }
 
+        // K3: a code gives its reward to every user, so saving it is a gift: host or delegated admin, with a reason
+        // (the code's note). Every use counts; a delegate with a daily limit must set a use limit.
+        var reward = draft.Code.Reward;
+        var perUseItems = reward.Items.Sum(i => (long)i.Count);
+        var uses = draft.Code.MaxUses > 0 ? draft.Code.MaxUses : draft.IsBatch ? Math.Max(draft.Count, draft.Code.BatchCodes.Count) : 0;
+        var unlimited = uses == 0;
+        var itemCount = perUseItems == 0 ? 0 : unlimited ? long.MaxValue / 4 : perUseItems * uses;
+        var coinCount = reward.Coins <= 0 ? 0 : unlimited ? long.MaxValue / 4 : (long)reward.Coins * uses;
+        AdminActor actor;
+        try
+        {
+            actor = await this.Executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(true);
+            await this.Executor.Gifts.AuthorizeAsync(actor, draft.Code.Note, itemCount, coinCount).ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Clear();
+            this._errors.Add(ex.Message);
+            return;
+        }
+
+        reward.GrantedBy = actor.Name;
+        reward.Reason = draft.Code.Note.Trim();
+        reward.Bound = AdminGiftAuthorityService.ResolveBound(reward.Bound);
+        try
+        {
+            await this.Executor.ExecuteAsync(
+                AdminRoles.Administrator,
+                "gift_code_save",
+                new
+                {
+                    id = draft.Code.Id,
+                    code = draft.IsBatch ? $"{draft.Prefix}* x{draft.Count}" : draft.Code.Code,
+                    reason = reward.Reason,
+                    maxUses = draft.Code.MaxUses,
+                    itemCount = unlimited ? 0 : itemCount,
+                    coinCount = unlimited ? 0 : coinCount,
+                    coinType = reward.CoinType.ToString(),
+                    zen = reward.Zen,
+                    bound = reward.Bound,
+                    items = reward.Items.Select(i => new { i.Group, i.Number, i.Level, i.Skill, i.Luck, i.OptionLevel, i.ExcellentOptions, i.Count }).ToArray(),
+                },
+                _ =>
+                {
+                    this.SaveCode(draft, engine);
+                    return ValueTask.FromResult(new System.Text.Json.Nodes.JsonObject { ["saved"] = true });
+                },
+                default).ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Add(ex.Message);
+        }
+    }
+
+    private void SaveCode(CodeDraft draft, GiftCodeEngine engine)
+    {
         this._errors.Clear();
         var store = engine.Store;
         var others = new HashSet<string>(StringComparer.Ordinal);

@@ -142,7 +142,7 @@ public static class PostgresDbLogRetentionStore
             cmd.CommandText = """
                 SELECT "Id", "StartedAt", "CompletedAt", "Username", "Role", "Action", "Outcome"
                 FROM admin."AdminAuditEntry"
-                WHERE "StartedAt" < @cutoff
+                WHERE "StartedAt" < @cutoff AND "ChainSequence" = 0 AND "EntryHash" = ''
                 ORDER BY "StartedAt";
                 """;
             cmd.Parameters.Add(new NpgsqlParameter("cutoff", NpgsqlDbType.TimestampTz) { Value = cutoffUtc });
@@ -189,7 +189,7 @@ public static class PostgresDbLogRetentionStore
         {
             using var del = conn.CreateCommand();
             del.Transaction = tx;
-            del.CommandText = "DELETE FROM admin.\"AdminAuditEntry\" WHERE \"StartedAt\" < @cutoff;";
+            del.CommandText = "DELETE FROM admin.\"AdminAuditEntry\" WHERE \"StartedAt\" < @cutoff AND \"ChainSequence\" = 0 AND \"EntryHash\" = '';";
             del.Parameters.Add(new NpgsqlParameter("cutoff", NpgsqlDbType.TimestampTz) { Value = cutoffUtc });
             deletedAudit = del.ExecuteNonQuery();
         }

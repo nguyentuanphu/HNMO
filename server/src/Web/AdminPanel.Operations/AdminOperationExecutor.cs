@@ -15,10 +15,15 @@ using Microsoft.Extensions.Logging;
 /// <param name="settings">The write safety policy.</param>
 /// <param name="logger">The operational logger.</param>
 /// <param name="auditSettings">The host-owned demo audit policy.</param>
-public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings)
+/// <param name="users">The admin users, to find the host of an install from before K3 (K3 gift check).</param>
+public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings, IAdminUserRepository? users = null)
 {
     /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
     internal IAdminAuditRepository Audit => audit;
+
+    /// <summary>Gets the K3 gift check: host or delegate, reason, daily limit. Call it before giving items, zen, coins or points.</summary>
+    public AdminGiftAuthority Gifts => new(audit, users);
+
     /// <summary>Checks an operation's role independently of its front end.</summary>
     /// <param name="role">The minimum role.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

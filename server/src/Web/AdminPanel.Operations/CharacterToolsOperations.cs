@@ -285,7 +285,7 @@ public sealed class CharacterToolsOperations(
     public async ValueTask<JsonObject> EditOfflineCharacterAsync(string characterName, CharacterEditRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        var caller = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
         var trimmedName = ValidateCharacterName(characterName);
         var cleanReason = ValidateReason(request.Reason);
 
@@ -293,6 +293,13 @@ public sealed class CharacterToolsOperations(
         using var lookup = persistence.CreateNewPlayerContext(config);
         var account = await lookup.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false)
             ?? throw new AdminOperationException("Character not found.", AdminOperationErrorKind.InvalidInput);
+
+        // K3: raising Zen, level, resets or stats gives something: only the host or a delegated admin may do it.
+        var current = account.Characters.FirstOrDefault(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+        if (current is null || RaisesValue(current, request))
+        {
+            await executor.Gifts.AuthorizeAsync(caller, cleanReason, 0, 0, cancellationToken).ConfigureAwait(false);
+        }
 
         var online = await login.GetSnapshotAsync().ConfigureAwait(false);
         if (online.Keys.Any(k => string.Equals(k, account.LoginName, StringComparison.OrdinalIgnoreCase)))
@@ -405,6 +412,20 @@ public sealed class CharacterToolsOperations(
         }
 
         return trimmed;
+    }
+
+    private static bool RaisesValue(Character character, CharacterEditRequest request)
+    {
+        bool Above(AttributeDefinition def, int? target) => target is { } value && value > ReadStat(character, def);
+        return Above(Stats.Level, request.Level)
+            || Above(Stats.MasterLevel, request.MasterLevel)
+            || Above(Stats.Resets, request.Resets)
+            || Above(Stats.BaseStrength, request.Strength)
+            || Above(Stats.BaseAgility, request.Agility)
+            || Above(Stats.BaseVitality, request.Vitality)
+            || Above(Stats.BaseEnergy, request.Energy)
+            || Above(Stats.BaseLeadership, request.Leadership)
+            || (request.Zen is { } zen && zen > (character.Inventory?.Money ?? 0));
     }
 
     private static int ReadStat(Character character, AttributeDefinition def)

@@ -262,7 +262,7 @@ else
                 </div>
 
                 <div class="mt-3 d-flex gap-2">
-                    <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="gift-code-save" @onclick="this.SaveCode">@(draft.IsNew && draft.IsBatch ? Resources.GiftCodesMakeBatch : Resources.Save)</button>
+                    <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="gift-code-save" @onclick="this.SaveCodeAsync">@(draft.IsNew && draft.IsBatch ? Resources.GiftCodesMakeBatch : Resources.Save)</button>
                     <button title="@HelpResources.PageHelpHintCancel" type="button" class="btn btn-outline-secondary" id="gift-code-cancel" @onclick="this.CancelEdit">@Resources.Cancel</button>
                 </div>
             </div>

@@ -79,7 +79,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
 
             var totalItems = draft.Reward.Items.Sum(i => i.Count) * recipients.Count;
             var totalCoins = draft.Reward.Coins * recipients.Count;
-            await AdminGiftAuthorityService.AuthorizeGiftAsync(actor, reason, totalItems, totalCoins, executor.Audit, cancellationToken: token).ConfigureAwait(false);
+            await executor.Gifts.AuthorizeAsync(actor, reason, totalItems, totalCoins, token).ConfigureAwait(false);
             var isBound = AdminGiftAuthorityService.ResolveBound(draft.Bound);
 
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { draft, reason, recipients, isBound, targetCharacterId }))));

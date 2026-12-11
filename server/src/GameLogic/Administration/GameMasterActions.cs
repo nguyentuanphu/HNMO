@@ -116,11 +116,11 @@ public static class GameMasterActions
         GiftItemRegistry.Register(new GiftItemTag(
             serial,
             IsGift: true,
-            IsBound: hostSettings.GiftBoundByDefault,
+            IsBound: specification.Bound ?? hostSettings.GiftBoundByDefault,
             GiftId: Guid.NewGuid(),
             Source: "AdminPanelGiveItem",
-            GrantedBy: "admin",
-            Reason: "Admin panel give item",
+            GrantedBy: string.IsNullOrWhiteSpace(specification.GrantedBy) ? "unknown" : specification.GrantedBy,
+            Reason: specification.GrantReason ?? string.Empty,
             CreatedAtUtc: DateTimeOffset.UtcNow));
 
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);

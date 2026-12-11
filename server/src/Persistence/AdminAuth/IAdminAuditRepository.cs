@@ -34,6 +34,40 @@ public interface IAdminAuditRepository
     /// <returns>The records and matching total.</returns>
     ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads every succeeded entry of one admin since <paramref name="sinceUtc"/> for the given operations (K3 daily
+    /// gift limits). Unlike a page of <see cref="ReadAsync"/>, it never stops early, so no earlier grant of the day is missed.
+    /// </summary>
+    /// <param name="principalId">The admin's stable id.</param>
+    /// <param name="principalName">The admin's login name.</param>
+    /// <param name="sinceUtc">The start of the period, in UTC.</param>
+    /// <param name="operations">The operation names to include.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The matching entries.</returns>
+    async ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(string principalId, string principalName, DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
+    {
+        var result = new List<AdminAuditEntry>();
+        for (var offset = 0; ; offset += 100)
+        {
+            var (items, _) = await this.ReadAsync(offset, 100, cancellationToken).ConfigureAwait(false);
+            foreach (var entry in items)
+            {
+                if (entry.StartedAt >= sinceUtc
+                    && entry.Outcome == "Succeeded"
+                    && operations.Contains(entry.Operation)
+                    && (entry.PrincipalId == principalId || entry.PrincipalName == principalName))
+                {
+                    result.Add(entry);
+                }
+            }
+
+            if (items.Count < 100 || items[^1].StartedAt < sinceUtc)
+            {
+                return result;
+            }
+        }
+    }
+
     /// <summary>Verifies the append-only hash chain across stored audit entries (K3).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The verification status.</returns>

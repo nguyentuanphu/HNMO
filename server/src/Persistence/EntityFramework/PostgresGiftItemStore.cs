@@ -53,6 +53,8 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
         WHERE "Serial" = @serial;
         """;
 
+    private const int MaxCachedSerials = 100_000;
+
     private readonly ConcurrentDictionary<Guid, GiftItemTag?> _cache = new();
     private volatile bool _tableEnsured;
 
@@ -76,7 +78,7 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
         cmd.Parameters.AddWithValue("unboundReason", (object?)tag.UnboundReason ?? DBNull.Value);
         cmd.Parameters.AddWithValue("unboundAtUtc", tag.UnboundAtUtc.HasValue ? tag.UnboundAtUtc.Value.UtcDateTime : DBNull.Value);
         cmd.ExecuteNonQuery();
-        this._cache[tag.Serial] = tag;
+        this.Remember(tag.Serial, tag);
     }
 
     /// <inheritdoc />
@@ -110,8 +112,19 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
                 reader.IsDBNull(10) ? null : new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(10), DateTimeKind.Utc)));
         }
 
-        this._cache[serial] = result;
+        this.Remember(serial, result);
         return result;
+    }
+
+    private void Remember(Guid serial, GiftItemTag? tag)
+    {
+        // Most looked-up items are not gifts; keep the cache bounded instead of remembering every serial forever.
+        if (this._cache.Count >= MaxCachedSerials)
+        {
+            this._cache.Clear();
+        }
+
+        this._cache[serial] = tag;
     }
 
     private void EnsureTable()

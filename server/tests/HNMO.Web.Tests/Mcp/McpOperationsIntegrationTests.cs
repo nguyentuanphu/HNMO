@@ -30,6 +30,8 @@ public sealed class McpOperationsIntegrationTests
     [SetUp]
     public async Task SetUpAsync()
     {
+        // K3: this test key belongs to the host, so it may give items and coins.
+        K3TestHostSetup.UseHost("operator");
         this._host = new McpIntegrationTests { EnableWrites = true };
         await this._host.SetUpAsync().ConfigureAwait(false);
         this._audit = (InMemoryAdminAuditRepository)this._host.App.Services.GetRequiredService<IAdminAuditRepository>();
@@ -39,7 +41,11 @@ public sealed class McpOperationsIntegrationTests
 
     /// <summary>Stops the HTTP host.</summary>
     [TearDown]
-    public async Task TearDownAsync() => await this._host.TearDownAsync().ConfigureAwait(false);
+    public async Task TearDownAsync()
+    {
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+        await this._host.TearDownAsync().ConfigureAwait(false);
+    }
 
     /// <summary>Discovery and direct calls enforce independent role capabilities.</summary>
     [Test]
@@ -182,6 +188,8 @@ public sealed class McpOperationsIntegrationTests
     [Test]
     public async Task CashGrantsAreIdempotentAsync()
     {
+        // K3: only the host (or a delegate) may give coins; here the cash shop key is the host's.
+        K3TestHostSetup.UseHost("test-cashshop");
         await using var client = await this._host.ConnectAsync("omu_cashshop-key-for-mcp-integration-tests").ConfigureAwait(false);
         var args = new Dictionary<string, object?> { ["loginName"] = "tester", ["coinType"] = "WCoinC", ["amount"] = 10, ["reason"] = "Event reward", ["reference"] = "event-unique-reference" };
         Assert.That((await client.CallToolAsync("cashshop_grant", args).ConfigureAwait(false)).IsError, Is.Not.True);
