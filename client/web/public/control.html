@@ -1052,10 +1052,8 @@
           showMsg(lang === 'vi' ? 'Vui lòng nhập phiên bản.' : 'Please enter a version.', true);
           return;
         }
-        const res = await api('/api/control/client-update/publish', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version, minVersion, forceUpdate, brandName }),
+        const res = await api('/api/control/client-update/publish', 'POST', {
+          version, minVersion, forceUpdate, brandName,
         });
         showMsg(lang === 'vi'
           ? `Đã phát hành bản cập nhật client ${res.manifest.version} (${(res.manifest.files || []).length} tệp).`
