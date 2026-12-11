@@ -1,0 +1,45 @@
+<rml>
+<head>
+	<title>Party / Guild Matching</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="matching_window.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="matching_window">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-class-selected="active_tab == 0" data-event-click="matching_tab(0)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_party_label}}</span>
+				</div>
+				<div class="s9-btn" data-class-selected="active_tab == 1" data-event-click="matching_tab(1)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_guild_label}}</span>
+				</div>
+				<div class="s9-btn" data-event-click="matching_post">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{post_label}}</span>
+				</div>
+			</div>
+			<input type="text" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
+			<div class="s9-note" data-if="listings.size == 0">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
+			</div>
+			<div class="s9-list scroll-pane">
+				<div class="s9-row" data-for="l : listings">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{l.title}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{l.meta}}</span></div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="matching_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="matching_exit"></div>
+	</div>
+</body>
+</rml>

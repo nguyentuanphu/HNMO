@@ -1,0 +1,44 @@
+<rml>
+<head>
+	<title>Personal Store Search</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="store_search.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="store_search">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-event-click="store_search_refresh">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{refresh_label}}</span>
+				</div>
+			</div>
+			<input type="text" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
+			<div class="s9-note" data-if="stores.size == 0">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
+			</div>
+			<div class="s9-list scroll-pane">
+				<div class="s9-row" data-for="s : stores">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{s.title}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{s.seller}}</span></div>
+					<div class="s9-btn-row">
+						<div class="s9-btn" data-event-click="store_search_open(s.player_key)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{inspect_label}}</span>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="store_search_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="store_search_exit"></div>
+	</div>
+</body>
+</rml>

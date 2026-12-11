@@ -61,6 +61,8 @@ private:
 
     // The world folder (e.g. L"World1") whose mini_map texture the document shows.
     std::wstring m_WorldName;
+    // Relative RmlUi image path resolved for the active map (mini_map.tga or S9 NavimapNN.png).
+    std::string m_MapSource;
 
     void BindRmlModel(Rml::DataModelConstructor& c, MiniMapRmlModel& model);
     UI::RmlBridge::ThemedView<MiniMapRmlModel> m_RmlView{"mini_map",

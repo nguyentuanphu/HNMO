@@ -90,6 +90,10 @@ CSystem::CSystem()
     m_pNewChatCommandWindow = nullptr;
     m_pNewMuunWindow = nullptr;
     m_pNewPentagramWindow = nullptr;
+    m_pNewGremoryCaseWindow = nullptr;
+    m_pNewEventInventoryWindow = nullptr;
+    m_pNewMatchingWindow = nullptr;
+    m_pNewStoreSearchWindow = nullptr;
     m_pNewItemExplanationWindow = nullptr;
     m_pNewSetItemExplanation = nullptr;
     m_pNewQuickCommandWindow = nullptr;
@@ -559,6 +563,22 @@ bool CSystem::LoadMainSceneInterface()
     if (m_pNewPentagramWindow->Create(m_pNewUIMng) == false)
         return false;
 
+    m_pNewGremoryCaseWindow = new CGremoryCaseWindow;
+    if (m_pNewGremoryCaseWindow->Create(m_pNewUIMng) == false)
+        return false;
+
+    m_pNewEventInventoryWindow = new CEventInventoryWindow;
+    if (m_pNewEventInventoryWindow->Create(m_pNewUIMng) == false)
+        return false;
+
+    m_pNewMatchingWindow = new CMatchingWindow;
+    if (m_pNewMatchingWindow->Create(m_pNewUIMng) == false)
+        return false;
+
+    m_pNewStoreSearchWindow = new CStoreSearchWindow;
+    if (m_pNewStoreSearchWindow->Create(m_pNewUIMng) == false)
+        return false;
+
     // Windows the theme's workspace places. The members are re-created per main scene, so each
     // getter reads the member when it runs.
     const auto slot = [](DWORD windowId, const char* slotName, auto*& window, const char* document = nullptr)
@@ -574,6 +594,10 @@ bool CSystem::LoadMainSceneInterface()
     slot(INTERFACE_COMMAND_LIST, "command_list", m_pNewChatCommandWindow, "chat_command.rml");
     slot(INTERFACE_MUUN, "muun", m_pNewMuunWindow, "muun_window.rml");
     slot(INTERFACE_PENTAGRAM, "pentagram", m_pNewPentagramWindow, "pentagram_window.rml");
+    slot(INTERFACE_GREMORY_CASE, "gremory_case", m_pNewGremoryCaseWindow, "gremory_case.rml");
+    slot(INTERFACE_EVENT_INVENTORY, "event_inventory", m_pNewEventInventoryWindow, "event_inventory.rml");
+    slot(INTERFACE_MATCHING, "matching", m_pNewMatchingWindow, "matching_window.rml");
+    slot(INTERFACE_STORE_SEARCH, "store_search", m_pNewStoreSearchWindow, "store_search.rml");
     slot(INTERFACE_GOLD_BOWMAN, "gold_bowman", m_pNewGoldBowman, "gold_bowman.rml");
     slot(INTERFACE_GOLD_BOWMAN_LENA, "gold_bowman_lena", m_pNewGoldBowmanLena, "gold_bowman_lena.rml");
     slot(INTERFACE_NPC_DIALOGUE, "npc_dialogue", m_pNewNPCDialogue, "npc_dialogue.rml");
@@ -651,6 +675,10 @@ void CSystem::UnloadMainSceneInterface()
     SAFE_DELETE(m_pNewChatCommandWindow);
     SAFE_DELETE(m_pNewMuunWindow);
     SAFE_DELETE(m_pNewPentagramWindow);
+    SAFE_DELETE(m_pNewGremoryCaseWindow);
+    SAFE_DELETE(m_pNewEventInventoryWindow);
+    SAFE_DELETE(m_pNewMatchingWindow);
+    SAFE_DELETE(m_pNewStoreSearchWindow);
     SAFE_DELETE(m_pNewItemExplanationWindow);
     SAFE_DELETE(m_pNewSetItemExplanation);
     SAFE_DELETE(m_pNewQuickCommandWindow);
@@ -940,6 +968,34 @@ void CSystem::Show(DWORD dwKey)
             return;
         HideAllGroupA();
         m_pNewPentagramWindow->OpenningProcess();
+    }
+    else if (dwKey == INTERFACE_GREMORY_CASE)
+    {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
+        HideAllGroupA();
+        m_pNewGremoryCaseWindow->OpenningProcess();
+    }
+    else if (dwKey == INTERFACE_EVENT_INVENTORY)
+    {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
+        HideAllGroupA();
+        m_pNewEventInventoryWindow->OpenningProcess();
+    }
+    else if (dwKey == INTERFACE_MATCHING)
+    {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
+        HideAllGroupA();
+        m_pNewMatchingWindow->OpenningProcess();
+    }
+    else if (dwKey == INTERFACE_STORE_SEARCH)
+    {
+        if (!GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+            return;
+        HideAllGroupA();
+        m_pNewStoreSearchWindow->OpenningProcess();
     }
     else if (dwKey == INTERFACE_GUILDINFO)
     {
@@ -1386,6 +1442,22 @@ void CSystem::Hide(DWORD dwKey)
     {
         m_pNewPentagramWindow->ClosingProcess();
     }
+    else if (dwKey == INTERFACE_GREMORY_CASE)
+    {
+        m_pNewGremoryCaseWindow->ClosingProcess();
+    }
+    else if (dwKey == INTERFACE_EVENT_INVENTORY)
+    {
+        m_pNewEventInventoryWindow->ClosingProcess();
+    }
+    else if (dwKey == INTERFACE_MATCHING)
+    {
+        m_pNewMatchingWindow->ClosingProcess();
+    }
+    else if (dwKey == INTERFACE_STORE_SEARCH)
+    {
+        m_pNewStoreSearchWindow->ClosingProcess();
+    }
     else if (dwKey == INTERFACE_WINDOW_MENU)
     {
         g_pMainFrame->SetBtnState(MAINFRAME_BTN_WINDOW, false);
@@ -1605,6 +1677,10 @@ void CSystem::HideAllGroupA()
         INTERFACE_COMMAND_LIST,
         INTERFACE_MUUN,
         INTERFACE_PENTAGRAM,
+        INTERFACE_GREMORY_CASE,
+        INTERFACE_EVENT_INVENTORY,
+        INTERFACE_MATCHING,
+        INTERFACE_STORE_SEARCH,
         INTERFACE_GUILDINFO,
         INTERFACE_KANTURU2ND_ENTERNPC,
         INTERFACE_DUELWATCH,
@@ -1656,6 +1732,10 @@ void CSystem::HideAllGroupB()
         INTERFACE_COMMAND_LIST,
         INTERFACE_MUUN,
         INTERFACE_PENTAGRAM,
+        INTERFACE_GREMORY_CASE,
+        INTERFACE_EVENT_INVENTORY,
+        INTERFACE_MATCHING,
+        INTERFACE_STORE_SEARCH,
         INTERFACE_GUILDINFO,
         INTERFACE_KANTURU2ND_ENTERNPC,
         INTERFACE_CURSEDTEMPLE_NPC,

@@ -1,0 +1,56 @@
+<rml>
+<head>
+	<title>Event Inventory &amp; MU Rummy</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="event_inventory.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="event_inventory">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-note">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{hint_text}}</span>
+			</div>
+			<div class="s9-card">
+				<div class="s9-btn-row">
+					<div class="s9-btn" data-event-click="rummy_cmd('status')">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_status_label}}</span>
+					</div>
+					<div class="s9-btn" data-event-click="rummy_cmd('combine')">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_combine_label}}</span>
+					</div>
+					<div class="s9-btn" data-event-click="rummy_cmd('start')">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_start_label}}</span>
+					</div>
+					<div class="s9-btn" data-event-click="rummy_cmd('finish')">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_finish_label}}</span>
+					</div>
+				</div>
+			</div>
+			<div class="s9-card">
+				<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{select_prompt}}</span></div>
+				<div class="s9-btn-row">
+					<div class="s9-btn" data-for="s : slots" data-class-selected="s.selected" data-event-click="rummy_toggle(s.index)">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{'#' + s.index}}</span>
+					</div>
+				</div>
+				<div class="s9-btn-row">
+					<div class="s9-btn" data-if="can_match" data-event-click="rummy_match">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_match_label}}</span>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="event_inventory_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="event_inventory_exit"></div>
+	</div>
+</body>
+</rml>

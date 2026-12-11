@@ -243,6 +243,15 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         }
         return false;
     }
+    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('K'))
+    {
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_GREMORY_CASE);
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return false;
+    }
     else if (mu::ui::window::IsPress('P'))
     {
         TogglePartyWindow();
