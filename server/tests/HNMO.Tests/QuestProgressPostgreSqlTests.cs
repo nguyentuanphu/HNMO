@@ -68,7 +68,7 @@ internal class QuestProgressPostgreSqlTests
 
         this._contextProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
         await this._contextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        await new Persistence.Initialization.Version075.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
     }
 
     /// <summary>Drops the disposable PostgreSQL database.</summary>
@@ -108,9 +108,8 @@ internal class QuestProgressPostgreSqlTests
         Assert.That(account, Is.Not.Null);
 
         var character = account!.Characters.OrderBy(c => c.CharacterSlot).First();
-        var spiderDef = config.Monsters.First(m => m.Number == 3);
-        var quest = config.Monsters.SelectMany(m => m.Quests).First(q => q.RequiredMonsterKills.Any(r => Equals(r.Monster, spiderDef)));
-        var killReq = quest.RequiredMonsterKills.First(r => Equals(r.Monster, spiderDef));
+        var quest = config.Monsters.SelectMany(m => m.Quests).First(q => q.RequiredMonsterKills.Count > 0);
+        var killReq = quest.RequiredMonsterKills.First();
 
         var state = playerContext.CreateNew<CharacterQuestState>();
         state.Group = quest.Group;
