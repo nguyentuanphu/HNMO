@@ -129,17 +129,8 @@ highlightSearchTermsOnTargetPage: true,
               {label: "Discord", href: "the project's issue tracker"},
             ],
           },
-          {
-            title: "More",
-            items: [
-              {
-                label: "License (MIT)",
-                href: "https://hnmo.au/terms",
-              },
-            ],
-          },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} HNMO. Built with Docusaurus.`,
+        copyright: `Copyright © ${new Date().getFullYear()} HNMO. MIT License. Built with Docusaurus.`,
       },
       prism: {
         theme: prismThemes.github,
