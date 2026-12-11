@@ -95,6 +95,8 @@ public class DropItemAction
             item.EnsureSerial();
         }
 
+        ItemTraceHelper.RecordMove(item, "Drop", player, details: player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
+
         await this.RemoveItemFromInventoryAsync(player, item).ConfigureAwait(false);
 
         // We have to save here already. Otherwise, if the item got modified since last

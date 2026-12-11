@@ -72,6 +72,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         {
             HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => new PostgresHnmoPlayerStateRowBackend(connectionString));
             ItemSerials.Configure(new PostgresItemSerialDatabase(connectionString));
+            HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString));
         }
     }
 

@@ -37,6 +37,8 @@ public partial class Index : IDisposable
 
     private string? _timeZoneNotice;
 
+    private IReadOnlyList<WeeklyAdminGiftRow> _weeklyAdminGifts = [];
+
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
     [Inject]
@@ -83,8 +85,72 @@ public partial class Index : IDisposable
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
 
+        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
     }
+
+    private async Task LoadWeeklyAdminGiftsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit)
+            {
+                return;
+            }
+
+            var (entries, _) = await audit.ReadAsync(0, 100).ConfigureAwait(true);
+            var since = DateTime.UtcNow.AddDays(-7);
+            var byAdmin = new Dictionary<string, (int Items, int Coins)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                if (!string.Equals(entry.Outcome, "Succeeded", StringComparison.Ordinal)
+                    || entry.StartedAt < since
+                    || entry.Operation is not ("gift_box_send" or "gift_code_save" or "gm_item_command" or "admin_inventory_edit" or "players_give_item"))
+                {
+                    continue;
+                }
+
+                var items = 0;
+                var coins = 0;
+                try
+                {
+                    using var doc = JsonDocument.Parse(entry.ArgumentsJson);
+                    if (doc.RootElement.TryGetProperty("itemCount", out var ic) && ic.TryGetInt32(out var iv))
+                    {
+                        items = Math.Max(0, iv);
+                    }
+
+                    if (doc.RootElement.TryGetProperty("coinCount", out var cc) && cc.TryGetInt32(out var cv))
+                    {
+                        coins = Math.Max(0, cv);
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+
+                if (items == 0 && coins == 0)
+                {
+                    continue;
+                }
+
+                var admin = string.IsNullOrWhiteSpace(entry.PrincipalName) ? entry.PrincipalId : entry.PrincipalName;
+                byAdmin.TryGetValue(admin, out var cur);
+                byAdmin[admin] = (cur.Items + items, cur.Coins + coins);
+            }
+
+            this._weeklyAdminGifts = byAdmin
+                .OrderByDescending(kv => kv.Value.Items + kv.Value.Coins)
+                .Select(kv => new WeeklyAdminGiftRow(kv.Key, kv.Value.Items, kv.Value.Coins))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "Weekly admin gift summary skipped.");
+        }
+    }
+
+    private sealed record WeeklyAdminGiftRow(string AdminName, int ItemsGiven, int CoinsGiven);
 
     /// <summary>
     /// Gets the shortcuts to the most used parts of the game configuration.

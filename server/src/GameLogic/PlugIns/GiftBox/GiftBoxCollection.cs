@@ -174,6 +174,7 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                     items.Add(item);
                     item.AssignValues(planned);
                     item.EnsureSerial();
+                    ItemTraceHelper.RecordOrigin(item, "GiftBox", letter.TitleEn, giftId: letter.Id);
                     item.ItemSlot = planned.ItemSlot;
                 }
 

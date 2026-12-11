@@ -1,0 +1,138 @@
+@page "/item-trace"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.Interfaces
+
+<PageTitle>HNMO: @L("Item trace", "Truy vết vật phẩm")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Item trace", "Truy vết vật phẩm")" />
+
+<h1>@L("Item trace", "Truy vết vật phẩm")</h1>
+<PageHelp Text="@L("Track and trace valuable items from origin to every move (trade, personal store, market, warehouse, drop, pickup, delete). Limitation: the host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Theo dõi và truy vết vật phẩm giá trị từ nguồn gốc qua mọi giao dịch (giao dịch, cửa hàng cá nhân, chợ, rương đồ, vứt, nhặt, xóa). Giới hạn: chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")" />
+
+<div class="alert alert-info py-2 small" id="it-limitation-note">
+    @L("Note: The host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Lưu ý: Chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")
+</div>
+
+<section class="card mb-3">
+    <div class="card-header py-2"><strong>@L("Search Item History", "Tìm lịch sử vật phẩm")</strong></div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <label class="form-label form-label-sm" for="it-search">@L("Serial (UUID), Character name, or Account login", "Serial (UUID), Tên nhân vật, hoặc Tài khoản")</label>
+                <input id="it-search" class="form-control form-control-sm" @bind="this._query" placeholder="e.g. 00000000-... or Hero" />
+            </div>
+            <div class="col-md-4">
+                <button type="button" id="it-search-btn" class="btn btn-primary btn-sm" @onclick="this.Search">@L("Search", "Tìm kiếm")</button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(this._searchError))
+        {
+            <div class="alert alert-warning py-2 mt-2 mb-0 small">@this._searchError</div>
+        }
+
+        @if (this._results.Count > 0)
+        {
+            <div class="mt-3" id="it-results">
+                @foreach (var trace in this._results)
+                {
+                    <div class="border rounded p-2 mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                            <strong>Serial: <code>@trace.Serial</code></strong>
+                            @if (trace.Origin is { } o)
+                            {
+                                <span class="badge bg-secondary">@o.SourceKind — @o.ItemName +@o.Level</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">@L("No origin record", "Không có bản ghi nguồn gốc")</span>
+                            }
+                        </div>
+
+                        @if (trace.Origin is { } origin)
+                        {
+                            <div class="small text-muted mb-2">
+                                @L("Origin:", "Nguồn:") <strong>@origin.SourceKind</strong> (@origin.SourceDetail)
+                                @if (!string.IsNullOrWhiteSpace(origin.MonsterName))
+                                {
+                                    <span> · @origin.MonsterName @@ @origin.MapName</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(origin.AdminUser))
+                                {
+                                    <span> · @L("Admin:", "Admin:") @origin.AdminUser</span>
+                                }
+                                @if (origin.GiftId is { } gid)
+                                {
+                                    <span> · GiftId: <code>@gid</code></span>
+                                }
+                                <span> · @origin.CreatedAtUtc.ToString("u")</span>
+                            </div>
+                        }
+
+                        @if (trace.Moves.Count == 0)
+                        {
+                            <div class="small text-muted">@L("No tracked moves recorded.", "Chưa có di chuyển nào được ghi nhận.")</div>
+                        }
+                        else
+                        {
+                            <table class="table table-sm table-striped mb-0 small">
+                                <thead>
+                                    <tr>
+                                        <th>@L("When (UTC)", "Thời gian (UTC)")</th>
+                                        <th>@L("Event", "Sự kiện")</th>
+                                        <th>@L("Actor", "Người thực hiện")</th>
+                                        <th>@L("Target", "Đối tác")</th>
+                                        <th>@L("Details", "Chi tiết")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var ev in trace.Moves)
+                                    {
+                                        <tr>
+                                            <td>@ev.OccurredAtUtc.ToString("u")</td>
+                                            <td>@ev.EventKind</td>
+                                            <td>@ev.ActorAccount / @ev.ActorCharacter</td>
+                                            <td>@ev.TargetAccount @ev.TargetCharacter</td>
+                                            <td>@ev.Details</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<section class="card mb-3">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong>@L("Items With No Origin Record (Tamper / Direct DB Scan)", "Vật phẩm không có nguồn gốc (Quét sửa DB trực tiếp)")</strong>
+        <button type="button" id="it-scan-btn" class="btn btn-outline-warning btn-sm" disabled="@this._scanning" @onclick="this.ScanMissingOriginsAsync">
+            @(this._scanning ? L("Scanning...", "Đang quét...") : L("Run origin scan", "Quét ngay"))
+        </button>
+    </div>
+    <div class="card-body">
+        @if (!this._hasScanned)
+        {
+            <p class="small text-muted mb-0">@L("Click 'Run origin scan' (or wait for the daily scan) to list items that exist without an origin record.", "Nhấn 'Quét ngay' để liệt kê vật phẩm không có bản ghi nguồn gốc.")</p>
+        }
+        else if (this._missingOrigins.Count == 0)
+        {
+            <div class="alert alert-success py-2 mb-0 small" id="it-missing-origin-ok">@L("All scanned items have valid origin records.", "Tất cả vật phẩm được quét đều có bản ghi nguồn gốc hợp lệ.")</div>
+        }
+        else
+        {
+            <div class="alert alert-warning py-2 small" id="it-missing-origin-list">
+                <strong>@string.Format(L("{0} items have no origin record:", "Phát hiện {0} vật phẩm không có bản ghi nguồn gốc:"), this._missingOrigins.Count)</strong>
+                <ul class="mb-0 mt-1">
+                    @foreach (var m in this._missingOrigins.Take(100))
+                    {
+                        <li>@m.ItemName +@m.Level (@m.OwnerAccount / @m.OwnerCharacter) — Serial: <code>@(m.Serial?.ToString() ?? "null")</code></li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+</section>

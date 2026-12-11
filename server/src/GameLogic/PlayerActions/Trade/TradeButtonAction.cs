@@ -251,6 +251,15 @@ public class TradeButtonAction : BaseTradeAction
             this.CallPlugIn(tradePartnerItems, tradingPartner, trader);
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
             PlugIns.ActivityLog.ActivityLogPlugIn.Get(trader.GameContext)?.RecordTrade(trader, tradingPartner, traderItems, tradePartnerItems, traderMoney, partnerMoney);
+            foreach (var traded in traderItems)
+            {
+                ItemTraceHelper.RecordMove(traded, "Trade", trader as Player, (tradingPartner as Player)?.Account?.LoginName, (tradingPartner as Player)?.Name);
+            }
+
+            foreach (var traded in tradePartnerItems)
+            {
+                ItemTraceHelper.RecordMove(traded, "Trade", tradingPartner as Player, (trader as Player)?.Account?.LoginName, (trader as Player)?.Name);
+            }
             FinishedTrades.Add(1);
             return TradeResult.Success;
         }
