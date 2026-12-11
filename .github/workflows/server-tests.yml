@@ -26,3 +26,63 @@ jobs:
         run: dotnet build server/src/HNMO.sln -c Release
       - name: Test
         run: dotnet test server/src/HNMO.sln -c Release --no-build
+
+  # The tests that need a real PostgreSQL database (HNMO_TEST_POSTGRES=1; owner, 11 Dec 2026: they must run in CI, not
+  # only by hand). A throwaway PostgreSQL 16 on this runner only (trust authentication on localhost, so the passwords
+  # of ConnectionSettings.xml are accepted as they are). Each test class wants a server that holds nothing but its own
+  # database, so every class runs on its own, after every non-system database of the previous class was dropped.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Allow prepared transactions and more connections (coin coordinator; 100 concurrent escrow claims)
+        run: |
+          psql -d postgres -qc "ALTER SYSTEM SET max_prepared_transactions = 64"
+          psql -d postgres -qc "ALTER SYSTEM SET max_connections = 400"
+          docker restart "${{ job.services.postgres.id }}"
+          for i in $(seq 1 60); do pg_isready -q && break; sleep 1; done
+          psql -d postgres -Atc "SHOW max_prepared_transactions; SHOW max_connections"
+      - name: Build
+        run: dotnet build server/src/HNMO.sln -c Release
+      - name: Run every PostgreSQL test class on its own
+        run: |
+          set -u
+          failed=()
+          for file in $(grep -rl 'HNMO_TEST_POSTGRES' server/tests --include='*.cs' | sort); do
+            class="$(basename "$file" .cs)"
+            project="$(dirname "$file")"
+            while [ ! -f "$project"/*.csproj ] && [ "$project" != server/tests ]; do project="$(dirname "$project")"; done
+            for db in $(psql -d postgres -Atc "SELECT datname FROM pg_database WHERE datname NOT IN ('postgres','template0','template1')"); do
+              psql -d postgres -qc "DROP DATABASE \"$db\" WITH (FORCE)"
+            done
+            # Two conventions exist: "1" (the connection settings file is used) or a connection string to the server.
+            if grep -q 'HNMO_TEST_POSTGRES") != "1"' "$file"; then
+              export HNMO_TEST_POSTGRES=1
+            else
+              export HNMO_TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=postgres"
+            fi
+            echo "::group::$class"
+            if ! dotnet test "$project" -c Release --no-build --filter "FullyQualifiedName~.$class" --logger "console;verbosity=normal"; then
+              failed+=("$class")
+            fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::PostgreSQL test classes that failed: ${failed[*]}"
+            exit 1
+          fi

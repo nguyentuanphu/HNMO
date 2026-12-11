@@ -5,6 +5,9 @@
 #
 #   upload-release.sh <version> <unzipped HNMO folder> <folder holding HNMO.zip HNMO-macos.zip HNMO-linux.deb> [run number]
 #
+# The desktop game client (HNMO-client.zip, Windows) is stored with the archives when the downloads folder has it, under
+# the same write-once rule; HNMO_REQUIRE_CLIENT=1 (the release job) makes a missing one fail before anything is written.
+#
 # A version's objects are written once. When one is already there it must be the same bytes (size, and the SHA-256 kept
 # as object metadata, or the MD5 ETag of an older single-part upload); different bytes under the same version stop the
 # job with "version_conflict" before anything is written (raise VERSION for a new release). Rerunning after a stop in the
@@ -35,6 +38,19 @@ fi
 endpoint="${R2_ENDPOINT:-https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com}"
 bucket="$R2_BUCKET"
 archives=(HNMO.zip HNMO-macos.zip HNMO-linux.deb)
+client_present=0
+if [ -s "$downloads/HNMO-client.zip" ] || [ -s "$downloads/HNMO-client.manifest.json" ] || [ -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+  client_present=1
+fi
+if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+  if [ ! -s "$downloads/HNMO-client.zip" ]; then
+    echo "::error::HNMO-client.zip is missing or empty. Nothing was written."; exit 2
+  fi
+  if [ ! -s "$downloads/HNMO-client.manifest.json" ] || [ ! -s "$downloads/HNMO-client.manifest.json.sig" ]; then
+    echo "::error::HNMO-client.manifest.json or HNMO-client.manifest.json.sig is missing or empty. Nothing was written."; exit 5
+  fi
+  archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
+fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
 r2() { "$AWS_BIN" "$@" --endpoint-url "$endpoint"; }
@@ -92,6 +108,14 @@ elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
   echo "::error::HNMO_REQUIRE_SIGNED_RELEASE=1 and the folder has no manifest.json.sig: an unsigned build is not released. Nothing was written."; exit 5
 else
   echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
+fi
+
+if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
+  verify_args=(verify-client --zip "$downloads/HNMO-client.zip" --manifest "$downloads/HNMO-client.manifest.json" --sig "$downloads/HNMO-client.manifest.json.sig" --version "$version")
+  if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
+    verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+  fi
+  python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The desktop client signature does not verify. Nothing was written."; exit 5; }
 fi
 
 # 2. Compare what is already stored for this version with this build, before anything is written.

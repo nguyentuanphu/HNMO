@@ -61,6 +61,15 @@ public sealed class OnboardingStarterKitPageTests
         knight.Name = "Dark Knight";
         knight.CanGetCreated = true;
         this._config.CharacterClasses.Add(knight);
+        var sword = setup.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        sword.Group = 0;
+        sword.Number = 0;
+        sword.Width = 1;
+        sword.Height = 1;
+        sword.MaximumItemLevel = 15;
+        sword.IsActive = true;
+        sword.Name = "Short Sword";
+        this._config.Items.Add(sword);
         await setup.SaveChangesAsync().ConfigureAwait(false);
 
         this._source = new Mock<IDataSource<GameConfiguration>>();
@@ -108,7 +117,7 @@ public sealed class OnboardingStarterKitPageTests
         cut.Find("#kit-account").Change(true);
         cut.Find("tr[data-step='kill-10'] .step-up").Click();
         cut.Find("#onboarding-add").Click();
-        cut.Find("#kit-add").Click();
+        cut.Find(".picker-add").Click();
         cut.FindAll("#kit-items tbody tr").Last().QuerySelector(".kit-class")!.Change("4");
         cut.Find("#onboarding-save").Click();
 
