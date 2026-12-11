@@ -159,6 +159,17 @@ public static class GiftCodeRewards
                     return false;
                 }
 
+                var serial = item.EnsureSerial();
+                var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
+                GiftItemRegistry.Register(new GiftItemTag(
+                    serial,
+                    IsGift: true,
+                    IsBound: hostSettings.GiftBoundByDefault,
+                    GiftId: Guid.NewGuid(),
+                    Source: "GiftCode",
+                    GrantedBy: "GiftCode",
+                    Reason: "Gift code redemption",
+                    CreatedAtUtc: DateTimeOffset.UtcNow));
                 added.Add(item);
             }
         }

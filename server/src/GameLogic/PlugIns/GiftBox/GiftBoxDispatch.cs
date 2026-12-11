@@ -42,7 +42,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
     /// <returns>The original recipient count; replay creates no additional letters.</returns>
     /// <exception cref="ArgumentException">A required field, recipient or reward is invalid.</exception>
     /// <exception cref="InvalidOperationException">An operation identifier was reused for different arguments.</exception>
-    public int Send(Guid id, string actor, string reason, IEnumerable<Guid> accountIds, string titleEn, string titleVi, string messageEn, string messageVi, GiftCodeReward reward, DateTime nowUtc, DateTime? expiresAtUtc = null)
+    public int Send(Guid id, string actor, string reason, IEnumerable<Guid> accountIds, string titleEn, string titleVi, string messageEn, string messageVi, GiftCodeReward reward, DateTime nowUtc, DateTime? expiresAtUtc = null, bool isBound = true, Guid? targetCharacterId = null)
     {
         ArgumentNullException.ThrowIfNull(accountIds);
         ArgumentNullException.ThrowIfNull(reward);
@@ -83,7 +83,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
             var rows = new List<HnmoFeatureRow>(recipients.Length + 1) { proofRow };
             foreach (var accountId in recipients)
             {
-                var letter = new GiftBoxLetter(id, accountId, titleEn, titleVi, messageEn, messageVi, request.Reward, nowUtc, expiresAtUtc);
+                var letter = new GiftBoxLetter(id, accountId, titleEn, titleVi, messageEn, messageVi, request.Reward, nowUtc, expiresAtUtc, isBound, actor, reason, targetCharacterId);
                 rows.Add(new(LetterFeature, $"{accountId:N}:{key}", JsonSerializer.Serialize(letter, JsonOptions), nowUtc));
             }
 

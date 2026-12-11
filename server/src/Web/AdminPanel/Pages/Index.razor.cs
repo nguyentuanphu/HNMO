@@ -37,6 +37,8 @@ public partial class Index : IDisposable
 
     private string? _timeZoneNotice;
 
+    private string? _auditChainWarning;
+
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
     [Inject]
@@ -83,7 +85,32 @@ public partial class Index : IDisposable
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
 
+        await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
+    }
+
+    private async Task CheckAuditChainAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit)
+            {
+                return;
+            }
+
+            var status = await audit.VerifyChainAsync().ConfigureAwait(true);
+            if (!status.IsValid)
+            {
+                var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                this._auditChainWarning = isVi
+                    ? $"Cảnh báo: Chuỗi nhật ký kiểm toán bị gián đoạn (mục {status.FirstBrokenEntryId}). Có thể dữ liệu đã bị sửa trực tiếp trong cơ sở dữ liệu."
+                    : $"Warning: Audit chain broken (entry {status.FirstBrokenEntryId}). A direct database edit may have occurred.";
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogDebug(ex, "Audit chain verification skipped on dashboard load.");
+        }
     }
 
     /// <summary>

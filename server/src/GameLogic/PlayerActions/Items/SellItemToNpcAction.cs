@@ -70,8 +70,14 @@ public class SellItemToNpcAction
             return false;
         }
 
-        if (PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety && await safety.RefuseDropOrSaleAsync(player, item).ConfigureAwait(false))
+        if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
+            || (PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety && await safety.RefuseDropOrSaleAsync(player, item).ConfigureAwait(false)))
         {
+            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeTraded)).ConfigureAwait(false);
+            }
+
             await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(false)).ConfigureAwait(false);
             return false;
         }

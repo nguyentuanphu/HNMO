@@ -183,6 +183,27 @@ public sealed class HostSettings
     public string? HostDisclaimerVersion { get; set; }
 
     /// <summary>
+    /// Gets or sets the login name of the host admin account (K3).
+    /// Empty falls back to the earliest created admin account.
+    /// </summary>
+    public string HostLoginName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether admin-created/gift items are bound by default (K3).
+    /// </summary>
+    public bool GiftBoundByDefault { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the GM item chat command is enabled (K3, off by default).
+    /// </summary>
+    public bool GmItemChatCommandEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the admins delegated by the host to give items/coins, with optional per-day limits (K3).
+    /// </summary>
+    public List<GiftDelegateRule> GiftDelegates { get; set; } = [];
+
+    /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
     /// keep Sydney schedules until the host picks another zone.
     /// </summary>
@@ -284,4 +305,25 @@ public sealed class HostSettings
 
         return TimeZoneInfo.ConvertTimeToUtc(wall, resolvedZone);
     }
+}
+
+/// <summary>
+/// Host-delegated gift permission and optional per-day limits for a non-host admin (K3).
+/// </summary>
+public sealed class GiftDelegateRule
+{
+    /// <summary>Gets or sets the delegated admin's login name.</summary>
+    public string LoginName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional maximum items per host day (<see langword="null"/> = unlimited).</summary>
+    public int? DailyItemLimit { get; set; }
+
+    /// <summary>Gets or sets the optional maximum coins per host day (<see langword="null"/> = unlimited).</summary>
+    public int? DailyCoinLimit { get; set; }
+
+    /// <summary>Gets or sets the host login name who granted the delegation.</summary>
+    public string GrantedBy { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the UTC timestamp when the delegation was granted.</summary>
+    public DateTimeOffset GrantedAtUtc { get; set; }
 }

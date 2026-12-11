@@ -240,6 +240,7 @@ public static class HostSetupEndpoints
             var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
             var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
             settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
+            settings.HostLoginName = request.Name?.Trim() ?? string.Empty;
             settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
                 ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
                 : request.DisclaimerVersion.Trim();

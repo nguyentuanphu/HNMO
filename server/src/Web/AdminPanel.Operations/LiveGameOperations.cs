@@ -67,9 +67,10 @@ public sealed class LiveGameOperations(IServerProvider servers, IPersistenceCont
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The preview or applied result.</returns>
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
-    public async ValueTask<JsonObject> GiveItemAsync(string characterName, ItemSpecification item, bool apply, string? confirmationToken, CancellationToken cancellationToken)
+    public async ValueTask<JsonObject> GiveItemAsync(string characterName, ItemSpecification item, bool apply, string? confirmationToken, CancellationToken cancellationToken, string? reason = null)
     {
-        await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        await AdminGiftAuthorityService.AuthorizeGiftAsync(actor, reason, itemCount: 1, coinCount: 0, executor.Audit, cancellationToken: cancellationToken).ConfigureAwait(false);
         var configuration = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var definition = configuration.Items.SingleOrDefault(d => d.Group == item.Group && d.Number == item.Number);
         if (definition is null || !GameMasterItemFactory.IsValid(definition, item))
@@ -77,7 +78,7 @@ public sealed class LiveGameOperations(IServerProvider servers, IPersistenceCont
             throw new ArgumentException("The item or its options are outside the configured definition.", nameof(item));
         }
 
-        return await this.ChangePlayerAsync("players_give_item", characterName, item, apply, confirmationToken, (server, player) => ((IGameServerAdministration)server).GiveItemAsync(characterName, player.CharacterId, item, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return await this.ChangePlayerAsync("players_give_item", characterName, new { item, itemCount = 1, coinCount = 0, reason = reason ?? string.Empty }, apply, confirmationToken, (server, player) => ((IGameServerAdministration)server).GiveItemAsync(characterName, player.CharacterId, item, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Previews or sets a live regular or master level within configured limits.</summary>

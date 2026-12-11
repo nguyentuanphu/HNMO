@@ -167,9 +167,9 @@ public class MoveItemAction
 
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
-            Storages.PersonalStore when !definition.IsPersonalStoreSellable => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+            Storages.PersonalStore when !definition.IsPersonalStoreSellable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };
     }

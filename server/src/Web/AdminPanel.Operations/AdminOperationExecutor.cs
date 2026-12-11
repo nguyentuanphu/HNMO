@@ -17,6 +17,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="auditSettings">The host-owned demo audit policy.</param>
 public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings)
 {
+    /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
+    internal IAdminAuditRepository Audit => audit;
     /// <summary>Checks an operation's role independently of its front end.</summary>
     /// <param name="role">The minimum role.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

@@ -118,6 +118,8 @@ public class AdminPanelContext : DbContext
             entity.Property(e => e.ArgumentsJson).IsRequired().HasMaxLength(16384);
             entity.Property(e => e.ResultJson).IsRequired().HasMaxLength(16384);
             entity.Property(e => e.Outcome).IsRequired().HasMaxLength(32);
+            entity.Property(e => e.PrevHash).IsRequired().HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.EntryHash).IsRequired().HasMaxLength(64).HasDefaultValue(string.Empty);
             entity.HasIndex(e => new { e.StartedAt, e.Id });
         });
 

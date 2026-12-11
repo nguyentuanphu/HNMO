@@ -155,6 +155,11 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                 return new("BalanceFull");
             }
 
+            if (letter.TargetCharacterId is { } targetCharacterId && targetCharacterId != characterId)
+            {
+                return new("WrongCharacter");
+            }
+
             var plan = await GiftBoxPacking.PlanAsync(configuration, inventory.Items, character.InventoryExtensions, reward).ConfigureAwait(false);
             if (plan.Status != GiftBoxPackingStatus.Ready)
             {
@@ -175,6 +180,15 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                     item.AssignValues(planned);
                     item.EnsureSerial();
                     item.ItemSlot = planned.ItemSlot;
+                    HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(
+                        item.Serial!.Value,
+                        IsGift: true,
+                        IsBound: letter.IsBound,
+                        GiftId: letter.Id,
+                        Source: "GiftBox",
+                        GrantedBy: letter.GrantedBy,
+                        Reason: letter.Reason,
+                        CreatedAtUtc: DateTimeOffset.UtcNow));
                 }
 
                 completed = new(ReceiptKind, account.GetId(), letterId, characterId, items.Select(item => item.GetId()).ToArray(), reward.Zen, reward.Coins, reward.CoinType, letter.TitleEn, letter.TitleVi);

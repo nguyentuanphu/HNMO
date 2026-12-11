@@ -36,6 +36,10 @@
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@this._timeZoneNotice</div>
 }
+@if (!string.IsNullOrEmpty(this._auditChainWarning))
+{
+    <div id="dashboard-audit-chain-broken-notice" class="alert alert-danger py-2 mb-3" role="alert">@this._auditChainWarning</div>
+}
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />

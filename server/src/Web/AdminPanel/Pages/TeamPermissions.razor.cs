@@ -6,10 +6,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Code-behind for <see cref="TeamPermissions"/> (<c>/team</c>): Members, Roles &amp; permissions, and API keys.
@@ -26,6 +30,16 @@ public partial class TeamPermissions : ComponentBase
     private IReadOnlyList<AdminRbacRoleSummary> _roles = [];
     private IList<AdminUserRole> _userRoles = [];
     private IList<ApiKey> _keys = [];
+    private bool _isCurrentHost;
+    private string _currentLoginName = string.Empty;
+    private bool _giftBoundByDefault = true;
+    private bool _gmItemChatCommandEnabled;
+    private List<GiftDelegateRule> _delegates = [];
+    private string _delegateLogin = string.Empty;
+    private int? _delegateDailyItems;
+    private int? _delegateDailyCoins;
+    private string _unbindSerial = string.Empty;
+    private string _unbindReason = string.Empty;
 
     /// <summary>Gets or sets the RBAC service.</summary>
     [Inject]
@@ -43,6 +57,10 @@ public partial class TeamPermissions : ComponentBase
     [Inject]
     public AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
 
+    /// <summary>Gets or sets the service provider.</summary>
+    [Inject]
+    public IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -57,6 +75,16 @@ public partial class TeamPermissions : ComponentBase
         this._roles = await this.RbacService.GetRolesAsync().ConfigureAwait(true);
         this._userRoles = (await this.RbacService.GetUserRolesAsync().ConfigureAwait(true)).ToList();
         this._keys = await this.ApiKeyManagementService.GetKeysAsync().ConfigureAwait(true);
+
+        var auth = await this.AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+        this._currentLoginName = auth.User.Identity?.Name ?? string.Empty;
+        var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
+        this._giftBoundByDefault = hostSettings.GiftBoundByDefault;
+        this._gmItemChatCommandEnabled = hostSettings.GmItemChatCommandEnabled;
+        this._delegates = hostSettings.GiftDelegates.ToList();
+        this._isCurrentHost = string.IsNullOrWhiteSpace(hostSettings.HostLoginName)
+            ? string.Equals(this._currentLoginName, "admin", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(this._currentLoginName, hostSettings.HostLoginName, StringComparison.OrdinalIgnoreCase);
     }
 
     private bool UserHasRole(Guid userId, Guid roleId, string csvRoles, string roleName)
@@ -193,5 +221,114 @@ public partial class TeamPermissions : ComponentBase
         this._statusMessage = res.Status == RbacMutationStatus.Succeeded
             ? this.L("Saved.", "Đã lưu.")
             : (res.Error ?? res.Status.ToString());
+    }
+
+    private void SaveGiftSettings()
+    {
+        if (!this._isCurrentHost)
+        {
+            return;
+        }
+
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftBoundByDefault = this._giftBoundByDefault;
+        settings.GmItemChatCommandEnabled = this._gmItemChatCommandEnabled;
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        this._statusError = false;
+        this._statusMessage = this.L("Saved gift settings.", "Đã lưu cài đặt quà tặng.");
+    }
+
+    private void AddDelegate()
+    {
+        if (!this._isCurrentHost || string.IsNullOrWhiteSpace(this._delegateLogin))
+        {
+            return;
+        }
+
+        var login = this._delegateLogin.Trim();
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, login, StringComparison.OrdinalIgnoreCase));
+        settings.GiftDelegates.Add(new GiftDelegateRule
+        {
+            LoginName = login,
+            DailyItemLimit = this._delegateDailyItems,
+            DailyCoinLimit = this._delegateDailyCoins,
+            GrantedBy = this._currentLoginName,
+            GrantedAtUtc = DateTimeOffset.UtcNow,
+        });
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        this._delegates = settings.GiftDelegates.ToList();
+        this._delegateLogin = string.Empty;
+        this._statusError = false;
+        this._statusMessage = this.L("Delegation updated.", "Đã cập nhật quyền tặng quà.");
+    }
+
+    private void RevokeDelegate(string loginName)
+    {
+        if (!this._isCurrentHost)
+        {
+            return;
+        }
+
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        this._delegates = settings.GiftDelegates.ToList();
+        this._statusError = false;
+        this._statusMessage = this.L("Delegation revoked.", "Đã thu hồi quyền tặng quà.");
+    }
+
+    private async Task UnbindItemAsync()
+    {
+        if (!this._isCurrentHost)
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(this._unbindSerial.Trim(), out var serial) || serial == Guid.Empty)
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Enter a valid item serial UUID.", "Nhập serial UUID hợp lệ.");
+            return;
+        }
+
+        var reason = this._unbindReason.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("A reason is required to unbind an item.", "Cần nhập lý do để mở khóa vật phẩm.");
+            return;
+        }
+
+        var updated = GiftItemRegistry.Unbind(serial, this._currentLoginName, reason);
+        if (updated is null)
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Gift item serial not found.", "Không tìm thấy serial vật phẩm quà tặng.");
+            return;
+        }
+
+        if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
+        {
+            var now = DateTime.UtcNow;
+            await audit.AddAsync(new AdminAuditEntry
+            {
+                Id = Guid.NewGuid(),
+                StartedAt = now,
+                CompletedAt = now,
+                PrincipalId = this._currentLoginName,
+                PrincipalName = this._currentLoginName,
+                Frontend = "AdminPanel",
+                Operation = "gift_item_unbind",
+                ArgumentsJson = JsonSerializer.Serialize(new { serial, reason }),
+                ResultJson = """{"unbound":true}""",
+                Outcome = "Succeeded",
+            }).ConfigureAwait(true);
+        }
+
+        this._unbindSerial = string.Empty;
+        this._unbindReason = string.Empty;
+        this._statusError = false;
+        this._statusMessage = this.L("Gift item unbound and logged.", "Đã mở khóa vật phẩm và ghi nhật ký.");
     }
 }

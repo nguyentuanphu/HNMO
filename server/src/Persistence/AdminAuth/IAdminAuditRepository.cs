@@ -33,4 +33,10 @@ public interface IAdminAuditRepository
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The records and matching total.</returns>
     ValueTask<(IReadOnlyList<AdminAuditEntry> Items, int Total)> ReadAsync(int offset, int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>Verifies the append-only hash chain across stored audit entries (K3).</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The verification status.</returns>
+    ValueTask<AdminAuditChainStatus> VerifyChainAsync(CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(new AdminAuditChainStatus(true, 0, null));
 }

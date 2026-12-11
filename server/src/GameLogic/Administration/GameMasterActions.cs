@@ -98,7 +98,7 @@ public static class GameMasterActions
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, specification);
-        temporary.EnsureSerial();
+        var serial = temporary.EnsureSerial();
         if (inventory.CheckInvSpace(temporary) is not { } slot)
         {
             return new(false, "The live inventory has no free rectangle for this item. Free space first.");
@@ -111,6 +111,17 @@ public static class GameMasterActions
             player.PersistenceContext.Detach(item);
             return new(false, "The inventory changed before the item could be inserted. Inspect it before retrying.");
         }
+
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
+        GiftItemRegistry.Register(new GiftItemTag(
+            serial,
+            IsGift: true,
+            IsBound: hostSettings.GiftBoundByDefault,
+            GiftId: Guid.NewGuid(),
+            Source: "AdminPanelGiveItem",
+            GrantedBy: "admin",
+            Reason: "Admin panel give item",
+            CreatedAtUtc: DateTimeOffset.UtcNow));
 
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordGrant(player, item, "GameMaster");
