@@ -173,18 +173,19 @@ public class CaptionsPageTests
         var cut = this._context.Render<Captions>();
         cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(Resources.CaptionsReviewTitle)));
 
-        // The background check for linkable captions may still be busy in the dispatcher of the
-        // renderer when the review table is shown. Events are queued behind it then, so they are awaited.
-        await cut.FindAll("button").Single(b => b.TextContent.Trim() == Resources.SelectNone).ClickAsync().ConfigureAwait(false);
+        // The background check for linkable captions may still render while the review table is shown.
+        // A button or select found outside the renderer can then carry an old event handler id
+        // (UnknownEventHandlerIdException), so each one is found and triggered in one renderer call.
+        await ClickAsync(cut, Resources.SelectNone).ConfigureAwait(false);
 
-        await cut.FindAll("select")[0].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "zh-CN" }).ConfigureAwait(false);
-        await cut.FindAll("select")[1].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = nameof(CaptionChangeKind.Customized) }).ConfigureAwait(false);
+        await ChangeAsync(cut, 0, "zh-CN").ConfigureAwait(false);
+        await ChangeAsync(cut, 1, nameof(CaptionChangeKind.Customized)).ConfigureAwait(false);
         Assert.That(cut.FindAll("tbody tr"), Has.Count.EqualTo(1));
-        await cut.FindAll("button").Single(b => b.TextContent.Trim() == Resources.SelectAll).ClickAsync().ConfigureAwait(false);
+        await ClickAsync(cut, Resources.SelectAll).ConfigureAwait(false);
         Assert.That(cut.Find("tbody input").HasAttribute("checked"), Is.True);
 
-        await cut.FindAll("select")[0].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = string.Empty }).ConfigureAwait(false);
-        await cut.FindAll("select")[1].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = string.Empty }).ConfigureAwait(false);
+        await ChangeAsync(cut, 0, string.Empty).ConfigureAwait(false);
+        await ChangeAsync(cut, 1, string.Empty).ConfigureAwait(false);
         Assert.That(cut.FindAll("tbody input[checked]"), Has.Count.EqualTo(1));
         using (var context = this._persistenceContextProvider.CreateNewContext())
         {
@@ -192,12 +193,18 @@ public class CaptionsPageTests
             Assert.That(monster.Designation.GetOwnTranslation(CultureInfo.GetCultureInfo("zh-CN")), Is.EqualTo("Custom Chinese"));
         }
 
-        await cut.FindAll("button").Single(b => b.TextContent.Trim() == Resources.ApplySelectedChanges).ClickAsync().ConfigureAwait(false);
+        await ClickAsync(cut, Resources.ApplySelectedChanges).ConfigureAwait(false);
         cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(string.Format(Resources.AppliedCaptionChanges, 1))));
         using var savedContext = this._persistenceContextProvider.CreateNewContext();
         var savedMonster = (await savedContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single().Monsters.Single();
         Assert.That(savedMonster.Designation.GetOwnTranslation(CultureInfo.GetCultureInfo("zh-CN")), Is.EqualTo("配置名称"));
     }
+
+    private static Task ClickAsync(IRenderedComponent<Captions> cut, string text)
+        => cut.InvokeAsync(() => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).ClickAsync());
+
+    private static Task ChangeAsync(IRenderedComponent<Captions> cut, int selectIndex, string value)
+        => cut.InvokeAsync(() => cut.FindAll("select")[selectIndex].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = value }));
 
     private async Task<MonsterDefinition> CreateConfigurationAsync(LocalizedString designation, params (Guid Id, LocalizedString Designation)[] additionalMonsters)
     {
