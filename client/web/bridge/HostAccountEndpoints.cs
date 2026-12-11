@@ -247,8 +247,10 @@ internal static class HostAccountEndpoints
 {
     private const int MaxBodyBytes = 8 * 1024;
 
-    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath)
+    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath, string? setupMarkerPath = null)
     {
+        bool IsSetupComplete() => !string.IsNullOrEmpty(setupMarkerPath) && File.Exists(setupMarkerPath);
+
         app.MapGet("/api/control/host-account", async (HttpContext ctx) =>
         {
             if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
@@ -256,12 +258,13 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
+            var setupComplete = IsSetupComplete();
             try
             {
                 using var response = await SendAsync(http, options, HttpMethod.Get, null, ctx.RequestAborted).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, adminUrl = options.AdminUrl });
+                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, setupComplete, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
                 }
 
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false));
@@ -270,13 +273,15 @@ internal static class HostAccountEndpoints
                     adminReachable = true,
                     databaseReady = document.RootElement.GetProperty("databaseReady").GetBoolean(),
                     needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean(),
+                    setupComplete,
+                    launcherEnabled = options.Enabled,
                     adminUrl = options.AdminUrl,
                 });
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
             {
                 // The admin panel isn't up yet (first setup takes minutes): the page waits and asks again.
-                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, adminUrl = options.AdminUrl });
+                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, setupComplete, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
             }
         });
 
@@ -287,7 +292,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, setupMarkerPath).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -302,7 +307,7 @@ internal static class HostAccountEndpoints
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? setupMarkerPath = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -330,6 +335,20 @@ internal static class HostAccountEndpoints
                     text,
                     (int)response.StatusCode,
                     existing => IsKeyAccepted(http, options, existing)).Body;
+
+                if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(setupMarkerPath) && !File.Exists(setupMarkerPath))
+                {
+                    var dir = Path.GetDirectoryName(setupMarkerPath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    await File.WriteAllTextAsync(
+                        setupMarkerPath,
+                        JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
+                        ctx.RequestAborted).ConfigureAwait(false);
+                }
             }
 
             return Results.Content(text, "application/json", Encoding.UTF8, (int)response.StatusCode);
