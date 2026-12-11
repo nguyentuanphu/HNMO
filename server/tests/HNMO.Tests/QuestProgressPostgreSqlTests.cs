@@ -68,7 +68,7 @@ internal class QuestProgressPostgreSqlTests
 
         this._contextProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
         await this._contextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        await new Persistence.Initialization.Version075.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
     }
 
     /// <summary>Drops the disposable PostgreSQL database.</summary>
