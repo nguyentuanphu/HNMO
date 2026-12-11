@@ -22,6 +22,7 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
       zlib.gzipSync(Buffer.from('archived-line: Player Alice traded item\n', 'utf8')),
     );
     fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"v":1,"sections":{"test":"before"}}', 'utf8');
+    fs.writeFileSync(path.join(tmpSave, 'setup-complete.json'), '{"completedUtc":"2026-12-11T00:00:00Z"}', 'utf8');
 
     const port = 18088;
     const bridgeDll = path.join(BRIDGE_DIR, 'bin/Release/net10.0/HNMO.dll');
@@ -125,7 +126,7 @@ for (const [language, disk, log, backup, error] of [
 ]) {
   test(`control runtime messages stay localized in ${language}`, async ({ page }) => {
     await page.route('**/api/control/host-account', route => route.fulfill({
-      json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+      json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
     }));
     await page.route('**/api/control/status', route => route.fulfill({ json: {
       disk: { driveRoot: '/', isLowDisk: true, lowDiskWarningMb: 64 },
@@ -203,7 +204,7 @@ test('launcher serves the full console only inside its primary local admin origi
 
   // Real browser console holding the secret via #host claims its cookie and drives status/update/ports.
   await page.route('**/api/control/host-account', route => route.fulfill({
-    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
   }));
   await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
   await page.click('#btnCheckPorts');
@@ -236,7 +237,7 @@ test('F1: website setup is removed from account.html and lives on /control with 
     await route.fulfill({ json: { saved: true } });
   });
   await page.route('**/api/control/host-account', route => route.fulfill({
-    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
   }));
 
   await page.goto('about:blank');
