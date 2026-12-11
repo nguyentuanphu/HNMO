@@ -1,4 +1,4 @@
-﻿// <copyright file="SetResetsChatCommandPlugIn.cs" company="HNMO">
+// <copyright file="SetResetsChatCommandPlugIn.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -69,6 +69,12 @@ public class SetResetsChatCommandPlugIn : ChatCommandPlugInBase<SetResetsChatCom
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidResetsWithLimits), configuration.ResetLimit).ConfigureAwait(false);
                 return;
             }
+        }
+
+        // K3: host only (these commands have no reason field), and every use or refused use is logged.
+        if (!await Administration.GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter?.Name ?? string.Empty, $"resets={arguments.Resets}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
+            return;
         }
 
         targetPlayer.Attributes![Stats.Resets] = checked(arguments.Resets);

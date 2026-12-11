@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.EntityFramework;
@@ -68,6 +69,7 @@ public class AdminAuditChainPostgresTests
             """
             TRUNCATE admin."AdminAuditEntry";
             DO $$ BEGIN IF to_regclass('data."GiftItemTag"') IS NOT NULL THEN TRUNCATE data."GiftItemTag"; END IF; END $$;
+            DO $$ BEGIN IF to_regclass('data."GmCommandLog"') IS NOT NULL THEN TRUNCATE data."GmCommandLog"; END IF; END $$;
             """).ConfigureAwait(false);
     }
 
@@ -264,6 +266,74 @@ public class AdminAuditChainPostgresTests
         Assert.That(again!.IsBound, Is.False);
         Assert.That(again.IsGift, Is.True);
         Assert.That(again.UnboundReason, Is.EqualTo("Support ticket 42"));
+    }
+
+    /// <summary>
+    /// The GM command log keeps every row across a restart (a new store) and pages newest first, with refused rows
+    /// and their refusal reason.
+    /// </summary>
+    [Test]
+    public void GmCommandLogIsPersistedAndPagedNewestFirst()
+    {
+        var store = new PostgresGmCommandLogStore(this._dbConn);
+        Assert.That(store.ReadPage(0, 10).Total, Is.Zero);
+        var older = new GmCommandLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-2), "owner", "HostGm", "/setmoney", "Hero", "money=5000000", string.Empty, "Allowed", null);
+        var newer = new GmCommandLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-1), "plaingm", "Gm2", "/item", "Gm2", "0:1+0", "Event prize for the winner", "Refused", "Only the host or a delegated admin may give items or coins.");
+        store.Append(older);
+        store.Append(newer);
+
+        var (items, total) = new PostgresGmCommandLogStore(this._dbConn).ReadPage(0, 10);
+        Assert.That(total, Is.EqualTo(2));
+        Assert.That(items.Select(i => i.Id), Is.EqualTo(new[] { newer.Id, older.Id }));
+        Assert.That(items[0].Outcome, Is.EqualTo("Refused"));
+        Assert.That(items[0].RefusalReason, Does.Contain("host"));
+        Assert.That(items[0].Reason, Is.EqualTo("Event prize for the winner"));
+        Assert.That(items[1].Values, Is.EqualTo("money=5000000"));
+        Assert.That(items[1].RefusalReason, Is.Null);
+        Assert.That(new PostgresGmCommandLogStore(this._dbConn).ReadPage(1, 10).Items.Single().Id, Is.EqualTo(older.Id));
+    }
+    /// <summary>
+    /// Log retention runs its real SQL against the admin audit table: it archives and deletes only old unsealed rows,
+    /// keeps every sealed row (forever), and the chain still verifies afterwards.
+    /// </summary>
+    [Test]
+    public async Task RetentionArchivesOnlyOldUnsealedAuditRowsAsync()
+    {
+        var sealedOld = Entry("owner", "gift_box_send", """{"itemCount":1}""", minutesAgo: 600);
+        await this._repo.AddAsync(sealedOld).ConfigureAwait(false);
+        var pendingOld = Entry("gm1", "cashshop_grant", """{"coinCount":5}""", outcome: "Pending", minutesAgo: 600);
+        await this._repo.AddAsync(pendingOld).ConfigureAwait(false);
+        var pendingNew = Entry("gm1", "cashshop_grant", EmptyJson, outcome: "Pending", minutesAgo: 1);
+        await this._repo.AddAsync(pendingNew).ConfigureAwait(false);
+
+        var archiveDir = Path.Combine(Path.GetTempPath(), "hnmo-k3-retention-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var result = PostgresDbLogRetentionStore.ExportAndPurgePostgres(this._dbConn, DateTime.UtcNow.AddMinutes(-60), archiveDir);
+
+            Assert.That(result.DeletedAuditRows, Is.EqualTo(1));
+            Assert.That(result.ExportArchivePath, Is.Not.Null.And.Not.Empty);
+            var ids = (await this.ReadAllAsync().ConfigureAwait(false)).Select(e => e.Id).ToList();
+            Assert.That(ids, Is.EquivalentTo(new[] { sealedOld.Id, pendingNew.Id }));
+
+            await using var file = File.OpenRead(result.ExportArchivePath!);
+            await using var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress);
+            using var json = await System.Text.Json.JsonDocument.ParseAsync(gzip).ConfigureAwait(false);
+            var archived = json.RootElement.GetProperty("auditEntries").EnumerateArray().Single();
+            Assert.That(archived.GetProperty("id").GetGuid(), Is.EqualTo(pendingOld.Id));
+            Assert.That(archived.GetProperty("principalName").GetString(), Is.EqualTo("gm1"));
+            Assert.That(archived.GetProperty("operation").GetString(), Is.EqualTo("cashshop_grant"));
+            Assert.That(archived.GetProperty("argumentsJson").GetString(), Is.EqualTo("""{"coinCount":5}"""));
+
+            Assert.That((await this._repo.VerifyChainAsync().ConfigureAwait(false)).IsValid, Is.True);
+        }
+        finally
+        {
+            if (Directory.Exists(archiveDir))
+            {
+                Directory.Delete(archiveDir, recursive: true);
+            }
+        }
     }
 
     private static AdminAuditEntry Entry(string who, string operation, string arguments, string outcome = "Succeeded", int minutesAgo = 1) => new()

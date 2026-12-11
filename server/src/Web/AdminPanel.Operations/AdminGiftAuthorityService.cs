@@ -37,7 +37,7 @@ public static class AdminGiftAuthorityService
         "admin_inventory_edit",
         "cashshop_grant",
         "cashshop_set_balance",
-        "trade_credit_topup",
+        GmGiftAuthority.AuditOperation,
     ];
 
     /// <summary>Gets or sets an optional <see cref="HostSettings"/> file path override (used by tests).</summary>

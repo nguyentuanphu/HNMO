@@ -140,10 +140,11 @@ public static class PostgresDbLogRetentionStore
         {
             using var cmd = conn.CreateCommand();
             cmd.CommandText = """
-                SELECT "Id", "StartedAt", "CompletedAt", "Username", "Role", "Action", "Outcome"
+                SELECT "Id", "StartedAt", "CompletedAt", "PrincipalId", "PrincipalName", "Frontend", "Operation",
+                       "ArgumentsJson", "ResultJson", "Outcome"
                 FROM admin."AdminAuditEntry"
                 WHERE "StartedAt" < @cutoff AND "ChainSequence" = 0 AND "EntryHash" = ''
-                ORDER BY "StartedAt";
+                ORDER BY "StartedAt", "Id";
                 """;
             cmd.Parameters.Add(new NpgsqlParameter("cutoff", NpgsqlDbType.TimestampTz) { Value = cutoffUtc });
             using var reader = cmd.ExecuteReader();
@@ -152,12 +153,15 @@ public static class PostgresDbLogRetentionStore
                 auditRows.Add(new
                 {
                     id = reader.GetGuid(0),
-                    startedAtUtc = reader.GetDateTime(1).ToUniversalTime(),
-                    completedAtUtc = reader.IsDBNull(2) ? (DateTime?)null : reader.GetDateTime(2).ToUniversalTime(),
-                    username = reader.GetString(3),
-                    role = reader.GetString(4),
-                    action = reader.GetString(5),
-                    outcome = reader.GetString(6),
+                    startedAtUtc = DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
+                    completedAtUtc = reader.IsDBNull(2) ? (DateTime?)null : DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc),
+                    principalId = reader.GetString(3),
+                    principalName = reader.GetString(4),
+                    frontend = reader.GetString(5),
+                    operation = reader.GetString(6),
+                    argumentsJson = reader.GetString(7),
+                    resultJson = reader.GetString(8),
+                    outcome = reader.GetString(9),
                 });
             }
         }

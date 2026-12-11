@@ -48,29 +48,17 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 return;
             }
 
-            var actorLogin = gameMaster.Account?.LoginName ?? gameMaster.Name;
-            var isHost = string.IsNullOrWhiteSpace(settings.HostLoginName)
-                ? string.Equals(actorLogin, "admin", StringComparison.OrdinalIgnoreCase)
-                : string.Equals(actorLogin, settings.HostLoginName, StringComparison.OrdinalIgnoreCase);
+            var actorLogin = gameMaster.Account?.LoginName ?? string.Empty;
             var reason = arguments.Reason?.Trim() ?? string.Empty;
-            if (!isHost)
-            {
-                var rule = settings.GiftDelegates.FirstOrDefault(d => string.Equals(d.LoginName, actorLogin, StringComparison.OrdinalIgnoreCase));
-                if (rule is null)
-                {
-                    await gameMaster.ShowBlueMessageAsync("Only the host or a delegated admin may use /item.").ConfigureAwait(false);
-                    return;
-                }
-
-                if (reason.Length < 10)
-                {
-                    await gameMaster.ShowBlueMessageAsync("Delegated admins must supply a reason of at least 10 characters.").ConfigureAwait(false);
-                    return;
-                }
-            }
-
             var (isValid, itemDefinition) = await TryParseArgumentsAsync(gameMaster, arguments).ConfigureAwait(false);
             if (!isValid)
+            {
+                return;
+            }
+
+            // K3: the host, or a delegate with a reason of at least 10 characters inside the daily limits; logged either way.
+            var values = $"{arguments.Group}:{arguments.Number}+{arguments.Level}";
+            if (!await GmGiftCommandGate.AuthorizeAsync(gameMaster, Command, gameMaster.SelectedCharacter?.Name ?? string.Empty, values, reason, itemCount: 1, coinCount: 0, hostOnly: false).ConfigureAwait(false))
             {
                 return;
             }

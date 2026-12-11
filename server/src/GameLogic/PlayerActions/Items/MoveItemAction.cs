@@ -1,4 +1,4 @@
-﻿// <copyright file="MoveItemAction.cs" company="HNMO">
+// <copyright file="MoveItemAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -176,6 +176,7 @@ public class MoveItemAction
 
     private async ValueTask FullStackAsync(Player player, IStorage sourceStorage, Item sourceItem, Item targetItem)
     {
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([sourceItem]), [targetItem], "StackMerge");
         targetItem.Durability += sourceItem.Durability;
         await sourceStorage.RemoveItemAsync(sourceItem).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(sourceItem)).ConfigureAwait(false);
@@ -186,6 +187,7 @@ public class MoveItemAction
     private async ValueTask PartiallyStackAsync(Player player, Item sourceItem, Item targetItem)
     {
         var partialAmount = (byte)Math.Min(targetItem.MaximumStackSize() - targetItem.Durability, sourceItem.Durability);
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([sourceItem]), [targetItem], "StackMerge");
         targetItem.Durability += partialAmount;
         sourceItem.Durability -= partialAmount;
         await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(sourceItem)).ConfigureAwait(false);

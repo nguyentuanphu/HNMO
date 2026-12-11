@@ -5413,4 +5413,31 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>Số giây không nhận được gói tin trước khi GameServer và ConnectServer đóng kết nối im lặng (5-600, mặc định 120). Cần Khởi động lại HNMO.</value>
   </data>
+  <data name="GmCommandLogTitle" xml:space="preserve">
+    <value>Nhật ký lệnh GM</value>
+  </data>
+  <data name="GmCommandLogExplanation" xml:space="preserve">
+    <value>Mọi lần dùng và lần bị từ chối của /item, /setmoney, /setleveluppoints, /setmasterleveluppoints, /setresets và /set. Lần được phép cũng có trong nhật ký ở trên với tên gm_command.</value>
+  </data>
+  <data name="GmCommandLogAccount" xml:space="preserve">
+    <value>Tài khoản</value>
+  </data>
+  <data name="GmCommandLogCharacter" xml:space="preserve">
+    <value>Nhân vật</value>
+  </data>
+  <data name="GmCommandLogCommand" xml:space="preserve">
+    <value>Lệnh</value>
+  </data>
+  <data name="GmCommandLogTarget" xml:space="preserve">
+    <value>Đối tượng</value>
+  </data>
+  <data name="GmCommandLogValues" xml:space="preserve">
+    <value>Giá trị</value>
+  </data>
+  <data name="GmCommandLogReason" xml:space="preserve">
+    <value>Lý do</value>
+  </data>
+  <data name="GmCommandLogEmpty" xml:space="preserve">
+    <value>Chưa có lệnh GM nào được dùng.</value>
+  </data>
 </root>

@@ -71,6 +71,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<GiftBoxAdminOperations>();
         services.AddScoped<BanAdminOperations>();
         services.AddScoped<NewsAdminOperations>();
+        services.AddHostedService<GmGiftAuthorityRegistration>();
         return services;
     }
 
