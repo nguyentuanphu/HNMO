@@ -22,7 +22,9 @@
                 <input id="it-search" class="form-control form-control-sm" @bind="this._query" placeholder="e.g. 00000000-... or Hero" />
             </div>
             <div class="col-md-4">
-                <button type="button" id="it-search-btn" class="btn btn-primary btn-sm" @onclick="this.Search">@L("Search", "Tìm kiếm")</button>
+                <button type="button" id="it-search-btn" class="btn btn-primary btn-sm"
+                        title="@L("Search item origin and movement history by serial, character, or account.", "Tìm nguồn gốc và lịch sử di chuyển vật phẩm theo serial, nhân vật hoặc tài khoản.")"
+                        @onclick="this.Search">@L("Search", "Tìm kiếm")</button>
             </div>
         </div>
 
@@ -109,7 +111,9 @@
 <section class="card mb-3">
     <div class="card-header py-2 d-flex justify-content-between align-items-center">
         <strong>@L("Items With No Origin Record (Tamper / Direct DB Scan)", "Vật phẩm không có nguồn gốc (Quét sửa DB trực tiếp)")</strong>
-        <button type="button" id="it-scan-btn" class="btn btn-outline-warning btn-sm" disabled="@this._scanning" @onclick="this.ScanMissingOriginsAsync">
+        <button type="button" id="it-scan-btn" class="btn btn-outline-warning btn-sm"
+                title="@L("Scan valuable items in storage that have no recorded origin.", "Quét các vật phẩm giá trị trong dữ liệu không có bản ghi nguồn gốc.")"
+                disabled="@this._scanning" @onclick="this.ScanMissingOriginsAsync">
             @(this._scanning ? L("Scanning...", "Đang quét...") : L("Run origin scan", "Quét ngay"))
         </button>
     </div>
