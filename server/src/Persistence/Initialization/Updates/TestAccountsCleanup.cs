@@ -4,7 +4,6 @@
 
 namespace HNMO.Persistence.Initialization.Updates;
 
-using System.Collections.Concurrent;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -16,7 +15,7 @@ using Microsoft.Extensions.Logging;
 public static class TestAccountsCleanup
 {
     /// <summary>Exact login names of the 20 accounts seeded by test account initializers.</summary>
-    public static readonly IReadOnlySet<string> SeededLoginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    public static readonly IReadOnlySet<string> SeededLoginNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "test0", "test1", "test2", "test3", "test4",
         "test5", "test6", "test7", "test8", "test9",
@@ -24,7 +23,8 @@ public static class TestAccountsCleanup
         "quest1", "quest2", "quest3", "testgm", "testgm2", "testunlock",
     };
 
-    private static readonly ConcurrentQueue<DeletedSeededAccount> PendingAuditEntries = new();
+    /// <summary>Gets or sets an optional callback invoked inside the update step to persist audit entries.</summary>
+    public static Func<IReadOnlyList<DeletedSeededAccount>, Task>? AuditWriterAsync { get; set; }
 
     /// <summary>Gets or sets optional host login names that must never be touched.</summary>
     public static IReadOnlySet<string>? HostLoginNames { get; set; }
@@ -73,10 +73,9 @@ public static class TestAccountsCleanup
             if (SafeVerifyDefaultPassword(login, account.PasswordHash))
             {
                 var charCount = account.Characters.Count;
-                await context.DeleteAsync(account).ConfigureAwait(false);
+                await DeleteAccountWithOwnedDataAsync(context, account).ConfigureAwait(false);
                 var entry = new DeletedSeededAccount(login, charCount);
                 deleted.Add(entry);
-                PendingAuditEntries.Enqueue(entry);
                 logger?.LogWarning(
                     "K0 security update deleted seeded test account {LoginName} ({CharacterCount} characters).",
                     login,
@@ -97,6 +96,36 @@ public static class TestAccountsCleanup
         }
 
         return new TestAccountsCleanupResult(deleted, changedPassword);
+    }
+
+    private static async Task DeleteAccountWithOwnedDataAsync(IContext context, Account account)
+    {
+        foreach (var character in account.Characters.ToList())
+        {
+            if (character.Inventory is { } inventory)
+            {
+                await DeleteStorageAsync(context, inventory).ConfigureAwait(false);
+            }
+
+            await context.DeleteAsync(character).ConfigureAwait(false);
+        }
+
+        if (account.Vault is { } vault)
+        {
+            await DeleteStorageAsync(context, vault).ConfigureAwait(false);
+        }
+
+        await context.DeleteAsync(account).ConfigureAwait(false);
+    }
+
+    private static async Task DeleteStorageAsync(IContext context, ItemStorage storage)
+    {
+        foreach (var item in storage.Items.ToList())
+        {
+            await context.DeleteAsync(item).ConfigureAwait(false);
+        }
+
+        await context.DeleteAsync(storage).ConfigureAwait(false);
     }
 
     /// <summary>Persists changed-password seeded account names to <see cref="HostSettings"/> for AdminPanel notice.</summary>
@@ -124,17 +153,17 @@ public static class TestAccountsCleanup
         HostSettingsStore.Save(path, settings);
     }
 
-    /// <summary>Takes all pending audit entries queued by <see cref="CleanupAsync"/>.</summary>
-    /// <returns>The dequeued entries.</returns>
-    public static IReadOnlyList<DeletedSeededAccount> TakePendingAuditEntries()
+    /// <summary>Writes audit entries via <see cref="AuditWriterAsync"/> within the same update step.</summary>
+    /// <param name="entries">The deleted seeded accounts.</param>
+    /// <returns>A task representing the asynchronous write.</returns>
+    public static Task WriteAuditEntriesAsync(IReadOnlyList<DeletedSeededAccount> entries)
     {
-        var items = new List<DeletedSeededAccount>();
-        while (PendingAuditEntries.TryDequeue(out var item))
+        if (entries.Count == 0 || AuditWriterAsync is not { } writer)
         {
-            items.Add(item);
+            return Task.CompletedTask;
         }
 
-        return items;
+        return writer(entries);
     }
 
     private static bool SafeVerifyDefaultPassword(string loginName, string? passwordHash)

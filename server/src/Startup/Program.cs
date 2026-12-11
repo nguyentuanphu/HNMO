@@ -1309,8 +1309,18 @@ internal sealed class Program : IDisposable
         }
 
         HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.HostLoginNames = await LoadHostAdminLoginNamesAsync().ConfigureAwait(false);
-        await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
-        await RecordTestAccountCleanupAuditAsync(this._logger).ConfigureAwait(false);
+        HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.AuditWriterAsync =
+            entries => RecordTestAccountCleanupAuditAsync(entries, this._logger);
+        try
+        {
+            await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+        }
+        finally
+        {
+            HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.AuditWriterAsync = null;
+            HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.HostLoginNames = null;
+        }
+
         if (updateService.BlockedUpdates.Count > 0)
         {
             Console.WriteLine("These configuration updates were NOT applied, nothing was changed and they stay pending; resolve what is listed and restart:");
@@ -1345,10 +1355,10 @@ internal sealed class Program : IDisposable
         args.Contains("-demo") || string.Equals(envValue, "1", StringComparison.Ordinal);
 
     internal static async Task RecordTestAccountCleanupAuditAsync(
+        IReadOnlyList<HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.DeletedSeededAccount> entries,
         Serilog.ILogger? logger = null,
         HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext? explicitAdminContext = null)
     {
-        var entries = HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.TakePendingAuditEntries();
         if (entries.Count == 0)
         {
             return;
