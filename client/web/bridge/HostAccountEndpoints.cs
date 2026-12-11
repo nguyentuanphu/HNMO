@@ -268,11 +268,21 @@ internal static class HostAccountEndpoints
                 }
 
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false));
+                var databaseReady = document.RootElement.GetProperty("databaseReady").GetBoolean();
+                var needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean();
+                if (!setupComplete && databaseReady && !needsFirstAccount)
+                {
+                    // K1: an install from before the marker already has its host account. Mark it once, so a later
+                    // start with the admin panel down still shows the Control tools and not the first-run progress.
+                    await WriteSetupMarkerAsync(setupMarkerPath, ctx.RequestAborted).ConfigureAwait(false);
+                    setupComplete = IsSetupComplete();
+                }
+
                 return Results.Json(new
                 {
                     adminReachable = true,
-                    databaseReady = document.RootElement.GetProperty("databaseReady").GetBoolean(),
-                    needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean(),
+                    databaseReady,
+                    needsFirstAccount,
                     setupComplete,
                     launcherEnabled = options.Enabled,
                     adminUrl = options.AdminUrl,
@@ -336,18 +346,9 @@ internal static class HostAccountEndpoints
                     (int)response.StatusCode,
                     existing => IsKeyAccepted(http, options, existing)).Body;
 
-                if (response.IsSuccessStatusCode && !string.IsNullOrEmpty(setupMarkerPath) && !File.Exists(setupMarkerPath))
+                if (response.IsSuccessStatusCode)
                 {
-                    var dir = Path.GetDirectoryName(setupMarkerPath);
-                    if (!string.IsNullOrEmpty(dir))
-                    {
-                        Directory.CreateDirectory(dir);
-                    }
-
-                    await File.WriteAllTextAsync(
-                        setupMarkerPath,
-                        JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
-                        ctx.RequestAborted).ConfigureAwait(false);
+                    await WriteSetupMarkerAsync(setupMarkerPath, ctx.RequestAborted).ConfigureAwait(false);
                 }
             }
 
@@ -357,6 +358,25 @@ internal static class HostAccountEndpoints
         {
             return Results.Json(new { status = "DatabaseNotReady" }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
+    }
+
+    private static async Task WriteSetupMarkerAsync(string? setupMarkerPath, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(setupMarkerPath) || File.Exists(setupMarkerPath))
+        {
+            return;
+        }
+
+        var dir = Path.GetDirectoryName(setupMarkerPath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        await File.WriteAllTextAsync(
+            setupMarkerPath,
+            JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")

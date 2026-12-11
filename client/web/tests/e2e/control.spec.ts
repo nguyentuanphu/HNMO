@@ -72,7 +72,7 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
 
       page.on('dialog', (dialog) => { void dialog.accept(); });
       await page.route('**/api/control/host-account', route => route.fulfill({
-        json: { adminReachable: false, needsFirstAccount: false, databaseReady: true },
+        json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
       }));
 
       // Opening /control without the #host secret fails closed and shows the host sign-in notice.
