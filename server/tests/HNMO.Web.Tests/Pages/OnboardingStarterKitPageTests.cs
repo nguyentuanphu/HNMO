@@ -1,4 +1,4 @@
-// <copyright file="OnboardingStarterKitPageTests.cs" company="HNMO">
+﻿// <copyright file="OnboardingStarterKitPageTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -36,6 +36,7 @@ public sealed class OnboardingStarterKitPageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private PlugInConfiguration _plugin = null!;
+    private Mock<IToastService> _toast = null!;
     private Mock<IDataSource<GameConfiguration>> _source = null!;
     private GameConfiguration _config = null!;
 
@@ -83,7 +84,8 @@ public sealed class OnboardingStarterKitPageTests
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(this._source.Object);
         this._context.Services.AddSingleton(writes);
-        this._context.Services.AddSingleton(Mock.Of<IToastService>());
+        this._toast = new Mock<IToastService>();
+        this._context.Services.AddSingleton(this._toast.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<OnboardingStarterKit>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
@@ -148,6 +150,7 @@ public sealed class OnboardingStarterKitPageTests
             cut.Find("#onboarding-save").Click();
             Thread.Sleep(500);
             Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+            this._toast.Verify(t => t.ShowError(It.Is<string>(m => m.Contains("Only the host account", StringComparison.Ordinal))), Times.Once);
         }
         finally
         {

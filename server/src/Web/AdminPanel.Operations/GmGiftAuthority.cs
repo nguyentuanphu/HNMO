@@ -1,4 +1,4 @@
-// <copyright file="GmGiftAuthority.cs" company="HNMO">
+﻿// <copyright file="GmGiftAuthority.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -10,6 +10,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// K3: the admin panel's gift rules for GM chat commands. The host names the game accounts that act as the host
@@ -18,7 +19,12 @@ using Microsoft.Extensions.Hosting;
 /// limits, anyone else is refused. An allowed command is written to the hash-chained admin audit as
 /// <c>gm_command</c>, so it counts towards the same limits.
 /// </summary>
-public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepository? users = null) : IGmGiftAuthority
+/// <remarks>
+/// In the in-memory demo (<c>-demo</c>) there is no audit storage: as for the panel's own actions there, a host game
+/// account's command is written to the log instead. A delegate's command still needs the stored audit for its limits,
+/// so it is refused there.
+/// </remarks>
+public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepository? users = null, bool isDemo = false, ILogger? logger = null) : IGmGiftAuthority
 {
     /// <summary>The audit operation of an allowed GM command.</summary>
     public const string AuditOperation = "gm_command";
@@ -71,32 +77,37 @@ public sealed class GmGiftAuthority(IAdminAuditRepository audit, IAdminUserRepos
         }
 
         var now = DateTime.UtcNow;
-        await audit.AddAsync(
-            new AdminAuditEntry
-            {
-                Id = Guid.NewGuid(),
-                StartedAt = now,
-                CompletedAt = now,
-                PrincipalId = accountLogin,
-                PrincipalName = accountLogin,
-                Frontend = "GameChat",
-                Operation = AuditOperation,
-                ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount }),
-                ResultJson = """{"allowed":true}""",
-                Outcome = "Succeeded",
-            },
-            cancellationToken).ConfigureAwait(false);
+        var entry = new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now,
+            CompletedAt = now,
+            PrincipalId = accountLogin,
+            PrincipalName = accountLogin,
+            Frontend = "GameChat",
+            Operation = AuditOperation,
+            ArgumentsJson = JsonSerializer.Serialize(new { command, target, values, reason, itemCount, coinCount }),
+            ResultJson = """{"allowed":true}""",
+            Outcome = "Succeeded",
+        };
+        if (isDemo)
+        {
+            logger?.LogWarning("Non-durable demo GM command audit {AuditId}: account {Account}, operation {Operation}, arguments {ArgumentsJson}.", entry.Id, accountLogin, AuditOperation, entry.ArgumentsJson);
+            return null;
+        }
+
+        await audit.AddAsync(entry, cancellationToken).ConfigureAwait(false);
         return null;
     }
 }
 
 /// <summary>Connects <see cref="GmGiftAuthority"/> to the game while the admin panel runs.</summary>
-internal sealed class GmGiftAuthorityRegistration(IAdminAuditRepository audit, IAdminUserRepository? users = null) : IHostedService
+internal sealed class GmGiftAuthorityRegistration(IAdminAuditRepository audit, AdminAuditSettings auditSettings, ILogger<GmGiftAuthority> logger, IAdminUserRepository? users = null) : IHostedService
 {
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        GmGiftCommandGate.Authority = new GmGiftAuthority(audit, users);
+        GmGiftCommandGate.Authority = new GmGiftAuthority(audit, users, auditSettings.IsDemo, logger);
         return Task.CompletedTask;
     }
 

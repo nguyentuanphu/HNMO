@@ -1,4 +1,4 @@
-// <copyright file="GmGiftCommandK3Tests.cs" company="HNMO">
+﻿// <copyright file="GmGiftCommandK3Tests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -73,6 +73,27 @@ public class GmGiftCommandK3Tests
         Assert.That(entry.Frontend, Is.EqualTo("GameChat"));
         Assert.That(entry.PrincipalName, Is.EqualTo("owner"));
         Assert.That(entry.ArgumentsJson, Does.Contain("/setmoney").And.Contain("money=5000000"));
+    }
+
+    /// <summary>
+    /// The in-memory demo has no audit storage: a host game account's command is allowed and only logged there.
+    /// Negative control: outside the demo the same missing storage refuses the command (fails closed). A delegate's
+    /// command is unchanged: it still goes through the stored reservation.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TheDemoLogsTheHostsCommandWithoutAuditStorageAsync()
+    {
+        var unavailable = new Moq.Mock<IAdminAuditRepository>();
+        unavailable.Setup(a => a.AddAsync(Moq.It.IsAny<AdminAuditEntry>(), Moq.It.IsAny<CancellationToken>()))
+            .Returns(ValueTask.FromException(new InvalidOperationException("Audit storage is unavailable; no action was executed.")));
+
+        var demo = new GmGiftAuthority(unavailable.Object, isDemo: true) { SettingsOverride = Settings() };
+        Assert.That(await demo.CheckAsync("owner", "/item", "Hero", "13:80+0", null, 1, 0, hostOnly: false).ConfigureAwait(false), Is.Null);
+        unavailable.Verify(a => a.AddAsync(Moq.It.IsAny<AdminAuditEntry>(), Moq.It.IsAny<CancellationToken>()), Moq.Times.Never);
+
+        var real = new GmGiftAuthority(unavailable.Object) { SettingsOverride = Settings() };
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await real.CheckAsync("owner", "/item", "Hero", "13:80+0", null, 1, 0, hostOnly: false).ConfigureAwait(false), "not the demo");
     }
 
     /// <summary>A delegate may not use a host-only command, even with a reason; nothing is audited.</summary>
@@ -169,7 +190,7 @@ public class GmGiftCommandK3Tests
         var previous = GmGiftCommandGate.Authority;
         try
         {
-            var registration = new GmGiftAuthorityRegistration(new MemoryAudit());
+            var registration = new GmGiftAuthorityRegistration(new MemoryAudit(), new AdminAuditSettings(), Microsoft.Extensions.Logging.Abstractions.NullLogger<GmGiftAuthority>.Instance);
             await registration.StartAsync(default).ConfigureAwait(false);
             Assert.That(GmGiftCommandGate.Authority, Is.InstanceOf<GmGiftAuthority>());
             await registration.StopAsync(default).ConfigureAwait(false);
