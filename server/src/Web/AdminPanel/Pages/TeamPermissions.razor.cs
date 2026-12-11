@@ -34,6 +34,7 @@ public partial class TeamPermissions : ComponentBase
     private string _currentLoginName = string.Empty;
     private bool _giftBoundByDefault = true;
     private bool _gmItemChatCommandEnabled;
+    private int _giftAutoUnbindDays;
     private List<GiftDelegateRule> _delegates = [];
     private string _delegateLogin = string.Empty;
     private int? _delegateDailyItems;
@@ -81,6 +82,7 @@ public partial class TeamPermissions : ComponentBase
         var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
         this._giftBoundByDefault = hostSettings.GiftBoundByDefault;
         this._gmItemChatCommandEnabled = hostSettings.GmItemChatCommandEnabled;
+        this._giftAutoUnbindDays = hostSettings.GiftAutoUnbindDays;
         this._delegates = hostSettings.GiftDelegates.ToList();
         // K3: the same host check the server uses (no "admin"-name fallback; an unset host is the first administrator).
         this._isCurrentHost = await AdminGiftAuthorityService.IsHostAsync(
@@ -279,8 +281,11 @@ public partial class TeamPermissions : ComponentBase
         var settings = AdminGiftAuthorityService.LoadHostSettings();
         settings.GiftBoundByDefault = this._giftBoundByDefault;
         settings.GmItemChatCommandEnabled = this._gmItemChatCommandEnabled;
+        settings.GiftAutoUnbindDays = Math.Clamp(this._giftAutoUnbindDays, 0, 3650);
+        this._giftAutoUnbindDays = settings.GiftAutoUnbindDays;
         AdminGiftAuthorityService.SaveHostSettings(settings);
-        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled }).ConfigureAwait(true);
+        HNMO.Interfaces.GiftItemRegistry.RefreshSettings();
+        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled, giftAutoUnbindDays = settings.GiftAutoUnbindDays }).ConfigureAwait(true);
         this._statusError = false;
         this._statusMessage = this.L("Saved gift settings.", "Đã lưu cài đặt quà tặng.");
     }

@@ -62,11 +62,14 @@ public class BoundGiftItemK3Tests
         Assert.That(player.Inventory.GetItem(InventorySlot), bound ? Is.SameAs(item) : Is.Null);
     }
 
-    /// <summary>A bound item is not sold to an NPC; the same item unbound is.</summary>
+    /// <summary>
+    /// A bound item may be sold to an NPC (owner decision on #506), like the same item unbound: the zen stays in the
+    /// account, and the item never just takes space.
+    /// </summary>
     /// <param name="bound">Whether the item is bound.</param>
     [TestCase(true)]
     [TestCase(false)]
-    public async ValueTask ABoundItemIsNotSoldToAnNpcAsync(bool bound)
+    public async ValueTask ABoundItemCanBeSoldToAnNpcAsync(bool bound)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
@@ -79,8 +82,9 @@ public class BoundGiftItemK3Tests
 
         var sold = await new SellItemToNpcAction().SellItemAsync(player, InventorySlot).ConfigureAwait(false);
 
-        Assert.That(sold, Is.EqualTo(!bound));
-        Assert.That(player.Inventory.GetItem(InventorySlot), bound ? Is.SameAs(item) : Is.Null);
+        Assert.That(sold, Is.True);
+        Assert.That(player.Inventory.GetItem(InventorySlot), Is.Null);
+        Assert.That(player.Money, Is.GreaterThan(0));
     }
 
     /// <summary>A bound item can't be put into a trade; the same item unbound can.</summary>
@@ -363,6 +367,135 @@ public class BoundGiftItemK3Tests
         Assert.That(part.Durability, Is.EqualTo(2));
         Assert.That(GiftItemRegistry.IsBound(part.Serial), Is.EqualTo(bound));
     }
+
+    /// <summary>
+    /// A bound item can't be placed in escrow: the seller is told, it stays in the bag and no contract is made. The
+    /// same item unbound goes into a contract.
+    /// </summary>
+    /// <param name="bound">Whether the item is bound.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask ABoundItemIsNotPlacedInEscrowAsync(bool bound)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-k3-escrow-{Guid.NewGuid():N}.json");
+        try
+        {
+            var states = new List<string>();
+            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            player.SelectedCharacter!.Name = "K3EscrowSeller";
+            player.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "k3escrow", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+            Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IHnmoEscrowViewPlugIn>()!)
+                .Setup(v => v.ShowEscrowAsync(It.IsAny<string>(), It.IsAny<bool>()))
+                .Callback<string, bool>((json, _) => states.Add(json))
+                .Returns(ValueTask.CompletedTask);
+            var escrow = new HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn
+            {
+                Configuration = new HNMO.GameLogic.PlugIns.Escrow.EscrowConfiguration { Enabled = true, FileName = file, MinAccountAgeDays = 0, RequireSecondPassword = false },
+            };
+            var item = CreateRealItem(bound);
+            await player.Inventory!.AddItemAsync(InventorySlot, item).ConfigureAwait(false);
+
+            var request = System.Text.Json.JsonSerializer.Serialize(new { slots = new[] { (int)InventorySlot }, priceCurrency = "WCoinC", priceAmount = 10, deadlineHours = 24 });
+            await escrow.HandlePacketAsync(player, 1, request).ConfigureAwait(false);
+
+            var contracts = escrow.GetEngine().Store.Read(d => d.Contracts.Count(c => c.SellerLogin == "k3escrow"));
+            Assert.That(states.Any(s => s.Contains("Bound gift items cannot be placed in escrow", StringComparison.Ordinal)), Is.EqualTo(bound), string.Join(" | ", states));
+            Assert.That(contracts, Is.EqualTo(bound ? 0 : 1), string.Join(" | ", states));
+            Assert.That(player.Inventory.GetItem(InventorySlot), bound ? Is.SameAs(item) : Is.Null);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    /// <summary>
+    /// With auto-unbind after 30 days, a bound gift is still bound on day 29 and tradable on day 31; it keeps its gift
+    /// trace and records the auto-unbind. With 0 days it stays bound.
+    /// </summary>
+    /// <param name="days">The auto-unbind days of the host settings.</param>
+    /// <param name="age">How many days ago the item was given.</param>
+    /// <param name="stillBound">Whether the item is expected to be bound.</param>
+    [TestCase(30, 29, true)]
+    [TestCase(30, 31, false)]
+    [TestCase(0, 3650, true)]
+    public void ABoundGiftIsUnboundAfterTheHostsDays(int days, int age, bool stillBound)
+    {
+        GiftItemRegistry.AutoUnbindDaysOverride = days;
+        var item = CreateItem(bound: false);
+        var given = DateTimeOffset.UtcNow.AddDays(-age);
+        var giftId = Guid.NewGuid();
+        GiftItemRegistry.Register(new GiftItemTag(item.Serial!.Value, IsGift: true, IsBound: true, giftId, "GiftBox", "host", "Launch event winner", given));
+
+        Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.EqualTo(stillBound));
+        var tag = GiftItemRegistry.GetTag(item.Serial)!;
+        Assert.That(tag.IsGift, Is.True);
+        Assert.That(tag.GiftId, Is.EqualTo(giftId));
+        Assert.That(tag.GrantedBy, Is.EqualTo("host"));
+        Assert.That(tag.IsBound, Is.EqualTo(stillBound));
+        Assert.That(tag.UnboundBy, stillBound ? Is.Null : Is.EqualTo(GiftItemRegistry.AutoUnbindActor));
+        Assert.That(tag.UnboundAtUtc, stillBound ? Is.Null : Is.Not.Null);
+    }
+
+    /// <summary>A bound gift that is over its days can be traded again: the trade move goes through.</summary>
+    [Test]
+    public async ValueTask AnAutoUnboundGiftCanBeMovedIntoATradeAsync()
+    {
+        GiftItemRegistry.AutoUnbindDaysOverride = 7;
+        var trader1 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var trader2 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = CreateItem(bound: false);
+        GiftItemRegistry.Register(new GiftItemTag(item.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", DateTimeOffset.UtcNow.AddDays(-8)));
+        await trader1.Inventory!.AddItemAsync(InventorySlot, item).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(trader1, trader2).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(trader2, true).ConfigureAwait(false);
+
+        await new MoveItemAction().MoveItemAsync(trader1, InventorySlot, Storages.Inventory, 0, Storages.Trade).ConfigureAwait(false);
+
+        Assert.That(trader1.TemporaryStorage!.GetItem(0), Is.SameAs(item));
+        Assert.That(GiftItemRegistry.GetTag(item.Serial)!.UnboundBy, Is.EqualTo(GiftItemRegistry.AutoUnbindActor));
+    }
+
+    /// <summary>A mix result keeps the gift time of its bound ingredient, so the auto-unbind days count from the gift.</summary>
+    [Test]
+    public void AMixResultKeepsTheGiftTime()
+    {
+        var ingredient = CreateItem(bound: false);
+        var given = DateTimeOffset.UtcNow.AddDays(-40);
+        GiftItemRegistry.Register(new GiftItemTag(ingredient.Serial!.Value, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", given));
+        var result = CreateItem(bound: false);
+
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([ingredient]), [result], "ChaosMix");
+
+        Assert.That(GiftItemRegistry.GetTag(result.Serial)!.CreatedAtUtc, Is.EqualTo(given));
+        Assert.That(GiftItemRegistry.IsBound(result.Serial), Is.True);
+    }
+
+    private static Item CreateRealItem(bool bound)
+    {
+        var item = new HNMO.Persistence.BasicModel.Item
+        {
+            Definition = new HNMO.Persistence.BasicModel.ItemDefinition
+            {
+                Name = "Test Sword",
+                Width = 1,
+                Height = 1,
+                Durability = 10,
+                IsTradable = true,
+                IsPersonalStoreSellable = true,
+                IsStorable = true,
+            },
+            Durability = 1,
+            Serial = Guid.NewGuid(),
+        };
+        if (bound)
+        {
+            Bind(item);
+        }
+
+        return item;
+    }
+
     private static GiftItemTag Bind(Item item)
     {
         var tag = new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "Launch event winner", CreatedAtUtc: DateTimeOffset.UtcNow);

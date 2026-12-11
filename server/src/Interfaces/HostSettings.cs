@@ -194,6 +194,12 @@ public sealed class HostSettings
     public bool GiftBoundByDefault { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets after how many days from the gift a bound gift item becomes tradable (K3). It keeps its gift trace.
+    /// 0 keeps bound items bound until the host unbinds them.
+    /// </summary>
+    public int GiftAutoUnbindDays { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the GM item chat command is enabled (K3, off by default).
     /// </summary>
     public bool GmItemChatCommandEnabled { get; set; }

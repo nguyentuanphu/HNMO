@@ -70,14 +70,10 @@ public class SellItemToNpcAction
             return false;
         }
 
-        if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
-            || (PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety && await safety.RefuseDropOrSaleAsync(player, item).ConfigureAwait(false)))
+        // A bound gift item may be sold to an NPC (owner decision on #506): the zen stays in the account, and the item
+        // never just takes space.
+        if (PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety && await safety.RefuseDropOrSaleAsync(player, item).ConfigureAwait(false))
         {
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
-            {
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeTraded)).ConfigureAwait(false);
-            }
-
             await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(false)).ConfigureAwait(false);
             return false;
         }

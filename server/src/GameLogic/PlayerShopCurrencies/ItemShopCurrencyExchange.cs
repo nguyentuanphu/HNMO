@@ -180,6 +180,7 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         {
             if (item.ItemSlot < InventoryConstants.EquippableSlotsCount
                 || item.Definition is not { IsTradable: true } definition
+                || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
                 || item.ItemOptions.Any()
                 || item.ItemSetGroups.Any())
             {

@@ -84,8 +84,14 @@
                     <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
                     <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
                 </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-auto-unbind-days">@L("Auto-unbind after (days, 0 = never)", "Tự mở khóa sau (ngày, 0 = không bao giờ)")</label>
+                    <input class="form-control form-control-sm" style="width:6rem" type="number" min="0" max="3650" id="k3-auto-unbind-days"
+                           title="@L("Days from the gift after which a bound gift item becomes tradable. It keeps its gift trace.", "Số ngày kể từ khi tặng để vật phẩm quà tặng đã khóa được giao dịch. Vật phẩm vẫn giữ dấu vết quà tặng.")"
+                           @bind="this._giftAutoUnbindDays" />
+                </div>
                 <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
-                        title="@L("Save default gift binding and GM /item command settings.", "Lưu cài đặt mặc định khóa quà và lệnh chat /item.")"
+                        title="@L("Save default gift binding, auto-unbind days and GM /item command settings.", "Lưu cài đặt mặc định khóa quà, số ngày tự mở khóa và lệnh chat /item.")"
                         @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
             </div>
 
@@ -271,8 +277,14 @@ else
                     <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
                     <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
                 </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-auto-unbind-days">@L("Auto-unbind after (days, 0 = never)", "Tự mở khóa sau (ngày, 0 = không bao giờ)")</label>
+                    <input class="form-control form-control-sm" style="width:6rem" type="number" min="0" max="3650" id="k3-auto-unbind-days"
+                           title="@L("Days from the gift after which a bound gift item becomes tradable. It keeps its gift trace.", "Số ngày kể từ khi tặng để vật phẩm quà tặng đã khóa được giao dịch. Vật phẩm vẫn giữ dấu vết quà tặng.")"
+                           @bind="this._giftAutoUnbindDays" />
+                </div>
                 <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
-                        title="@L("Save default gift binding and GM /item command settings.", "Lưu cài đặt mặc định khóa quà và lệnh chat /item.")"
+                        title="@L("Save default gift binding, auto-unbind days and GM /item command settings.", "Lưu cài đặt mặc định khóa quà, số ngày tự mở khóa và lệnh chat /item.")"
                         @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
             </div>
 

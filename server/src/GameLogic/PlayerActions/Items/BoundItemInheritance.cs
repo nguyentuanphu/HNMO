@@ -18,7 +18,7 @@ public static class BoundItemInheritance
     {
         foreach (var item in consumed)
         {
-            if (GiftItemRegistry.GetTag(item.Serial) is { IsBound: true } tag)
+            if (GiftItemRegistry.IsBound(item.Serial) && GiftItemRegistry.GetTag(item.Serial) is { } tag)
             {
                 return tag;
             }
@@ -31,6 +31,7 @@ public static class BoundItemInheritance
     /// <param name="source">The tag of the bound ingredient, from <see cref="FindBound"/>.</param>
     /// <param name="results">The created or changed items.</param>
     /// <param name="channel">Where the items were made, e.g. <c>ChaosMix</c>.</param>
+    /// <remarks>The results keep the gift time of the ingredient, so the auto-unbind days count from the gift.</remarks>
     public static void BindResults(GiftItemTag? source, IEnumerable<Item> results, string channel)
     {
         if (source is null)
@@ -54,7 +55,7 @@ public static class BoundItemInheritance
                 Source: channel,
                 GrantedBy: source.GrantedBy,
                 Reason: $"Made from bound item {source.Serial:N}",
-                CreatedAtUtc: DateTimeOffset.UtcNow));
+                CreatedAtUtc: source.CreatedAtUtc));
         }
     }
 }

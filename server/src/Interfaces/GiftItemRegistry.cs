@@ -12,7 +12,7 @@ using System.Collections.Concurrent;
 /// </summary>
 /// <param name="Serial">The unique item serial.</param>
 /// <param name="IsGift">Always <see langword="true"/> for gift/admin-made items.</param>
-/// <param name="IsBound">Whether trading, NPC selling, personal store, market, drop, and cross-account vault moves are blocked.</param>
+/// <param name="IsBound">Whether the item can't leave the account: trade, market, personal store, escrow, Jewel Bank, paying in a shop and drop are blocked. NPC sale is allowed.</param>
 /// <param name="GiftId">The gift batch or action identifier.</param>
 /// <param name="Source">Origin channel (e.g. GiftBox, GiftCode, GmChatCommand, AdminPanelEdit).</param>
 /// <param name="GrantedBy">The admin login name who created/sent the item.</param>
@@ -55,8 +55,57 @@ public interface IGiftItemStore
 /// </summary>
 public static class GiftItemRegistry
 {
+    /// <summary>The name recorded as <see cref="GiftItemTag.UnboundBy"/> when the auto-unbind days are over.</summary>
+    public const string AutoUnbindActor = "auto-unbind";
+
     private static readonly InMemoryGiftItemStore DefaultStore = new();
+    private static readonly TimeSpan SettingsCacheTime = TimeSpan.FromSeconds(30);
+    private static readonly object SettingsLock = new();
     private static IGiftItemStore _store = DefaultStore;
+    private static int _cachedAutoUnbindDays;
+    private static DateTimeOffset _settingsReadAtUtc = DateTimeOffset.MinValue;
+
+    /// <summary>Gets or sets a fixed auto-unbind days value; <see langword="null"/> reads the host settings (tests).</summary>
+    public static int? AutoUnbindDaysOverride { get; set; }
+
+    /// <summary>Gets or sets the clock (tests).</summary>
+    public static Func<DateTimeOffset> UtcNow { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Gets the days after which a bound gift item becomes tradable, from <see cref="HostSettings.GiftAutoUnbindDays"/>
+    /// (read at most every 30 seconds); 0 means never.
+    /// </summary>
+    public static int AutoUnbindDays
+    {
+        get
+        {
+            if (AutoUnbindDaysOverride is { } fixedDays)
+            {
+                return fixedDays;
+            }
+
+            lock (SettingsLock)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (now - _settingsReadAtUtc >= SettingsCacheTime)
+                {
+                    _cachedAutoUnbindDays = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.GiftAutoUnbindDays ?? 0;
+                    _settingsReadAtUtc = now;
+                }
+
+                return _cachedAutoUnbindDays;
+            }
+        }
+    }
+
+    /// <summary>Makes the next <see cref="AutoUnbindDays"/> read the host settings again, e.g. after they were saved.</summary>
+    public static void RefreshSettings()
+    {
+        lock (SettingsLock)
+        {
+            _settingsReadAtUtc = DateTimeOffset.MinValue;
+        }
+    }
 
     /// <summary>Configures the backing store (e.g. PostgreSQL).</summary>
     /// <param name="store">The store implementation.</param>
@@ -71,6 +120,9 @@ public static class GiftItemRegistry
     {
         DefaultStore.Clear();
         _store = DefaultStore;
+        AutoUnbindDaysOverride = 0;
+        UtcNow = () => DateTimeOffset.UtcNow;
+        RefreshSettings();
     }
 
     /// <summary>Registers a newly created gift/admin item.</summary>
@@ -107,7 +159,33 @@ public static class GiftItemRegistry
     /// <summary>Returns whether the item with <paramref name="serial"/> is currently bound.</summary>
     /// <param name="serial">The item serial.</param>
     /// <returns><see langword="true"/> if bound.</returns>
-    public static bool IsBound(Guid? serial) => GetTag(serial)?.IsBound == true;
+    /// <remarks>
+    /// The auto-unbind of <see cref="HostSettings.GiftAutoUnbindDays"/> is checked here, when an item is about to move:
+    /// a bound item whose days are over is saved as unbound by <see cref="AutoUnbindActor"/> and keeps its gift trace.
+    /// </remarks>
+    public static bool IsBound(Guid? serial)
+    {
+        if (GetTag(serial) is not { IsBound: true } tag)
+        {
+            return false;
+        }
+
+        var days = AutoUnbindDays;
+        var now = UtcNow();
+        if (days <= 0 || now - tag.CreatedAtUtc < TimeSpan.FromDays(days))
+        {
+            return true;
+        }
+
+        _store.Upsert(tag with
+        {
+            IsBound = false,
+            UnboundBy = AutoUnbindActor,
+            UnboundReason = $"Bound for {days} days (host setting)",
+            UnboundAtUtc = now,
+        });
+        return false;
+    }
 
     /// <summary>
     /// Unbinds a previously bound gift item with a required reason and records who unbound it.
