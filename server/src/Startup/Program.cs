@@ -999,7 +999,7 @@ internal sealed class Program : IDisposable
         {
             var inMemoryProvider = new InMemoryPersistenceContextProvider();
             contextProvider = inMemoryProvider;
-            await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
+            await this.InitializeDataAsync(version, loggerFactory, contextProvider, ShouldCreateTestAccounts(args, Environment.GetEnvironmentVariable(TestAccountsEnvVar))).ConfigureAwait(false);
 
             // Only the demo database, and only when asked: the social browser test's own pair of accounts.
             if (version == HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id
@@ -1215,7 +1215,8 @@ internal sealed class Program : IDisposable
                     ? "The database is getting (re-)initialized..."
                     : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
-            await this.InitializeDataAsync(version, loggerFactory, contextProvider).ConfigureAwait(false);
+            var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
+            await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
@@ -1307,7 +1308,19 @@ internal sealed class Program : IDisposable
             }
         }
 
-        await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+        HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.HostLoginNames = await LoadHostAdminLoginNamesAsync().ConfigureAwait(false);
+        HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.AuditWriterAsync =
+            entries => RecordTestAccountCleanupAuditAsync(entries, this._logger);
+        try
+        {
+            await updateService.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+        }
+        finally
+        {
+            HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.AuditWriterAsync = null;
+            HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.HostLoginNames = null;
+        }
+
         if (updateService.BlockedUpdates.Count > 0)
         {
             Console.WriteLine("These configuration updates were NOT applied, nothing was changed and they stay pending; resolve what is listed and restart:");
@@ -1336,7 +1349,88 @@ internal sealed class Program : IDisposable
         ServerTimeZone = ResolveUnifiedServerTimeZone();
     }
 
-    private async Task InitializeDataAsync(string version, ILoggerFactory loggerFactory, IPersistenceContextProvider contextProvider)
+    internal const string TestAccountsEnvVar = "HNMO_TEST_ACCOUNTS";
+
+    internal static bool ShouldCreateTestAccounts(string[] args, string? envValue) =>
+        args.Contains("-demo") || string.Equals(envValue, "1", StringComparison.Ordinal);
+
+    internal static async Task RecordTestAccountCleanupAuditAsync(
+        IReadOnlyList<HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.DeletedSeededAccount> entries,
+        Serilog.ILogger? logger = null,
+        HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext? explicitAdminContext = null)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            logger?.Warning(
+                "Admin audit: removed default-password test account {LoginName} ({CharacterCount} characters).",
+                entry.LoginName,
+                entry.CharacterCount);
+        }
+
+        try
+        {
+            if (explicitAdminContext is null && PersistenceContextProvider.ResolveConnectionString() is null)
+            {
+                return;
+            }
+
+            await using var ownedContext = explicitAdminContext is null
+                ? new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext()
+                : null;
+            var adminContext = explicitAdminContext ?? ownedContext!;
+            var now = DateTime.UtcNow;
+            foreach (var entry in entries)
+            {
+                adminContext.AdminAuditEntries.Add(new HNMO.Persistence.AdminAuth.AdminAuditEntry
+                {
+                    Id = Guid.NewGuid(),
+                    StartedAt = now,
+                    CompletedAt = now,
+                    PrincipalId = "system",
+                    PrincipalName = "System",
+                    Frontend = "Startup",
+                    Operation = "TestAccountCleanup",
+                    ArgumentsJson = System.Text.Json.JsonSerializer.Serialize(new { loginName = entry.LoginName, characterCount = entry.CharacterCount }),
+                    ResultJson = """{"deleted":true}""",
+                    Outcome = "Succeeded",
+                });
+            }
+
+            await adminContext.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger?.Warning(ex, "Could not write test account cleanup entries to AdminAuditEntry.");
+        }
+    }
+
+    private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()
+    {
+        try
+        {
+            if (PersistenceContextProvider.ResolveConnectionString() is null)
+            {
+                return null;
+            }
+
+            await using var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext();
+            var names = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions
+                .ToListAsync(adminContext.AdminUsers.Select(u => u.LoginName))
+                .ConfigureAwait(false);
+            return names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task InitializeDataAsync(string version, ILoggerFactory loggerFactory, IPersistenceContextProvider contextProvider, bool createTestAccounts)
     {
         var serviceContainer = new ServiceContainer();
         serviceContainer.AddService(typeof(ILoggerFactory), loggerFactory);
@@ -1348,6 +1442,6 @@ internal sealed class Program : IDisposable
         var plugInManager = new PlugInManager(null, loggerFactory, serviceContainer, referenceHandler);
         plugInManager.DiscoverAndRegisterPlugInsOf<IDataInitializationPlugIn>();
         var initialization = plugInManager.GetStrategy<IDataInitializationPlugIn>(version) ?? throw new Exception("Data initialization plugin not found");
-        await initialization.CreateInitialDataAsync(3, true).ConfigureAwait(false);
+        await initialization.CreateInitialDataAsync(3, createTestAccounts).ConfigureAwait(false);
     }
 }
