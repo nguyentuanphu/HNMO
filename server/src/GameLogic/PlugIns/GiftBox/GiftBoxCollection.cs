@@ -180,14 +180,15 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                     item.AssignValues(planned);
                     item.EnsureSerial();
                     item.ItemSlot = planned.ItemSlot;
+                    dispatch.TryGetSendAttribution(letter.Id, out var grantedBy, out var reason);
                     HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(
                         item.Serial!.Value,
                         IsGift: true,
                         IsBound: letter.IsBound,
                         GiftId: letter.Id,
                         Source: "GiftBox",
-                        GrantedBy: letter.GrantedBy,
-                        Reason: letter.Reason,
+                        GrantedBy: grantedBy,
+                        Reason: reason,
                         CreatedAtUtc: DateTimeOffset.UtcNow));
                 }
 

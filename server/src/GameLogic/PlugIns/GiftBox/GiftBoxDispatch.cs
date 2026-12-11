@@ -83,7 +83,7 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
             var rows = new List<HnmoFeatureRow>(recipients.Length + 1) { proofRow };
             foreach (var accountId in recipients)
             {
-                var letter = new GiftBoxLetter(id, accountId, titleEn, titleVi, messageEn, messageVi, request.Reward, nowUtc, expiresAtUtc, isBound, actor, reason, targetCharacterId);
+                var letter = new GiftBoxLetter(id, accountId, titleEn, titleVi, messageEn, messageVi, request.Reward, nowUtc, expiresAtUtc, isBound, targetCharacterId);
                 rows.Add(new(LetterFeature, $"{accountId:N}:{key}", JsonSerializer.Serialize(letter, JsonOptions), nowUtc));
             }
 
@@ -91,6 +91,35 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
             // retain the stable id and inspect its proof on the next attempt.
             backend.UpsertBatch(rows, []);
             return recipients.Length;
+        }
+    }
+
+    /// <summary>Reads private host attribution for a gift box send without exposing it on the player letter.</summary>
+    /// <param name="sendId">The send operation identifier.</param>
+    /// <param name="actor">The admin login name.</param>
+    /// <param name="reason">The audit reason.</param>
+    /// <returns>True when the send proof exists.</returns>
+    public bool TryGetSendAttribution(Guid sendId, out string actor, out string reason)
+    {
+        actor = string.Empty;
+        reason = string.Empty;
+        if (sendId == Guid.Empty)
+        {
+            return false;
+        }
+
+        lock (Gates.GetValue(backend, _ => new()))
+        {
+            var existing = this.FindRow(SendFeature, sendId.ToString("N"));
+            var proof = existing is null ? null : JsonSerializer.Deserialize<SendProof>(existing.PayloadJson, JsonOptions);
+            if (proof is null)
+            {
+                return false;
+            }
+
+            actor = proof.Actor;
+            reason = proof.Reason;
+            return true;
         }
     }
 

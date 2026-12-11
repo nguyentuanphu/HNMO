@@ -17,8 +17,6 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 /// <param name="SentAtUtc">The original UTC send instant.</param>
 /// <param name="ExpiresAtUtc">The optional UTC collection deadline.</param>
 /// <param name="IsBound">Whether claimed items are bound (K3).</param>
-/// <param name="GrantedBy">The admin login name who sent this gift (K3).</param>
-/// <param name="Reason">The audit reason (K3).</param>
 /// <param name="TargetCharacterId">Optional single-character target restriction (K3).</param>
 public sealed record GiftBoxLetter(
     Guid Id,
@@ -31,8 +29,6 @@ public sealed record GiftBoxLetter(
     DateTime SentAtUtc,
     DateTime? ExpiresAtUtc,
     bool IsBound = true,
-    string GrantedBy = "",
-    string Reason = "",
     Guid? TargetCharacterId = null)
 {
     /// <summary>Checks expiry without deleting or consuming the owed reward.</summary>

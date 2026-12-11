@@ -84,7 +84,9 @@
                     <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
                     <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
                 </div>
-                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm" @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
+                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
+                        title="@L("Save default gift binding and GM /item command settings.", "Lưu cài đặt mặc định khóa quà và lệnh chat /item.")"
+                        @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
             </div>
 
             <h3 class="h6">@L("Delegated Admins", "Admin được ủy quyền tặng quà")</h3>
@@ -102,7 +104,9 @@
                     <input id="k3-delegate-coins" type="number" min="1" class="form-control form-control-sm" @bind="this._delegateDailyCoins" />
                 </div>
                 <div class="col-md-3">
-                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm" @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
+                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm"
+                            title="@L("Grant or update gift authority and daily limits for an admin.", "Cấp hoặc cập nhật quyền tặng quà và giới hạn ngày cho admin.")"
+                            @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
                 </div>
             </div>
 
@@ -124,7 +128,7 @@
                                 <td>@d.LoginName</td>
                                 <td>@(d.DailyItemLimit?.ToString() ?? L("Unlimited", "Không giới hạn"))</td>
                                 <td>@(d.DailyCoinLimit?.ToString() ?? L("Unlimited", "Không giới hạn"))</td>
-                                <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this admin's gift authority.", "Thu hồi quyền tặng quà của admin này.")" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
                             </tr>
                         }
                     </tbody>
@@ -142,7 +146,9 @@
                     <input id="k3-unbind-reason" class="form-control form-control-sm" @bind="this._unbindReason" />
                 </div>
                 <div class="col-md-3">
-                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm" @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
+                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm"
+                            title="@L("Unbind a bound gift item so it can be traded or sold (audited).", "Mở khóa vật phẩm quà tặng để có thể giao dịch hoặc bán (có ghi kiểm toán).") "
+                            @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
                 </div>
             </div>
         }
@@ -265,7 +271,9 @@ else
                     <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
                     <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
                 </div>
-                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm" @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
+                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
+                        title="@L("Save default gift binding and GM /item command settings.", "Lưu cài đặt mặc định khóa quà và lệnh chat /item.")"
+                        @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
             </div>
 
             <h3 class="h6">@L("Delegated Admins", "Admin được ủy quyền tặng quà")</h3>
@@ -283,7 +291,9 @@ else
                     <input id="k3-delegate-coins" type="number" min="1" class="form-control form-control-sm" @bind="this._delegateDailyCoins" />
                 </div>
                 <div class="col-md-3">
-                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm" @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
+                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm"
+                            title="@L("Grant or update gift authority and daily limits for an admin.", "Cấp hoặc cập nhật quyền tặng quà và giới hạn ngày cho admin.")"
+                            @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
                 </div>
             </div>
 
@@ -305,7 +315,7 @@ else
                                 <td>@d.LoginName</td>
                                 <td>@(d.DailyItemLimit?.ToString() ?? L("Unlimited", "Không giới hạn"))</td>
                                 <td>@(d.DailyCoinLimit?.ToString() ?? L("Unlimited", "Không giới hạn"))</td>
-                                <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this admin's gift authority.", "Thu hồi quyền tặng quà của admin này.")" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
                             </tr>
                         }
                     </tbody>
@@ -323,7 +333,9 @@ else
                     <input id="k3-unbind-reason" class="form-control form-control-sm" @bind="this._unbindReason" />
                 </div>
                 <div class="col-md-3">
-                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm" @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
+                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm"
+                            title="@L("Unbind a bound gift item so it can be traded or sold (audited).", "Mở khóa vật phẩm quà tặng để có thể giao dịch hoặc bán (có ghi kiểm toán).") "
+                            @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
                 </div>
             </div>
         }
