@@ -148,13 +148,12 @@ public class ClientReadyAfterMapChangeTests
     [Test]
     public async Task AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync()
     {
-        // Landing points of the gate: x and y 10 to 12 (the upper bounds are exclusive for the random landing).
-        // All but (12, 11) are blocked; the cell east of it, (13, 11), is walkable.
+        // Cells of the gate: x and y 10 to 12. All but (12, 11) are blocked; the cell east of it, (13, 11), is walkable.
         var gameContext = GameContextTestHelper.CreateGameContext();
         var mapDefinition = gameContext.Configuration.Maps.First();
         BlockTerrain(mapDefinition.TerrainData!, 10, 10, 12, 12);
         UnblockTerrain(mapDefinition.TerrainData!, 12, 11);
-        var gate = new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 10, Y1 = 10, X2 = 13, Y2 = 13 };
+        var gate = new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 10, Y1 = 10, X2 = 12, Y2 = 12 };
         mapDefinition.ExitGates.Add(gate);
         mapDefinition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 50, Y1 = 50, X2 = 53, Y2 = 53, IsSpawnGate = true });
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);

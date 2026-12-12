@@ -355,7 +355,8 @@ internal sealed class PlayerMapTransitions
             return;
         }
 
-        var landingPoint = await this.GetLandingPointAsync(gate).ConfigureAwait(false);
+        var terrain = await this.GetTerrainAsync(gate.Map).ConfigureAwait(false);
+        var landingPoint = GetLandingPoint(gate, terrain);
         character.PositionX = landingPoint.X;
         character.PositionY = landingPoint.Y;
         character.CurrentMap = gate.Map;
@@ -363,30 +364,23 @@ internal sealed class PlayerMapTransitions
 
         await this._movement.ResetMovementStateAsync().ConfigureAwait(false);
 
-        this._summon.PlaceAtGate(gate);
+        this._summon.PlaceAtGate(gate, terrain);
     }
 
     /// <summary>
-    /// Gets a random landing point of the gate on which the player can stand. Some gates have blocked cells among
-    /// their landing points (Lorencia's town gate: 52 of 306). A landing on one was found only when the client was
-    /// ready on the new map, and the player was warped again (<see cref="RecoverFromBlockedSpawnAsync"/>): the client's
-    /// first walk on the map then arrived between two maps, was dropped, and the hero was put back a second later.
+    /// Gets a random landing point of the gate on which the player can stand. Some gates have blocked cells
+    /// (Lorencia's town gate: 52 of 306). A landing on one was found only when the client was ready on the new map,
+    /// and the player was warped again (<see cref="RecoverFromBlockedSpawnAsync"/>): the client's first walk on the
+    /// map then arrived between two maps, was dropped, and the hero was put back a second later.
     /// </summary>
     /// <param name="gate">The gate.</param>
-    /// <returns>The landing point; a blocked one only if the gate has no walkable landing point, or the terrain of its
-    /// map is not known here.</returns>
-    private async ValueTask<Point> GetLandingPointAsync(ExitGate gate)
+    /// <param name="terrain">The terrain of the gate's map.</param>
+    /// <returns>The landing point; a blocked one only if the gate has no walkable cell.</returns>
+    private static Point GetLandingPoint(ExitGate gate, GameMapTerrain? terrain)
     {
-        var landingPoint = gate.GetRandomPoint();
-        if (gate.Map is not { } definition
-            || await this.GetTerrainAsync(definition).ConfigureAwait(false) is not { } terrain
-            || terrain.WalkMap[landingPoint.X, landingPoint.Y])
-        {
-            return landingPoint;
-        }
-
-        var walkable = gate.GetPossibleLandingPoints().Where(point => terrain.WalkMap[point.X, point.Y]).ToList();
-        return walkable.Count == 0 ? landingPoint : walkable[Rand.NextInt(0, walkable.Count)];
+        // A random walkable cell, not GameMapTerrain.GetWalkableCoordinate: that one gives the gate's first
+        // walkable cell, so every arriving player would stand on the same cell.
+        return gate.GetRandomWalkablePoint(terrain);
     }
 
     /// <summary>
@@ -394,9 +388,14 @@ internal sealed class PlayerMapTransitions
     /// game server), otherwise read from the map's definition.
     /// </summary>
     /// <param name="definition">The definition of the map.</param>
-    /// <returns>The terrain; <c>null</c>, if the definition has no terrain data.</returns>
-    private async ValueTask<GameMapTerrain?> GetTerrainAsync(GameMapDefinition definition)
+    /// <returns>The terrain; <c>null</c>, if there is no definition or it has no terrain data.</returns>
+    private async ValueTask<GameMapTerrain?> GetTerrainAsync(GameMapDefinition? definition)
     {
+        if (definition is null)
+        {
+            return null;
+        }
+
         var player = this._player;
         if (player.CurrentMiniGame?.Map is { } miniGameMap && miniGameMap.Definition.Number == definition.Number)
         {
@@ -408,7 +407,7 @@ internal sealed class PlayerMapTransitions
             return hostedMap.Terrain;
         }
 
-        return definition.TerrainData is null ? null : new GameMapTerrain(definition);
+        return ExitGateExtensions.GetDefinitionTerrain(definition);
     }
 
     /// <summary>

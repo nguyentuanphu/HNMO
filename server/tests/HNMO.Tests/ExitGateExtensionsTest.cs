@@ -67,6 +67,78 @@ public class ExitGateExtensionsTest
         Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomPoint()), Is.All.Matches<Point>(possiblePoints.Contains));
     }
 
+    /// <summary>
+    /// The walkable placement lands only on walkable cells of the gate, and reaches every one of them, the
+    /// upper bounds included (gates are inclusive rectangles, as for containment).
+    /// </summary>
+    [Test]
+    public void RandomWalkablePointLandsOnEveryWalkableCellAndNoBlockedOne()
+    {
+        var gate = CreateGate(10, 20, 12, 22);
+        var terrainData = new byte[3 + (256 * 256)];
+        for (int x = 10; x <= 12; x++)
+        {
+            for (int y = 20; y <= 22; y++)
+            {
+                terrainData[3 + (y * 256) + x] = 4;
+            }
+        }
+
+        var walkable = new[] { new Point(12, 22), new Point(10, 22), new Point(12, 20) };
+        foreach (var point in walkable)
+        {
+            terrainData[3 + (point.Y * 256) + point.X] = 0;
+        }
+
+        var terrain = new GameMapTerrain(terrainData);
+        var points = Enumerable.Range(0, 300).Select(_ => gate.GetRandomWalkablePoint(terrain)).ToList();
+
+        Assert.That(points, Is.All.Matches<Point>(walkable.Contains));
+        Assert.That(points.Distinct(), Is.EquivalentTo(walkable));
+    }
+
+    /// <summary>
+    /// Without a known terrain, or without a walkable cell, a random cell of the inclusive gate rectangle is used.
+    /// </summary>
+    [Test]
+    public void RandomWalkablePointFallsBackToAnyCellOfTheGate()
+    {
+        var gate = CreateGate(10, 20, 11, 21);
+        var all = new[] { new Point(10, 20), new Point(10, 21), new Point(11, 20), new Point(11, 21) };
+        var blocked = new byte[3 + (256 * 256)];
+        Array.Fill(blocked, (byte)4, 3, 256 * 256);
+
+        Assert.That(Enumerable.Range(0, 200).Select(_ => gate.GetRandomWalkablePoint()).Distinct(), Is.EquivalentTo(all));
+        Assert.That(Enumerable.Range(0, 200).Select(_ => gate.GetRandomWalkablePoint(new GameMapTerrain(blocked))).Distinct(), Is.EquivalentTo(all));
+        Assert.That(CreateGate(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue).GetRandomWalkablePoint(), Is.EqualTo(new Point(byte.MaxValue, byte.MaxValue)));
+        Assert.That(() => CreateGate(12, 22, 10, 20).GetRandomWalkablePoint(), Throws.TypeOf<ArgumentOutOfRangeException>());
+    }
+
+    /// <summary>
+    /// Without a terrain given, the terrain of the gate's map definition is used; it is built once per terrain data,
+    /// and again when the map gets new terrain data.
+    /// </summary>
+    [Test]
+    public void RandomWalkablePointUsesTheCachedTerrainOfTheMapDefinition()
+    {
+        var map = new HNMO.Persistence.BasicModel.GameMapDefinition();
+        var terrainData = new byte[3 + (256 * 256)];
+        terrainData[3 + (20 * 256) + 10] = 4;
+        map.TerrainData = terrainData;
+        var gate = CreateGate(10, 20, 11, 20);
+        gate.Map = map;
+
+        Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomWalkablePoint()), Is.All.EqualTo(new Point(11, 20)));
+        var terrain = ExitGateExtensions.GetDefinitionTerrain(map);
+        Assert.That(ExitGateExtensions.GetDefinitionTerrain(map), Is.SameAs(terrain));
+
+        var newTerrainData = new byte[3 + (256 * 256)];
+        newTerrainData[3 + (20 * 256) + 11] = 4;
+        map.TerrainData = newTerrainData;
+        Assert.That(ExitGateExtensions.GetDefinitionTerrain(map), Is.Not.SameAs(terrain));
+        Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomWalkablePoint()), Is.All.EqualTo(new Point(10, 20)));
+    }
+
     private static DataModel.Configuration.ExitGate CreateGate(byte x1, byte y1, byte x2, byte y2)
     {
         return new HNMO.Persistence.BasicModel.ExitGate

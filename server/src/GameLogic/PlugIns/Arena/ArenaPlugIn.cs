@@ -278,8 +278,9 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         if (cfg.HomeGate(gameConfiguration) is { Map: { } map } gate)
         {
             character.CurrentMap = map;
-            character.PositionX = (byte)Rand.NextInt(gate.X1, gate.X2 + 1);
-            character.PositionY = (byte)Rand.NextInt(gate.Y1, gate.Y2 + 1);
+            var homePoint = gate.GetRandomWalkablePoint();
+            character.PositionX = homePoint.X;
+            character.PositionY = homePoint.Y;
         }
 
         player.Logger.LogInformation("Arena: {Name} plays the {Template} arena character (level {Level}).", character.Name, template.Name, level);
