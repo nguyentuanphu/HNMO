@@ -473,8 +473,10 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
-          "$py" - "per-os/HNMO-$TARGET.tar" HNMO.zip "$RUNNER_TEMP/hnmo per-os (1)" <<'PY'
+          # Windows: on C:\ like windows-start. Under RUNNER_TEMP (D:) initdb, which drops to a restricted token,
+          # can't change the permissions of the save/database folder it made.
+          if [ "$RUNNER_OS" = Windows ]; then py=python; dest="C:/hnmo per-os (1)"; else py=python3; dest="$RUNNER_TEMP/hnmo per-os (1)"; fi
+          "$py" - "per-os/HNMO-$TARGET.tar" HNMO.zip "$dest" <<'PY'
           import json, os, sys, tarfile, zipfile
           package, portable, dest = sys.argv[1:4]
           os.makedirs(dest, exist_ok=True)
@@ -501,7 +503,7 @@ jobs:
       - name: Start HNMO.bat and verify Windows readiness
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "$env:RUNNER_TEMP\hnmo per-os (1)\HNMO" -Log "$env:RUNNER_TEMP\hnmo per-os (1)\start.log"
+        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo per-os (1)\HNMO" -Log "C:\hnmo per-os (1)\start.log"
       - name: Start the folder and check the database
         if: runner.os != 'Windows'
         run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
