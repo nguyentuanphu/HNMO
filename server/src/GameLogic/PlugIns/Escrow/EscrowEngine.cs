@@ -862,75 +862,147 @@ public sealed class EscrowEngine
 
     /// <summary>
     /// K3 (admin): gives a frozen goods delivery (items, escrowed Zen and jewels) back to <paramref name="recipientLogin"/>,
-    /// the account which held the items. Refused when the frozen payout was released to that same account: the seller
-    /// never gets both.
+    /// the account which held the items. Refused when the frozen payout was released to that same account: nobody gets
+    /// both.
     /// </summary>
     /// <param name="deliveryId">The frozen goods delivery.</param>
     /// <param name="recipientLogin">The account's login.</param>
-    /// <returns><c>true</c>, if it was returned.</returns>
-    public bool ReturnFrozenGoods(string deliveryId, string recipientLogin)
+    /// <returns>What was done.</returns>
+    public BoundAdminResult ReturnFrozenGoods(string deliveryId, string recipientLogin)
     {
         if (string.IsNullOrWhiteSpace(recipientLogin))
         {
-            return false;
+            return BoundAdminResult.NoRecipient;
         }
 
         return this._store.Mutate(d =>
         {
             var frozen = d.FrozenBoundDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
             var contract = frozen is null ? null : d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, frozen.ContractId, StringComparison.OrdinalIgnoreCase));
-            if (frozen is null || contract is null || frozen.Items.Count == 0
-                || (contract.BoundPayoutReleased && string.Equals(contract.SellerLogin, recipientLogin, StringComparison.OrdinalIgnoreCase)))
+            if (frozen is null || contract is null || frozen.Items.Count == 0)
             {
-                return (false, false);
+                return (false, contract?.BoundGoodsReturnedTo.Length > 0 ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
+            }
+
+            if (string.Equals(contract.BoundPayoutReleasedTo, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, BoundAdminResult.WouldGetBoth);
             }
 
             d.FrozenBoundDeliveries.Remove(frozen);
             contract.BoundGoodsReturnedTo = recipientLogin;
             frozen.RecipientLogin = recipientLogin;
+            frozen.ClaimId = string.Empty;
             frozen.DeliveryId = $"admin-return-{frozen.DeliveryId}";
             d.OwedDeliveries.Add(frozen);
-            return (true, true);
+            return (true, BoundAdminResult.Done);
         });
     }
 
     /// <summary>
-    /// K3 (admin): releases a frozen seller payout to the seller. Refused when the goods were returned to the seller: the
-    /// seller never gets both.
+    /// K3 (admin): releases a frozen seller payout to its recipient. Refused when the goods were returned to that same
+    /// account: nobody gets both. The payout keeps its delivery id, so its receipt pays it once even if a claim gave it
+    /// before it was frozen.
     /// </summary>
     /// <param name="deliveryId">The frozen payout delivery.</param>
-    /// <returns><c>true</c>, if it was released.</returns>
-    public bool ReleaseFrozenPayout(string deliveryId) => this._store.Mutate(d =>
+    /// <returns>What was done.</returns>
+    public BoundAdminResult ReleaseFrozenPayout(string deliveryId) => this._store.Mutate(d =>
     {
         var frozen = d.FrozenBoundDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
         var contract = frozen is null ? null : d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, frozen.ContractId, StringComparison.OrdinalIgnoreCase));
-        if (frozen is null || contract is null || frozen.Items.Count > 0
-            || string.Equals(contract.BoundGoodsReturnedTo, contract.SellerLogin, StringComparison.OrdinalIgnoreCase))
+        if (frozen is null || contract is null || frozen.Items.Count > 0)
         {
-            return (false, false);
+            return (false, contract?.BoundPayoutReleased == true ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
+        }
+
+        if (string.Equals(contract.BoundGoodsReturnedTo, frozen.RecipientLogin, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, BoundAdminResult.WouldGetBoth);
         }
 
         d.FrozenBoundDeliveries.Remove(frozen);
         contract.BoundPayoutReleased = true;
+        contract.BoundPayoutReleasedTo = frozen.RecipientLogin;
+        frozen.ClaimId = string.Empty;
         d.OwedDeliveries.Add(frozen);
-        return (true, true);
+        return (true, BoundAdminResult.Done);
     });
 
     /// <summary>K3 (admin): marks a contract's bound alert settled (the admin settled the money by hand). What is frozen stays frozen.</summary>
     /// <param name="contractId">The contract.</param>
     /// <param name="adminName">The admin.</param>
     /// <param name="utcNow">The time.</param>
-    /// <returns><c>true</c>, if it was open and is settled now.</returns>
-    public bool SettleBoundAlert(string contractId, string adminName, DateTime utcNow) => this._store.Mutate(d =>
+    /// <returns>What was done.</returns>
+    public BoundAdminResult SettleBoundAlert(string contractId, string adminName, DateTime utcNow) => this._store.Mutate(d =>
     {
         var contract = d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase));
-        if (contract is null || contract.BoundAlertCode.Length == 0 || contract.BoundAlertSettledAtUtc is not null)
+        if (contract is null || contract.BoundAlertCode.Length == 0)
         {
-            return (false, false);
+            return (false, BoundAdminResult.NotFound);
+        }
+
+        if (contract.BoundAlertSettledAtUtc is not null)
+        {
+            return (false, BoundAdminResult.AlreadyDone);
         }
 
         contract.BoundAlertSettledAtUtc = utcNow;
         contract.BoundAlertSettledBy = adminName ?? string.Empty;
+        return (true, BoundAdminResult.Done);
+    });
+
+    /// <summary>
+    /// K3 (MF-C): marks an owed delivery as being given by <paramref name="claimId"/>, before anything is given. A seller
+    /// payout marked so counts as claimed for the bound check of its sale, so a buyer's claim meanwhile can't undo the sale
+    /// with it. A mark of a claim not running any more (the server stopped) is taken over, except that a seller payout of a
+    /// sale frozen meanwhile goes to the frozen deliveries instead (an admin releases it; its receipt pays it once).
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="claimId">The claim, from <see cref="PayoutClaims.Begin"/>.</param>
+    /// <returns><c>true</c>, if this claim may give it now.</returns>
+    public bool BeginClaim(string deliveryId, string claimId) => this._store.Mutate(d =>
+    {
+        var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
+        if (delivery is null || (delivery.ClaimId.Length > 0 && delivery.ClaimId != claimId && PayoutClaims.IsRunning(delivery.ClaimId)))
+        {
+            return (false, false);
+        }
+
+        if (delivery.ClaimId.Length > 0 && FreezeIfPayoutOfFrozenSaleLocked(d, delivery))
+        {
+            return (true, false);
+        }
+
+        delivery.ClaimId = claimId;
+        return (true, true);
+    });
+
+    /// <summary>
+    /// K3 (MF-C): ends the claim of a delivery: a given one leaves the store; one not given keeps waiting, unmarked, except
+    /// that a seller payout of a sale frozen meanwhile goes to the frozen deliveries.
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="claimId">The claim.</param>
+    /// <param name="given">Whether it was given.</param>
+    public void EndClaim(string deliveryId, string claimId, bool given) => this._store.Mutate(d =>
+    {
+        var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
+        if (delivery is null || (delivery.ClaimId.Length > 0 && delivery.ClaimId != claimId))
+        {
+            return (false, false);
+        }
+
+        if (given)
+        {
+            d.OwedDeliveries.Remove(delivery);
+            return (true, true);
+        }
+
+        if (!FreezeIfPayoutOfFrozenSaleLocked(d, delivery))
+        {
+            delivery.ClaimId = string.Empty;
+        }
+
         return (true, true);
     });
 
@@ -1127,20 +1199,39 @@ public sealed class EscrowEngine
         });
     }
 
+    /// <summary>The seller's payouts of <paramref name="contract"/> still owed and not being claimed (a claim's mark counts as claimed).</summary>
     private static List<EscrowOwedDelivery> SellerPayoutsLocked(EscrowStoreData d, EscrowContract contract) => d.OwedDeliveries
-        .Where(o => string.Equals(o.ContractId, contract.ContractId, StringComparison.OrdinalIgnoreCase)
+        .Where(o => IsSellerPayout(o, contract) && o.ClaimId.Length == 0)
+        .ToList();
+
+    private static bool IsSellerPayout(EscrowOwedDelivery o, EscrowContract contract)
+        => string.Equals(o.ContractId, contract.ContractId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(o.RecipientLogin, contract.SellerLogin, StringComparison.OrdinalIgnoreCase)
             && o.Items.Count == 0
             && o.Coins == 0
             && (o.Zen > 0 || o.Jewels.Count > 0)
-            && !o.DeliveryId.Contains("-bound-", StringComparison.Ordinal))
-        .ToList();
+            && !o.DeliveryId.Contains("-bound-", StringComparison.Ordinal);
+
+    private static bool FreezeIfPayoutOfFrozenSaleLocked(EscrowStoreData d, EscrowOwedDelivery delivery)
+    {
+        var contract = d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, delivery.ContractId, StringComparison.OrdinalIgnoreCase));
+        if (contract is null || contract.BoundAlertCode.Length == 0 || contract.BoundPayoutReleased || !IsSellerPayout(delivery, contract))
+        {
+            return false;
+        }
+
+        d.OwedDeliveries.Remove(delivery);
+        delivery.ClaimId = string.Empty;
+        d.FrozenBoundDeliveries.Add(delivery);
+        return true;
+    }
 
     private static long JewelTotal(IEnumerable<EscrowJewelLine> jewels) => jewels.Sum(j => (long)j.Quantity);
 
     private static void FreezeLocked(EscrowStoreData d, EscrowContract contract, EscrowOwedDelivery goods, IReadOnlyList<EscrowOwedDelivery> payouts, string reasonCode, DateTime utcNow)
     {
         d.OwedDeliveries.Remove(goods);
+        goods.ClaimId = string.Empty;
         d.FrozenBoundDeliveries.Add(goods);
         foreach (var payout in payouts)
         {

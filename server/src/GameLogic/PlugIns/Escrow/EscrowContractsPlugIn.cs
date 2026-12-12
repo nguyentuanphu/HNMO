@@ -152,6 +152,9 @@ public sealed class EscrowContractsPlugIn :
     /// <inheritdoc />
     public object CreateDefaultConfig() => new EscrowConfiguration();
 
+    /// <summary>Gets or sets a test hook run after a delivery was given and before its claim ends (MF-C tests).</summary>
+    internal Func<EscrowOwedDelivery, ValueTask>? AfterGiveForTests { get; set; }
+
     /// <summary>Gets or builds the engine for current configuration.</summary>
     /// <returns>Active <see cref="EscrowEngine"/>.</returns>
     public EscrowEngine GetEngine()
@@ -657,7 +660,12 @@ public sealed class EscrowContractsPlugIn :
     {
         foreach (var item in items)
         {
-            if ((await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)) is (true, true))
+            // An item recorded before the held storage (no storage id) is made from its record at the give: it is "held"
+            // until then, and bound by its serial.
+            var bound = item.StorageId == Guid.Empty
+                ? item.Serial is { } serial && serial != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(serial)
+                : (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)) is (true, true);
+            if (bound)
             {
                 return true;
             }
@@ -1716,160 +1724,189 @@ public sealed class EscrowContractsPlugIn :
         var deliveredCount = 0;
         var refundsQueued = false;
         var frozenSales = 0;
-
-        foreach (var delivery in deliveries)
+        var claimId = PayoutClaims.Begin();
+        try
         {
-            // K3: the goods of a paid sale with an item bound now and still held in escrow are not given at all. The sale
-            // is undone only when escrow can undo it whole; otherwise it is frozen for an admin and nothing is refunded.
-            // Items already given (they left their storage) don't count, whatever happened to them since.
-            var paidSale = delivery.Items.Any(i => i.StorageId != Guid.Empty) && engine.IsPaidSaleDelivery(delivery);
-            if (paidSale && await AnyStillHeldBoundAsync(player, delivery.Items).ConfigureAwait(false))
+            foreach (var delivery in deliveries)
             {
-                var allHeld = true;
-                foreach (var item in engine.GetContractItems(delivery.ContractId))
+                // MF-C: marked before anything is given, so a buyer's claim meanwhile sees a seller payout as claimed; the mark
+                // ends with the delivery taken out (given) or put back unmarked (or frozen, when its sale was frozen meanwhile).
+                if (!engine.BeginClaim(delivery.DeliveryId, claimId))
                 {
-                    allHeld &= (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held;
-                }
-
-                var stillHeld = new List<EscrowItemSnapshot>();
-                foreach (var item in delivery.Items)
-                {
-                    if (item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held)
-                    {
-                        stillHeld.Add(item);
-                    }
-                }
-
-                if (engine.ResolveBoundSale(delivery.DeliveryId, stillHeld, allHeld, DateTime.UtcNow) is { } resolved)
-                {
-                    if (resolved.Refunded)
-                    {
-                        player.Logger.LogError(
-                            "Escrow: contract {ContractId} was paid ({Amount} {Currency}) but an item is bound; the sale is undone inside escrow: the goods go back to {Seller}, the buyer {Buyer} is refunded, the seller's unclaimed payout is taken back.",
-                            resolved.ContractId,
-                            resolved.Amount,
-                            resolved.Currency,
-                            resolved.SellerLogin,
-                            resolved.BuyerLogin);
-                        refundsQueued = true;
-                    }
-                    else
-                    {
-                        player.Logger.LogError(
-                            "Escrow: contract {ContractId} was paid ({Amount} {Currency}) by {Buyer} to {Seller} but an item is bound, and the sale can't be undone inside escrow ({Reason}); nothing is refunded, the goods and the seller's unclaimed payout are frozen for an admin.",
-                            resolved.ContractId,
-                            resolved.Amount,
-                            resolved.Currency,
-                            resolved.BuyerLogin,
-                            resolved.SellerLogin,
-                            resolved.FrozenReason);
-                        frozenSales++;
-                    }
-                }
-
-                continue;
-            }
-
-            // Credit goods FIRST; only remove the owed delivery after all credits succeed.
-            var heldLeft = new List<EscrowItemSnapshot>();
-            var boundBack = new List<EscrowItemSnapshot>();
-            foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
-            {
-                var given = await HeldItems.GiveAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
-                if (given == HeldItems.GiveResult.Gone)
-                {
-                    player.Logger.LogWarning("Escrow: the held item {Name} of delivery {DeliveryId} (storage {StorageId}) was given before.", snap.NameEn, delivery.DeliveryId, snap.StorageId);
-                }
-                else if (given == HeldItems.GiveResult.Bound)
-                {
-                    boundBack.Add(snap);
-                }
-                else if (given != HeldItems.GiveResult.Given)
-                {
-                    heldLeft.Add(snap);
-                }
-            }
-
-            // K3: an item of a paid sale bound between the check above and its give: the sale is frozen for an admin with
-            // what is left of the goods (the items given stay given); nothing is refunded.
-            if (boundBack.Count > 0 && paidSale)
-            {
-                var given = delivery.Items.Where(i => i.StorageId != Guid.Empty && !heldLeft.Contains(i) && !boundBack.Contains(i)).Select(i => i.StorageId).ToHashSet();
-                if (engine.FreezeBoundSale(delivery.DeliveryId, delivery.Items.Where(i => !given.Contains(i.StorageId)).ToList(), "BoundDuringClaim", DateTime.UtcNow))
-                {
-                    player.Logger.LogError("Escrow: an item of paid contract {ContractId} was bound while its goods were given; the rest of the goods and the seller's unclaimed payout are frozen for an admin, nothing is refunded.", delivery.ContractId);
-                    frozenSales++;
-                }
-
-                continue;
-            }
-
-            // K3: an item bound while held goes back to the account which held it (or, with none recorded, is set aside
-            // for an admin); the rest of this delivery (Zen, jewels, coins, other items) goes on and isn't held up by it.
-            if (boundBack.Count > 0)
-            {
-                engine.SetAsideBoundItems(delivery.DeliveryId, boundBack, DateTime.UtcNow);
-                delivery.Items = delivery.Items.Where(i => !boundBack.Contains(i)).ToList();
-                player.Logger.LogError("Escrow: {Count} bound item(s) of delivery {DeliveryId} (contract {ContractId}) were set aside, back to the account which held them or to the admin page.", boundBack.Count, delivery.DeliveryId, delivery.ContractId);
-            }
-
-            if (heldLeft.Count > 0)
-            {
-                delivery.Items = [.. heldLeft, .. delivery.Items.Where(i => i.StorageId == Guid.Empty)];
-                engine.RestoreOwedDelivery(delivery);
-                continue;
-            }
-
-            var giftReward = new GiftCodes.GiftCodeOwedReward
-            {
-                Reference = delivery.DeliveryId,
-                CodeId = delivery.ContractId,
-                Code = delivery.ReasonEn,
-                Zen = (int)Math.Min(int.MaxValue, Math.Max(0L, delivery.Zen)),
-                Items = delivery.Items.Where(snap => snap.StorageId == Guid.Empty).Select(snap => new GiftCodes.GiftCodeItem
-                {
-                    Group = snap.Group,
-                    Number = snap.Number,
-                    Level = snap.Level,
-                    Durability = snap.Durability,
-                    Skill = snap.Skill,
-                    Luck = snap.Luck,
-                    OptionLevel = snap.OptionLevel,
-                    ExcellentOptions = snap.ExcellentOptions,
-                    Count = 1,
-                }).ToList(),
-            };
-
-            if ((giftReward.Items.Count > 0 || giftReward.Zen > 0)
-                && !await GiveClaimGoodsOnceAsync(player, delivery.DeliveryId, giftReward).ConfigureAwait(false))
-            {
-                delivery.Items = delivery.Items.Where(i => i.StorageId == Guid.Empty).ToList();
-                engine.RestoreOwedDelivery(delivery);
-                continue;
-            }
-
-            if (delivery.Jewels.Count > 0)
-            {
-                var jewelStatus = await RefundJewelsToBankAsync(player, $"claim:{delivery.DeliveryId}", delivery.Jewels).ConfigureAwait(false);
-                if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
-                {
-                    delivery.Items = [];
-                    delivery.Zen = 0;
-                    engine.RestoreOwedDelivery(delivery);
                     continue;
                 }
-            }
 
-            if (delivery.Coins > 0)
-            {
-                await MissionCoinGranter.GrantAsync(
-                    player.GameContext,
-                    new CoinGrant(login, MapCoinType(delivery.CoinCurrency), (int)Math.Min(int.MaxValue, delivery.Coins), delivery.ReasonEn, $"escrow-owed:{delivery.DeliveryId}"),
-                    GrantedBy).ConfigureAwait(false);
-            }
+                var handedOver = false;
+                try
+                {
+                    // K3: the goods of a paid sale with an item bound now and still held in escrow are not given at all. The sale
+                    // is undone only when escrow can undo it whole; otherwise it is frozen for an admin and nothing is refunded.
+                    // Items already given (they left their storage) don't count, whatever happened to them since.
+                    var paidSale = delivery.Items.Count > 0 && engine.IsPaidSaleDelivery(delivery);
+                    if (paidSale && await AnyStillHeldBoundAsync(player, delivery.Items).ConfigureAwait(false))
+                    {
+                        var allHeld = true;
+                        foreach (var item in engine.GetContractItems(delivery.ContractId))
+                        {
+                            // An item with no storage id (recorded before the held storage) is made at the give, so it is
+                            // still "held" while its delivery waits.
+                            allHeld &= item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held;
+                        }
 
-            engine.TakeOwedDelivery(delivery.DeliveryId);
-            deliveredCount++;
+                        var stillHeld = new List<EscrowItemSnapshot>();
+                        foreach (var item in delivery.Items)
+                        {
+                            if (item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held)
+                            {
+                                stillHeld.Add(item);
+                            }
+                        }
+
+                        if (engine.ResolveBoundSale(delivery.DeliveryId, stillHeld, allHeld, DateTime.UtcNow) is { } resolved)
+                        {
+                            if (resolved.Refunded)
+                            {
+                                player.Logger.LogError(
+                                    "Escrow: contract {ContractId} was paid ({Amount} {Currency}) but an item is bound; the sale is undone inside escrow: the goods go back to {Seller}, the buyer {Buyer} is refunded, the seller's unclaimed payout is taken back.",
+                                    resolved.ContractId,
+                                    resolved.Amount,
+                                    resolved.Currency,
+                                    resolved.SellerLogin,
+                                    resolved.BuyerLogin);
+                                refundsQueued = true;
+                            }
+                            else
+                            {
+                                player.Logger.LogError(
+                                    "Escrow: contract {ContractId} was paid ({Amount} {Currency}) by {Buyer} to {Seller} but an item is bound, and the sale can't be undone inside escrow ({Reason}); nothing is refunded, the goods and the seller's unclaimed payout are frozen for an admin.",
+                                    resolved.ContractId,
+                                    resolved.Amount,
+                                    resolved.Currency,
+                                    resolved.BuyerLogin,
+                                    resolved.SellerLogin,
+                                    resolved.FrozenReason);
+                                frozenSales++;
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    // Credit goods FIRST; only remove the owed delivery after all credits succeed.
+                    var heldLeft = new List<EscrowItemSnapshot>();
+                    var boundBack = new List<EscrowItemSnapshot>();
+                    foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
+                    {
+                        var given = await HeldItems.GiveAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
+                        if (given == HeldItems.GiveResult.Gone)
+                        {
+                            player.Logger.LogWarning("Escrow: the held item {Name} of delivery {DeliveryId} (storage {StorageId}) was given before.", snap.NameEn, delivery.DeliveryId, snap.StorageId);
+                        }
+                        else if (given == HeldItems.GiveResult.Bound)
+                        {
+                            boundBack.Add(snap);
+                        }
+                        else if (given != HeldItems.GiveResult.Given)
+                        {
+                            heldLeft.Add(snap);
+                        }
+                    }
+
+                    // K3: an item of a paid sale bound between the check above and its give: the sale is frozen for an admin with
+                    // what is left of the goods (the items given stay given); nothing is refunded.
+                    if (boundBack.Count > 0 && paidSale)
+                    {
+                        var given = delivery.Items.Where(i => i.StorageId != Guid.Empty && !heldLeft.Contains(i) && !boundBack.Contains(i)).Select(i => i.StorageId).ToHashSet();
+                        if (engine.FreezeBoundSale(delivery.DeliveryId, delivery.Items.Where(i => !given.Contains(i.StorageId)).ToList(), "BoundDuringClaim", DateTime.UtcNow))
+                        {
+                            player.Logger.LogError("Escrow: an item of paid contract {ContractId} was bound while its goods were given; the rest of the goods and the seller's unclaimed payout are frozen for an admin, nothing is refunded.", delivery.ContractId);
+                            frozenSales++;
+                        }
+
+                        continue;
+                    }
+
+                    // K3: an item bound while held goes back to the account which held it (or, with none recorded, is set aside
+                    // for an admin); the rest of this delivery (Zen, jewels, coins, other items) goes on and isn't held up by it.
+                    if (boundBack.Count > 0)
+                    {
+                        engine.SetAsideBoundItems(delivery.DeliveryId, boundBack, DateTime.UtcNow);
+                        delivery.Items = delivery.Items.Where(i => !boundBack.Contains(i)).ToList();
+                        player.Logger.LogError("Escrow: {Count} bound item(s) of delivery {DeliveryId} (contract {ContractId}) were set aside, back to the account which held them or to the admin page.", boundBack.Count, delivery.DeliveryId, delivery.ContractId);
+                    }
+
+                    if (heldLeft.Count > 0)
+                    {
+                        delivery.Items = [.. heldLeft, .. delivery.Items.Where(i => i.StorageId == Guid.Empty)];
+                        engine.RestoreOwedDelivery(delivery);
+                        continue;
+                    }
+
+                    var giftReward = new GiftCodes.GiftCodeOwedReward
+                    {
+                        Reference = delivery.DeliveryId,
+                        CodeId = delivery.ContractId,
+                        Code = delivery.ReasonEn,
+                        Zen = (int)Math.Min(int.MaxValue, Math.Max(0L, delivery.Zen)),
+                        Items = delivery.Items.Where(snap => snap.StorageId == Guid.Empty).Select(snap => new GiftCodes.GiftCodeItem
+                        {
+                            Group = snap.Group,
+                            Number = snap.Number,
+                            Level = snap.Level,
+                            Durability = snap.Durability,
+                            Skill = snap.Skill,
+                            Luck = snap.Luck,
+                            OptionLevel = snap.OptionLevel,
+                            ExcellentOptions = snap.ExcellentOptions,
+                            Count = 1,
+                        }).ToList(),
+                    };
+
+                    if ((giftReward.Items.Count > 0 || giftReward.Zen > 0)
+                        && !await GiveClaimGoodsOnceAsync(player, delivery.DeliveryId, giftReward).ConfigureAwait(false))
+                    {
+                        delivery.Items = delivery.Items.Where(i => i.StorageId == Guid.Empty).ToList();
+                        engine.RestoreOwedDelivery(delivery);
+                        continue;
+                    }
+
+                    if (delivery.Jewels.Count > 0)
+                    {
+                        var jewelStatus = await RefundJewelsToBankAsync(player, $"claim:{delivery.DeliveryId}", delivery.Jewels).ConfigureAwait(false);
+                        if (jewelStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                        {
+                            delivery.Items = [];
+                            delivery.Zen = 0;
+                            engine.RestoreOwedDelivery(delivery);
+                            continue;
+                        }
+                    }
+
+                    if (delivery.Coins > 0)
+                    {
+                        await MissionCoinGranter.GrantAsync(
+                            player.GameContext,
+                            new CoinGrant(login, MapCoinType(delivery.CoinCurrency), (int)Math.Min(int.MaxValue, delivery.Coins), delivery.ReasonEn, $"escrow-owed:{delivery.DeliveryId}"),
+                            GrantedBy).ConfigureAwait(false);
+                    }
+
+                    if (this.AfterGiveForTests is { } afterGive)
+                    {
+                        await afterGive(delivery).ConfigureAwait(false);
+                    }
+
+                    handedOver = true;
+                    deliveredCount++;
+                }
+                finally
+                {
+                    engine.EndClaim(delivery.DeliveryId, claimId, handedOver);
+                }
+            }
+        }
+        finally
+        {
+            PayoutClaims.End(claimId);
         }
 
         if (frozenSales > 0)
@@ -1906,7 +1943,21 @@ public sealed class EscrowContractsPlugIn :
     /// <param name="deliveryId">The owed delivery.</param>
     /// <param name="goods">Its Zen and items.</param>
     /// <returns><c>true</c>, if the goods are given now or were given before; <c>false</c> if the delivery keeps waiting.</returns>
-    internal static async ValueTask<bool> GiveClaimGoodsOnceAsync(Player player, string deliveryId, GiftCodes.GiftCodeOwedReward goods)
+    internal static ValueTask<bool> GiveClaimGoodsOnceAsync(Player player, string deliveryId, GiftCodes.GiftCodeOwedReward goods)
+        => GiveGoodsOnceAsync(player, $"escrow:claim-goods:{deliveryId}", "escrow-claim", deliveryId, goods);
+
+    /// <summary>
+    /// Gives goods once per <paramref name="operationKey"/>: the bag, the money and a receipt are saved in one transaction,
+    /// and a receipt written before means they were given (see <see cref="GiveClaimGoodsOnceAsync"/>). Used for escrow
+    /// deliveries and (K3, MF-C) market Zen payouts.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="operationKey">The key of the receipt.</param>
+    /// <param name="kind">The receipt's kind.</param>
+    /// <param name="deliveryId">The delivery or payout, for the log.</param>
+    /// <param name="goods">The Zen and items.</param>
+    /// <returns><c>true</c>, if the goods are given now or were given before.</returns>
+    internal static async ValueTask<bool> GiveGoodsOnceAsync(Player player, string operationKey, string kind, string deliveryId, GiftCodes.GiftCodeOwedReward goods)
     {
         var accountId = player.Account?.GetId() ?? Guid.Empty;
         if (accountId == Guid.Empty)
@@ -1914,7 +1965,7 @@ public sealed class EscrowContractsPlugIn :
             return await GiftCodes.GiftCodeRewards.GiveGoodsAsync(player, goods).ConfigureAwait(false);
         }
 
-        var operationId = DeterministicOperationId($"escrow:claim-goods:{deliveryId}");
+        var operationId = DeterministicOperationId(operationKey);
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             if (AssetOperationCommitter.IsUncertain(accountId))
@@ -1938,8 +1989,8 @@ public sealed class EscrowContractsPlugIn :
             // The attempt is part of the payload: when the commit loses its answer, only this attempt's receipt counts as
             // written by this context; the receipt of a claim of another context (a second load of the character) is a
             // conflict, and the goods given here go back.
-            var payload = $"escrow-claim|{deliveryId}|{goods.Zen}|{goods.Items.Sum(i => i.Count)}|{Guid.NewGuid():N}";
-            var request = new AssetOperationRequest(operationId, accountId, "escrow-claim", AssetOperationCommitter.PayloadHash(payload), "game", payload, []);
+            var payload = $"{kind}|{deliveryId}|{goods.Zen}|{goods.Items.Sum(i => i.Count)}|{Guid.NewGuid():N}";
+            var request = new AssetOperationRequest(operationId, accountId, kind, AssetOperationCommitter.PayloadHash(payload), "game", payload, []);
             var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
             if (status == AssetCommitStatus.Committed)
             {

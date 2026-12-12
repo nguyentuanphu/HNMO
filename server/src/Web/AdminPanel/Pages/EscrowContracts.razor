@@ -34,7 +34,7 @@ else if (this._configuration is { } c)
                 @foreach (var alert in this._boundAlerts)
                 {
                     <div class="border rounded p-2 mb-2" data-escrow-bound-alert="@alert.ContractId" data-code="@alert.BoundAlertCode">
-                        <div><code>@alert.ContractId</code> · @BoundAlertText(alert.BoundAlertCode)</div>
+                        <div><code>@alert.ContractId</code> · @if (alert.BoundAlertCode == "Legacy") { <span>@L("Alert recorded before the alert codes:", "Cảnh báo ghi trước khi có mã:") @alert.BoundAlert</span> } else { <span>@BoundAlertText(alert.BoundAlertCode)</span> }</div>
                         <div class="small">
                             @L("Buyer", "Người mua"): <strong>@alert.AcceptedByLogin</strong> ·
                             @L("Seller", "Người bán"): <strong>@alert.SellerLogin</strong> ·

@@ -13,6 +13,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
@@ -82,6 +83,9 @@ public sealed class MarketPlugIn :
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MarketConfiguration();
+
+    /// <summary>Gets or sets a test hook run after a Zen payout was paid and before its claim ends (MF-C tests).</summary>
+    internal Func<MarketPendingZen, ValueTask>? AfterZenPaidForTests { get; set; }
 
     /// <summary>Gets or creates the market engine for the current configuration.</summary>
     /// <returns>The engine.</returns>
@@ -481,30 +485,45 @@ public sealed class MarketPlugIn :
         }
 
         long zenGiven = 0;
-        var paidZenIds = new List<string>();
-        foreach (var z in engine.PeekZenPayouts(login))
+        var claimId = PayoutClaims.Begin();
+        try
         {
-            if (player.TryAddMoney(z.NetZen))
+            foreach (var z in engine.PeekZenPayouts(login))
             {
-                paidZenIds.Add(z.Id);
-                zenGiven += z.NetZen;
-            }
-        }
-
-        if (zenGiven > 0)
-        {
-            if (await player.SaveProgressAsync().ConfigureAwait(false))
-            {
-                foreach (var id in paidZenIds)
+                // MF-C: marked before it is paid, so a buyer's claim meanwhile sees it as claimed; paid once by its receipt
+                // (an admin release of a frozen payout keeps the id, so it can't pay twice).
+                if (!engine.BeginZenClaim(z.Id, claimId))
                 {
-                    engine.CompleteZenPayout(id);
+                    continue;
+                }
+
+                var paid = false;
+                try
+                {
+                    paid = await EscrowContractsPlugIn.GiveGoodsOnceAsync(
+                        player,
+                        $"market:zen-payout:{z.Id}",
+                        "market-zen-payout",
+                        z.Id,
+                        new GiftCodeOwedReward { Reference = z.Id, Zen = z.NetZen }).ConfigureAwait(false);
+                    if (paid)
+                    {
+                        zenGiven += z.NetZen;
+                        if (this.AfterZenPaidForTests is { } afterPaid)
+                        {
+                            await afterPaid(z).ConfigureAwait(false);
+                        }
+                    }
+                }
+                finally
+                {
+                    engine.EndZenClaim(z.Id, claimId, paid);
                 }
             }
-            else
-            {
-                player.TryRemoveMoney((int)Math.Min(int.MaxValue, zenGiven));
-                zenGiven = 0;
-            }
+        }
+        finally
+        {
+            PayoutClaims.End(claimId);
         }
 
         var en = bagFull

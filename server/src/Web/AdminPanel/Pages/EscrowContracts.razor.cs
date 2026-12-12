@@ -74,6 +74,14 @@ public partial class EscrowContracts : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static string RefusalText(HNMO.GameLogic.PlugIns.BoundAdminResult result) => result switch
+    {
+        HNMO.GameLogic.PlugIns.BoundAdminResult.WouldGetBoth => L("Refused: that account got the other half of this sale already (the payout or the goods), and nobody gets both.", "Từ chối: tài khoản này đã nhận phần kia của giao dịch (tiền hoặc hàng), không ai được nhận cả hai."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone => L("Nothing to do: this was done already.", "Không cần làm gì: việc này đã được thực hiện."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.NoRecipient => L("Refused: no account to give it to.", "Từ chối: không có tài khoản để nhận."),
+        _ => L("Not found: the alert or what it froze is gone. Reload the page.", "Không tìm thấy: cảnh báo hoặc phần bị giữ không còn. Hãy tải lại trang."),
+    };
+
     private static void RecordBoundAction(string admin, string partner, string details) => ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
     {
         Id = $"esc-bound-{Guid.NewGuid():N}",
@@ -338,9 +346,9 @@ public partial class EscrowContracts : ComponentBase
             return;
         }
 
-        if (!this.ResolveEngine().ReturnFrozenGoods(frozen.DeliveryId, login))
+        if (this.ResolveEngine().ReturnFrozenGoods(frozen.DeliveryId, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
-            this.ToastService.ShowError(L("Not returned: the seller's payout was released already, and the seller can't get both.", "Chưa trả: tiền của người bán đã được giải phóng, người bán không thể nhận cả hai."));
+            this.ToastService.ShowError(RefusalText(returned));
             return;
         }
 
@@ -353,9 +361,9 @@ public partial class EscrowContracts : ComponentBase
 
     private async Task ReleaseFrozenPayoutAsync(EscrowOwedDelivery frozen)
     {
-        if (!this.ResolveEngine().ReleaseFrozenPayout(frozen.DeliveryId))
+        if (this.ResolveEngine().ReleaseFrozenPayout(frozen.DeliveryId) is var released and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
-            this.ToastService.ShowError(L("Not released: the goods went back to the seller already, and the seller can't get both.", "Chưa giải phóng: hàng đã trả về người bán, người bán không thể nhận cả hai."));
+            this.ToastService.ShowError(RefusalText(released));
             return;
         }
 
@@ -369,7 +377,11 @@ public partial class EscrowContracts : ComponentBase
     private async Task SettleBoundAlertAsync(EscrowContract contract)
     {
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
-        if (this.ResolveEngine().SettleBoundAlert(contract.ContractId, admin, DateTime.UtcNow))
+        if (this.ResolveEngine().SettleBoundAlert(contract.ContractId, admin, DateTime.UtcNow) is var settled and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(settled));
+        }
+        else
         {
             this.Logger.LogWarning("Escrow: admin {Admin} marked the bound alert of contract {ContractId} settled ({Code}).", admin, contract.ContractId, contract.BoundAlertCode);
             RecordBoundAction(admin, contract.AcceptedByLogin, $"Marked the bound alert of contract {contract.ContractId} settled ({contract.BoundAlertCode}; buyer {contract.AcceptedByLogin}, seller {contract.SellerLogin}, {contract.BuyerTotalDebit:N0} {contract.PriceCurrency}).");

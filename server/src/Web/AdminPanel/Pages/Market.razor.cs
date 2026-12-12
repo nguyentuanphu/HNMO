@@ -56,6 +56,14 @@ public partial class Market : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static string RefusalText(HNMO.GameLogic.PlugIns.BoundAdminResult result) => result switch
+    {
+        HNMO.GameLogic.PlugIns.BoundAdminResult.WouldGetBoth => L("Refused: that account got the other half of this sale already (the payout or the goods), and nobody gets both.", "Từ chối: tài khoản này đã nhận phần kia của giao dịch (tiền hoặc hàng), không ai được nhận cả hai."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone => L("Nothing to do: this was done already.", "Không cần làm gì: việc này đã được thực hiện."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.NoRecipient => L("Refused: no account to give it to.", "Từ chối: không có tài khoản để nhận."),
+        _ => L("Not found: the alert or what it froze is gone. Reload the page.", "Không tìm thấy: cảnh báo hoặc phần bị giữ không còn. Hãy tải lại trang."),
+    };
+
     private static void RecordBoundAction(string admin, string partner, string details) => ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
     {
         Id = $"market-bound-{Guid.NewGuid():N}",
@@ -78,6 +86,12 @@ public partial class Market : ComponentBase
     private static string StuckReasonText(string code) => code switch
     {
         "BoundNoHolder" => L("Bound, no account recorded to return it to", "Đã khóa, không có tài khoản để trả về"),
+        "BoundNoRefundFound" => L("Bound, the payment of the sale wasn't found", "Đã khóa, không tìm thấy khoản thanh toán của giao dịch"),
+        "ReturnedBound" => L("Bound, being returned to the account which held it", "Đã khóa, đang trả về tài khoản đã giữ"),
+        "ReturnedByAdmin" => L("Returned by an admin", "Quản trị viên đã trả về"),
+        "Purchased" => L("Bought", "Đã mua"),
+        "Canceled" => L("Listing canceled", "Tin đăng đã hủy"),
+        "Expired" => L("Listing expired", "Tin đăng đã hết hạn"),
         _ => code,
     };
 
@@ -180,9 +194,9 @@ public partial class Market : ComponentBase
         }
 
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (!engine.ReturnBoundAlertItem(alert.Id, login))
+        if (engine.ReturnBoundAlertItem(alert.Id, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
-            this.ToastService.ShowError(L("Not returned: the seller's payout was released already, and the seller can't get both.", "Chưa trả: tiền của người bán đã được giải phóng, người bán không thể nhận cả hai."));
+            this.ToastService.ShowError(RefusalText(returned));
             return;
         }
 
@@ -201,9 +215,9 @@ public partial class Market : ComponentBase
         }
 
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (!engine.ReleaseBoundAlertPayout(alert.Id))
+        if (engine.ReleaseBoundAlertPayout(alert.Id) is var released and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
-            this.ToastService.ShowError(L("Not released: the item went back to the seller already, and the seller can't get both.", "Chưa giải phóng: vật phẩm đã trả về người bán, người bán không thể nhận cả hai."));
+            this.ToastService.ShowError(RefusalText(released));
             return;
         }
 
@@ -223,7 +237,11 @@ public partial class Market : ComponentBase
 
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.SettleBoundAlert(alert.Id, admin, DateTime.UtcNow))
+        if (engine.SettleBoundAlert(alert.Id, admin, DateTime.UtcNow) is var settled and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(settled));
+        }
+        else
         {
             this.Logger.LogWarning("Item Market: admin {Admin} marked the bound alert of {AlertId} settled ({Code}).", admin, alert.Id, alert.ReasonCode);
             RecordBoundAction(admin, alert.BuyerLogin, $"Marked the bound alert of listing {alert.ListingId} settled ({alert.ReasonCode}; buyer {alert.BuyerLogin}, seller {alert.SellerLogin}, {alert.Amount:N0} {alert.Currency}).");
