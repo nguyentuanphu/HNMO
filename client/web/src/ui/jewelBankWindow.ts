@@ -15,6 +15,9 @@ export interface JewelEntryState {
   enabled: boolean;
   maxCapacity: number;
   balance: number;
+  /** K3: the bound balance (bound jewels that went in); withdrawn with `boundKey`, they come out bound. */
+  boundKey?: string;
+  boundBalance?: number;
 }
 
 export interface BagJewelState {
@@ -22,6 +25,8 @@ export interface BagJewelState {
   key: string;
   nameEn: string;
   nameVi: string;
+  /** K3: a bound jewel goes into the bound balance. */
+  bound?: boolean;
 }
 
 export interface JewelBankStatePayload {
@@ -219,6 +224,30 @@ export class JewelBankWindow {
       });
 
       right.append(depOneBtn, qtyIn, wdBtn);
+
+      // K3: the bound balance stays with the account; its jewels come out bound and can't pay an escrow.
+      const boundBalance = j.boundBalance ?? 0;
+      if (boundBalance > 0 && j.boundKey) {
+        const boundKey = j.boundKey;
+        const boundLine = document.createElement('div');
+        boundLine.className = 'hnmo-muted';
+        boundLine.setAttribute('data-jb-bound', j.key);
+        boundLine.textContent = `${tx('Bound', 'Đã khóa')}: ${boundBalance.toLocaleString(locale())} / ${j.maxCapacity.toLocaleString(locale())}`;
+        left.append(boundLine);
+
+        const wdBoundBtn = document.createElement('button');
+        wdBoundBtn.type = 'button';
+        wdBoundBtn.className = 'hnmo-btn';
+        wdBoundBtn.setAttribute('data-jb-withdraw-bound', j.key);
+        wdBoundBtn.title = tx('Bound jewels come out bound.', 'Ngọc đã khóa rút ra vẫn khóa.');
+        wdBoundBtn.textContent = tx('Withdraw bound', 'Rút ngọc khóa');
+        wdBoundBtn.addEventListener('click', () => {
+          const amount = Math.max(1, Math.min(50, Math.floor(Number(qtyIn.value) || 1)));
+          this.options.send('HnmoJewelBankCommand', { Action: CMD.Withdraw, Slot: 0, Amount: amount, Key: boundKey });
+        });
+        right.append(wdBoundBtn);
+      }
+
       card.append(left, right);
       body.append(card);
     }

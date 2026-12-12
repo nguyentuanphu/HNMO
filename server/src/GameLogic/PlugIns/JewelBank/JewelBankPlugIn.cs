@@ -287,14 +287,20 @@ public sealed class JewelBankPlugIn :
 
     private static async ValueTask GiveJewelsAsync(Player player, JewelBankEngine engine, IEnumerable<KeyValuePair<string, int>> jewels)
     {
-        foreach (var (key, count) in jewels)
+        foreach (var (bankKey, count) in jewels)
         {
+            var (key, bound) = JewelBankEngine.SplitBankKey(bankKey);
             if (count <= 0 || engine.Configuration.Jewels.FirstOrDefault(j => string.Equals(j.Key, key, StringComparison.OrdinalIgnoreCase)) is not { } cfg)
             {
                 continue;
             }
 
-            var back = new GiftCodeOwedReward { Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = count, Durability = 1 }] };
+            // K3: bound jewels of a deposit that couldn't be made come back bound.
+            var back = new GiftCodeOwedReward
+            {
+                Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = count, Durability = 1 }],
+                BoundSourceSerial = bound ? BoundBalanceKey(player.Account!.GetId()) : null,
+            };
             if (!await GiftCodeRewards.GiveGoodsAsync(player, back).ConfigureAwait(false))
             {
                 player.Logger.LogError("Jewel Bank: {Count} x {Jewel} of {Player} could neither be banked nor given back.", count, cfg.Key, player.Name);
@@ -322,12 +328,13 @@ public sealed class JewelBankPlugIn :
         }
     }
 
-    private static async ValueTask<int> GiveSinglesAsync(Player player, JewelBankEntryConfig cfg, int count)
+    private static async ValueTask<int> GiveSinglesAsync(Player player, JewelBankEntryConfig cfg, int count, Guid? boundSource)
     {
         var given = 0;
         for (var i = 0; i < count; i++)
         {
-            var single = new GiftCodeOwedReward { Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = 1, Durability = 1 }] };
+            // K3: jewels of the bound balance are bound with the balance's marker tag before they are in the bag.
+            var single = new GiftCodeOwedReward { Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = 1, Durability = 1 }], BoundSourceSerial = boundSource };
             if (!await GiftCodeRewards.GiveGoodsAsync(player, single).ConfigureAwait(false))
             {
                 break;
@@ -339,9 +346,15 @@ public sealed class JewelBankPlugIn :
         return given;
     }
 
-    private static IReadOnlyList<(byte Slot, string Key, string NameEn, string NameVi)> CollectBagJewels(Player player, JewelBankEngine engine)
+    /// <summary>Gets the saved marker of an account's bound Jewel Bank balance (K3): it holds the newest tag of the bound jewels that went in.</summary>
+    /// <param name="accountId">The account id.</param>
+    /// <returns>The marker's serial.</returns>
+    internal static Guid BoundBalanceKey(Guid accountId)
+        => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("JewelBankBound", accountId);
+
+    private static IReadOnlyList<(byte Slot, string Key, string NameEn, string NameVi, bool Bound)> CollectBagJewels(Player player, JewelBankEngine engine)
     {
-        var list = new List<(byte, string, string, string)>();
+        var list = new List<(byte, string, string, string, bool)>();
         if (player.Inventory is null)
         {
             return list;
@@ -358,7 +371,7 @@ public sealed class JewelBankPlugIn :
 
             if (engine.FindByItem(item.Definition.Group, item.Definition.Number) is { } cfg)
             {
-                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi));
+                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)));
             }
         }
 
@@ -449,12 +462,6 @@ public sealed class JewelBankPlugIn :
                     continue;
                 }
 
-                // Bound gift jewels stay in the bag: the bank balance can go into escrow, so it holds only free jewels.
-                if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
-                {
-                    continue;
-                }
-
                 targets.Add((item, cfg));
             }
         }
@@ -476,12 +483,6 @@ public sealed class JewelBankPlugIn :
                 return;
             }
 
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
-            {
-                await this.NotifyAsync(player, "BoundGiftItem", "Bound gift jewels cannot go into the Jewel Bank.", "Ngọc quà tặng đã khóa không thể gửi vào Ngân hàng ngọc.").ConfigureAwait(false);
-                return;
-            }
-
             targets.Add((item, cfg));
         }
 
@@ -500,12 +501,18 @@ public sealed class JewelBankPlugIn :
         // The jewels leave the bag, and the bank is credited in the same database transaction as that bag (and the fee):
         // both are written or neither is. A refusal (the bank filled meanwhile) or a failure puts the jewels back.
         var accountId = player.Account!.GetId();
-        var planned = new List<(JewelBankEntryConfig Config, int Count)>();
+        var planned = new List<(string BankKey, int Count)>();
         var balances = new Dictionary<string, int>(await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false), StringComparer.OrdinalIgnoreCase);
+        HNMO.Interfaces.GiftItemTag? boundDeposited = null;
         foreach (var (item, cfg) in targets)
         {
+            // K3: a bound jewel goes into the jewel's bound balance (owner decision 12 Dec 2026), which only its own
+            // account can take out, as bound jewels; it never pays an escrow or goes to the website. Each balance has the
+            // jewel's capacity.
+            var boundTag = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound([item]);
+            var bankKey = boundTag is null ? cfg.Key : JewelBankEngine.BoundKey(cfg.Key);
             var stackCount = Math.Max(1, (int)item.Durability);
-            balances.TryGetValue(cfg.Key, out var currentBalance);
+            balances.TryGetValue(bankKey, out var currentBalance);
             var availableCapacity = Math.Max(0, Math.Max(1, cfg.MaxCapacity) - currentBalance);
             var toDeposit = Math.Min(stackCount, availableCapacity);
             if (toDeposit <= 0)
@@ -513,8 +520,9 @@ public sealed class JewelBankPlugIn :
                 continue;
             }
 
-            balances[cfg.Key] = currentBalance + toDeposit;
-            planned.Add((cfg, toDeposit));
+            boundDeposited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.Newest(boundDeposited, boundTag);
+            balances[bankKey] = currentBalance + toDeposit;
+            planned.Add((bankKey, toDeposit));
             if (toDeposit < stackCount)
             {
                 item.Durability = (byte)(stackCount - toDeposit);
@@ -540,10 +548,14 @@ public sealed class JewelBankPlugIn :
         }
 
         var jewels = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (cfg, count) in planned)
+        foreach (var (bankKey, count) in planned)
         {
-            jewels[cfg.Key] = jewels.GetValueOrDefault(cfg.Key) + count;
+            jewels[bankKey] = jewels.GetValueOrDefault(bankKey) + count;
         }
+
+        // K3: the account's bound-balance marker keeps the newest tag of the bound jewels that went in (for the trace and
+        // the auto-unbind days); written before the commit, so a bound balance never exists without it.
+        HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(BoundBalanceKey(accountId), boundDeposited, "JewelBank");
 
         var payload = "deposit|" + string.Join(",", jewels.Select(j => $"{j.Key}:{j.Value}")) + $"|fee:{fee}";
         var request = new AssetOperationRequest(
@@ -553,7 +565,7 @@ public sealed class JewelBankPlugIn :
             PayloadHash(payload),
             "game",
             payload,
-            jewels.Select(j => new JewelBankDelta(j.Key, j.Value, Math.Max(1, engine.FindByKey(j.Key)?.MaxCapacity ?? 1))).ToList());
+            jewels.Select(j => new JewelBankDelta(j.Key, j.Value, Math.Max(1, engine.FindByBankKey(j.Key).Config?.MaxCapacity ?? 1))).ToList());
         var status = await this.CommitAsync(player, request).ConfigureAwait(false);
         if (status is null)
         {
@@ -593,11 +605,15 @@ public sealed class JewelBankPlugIn :
             return;
         }
 
-        if (engine.FindByKey(jewelKey) is not { } cfg)
+        // K3: "bound:<key>" takes from the jewel's bound balance; those jewels come out bound.
+        var (found, fromBound) = engine.FindByBankKey(jewelKey);
+        if (found is not { } cfg)
         {
             await this.NotifyAsync(player, "JewelNotAllowed", "That jewel type is not enabled.", "Loại ngọc này hiện không khả dụng.").ConfigureAwait(false);
             return;
         }
+
+        var bankKey = fromBound ? JewelBankEngine.BoundKey(cfg.Key) : cfg.Key;
 
         var count = Math.Clamp(quantity, 1, 50);
         var fee = Math.Max(0, engine.Configuration.WithdrawZenFee);
@@ -608,7 +624,7 @@ public sealed class JewelBankPlugIn :
         }
 
         var accountId = player.Account!.GetId();
-        var balance = (await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false)).GetValueOrDefault(cfg.Key);
+        var balance = (await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false)).GetValueOrDefault(bankKey);
         if (balance < count)
         {
             await this.NotifyAsync(player, nameof(JewelBankResult.InsufficientBalance), "Insufficient banked jewels.", "Số dư ngọc trong ngân hàng không đủ.").ConfigureAwait(false);
@@ -618,7 +634,7 @@ public sealed class JewelBankPlugIn :
         // The jewels go into the bag, and the bank is debited in the same transaction as that bag; a refusal (the website
         // took some meanwhile) or a failure takes them out again.
         var before = player.Inventory!.Items.ToDictionary(i => i, i => i.Durability);
-        var given = await GiveSinglesAsync(player, cfg, count).ConfigureAwait(false);
+        var given = await GiveSinglesAsync(player, cfg, count, fromBound ? BoundBalanceKey(accountId) : null).ConfigureAwait(false);
         if (given == 0)
         {
             await this.NotifyAsync(player, "BagFull", "Make space in your bag before withdrawing jewels.", "Túi đồ đầy! Hãy dọn chỗ trống trước khi rút ngọc.").ConfigureAwait(false);
@@ -630,8 +646,8 @@ public sealed class JewelBankPlugIn :
             player.TryRemoveMoney(fee);
         }
 
-        var payload = $"withdraw|{cfg.Key}:{given}|fee:{fee}";
-        var request = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-withdraw", PayloadHash(payload), "game", payload, [new JewelBankDelta(cfg.Key, -given, int.MaxValue)]);
+        var payload = $"withdraw|{bankKey}:{given}|fee:{fee}";
+        var request = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-withdraw", PayloadHash(payload), "game", payload, [new JewelBankDelta(bankKey, -given, int.MaxValue)]);
         var status = await this.CommitAsync(player, request).ConfigureAwait(false);
         if (status is null)
         {
@@ -654,8 +670,8 @@ public sealed class JewelBankPlugIn :
         await this.NotifyAsync(
             player,
             "Withdrawn",
-            $"Withdrew {given} × {cfg.NameEn} into your bag.",
-            $"Đã rút {given} × {cfg.NameVi} vào túi đồ.").ConfigureAwait(false);
+            fromBound ? $"Withdrew {given} × bound {cfg.NameEn} into your bag." : $"Withdrew {given} × {cfg.NameEn} into your bag.",
+            fromBound ? $"Đã rút {given} × {cfg.NameVi} (đã khóa) vào túi đồ." : $"Đã rút {given} × {cfg.NameVi} vào túi đồ.").ConfigureAwait(false);
     }
 
     private async ValueTask ClaimPendingAndSendAsync(Player player, bool requested)
@@ -689,7 +705,7 @@ public sealed class JewelBankPlugIn :
             }
 
             var before = player.Inventory!.Items.ToDictionary(i => i, i => i.Durability);
-            var delivered = await GiveSinglesAsync(player, cfg, waiting.PendingCount).ConfigureAwait(false);
+            var delivered = await GiveSinglesAsync(player, cfg, waiting.PendingCount, boundSource: null).ConfigureAwait(false);
             if (delivered == 0)
             {
                 break;

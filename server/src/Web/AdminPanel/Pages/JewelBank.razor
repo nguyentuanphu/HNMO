@@ -1,6 +1,7 @@
 @page "/jewel-bank"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using System.Globalization
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.JewelBank
 @using HNMO.Web.AdminPanel.Properties
@@ -161,6 +162,43 @@ else
                 </div>
             }
             <button type="button" class="btn btn-outline-primary btn-sm" id="jb-run-import" disabled="@this._isImporting" @onclick="this.RunImportAsync" title="@Resources.JewelBankImportRunHint">@Resources.JewelBankImportRunButton</button>
+        </div>
+    </section>
+
+    <section class="card mb-3" id="jb-account">
+        <div class="card-body">
+            <h2 class="h5">@L("Account balances", "Số dư theo tài khoản")</h2>
+            <p class="text-muted small">@L("Free jewels can be withdrawn in game or on the website and can pay an escrow. Bound jewels stay with the account: they come out bound, in game only.", "Ngọc thường rút được trong game hoặc trên website và trả được giao dịch ký gửi. Ngọc đã khóa ở lại với tài khoản: rút ra vẫn khóa, chỉ trong game.")</p>
+            <div class="input-group input-group-sm mb-2" style="max-width: 420px;">
+                <input type="text" class="form-control" id="jb-account-login" placeholder="@L("Account login", "Tên tài khoản")" @bind="this._accountLogin" />
+                <button type="button" class="btn btn-outline-primary" id="jb-account-show" title="@L("Show this account's free and bound balances.", "Xem số dư thường và đã khóa của tài khoản này.")" @onclick="this.LoadAccountAsync">@L("Show", "Xem")</button>
+            </div>
+            @if (this._accountChecked && this._accountBalances is null)
+            {
+                <p class="text-muted mb-0" id="jb-account-none">@L("No account with that login.", "Không có tài khoản này.")</p>
+            }
+            else if (this._accountBalances is { } shown)
+            {
+                <table class="table table-sm align-middle mb-0" id="jb-account-balances">
+                    <thead>
+                        <tr>
+                            <th>@L("Jewel", "Ngọc")</th>
+                            <th>@L("Free", "Thường")</th>
+                            <th>@L("Bound", "Đã khóa")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (key, counts) in shown)
+                        {
+                            <tr>
+                                <td>@this.JewelName(key)</td>
+                                <td>@counts.Free.ToString("N0", CultureInfo.CurrentUICulture)</td>
+                                <td>@counts.Bound.ToString("N0", CultureInfo.CurrentUICulture)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
         </div>
     </section>
 

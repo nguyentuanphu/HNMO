@@ -13,7 +13,7 @@ interface JewelAccountResponse {
   state: {
     enabled: boolean;
     rules: { allowClearMasterSkills: boolean; clearMasterZen: number; clearMasterCoins: number; clearMasterCoinType: string };
-    jewels: { key: string; nameEn: string; nameVi: string; enabled: boolean; balance: number; maxCapacity: number }[];
+    jewels: { key: string; nameEn: string; nameVi: string; enabled: boolean; balance: number; maxCapacity: number; boundBalance?: number }[];
     pending: { id: string; key: string; quantity: number }[];
     event?: { result: string; textEn?: string; textVi?: string } | null;
   };
@@ -67,6 +67,19 @@ export async function mountJewelBankWidget(container: HTMLElement, creds: JewelB
       });
       row.append(lbl, btn);
       container.append(row);
+
+      // K3: the bound balance is shown, but it's taken out in game only (its jewels come out bound).
+      const bound = j.boundBalance ?? 0;
+      if (bound > 0) {
+        const bRow = document.createElement('p');
+        bRow.className = 'muted';
+        bRow.setAttribute('data-jb-bound', j.key);
+        bRow.textContent = tx(
+          `${j.nameEn} (bound): ${bound.toLocaleString()} — withdraw in game; they stay bound to this account.`,
+          `${j.nameVi} (đã khóa): ${bound.toLocaleString()} — rút trong game; ngọc vẫn khóa với tài khoản này.`,
+        );
+        container.append(bRow);
+      }
     }
 
     if (data.state.rules.allowClearMasterSkills && data.characters.length > 0) {

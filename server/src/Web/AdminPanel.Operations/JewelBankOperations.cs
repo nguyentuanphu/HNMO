@@ -50,6 +50,42 @@ public sealed class JewelBankOperations(
         return await context.GetRecentAssetOperationsAsync(maximumCount, JewelBankKinds, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Loads one account's Jewel Bank balances: per jewel key, the free balance and the bound balance (K3, kept under
+    /// <c>bound:&lt;key&gt;</c>). <c>null</c> when there is no such account.
+    /// </summary>
+    /// <param name="loginName">The account's login name.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The balances per jewel key, or <c>null</c>.</returns>
+    [NotExposedToAgents("Admin panel Jewel Bank account balance view only.")]
+    public async ValueTask<IReadOnlyDictionary<string, (int Free, int Bound)>?> LoadAccountBalancesAsync(
+        string loginName,
+        CancellationToken cancellationToken = default)
+    {
+        await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        var owner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var context = persistence.CreateNewPlayerContext(owner);
+        if (await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return null;
+        }
+
+        var result = new SortedDictionary<string, (int Free, int Bound)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (bankKey, count) in await context.GetJewelBankBalancesAsync(account.GetId(), cancellationToken).ConfigureAwait(false))
+        {
+            var (key, bound) = JewelBankEngine.SplitBankKey(bankKey);
+            var current = result.GetValueOrDefault(key);
+            result[key] = bound ? (current.Free, current.Bound + count) : (current.Free + count, current.Bound);
+        }
+
+        return result;
+    }
+
     /// <summary>Previews what importing legacy Jewel Bank JSON entries into the database would do without writing anything.</summary>
     /// <param name="fileName">Jewel Bank state file name.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
