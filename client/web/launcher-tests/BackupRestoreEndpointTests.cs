@@ -136,7 +136,9 @@ public class BackupRestoreEndpointTests
             using var host = new HttpClient();
             host.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
 
-            Assert.That(await UpdateApplier.PostRollbackRestoreAsync(host, port, backup.FileName), Is.True);
+            // SF1: this backup holds no database dump (no database here), so the endpoint answers dbRestored false: the files
+            // and the install id come back, but it is no way back for the updater.
+            Assert.That(await UpdateApplier.PostRollbackRestoreAsync(host, port, backup.FileName), Is.False);
             Assert.That(FolderIdentity.ReadInstallId(save), Is.EqualTo(ThisInstallId), "the folder's own id is back");
             Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"before\":\"update\"}"));
         }

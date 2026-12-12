@@ -933,6 +933,7 @@ internal sealed class HnmoUpdater
         catch (Exception ex)
         {
             this._logger.LogError(ex, "HNMO update failed before installing; nothing was changed.");
+            UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
             lock (this._gate)
             {
                 this._state = "failed";
@@ -954,8 +955,21 @@ internal sealed class HnmoUpdater
                 throw new InvalidOperationException($"The save game couldn't be backed up: {text}");
             }
 
+            // SF1: without a backup holding the database (pg_dump failed, or the database didn't answer) nothing is installed:
+            // a way back couldn't bring the save game back.
             using var document = JsonDocument.Parse(text);
-            return document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var name) ? name.GetString() : null;
+            var name = document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var n) ? n.GetString() : null;
+            if (string.IsNullOrEmpty(name))
+            {
+                throw new InvalidOperationException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
+            }
+
+            if (!document.RootElement.TryGetProperty("databaseDump", out var dump) || dump.ValueKind != JsonValueKind.True)
+            {
+                throw new InvalidOperationException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
+            }
+
+            return name;
         }
         catch (HttpRequestException ex)
         {
@@ -1186,7 +1200,11 @@ internal static class UpdateApplier
         var saveDir = Path.Combine(plan.Root, "save");
         var log = Path.Combine(saveDir, "logs", "update.log");
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
-        void Log(string text) => File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {text}{Environment.NewLine}");
+        void Log(string text)
+        {
+            MarkProgress(); // each step is progress (SF3)
+            File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {text}{Environment.NewLine}");
+        }
 
         Log($"Update {plan.FromVersion} → {plan.ToVersion}: waiting for HNMO to stop.");
         await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
@@ -1330,8 +1348,17 @@ internal static class UpdateApplier
     /// <summary>How many installers may try to put the old version back before HNMO stops trying by itself (M2).</summary>
     internal const int MaxRollBackAttempts = 2;
 
-    /// <summary>Gets how long an installer may hold its lock before it counts as one that can't be checked (S2): longer than any installer's work.</summary>
-    internal static TimeSpan StuckInstallerAfter => TimeSpan.FromMinutes(30) + StartTimeout;
+    /// <summary>
+    /// Gets how long an installer may make no progress before its lock counts as one that can't be checked (S2, SF3). The
+    /// installer writes the time into <see cref="RunnerLockSinceFileName"/> at each step and in each wait (every few seconds),
+    /// so this is "nothing moved for half an hour", not the length of its whole run (its waits add up to about 49 minutes).
+    /// </summary>
+    internal static TimeSpan StuckInstallerAfter => TimeSpan.FromMinutes(30);
+
+    /// <summary>A progress time this far in the future (the clock went back) counts as stale too.</summary>
+    internal static readonly TimeSpan FutureProgressTolerance = TimeSpan.FromMinutes(2);
+
+    private static string? s_progressFile;
 
     /// <summary>The exit code of a start that found a way back that failed too often (the tray and start-hnmo.sh show their own message for it).</summary>
     internal const int RollBackStoppedExitCode = 75;
@@ -1517,7 +1544,11 @@ internal static class UpdateApplier
     {
         var root = Path.GetFullPath(Path.Combine(updateFolder, "..", "..", ".."));
         var saveDir = Path.Combine(root, "save");
-        void Log(string text) => AppendUpdateLog(saveDir, text);
+        void Log(string text)
+        {
+            MarkProgress(); // each step is progress (SF3)
+            AppendUpdateLog(saveDir, text);
+        }
 
         var attempt = 0;
         try
@@ -1616,7 +1647,7 @@ internal static class UpdateApplier
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
                 if (startLock is not null && FindStartedByInstaller(root) == folder)
                 {
-                    WriteHeartbeat(folder); // only after a healthy check (M1)
+                    WriteHeartbeat(folder, ReadVerifyMarker(folder)?.StartedUtcTicks ?? 0); // only after a healthy check (M1)
                     if (!IsRunnerInUse(root) && TryConfirm(root, folder, $"HNMO {HnmoUpdater.ReadVersion(root)} runs and its installer stopped before it said so: this HNMO confirmed the update itself."))
                     {
                         return folder; // N-c: nothing more is written for it
@@ -1699,7 +1730,7 @@ internal static class UpdateApplier
 
     /// <summary>
     /// Whether the new version of an unconfirmed update answered on both of its ports after its installer started it: its
-    /// heartbeat, written only after a healthy check (M1), at or after the start in the marker. Nothing else counts:
+    /// heartbeat, written only after a healthy check (M1), naming the start in the marker. Nothing else counts:
     /// database writes, how long it ran or the time of day never tell a good version.
     /// </summary>
     /// <param name="updateFolder">The update.</param>
@@ -1710,7 +1741,7 @@ internal static class UpdateApplier
         try
         {
             var heartbeat = Path.Combine(updateFolder, HeartbeatFileName);
-            return File.Exists(heartbeat) && long.TryParse(File.ReadAllText(heartbeat).Trim(), out var ticks) && ticks >= marker.StartedUtcTicks;
+            return File.Exists(heartbeat) && long.TryParse(File.ReadAllText(heartbeat).Trim(), out var ticks) && ticks == marker.StartedUtcTicks;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1718,11 +1749,12 @@ internal static class UpdateApplier
         }
     }
 
-    private static void WriteHeartbeat(string updateFolder)
+    private static void WriteHeartbeat(string updateFolder, long startedUtcTicks)
     {
         try
         {
-            File.WriteAllText(Path.Combine(updateFolder, HeartbeatFileName), DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // The start it belongs to (the marker's StartedUtcTicks), compared for equality: no clock is compared (nit b).
+            File.WriteAllText(Path.Combine(updateFolder, HeartbeatFileName), startedUtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1791,7 +1823,8 @@ internal static class UpdateApplier
     /// <summary>
     /// Whether HNMO must not start its game server yet (M1): the old files of an update are back but the save game from
     /// before it isn't: old programs never run on the new version's database. The installer (or the host, on the control
-    /// page) restores it, then starts the game server.
+    /// page) restores it, then starts the game server. No Start runs it before that, an installer's either (nit a): the
+    /// restore itself marks the save as back (<see cref="SaveRestored"/>).
     /// </summary>
     /// <param name="root">The HNMO folder.</param>
     /// <returns>The backup to restore, or <c>null</c>.</returns>
@@ -1816,31 +1849,150 @@ internal static class UpdateApplier
         return null;
     }
 
-    /// <summary>The host restored a backup on the control page: an update waiting for its save game from before is settled (S-D).</summary>
+    /// <summary>
+    /// A backup was restored through the control page (by the host, or by an installer going back): an update waiting for
+    /// its save game from before takes it only when it is that save game (SF2): the plan's backup, or a backup of this
+    /// folder made before the update started. Under an installer the marker only says so (<c>SaveBack</c>, so its Start can
+    /// run the game server; nit a) and the installer settles it; without one it is settled here.
+    /// </summary>
     /// <param name="root">The HNMO folder.</param>
-    /// <returns>Whether one was settled.</returns>
-    internal static bool SaveRestoredByHost(string root)
+    /// <param name="fileName">The backup restored (in save/backups).</param>
+    /// <param name="fromOtherFolder">Whether that backup is another folder's (looked at before the restore).</param>
+    /// <returns>Whether an update took it.</returns>
+    internal static bool SaveRestored(string root, string fileName, bool fromOtherFolder)
     {
         var updates = Path.Combine(root, "save", "updates");
-        var settled = false;
-        if (!Directory.Exists(updates) || IsRunnerInUse(root))
+        var saveDir = Path.Combine(root, "save");
+        var taken = false;
+        if (!Directory.Exists(updates))
         {
-            return false; // an installer's own restore: the installer settles it
+            return false;
         }
 
+        var installerRuns = IsRunnerInUse(root);
         foreach (var folder in Directory.EnumerateDirectories(updates))
         {
-            if (ReadVerifyMarker(folder) is { Confirmed: false, Started: true, FilesBack: true, SaveBack: false } marker)
+            if (ReadVerifyMarker(folder) is not { Confirmed: false, Started: true, FilesBack: true, SaveBack: false } marker)
             {
-                WriteVerifyMarker(folder, marker with { SaveBack = true });
-                AppendUpdateLog(Path.Combine(root, "save"), $"The host restored a backup: the update {marker.FromVersion} → {marker.ToVersion} is settled.");
-                WriteResult(Path.Combine(root, "save"), "rolled-back", $"HNMO {marker.FromVersion} is back from the update to {marker.ToVersion}, with the save game the host restored.");
-                DeleteVerifyState(folder);
-                settled = true;
+                continue;
             }
+
+            var wanted = ReadPlan(folder)?.BackupZip;
+            if (!IsSaveFromBefore(fileName, fromOtherFolder, wanted, marker))
+            {
+                AppendUpdateLog(saveDir, $"{fileName} was restored, but it isn't the save game from before the update {marker.FromVersion} → {marker.ToVersion} ({wanted ?? "a backup of this folder made before it"}): the game server keeps waiting.");
+                continue;
+            }
+
+            WriteVerifyMarker(folder, marker with { SaveBack = true });
+            taken = true;
+            if (installerRuns)
+            {
+                AppendUpdateLog(saveDir, $"{fileName} (the save game from before the update) is back.");
+                continue; // the installer that goes back settles it
+            }
+
+            AppendUpdateLog(saveDir, $"The host restored {fileName}, the save game from before the update {marker.FromVersion} → {marker.ToVersion}: it is settled.");
+            WriteResult(saveDir, "rolled-back", $"HNMO {marker.FromVersion} is back from the update to {marker.ToVersion}, with the save game from before it ({fileName}).");
+            DeleteVerifyState(folder);
         }
 
-        return settled;
+        return taken;
+    }
+
+    /// <summary>Whether a restored backup is the save game from before an update (SF2).</summary>
+    /// <param name="fileName">The backup restored.</param>
+    /// <param name="fromOtherFolder">Whether it is another folder's.</param>
+    /// <param name="planBackup">The backup the updater made before the update.</param>
+    /// <param name="marker">The update's marker.</param>
+    /// <returns><c>true</c> for the plan's backup, or a backup of this folder made before the update started.</returns>
+    internal static bool IsSaveFromBefore(string fileName, bool fromOtherFolder, string? planBackup, VerifyMarker marker)
+    {
+        if (planBackup is { Length: > 0 } && string.Equals(fileName, planBackup, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return !fromOtherFolder && marker.StartedUtcTicks > 0 && BackupTimeUtc(fileName) is { } made && made.Ticks < marker.StartedUtcTicks;
+    }
+
+    /// <summary>When a backup was made, from its name (hnmo-backup-yyyyMMdd-HHmmss.zip, Sydney time; in the repeated hour the later instant).</summary>
+    /// <param name="fileName">The backup's name.</param>
+    /// <returns>The time (UTC), or <c>null</c> for another name.</returns>
+    internal static DateTime? BackupTimeUtc(string fileName)
+    {
+        const string Prefix = "hnmo-backup-";
+        if (!fileName.StartsWith(Prefix, StringComparison.Ordinal) || !fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+            || !DateTime.TryParseExact(fileName[Prefix.Length..^4], "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        TimeZoneInfo zone;
+        try
+        {
+            zone = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            zone = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
+        }
+
+        if (zone.IsInvalidTime(local))
+        {
+            return null;
+        }
+
+        // An ambiguous time is read as standard time: the later of the two instants, so "before the update" stays true.
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone);
+    }
+
+    /// <summary>
+    /// What still runs for an update a start can't go back from yet (S1, nit d), for the console and save/logs/update.log:
+    /// HNMO's own programs, or another program on HNMO's web port.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="updateFolder">The update.</param>
+    /// <param name="marker">Its marker.</param>
+    /// <returns>The message (also written to update.log).</returns>
+    internal static string ReportStillRunning(string root, string updateFolder, VerifyMarker? marker)
+    {
+        var plan = ReadPlan(updateFolder);
+        var ours = HnmoProcessesOf(root);
+        string message;
+        if (ours.Count == 0 && plan is not null && IsListening(plan.WebPort))
+        {
+            var owner = PortOwner.Describe(plan.WebPort);
+            message = $"Port {plan.WebPort} (HNMO's web port) is used by another program{(owner is null ? string.Empty : $": {owner}")}, not by this HNMO. Close it, then start HNMO again"
+                + (marker is { FilesBack: false } ? $" (the update {marker.FromVersion} → {marker.ToVersion} isn't confirmed: HNMO then goes back to {marker.FromVersion})." : ".");
+        }
+        else if (marker is { FilesBack: true })
+        {
+            var zip = plan?.BackupZip ?? "the backup from before the update";
+            message = $"HNMO {marker.FromVersion} is already running in this folder; its game server waits until {zip} (the save game from before the update to {marker.ToVersion}) is restored on the control page.";
+        }
+        else
+        {
+            var names = string.Join(", ", ours.Select(DescribeProcess).Where(n => n is not null));
+            message = $"HNMO is still running in this folder ({(names.Length > 0 ? names : $"port {plan?.WebPort}")}) but doesn't answer yet (update {marker?.FromVersion} → {marker?.ToVersion} not confirmed); this start ends. "
+                + $"If it never answers, stop it (\"Stop HNMO\", or end those programs) and start again: HNMO then goes back to {marker?.FromVersion}.";
+        }
+
+        AppendUpdateLog(Path.Combine(root, "save"), message);
+        return message;
+    }
+
+    private static string? DescribeProcess(int id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            return $"{process.ProcessName} #{id}";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static UpdatePlan? ReadPlan(string updateFolder)
@@ -1990,7 +2142,8 @@ internal static class UpdateApplier
             var taken = File.Exists(since) && long.TryParse(File.ReadAllText(since).Trim(), out var ticks)
                 ? new DateTime(ticks, DateTimeKind.Utc)
                 : File.GetLastWriteTimeUtc(Path.Combine(runner, RunnerLockFileName));
-            return DateTime.UtcNow - taken;
+            var age = DateTime.UtcNow - taken;
+            return age < -FutureProgressTolerance ? TimeSpan.MaxValue : age; // a time from the future proves nothing (nit c)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -2020,7 +2173,7 @@ internal static class UpdateApplier
         }
     }
 
-    private static void AppendUpdateLog(string saveDir, string text)
+    internal static void AppendUpdateLog(string saveDir, string text)
     {
         try
         {
@@ -2195,17 +2348,29 @@ internal static class UpdateApplier
         var held = HoldLock(Path.Combine(runnerFolder, RunnerLockFileName), TimeSpan.FromSeconds(5));
         if (held is not null)
         {
-            try
-            {
-                File.WriteAllText(Path.Combine(runnerFolder, RunnerLockSinceFileName), DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // the lock file's own time tells it then
-            }
+            s_progressFile = Path.Combine(runnerFolder, RunnerLockSinceFileName);
+            MarkProgress();
         }
 
         return held;
+    }
+
+    /// <summary>The installer (holding its lock) says it is still moving: the time goes into <see cref="RunnerLockSinceFileName"/> (SF3).</summary>
+    internal static void MarkProgress()
+    {
+        if (s_progressFile is not { } file)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(file, DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the lock file's own time tells it then
+        }
     }
 
     /// <summary>
@@ -2292,6 +2457,7 @@ internal static class UpdateApplier
             }
 
             mutex.Dispose();
+            MarkProgress();
             await Task.Delay(500).ConfigureAwait(false);
         }
     }
@@ -2716,6 +2882,7 @@ internal static class UpdateApplier
 
     private static async Task WaitForExitAsync(int processId)
     {
+        MarkProgress(); // at most 3 minutes without a mark
         try
         {
             using var process = Process.GetProcessById(processId);
@@ -2733,6 +2900,7 @@ internal static class UpdateApplier
         var until = DateTime.UtcNow.AddMinutes(2);
         while (DateTime.UtcNow < until && ports.Any(IsListening))
         {
+            MarkProgress();
             await Task.Delay(1000).ConfigureAwait(false);
         }
     }
@@ -2756,6 +2924,7 @@ internal static class UpdateApplier
         var until = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < until)
         {
+            MarkProgress();
             await Task.Delay(StartHnmoForTests is null ? 3000 : 100).ConfigureAwait(false);
             try
             {
@@ -2779,6 +2948,7 @@ internal static class UpdateApplier
         var until = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < until)
         {
+            MarkProgress();
             await Task.Delay(StartHnmoForTests is null ? 3000 : 100).ConfigureAwait(false);
             try
             {
@@ -2842,11 +3012,25 @@ internal static class UpdateApplier
     /// <param name="http">A client with the host secret.</param>
     /// <param name="webPort">The launcher's port.</param>
     /// <param name="zip">The backup's file name in save/backups.</param>
-    /// <returns>Whether the restore succeeded.</returns>
+    /// <returns>Whether the restore succeeded, its database included.</returns>
     internal static async Task<bool> PostRollbackRestoreAsync(HttpClient http, int webPort, string zip)
     {
         using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup" }).ConfigureAwait(false);
-        return restore.IsSuccessStatusCode;
+        if (!restore.IsSuccessStatusCode)
+        {
+            return false;
+        }
+
+        // SF1: the files alone (a backup without its database dump: 200 with dbRestored false) are no way back.
+        try
+        {
+            using var answer = JsonDocument.Parse(await restore.Content.ReadAsStringAsync().ConfigureAwait(false));
+            return answer.RootElement.TryGetProperty("dbRestored", out var db) && db.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static void WriteResult(string saveDir, string state, string message)

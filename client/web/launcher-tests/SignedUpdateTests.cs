@@ -621,6 +621,7 @@ public class SignedUpdateTests
         }
 
         Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.HeartbeatFileName)), Is.True, "it answered: its heartbeat says so");
+        Assert.That(UpdateApplier.HasHealthyHeartbeat(folder, UpdateApplier.ReadVerifyMarker(folder)!), Is.True, "nit b: it names this start");
         installer.Dispose();
         using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
         {
@@ -770,6 +771,8 @@ public class SignedUpdateTests
         Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack));
 
         File.WriteAllText(heartbeat, startedAt.AddSeconds(20).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack), "nit b: a time, even a later one, isn't the start it belongs to");
+        File.WriteAllText(heartbeat, startedAt.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
         this.SetInstalledVersion("1.0.6");
         Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack), "the files installed aren't the new version's");
         this.SetInstalledVersion("1.0.7");
@@ -817,12 +820,10 @@ public class SignedUpdateTests
         Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RestoreNeeded));
         Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.True, "kept until the save game is back");
 
-        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
-        {
-            Assert.That(UpdateApplier.SaveRestoredByHost(this._root), Is.False, "an installer's own restore: the installer settles it");
-        }
-
-        Assert.That(UpdateApplier.SaveRestoredByHost(this._root), Is.True);
+        Assert.That(UpdateApplier.SaveRestored(this._root, "hnmo-backup-20990101-000000.zip", fromOtherFolder: false), Is.False, "SF2: a backup made after the update started");
+        Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.EqualTo("before-1.0.7.zip"), "the game server still waits");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("isn't the save game from before the update"));
+        Assert.That(UpdateApplier.SaveRestored(this._root, "before-1.0.7.zip", fromOtherFolder: false), Is.True);
         Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.Null);
         Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None));
         Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("rolled-back"));
@@ -833,6 +834,216 @@ public class SignedUpdateTests
         UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { RollBackAttempts = UpdateApplier.MaxRollBackAttempts });
         Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.Null, "files not back: nothing held");
         Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "files not back: still stops (M2)");
+    }
+
+    [Test]
+    public async Task AWayBackWhoseRestoreBringsNoDatabaseIsNoWayBackAsync()
+    {
+        // SF1: the restore answered 200 but without the database (a backup without its dump): the files alone are no way
+        // back. The try counts, the marker stays (files back, save not), so the game server stays held and the next start
+        // tries again; the game server is never started.
+        foreach (var answer in new[] { """{"ok":true,"dbRestored":false}""", "{}" })
+        {
+            var (folder, plan) = this.UnconfirmedUpdate();
+            UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+            var requests = await this.RollBackWithStandInAsync(folder, plan, answer, exitCode: 1);
+            Assert.That(requests, Has.Some.Contain("/api/control/restore"), answer);
+            Assert.That(requests, Has.None.Contain("/api/control/start"), "no game server on the newer database: " + answer);
+            var marker = UpdateApplier.ReadVerifyMarker(folder)!;
+            Assert.That((marker.FilesBack, marker.SaveBack), Is.EqualTo((true, false)), answer);
+            Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("failed"), answer);
+        }
+    }
+
+    [Test]
+    public async Task AnUpdateWhoseBackupHoldsNoDatabaseChangesNothingAsync()
+    {
+        // SF1: the backup before the update must hold the database; without it (or without a backup file) nothing installs.
+        var cases = new (string Answer, string Says)[]
+        {
+            ("""{"backup":{"fileName":"hnmo-backup-20261213-010000.zip"},"databaseDump":false}""", "holds no copy of the database"),
+            ("""{"backup":{"fileName":"hnmo-backup-20261213-010000.zip"}}""", "holds no copy of the database"),
+            ("""{"backup":{},"databaseDump":true}""", "wasn't made"),
+        };
+        foreach (var (answer, says) in cases)
+        {
+            var key = TestKey.Create();
+            this.Install("1.0.2", BaseFiles(), key);
+            var hub = new Hub(Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key))
+            {
+                Control = path => path == "/api/control/backup" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer) } : null,
+            };
+            var updater = this.Updater(hub, key);
+            Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+            var before = this.Snapshot(); // after the check, which keeps its state in the save folder
+
+            // Held: if the check ever let it through, no installer could start from a test.
+            using var held = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"));
+            var stopped = false;
+            Assert.That(updater.Start(() => { stopped = true; return Task.CompletedTask; }).Ok, Is.True);
+            UpdateStatus status;
+            var until = DateTime.UtcNow.AddSeconds(30);
+            do
+            {
+                await Task.Delay(100);
+                status = await updater.StatusAsync(false, CancellationToken.None);
+            }
+            while (status.State is "downloading" or "installing" && DateTime.UtcNow < until);
+
+            Assert.That(status.State, Is.EqualTo("failed"), answer);
+            Assert.That(status.Message, Does.Contain(says).And.Contain("Nothing was changed"), answer);
+            Assert.That(stopped, Is.False, "HNMO was never stopped: " + answer);
+            Assert.That(File.Exists(Path.Combine(this._save, "updates", "1.0.3", "plan.json")), Is.False, "no plan: " + answer);
+            Assert.That(this.Snapshot(), Is.EqualTo(before), "the installed files: " + answer);
+            Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain(says), answer);
+        }
+    }
+
+    [Test]
+    public void OnlyTheSaveGameFromBeforeSettlesAnUpdateWaitingForIt()
+    {
+        // SF2: the plan's backup, or this folder's own backup made before the update started; never a newer one or another
+        // folder's. Under an installer the restore only marks the save as back (nit a): the installer settles it.
+        var started = DateTimeOffset.UtcNow.AddHours(-1);
+        var older = ControlOperations.CreateBackupFileName(started.AddMinutes(-30));
+        var newer = ControlOperations.CreateBackupFileName(started.AddMinutes(10));
+        var marker = new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion, 1, "1.0.6", "1.0.7", Started: true, FilesBack: true, StartedUtcTicks: started.UtcTicks);
+        Assert.That(UpdateApplier.IsSaveFromBefore("before-1.0.7.zip", fromOtherFolder: true, "before-1.0.7.zip", marker), Is.True, "the plan's own backup, even when it looks foreign (#582)");
+        Assert.That(UpdateApplier.IsSaveFromBefore(older, fromOtherFolder: false, "before-1.0.7.zip", marker), Is.True);
+        Assert.That(UpdateApplier.IsSaveFromBefore(older, fromOtherFolder: true, "before-1.0.7.zip", marker), Is.False, "another folder's");
+        Assert.That(UpdateApplier.IsSaveFromBefore(newer, fromOtherFolder: false, "before-1.0.7.zip", marker), Is.False, "made after the update started");
+        Assert.That(UpdateApplier.IsSaveFromBefore("my-copy.zip", fromOtherFolder: false, "before-1.0.7.zip", marker), Is.False, "no time in its name");
+        Assert.That(UpdateApplier.IsSaveFromBefore(older, fromOtherFolder: false, "before-1.0.7.zip", marker with { StartedUtcTicks = 0 }), Is.False, "no start time: only the plan's");
+
+        var (folder, plan) = this.UnconfirmedUpdate();
+        this.SetInstalledVersion("1.0.6");
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, StartedUtcTicks = started.UtcTicks });
+        Assert.That(UpdateApplier.SaveRestored(this._root, newer, fromOtherFolder: false), Is.False);
+        Assert.That(UpdateApplier.SaveRestored(this._root, older, fromOtherFolder: true), Is.False);
+        Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.EqualTo("before-1.0.7.zip"), "still held");
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
+        {
+            Assert.That(UpdateApplier.SaveRestored(this._root, "before-1.0.7.zip", fromOtherFolder: false), Is.True);
+            Assert.That(UpdateApplier.IsSaveRestorePending(this._root), Is.Null, "nit a: the installer's Start may run the game server now");
+            Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.True, "the installer settles it");
+            Assert.That(File.Exists(Path.Combine(this._save, "updates", "last.json")), Is.False);
+        }
+
+        (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, StartedUtcTicks = started.UtcTicks });
+        Assert.That(UpdateApplier.SaveRestored(this._root, older, fromOtherFolder: false), Is.True, "the host's own older backup");
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False, "settled");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("rolled-back").And.Contain(older));
+    }
+
+    [Test]
+    public async Task NoStartRunsTheGameServerBeforeTheSaveGameIsBackAnInstallersEitherAsync()
+    {
+        // Nit a: a host Start while the installer waits for the old version's web page (files back, save not) is refused
+        // too; the installer's restore marks the save as back first.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        this.SetInstalledVersion("1.0.6");
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true });
+        var options = new LauncherOptions { Enabled = true, SavePath = this._save, ServerPath = Path.Combine(this._root, "server"), PostgresPath = Path.Combine(this._root, "postgres", "bin") };
+        var launcher = new GameLauncher(options, Path.Combine(this._root, "web"), new NoLifetime(), NullLogger<GameLauncher>.Instance);
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
+        {
+            await launcher.StartGameAsync();
+            Assert.That(launcher.LastError, Does.Contain("before-1.0.7.zip"), "under the installer too");
+        }
+    }
+
+    private sealed class NoLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
+    [Test]
+    public void AnInstallerThatMovesIsNeverStuckAndATimeFromTheFutureProvesNothing()
+    {
+        // SF3: the age is the time since the installer's last step or wait (it marks progress), not since it began. Nit c:
+        // a progress time from the future (the clock went back) counts as stale.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: false));
+        var runner = Path.Combine(this._save, "updates", "runner");
+        var since = Path.Combine(runner, UpdateApplier.RunnerLockSinceFileName);
+        string Ticks(DateTime time) => time.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        using (UpdateApplier.HoldRunnerLock(runner))
+        {
+            File.WriteAllText(since, Ticks(DateTime.UtcNow.AddMinutes(-49)));
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "49 minutes without a step");
+            UpdateApplier.MarkProgress();
+            Assert.That(UpdateApplier.RunnerLockAge(this._root), Is.LessThan(TimeSpan.FromMinutes(1)));
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.Installing), "it moved: a long run isn't stuck");
+
+            File.WriteAllText(since, Ticks(DateTime.UtcNow.AddMinutes(1)));
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.Installing), "a minute ahead: clocks differ a little");
+            File.WriteAllText(since, Ticks(DateTime.UtcNow.AddHours(5)));
+            Assert.That(UpdateApplier.RunnerLockAge(this._root), Is.EqualTo(TimeSpan.MaxValue));
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "five hours ahead: stale");
+        }
+    }
+
+    [Test]
+    public void AStartThatEndsUnderARunningVersionSaysWhatRunsInTheLogToo()
+    {
+        // Nit d: the message goes to update.log too (a start from the tray has no console); another program on HNMO's web
+        // port is named as not HNMO's; a second start while the old version waits for its save game says that.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        using (new FakeHnmo(plan.WebPort))
+        {
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.NewVersionRunning));
+            var message = UpdateApplier.ReportStillRunning(this._root, folder, UpdateApplier.ReadVerifyMarker(folder));
+            Assert.That(message, Does.Contain($"Port {plan.WebPort}").And.Contain("not by this HNMO").And.Contain("goes back to 1.0.6"));
+            Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain(message));
+
+            UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, RollBackAttempts = 2 });
+            var waiting = UpdateApplier.ReportStillRunning(this._root, folder, UpdateApplier.ReadVerifyMarker(folder));
+            Assert.That(waiting, Does.Contain("not by this HNMO").And.Not.Contain("goes back"), "files back: nothing goes back any more");
+        }
+    }
+
+    [Test]
+    public void TheGameServerOfAVersionWaitingForItsSaveGameIsNamedWithTheBackup()
+    {
+        // Nit d: a second start while HNMO 1.0.6 runs with its game server held names the backup to restore.
+        var marker = new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion, 1, "1.0.6", "1.0.7", Started: true, FilesBack: true, RollBackAttempts: 2);
+        var (folder, _) = this.UnconfirmedUpdate();
+        var source = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "ping.exe") : "/bin/sleep";
+        var target = Path.Combine(this._root, "web", Path.GetFileName(source));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Copy(source, target, true);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+        }
+
+        var info = new ProcessStartInfo(target) { UseShellExecute = false, RedirectStandardOutput = true };
+        foreach (var argument in OperatingSystem.IsWindows() ? new[] { "-n", "60", "127.0.0.1" } : ["60"])
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var running = Process.Start(info)!;
+        try
+        {
+            var message = UpdateApplier.ReportStillRunning(this._root, folder, marker);
+            Assert.That(message, Does.Contain("HNMO 1.0.6 is already running").And.Contain("before-1.0.7.zip").And.Not.Contain("goes back"));
+        }
+        finally
+        {
+            running.Kill();
+            running.WaitForExit();
+        }
     }
 
     [Test]
@@ -968,17 +1179,22 @@ public class SignedUpdateTests
     }
 
     /// <summary>Runs the way back with a stand-in HNMO on the plan's ports; returns the requests it got.</summary>
-    private async Task<List<string>> RollBackWithStandInAsync(string folder, UpdatePlan plan)
+    private async Task<List<string>> RollBackWithStandInAsync(string folder, UpdatePlan plan, string? restoreAnswer = null, int exitCode = 0)
     {
         FakeHnmo? web = null, admin = null;
         UpdateApplier.StartHnmoForTests = _ =>
         {
             web = new FakeHnmo(plan.WebPort);
+            if (restoreAnswer is not null)
+            {
+                web.RestoreAnswer = restoreAnswer;
+            }
+
             admin = new FakeHnmo(plan.AdminPort);
         };
         try
         {
-            Assert.That(await UpdateApplier.RollBackUnconfirmedAsync(folder, int.MaxValue), Is.EqualTo(0));
+            Assert.That(await UpdateApplier.RollBackUnconfirmedAsync(folder, int.MaxValue), Is.EqualTo(exitCode));
             return web?.Requests.ToList() ?? [];
         }
         finally
@@ -1006,6 +1222,9 @@ public class SignedUpdateTests
         public int Port { get; }
 
         public System.Collections.Concurrent.ConcurrentQueue<string> Requests { get; } = new();
+
+        /// <summary>Gets or sets the answer to /api/control/restore (a real HNMO says whether the database came back).</summary>
+        public string RestoreAnswer { get; set; } = """{"ok":true,"dbRestored":true}""";
 
         public static int FreePort()
         {
@@ -1061,7 +1280,8 @@ public class SignedUpdateTests
                                 await reader.ReadAsync(new char[length], 0, length).ConfigureAwait(false);
                             }
 
-                            var answer = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                            var body = line.Contains("/api/control/restore", StringComparison.Ordinal) ? this.RestoreAnswer : "{}";
+                            var answer = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
                             await stream.WriteAsync(answer).ConfigureAwait(false);
                         }
                         catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
@@ -1654,8 +1874,16 @@ public class SignedUpdateTests
 
         public Action<JsonObject>? ChangeHubMetadata { get; init; }
 
+        /// <summary>Gets the answer to the launcher's own /api/control/* calls the updater makes (the backup), if any.</summary>
+        public Func<string, HttpResponseMessage?>? Control { get; init; }
+
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
+            if (request.RequestUri!.AbsolutePath.StartsWith("/api/control/", StringComparison.Ordinal) && this.Control?.Invoke(request.RequestUri.AbsolutePath) is { } control)
+            {
+                return control;
+            }
+
             this.Requests++;
             this.Hosts.Add(request.RequestUri!.Host);
             if (request.RequestUri.AbsolutePath == "/api/update-check")

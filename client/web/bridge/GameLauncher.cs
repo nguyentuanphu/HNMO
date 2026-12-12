@@ -414,9 +414,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
-            if (!UpdateApplier.IsRunnerInUse(root) && UpdateApplier.IsSaveRestorePending(root) is { } pendingRestore)
+            if (UpdateApplier.IsSaveRestorePending(root) is { } pendingRestore)
             {
-                // M1: never this version's game server on the database of the newer one it went back from.
+                // M1: never this version's game server on the database of the newer one it went back from, an installer's
+                // Start either (nit a): the restore marks the save as back first (UpdateApplier.SaveRestored).
                 this.LastError = $"Restore the backup {pendingRestore} (from before the update) on the control page first: this version's game server never runs on the newer version's database.";
                 logger.LogWarning("{Message}", this.LastError);
                 return;

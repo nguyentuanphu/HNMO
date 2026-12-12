@@ -553,9 +553,10 @@ internal static class ControlEndpoints
                 }
 
                 var cfg = MaintenanceSettings.Load(saveDir);
-                var backup = ControlOperations.CreateBackupZip(saveDir, File.Exists(dumpPath) ? dumpPath : null);
+                var databaseDump = File.Exists(dumpPath); // the updater starts no update without it (SF1)
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                return Results.Ok(new { backup, summary });
+                return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
             {
@@ -614,8 +615,10 @@ internal static class ControlEndpoints
 
             try
             {
-                // Asked before anything stops: a backup from another folder needs the host's choice of install id.
-                if (choice == InstallIdChoice.NotGiven && ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder)
+                // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
+                // before the restore, which may take the backup's install id (an update waiting for its save game asks; SF2).
+                var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder;
+                if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
                 {
                     return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
                 }
@@ -647,8 +650,9 @@ internal static class ControlEndpoints
 
                 if (dbRestored)
                 {
-                    // An update whose save game from before was waiting for this is settled (its game server may start).
-                    UpdateApplier.SaveRestoredByHost(Path.GetFullPath(Path.Combine(contentRoot, "..")));
+                    // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
+                    // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
+                    UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
