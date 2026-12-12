@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nito.AsyncEx.Synchronous;
+using HNMO.Interfaces;
 using Npgsql;
 
 /// <summary>
@@ -117,8 +118,54 @@ public static class ConnectionConfigurator
         where TContext : DbContext
     {
         Provider.Initialization?.WaitWithoutException();
-        return WithLockTimeout(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
+        return Effective(typeof(TContext), Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
     }
+
+    /// <summary>
+    /// Gets whether the configured connection string of the specified context type sets its pool size itself.
+    /// </summary>
+    /// <typeparam name="TContext">The type of the context.</typeparam>
+    /// <returns><c>true</c>, if the host set the pool size.</returns>
+    public static bool HostSetsPoolSize<TContext>()
+        where TContext : DbContext
+    {
+        Provider.Initialization?.WaitWithoutException();
+        return DatabaseConnectionLimits.SetsPoolSize(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString);
+    }
+
+    /// <summary>
+    /// Gets the pool size which a connection string of the specified context type gets, unless it sets one itself.
+    /// The pools of all contexts of one program stay well below the connections the HNMO folder's PostgreSQL allows,
+    /// see <see cref="DatabaseConnectionLimits"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <returns>The pool size.</returns>
+    public static int PoolSizeFor(Type contextType)
+    {
+        if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
+        {
+            return DatabaseConnectionLimits.AccountPoolSize;
+        }
+
+        if (contextType.IsAssignableTo(typeof(ConfigurationContext))
+            || contextType.IsAssignableTo(typeof(FriendContext))
+            || contextType.IsAssignableTo(typeof(GuildContext)))
+        {
+            return DatabaseConnectionLimits.SmallPoolSize;
+        }
+
+        return DatabaseConnectionLimits.MainPoolSize;
+    }
+
+    /// <summary>
+    /// The connection string a context of the specified type connects with: the configured one, with the pool size of
+    /// its kind (unless it sets one) and the lock timeout (unless it sets one).
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="connectionString">The configured connection string.</param>
+    /// <returns>The connection string.</returns>
+    public static string Effective(Type contextType, string connectionString)
+        => WithLockTimeout(DatabaseConnectionLimits.WithPoolSize(connectionString, PoolSizeFor(contextType)));
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
     public const int DefaultLockTimeoutMs = 10_000;
@@ -194,7 +241,7 @@ public static class ConnectionConfigurator
             switch (setting.DatabaseEngine)
             {
                 case DatabaseEngine.Npgsql:
-                    optionsBuilder.UseNpgsql(WithLockTimeout(setting.ConnectionString!));
+                    optionsBuilder.UseNpgsql(Effective(type, setting.ConnectionString!));
                     optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
                     optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
                     return;

@@ -753,17 +753,68 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._progress?.SetPhase(LaunchPhase.StartingDatabase, "Starting the database");
         logger.LogInformation("Starting the database on port {Port}...", options.DatabasePort);
         var logFile = Path.Combine(this.LogDirectory, "database.log");
-        // Only reachable from this computer.
-        var settings = $"-p {options.DatabasePort} -c listen_addresses=127.0.0.1";
-        if (!OperatingSystem.IsWindows())
+        Task StartAsync(bool withConnectionLimit)
         {
-            // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
-            settings += $" -c unix_socket_directories='{this.DatabaseDirectory}'";
+            var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, withConnectionLimit);
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken));
         }
-        await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken)).ConfigureAwait(false);
+
+        InvalidOperationException? limitFailure = null;
+        try
+        {
+            await StartAsync(withConnectionLimit: true).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            limitFailure = ex;
+        }
+
+        if (limitFailure is not null)
+        {
+            if (await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
+            {
+                // It runs (pg_ctl gave up waiting, for example): not a limit problem, so it fails as before.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(limitFailure);
+            }
+
+            // A computer whose system limits (shared memory, semaphores) don't allow the higher connection limit still
+            // starts its database, with PostgreSQL's own limit; the game servers' pools then queue a bit sooner.
+            logger.LogWarning(limitFailure, "The database didn't start with max_connections={MaxConnections}; starting it with PostgreSQL's default instead.", DatabaseConnectionLimits.ServerMaxConnections);
+            await StartAsync(withConnectionLimit: false).ConfigureAwait(false);
+        }
+
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The settings PostgreSQL is started with (<c>pg_ctl start -o</c>). Given on the command line, they win over the
+    /// save folder's <c>postgresql.conf</c>: a new save folder and one made by an earlier version get the same limit at
+    /// every start, and nothing in the save folder is written.
+    /// </summary>
+    /// <param name="port">The database port.</param>
+    /// <param name="databaseDirectory">The database directory (the socket's folder on Linux and macOS).</param>
+    /// <param name="withConnectionLimit">Whether to set <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.</param>
+    /// <returns>The settings.</returns>
+    internal static string DatabaseStartSettings(int port, string databaseDirectory, bool withConnectionLimit)
+    {
+        // Only reachable from this computer.
+        var settings = $"-p {port} -c listen_addresses=127.0.0.1";
+        if (withConnectionLimit)
+        {
+            // Up to three server programs (Season 6.3, Season 9, the Arena) share this database server; their pools
+            // together stay well below this limit (DatabaseConnectionLimits). PostgreSQL's default is 100.
+            settings += $" {DatabaseConnectionLimits.ServerStartSettings}";
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
+            settings += $" -c unix_socket_directories='{databaseDirectory}'";
+        }
+
+        return settings;
     }
 
     /// <summary>The database a season's program uses in the launcher's save game database: hnmo, hnmo_s9 or hnmo_arena.</summary>

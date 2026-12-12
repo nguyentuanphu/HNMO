@@ -1084,6 +1084,12 @@ internal sealed class Program : IDisposable
         var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
         builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
 
+        // A pool of its own, smaller than the game database's (DatabaseConnectionLimits); a size set by the host wins.
+        if (!ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>())
+        {
+            builder.MaxPoolSize = DatabaseConnectionLimits.SharedDatabasePoolSize;
+        }
+
         // The website's login tickets, in the shared database: "Play" works for a server of either season.
         SharedLoginTicketStore.Current = new PostgresSharedLoginTicketStore(builder.ToString());
 
