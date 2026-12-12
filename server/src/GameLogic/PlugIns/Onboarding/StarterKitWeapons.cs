@@ -162,8 +162,9 @@ public static class StarterKitWeapons
         foreach (var characterClass in configuration.CharacterClasses.Where(c => c.CanGetCreated).OrderBy(c => c.Number))
         {
             using var attributes = CreateNewCharacterAttributes(configuration, characterClass);
+            // A row with no pieces isn't handed out (OnboardingEngine.KitItemsOf), so it gives the class no weapon.
             var rows = kitItems
-                .Where(row => (row.ClassNumber == characterClass.Number || row.ClassNumber < 0) && IsWeaponRow(configuration, row))
+                .Where(row => row.Count > 0 && (row.ClassNumber == characterClass.Number || row.ClassNumber < 0) && IsWeaponRow(configuration, row))
                 .ToList();
             if (rows.Count > 0)
             {

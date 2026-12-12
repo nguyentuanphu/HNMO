@@ -331,7 +331,7 @@ public class OnboardingEngineTest
         var kit = publicDocument.RootElement.GetProperty("kit");
         Assert.That(kit.GetProperty("items").GetArrayLength(), Is.EqualTo(configuration.StarterKit.Items.Count));
         Assert.That(kit.GetProperty("items")[0].GetProperty("name").GetString(), Is.EqualTo("Small Healing Potion"));
-        Assert.That(kit.GetProperty("items")[4].GetProperty("className").GetString(), Is.EqualTo("Dark Knight"));
+        Assert.That(kit.GetProperty("items")[3].GetProperty("className").GetString(), Is.EqualTo("Dark Knight"));
         Assert.That(publicDocument.RootElement.GetProperty("steps")[0].GetProperty("titleVi").GetString(), Is.EqualTo("Nói chuyện với một thương nhân"));
     }
 

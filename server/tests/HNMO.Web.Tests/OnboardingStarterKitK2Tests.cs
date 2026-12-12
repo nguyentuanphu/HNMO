@@ -21,10 +21,11 @@ using NUnit.Framework;
 public class OnboardingStarterKitK2Tests
 {
     /// <summary>
-    /// "Add a starter weapon for every class" on the real S6.3 data and the default kit: the default kit's +3 weapons,
-    /// which a new character can't equip, are reported as conflicts (in English and Vietnamese) and kept; the Dark
-    /// Wizard, for which no weapon fits a new character, is reported as unresolved instead of "all classes already have
-    /// a starter weapon". The rules themselves are tested on S6.3 and S9 in <c>HNMO.Tests.StarterKitWeaponsTests</c>.
+    /// "Add a starter weapon for every class" on the real S6.3 data: the weapons the kit shipped with before (+3, which a
+    /// new character can't equip), as an admin may have saved them, are reported as conflicts (in English and
+    /// Vietnamese) and kept; the Dark Wizard, for which no weapon fits a new character, is reported as unresolved instead
+    /// of "all classes already have a starter weapon", also with today's default kit, which has no conflict. The rules
+    /// themselves are tested on S6.3 and S9 in <c>HNMO.Tests.StarterKitWeaponsTests</c>.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -39,7 +40,13 @@ public class OnboardingStarterKitK2Tests
         var cfg = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
         string ClassName(int number) => cfg.CharacterClasses.Single(c => c.Number == number).Name.ValueInNeutralLanguage;
 
-        var kitItems = StarterKitConfiguration.CreateDefaultItems();
+        var kitItems = new List<StarterKitItem>
+        {
+            new() { Group = 14, Number = 1, Count = 3, Durability = 3 },
+            new() { Group = 5, Number = 0, Level = 3, Skill = false, Luck = true, ClassNumber = 0 },
+            new() { Group = 0, Number = 1, Level = 3, Skill = true, Luck = true, ClassNumber = 4 },
+            new() { Group = 4, Number = 0, Level = 3, Skill = true, Luck = true, ClassNumber = 8 },
+        };
         var before = kitItems.Select(i => (i.Group, i.Number, i.Level, i.Skill, i.Luck, i.ClassNumber)).ToList();
         var plan = OnboardingStarterKit.AddStarterWeaponsForAllClasses(cfg, kitItems);
         Assert.That(kitItems.Take(before.Count).Select(i => (i.Group, i.Number, i.Level, i.Skill, i.Luck, i.ClassNumber)), Is.EqualTo(before));
@@ -59,6 +66,13 @@ public class OnboardingStarterKitK2Tests
             var lines = OnboardingStarterKit.DescribeWeaponPlan(unresolved, ClassName, i => $"{i.Group}:{i.Number}");
             Assert.That(lines, Has.Some.Contains("No weapon of the game data fits a new character of: " + ClassName(0)));
             Assert.That(lines, Has.None.Contains("All classes already have a starter weapon"));
+
+            var defaults = OnboardingStarterKit.AddStarterWeaponsForAllClasses(cfg, StarterKitConfiguration.CreateDefaultItems());
+            Assert.That(defaults.Conflicts, Is.Empty, "the default kit has no conflict");
+            Assert.That(defaults.Unresolved, Is.EqualTo(new[] { 0 }));
+            lines = OnboardingStarterKit.DescribeWeaponPlan(defaults, ClassName, i => $"{i.Group}:{i.Number}");
+            Assert.That(lines, Has.Some.Contains("No weapon of the game data fits a new character of: " + ClassName(0)));
+            Assert.That(lines, Has.None.Contains("a new character can't use"));
 
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
             lines = OnboardingStarterKit.DescribeWeaponPlan(unresolved, ClassName, i => $"{i.Group}:{i.Number}");

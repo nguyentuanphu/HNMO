@@ -232,3 +232,12 @@ Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-featu
 - Battle Core (S9): at most 2 registered characters per account, rejoin blocked 180 s after a cancel.
 - Pentagram rows: position 0 = character, any other position = account-wide.
 - Arca Battle and Chaos Castle Survival now exist in HNMO (S9 events plug-in); `docs/audit/data/s9/diff-events-all.txt` still lists them as missing.
+
+## Facts checked 12 Dec 2026 (starter kit weapons, K2)
+
+Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the same results). Stats of a new character (level 1): Dark Wizard 18/18/15/30, Dark Knight 28/20/25/10, Fairy Elf 22/25/20/15, Magic Gladiator 26/26/26/26, Dark Lord 26/20/20/15 + 25 command, Summoner 21/21/18/23, Rage Fighter 32/27/25/20 (strength/agility/vitality/energy).
+- Short Sword (0:1) with Luck: a new Dark Knight, Magic Gladiator and Dark Lord can equip it at +0 only; the Rage Fighter at +0 and +1. The Short Sword has no skill, so a row with Skill on is refused as "InvalidOptions".
+- Short Bow (4:0) with Luck and its skill: a new Fairy Elf can equip it at +0 only (+1 needs more).
+- Skull Staff (5:0) needs 27 strength at +0 and 30 at +1. A new Dark Wizard has 18, so no level fits.
+- **No weapon fits a new Dark Wizard.** The closest is the Small Axe (1:0) +0, which needs 21 strength (3 short), then the Short Sword +0 (25, 7 short), then the Small Axe +1 (26, 8 short) and the Skull Staff +0 (27, 9 short). A new Summoner can equip the Small Axe +0 only.
+- The default kit (owner, 12 Dec 2026: the highest level up to +3 which a new character of the class can equip right away, with Luck) is therefore: Dark Knight Short Sword +0 + Luck without a skill, Fairy Elf Short Bow +0 + Luck + skill and arrows. There is no Dark Wizard row, and the admin panel lists the Dark Wizard as unresolved.

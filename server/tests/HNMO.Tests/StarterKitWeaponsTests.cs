@@ -94,9 +94,47 @@ public sealed class StarterKitWeaponsTests
     }
 
     /// <summary>
-    /// The default kit's weapons are +3, which a new character can't equip on the real data (or, for the short sword, has
-    /// a skill it can't have): they're reported as conflicts, kept as they are, and their classes get no second weapon.
-    /// The arrows of the elf aren't a weapon row.
+    /// The default kit's weapons (owner, 12 Dec 2026: the highest level up to +3 which a new character of the class can
+    /// equip right away, with Luck) pass the check: the Dark Knight's Short Sword and the Fairy Elf's Short Bow are +0
+    /// with Luck (+1 doesn't fit), the Short Sword without a skill. The Dark Wizard has no weapon row, as no weapon of the
+    /// data fits a new one, and is reported as unresolved; the classes without a weapon row get one added.
+    /// </summary>
+    /// <param name="seasonNine">Whether it's the S9 data.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task TheDefaultKitsWeaponsPassTheCheckAsync(bool seasonNine)
+    {
+        var configuration = await this.GetConfigurationAsync(seasonNine).ConfigureAwait(false);
+        var kit = StarterKitConfiguration.CreateDefaultItems();
+        var weaponRows = kit.Where(row => StarterKitWeapons.IsWeaponRow(configuration, row)).ToList();
+        Assert.That(weaponRows.Select(r => (int)r.ClassNumber), Is.EquivalentTo(new[] { DarkKnight, FairyElf }));
+        foreach (var row in weaponRows)
+        {
+            var characterClass = configuration.CharacterClasses.Single(c => c.Number == row.ClassNumber);
+            Assert.That(StarterKitWeapons.Check(configuration, characterClass, row), Is.EqualTo(StarterWeaponProblem.None), $"{row.Group}:{row.Number} +{row.Level}");
+            Assert.That(row.Luck && row.Level <= StarterKitWeapons.StarterItemLevel, Is.True);
+            if (row.Level < StarterKitWeapons.StarterItemLevel)
+            {
+                var higher = new StarterKitItem { Group = row.Group, Number = row.Number, Level = (byte)(row.Level + 1), Skill = row.Skill, Luck = true, Count = 1, ClassNumber = row.ClassNumber };
+                Assert.That(StarterKitWeapons.Check(configuration, characterClass, higher), Is.Not.EqualTo(StarterWeaponProblem.None), "the highest level which fits");
+            }
+        }
+
+        var before = kit.Select(Describe).ToList();
+        var plan = StarterKitWeapons.AddForAllClasses(configuration, kit);
+
+        Assert.That(plan.Conflicts, Is.Empty, "no conflict on the defaults");
+        Assert.That(plan.AlreadyValid, Is.EquivalentTo(new[] { DarkKnight, FairyElf }));
+        Assert.That(plan.Unresolved, Is.EqualTo(new[] { DarkWizard }));
+        Assert.That(plan.Added.Select(a => (int)a.ClassNumber), Does.Not.Contain(DarkKnight).And.Not.Contain(FairyElf).And.Not.Contain(DarkWizard));
+        Assert.That(kit.Take(before.Count).Select(Describe), Is.EqualTo(before));
+    }
+
+    /// <summary>
+    /// The weapons which the kit shipped with before (+3, which a new character can't equip on the real data, and the
+    /// Short Sword with a skill it can't have), as an admin may have saved them: they're reported as conflicts, kept as
+    /// they are, and their classes get no second weapon. The arrows of the elf aren't a weapon row.
     /// </summary>
     /// <param name="seasonNine">Whether it's the S9 data.</param>
     /// <returns>The test task.</returns>
@@ -105,7 +143,7 @@ public sealed class StarterKitWeaponsTests
     public async Task InvalidRowsOfTheAdminAreReportedAndKeptAsync(bool seasonNine)
     {
         var configuration = await this.GetConfigurationAsync(seasonNine).ConfigureAwait(false);
-        var kit = StarterKitConfiguration.CreateDefaultItems();
+        var kit = PreviousDefaultItems();
         var before = kit.Select(Describe).ToList();
 
         var plan = StarterKitWeapons.AddForAllClasses(configuration, kit);
@@ -141,6 +179,30 @@ public sealed class StarterKitWeaponsTests
         Assert.That(plan.AlreadyValid, Does.Contain(DarkKnight));
         Assert.That(plan.Conflicts.Single(c => c.ClassNumber == DarkWizard).Problem, Is.EqualTo(StarterWeaponProblem.Stats), "a new wizard is too weak for an axe");
         Assert.That(plan.Conflicts.All(c => ReferenceEquals(c.Row, forAll)), Is.True);
+    }
+
+    /// <summary>
+    /// A weapon row with no pieces (count 0) isn't handed out, so it doesn't count as the class's weapon: the class
+    /// gets one added. The negative control: the same row with one piece counts.
+    /// </summary>
+    /// <param name="seasonNine">Whether it's the S9 data.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ARowWithNoPiecesIsNotTheClasssWeaponAsync(bool seasonNine)
+    {
+        var configuration = await this.GetConfigurationAsync(seasonNine).ConfigureAwait(false);
+        var empty = new StarterKitItem { Group = 1, Number = 0, Level = 0, Luck = true, Count = 0, ClassNumber = DarkKnight };
+        var kit = new List<StarterKitItem> { empty };
+        var plan = StarterKitWeapons.AddForAllClasses(configuration, kit);
+        Assert.That(plan.AlreadyValid, Does.Not.Contain(DarkKnight));
+        Assert.That(plan.Added.Count(a => a.ClassNumber == DarkKnight), Is.EqualTo(1), "a weapon is added for the knight");
+        Assert.That(OnboardingEngine.KitItemsOf(new StarterKitConfiguration { Items = kit }, DarkKnight).Count(i => i.Group <= 5), Is.EqualTo(1), "and a new knight gets exactly that one");
+
+        var one = new StarterKitItem { Group = 1, Number = 0, Level = 0, Luck = true, Count = 1, ClassNumber = DarkKnight };
+        plan = StarterKitWeapons.AddForAllClasses(configuration, new List<StarterKitItem> { one });
+        Assert.That(plan.AlreadyValid, Does.Contain(DarkKnight));
+        Assert.That(plan.Added.Count(a => a.ClassNumber == DarkKnight), Is.Zero);
     }
 
     /// <summary>
@@ -202,6 +264,18 @@ public sealed class StarterKitWeaponsTests
             }
         }
     }
+
+    /// <summary>The default items before the owner's decision of 12 Dec 2026, as a saved configuration may still have them.</summary>
+    internal static List<StarterKitItem> PreviousDefaultItems() =>
+    [
+        new() { Group = 14, Number = 1, Count = 3, Durability = 3 },
+        new() { Group = 14, Number = 4, Count = 2, Durability = 3 },
+        new() { Group = 14, Number = 10, Count = 1 },
+        new() { Group = 5, Number = 0, Level = 3, Skill = false, Luck = true, ClassNumber = 0 },
+        new() { Group = 0, Number = 1, Level = 3, Skill = true, Luck = true, ClassNumber = 4 },
+        new() { Group = 4, Number = 0, Level = 3, Skill = true, Luck = true, ClassNumber = 8 },
+        new() { Group = 4, Number = 15, Count = 1, Durability = 255, ClassNumber = 8 },
+    ];
 
     private static string Describe(StarterKitItem row) =>
         $"{row.ClassNumber}:{row.Group}:{row.Number}+{row.Level} s{row.Skill} l{row.Luck} o{row.OptionLevel} e{row.ExcellentOptions} c{row.Count} d{row.Durability}";

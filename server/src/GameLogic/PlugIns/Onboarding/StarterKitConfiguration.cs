@@ -61,18 +61,25 @@ public class StarterKitConfiguration
     public StarterKitBuffConfiguration ExperienceBuff { get; set; } = new();
 
     /// <summary>
-    /// Creates the default items: potions and a town portal scroll for everyone, a first weapon for the
-    /// three classic classes.
+    /// Creates the default items: potions and a town portal scroll for everyone, a first weapon with Luck for the Dark
+    /// Knight and the Fairy Elf.
     /// </summary>
+    /// <remarks>
+    /// A starter weapon is the highest item level up to +3 which a new character of its class can equip right away, with
+    /// Luck (owner, 12 Dec 2026), checked by <see cref="StarterKitWeapons.Check(GameConfiguration, CharacterClass, StarterKitItem)"/>
+    /// on the S6.3 and S9 data: the Short Sword and the Short Bow fit at +0 only (+1 needs more strength or agility),
+    /// and the Short Sword has no skill. A new Dark Wizard can't equip any weapon of the game data (the Skull Staff +0
+    /// needs 27 strength, a new one has 18), so it has no weapon row and the admin panel reports it as unresolved.
+    /// These are only the defaults of a new configuration; rows an admin saved are never changed.
+    /// </remarks>
     /// <returns>The items.</returns>
     public static List<StarterKitItem> CreateDefaultItems() =>
     [
         new() { Group = 14, Number = 1, Count = 3, Durability = 3 },
         new() { Group = 14, Number = 4, Count = 2, Durability = 3 },
         new() { Group = 14, Number = 10, Count = 1 },
-        new() { Group = 5, Number = 0, Level = 3, Skill = false, Luck = true, ClassNumber = 0 },
-        new() { Group = 0, Number = 1, Level = 3, Skill = true, Luck = true, ClassNumber = 4 },
-        new() { Group = 4, Number = 0, Level = 3, Skill = true, Luck = true, ClassNumber = 8 },
+        new() { Group = 0, Number = 1, Level = 0, Skill = false, Luck = true, ClassNumber = 4 },
+        new() { Group = 4, Number = 0, Level = 0, Skill = true, Luck = true, ClassNumber = 8 },
         new() { Group = 4, Number = 15, Count = 1, Durability = 255, ClassNumber = 8 },
     ];
 }
