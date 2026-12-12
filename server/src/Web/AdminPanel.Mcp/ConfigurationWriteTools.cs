@@ -240,8 +240,9 @@ public sealed class ConfigurationWriteTools
         [Description("Exact offline character name.")] string characterName,
         [Description("JSON object: level, masterLevel, resets, strength, agility, vitality, energy, leadership, money, mapNumber, x, y.")] string patch,
         [Description("False returns a preview; true applies exactly that preview.")] bool apply = false,
-        [Description("Single-use token from the preview; expires after five minutes.")] string? confirmationToken = null)
-        => AdminToolExecution.ExecuteAsync(() => operations.UpdateAsync(characterName, patch, apply, confirmationToken, cancellationToken));
+        [Description("Single-use token from the preview; expires after five minutes.")] string? confirmationToken = null,
+        [Description("Why. Raising money, level, resets or stats is a gift: only the host or a delegated admin (reason of 10+ characters) may do it.")] string? reason = null)
+        => AdminToolExecution.ExecuteAsync(() => operations.UpdateAsync(characterName, patch, apply, confirmationToken, cancellationToken, reason));
 
     /// <summary>Add one plain item to an offline character bag or vault after preview. Respects item dimensions and definition level limits.</summary>
     /// <param name="operations">The shared operations.</param>
@@ -265,8 +266,9 @@ public sealed class ConfigurationWriteTools
         [Description("Item level, bounded by the definition.")] byte level = 0,
         [Description("Use the account vault; otherwise use the base bag.")] bool vault = false,
         [Description("False returns a preview; true applies exactly that preview.")] bool apply = false,
-        [Description("Single-use token from the preview; expires after five minutes.")] string? confirmationToken = null)
-        => AdminToolExecution.ExecuteAsync(() => operations.AddItemAsync(characterName, itemId, level, vault, apply, confirmationToken, cancellationToken));
+        [Description("Single-use token from the preview; expires after five minutes.")] string? confirmationToken = null,
+        [Description("Why. Only the host or a delegated admin (reason of 10+ characters) may give items.")] string? reason = null)
+        => AdminToolExecution.ExecuteAsync(() => operations.AddItemAsync(characterName, itemId, level, vault, apply, confirmationToken, cancellationToken, reason));
 
     /// <summary>Restrict the game to the content of a version of the original game after preview: maps, character classes, monsters, items and mini games introduced up to it are activated, later ones deactivated. Entries of an unknown version stay unchanged.</summary>
     /// <param name="operations">The shared operations.</param>

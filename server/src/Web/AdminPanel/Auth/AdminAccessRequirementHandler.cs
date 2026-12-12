@@ -36,8 +36,8 @@ public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessReq
     /// <inheritdoc />
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, AdminAccessRequirement requirement)
     {
-        if (this._auditSettings?.IsDemo is true
-            && !await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false))
+        if (this._auditSettings is { IsDemo: true } demo
+            && demo.IsOpenDemo(await this._userAvailability.AnyUserExistsAsync().ConfigureAwait(false)))
         {
             context.Succeed(requirement);
             return;

@@ -69,4 +69,10 @@ public class ItemChatCommandArgs : ArgumentsBase
     [Argument("ancBonuslvl", false)]
     [ValidValues("1", "2")]
     public byte AncientBonusLevel { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets the optional audit reason (required, at least 10 characters, for delegated admins) (K3).
+    /// </summary>
+    [Argument("reason", false)]
+    public string? Reason { get; set; }
 }

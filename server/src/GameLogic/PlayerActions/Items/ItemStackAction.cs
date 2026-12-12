@@ -1,4 +1,4 @@
-﻿// <copyright file="ItemStackAction.cs" company="HNMO">
+// <copyright file="ItemStackAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -49,6 +49,7 @@ public class ItemStackAction
                 return;
             }
 
+            var boundSource = BoundItemInheritance.FindBound(jewels);
             foreach (var jewel in jewels)
             {
                 await player.Inventory.RemoveItemAsync(jewel).ConfigureAwait(false);
@@ -60,6 +61,7 @@ public class ItemStackAction
             stacked.Definition = mix.MixedJewel;
             stacked.Level = (byte)((stackSize / 10) - 1);
             stacked.Durability = 1;
+            BoundItemInheritance.BindResults(boundSource, [stacked], "JewelStack");
             await player.Inventory.AddItemAsync(stacked).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(stacked)).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
@@ -118,6 +120,7 @@ public class ItemStackAction
             return;
         }
 
+        var boundSource = BoundItemInheritance.FindBound([stacked]);
         await player.Inventory.RemoveItemAsync(stacked).ConfigureAwait(false);
         await player.PersistenceContext.DeleteAsync(stacked).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
@@ -127,6 +130,7 @@ public class ItemStackAction
             jewel.Definition = mix.SingleJewel;
             jewel.Durability = 1;
             jewel.ItemSlot = freeSlot;
+            BoundItemInheritance.BindResults(boundSource, [jewel], "JewelUnstack");
             await player.Inventory.AddItemAsync(freeSlot, jewel).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
         }

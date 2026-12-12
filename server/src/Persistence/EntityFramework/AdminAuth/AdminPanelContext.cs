@@ -64,6 +64,95 @@ public class AdminPanelContext : DbContext
         return tx;
     }
 
+    /// <summary>
+    /// K3: every final audit entry is sealed into the hash chain here, whoever writes it (the audit repository, RBAC
+    /// changes, the startup clean-up). The chain head is read under its own advisory lock inside a transaction, so two
+    /// writers can never take the same place in the chain.
+    /// </summary>
+    /// <inheritdoc />
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, System.Threading.CancellationToken cancellationToken = default)
+    {
+        var toSeal = this.AuditEntriesToSeal();
+        if (toSeal.Count == 0)
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+
+        var ownTransaction = this.Database.CurrentTransaction is null
+            ? await this.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false)
+            : null;
+        try
+        {
+            await this.Database.ExecuteSqlRawAsync(AuditChainLockSql, cancellationToken).ConfigureAwait(false);
+            var head = await this.AdminAuditEntries.AsNoTracking()
+                .Where(e => e.ChainSequence > 0)
+                .OrderByDescending(e => e.ChainSequence)
+                .Select(e => new { e.ChainSequence, e.EntryHash })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+            SealAll(toSeal, head?.ChainSequence ?? 0, head?.EntryHash ?? string.Empty);
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+            if (ownTransaction is not null)
+            {
+                await ownTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+        catch
+        {
+            foreach (var entry in toSeal)
+            {
+                Unseal(entry);
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (ownTransaction is not null)
+            {
+                await ownTransaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc cref="SaveChangesAsync(bool, System.Threading.CancellationToken)"/>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var toSeal = this.AuditEntriesToSeal();
+        if (toSeal.Count == 0)
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        using var ownTransaction = this.Database.CurrentTransaction is null
+            ? this.Database.BeginTransaction(System.Data.IsolationLevel.ReadCommitted)
+            : null;
+        try
+        {
+            this.Database.ExecuteSqlRaw(AuditChainLockSql);
+            var head = this.AdminAuditEntries.AsNoTracking()
+                .Where(e => e.ChainSequence > 0)
+                .OrderByDescending(e => e.ChainSequence)
+                .Select(e => new { e.ChainSequence, e.EntryHash })
+                .FirstOrDefault();
+            SealAll(toSeal, head?.ChainSequence ?? 0, head?.EntryHash ?? string.Empty);
+            var result = base.SaveChanges(acceptAllChangesOnSuccess);
+            ownTransaction?.Commit();
+            return result;
+        }
+        catch
+        {
+            foreach (var entry in toSeal)
+            {
+                Unseal(entry);
+            }
+
+            throw;
+        }
+    }
+
     /// <inheritdoc />
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -118,7 +207,14 @@ public class AdminPanelContext : DbContext
             entity.Property(e => e.ArgumentsJson).IsRequired().HasMaxLength(16384);
             entity.Property(e => e.ResultJson).IsRequired().HasMaxLength(16384);
             entity.Property(e => e.Outcome).IsRequired().HasMaxLength(32);
+            entity.Property(e => e.PrevHash).IsRequired().HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.EntryHash).IsRequired().HasMaxLength(64).HasDefaultValue(string.Empty);
+            entity.Property(e => e.ChainSequence).HasDefaultValue(0L);
             entity.HasIndex(e => new { e.StartedAt, e.Id });
+
+            // K3: one row per place in the chain. Unsealed rows (pending, or older than the chain) all have 0, so only
+            // sealed rows are unique (migration AddAdminAuditChainGuards).
+            entity.HasIndex(e => e.ChainSequence).IsUnique().HasFilter("\"ChainSequence\" > 0");
         });
 
         modelBuilder.Entity<AdminRbacRole>(entity =>
@@ -149,4 +245,32 @@ public class AdminPanelContext : DbContext
             entity.HasKey(kr => new { kr.KeyId, kr.RoleId });
         });
     }
+
+    /// <summary>The advisory lock that guards the head of the audit hash chain (K3). Different from the admin mutation lock.</summary>
+    private const string AuditChainLockSql = "SELECT pg_advisory_xact_lock(728391046)";
+
+    private static void SealAll(IReadOnlyList<AdminAuditEntry> entries, long headSequence, string headHash)
+    {
+        foreach (var entry in entries)
+        {
+            AdminAuditHashChain.Seal(entry, headSequence, headHash);
+            headSequence = entry.ChainSequence;
+            headHash = entry.EntryHash;
+        }
+    }
+
+    private static void Unseal(AdminAuditEntry entry)
+    {
+        entry.ChainSequence = 0;
+        entry.PrevHash = string.Empty;
+        entry.EntryHash = string.Empty;
+    }
+
+    private System.Collections.Generic.List<AdminAuditEntry> AuditEntriesToSeal()
+        => this.ChangeTracker.Entries<AdminAuditEntry>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified && AdminAuditHashChain.NeedsSeal(e.Entity))
+            .Select(e => e.Entity)
+            .OrderBy(e => e.StartedAt)
+            .ThenBy(e => e.Id)
+            .ToList();
 }

@@ -5373,4 +5373,31 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>Seconds without client packets before GameServer and ConnectServer close a silent connection (5-600, default 120). Requires Restart HNMO.</value>
   </data>
+  <data name="GmCommandLogTitle" xml:space="preserve">
+    <value>GM command log</value>
+  </data>
+  <data name="GmCommandLogExplanation" xml:space="preserve">
+    <value>Every use and refused use of /item, /setmoney, /setleveluppoints, /setmasterleveluppoints, /setresets and /set. Allowed uses are also in the audit above as gm_command.</value>
+  </data>
+  <data name="GmCommandLogAccount" xml:space="preserve">
+    <value>Account</value>
+  </data>
+  <data name="GmCommandLogCharacter" xml:space="preserve">
+    <value>Character</value>
+  </data>
+  <data name="GmCommandLogCommand" xml:space="preserve">
+    <value>Command</value>
+  </data>
+  <data name="GmCommandLogTarget" xml:space="preserve">
+    <value>Target</value>
+  </data>
+  <data name="GmCommandLogValues" xml:space="preserve">
+    <value>Values</value>
+  </data>
+  <data name="GmCommandLogReason" xml:space="preserve">
+    <value>Reason</value>
+  </data>
+  <data name="GmCommandLogEmpty" xml:space="preserve">
+    <value>No GM command has been used yet.</value>
+  </data>
 </root>

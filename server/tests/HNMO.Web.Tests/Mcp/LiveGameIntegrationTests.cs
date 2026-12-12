@@ -173,7 +173,8 @@ public sealed class LiveGameIntegrationTests
         Assert.That(preview.IsError, Is.Not.True, JsonSerializer.Serialize(preview));
         Confirm(args, preview);
         Assert.That((await client.CallToolAsync("players_give_item", args).ConfigureAwait(false)).IsError, Is.Not.True);
-        this._live.Verify(s => s.GiveItemAsync("Hero", this._player.CharacterId, item, It.IsAny<CancellationToken>()), Times.Once);
+        // K3: the server gets the item with its trace (who gave it, why, and whether it's bound).
+        this._live.Verify(s => s.GiveItemAsync("Hero", this._player.CharacterId, It.Is<ItemSpecification>(i => i.Group == item.Group && i.Number == item.Number && i.Level == item.Level && i.GrantedBy == K3TestHostSetup.HostLogin && i.Bound == true), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>An unavailable audit database prevents event starts.</summary>

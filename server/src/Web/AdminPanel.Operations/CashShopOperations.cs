@@ -40,10 +40,16 @@ public sealed class CashShopOperations(CashShopCoinService coins, AdminOperation
         => executor.ExecuteAsync(
             AdminRoles.CashShop,
             "cashshop_grant",
-            new { loginName, coinType = coinType.ToString(), amount, reason, reference },
+            new { loginName, coinType = coinType.ToString(), amount, reason, reference, itemCount = 0, coinCount = Math.Max(0, amount) },
             async actor =>
             {
                 AccountWriteOperations.ValidateReason(reason);
+                if (amount > 0)
+                {
+                    // K3: giving coins is for the host or a delegated admin only (taking coins back is not a gift).
+                    await executor.Gifts.AuthorizeAsync(actor, reason, 0, amount, cancellationToken).ConfigureAwait(false);
+                }
+
                 if (amount == 0 || string.IsNullOrWhiteSpace(reference) || reference.Length > 100 || reason.Length > 200)
                 {
                     throw new AdminOperationException($"Supply a nonzero {nameof(amount)} and a unique {nameof(reference)} of at most 100 characters and a {nameof(reason)} of at most 200 characters.", AdminOperationErrorKind.InvalidInput);

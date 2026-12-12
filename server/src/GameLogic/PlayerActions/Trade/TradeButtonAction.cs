@@ -284,6 +284,18 @@ public class TradeButtonAction : BaseTradeAction
 
     private async ValueTask<bool> CheckItemsAreTradableAsync(ITrader trader, IEnumerable<Item> items)
     {
+        if (trader is Player tradePlayer)
+        {
+            foreach (var item in items)
+            {
+                if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+                {
+                    await tradePlayer.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeTraded)).ConfigureAwait(false);
+                    return false;
+                }
+            }
+        }
+
         // HNMO's account safety: a locked item can't be traded (it may have been locked after it went into the trade).
         if (trader is Player player && PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety)
         {

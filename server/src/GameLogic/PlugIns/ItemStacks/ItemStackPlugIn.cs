@@ -105,6 +105,7 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         }
 
         part.ItemSlot = freeSlot;
+        HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound([stack]), [part], "StackSplit");
         stack.Durability -= count;
         if (!await storage.AddItemAsync(freeSlot, part).ConfigureAwait(false) || !await player.SaveProgressAsync().ConfigureAwait(false))
         {

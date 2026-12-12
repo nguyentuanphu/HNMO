@@ -220,8 +220,10 @@ public class AdminRedesignTests
             ctx.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
             var cut = ctx.Render<ConfigurationSearch>();
-            cut.Find("#admin-global-search-input").Focus();
-            cut.Find("#admin-global-search-input").Input("Cẩm nang");
+            // Focusing can re-render the search box (it loads the pages the admin may open), which replaces its event
+            // handlers; find the box again and retry until the typed text reaches the current render.
+            cut.WaitForAssertion(() => cut.Find("#admin-global-search-input").Focus(), TimeSpan.FromSeconds(5));
+            cut.WaitForAssertion(() => cut.Find("#admin-global-search-input").Input("Cẩm nang"), TimeSpan.FromSeconds(5));
             cut.WaitForState(() => cut.FindAll(".configuration-search__result").Count > 0, TimeSpan.FromSeconds(5));
 
             Assert.That(cut.Markup, Does.Contain("Cẩm nang quản trị"));

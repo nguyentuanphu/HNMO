@@ -37,6 +37,10 @@ public partial class Index : IDisposable
 
     private string? _timeZoneNotice;
 
+    private string? _auditChainWarning;
+
+    private string? _auditChainUnknown;
+
     private IReadOnlyCollection<string> _testAccountReviewAccounts = [];
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
@@ -85,7 +89,53 @@ public partial class Index : IDisposable
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
 
+        await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// K3: shows whether the admin audit hash chain is intact. The result comes from <see cref="AdminAuditChainMonitor"/>,
+    /// which verifies at most once every few minutes for all dashboards and logs a broken chain itself. A store that
+    /// can't verify the chain shows "not verified", never "valid".
+    /// </summary>
+    private async Task CheckAuditChainAsync()
+    {
+        try
+        {
+            var monitor = this.ServiceProvider.GetService<AdminAuditChainMonitor>();
+            if (monitor is null)
+            {
+                if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit)
+                {
+                    return;
+                }
+
+                // A host without the admin operations registration: verify without the shared cache.
+                monitor = new AdminAuditChainMonitor(
+                    audit,
+                    this.ServiceProvider.GetService<ILogger<AdminAuditChainMonitor>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminAuditChainMonitor>.Instance,
+                    TimeProvider.System);
+            }
+
+            var status = await monitor.GetStatusAsync().ConfigureAwait(true);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            if (status.IsBroken)
+            {
+                this._auditChainWarning = isVi
+                    ? $"Cảnh báo: Chuỗi nhật ký kiểm toán bị gián đoạn (mục {status.FirstBrokenEntryId}). Có thể dữ liệu đã bị sửa trực tiếp trong cơ sở dữ liệu."
+                    : $"Warning: Audit chain broken (entry {status.FirstBrokenEntryId}). A direct database edit may have occurred.";
+            }
+            else if (!status.IsVerified)
+            {
+                this._auditChainUnknown = isVi
+                    ? "Chuỗi nhật ký kiểm toán: chưa xác minh được (kho nhật ký này không kiểm tra chuỗi băm, hoặc không đọc được)."
+                    : "Audit chain: not verified (this audit store has no hash chain, or it could not be read).";
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Audit chain status couldn't be shown on the dashboard.");
+        }
     }
 
     /// <summary>

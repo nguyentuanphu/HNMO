@@ -70,6 +70,23 @@ public static class HostSettingsStore
     {
         if (!File.Exists(settingsPath))
         {
+            return DefaultsWhenMissing?.Invoke();
+        }
+
+        return TryLoadFile(settingsPath);
+    }
+
+    /// <summary>
+    /// Gets or sets the settings <see cref="TryLoad"/> returns when there is no settings file. Only the in-memory demo
+    /// (<c>-demo</c>, whose data is gone when it stops) sets it, so its seeded game master accounts are the host's game
+    /// accounts; a real install always has its own file.
+    /// </summary>
+    public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
+
+    private static HostSettings? TryLoadFile(string settingsPath)
+    {
+        if (!File.Exists(settingsPath))
+        {
             return null;
         }
 
@@ -106,13 +123,14 @@ public static class HostSettingsStore
         string? webAppSettingsPath = null,
         string? connectionSettingsXmlPath = null)
     {
-        var existing = TryLoad(settingsPath);
+        var existing = TryLoadFile(settingsPath);
         if (existing is not null)
         {
             return existing;
         }
 
-        var settings = new HostSettings();
+        // The first file starts from the demo's defaults when there are any, so writing it doesn't drop them.
+        var settings = DefaultsWhenMissing?.Invoke() ?? new HostSettings();
         if (!string.IsNullOrWhiteSpace(webAppSettingsPath) && File.Exists(webAppSettingsPath))
         {
             MigrateFromWebAppSettings(settings, webAppSettingsPath);
