@@ -4,14 +4,17 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GremoryCase;
+using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -44,6 +47,7 @@ public sealed class GremoryCaseTests
         GremoryCaseStore.UtcNow = () => DateTime.UtcNow;
         GremoryCaseStore.CurrentRealm = () => HnmoSeasonInstance.Current;
         GremoryCaseService.KeepsMiniGameRewardsOverride = null;
+        GremoryCaseService.EventRewardExpiryDaysOverride = null;
         GiftItemRegistry.ResetForTests();
     }
 
@@ -336,15 +340,281 @@ public sealed class GremoryCaseTests
         Assert.That(item.ItemOptions.Select(o => o.ItemOption), Is.EquivalentTo(new[] { luck, excellent }));
     }
 
-    /// <summary>The mini game sources and the switch for mini game rewards.</summary>
+    /// <summary>The Gremory Case source of each mini game.</summary>
     [Test]
-    public void MiniGameRewardsGoToTheCaseOnSeasonNineOnly()
+    public void MiniGamesMapToTheirSources()
     {
         Assert.That(GremoryCaseService.SourceOf(MiniGameType.BloodCastle), Is.EqualTo(GremoryCaseSource.BloodCastle));
         Assert.That(GremoryCaseService.SourceOf(MiniGameType.DevilSquare), Is.EqualTo(GremoryCaseSource.DevilSquare));
         Assert.That(GremoryCaseService.SourceOf(MiniGameType.ChaosCastle), Is.EqualTo(GremoryCaseSource.ChaosCastle));
         Assert.That(GremoryCaseService.SourceOf(MiniGameType.IllusionTemple), Is.EqualTo(GremoryCaseSource.IllusionTemple));
-        Assert.That(GremoryCaseService.KeepsMiniGameRewards, Is.EqualTo(HnmoSeasonInstance.IsSeasonNine));
+    }
+
+    /// <summary>Season 9, full bag: the real mini game reward goes to the case (the host's expiry), nothing on the ground.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SeasonNineFullBagRewardGoesToTheCaseAsync()
+    {
+        GremoryCaseService.KeepsMiniGameRewardsOverride = true;
+        GremoryCaseService.EventRewardExpiryDaysOverride = 3;
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        await FillBagAsync(player).ConfigureAwait(false);
+
+        await GiveMiniGameRewardAsync(player, jewel).ConfigureAwait(false);
+
+        var entry = (await this.ListAsync(player).ConfigureAwait(false)).Single();
+        Assert.That(entry.Reward.Item.Number, Is.EqualTo(jewel.Number));
+        Assert.That(entry.Reward.ExpiresAtUnixMs, Is.EqualTo(new DateTimeOffset(this._now.AddDays(3)).ToUnixTimeMilliseconds()), "the host's expiry");
+        Assert.That(Drops(player), Is.Empty);
+        Assert.That(GremoryNotices(player), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Season 6, full bag: the real mini game reward drops on the ground as before; the case stays empty.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SeasonSixFullBagRewardDropsAsync()
+    {
+        GremoryCaseService.KeepsMiniGameRewardsOverride = false;
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        await FillBagAsync(player).ConfigureAwait(false);
+
+        await GiveMiniGameRewardAsync(player, jewel).ConfigureAwait(false);
+
+        Assert.That(await this.ListAsync(player).ConfigureAwait(false), Is.Empty);
+        Assert.That(Drops(player).Select(d => d.Item.Definition), Is.EqualTo(new[] { jewel }));
+    }
+
+    /// <summary>A bag with space gets the real mini game reward, on Season 9 too; the case and the ground stay empty.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABagWithSpaceGetsTheRewardAsync()
+    {
+        GremoryCaseService.KeepsMiniGameRewardsOverride = true;
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+
+        await GiveMiniGameRewardAsync(player, jewel).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.EqualTo(1));
+        Assert.That(await this.ListAsync(player).ConfigureAwait(false), Is.Empty);
+        Assert.That(Drops(player), Is.Empty);
+    }
+
+    /// <summary>
+    /// The case add loses its answer and the receipt can't be read either: the reward is "uncertain" and is NOT dropped
+    /// too (it may be in the case already); the log tells the host.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnUncertainCaseAddIsNotDroppedAsync()
+    {
+        GremoryCaseService.KeepsMiniGameRewardsOverride = true;
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        await FillBagAsync(player).ConfigureAwait(false);
+        var faults = FaultyPersistence.Install(player.GameContext);
+        faults.CommitThenThrow = true;
+        faults.ReceiptReadThrows = true;
+
+        await GiveMiniGameRewardAsync(player, jewel).ConfigureAwait(false);
+
+        Assert.That(faults.Commits, Is.EqualTo(1), "it went through, but nobody could tell");
+        Assert.That(Drops(player), Is.Empty, "not dropped as well");
+        faults.CommitThenThrow = false;
+        faults.ReceiptReadThrows = false;
+        Assert.That(await this.ListAsync(player).ConfigureAwait(false), Has.Count.EqualTo(1), "once, in the case");
+    }
+
+    /// <summary>The add loses its answer after it went through: the receipt settles it as added (not a false error).</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ALostAddAnswerIsSettledByTheReceiptAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var faults = FaultyPersistence.Install(player.GameContext);
+        faults.CommitThenThrow = true;
+        var result = await AddRawAsync(player, jewel, GremoryCaseStorage.Character, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(result.Added, Is.True, result.Error);
+
+        faults.CommitThenThrow = false;
+        faults.ThrowBeforeCommit = true;
+        var failed = await AddRawAsync(player, jewel, GremoryCaseStorage.Character, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That((failed.Added, failed.Error), Is.EqualTo((false, "dbError")), "not written: the receipt shows nothing");
+
+        faults.ReceiptReadThrows = true;
+        var unknown = await AddRawAsync(player, jewel, GremoryCaseStorage.Character, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(unknown.Uncertain, Is.True);
+        faults.ReceiptReadThrows = false;
+        faults.ThrowBeforeCommit = false;
+        Assert.That(await this.ListAsync(player).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The same reward id with another item, storage or bound choice is a conflict, never a false "added".</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheSameIdWithAnotherPayloadIsAConflictAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var soul = new BasicModel.ItemDefinition { Name = "Jewel of Soul", Group = 14, Number = 14, Width = 1, Height = 1, Durability = 1 };
+        player.GameContext.Configuration.Items.Add(soul);
+        var id = Guid.NewGuid();
+        Assert.That((await AddRawAsync(player, jewel, GremoryCaseStorage.Character, id).ConfigureAwait(false)).Added, Is.True);
+
+        Assert.That((await AddRawAsync(player, jewel, GremoryCaseStorage.Character, id).ConfigureAwait(false)).Added, Is.True, "the same reward again: added once");
+        var otherItem = await AddRawAsync(player, soul, GremoryCaseStorage.Character, id).ConfigureAwait(false);
+        Assert.That((otherItem.Added, otherItem.Error), Is.EqualTo((false, "conflict")), "another item");
+        var otherStorage = await AddRawAsync(player, jewel, GremoryCaseStorage.Account, id).ConfigureAwait(false);
+        Assert.That((otherStorage.Added, otherStorage.Error), Is.EqualTo((false, "conflict")), "another storage");
+        var otherBound = await AddRawAsync(player, jewel, GremoryCaseStorage.Character, id, (true, "host", "why")).ConfigureAwait(false);
+        Assert.That((otherBound.Added, otherBound.Error), Is.EqualTo((false, "conflict")), "another bound choice");
+
+        var entry = (await this.ListAsync(player).ConfigureAwait(false)).Single();
+        Assert.That(entry.Reward.Item.Number, Is.EqualTo(jewel.Number));
+    }
+
+    /// <summary>
+    /// A full case evicts the oldest only after the new reward is written: a failed add removes nothing; a good one
+    /// removes the oldest and tells the player which (F5 66); the admin preview shows the same one.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheCapEvictsOnlyAfterTheNewRewardIsWrittenAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var ids = new List<Guid>();
+        for (var i = 0; i < GremoryCaseStore.MaximumPerView; i++)
+        {
+            ids.Add(await AddAsync(player, jewel, GremoryCaseStorage.Character).ConfigureAwait(false));
+            this._now = this._now.AddSeconds(1);
+        }
+
+        var preview = await GremoryCaseStore.PreviewEvictionAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, player.Account!.GetId(), GremoryCaseStorage.Character, player.SelectedCharacter!.GetId()).ConfigureAwait(false);
+        Assert.That(preview.Select(e => e.Id), Is.EqualTo(new[] { ids[0] }), "the preview names the oldest");
+
+        var faults = FaultyPersistence.Install(player.GameContext);
+        faults.ThrowBeforeCommit = true;
+        var failed = await GremoryCaseService.AddForCharacterAsync(player, new TemporaryItem { Definition = jewel, Durability = 1 }, GremoryCaseSource.BloodCastle, 7).ConfigureAwait(false);
+        faults.ThrowBeforeCommit = false;
+        Assert.That(failed.Added, Is.False);
+        Assert.That((await this.ListAsync(player).ConfigureAwait(false)).Select(e => e.Id), Does.Contain(ids[0]), "nothing evicted for a reward which wasn't written");
+
+        var added = await GremoryCaseService.AddForCharacterAsync(player, new TemporaryItem { Definition = jewel, Durability = 1 }, GremoryCaseSource.BloodCastle, 7).ConfigureAwait(false);
+        Assert.That(added.Added, Is.True);
+        Assert.That(added.Evicted.Select(e => e.Id), Is.EqualTo(new[] { ids[0] }));
+        var list = await this.ListAsync(player).ConfigureAwait(false);
+        Assert.That(list, Has.Count.EqualTo(50));
+        Assert.That(list.Select(e => e.Id), Does.Not.Contain(ids[0]).And.Contain(added.Id));
+        var removedNotice = GremoryNotices(player).Single(n => n.Contains("\"event\":\"removed\"", StringComparison.Ordinal));
+        Assert.That(removedNotice, Does.Contain("Jewel of Bless").And.Contain("oldest"));
+    }
+
+    /// <summary>Deleting a character removes its case rewards (as in the reference); the account's rewards stay.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeletingACharacterRemovesItsRewardsAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var account = (BasicModel.Account)player.Account!;
+        var character = new BasicModel.Character { Id = player.SelectedCharacter!.GetId(), Name = player.SelectedCharacter!.Name };
+        account.Characters.Add(character);
+        account.SecurityCode = "1234";
+        var mine = await AddAsync(player, jewel, GremoryCaseStorage.Character).ConfigureAwait(false);
+        var shared = await AddAsync(player, jewel, GremoryCaseStorage.Account).ConfigureAwait(false);
+        var (other, _) = await CreatePlayerAsync(player.GameContext, account).ConfigureAwait(false);
+        var others = await AddAsync(other, jewel, GremoryCaseStorage.Character).ConfigureAwait(false);
+
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.CharacterSelection));
+        await new HNMO.GameLogic.PlayerActions.Character.DeleteCharacterAction().DeleteCharacterAsync(player, character.Name, "1234").ConfigureAwait(false);
+        Assert.That(account.Characters, Does.Not.Contain(character));
+
+        var waiting = (await GremoryCaseStore.ListAccountAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, account.Id).ConfigureAwait(false)).Select(e => e.Id).ToList();
+        Assert.That(waiting, Does.Not.Contain(mine), "the deleted character's reward went");
+        Assert.That(waiting, Does.Contain(shared).And.Contain(others), "account rewards and other characters' stay");
+    }
+
+    /// <summary>
+    /// A claim whose outcome nobody can read takes the item out of the bag in memory (no later save writes it); once
+    /// the outcome is known, the reward is claimed exactly once.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnUncertainClaimLeavesNoItemInTheBagAsync()
+    {
+        AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+            var id = await AddAsync(player, jewel, GremoryCaseStorage.Character).ConfigureAwait(false);
+            var auth = await this.AuthOfAsync(player, id).ConfigureAwait(false);
+            var fails = true;
+            var faults = FaultyPersistence.Install(player.GameContext);
+
+            // The commit fails, and from then on the database can't tell the outcome either.
+            CashShopActionsTest.SaveFailingContext.Install(player, () =>
+            {
+                faults.ReceiptReadThrows |= fails;
+                return fails;
+            });
+
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, id, auth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.SaveFailed));
+            Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero, "not in the bag while unknown");
+
+            faults.ReceiptReadThrows = false;
+            fails = false;
+            AssetOperationCommitter.ClearUncertain(player.Account!.GetId(), GremoryCaseStore.ClaimIdOf(id));
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, id, auth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == jewel), Is.EqualTo(1), "exactly once");
+        }
+        finally
+        {
+            AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromSeconds(2);
+        }
+    }
+
+    /// <summary>A gift tag which can't be written: no item, the reward waits, and the player gets an F5 64 error.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AFailedGiftTagGivesAnErrorAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var id = await AddAsync(player, jewel, GremoryCaseStorage.Character, gift: (true, "host", "why")).ConfigureAwait(false);
+        await this.AuthOfAsync(player, id).ConfigureAwait(false);
+        var auth = await this.AuthOfAsync(player, id).ConfigureAwait(false);
+        GiftItemRegistry.Configure(new FailingGiftStore());
+
+        await GremoryCaseService.ClaimAsync(player, id, auth).ConfigureAwait(false);
+
+        var result = Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!).Invocations
+            .Last(i => i.Method.Name == nameof(IHnmoS9ServerFeaturesViewPlugIn.ShowGremoryCaseClaimResultAsync)).Arguments[0] as string;
+        Assert.That(result, Does.Contain("\"ok\":false").And.Contain("saveFailed"));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero);
+        Assert.That((await RowsAsync(player).ConfigureAwait(false)).Single(r => r.Id == id).PendingCount, Is.EqualTo(1));
+    }
+
+    /// <summary>The event reward expiry is the host setting (1-365), 7 when unset or out of range.</summary>
+    [Test]
+    public void TheEventRewardExpiryIsAHostSetting()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "hnmo-gremory-" + Guid.NewGuid().ToString("N") + ".json");
+        GremoryCaseService.SettingsPathOverride = path;
+        try
+        {
+            GremoryCaseService.RefreshSettings();
+            Assert.That(GremoryCaseService.EventRewardExpiryDays, Is.EqualTo(7), "no file: the default");
+
+            HostSettingsStore.Save(path, new HostSettings { GremoryEventRewardDays = 30 });
+            GremoryCaseService.RefreshSettings();
+            Assert.That(GremoryCaseService.EventRewardExpiryDays, Is.EqualTo(30));
+
+            HostSettingsStore.Save(path, new HostSettings { GremoryEventRewardDays = 0 });
+            GremoryCaseService.RefreshSettings();
+            Assert.That(GremoryCaseService.EventRewardExpiryDays, Is.EqualTo(7), "out of range: the default");
+        }
+        finally
+        {
+            GremoryCaseService.SettingsPathOverride = null;
+            GremoryCaseService.RefreshSettings();
+            File.Delete(path);
+        }
     }
 
     /// <summary>An item which didn't fit (an event reward) lands in the character's case.</summary>
@@ -355,7 +625,7 @@ public sealed class GremoryCaseTests
         var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
         var item = new TemporaryItem { Definition = jewel, Durability = 1 };
 
-        Assert.That(await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseSource.DevilSquare, GremoryCaseService.EventRewardExpiryDays).ConfigureAwait(false), Is.True);
+        Assert.That((await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseSource.DevilSquare, 7).ConfigureAwait(false)).Added, Is.True);
         var entry = (await this.ListAsync(player).ConfigureAwait(false)).Single();
         Assert.That(entry.Reward.Storage, Is.EqualTo(GremoryCaseStorage.Character));
         Assert.That(entry.Reward.Source, Is.EqualTo(GremoryCaseSource.DevilSquare));
@@ -395,6 +665,43 @@ public sealed class GremoryCaseTests
         Assert.That(result.Added, Is.True, result.Error);
         return result.Id;
     }
+
+    private static async Task<GremoryCaseAddResult> AddRawAsync(Player player, BasicModel.ItemDefinition definition, GremoryCaseStorage storage, Guid id, (bool Bound, string GrantedBy, string Reason)? gift = null)
+        => await GremoryCaseStore.AddAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            player.Account!.GetId(),
+            storage,
+            player.SelectedCharacter!.GetId(),
+            player.Name,
+            new GremoryCaseItem { Group = definition.Group, Number = definition.Number, Durability = 1 },
+            GremoryCaseSource.BloodCastle,
+            7,
+            gift,
+            "game",
+            NullLogger.Instance,
+            id).ConfigureAwait(false);
+
+    private static async Task GiveMiniGameRewardAsync(Player player, BasicModel.ItemDefinition definition)
+    {
+        var group = new BasicModel.DropItemGroup { Chance = 1 };
+        group.PossibleItems.Add(definition);
+        var reward = new BasicModel.MiniGameReward { Rank = 1, RewardType = MiniGameRewardType.Item, RewardAmount = 1, ItemReward = group };
+        var miniGame = new BasicModel.MiniGameDefinition { Type = MiniGameType.BloodCastle };
+        miniGame.Rewards.Add(reward);
+        var generator = new Mock<IDropGenerator>();
+        generator.Setup(g => g.GenerateItemDrop(It.IsAny<DropItemGroup>())).Returns(() => new TemporaryItem { Definition = definition, Durability = 1 });
+        var service = new HNMO.GameLogic.MiniGames.MiniGameRewardService(miniGame, player.GameContext, player.CurrentMap!, () => generator.Object, () => TimeSpan.Zero, () => null, _ => false, _ => false, NullLogger.Instance, miniGame);
+        await service.GiveRewardsAndGetBonusScoreAsync(player, 1).ConfigureAwait(false);
+    }
+
+    private static IReadOnlyList<HNMO.GameLogic.DroppedItem> Drops(Player player)
+        => player.CurrentMap!.GetDropsInRange(new HNMO.Pathfinding.Point(128, 128), 255).OfType<HNMO.GameLogic.DroppedItem>().ToList();
+
+    private static IReadOnlyList<string> GremoryNotices(Player player)
+        => Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!).Invocations
+            .Where(i => i.Method.Name == nameof(IHnmoS9ServerFeaturesViewPlugIn.ShowGremoryCaseNoticeAsync))
+            .Select(i => (string)i.Arguments[0]!).ToList();
 
     private static async Task<List<AssetOperation>> RowsAsync(Player player)
     {
@@ -458,5 +765,12 @@ public sealed class GremoryCaseTests
         await this.ListAsync(player).ConfigureAwait(false);
         using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
         return GremoryCaseStore.Read((await context.GetAssetOperationAsync(id).ConfigureAwait(false))!.Detail)!.AuthCode;
+    }
+
+    private sealed class FailingGiftStore : IGiftItemStore
+    {
+        public void Upsert(GiftItemTag tag) => throw new InvalidOperationException("The gift store can't be reached.");
+
+        public GiftItemTag? TryGet(Guid serial) => null;
     }
 }

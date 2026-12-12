@@ -21,7 +21,7 @@
             <div class="row g-2 align-items-end">
                 <div class="col-md-4">
                     <label class="form-label form-label-sm" for="gc-login">@L("Account login", "Tên đăng nhập")</label>
-                    <input id="gc-login" class="form-control form-control-sm" maxlength="10" @bind="this._login" />
+                    <input id="gc-login" class="form-control form-control-sm" maxlength="10" @bind="this._login" disabled="@(this._confirmationToken is not null)" />
                 </div>
                 <div class="col-md-2">
                     <button id="gc-load" type="button" title="@L("Show what waits in this account's case", "Xem phần thưởng đang chờ trong kho của tài khoản")" class="btn btn-sm btn-primary" disabled="@this._busy" @onclick="this.LoadAsync">@L("Show case", "Xem kho")</button>
@@ -65,6 +65,21 @@
     </div>
 
     <AuthorizeView Policy="@AdminPolicies.Administrator">
+        <div class="card mb-3">
+            <div class="card-header py-2"><strong>@L("Settings", "Cài đặt")</strong></div>
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label form-label-sm" for="gc-event-days">@L("Days an event reward waits (host or delegate)", "Số ngày thưởng sự kiện chờ (chủ máy hoặc người được ủy quyền)")</label>
+                        <input id="gc-event-days" type="number" min="1" max="365" class="form-control form-control-sm" @bind="this._eventRewardDays" />
+                    </div>
+                    <div class="col-md-2">
+                        <button id="gc-save-settings" type="button" title="@L("Save how long event rewards wait in the case (audited)", "Lưu thời gian thưởng sự kiện chờ trong kho (ghi nhật ký)")" class="btn btn-sm btn-outline-primary" disabled="@this._busy" @onclick="this.SaveSettingsAsync">@L("Save", "Lưu")</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card mb-3">
             <div class="card-header py-2"><strong>@L("Give an item into the case", "Tặng vật phẩm vào kho")</strong></div>
             <div class="card-body">

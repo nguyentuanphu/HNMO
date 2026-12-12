@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.S9StoreSearch;
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.Views;
@@ -44,8 +45,18 @@ public static class S9StoreSearchService
     /// <summary>The longest search text.</summary>
     public const int MaximumQueryLength = 40;
 
+    /// <summary>The most store items one search looks at (the rest of the server is not searched).</summary>
+    public const int MaximumItemsScanned = 5000;
+
+    /// <summary>The time between two searches of one player.</summary>
+    public static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(2);
+
+    private static readonly ConditionalWeakTable<Player, StrongBox<DateTime>> LastSearch = new();
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi");
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>Gets or sets the clock (tests).</summary>
+    public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     /// <summary>Searches the open stores and sends the result to the player.</summary>
     /// <param name="player">The player.</param>
@@ -56,25 +67,38 @@ public static class S9StoreSearchService
         var text = HNMO.GameLogic.PlugIns.S9Matching.S9MatchingBoard.Clean(query, MaximumQueryLength);
         IReadOnlyList<S9StoreSearchHit> hits = [];
         var total = 0;
+        var partial = false;
         string? error = null;
+        var vi = player.Culture.TwoLetterISOLanguageName == "vi";
+        string? message = null;
         if (text.Length < MinimumQueryLength)
         {
             error = "query";
+            message = vi ? $"Nhập ít nhất {MinimumQueryLength} ký tự." : $"Type at least {MinimumQueryLength} characters.";
+        }
+        else if (!TryStart(player))
+        {
+            error = "cooldown";
+            message = vi ? "Bạn tìm quá nhanh. Hãy đợi 2 giây rồi tìm lại." : "You are searching too fast. Wait 2 seconds and search again.";
         }
         else
         {
-            (hits, total) = await SearchAsync(player, text).ConfigureAwait(false);
+            (hits, total, partial) = await SearchWithScanAsync(player, text).ConfigureAwait(false);
+            if (partial)
+            {
+                message = vi ? "Có quá nhiều cửa hàng; chỉ một phần đã được tìm. Hãy nhập tên cụ thể hơn." : "There are too many stores; only a part was searched. Try a more exact name.";
+            }
         }
 
-        var vi = player.Culture.TwoLetterISOLanguageName == "vi";
         var json = JsonSerializer.Serialize(
             new
             {
                 query = text,
                 ok = error is null,
                 error,
-                message = error is null ? null : vi ? $"Nhập ít nhất {MinimumQueryLength} ký tự." : $"Type at least {MinimumQueryLength} characters.",
+                message,
                 total,
+                partial,
                 truncated = total > hits.Count,
                 results = hits,
             },
@@ -89,9 +113,45 @@ public static class S9StoreSearchService
     /// <returns>At most <see cref="MaximumResults"/> hits, cheapest first per item, and the number of all hits.</returns>
     public static async ValueTask<(IReadOnlyList<S9StoreSearchHit> Hits, int Total)> SearchAsync(Player player, string text)
     {
+        var (hits, total, _) = await SearchWithScanAsync(player, text).ConfigureAwait(false);
+        return (hits, total);
+    }
+
+    /// <summary>Starts a search of the player unless the last one was less than <see cref="Cooldown"/> ago.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> when the player may search now.</returns>
+    internal static bool TryStart(Player player)
+    {
+        var now = UtcNow();
+        var last = LastSearch.GetValue(player, _ => new StrongBox<DateTime>(DateTime.MinValue));
+        lock (last)
+        {
+            if (now - last.Value < Cooldown)
+            {
+                return false;
+            }
+
+            last.Value = now;
+            return true;
+        }
+    }
+
+    /// <summary>The search; <c>Partial</c> when <see cref="MaximumItemsScanned"/> items were looked at before the end.</summary>
+    /// <param name="player">The player who searches.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The hits, the number of all hits, and whether only a part of the stores was searched.</returns>
+    internal static async ValueTask<(IReadOnlyList<S9StoreSearchHit> Hits, int Total, bool Partial)> SearchWithScanAsync(Player player, string text)
+    {
         var hits = new List<S9StoreSearchHit>();
+        var scanned = 0;
+        var partial = false;
         foreach (var seller in await player.GameContext.GetPlayersAsync().ConfigureAwait(false))
         {
+            if (partial)
+            {
+                break;
+            }
+
             if (seller.ShopStorage is not { StoreOpen: true } shop || seller.SelectedCharacter is not { } character
                 || seller.PlayerState.CurrentState == PlayerState.Disconnected || seller.PlayerState.CurrentState == PlayerState.Finished)
             {
@@ -106,7 +166,14 @@ public static class S9StoreSearchService
 
             foreach (var item in items)
             {
-                if (item.Definition is not { } definition || item.GetStorePrice() is not { } price || GiftItemRegistry.IsBound(item.Serial) || !Matches(definition, text))
+                if (++scanned > MaximumItemsScanned)
+                {
+                    partial = true;
+                    break;
+                }
+
+                // The cheap name check first; the bound check (K3, may ask the database) only for a matching item.
+                if (item.Definition is not { } definition || !Matches(definition, text) || item.GetStorePrice() is not { } price || GiftItemRegistry.IsBound(item.Serial))
                 {
                     continue;
                 }
@@ -139,7 +206,7 @@ public static class S9StoreSearchService
         }
 
         var ordered = hits.OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase).ThenBy(h => h.Currency, StringComparer.Ordinal).ThenBy(h => h.Price).ToList();
-        return (ordered.Take(MaximumResults).ToList(), ordered.Count);
+        return (ordered.Take(MaximumResults).ToList(), ordered.Count, partial);
     }
 
     private static bool Matches(DataModel.Configuration.Items.ItemDefinition definition, string text)

@@ -16,8 +16,57 @@ using HNMO.PlugIns;
 /// </summary>
 public static class GremoryCaseService
 {
-    /// <summary>How many days an event reward waits in the Gremory Case before it expires.</summary>
-    public const int EventRewardExpiryDays = 7;
+    /// <summary>The days an event reward waits when the host didn't choose.</summary>
+    public const int DefaultEventRewardExpiryDays = 7;
+
+    private static readonly object SettingsLock = new();
+    private static readonly TimeSpan SettingsCacheTime = TimeSpan.FromSeconds(30);
+    private static DateTimeOffset _settingsReadAtUtc = DateTimeOffset.MinValue;
+    private static int _cachedExpiryDays = DefaultEventRewardExpiryDays;
+
+    /// <summary>Gets or sets the event reward expiry for tests; <c>null</c> reads the host settings.</summary>
+    public static int? EventRewardExpiryDaysOverride { get; set; }
+
+    /// <summary>Gets or sets the host settings file for tests; <c>null</c> uses the one next to the program.</summary>
+    public static string? SettingsPathOverride { get; set; }
+
+    /// <summary>
+    /// Gets how many days an event reward waits in the Gremory Case before it expires: the host setting
+    /// <see cref="HNMO.Interfaces.HostSettings.GremoryEventRewardDays"/> (read at most every 30 seconds), 1-365.
+    /// </summary>
+    public static int EventRewardExpiryDays
+    {
+        get
+        {
+            if (EventRewardExpiryDaysOverride is { } days)
+            {
+                return days;
+            }
+
+            lock (SettingsLock)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (now - _settingsReadAtUtc >= SettingsCacheTime)
+                {
+                    var path = SettingsPathOverride ?? HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+                    var read = HNMO.Interfaces.HostSettingsStore.TryLoad(path)?.GremoryEventRewardDays ?? DefaultEventRewardExpiryDays;
+                    _cachedExpiryDays = read is >= 1 and <= 365 ? read : DefaultEventRewardExpiryDays;
+                    _settingsReadAtUtc = now;
+                }
+
+                return _cachedExpiryDays;
+            }
+        }
+    }
+
+    /// <summary>Makes the next read of <see cref="EventRewardExpiryDays"/> read the host settings again.</summary>
+    public static void RefreshSettings()
+    {
+        lock (SettingsLock)
+        {
+            _settingsReadAtUtc = DateTimeOffset.MinValue;
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether mini game item rewards which don't fit in the bag go to the Gremory Case
@@ -90,18 +139,18 @@ public static class GremoryCaseService
 
     /// <summary>
     /// Puts an item (e.g. an event reward which didn't fit in the bag) in the Gremory Case of the player's character and
-    /// tells the player.
+    /// tells the player, also about the oldest rewards which went to keep the cap.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
     /// <param name="source">The source.</param>
     /// <param name="expiresInDays">Days until it expires (0 = never).</param>
-    /// <returns><c>true</c> when it was stored.</returns>
-    public static async ValueTask<bool> AddForCharacterAsync(Player player, Item item, GremoryCaseSource source, int expiresInDays)
+    /// <returns>The outcome; <see cref="GremoryCaseAddResult.Uncertain"/> when nobody knows whether it was stored.</returns>
+    public static async ValueTask<GremoryCaseAddResult> AddForCharacterAsync(Player player, Item item, GremoryCaseSource source, int expiresInDays)
     {
         if (player.Account is not { } account || player.SelectedCharacter is not { } character || item.Definition is null)
         {
-            return false;
+            return new(false, Guid.Empty, [], "invalid");
         }
 
         var result = await GremoryCaseStore.AddAsync(
@@ -117,13 +166,35 @@ public static class GremoryCaseService
             gift: null,
             "game",
             player.Logger).ConfigureAwait(false);
-        if (!result.Added)
+        if (result.Added)
         {
-            return false;
+            await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);
+            await NotifyEvictedAsync(player, result.Evicted).ConfigureAwait(false);
         }
 
-        await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);
-        return true;
+        return result;
+    }
+
+    /// <summary>Tells an online player which of the oldest rewards went to keep the 50 cap (F5 66, event "removed").</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="evicted">The removed rewards.</param>
+    /// <returns>A task.</returns>
+    public static async ValueTask NotifyEvictedAsync(Player player, IReadOnlyList<GremoryCaseEntry> evicted)
+    {
+        if (evicted.Count == 0)
+        {
+            return;
+        }
+
+        var names = evicted.Select(e => e.Reward.Item.FindDefinition(player.GameContext.Configuration)?.Name.ValueInNeutralLanguage ?? $"{e.Reward.Item.Group}:{e.Reward.Item.Number}").ToList();
+        var list = string.Join(", ", names);
+        var json = JsonSerializer.Serialize(new
+        {
+            @event = "removed",
+            removed = names,
+            message = Text(player, $"Your Gremory Case was full; the oldest reward(s) were removed: {list}.", $"Kho Thưởng Gremory đã đầy; phần thưởng cũ nhất đã bị xóa: {list}."),
+        });
+        await player.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(p => p.ShowGremoryCaseNoticeAsync(json)).ConfigureAwait(false);
     }
 
     /// <summary>Tells an online player that a reward landed (F5 66).</summary>

@@ -82,6 +82,53 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
         return new JsonObject { ["login"] = login.Trim(), ["realm"] = GremoryCaseStore.CurrentRealm(), ["max"] = GremoryCaseStore.MaximumPerView, ["rewards"] = rewards };
     }
 
+    /// <summary>Reads the Gremory Case host settings.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The days an event reward waits in the case.</returns>
+    [AdminOperation(AdminRole.Operator, ReadOnly = true)]
+    [NotExposedToAgents("The Gremory Case settings are shown on its admin panel page only.")]
+    public async ValueTask<JsonObject> GetSettingsAsync(CancellationToken cancellationToken)
+    {
+        await executor.RequireAsync(AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["eventRewardDays"] = EventRewardDaysOf(AdminGiftAuthorityService.LoadHostSettings()) };
+    }
+
+    /// <summary>
+    /// Sets how many days an event reward (one that didn't fit the bag) waits in the Gremory Case (owner decision
+    /// 12 Dec 2026: a host setting, default 7). The host or a gift delegate may change it; it is audited.
+    /// </summary>
+    /// <param name="days">The days, 1-365.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The saved value and the one before.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    [NotExposedToAgents("The Gremory Case settings need the interactive admin panel page.")]
+    public async ValueTask<JsonObject> SaveEventRewardDaysAsync(int days, CancellationToken cancellationToken)
+    {
+        var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        if (days is < 1 or > 365)
+        {
+            throw new AdminOperationException("Choose 1-365 days.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        // The host or a gift delegate, as for the other reward settings; anyone else is refused here.
+        await executor.Gifts.PreviewAsync(actor, cancellationToken).ConfigureAwait(false);
+        var before = EventRewardDaysOf(AdminGiftAuthorityService.LoadHostSettings());
+        return await executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "gremory_case_settings_save",
+            new { eventRewardDays = days, before },
+            verified =>
+            {
+                var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
+                hostSettings.GremoryEventRewardDays = days;
+                AdminGiftAuthorityService.SaveHostSettings(hostSettings);
+                GremoryCaseService.RefreshSettings();
+                this._logger.LogInformation("Gremory Case: event rewards now wait {Days} day(s) (was {Before}), set by {Actor}.", days, before, verified.Name);
+                return ValueTask.FromResult(new JsonObject { ["eventRewardDays"] = days, ["before"] = before });
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Previews or gives one reviewed item into a player's Gremory Case under the K3 gift rule.</summary>
     /// <param name="draft">The reviewed gift.</param>
     /// <param name="reason">The mandatory reason (kept with the reward and in the audit, never shown to the player).</param>
@@ -129,11 +176,11 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                 }
             }
 
-            // K3: the preview only checks who may give; the gift counts towards a delegate's daily item limit.
-            var permit = apply
-                ? await executor.Gifts.AuthorizeAsync(actor, reason, new GiftAmounts(1, 0), cancellationToken).ConfigureAwait(false)
-                : await executor.Gifts.PreviewAsync(actor, cancellationToken).ConfigureAwait(false);
-            var isBound = permit.ResolveBound(draft.Bound);
+            // K3: the review only checks who may give and resolves the bound choice; the gift counts towards a delegate's
+            // daily item limit only once its confirmation was taken (below).
+            var preview = await executor.Gifts.PreviewAsync(actor, cancellationToken).ConfigureAwait(false);
+            var isBound = preview.ResolveBound(draft.Bound);
+            var storage = characterName is null ? GremoryCaseStorage.Account : GremoryCaseStorage.Character;
             var arguments = new
             {
                 draft.RewardId,
@@ -149,7 +196,16 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                 bound = isBound,
                 reason,
             };
-            var change = new JsonObject { ["item"] = definition.Name.ToString(), ["bound"] = isBound, ["storage"] = arguments.storage };
+
+            // Owner decision 12 Dec: a full case removes its oldest reward(s); the review shows which.
+            var evictions = await GremoryCaseStore.PreviewEvictionAsync(persistence, game, accountId, storage, characterId).ConfigureAwait(false);
+            var removesOldest = new JsonArray(evictions.Select(e => (JsonNode)new JsonObject
+            {
+                ["id"] = e.Id.ToString("N"),
+                ["item"] = e.Reward.Item.FindDefinition(game)?.Name.ToString() ?? $"{e.Reward.Item.Group}:{e.Reward.Item.Number}",
+                ["character"] = e.Reward.CharacterName,
+            }).ToArray());
+            var change = new JsonObject { ["item"] = definition.Name.ToString(), ["bound"] = isBound, ["storage"] = arguments.storage, ["removesOldest"] = removesOldest };
             const string operation = "gremory_case_give";
             if (!apply)
             {
@@ -157,6 +213,12 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
             }
 
             confirmations.Consume(actor, operation, arguments, change, confirmationToken);
+            var permit = await executor.Gifts.AuthorizeAsync(actor, reason, new GiftAmounts(1, 0), cancellationToken).ConfigureAwait(false);
+            if (permit.ResolveBound(draft.Bound) != isBound)
+            {
+                throw new AdminOperationException("The gift rule changed; review the gift again.", AdminOperationErrorKind.Conflict);
+            }
+
             return await executor.ExecuteAsync(
                 AdminRoles.Administrator,
                 operation,
@@ -185,8 +247,13 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                         draft.RewardId).ConfigureAwait(false);
                     if (!result.Added)
                     {
-                        // A database error may still have written it: the same reward id can be given again safely.
-                        throw new AdminOperationException("The gift needs confirmation. Keep the same reward id and give it again.", AdminOperationErrorKind.Uncertain);
+                        if (result.Error == "conflict")
+                        {
+                            throw new AdminOperationException("This reward id belongs to another gift. Review the gift again to get a new id.", AdminOperationErrorKind.Conflict);
+                        }
+
+                        // A database error may still have written it: the same reward id, unchanged, can be given again safely.
+                        throw new AdminOperationException("The gift needs confirmation. Give the same gift again unchanged to settle it.", AdminOperationErrorKind.Uncertain);
                     }
 
                     return new JsonObject
@@ -194,12 +261,15 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                         ["status"] = "Added",
                         ["rewardId"] = result.Id.ToString("N"),
                         ["bound"] = isBound,
-                        ["removedOldest"] = JsonSerializer.SerializeToNode(result.Removed.Select(id => id.ToString("N")).ToArray()),
+                        ["removedOldest"] = JsonSerializer.SerializeToNode(result.Evicted.Select(e => e.Id.ToString("N")).ToArray()),
                     };
                 },
                 cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static int EventRewardDaysOf(HostSettings hostSettings)
+        => hostSettings.GremoryEventRewardDays is >= 1 and <= 365 ? hostSettings.GremoryEventRewardDays : GremoryCaseService.DefaultEventRewardExpiryDays;
 
     private async ValueTask<Guid> AccountIdAsync(GameConfiguration game, string login, CancellationToken cancellationToken)
     {

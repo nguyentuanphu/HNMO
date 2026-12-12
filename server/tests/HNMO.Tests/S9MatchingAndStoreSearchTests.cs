@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -12,7 +13,10 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.S9Matching;
 using HNMO.GameLogic.PlugIns.S9StoreSearch;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer;
 using HNMO.Interfaces;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
 
@@ -25,13 +29,26 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [NonParallelizable]
 public sealed class S9MatchingAndStoreSearchTests
 {
-    /// <summary>Clears the gift registry.</summary>
-    [SetUp]
-    public void SetUp() => GiftItemRegistry.ResetForTests();
+    private DateTime _now;
 
-    /// <summary>Clears the gift registry.</summary>
+    /// <summary>Clears the gift registry; a clock which moves 10 seconds per read (no cooldown unless a test stops it).</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        GiftItemRegistry.ResetForTests();
+        this._now = new DateTime(2026, 12, 12, 1, 0, 0, DateTimeKind.Utc);
+        S9MatchingBoard.UtcNow = () => this._now = this._now.AddSeconds(10);
+        S9StoreSearchService.UtcNow = () => this._now = this._now.AddSeconds(10);
+    }
+
+    /// <summary>Clears the gift registry and puts the clocks back.</summary>
     [TearDown]
-    public void TearDown() => GiftItemRegistry.ResetForTests();
+    public void TearDown()
+    {
+        GiftItemRegistry.ResetForTests();
+        S9MatchingBoard.UtcNow = () => DateTime.UtcNow;
+        S9StoreSearchService.UtcNow = () => DateTime.UtcNow;
+    }
 
     /// <summary>A posts a party listing; B finds it, asks to join; A sees B and accepts; both are in one party.</summary>
     /// <returns>A task.</returns>
@@ -202,6 +219,181 @@ public sealed class S9MatchingAndStoreSearchTests
         Assert.That((await S9StoreSearchService.SearchAsync(buyer, "bless").ConfigureAwait(false)).Total, Is.Zero, "the store closed");
     }
 
+    /// <summary>
+    /// A guild accept end to end with a fake guild server: the applicant becomes a member through the guild server; a
+    /// character below level 6 can neither ask to join nor be accepted (the rule of a guild request by hand).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AGuildAcceptMakesAMemberFromLevelSixAsync()
+    {
+        const uint guildId = 77;
+        var guildServer = new Mock<IGuildServer>();
+        guildServer.Setup(g => g.GetGuildAsync(guildId)).ReturnsAsync(new HNMO.Persistence.BasicModel.Guild { Name = "Knights" });
+        guildServer.Setup(g => g.GetGuildListAsync(guildId)).ReturnsAsync(System.Collections.Immutable.ImmutableList.Create(new GuildListEntry { PlayerName = "Master" }));
+        var created = new List<(uint Guild, Guid Character, string Name, GuildPosition Position)>();
+        Player? joining = null;
+        guildServer.Setup(g => g.CreateGuildMemberAsync(It.IsAny<uint>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<GuildPosition>(), It.IsAny<byte>()))
+            .Callback<uint, Guid, string, GuildPosition, byte>((guild, character, name, position, _) =>
+            {
+                created.Add((guild, character, name, position));
+                joining!.GuildStatus = new GuildMemberStatus(guild, position);
+            })
+            .Returns(ValueTask.CompletedTask);
+        var context = CreateGameServer(guildServer.Object);
+        var master = await PlayerAsync(context, 200).ConfigureAwait(false);
+        master.GuildStatus = new GuildMemberStatus(guildId, GuildPosition.GuildMaster);
+        var applicant = await PlayerAsync(context, 50).ConfigureAwait(false);
+        var low = await PlayerAsync(context, 5).ConfigureAwait(false);
+        var board = S9MatchingBoard.Of(context);
+
+        Assert.That((await board.PostAsync(master, S9MatchingKind.Guild, "Knights recruit", 1, 400).ConfigureAwait(false)).Success, Is.True);
+        var listing = board.ListingOf(master, S9MatchingKind.Guild)!;
+        Assert.That(listing.Guild, Is.EqualTo("Knights"));
+        Assert.That(board.Join(low, S9MatchingKind.Guild, listing.Id).Error, Is.EqualTo(S9MatchingError.GuildLevel), "below level 6 can't ask");
+        Assert.That(board.Join(applicant, S9MatchingKind.Guild, listing.Id).Success, Is.True);
+
+        // An applicant who fell below level 6 (e.g. another character on a reconnect) can't be accepted either.
+        applicant.Attributes![Stats.Level] = 5;
+        Assert.That((await board.AcceptAsync(master, S9MatchingKind.Guild, applicant.Name).ConfigureAwait(false)).Error, Is.EqualTo(S9MatchingError.GuildLevel));
+        Assert.That(created, Is.Empty);
+
+        applicant.Attributes[Stats.Level] = 50;
+        joining = applicant;
+        var accepted = await board.AcceptAsync(master, S9MatchingKind.Guild, applicant.Name).ConfigureAwait(false);
+        Assert.That(accepted.Success, Is.True);
+        Assert.That(created, Is.EqualTo(new[] { (guildId, applicant.SelectedCharacter!.Id, applicant.SelectedCharacter.Name, GuildPosition.NormalMember) }));
+        Assert.That(applicant.GuildStatus?.GuildId, Is.EqualTo(guildId));
+        Assert.That(accepted.Notices.Single(), Is.EqualTo((applicant, "accepted", master.Name)));
+        Assert.That(board.ApplicantsOf(master, S9MatchingKind.Guild), Is.Empty);
+    }
+
+    /// <summary>A player can post or ask to join once per 3 seconds; the window gets a clear message.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task MatchingPostsAndJoinsHaveACooldownAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var leader = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var member = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var board = S9MatchingBoard.Of(context);
+        S9MatchingBoard.UtcNow = () => this._now;
+
+        Assert.That((await board.PostAsync(leader, S9MatchingKind.Party, "First", 1, 400).ConfigureAwait(false)).Success, Is.True);
+        Assert.That((await board.PostAsync(leader, S9MatchingKind.Party, "Second", 1, 400).ConfigureAwait(false)).Error, Is.EqualTo(S9MatchingError.TooFast));
+        var id = board.ListingOf(leader, S9MatchingKind.Party)!.Id;
+        Assert.That(board.Join(member, S9MatchingKind.Party, id).Success, Is.True, "another player has a cooldown of their own");
+        Assert.That(board.Join(member, S9MatchingKind.Party, id).Error, Is.EqualTo(S9MatchingError.TooFast));
+
+        var state = await StateAsync(leader, Command("post", title: "Third", min: 1, max: 400)).ConfigureAwait(false);
+        Assert.That(state.GetProperty("error").GetString(), Is.EqualTo("tooFast"));
+        Assert.That(state.GetProperty("message").GetString(), Does.Contain("Wait 3 seconds"));
+
+        this._now = this._now.AddSeconds(3);
+        Assert.That((await board.PostAsync(leader, S9MatchingKind.Party, "Fourth", 1, 400).ConfigureAwait(false)).Success, Is.True, "after 3 seconds");
+        Assert.That(board.ListingOf(leader, S9MatchingKind.Party)!.Title, Is.EqualTo("Fourth"));
+    }
+
+    /// <summary>The listing shows the party size of the server's configuration, not a fixed 5.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheListingShowsTheConfiguredPartySizeAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.Configuration.MaximumPartySize = 7;
+        var leader = await PlayerAsync(context, 100).ConfigureAwait(false);
+        await S9MatchingService.HandleAsync(leader, Command("post", title: "Seven", min: 1, max: 400)).ConfigureAwait(false);
+        var listing = (await StateAsync(leader, Command("list")).ConfigureAwait(false)).GetProperty("listings").EnumerateArray().Single();
+        Assert.That(listing.GetProperty("members").GetInt32(), Is.EqualTo(1));
+        Assert.That(listing.GetProperty("maxMembers").GetInt32(), Is.EqualTo(7));
+    }
+
+    /// <summary>
+    /// The store search checks the name first: an item whose name doesn't match never asks the gift registry (which can
+    /// ask the database); a matching one does.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheStoreSearchChecksTheNameBeforeTheBoundTagAsync()
+    {
+        var store = new CountingGiftStore();
+        GiftItemRegistry.Configure(store);
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        var soul = new BasicModel.ItemDefinition { Name = "Jewel of Soul", Group = 14, Number = 14, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+        context.Configuration.Items.Add(soul);
+        var seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var first = InventoryConstants.FirstStoreItemSlotIndex;
+        for (var i = 0; i < 5; i++)
+        {
+            (await AddForSaleAsync(seller, soul, (byte)(first + i), 10).ConfigureAwait(false)).EnsureSerial();
+        }
+
+        (await AddForSaleAsync(seller, bless, (byte)(first + 5), 10).ConfigureAwait(false)).EnsureSerial();
+        seller.ShopStorage!.StoreOpen = true;
+
+        Assert.That((await S9StoreSearchService.SearchAsync(buyer, "bless").ConfigureAwait(false)).Total, Is.EqualTo(1));
+        Assert.That(store.Reads, Is.EqualTo(1), "only the matching item asks for its tag");
+    }
+
+    /// <summary>A player can search once per 2 seconds; the answer says why, and the search runs again after.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheStoreSearchHasACooldownAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+        var seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        await AddForSaleAsync(seller, bless, InventoryConstants.FirstStoreItemSlotIndex, 10).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        S9StoreSearchService.UtcNow = () => this._now;
+
+        Assert.That((await S9StoreSearchService.SearchAndSendAsync(buyer, "bless").ConfigureAwait(false)).Total, Is.EqualTo(1));
+        Assert.That((await S9StoreSearchService.SearchAndSendAsync(buyer, "bless").ConfigureAwait(false)).Total, Is.Zero, "too soon");
+        Assert.That((await S9StoreSearchService.SearchAndSendAsync(seller, "bless").ConfigureAwait(false)).Total, Is.EqualTo(1), "another player");
+        var last = Mock.Get(buyer.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!).Invocations
+            .Last(i => i.Method.Name == nameof(IHnmoS9ServerFeaturesViewPlugIn.ShowStoreSearchResultAsync)).Arguments[0] as string;
+        Assert.That(last, Does.Contain("\"error\":\"cooldown\"").And.Contain("Wait 2 seconds"));
+
+        this._now = this._now.AddSeconds(2);
+        Assert.That((await S9StoreSearchService.SearchAndSendAsync(buyer, "bless").ConfigureAwait(false)).Total, Is.EqualTo(1), "after 2 seconds");
+    }
+
+    /// <summary>One search looks at no more than <see cref="S9StoreSearchService.MaximumItemsScanned"/> store items and says so.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheStoreSearchScansAtMostTheCapAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var bless = new BasicModel.ItemDefinition { Name = "Jewel of Bless", Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        context.Configuration.Items.Add(bless);
+        var buyer = await PlayerAsync(context, 100).ConfigureAwait(false);
+        var perStore = InventoryConstants.StoreSize;
+        var sellers = (S9StoreSearchService.MaximumItemsScanned / perStore) + 2;
+        for (var s = 0; s < sellers; s++)
+        {
+            var seller = await PlayerAsync(context, 100).ConfigureAwait(false);
+            for (var i = 0; i < perStore; i++)
+            {
+                await AddForSaleAsync(seller, bless, (byte)(InventoryConstants.FirstStoreItemSlotIndex + i), 10).ConfigureAwait(false);
+            }
+
+            seller.ShopStorage!.StoreOpen = true;
+        }
+
+        var (_, total, partial) = await S9StoreSearchService.SearchWithScanAsync(buyer, "bless").ConfigureAwait(false);
+        Assert.That(partial, Is.True);
+        Assert.That(total, Is.EqualTo(S9StoreSearchService.MaximumItemsScanned));
+        await S9StoreSearchService.SearchAndSendAsync(buyer, "bless").ConfigureAwait(false);
+        var json = Mock.Get(buyer.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!).Invocations
+            .Last(i => i.Method.Name == nameof(IHnmoS9ServerFeaturesViewPlugIn.ShowStoreSearchResultAsync)).Arguments[0] as string;
+        Assert.That(json, Does.Contain("\"partial\":true").And.Contain("only a part was searched"));
+    }
+
     private static async Task<Item> AddForSaleAsync(Player seller, BasicModel.ItemDefinition definition, byte slot, int? price)
     {
         var item = seller.PersistenceContext.CreateNew<Item>();
@@ -226,6 +418,28 @@ public sealed class S9MatchingAndStoreSearchTests
         return player;
     }
 
+    private static IGameServerContext CreateGameServer(IGuildServer guildServer)
+    {
+        var gameConfiguration = new BasicModel.GameConfiguration { MaximumPartySize = 5 };
+        gameConfiguration.Maps.Add(new BasicModel.GameMapDefinition { TerrainData = new byte[ushort.MaxValue + 3] });
+        var mapInitializer = new MapInitializer(gameConfiguration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var gameServer = new GameServerContext(
+            new BasicModel.GameServerDefinition { GameConfiguration = gameConfiguration, ServerConfiguration = new HNMO.DataModel.Configuration.GameServerConfiguration() },
+            guildServer,
+            new Mock<IEventPublisher>().Object,
+            new Mock<ILoginServer>().Object,
+            new Mock<IFriendServer>().Object,
+            new InMemoryPersistenceContextProvider(),
+            mapInitializer,
+            new NullLoggerFactory(),
+            new PlugInManager(new List<PlugInConfiguration>(), new NullLoggerFactory(), null, null),
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameServer.PlugInManager;
+        mapInitializer.PathFinderPool = gameServer.PathFinderPool;
+        return gameServer;
+    }
+
     private static string Command(string action, string? q = null, string? title = null, int? min = null, int? max = null, int? id = null, string? name = null)
         => JsonSerializer.Serialize(new { action, kind = "party", q, title, minLevel = min, maxLevel = max, id, name });
 
@@ -241,4 +455,19 @@ public sealed class S9MatchingAndStoreSearchTests
         => Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!).Invocations
             .Where(i => i.Method.Name == nameof(IHnmoS9ServerFeaturesViewPlugIn.ShowMatchingNoticeAsync))
             .Select(i => (string)i.Arguments[0]).ToList();
+
+    private sealed class CountingGiftStore : IGiftItemStore
+    {
+        private readonly Dictionary<Guid, GiftItemTag> _tags = [];
+
+        public int Reads { get; private set; }
+
+        public void Upsert(GiftItemTag tag) => this._tags[tag.Serial] = tag;
+
+        public GiftItemTag? TryGet(Guid serial)
+        {
+            this.Reads++;
+            return this._tags.GetValueOrDefault(serial);
+        }
+    }
 }

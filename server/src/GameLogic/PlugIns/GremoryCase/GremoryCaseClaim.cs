@@ -159,15 +159,24 @@ public static class GremoryCaseClaim
         if (reward.IsGift)
         {
             // K3: the tag is written before the item exists, so a gift is never in the bag without its tag.
-            GiftItemRegistry.Register(new GiftItemTag(
-                temporary.EnsureSerial(),
-                IsGift: true,
-                IsBound: reward.Bound,
-                GiftId: rewardId,
-                Source: "GremoryCase",
-                GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "unknown" : reward.GrantedBy,
-                Reason: reward.Reason,
-                CreatedAtUtc: DateTimeOffset.UtcNow));
+            try
+            {
+                GiftItemRegistry.Register(new GiftItemTag(
+                    temporary.EnsureSerial(),
+                    IsGift: true,
+                    IsBound: reward.Bound,
+                    GiftId: rewardId,
+                    Source: "GremoryCase",
+                    GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "unknown" : reward.GrantedBy,
+                    Reason: reward.Reason,
+                    CreatedAtUtc: DateTimeOffset.UtcNow));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // No tag, no item: the reward stays in the case and the player gets an error (F5 64).
+                logger.LogWarning(ex, "Gremory Case: the gift tag of reward {Reward} couldn't be written; nothing was claimed.", rewardId);
+                return GremoryCaseClaimError.SaveFailed;
+            }
         }
         else if (activity?.IsEnabled == true)
         {
@@ -210,7 +219,11 @@ public static class GremoryCaseClaim
 
         if (status is null)
         {
-            // The outcome is unknown: everything stays as it is until it is known (AssetOperationCommitter).
+            // The outcome is unknown (AssetOperationCommitter keeps the account's asset operations waiting). The item
+            // leaves the bag in memory without a delete, so no later save writes it: if the claim went through, the
+            // database has it and the next login shows it; if not, the reward stays claimable once.
+            await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            player.PersistenceContext.Detach(item);
             return GremoryCaseClaimError.SaveFailed;
         }
 

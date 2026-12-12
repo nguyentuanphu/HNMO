@@ -212,6 +212,11 @@ public sealed class HostSettings
     public int GiftAutoUnbindDays { get; set; }
 
     /// <summary>
+    /// Gets or sets how many days an event reward waits in the Season 9 Gremory Case before it expires (1-365, default 7).
+    /// </summary>
+    public int GremoryEventRewardDays { get; set; } = 7;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the GM item chat command is enabled (K3, off by default).
     /// </summary>
     public bool GmItemChatCommandEnabled { get; set; }

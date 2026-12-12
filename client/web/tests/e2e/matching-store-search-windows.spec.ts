@@ -38,9 +38,11 @@ test('the matching window posts, joins and answers applicants through the server
   expect((await sentJson(page))[0]).toMatchObject({ action: 'list', kind: 'party' });
 
   await feed(page, 'HnmoMatchingState', state({
-    listings: [{ id: 3, leader: 'Leader', title: 'Kalima hunt', minLevel: 40, maxLevel: 120, members: 2, guild: null, mine: false }],
+    listings: [{ id: 3, leader: 'Leader', title: 'Kalima hunt', minLevel: 40, maxLevel: 120, members: 2, maxMembers: 7, guild: null, mine: false }],
   }));
   await expect(panel.locator('.hnmo-match-row')).toHaveCount(1);
+  // The party size comes from the server's configuration, not a fixed 5.
+  await expect(panel.locator('.hnmo-match-row')).toContainText('2/7');
 
   // Post: nothing is said until the server's state says the listing is there.
   await panel.locator('#hnmo-match-title').fill('Need an elf');

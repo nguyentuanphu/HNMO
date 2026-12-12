@@ -13,9 +13,19 @@ using HNMO.Persistence;
 /// <summary>The outcome of adding a reward.</summary>
 /// <param name="Added">Whether the reward was written.</param>
 /// <param name="Id">The new reward's id.</param>
-/// <param name="Removed">The rewards removed to keep the 50 cap (the oldest).</param>
-/// <param name="Error">Why it wasn't written, or <c>null</c>.</param>
-public sealed record GremoryCaseAddResult(bool Added, Guid Id, IReadOnlyList<Guid> Removed, string? Error);
+/// <param name="Removed">The rewards removed (expired ones, and the oldest to keep the 50 cap).</param>
+/// <param name="Error">
+/// Why it wasn't written, or <c>null</c>: <c>invalid</c>, <c>unknownItem</c>, <c>conflict</c> (the id belongs to another
+/// reward), <c>dbError</c> (not written), or <c>uncertain</c> (the database couldn't tell whether it was written).
+/// </param>
+public sealed record GremoryCaseAddResult(bool Added, Guid Id, IReadOnlyList<Guid> Removed, string? Error)
+{
+    /// <summary>Gets the rewards removed to keep the cap, after the new reward was written (the player is told).</summary>
+    public IReadOnlyList<GremoryCaseEntry> Evicted { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether nobody knows if the reward was written.</summary>
+    public bool Uncertain => this.Error == GremoryCaseStore.UncertainError;
+}
 
 /// <summary>
 /// The Gremory Case storage (Season 9's reward storage, also kept on Season 6.3). Every reward is a waiting row
@@ -46,6 +56,9 @@ public static class GremoryCaseStore
 
     /// <summary>The waiting key of account-wide rewards.</summary>
     public const string AccountKey = "a";
+
+    /// <summary>The error of an add whose outcome the database couldn't tell.</summary>
+    public const string UncertainError = "uncertain";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
 
@@ -223,7 +236,12 @@ public static class GremoryCaseStore
             Reason = gift?.Reason ?? string.Empty,
         };
 
+        // The payload hash names what the reward is: the same id with another item, storage, character or bound choice
+        // is a conflict, never a false "added".
+        var payloadHash = PayloadHashOf(id, storage, reward.CharacterId, item, reward.Bound, source);
         var removed = new List<Guid>();
+        IReadOnlyList<(AssetOperation Row, GremoryCaseReward Reward)> evict = [];
+        AssetCommitStatus status;
         try
         {
             var rows = await ReadRowsAsync(persistence, configuration, accountId).ConfigureAwait(false);
@@ -232,8 +250,8 @@ public static class GremoryCaseStore
             {
                 if (row.Id == id)
                 {
-                    // Written before (a retried add): nothing more.
-                    return new(true, id, [], null);
+                    // Written before (a retried add): nothing more; another reward under this id is a conflict.
+                    return row.PayloadHash == payloadHash ? new(true, id, [], null) : new(false, id, [], "conflict");
                 }
 
                 if (Read(row.Detail) is not { } existing)
@@ -254,33 +272,117 @@ public static class GremoryCaseStore
                 waiting.Add((row, existing));
             }
 
-            foreach (var evict in RowsToEvict(waiting, reward))
-            {
-                if (await RemoveAsync(persistence, configuration, accountId, evict, "cap", logger).ConfigureAwait(false))
-                {
-                    removed.Add(evict);
-                }
-            }
-
+            var toEvict = RowsToEvict(waiting, reward).ToHashSet();
+            evict = waiting.Where(w => toEvict.Contains(w.Row.Id)).ToList();
             var detail = JsonSerializer.Serialize(reward, JsonOptions);
             var key = storage == GremoryCaseStorage.Account ? AccountKey : CharacterKey(characterId!.Value);
-            var request = new AssetOperationRequest(id, accountId, Kind, AssetOperationCommitter.PayloadHash($"{Kind}|{id:N}"), operationSource, detail, [], key, 1);
+            var request = new AssetOperationRequest(id, accountId, Kind, payloadHash, operationSource, detail, [], key, 1);
             using var context = persistence.CreateNewPlayerContext(configuration);
-            var status = await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
-            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
-            {
-                return new(true, id, removed, null);
-            }
-
-            logger.LogWarning("Gremory Case: the reward {Reward} for account {Account} wasn't written ({Status}).", id, accountId, status);
-            return new(false, id, removed, "dbError");
+            status = await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Gremory Case: the reward {Reward} for account {Account} couldn't be written.", id, accountId);
-            return new(false, id, removed, "dbError");
+            // The write failed or its answer was lost: the receipt tells whether it went through.
+            logger.LogWarning(ex, "Gremory Case: the reward {Reward} for account {Account} failed or lost its answer; reading the receipt.", id, accountId);
+            try
+            {
+                using var check = persistence.CreateNewPlayerContext(configuration);
+                var receipt = await check.GetAssetOperationAsync(id).ConfigureAwait(false);
+                status = receipt is null ? AssetCommitStatus.Refused : receipt.PayloadHash == payloadHash ? AssetCommitStatus.Committed : AssetCommitStatus.Conflict;
+            }
+            catch (Exception readError) when (readError is not OperationCanceledException)
+            {
+                logger.LogError(readError, "Gremory Case: nobody knows whether the reward {Reward} (item {Group}:{Number}) for account {Account} was written. The host should check it.", id, item.Group, item.Number, accountId);
+                return new(false, id, removed, UncertainError);
+            }
         }
+
+        if (status == AssetCommitStatus.AlreadyCommitted)
+        {
+            // Written and taken (claimed or removed) before: nothing to do again.
+            return new(true, id, removed, null);
+        }
+
+        if (status != AssetCommitStatus.Committed)
+        {
+            logger.LogWarning("Gremory Case: the reward {Reward} for account {Account} wasn't written ({Status}).", id, accountId, status);
+            return new(false, id, removed, status == AssetCommitStatus.Conflict ? "conflict" : "dbError");
+        }
+
+        // Only now, with the new reward written, the oldest of an over-full view go.
+        var evicted = new List<GremoryCaseEntry>();
+        foreach (var (row, old) in evict)
+        {
+            if (await RemoveAsync(persistence, configuration, accountId, row.Id, "cap", logger).ConfigureAwait(false))
+            {
+                removed.Add(row.Id);
+                evicted.Add(new GremoryCaseEntry(row.Id, old, row.CreatedAt));
+            }
+        }
+
+        return new(true, id, removed, null) { Evicted = evicted };
     }
+
+    /// <summary>
+    /// The waiting rewards which adding a reward to a view would remove to keep the cap (for the admin give preview).
+    /// </summary>
+    /// <param name="persistence">The Realm's persistence.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="accountId">The account.</param>
+    /// <param name="storage">The storage of the new reward.</param>
+    /// <param name="characterId">The character of a character reward.</param>
+    /// <returns>The rewards which would be removed, oldest first.</returns>
+    public static async ValueTask<IReadOnlyList<GremoryCaseEntry>> PreviewEvictionAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, Guid accountId, GremoryCaseStorage storage, Guid? characterId)
+    {
+        var now = UtcNow();
+        var realm = CurrentRealm();
+        var rows = await ReadRowsAsync(persistence, configuration, accountId).ConfigureAwait(false);
+        var waiting = rows.Where(r => r.Kind == Kind && r.PendingCount > 0)
+            .Select(r => (Row: r, Reward: Read(r.Detail)!))
+            .Where(w => w.Reward is not null && !w.Reward.IsExpired(now) && string.Equals(w.Reward.Realm, realm, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var added = new GremoryCaseReward { Storage = storage, CharacterId = storage == GremoryCaseStorage.Character ? characterId : null, Item = new GremoryCaseItem() };
+        var ids = RowsToEvict(waiting, added).ToHashSet();
+        return waiting.Where(w => ids.Contains(w.Row.Id))
+            .OrderBy(w => w.Reward.ReceivedAtUnixMs)
+            .Select(w => new GremoryCaseEntry(w.Row.Id, w.Reward, w.Row.CreatedAt))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Removes the character-storage rewards of a deleted character (as in the reference suite); account rewards stay.
+    /// </summary>
+    /// <param name="persistence">The Realm's persistence.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="accountId">The account.</param>
+    /// <param name="characterId">The deleted character.</param>
+    /// <param name="logger">The logger.</param>
+    /// <returns>The number of removed rewards.</returns>
+    public static async ValueTask<int> RemoveCharacterAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, Guid accountId, Guid characterId, ILogger logger)
+    {
+        var rows = await ReadRowsAsync(persistence, configuration, accountId).ConfigureAwait(false);
+        var count = 0;
+        foreach (var row in rows.Where(r => r.Kind == Kind && r.PendingCount > 0 && r.PendingKey == CharacterKey(characterId)))
+        {
+            if (await RemoveAsync(persistence, configuration, accountId, row.Id, "characterDeleted", logger).ConfigureAwait(false))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>The payload hash of a reward: its id, storage, character, item, bound choice and source.</summary>
+    /// <param name="id">The reward's id.</param>
+    /// <param name="storage">The storage.</param>
+    /// <param name="characterId">The character of a character reward.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="bound">Whether it is bound.</param>
+    /// <param name="source">The source.</param>
+    /// <returns>The hash.</returns>
+    internal static string PayloadHashOf(Guid id, GremoryCaseStorage storage, Guid? characterId, GremoryCaseItem item, bool bound, GremoryCaseSource source)
+        => AssetOperationCommitter.PayloadHash($"{Kind}|{id:N}|{(int)storage}|{characterId:N}|{(int)source}|{bound}|{JsonSerializer.Serialize(item, JsonOptions)}");
 
     /// <summary>
     /// Removes a waiting reward (expired, over the cap, or by an admin), with a row of its own; a reward which was

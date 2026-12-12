@@ -54,6 +54,12 @@ public enum S9MatchingError
 
     /// <summary>Too many listings on the board.</summary>
     BoardFull,
+
+    /// <summary>Guild: the character is below level 6 (as for a guild request by hand).</summary>
+    GuildLevel,
+
+    /// <summary>The player posts or joins too fast (1 per 3 seconds).</summary>
+    TooFast,
 }
 
 /// <summary>A listing on the board.</summary>
@@ -105,11 +111,21 @@ public sealed class S9MatchingBoard
     /// <summary>The most applicants of one listing.</summary>
     public const int MaximumApplicants = 20;
 
+    /// <summary>The lowest level which may join a guild (the same rule as a guild request by hand).</summary>
+    public const int MinimumGuildLevel = 6;
+
+    /// <summary>The time between two posts or joins of one player.</summary>
+    public static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(3);
+
     private static readonly ConditionalWeakTable<IGameContext, S9MatchingBoard> Boards = new();
+    private static readonly ConditionalWeakTable<Player, StrongBox<DateTime>> LastAction = new();
 
     private readonly object _lock = new();
     private readonly List<S9MatchingListing> _listings = [];
     private int _nextId;
+
+    /// <summary>Gets or sets the clock (tests).</summary>
+    public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     /// <summary>Gets the board of a game server.</summary>
     /// <param name="context">The game context.</param>
@@ -196,6 +212,11 @@ public sealed class S9MatchingBoard
             return S9MatchingResult.Fail(S9MatchingError.Busy);
         }
 
+        if (!TryAct(player))
+        {
+            return S9MatchingResult.Fail(S9MatchingError.TooFast);
+        }
+
         string? guild = null;
         if (kind == S9MatchingKind.Party)
         {
@@ -271,6 +292,16 @@ public sealed class S9MatchingBoard
         if (kind == S9MatchingKind.Party ? player.Party is not null : player.GuildStatus is not null)
         {
             return S9MatchingResult.Fail(S9MatchingError.AlreadyMember);
+        }
+
+        if (kind == S9MatchingKind.Guild && player.Level < MinimumGuildLevel)
+        {
+            return S9MatchingResult.Fail(S9MatchingError.GuildLevel);
+        }
+
+        if (!TryAct(player))
+        {
+            return S9MatchingResult.Fail(S9MatchingError.TooFast);
         }
 
         lock (this._lock)
@@ -443,6 +474,25 @@ public sealed class S9MatchingBoard
         return clean.Length > length ? clean[..length].TrimEnd() : clean;
     }
 
+    /// <summary>Starts a post or join of the player unless the last one was less than <see cref="Cooldown"/> ago.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> when the player may act now.</returns>
+    internal static bool TryAct(Player player)
+    {
+        var now = UtcNow();
+        var last = LastAction.GetValue(player, _ => new StrongBox<DateTime>(DateTime.MinValue));
+        lock (last)
+        {
+            if (now - last.Value < Cooldown)
+            {
+                return false;
+            }
+
+            last.Value = now;
+            return true;
+        }
+    }
+
     private static async ValueTask<S9MatchingError> AddToPartyAsync(Player leader, Player applicant)
     {
         if (applicant.Party is not null)
@@ -481,6 +531,11 @@ public sealed class S9MatchingBoard
         if (applicant.GuildStatus is not null)
         {
             return S9MatchingError.AlreadyMember;
+        }
+
+        if (applicant.Level < MinimumGuildLevel)
+        {
+            return S9MatchingError.GuildLevel;
         }
 
         if (master.GuildStatus?.Position != GuildPosition.GuildMaster || applicant.SelectedCharacter is null)

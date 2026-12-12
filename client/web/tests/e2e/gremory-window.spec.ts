@@ -74,3 +74,48 @@ test('the Gremory Case lists, claims on the server and removes a row only on its
   expect(await page.evaluate((n) => (window as unknown as Win).__sent.slice(n).map((s) => s.name), before)).toEqual(['HnmoGremoryCaseRequest']);
   expect(errors).toEqual([]);
 });
+
+async function openWindow(page: Page, claimTimeoutMs: number): Promise<void> {
+  await page.goto('/index.html');
+  await page.evaluate(async (timeout) => {
+    const { GremoryCaseWindow } = await import('/js/ui/s9ExtraWindows.js' as string) as {
+      GremoryCaseWindow: new (opts: { send: (n: string, f: Record<string, unknown>) => void; message: (t: string) => void; claimTimeoutMs?: number }) => Win['__gremory'];
+    };
+    const w = window as unknown as Win;
+    w.__sent = [];
+    w.__chat = [];
+    w.__gremory = new GremoryCaseWindow({ send: (n, f) => w.__sent.push({ name: n, fields: { ...f } }), message: (t) => w.__chat.push(t), claimTimeoutMs: timeout });
+    w.__gremory.open();
+  }, claimTimeoutMs);
+  await feed(page, 'HnmoGremoryCaseList', { ok: true, max: 50, rewards: [jewel, sword] });
+}
+
+test('an unanswered claim frees the buttons after the timeout', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openWindow(page, 300);
+  const panel = page.locator('#hnmo-gremory-panel');
+
+  // No answer: after the timeout the window says so, asks for the list again, and the buttons come back.
+  await panel.locator(`[data-reward-id="${jewel.id}"] .hnmo-gremory-claim`).click();
+  await expect(panel.locator('.hnmo-gremory-claim').first()).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).__sent.map((s) => s.name))).toEqual(['HnmoGremoryCaseRequest', 'HnmoGremoryCaseClaim', 'HnmoGremoryCaseRequest']);
+  expect(await page.evaluate(() => (window as unknown as Win).__chat)).toContain('No answer from the server. Check the list and try again.');
+  await feed(page, 'HnmoGremoryCaseList', { ok: true, max: 50, rewards: [jewel, sword] });
+  await expect(panel.locator('.hnmo-gremory-claim').first()).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('a fresh list frees the buttons of a claim still waiting', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openWindow(page, 600_000);
+  const panel = page.locator('#hnmo-gremory-panel');
+
+  await panel.locator(`[data-reward-id="${sword.id}"] .hnmo-gremory-claim`).click();
+  await expect(panel.locator('.hnmo-gremory-claim').first()).toBeDisabled();
+  await page.evaluate(() => (window as unknown as Win & { __gremory: { refresh(): void } }).__gremory.refresh());
+  await feed(page, 'HnmoGremoryCaseList', { ok: true, max: 50, rewards: [jewel, sword] });
+  await expect(panel.locator('.hnmo-gremory-claim').first()).toBeEnabled();
+  expect(errors).toEqual([]);
+});

@@ -72,6 +72,8 @@ export interface MatchingListing {
   minLevel: number;
   maxLevel: number;
   members: number;
+  /** The party size of the server (config); absent from older servers. */
+  maxMembers?: number;
   guild: string | null;
   mine: boolean;
 }
@@ -162,9 +164,10 @@ export class GremoryCaseWindow {
   private loading = false;
   /** The reward whose claim was sent and not answered yet. */
   private claiming: string | null = null;
+  private claimTimer: ReturnType<typeof setTimeout> | null = null;
   private status = '';
 
-  constructor(private readonly options: { message: (text: string) => void; send: SendPacket }) {
+  constructor(private readonly options: { message: (text: string) => void; send: SendPacket; claimTimeoutMs?: number }) {
     this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
@@ -182,6 +185,8 @@ export class GremoryCaseWindow {
 
   /** Asks the server for the list (F5 61). */
   refresh(): void {
+    // A fresh list settles any claim still waiting: the row is gone or claimable again.
+    this.endClaim();
     this.loading = true;
     this.options.send('HnmoGremoryCaseRequest', {});
     this.render();
@@ -217,7 +222,7 @@ export class GremoryCaseWindow {
     } else if (sub === 0x64) {
       const id = typeof data.id === 'string' ? data.id : '';
       const message = typeof data.message === 'string' ? data.message : '';
-      if (this.claiming === id) this.claiming = null;
+      if (this.claiming === id) this.endClaim();
       if (data.ok === true) {
         // Only the server's acknowledgement removes the row.
         this.items = this.items.filter((entry) => entry.id !== id);
@@ -240,8 +245,26 @@ export class GremoryCaseWindow {
     if (!id) return;
     this.claiming = item.id;
     this.status = '';
+    // No answer in time (a lost packet): the buttons come back and the list is asked again.
+    this.claimTimer = setTimeout(() => {
+      this.claimTimer = null;
+      if (!this.claiming) return;
+      const text = tx('No answer from the server. Check the list and try again.', 'Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.');
+      this.options.message(text);
+      this.refresh();
+      this.status = text;
+      if (this.panel.isOpen()) this.render();
+    }, this.options.claimTimeoutMs ?? 10_000);
     this.options.send('HnmoGremoryCaseClaim', { RewardId: id, AuthCode: item.auth >>> 0 });
     this.render();
+  }
+
+  private endClaim(): void {
+    this.claiming = null;
+    if (this.claimTimer !== null) {
+      clearTimeout(this.claimTimer);
+      this.claimTimer = null;
+    }
   }
 
   private render(): void {
@@ -512,7 +535,7 @@ export class MatchingWindow {
       title.textContent = item.title;
       const detail = document.createElement('div');
       detail.style.cssText = 'font-size:12px;opacity:0.8;';
-      detail.textContent = `${item.guild ? `${item.guild} · ` : ''}${item.leader} · Lv ${item.minLevel}-${item.maxLevel}${this.tab === 'party' ? ` · ${item.members}/5` : ''}`;
+      detail.textContent = `${item.guild ? `${item.guild} · ` : ''}${item.leader} · Lv ${item.minLevel}-${item.maxLevel}${this.tab === 'party' ? ` · ${item.members}${item.maxMembers ? `/${item.maxMembers}` : ''}` : ''}`;
       info.append(title, detail);
       row.append(info);
       if (item.mine) {

@@ -94,6 +94,7 @@ public static class S9MatchingService
                 minLevel = l.MinLevel,
                 maxLevel = l.MaxLevel,
                 members = kind == S9MatchingKind.Party ? l.Leader.Party?.PartyList.Count ?? 1 : 0,
+                maxMembers = kind == S9MatchingKind.Party ? l.Leader.Party?.MaxPartySize ?? player.GameContext.Configuration.MaximumPartySize : 0,
                 guild = l.Guild,
                 mine = ReferenceEquals(l.Leader, player),
             }).ToList(),
@@ -154,6 +155,10 @@ public static class S9MatchingService
         (S9MatchingError.Own, true) => "Đó là tin đăng của bạn.",
         (S9MatchingError.BoardFull, false) => "The board is full. Try again later.",
         (S9MatchingError.BoardFull, true) => "Bảng tin đã đầy. Hãy thử lại sau.",
+        (S9MatchingError.GuildLevel, false) => $"A character below level {S9MatchingBoard.MinimumGuildLevel} can't join a guild.",
+        (S9MatchingError.GuildLevel, true) => $"Nhân vật dưới cấp {S9MatchingBoard.MinimumGuildLevel} không thể vào bang hội.",
+        (S9MatchingError.TooFast, false) => "You are doing that too fast. Wait 3 seconds and try again.",
+        (S9MatchingError.TooFast, true) => "Bạn thao tác quá nhanh. Hãy đợi 3 giây rồi thử lại.",
         (_, false) => "Check the title (1-40 characters) and the levels.",
         (_, true) => "Kiểm tra tiêu đề (1-40 ký tự) và cấp độ.",
     };

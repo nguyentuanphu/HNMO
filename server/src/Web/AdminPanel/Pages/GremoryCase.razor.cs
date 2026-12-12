@@ -31,14 +31,46 @@ public partial class GremoryCase
     private bool _busy;
     private string? _statusMessage;
     private bool _statusError;
+    private int _eventRewardDays = 7;
+
+    // The gift (and reason) of the last give whose outcome was unknown: only that same gift may reuse its reward id.
+    private (GremoryCaseGiftDraft Draft, string Reason)? _uncertain;
 
     [Inject]
     private GremoryCaseAdminOperations Operations { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         this._bound = AdminGiftAuthorityService.LoadHostSettings().GiftBoundByDefault;
+        await this.RunAsync(async () =>
+        {
+            var settings = await this.Operations.GetSettingsAsync(default).ConfigureAwait(true);
+            this._eventRewardDays = settings["eventRewardDays"]?.GetValue<int>() ?? 7;
+        }).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The reward id of the next give: a gift whose last give had an unknown outcome keeps its id only while nothing
+    /// changed (so a retry settles it once); any change gets a new id, never the old one with another payload.
+    /// </summary>
+    /// <param name="current">The current id.</param>
+    /// <param name="draft">The gift as it is now.</param>
+    /// <param name="reason">The reason as it is now.</param>
+    /// <param name="uncertain">The gift of the last give with an unknown outcome.</param>
+    /// <returns>The id to use.</returns>
+    internal static Guid RewardIdFor(Guid current, GremoryCaseGiftDraft draft, string reason, (GremoryCaseGiftDraft Draft, string Reason)? uncertain)
+        => uncertain is { } last && (last.Draft != draft with { RewardId = last.Draft.RewardId } || last.Reason != reason) ? Guid.NewGuid() : current;
+
+    private async Task SaveSettingsAsync()
+    {
+        await this.RunAsync(async () =>
+        {
+            var saved = await this.Operations.SaveEventRewardDaysAsync(this._eventRewardDays, default).ConfigureAwait(true);
+            this._eventRewardDays = saved["eventRewardDays"]?.GetValue<int>() ?? this._eventRewardDays;
+            this._statusError = false;
+            this._statusMessage = L("Saved.", "Đã lưu.");
+        }).ConfigureAwait(true);
     }
 
     private static string L(string en, string vi) =>
@@ -76,22 +108,43 @@ public partial class GremoryCase
 
     private async Task PreviewAsync()
     {
+        var newId = RewardIdFor(this._rewardId, this.Draft(), this._reason, this._uncertain);
+        if (newId != this._rewardId)
+        {
+            this._rewardId = newId;
+            this._uncertain = null;
+        }
+
         await this.RunAsync(async () =>
         {
             var preview = await this.Operations.GiveAsync(this.Draft(), this._reason, false, null, default).ConfigureAwait(true);
             this._confirmationToken = preview["confirmationToken"]?.GetValue<string>();
             var change = preview["change"] as JsonObject ?? preview;
-            this._reviewText = $"{change["item"]} → {this._login}{(string.IsNullOrWhiteSpace(this._character) ? string.Empty : " / " + this._character)} ({change["storage"]}){(change["bound"]?.GetValue<bool>() == true ? " · " + L("bound", "khóa") : string.Empty)}";
+            var removes = (change["removesOldest"] as JsonArray ?? []).OfType<JsonObject>().Select(o => o["item"]?.GetValue<string>()).ToList();
+            this._reviewText = $"{change["item"]} → {this._login}{(string.IsNullOrWhiteSpace(this._character) ? string.Empty : " / " + this._character)} ({change["storage"]}){(change["bound"]?.GetValue<bool>() == true ? " · " + L("bound", "khóa") : string.Empty)}"
+                + (removes.Count == 0 ? string.Empty : " · " + L("the case is full; this removes the oldest: ", "kho đã đầy; sẽ xóa phần thưởng cũ nhất: ") + string.Join(", ", removes));
             this._statusMessage = null;
         }).ConfigureAwait(true);
     }
 
     private async Task GiveAsync()
     {
+        var sent = (Draft: this.Draft(), Reason: this._reason);
         await this.RunAsync(async () =>
         {
-            await this.Operations.GiveAsync(this.Draft(), this._reason, true, this._confirmationToken, default).ConfigureAwait(true);
+            try
+            {
+                await this.Operations.GiveAsync(sent.Draft, sent.Reason, true, this._confirmationToken, default).ConfigureAwait(true);
+            }
+            catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Uncertain)
+            {
+                this._uncertain = sent;
+                this._confirmationToken = null;
+                throw;
+            }
+
             this._confirmationToken = null;
+            this._uncertain = null;
             this._rewardId = Guid.NewGuid();
             this._statusMessage = L("The item is in the player's Gremory Case.", "Vật phẩm đã vào Kho Thưởng Gremory của người chơi.");
             this._statusError = false;
@@ -117,6 +170,12 @@ public partial class GremoryCase
         {
             this._statusError = true;
             this._statusMessage = ex.Message;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // E.g. the database is unreachable: say so instead of breaking the page.
+            this._statusError = true;
+            this._statusMessage = L("The database couldn't be reached. Try again later.", "Không kết nối được cơ sở dữ liệu. Hãy thử lại sau.") + $" ({ex.GetType().Name})";
         }
         finally
         {
