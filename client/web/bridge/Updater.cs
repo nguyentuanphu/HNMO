@@ -108,6 +108,7 @@ internal sealed class HnmoUpdater
     private byte[]? _signedOfferSignature;
     private string? _offerProblem;
     private string _state = "idle";
+    private DateTime _lastResultWrittenUtc;
     private int _percent;
     private string? _message;
     private long _downloadBytes;
@@ -256,6 +257,13 @@ internal sealed class HnmoUpdater
 
         lock (this._gate)
         {
+            // The installer writes its result after it started the new version (which read the file at its start then):
+            // a newer result replaces the one this process started with, unless an update is running here.
+            if (this._state is not ("downloading" or "installing"))
+            {
+                this.ReadLastResult();
+            }
+
             return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null);
         }
     }
@@ -1050,6 +1058,13 @@ internal sealed class HnmoUpdater
                 return;
             }
 
+            var written = File.GetLastWriteTimeUtc(file);
+            if (written == this._lastResultWrittenUtc)
+            {
+                return; // read already; a state set here since then (a failed check) stays
+            }
+
+            this._lastResultWrittenUtc = written;
             using var document = JsonDocument.Parse(File.ReadAllText(file));
             var root = document.RootElement;
             this._state = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";

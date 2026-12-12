@@ -18,6 +18,13 @@ using System.Text.Json;
 public static class ControlOperations
 {
     /// <summary>
+    /// The host secret of the running launcher (bridge HostSetupSecret: a new one at every start). It is never backed up or
+    /// restored: a restore while HNMO runs (the updater's rollback) put the older secret back, and the tray and the host
+    /// commands, which read this file, were refused (HTTP 403) until the next start.
+    /// </summary>
+    public const string HostSetupTokenFileName = "host-setup.token";
+
+    /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
     /// </summary>
     /// <param name="utcTime">The UTC timestamp.</param>
@@ -102,6 +109,7 @@ public static class ControlOperations
             || rel.StartsWith("logs/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("database/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
     }
