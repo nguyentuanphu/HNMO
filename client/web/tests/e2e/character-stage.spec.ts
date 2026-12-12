@@ -3,7 +3,7 @@
 // on it enters the game. The list's buttons keep working as before (the other specs use them).
 import { test, expect, type Page } from '@playwright/test';
 
-interface StageView { slots: number[]; selectedSlot: number | null; screenPointOf(slot: number): { x: number; y: number } | null }
+interface StageView { slots: number[]; selectedSlot: number | null; screenPointOf(slot: number): { x: number; y: number } | null; slotAt(x: number, y: number): number | null }
 type Win = Window & { __game: { characterStage?: StageView | null; mapNumber: number | null }; __viewerReady?: boolean };
 
 async function toCharacters(page: Page, account: string): Promise<void> {
@@ -73,12 +73,27 @@ test('a picked character is deleted after a yes and the account\'s code; a wrong
   const slot = Number(await button.getAttribute('data-slot'));
   await expect.poll(() => page.evaluate((s) => (window as unknown as Win).__game.characterStage?.slots.includes(s) ?? false, slot), { timeout: 60_000 }).toBe(true);
 
+  // One click on the character picks it, once the page is ready for that click: the character stands where the stage
+  // draws it (a click there finds it), nothing covers the canvas there, the list is the character list again (not the
+  // delete box) and the desktop's plates are up. Before, the click went out as soon as the character had a place and
+  // was sometimes lost on CI (the button never got "selected").
   const pick = async () => {
     let point: { x: number; y: number } | null = null;
     await expect.poll(async () => {
-      point = await page.evaluate((s) => (window as unknown as Win).__game.characterStage?.screenPointOf(s) ?? null, slot);
-      return point;
-    }, { timeout: 30_000, intervals: [200] }).not.toBeNull();
+      const ready = await page.evaluate((s) => {
+        const stage = (window as unknown as Win).__game.characterStage;
+        const at = stage?.screenPointOf(s) ?? null;
+        if (!stage || !at) return { at: null, why: 'not standing' };
+        if (stage.slotAt(at.x, at.y) !== s) return { at: null, why: `a click there finds ${stage.slotAt(at.x, at.y)}` };
+        const top = document.elementFromPoint(at.x, at.y);
+        if (top?.id !== 'view') return { at: null, why: `covered by ${top?.tagName}#${top?.id}` };
+        if (document.body.classList.contains('stage-dialog') || !document.querySelector(`#characters .choice[data-slot="${s}"]`)) return { at: null, why: 'no list' };
+        if (!document.getElementById('stagePlates')) return { at: null, why: 'no plates' };
+        return { at, why: '' };
+      }, slot);
+      point = ready.at;
+      return ready.why;
+    }, { timeout: 60_000, intervals: [200] }).toBe('');
     await page.mouse.click(point!.x, point!.y);
     await expect(page.locator(`#characters .choice[data-slot="${slot}"]`)).toHaveClass(/selected/);
   };
