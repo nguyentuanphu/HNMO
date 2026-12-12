@@ -78,6 +78,7 @@ internal sealed class BasicModelConverter
             Character value => this.Convert(value),
             CharacterClass value => this.Convert(value),
             CharacterQuestState value => this.Convert(value),
+            CharacterTimedEffect value => this.Convert(value),
             ChatServerDefinition value => this.Convert(value),
             CombinationBonusRequirement value => this.Convert(value),
             ConfigurationUpdate value => this.Convert(value),
@@ -890,6 +891,14 @@ internal sealed class BasicModelConverter
             }
         }
 
+        if (source.TimedEffects is { } timedEffectsItems)
+        {
+            foreach (var item in timedEffectsItems)
+            {
+                target.TimedEffects.Add((HNMO.DataModel.Entities.CharacterTimedEffect)this.ConvertObject(item)!);
+            }
+        }
+
         return target;
     }
 
@@ -965,6 +974,22 @@ internal sealed class BasicModelConverter
             }
         }
 
+        return target;
+    }
+
+    private BasicModel.CharacterTimedEffect Convert(CharacterTimedEffect source)
+    {
+        if (this._converted.TryGetValue(source, out var converted))
+        {
+            return (BasicModel.CharacterTimedEffect)converted;
+        }
+
+        var target = new BasicModel.CharacterTimedEffect();
+        this._converted.Add(source, target);
+        target.Id = source.Id;
+        target.EffectNumber = source.EffectNumber;
+        target.ExpiresAtUtc = source.ExpiresAtUtc;
+        target.Value = source.Value;
         return target;
     }
 

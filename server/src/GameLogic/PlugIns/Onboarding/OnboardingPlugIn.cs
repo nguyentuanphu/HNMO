@@ -507,7 +507,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             await existing.DisposeAsync().ConfigureAwait(false);
         }
 
-        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(reward.BuffMinutes), effectDefinition, boosts)).ConfigureAwait(false);
+        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(reward.BuffMinutes), effectDefinition, boosts) { KeepsAcrossLogout = true }).ConfigureAwait(false);
     }
 
     private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;
