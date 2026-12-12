@@ -5400,4 +5400,268 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="GmCommandLogEmpty" xml:space="preserve">
     <value>No GM command has been used yet.</value>
   </data>
+  <data name="HostSettingsWebPort" xml:space="preserve">
+    <value>Web port</value>
+  </data>
+  <data name="HostSettingsWebPortHint" xml:space="preserve">
+    <value>HTTP port for the web game bridge (default 8080)</value>
+  </data>
+  <data name="HostSettingsAdminPort" xml:space="preserve">
+    <value>Admin port</value>
+  </data>
+  <data name="HostSettingsAdminPortHint" xml:space="preserve">
+    <value>Loopback HTTP port for the admin panel (default 8095)</value>
+  </data>
+  <data name="HostSettingsConnectPort" xml:space="preserve">
+    <value>Connect server port</value>
+  </data>
+  <data name="HostSettingsConnectPortHint" xml:space="preserve">
+    <value>TCP port for the Connect Server (default 44406)</value>
+  </data>
+  <data name="HostSettingsDatabasePort" xml:space="preserve">
+    <value>Database port</value>
+  </data>
+  <data name="HostSettingsDatabasePortHint" xml:space="preserve">
+    <value>PostgreSQL port on 127.0.0.1 (default 55432)</value>
+  </data>
+  <data name="HostSettingsPublicAddress" xml:space="preserve">
+    <value>Public address</value>
+  </data>
+  <data name="HostSettingsPublicAddressHint" xml:space="preserve">
+    <value>Public domain or IP players use to reach the web game</value>
+  </data>
+  <data name="HostSettingsOpenBrowserUrl" xml:space="preserve">
+    <value>Open browser URL</value>
+  </data>
+  <data name="HostSettingsOpenBrowserUrlHint" xml:space="preserve">
+    <value>URL opened automatically when HNMO starts</value>
+  </data>
+  <data name="HostSettingsWebUrls" xml:space="preserve">
+    <value>Web URLs</value>
+  </data>
+  <data name="HostSettingsWebUrlsHint" xml:space="preserve">
+    <value>Listening URLs for the web bridge (e.g. http://0.0.0.0:8080)</value>
+  </data>
+  <data name="HostSettingsRelayHosts" xml:space="preserve">
+    <value>Relay allowed hosts</value>
+  </data>
+  <data name="HostSettingsRelayHostsHint" xml:space="preserve">
+    <value>Comma-separated hosts the WebSocket relay may connect to</value>
+  </data>
+  <data name="HostSettingsWebRootHint" xml:space="preserve">
+    <value>Path to web client static files</value>
+  </data>
+  <data name="HostSettingsDataPathHint" xml:space="preserve">
+    <value>Path to game Data folder</value>
+  </data>
+  <data name="HostSettingsVendorPathHint" xml:space="preserve">
+    <value>Path to vendor libraries</value>
+  </data>
+  <data name="HostSettingsRelayTimeout" xml:space="preserve">
+    <value>Relay timeout (s)</value>
+  </data>
+  <data name="HostSettingsRelayTimeoutHint" xml:space="preserve">
+    <value>TCP connect timeout in seconds (1-120)</value>
+  </data>
+  <data name="HostSettingsRelayLoopback" xml:space="preserve">
+    <value>Relay allow loopback</value>
+  </data>
+  <data name="HostSettingsRelayLoopbackHint" xml:space="preserve">
+    <value>Allow relay connections to 127.0.0.1 / ::1</value>
+  </data>
+  <data name="HostSettingsLauncherEnabled" xml:space="preserve">
+    <value>Launcher enabled</value>
+  </data>
+  <data name="HostSettingsLauncherEnabledHint" xml:space="preserve">
+    <value>Start PostgreSQL and game server from the web bridge</value>
+  </data>
+  <data name="HostSettingsSeasonNineHint" xml:space="preserve">
+    <value>The launcher also starts a Season 9 server (its own database, connect server port +100, admin panel on the next port; accounts and coins shared). Restart HNMO after changing it.</value>
+  </data>
+  <data name="HostSettingsPostgresPathHint" xml:space="preserve">
+    <value>PostgreSQL bin directory</value>
+  </data>
+  <data name="HostSettingsSavePathHint" xml:space="preserve">
+    <value>Save directory containing hnmo-settings.json and database</value>
+  </data>
+  <data name="HostSettingsServerPathHint" xml:space="preserve">
+    <value>Game server directory</value>
+  </data>
+  <data name="HostSettingsServerProgramHint" xml:space="preserve">
+    <value>Game server executable name</value>
+  </data>
+  <data name="HostSettingsDatabaseHost" xml:space="preserve">
+    <value>Database host</value>
+  </data>
+  <data name="HostSettingsDatabaseHostHint" xml:space="preserve">
+    <value>PostgreSQL hostname or IP</value>
+  </data>
+  <data name="HostSettingsDatabaseName" xml:space="preserve">
+    <value>Database name</value>
+  </data>
+  <data name="HostSettingsDatabaseNameHint" xml:space="preserve">
+    <value>PostgreSQL database name</value>
+  </data>
+  <data name="HostSettingsDatabaseUser" xml:space="preserve">
+    <value>Database user</value>
+  </data>
+  <data name="HostSettingsDatabaseUserHint" xml:space="preserve">
+    <value>PostgreSQL username</value>
+  </data>
+  <data name="HostSettingsCurrentDatabasePassword" xml:space="preserve">
+    <value>Current database password</value>
+  </data>
+  <data name="HostSettingsCurrentDatabasePasswordHint" xml:space="preserve">
+    <value>Current password is never displayed</value>
+  </data>
+  <data name="HostSettingsNewDatabasePassword" xml:space="preserve">
+    <value>New database password</value>
+  </data>
+  <data name="HostSettingsNewDatabasePasswordHint" xml:space="preserve">
+    <value>Leave blank to keep current password</value>
+  </data>
+  <data name="TeamPermissionsLink" xml:space="preserve">
+    <value>Team &amp; permissions</value>
+  </data>
+  <data name="AdminUsersManageInTeam" xml:space="preserve">
+    <value>Manage members, roles &amp; API keys in</value>
+  </data>
+  <data name="PoweredByHnmo" xml:space="preserve">
+    <value>Powered by HNMO</value>
+  </data>
+  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+    <value>Powered by HNMO, made by HenryN</value>
+  </data>
+  <data name="ConfigurationSearchItemGroup" xml:space="preserve">
+    <value>Group {0} #{1}</value>
+  </data>
+  <data name="ContentActivationAccessDenied" xml:space="preserve">
+    <value>Access denied.</value>
+  </data>
+  <data name="CharacterToolsMasterLevel" xml:space="preserve">
+    <value>Master</value>
+  </data>
+  <data name="CharacterToolsResets" xml:space="preserve">
+    <value>Resets</value>
+  </data>
+  <data name="SydneyTimeSuffix" xml:space="preserve">
+    <value>(Sydney time)</value>
+  </data>
+  <data name="EscrowReceiptImage" xml:space="preserve">
+    <value>Receipt</value>
+  </data>
+  <data name="ItemOptionShort" xml:space="preserve">
+    <value>Opt</value>
+  </data>
+  <data name="ItemExcellentShort" xml:space="preserve">
+    <value>Exc</value>
+  </data>
+  <data name="ItemLuck" xml:space="preserve">
+    <value>Luck</value>
+  </data>
+  <data name="ItemSkill" xml:space="preserve">
+    <value>Skill</value>
+  </data>
+  <data name="ResetsCoins" xml:space="preserve">
+    <value>Coins</value>
+  </data>
+  <data name="ServersServerName" xml:space="preserve">
+    <value>Server name</value>
+  </data>
+  <data name="TalismansBonusDamage" xml:space="preserve">
+    <value>+Dmg</value>
+  </data>
+  <data name="TalismansBonusDefense" xml:space="preserve">
+    <value>+Def</value>
+  </data>
+  <data name="TalismansBonusMaxHp" xml:space="preserve">
+    <value>+Max HP</value>
+  </data>
+  <data name="TalismansPointsPerUse" xml:space="preserve">
+    <value>+Pts</value>
+  </data>
+  <data name="TeamPermissionsLevelNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="TeamPermissionsLevelView" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="TeamPermissionsLevelChange" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="WorldEditorObjectType" xml:space="preserve">
+    <value>Type</value>
+  </data>
+  <data name="WorldEditorScale" xml:space="preserve">
+    <value>Scale</value>
+  </data>
+  <data name="WorldEditorMinimapPreview" xml:space="preserve">
+    <value>Minimap preview</value>
+  </data>
+  <data name="WorldsDropShort" xml:space="preserve">
+    <value>Drop</value>
+  </data>
+  <data name="ChatCommandsNotAllowed" xml:space="preserve">
+    <value>The operation is not allowed for this caller.</value>
+  </data>
+  <data name="ArenaGearLine" xml:space="preserve">
+    <value>line {0}: "{1}"</value>
+  </data>
+  <data name="ArenaGearLineOutOfRange" xml:space="preserve">
+    <value>line {0}: "{1}" (out of range)</value>
+  </data>
+  <data name="GmManagerDefaultPolicyReason" xml:space="preserve">
+    <value>Security policy update</value>
+  </data>
+  <data name="AdminUsersReauthRequired" xml:space="preserve">
+    <value>Re-authentication with your password or 2FA code is required to change Administrator access.</value>
+  </data>
+  <data name="AdminUsersLastAdministrator" xml:space="preserve">
+    <value>Cannot remove the last active Administrator.</value>
+  </data>
+  <data name="AdminUsersNoLongerExists" xml:space="preserve">
+    <value>User no longer exists.</value>
+  </data>
+  <data name="AdminUsersCannotDeleteSelf" xml:space="preserve">
+    <value>An Administrator cannot delete their own account.</value>
+  </data>
+  <data name="AdminUsersHostOnly" xml:space="preserve">
+    <value>Only the host can change the host account.</value>
+  </data>
+  <data name="ImportTimeZoneThailand" xml:space="preserve">
+    <value>Thailand (UTC+7)</value>
+  </data>
+  <data name="ImportTimeZoneSingapore" xml:space="preserve">
+    <value>Singapore / Malaysia (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZonePhilippines" xml:space="preserve">
+    <value>Philippines (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZoneChina" xml:space="preserve">
+    <value>China (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZoneKorea" xml:space="preserve">
+    <value>Korea (UTC+9)</value>
+  </data>
+  <data name="ImportTimeZoneJapan" xml:space="preserve">
+    <value>Japan (UTC+9)</value>
+  </data>
+  <data name="ImportTimeZoneNewZealand" xml:space="preserve">
+    <value>New Zealand (UTC+12/+13)</value>
+  </data>
+  <data name="ImportTimeZoneCentralEurope" xml:space="preserve">
+    <value>Central Europe (UTC+1/+2)</value>
+  </data>
+  <data name="ImportTimeZoneBrazil" xml:space="preserve">
+    <value>Brazil (UTC-3)</value>
+  </data>
+  <data name="ImportTimeZoneUsEast" xml:space="preserve">
+    <value>US East (UTC-5/-4)</value>
+  </data>
+  <data name="ImportTimeZoneUsWest" xml:space="preserve">
+    <value>US West (UTC-8/-7)</value>
+  </data>
+  <data name="ImportTimeZoneVietnam" xml:space="preserve">
+    <value>Vietnam (UTC+7)</value>
+  </data>
 </root>

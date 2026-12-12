@@ -93,7 +93,7 @@ else if (this._plainServers.Count > 0)
                         <tr data-server-id="@entry.ServerId">
                             <td><code>#@(entry.ServerId + 1)</code></td>
                             <td>
-                                <input class="form-control form-control-sm" aria-label="Server name" title="@L("Display name shown in AdminPanel and server list.", "Tên hiển thị của máy chủ.")" @bind="entry.Description" />
+                                <input class="form-control form-control-sm" aria-label="@Resources.ServersServerName" title="@L("Display name shown in AdminPanel and server list.", "Tên hiển thị của máy chủ.")" @bind="entry.Description" />
                             </td>
                             <td>
                                 <div class="form-check form-switch" title="@L("Require active VIP access (Stats.IsVip) to log into this server.", "Yêu cầu tài khoản VIP đang hoạt động để vào máy chủ.")">

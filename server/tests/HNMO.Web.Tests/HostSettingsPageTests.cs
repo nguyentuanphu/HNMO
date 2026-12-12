@@ -204,6 +204,63 @@ public class HostSettingsPageTests
         Assert.That(fakeService.SavedSettings?.ConnectionIdleTimeoutSeconds, Is.EqualTo(180));
     }
 
+    /// <summary>
+    /// 1.0.6: every label and hint of the host settings comes from the resources, so the page is fully Vietnamese in
+    /// Vietnamese (and English in English), the validation errors included; the setting names stay as they are.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void LabelsHintsAndErrorsFollowTheLanguage(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            string Label(string inputId) => cut.Find($"#{inputId}").ParentElement!.QuerySelector("label")!.TextContent.Trim();
+            string Hint(string inputId) => cut.Find($"#{inputId}").ParentElement!.QuerySelector("label")!.GetAttribute("title")!;
+            var vi = culture == "vi";
+
+            Assert.That(Label("web-port"), Is.EqualTo(vi ? "Cổng web" : "Web port"));
+            Assert.That(Hint("web-port"), Is.EqualTo(vi ? "Cổng HTTP của cầu nối web game (mặc định 8080)" : "HTTP port for the web game bridge (default 8080)"));
+            Assert.That(Label("db-port"), Is.EqualTo(vi ? "Cổng cơ sở dữ liệu" : "Database port"));
+            Assert.That(Label("public-address"), Is.EqualTo(vi ? "Địa chỉ công khai" : "Public address"));
+            Assert.That(Label("relay-loopback"), Is.EqualTo(vi ? "Cho phép relay tới loopback" : "Relay allow loopback"));
+            Assert.That(Label("db-password-new"), Is.EqualTo(vi ? "Mật khẩu cơ sở dữ liệu mới" : "New database password"));
+            Assert.That(cut.Find("#season-nine-enabled").ParentElement!.QuerySelector("label")!.GetAttribute("title"), Does.Contain(vi ? "Trình khởi chạy cũng bật" : "The launcher also starts"));
+
+            // A technical setting name stays, its hint is translated.
+            var savePath = cut.FindAll("label").Single(l => l.TextContent.Trim() == "SavePath");
+            Assert.That(savePath.GetAttribute("title"), Is.EqualTo(vi ? "Thư mục save chứa hnmo-settings.json và cơ sở dữ liệu" : "Save directory containing hnmo-settings.json and database"));
+
+            // No English label is left in Vietnamese.
+            if (vi)
+            {
+                var labels = cut.FindAll("label").Select(l => l.TextContent.Trim()).ToList();
+                Assert.That(labels, Has.None.Matches<string>(l => l is "Web port" or "Admin port" or "Database host" or "Launcher enabled" or "Relay timeout (s)"));
+            }
+
+            cut.Find("#restart-hnmo-btn").Click();
+            Assert.That(cut.FindAll("button").Select(b => b.TextContent.Trim()), Does.Contain(vi ? "Hủy" : "Cancel"));
+
+            cut.Find("#web-port").Change("0");
+            cut.Find("#save-host-settings-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+            Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain(vi ? "WebPort phải từ 1 đến 65535." : "WebPort must be between 1 and 65535."));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>The host computer's own request, or the same one forwarded by the website's admin path.</summary>
     private static Microsoft.AspNetCore.Http.HttpContextAccessor HostRequest(bool forwarded)
     {

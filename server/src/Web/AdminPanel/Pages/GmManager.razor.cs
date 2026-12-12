@@ -29,7 +29,7 @@ public partial class GmManager
     private IReadOnlyList<GmAssignment> _assignments = [];
     private IReadOnlyList<GmCommandAuditEntry> _audits = [];
     private bool _requireListed;
-    private string _policyReason = "Security policy update";
+    private string _policyReason = Properties.Resources.GmManagerDefaultPolicyReason;
     private string _characterName = string.Empty;
     private string _assignReason = string.Empty;
     private bool _promoteOffline = true;

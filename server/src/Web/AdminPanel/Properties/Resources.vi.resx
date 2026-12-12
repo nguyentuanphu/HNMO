@@ -5440,4 +5440,268 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GmCommandLogEmpty" xml:space="preserve">
     <value>Chưa có lệnh GM nào được dùng.</value>
   </data>
+  <data name="HostSettingsWebPort" xml:space="preserve">
+    <value>Cổng web</value>
+  </data>
+  <data name="HostSettingsWebPortHint" xml:space="preserve">
+    <value>Cổng HTTP của cầu nối web game (mặc định 8080)</value>
+  </data>
+  <data name="HostSettingsAdminPort" xml:space="preserve">
+    <value>Cổng trang quản trị</value>
+  </data>
+  <data name="HostSettingsAdminPortHint" xml:space="preserve">
+    <value>Cổng HTTP loopback của trang quản trị (mặc định 8095)</value>
+  </data>
+  <data name="HostSettingsConnectPort" xml:space="preserve">
+    <value>Cổng Connect Server</value>
+  </data>
+  <data name="HostSettingsConnectPortHint" xml:space="preserve">
+    <value>Cổng TCP của Connect Server (mặc định 44406)</value>
+  </data>
+  <data name="HostSettingsDatabasePort" xml:space="preserve">
+    <value>Cổng cơ sở dữ liệu</value>
+  </data>
+  <data name="HostSettingsDatabasePortHint" xml:space="preserve">
+    <value>Cổng PostgreSQL trên 127.0.0.1 (mặc định 55432)</value>
+  </data>
+  <data name="HostSettingsPublicAddress" xml:space="preserve">
+    <value>Địa chỉ công khai</value>
+  </data>
+  <data name="HostSettingsPublicAddressHint" xml:space="preserve">
+    <value>Tên miền hoặc IP công khai mà người chơi dùng để vào web game</value>
+  </data>
+  <data name="HostSettingsOpenBrowserUrl" xml:space="preserve">
+    <value>URL mở trong trình duyệt</value>
+  </data>
+  <data name="HostSettingsOpenBrowserUrlHint" xml:space="preserve">
+    <value>URL tự mở khi HNMO khởi động</value>
+  </data>
+  <data name="HostSettingsWebUrls" xml:space="preserve">
+    <value>URL lắng nghe của web</value>
+  </data>
+  <data name="HostSettingsWebUrlsHint" xml:space="preserve">
+    <value>Các URL mà cầu nối web lắng nghe (ví dụ http://0.0.0.0:8080)</value>
+  </data>
+  <data name="HostSettingsRelayHosts" xml:space="preserve">
+    <value>Máy được phép relay tới</value>
+  </data>
+  <data name="HostSettingsRelayHostsHint" xml:space="preserve">
+    <value>Các máy (cách nhau bằng dấu phẩy) mà relay WebSocket được phép kết nối tới</value>
+  </data>
+  <data name="HostSettingsWebRootHint" xml:space="preserve">
+    <value>Đường dẫn tới các tệp tĩnh của web client</value>
+  </data>
+  <data name="HostSettingsDataPathHint" xml:space="preserve">
+    <value>Đường dẫn tới thư mục Data của game</value>
+  </data>
+  <data name="HostSettingsVendorPathHint" xml:space="preserve">
+    <value>Đường dẫn tới các thư viện bên ngoài</value>
+  </data>
+  <data name="HostSettingsRelayTimeout" xml:space="preserve">
+    <value>Thời gian chờ relay (giây)</value>
+  </data>
+  <data name="HostSettingsRelayTimeoutHint" xml:space="preserve">
+    <value>Thời gian chờ kết nối TCP, tính bằng giây (1-120)</value>
+  </data>
+  <data name="HostSettingsRelayLoopback" xml:space="preserve">
+    <value>Cho phép relay tới loopback</value>
+  </data>
+  <data name="HostSettingsRelayLoopbackHint" xml:space="preserve">
+    <value>Cho phép relay kết nối tới 127.0.0.1 / ::1</value>
+  </data>
+  <data name="HostSettingsLauncherEnabled" xml:space="preserve">
+    <value>Bật trình khởi chạy</value>
+  </data>
+  <data name="HostSettingsLauncherEnabledHint" xml:space="preserve">
+    <value>Khởi động PostgreSQL và máy chủ game từ cầu nối web</value>
+  </data>
+  <data name="HostSettingsSeasonNineHint" xml:space="preserve">
+    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Hãy khởi động lại HNMO sau khi đổi.</value>
+  </data>
+  <data name="HostSettingsPostgresPathHint" xml:space="preserve">
+    <value>Thư mục bin của PostgreSQL</value>
+  </data>
+  <data name="HostSettingsSavePathHint" xml:space="preserve">
+    <value>Thư mục save chứa hnmo-settings.json và cơ sở dữ liệu</value>
+  </data>
+  <data name="HostSettingsServerPathHint" xml:space="preserve">
+    <value>Thư mục máy chủ game</value>
+  </data>
+  <data name="HostSettingsServerProgramHint" xml:space="preserve">
+    <value>Tên tệp chạy của máy chủ game</value>
+  </data>
+  <data name="HostSettingsDatabaseHost" xml:space="preserve">
+    <value>Máy cơ sở dữ liệu</value>
+  </data>
+  <data name="HostSettingsDatabaseHostHint" xml:space="preserve">
+    <value>Tên máy hoặc IP của PostgreSQL</value>
+  </data>
+  <data name="HostSettingsDatabaseName" xml:space="preserve">
+    <value>Tên cơ sở dữ liệu</value>
+  </data>
+  <data name="HostSettingsDatabaseNameHint" xml:space="preserve">
+    <value>Tên cơ sở dữ liệu PostgreSQL</value>
+  </data>
+  <data name="HostSettingsDatabaseUser" xml:space="preserve">
+    <value>Người dùng cơ sở dữ liệu</value>
+  </data>
+  <data name="HostSettingsDatabaseUserHint" xml:space="preserve">
+    <value>Tên người dùng PostgreSQL</value>
+  </data>
+  <data name="HostSettingsCurrentDatabasePassword" xml:space="preserve">
+    <value>Mật khẩu cơ sở dữ liệu hiện tại</value>
+  </data>
+  <data name="HostSettingsCurrentDatabasePasswordHint" xml:space="preserve">
+    <value>Mật khẩu hiện tại không bao giờ được hiển thị</value>
+  </data>
+  <data name="HostSettingsNewDatabasePassword" xml:space="preserve">
+    <value>Mật khẩu cơ sở dữ liệu mới</value>
+  </data>
+  <data name="HostSettingsNewDatabasePasswordHint" xml:space="preserve">
+    <value>Để trống để giữ mật khẩu hiện tại</value>
+  </data>
+  <data name="TeamPermissionsLink" xml:space="preserve">
+    <value>Nhóm &amp; phân quyền</value>
+  </data>
+  <data name="AdminUsersManageInTeam" xml:space="preserve">
+    <value>Quản lý thành viên, vai trò và khóa API ở</value>
+  </data>
+  <data name="PoweredByHnmo" xml:space="preserve">
+    <value>Chạy trên nền HNMO</value>
+  </data>
+  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+    <value>Chạy trên nền HNMO, do HenryN phát triển</value>
+  </data>
+  <data name="ConfigurationSearchItemGroup" xml:space="preserve">
+    <value>Nhóm {0} #{1}</value>
+  </data>
+  <data name="ContentActivationAccessDenied" xml:space="preserve">
+    <value>Không có quyền truy cập.</value>
+  </data>
+  <data name="CharacterToolsMasterLevel" xml:space="preserve">
+    <value>Cấp Master</value>
+  </data>
+  <data name="CharacterToolsResets" xml:space="preserve">
+    <value>Số lần Reset</value>
+  </data>
+  <data name="SydneyTimeSuffix" xml:space="preserve">
+    <value>(giờ Sydney)</value>
+  </data>
+  <data name="EscrowReceiptImage" xml:space="preserve">
+    <value>Biên lai</value>
+  </data>
+  <data name="ItemOptionShort" xml:space="preserve">
+    <value>Dòng</value>
+  </data>
+  <data name="ItemExcellentShort" xml:space="preserve">
+    <value>HH</value>
+  </data>
+  <data name="ItemLuck" xml:space="preserve">
+    <value>May mắn</value>
+  </data>
+  <data name="ItemSkill" xml:space="preserve">
+    <value>Kỹ năng</value>
+  </data>
+  <data name="ResetsCoins" xml:space="preserve">
+    <value>Xu</value>
+  </data>
+  <data name="ServersServerName" xml:space="preserve">
+    <value>Tên máy chủ</value>
+  </data>
+  <data name="TalismansBonusDamage" xml:space="preserve">
+    <value>+Sát thương</value>
+  </data>
+  <data name="TalismansBonusDefense" xml:space="preserve">
+    <value>+Phòng thủ</value>
+  </data>
+  <data name="TalismansBonusMaxHp" xml:space="preserve">
+    <value>+HP tối đa</value>
+  </data>
+  <data name="TalismansPointsPerUse" xml:space="preserve">
+    <value>+Điểm</value>
+  </data>
+  <data name="TeamPermissionsLevelNone" xml:space="preserve">
+    <value>Không</value>
+  </data>
+  <data name="TeamPermissionsLevelView" xml:space="preserve">
+    <value>Xem</value>
+  </data>
+  <data name="TeamPermissionsLevelChange" xml:space="preserve">
+    <value>Thay đổi</value>
+  </data>
+  <data name="WorldEditorObjectType" xml:space="preserve">
+    <value>Loại</value>
+  </data>
+  <data name="WorldEditorScale" xml:space="preserve">
+    <value>Tỉ lệ</value>
+  </data>
+  <data name="WorldEditorMinimapPreview" xml:space="preserve">
+    <value>Xem trước minimap</value>
+  </data>
+  <data name="WorldsDropShort" xml:space="preserve">
+    <value>Rơi đồ</value>
+  </data>
+  <data name="ChatCommandsNotAllowed" xml:space="preserve">
+    <value>Bạn không có quyền làm thao tác này.</value>
+  </data>
+  <data name="ArenaGearLine" xml:space="preserve">
+    <value>dòng {0}: "{1}"</value>
+  </data>
+  <data name="ArenaGearLineOutOfRange" xml:space="preserve">
+    <value>dòng {0}: "{1}" (ngoài giới hạn)</value>
+  </data>
+  <data name="GmManagerDefaultPolicyReason" xml:space="preserve">
+    <value>Cập nhật chính sách bảo mật</value>
+  </data>
+  <data name="AdminUsersReauthRequired" xml:space="preserve">
+    <value>Cần xác thực lại bằng mật khẩu hoặc mã 2FA để đổi quyền Administrator.</value>
+  </data>
+  <data name="AdminUsersLastAdministrator" xml:space="preserve">
+    <value>Không thể bỏ Administrator đang hoạt động cuối cùng.</value>
+  </data>
+  <data name="AdminUsersNoLongerExists" xml:space="preserve">
+    <value>Người dùng này không còn tồn tại.</value>
+  </data>
+  <data name="AdminUsersCannotDeleteSelf" xml:space="preserve">
+    <value>Administrator không thể tự xóa tài khoản của mình.</value>
+  </data>
+  <data name="AdminUsersHostOnly" xml:space="preserve">
+    <value>Chỉ chủ máy mới đổi được tài khoản chủ máy.</value>
+  </data>
+  <data name="ImportTimeZoneThailand" xml:space="preserve">
+    <value>Thái Lan (UTC+7)</value>
+  </data>
+  <data name="ImportTimeZoneSingapore" xml:space="preserve">
+    <value>Singapore / Malaysia (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZonePhilippines" xml:space="preserve">
+    <value>Philippines (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZoneChina" xml:space="preserve">
+    <value>Trung Quốc (UTC+8)</value>
+  </data>
+  <data name="ImportTimeZoneKorea" xml:space="preserve">
+    <value>Hàn Quốc (UTC+9)</value>
+  </data>
+  <data name="ImportTimeZoneJapan" xml:space="preserve">
+    <value>Nhật Bản (UTC+9)</value>
+  </data>
+  <data name="ImportTimeZoneNewZealand" xml:space="preserve">
+    <value>New Zealand (UTC+12/+13)</value>
+  </data>
+  <data name="ImportTimeZoneCentralEurope" xml:space="preserve">
+    <value>Trung Âu (UTC+1/+2)</value>
+  </data>
+  <data name="ImportTimeZoneBrazil" xml:space="preserve">
+    <value>Brazil (UTC-3)</value>
+  </data>
+  <data name="ImportTimeZoneUsEast" xml:space="preserve">
+    <value>Miền Đông Hoa Kỳ (UTC-5/-4)</value>
+  </data>
+  <data name="ImportTimeZoneUsWest" xml:space="preserve">
+    <value>Miền Tây Hoa Kỳ (UTC-8/-7)</value>
+  </data>
+  <data name="ImportTimeZoneVietnam" xml:space="preserve">
+    <value>Việt Nam (UTC+7)</value>
+  </data>
 </root>

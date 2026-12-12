@@ -6,6 +6,7 @@ namespace HNMO.Interfaces;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -50,68 +51,68 @@ public static class HostSettingsValidator
 
             if (seen.TryGetValue(port, out var first))
             {
-                errors.Add($"Port {port} is assigned to both {first} and {name}.");
+                errors.Add(T($"Port {port} is assigned to both {first} and {name}.", $"Cổng {port} được gán cho cả {first} và {name}."));
             }
             else
             {
                 seen[port] = name;
                 if (checkPortAvailability && (currentlyBoundPorts is null || !currentlyBoundPorts.Contains(port)) && !IsPortAvailable(port))
                 {
-                    errors.Add($"Port {port} ({name}) is already in use.");
+                    errors.Add(T($"Port {port} ({name}) is already in use.", $"Cổng {port} ({name}) đang được dùng."));
                 }
             }
         }
 
         if (string.IsNullOrWhiteSpace(settings.PublicAddress) || !IsValidHostOrUrl(settings.PublicAddress))
         {
-            errors.Add("PublicAddress must be a valid hostname, IP address, or HTTP(S) URL.");
+            errors.Add(T("PublicAddress must be a valid hostname, IP address, or HTTP(S) URL.", "PublicAddress phải là tên máy, địa chỉ IP hoặc URL HTTP(S) hợp lệ."));
         }
 
         if (!IsValidGameAddress(settings.GameAddress))
         {
-            errors.Add("GameAddress must be empty, \"public\", a DNS name or an IPv4 address.");
+            errors.Add(T("GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", "GameAddress phải để trống, \"public\", một tên miền hoặc một địa chỉ IPv4."));
         }
 
         if (settings.GameAddressRefreshSeconds != 0 && settings.GameAddressRefreshSeconds is < 30 or > 86400)
         {
-            errors.Add("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.");
+            errors.Add(T("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.", "GameAddressRefreshSeconds phải là 0 (tắt) hoặc từ 30 đến 86400."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
             || !Uri.TryCreate(settings.OpenBrowserUrl, UriKind.Absolute, out var browserUri)
             || (browserUri.Scheme != Uri.UriSchemeHttp && browserUri.Scheme != Uri.UriSchemeHttps))
         {
-            errors.Add("OpenBrowserUrl must be a valid HTTP or HTTPS URL.");
+            errors.Add(T("OpenBrowserUrl must be a valid HTTP or HTTPS URL.", "OpenBrowserUrl phải là một URL HTTP hoặc HTTPS hợp lệ."));
         }
 
         if (settings.RelayConnectTimeoutSeconds is < 1 or > 120)
         {
-            errors.Add("RelayConnectTimeoutSeconds must be between 1 and 120.");
+            errors.Add(T("RelayConnectTimeoutSeconds must be between 1 and 120.", "RelayConnectTimeoutSeconds phải từ 1 đến 120."));
         }
 
         if (settings.ConnectionIdleTimeoutSeconds is < 5 or > 600)
         {
-            errors.Add("ConnectionIdleTimeoutSeconds must be between 5 and 600.");
+            errors.Add(T("ConnectionIdleTimeoutSeconds must be between 5 and 600.", "ConnectionIdleTimeoutSeconds phải từ 5 đến 600."));
         }
 
         if (settings.RelayAllowedHosts.Length == 0 || settings.RelayAllowedHosts.Any(string.IsNullOrWhiteSpace))
         {
-            errors.Add("RelayAllowedHosts must contain at least one valid host.");
+            errors.Add(T("RelayAllowedHosts must contain at least one valid host.", "RelayAllowedHosts phải có ít nhất một máy hợp lệ."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseHost))
         {
-            errors.Add("DatabaseHost is required.");
+            errors.Add(T("DatabaseHost is required.", "Cần nhập DatabaseHost."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseName))
         {
-            errors.Add("DatabaseName is required.");
+            errors.Add(T("DatabaseName is required.", "Cần nhập DatabaseName."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseUser))
         {
-            errors.Add("DatabaseUser is required.");
+            errors.Add(T("DatabaseUser is required.", "Cần nhập DatabaseUser."));
         }
 
         // The admin panel can be reached from the website: its paths must not point outside the HNMO folder, or an
@@ -128,18 +129,18 @@ public static class HostSettingsValidator
         {
             if (!IsInsideInstallFolder(path))
             {
-                errors.Add($"{name} must be a relative path inside the HNMO folder (for example \"../save\").");
+                errors.Add(T($"{name} must be a relative path inside the HNMO folder (for example \"../save\").", $"{name} phải là đường dẫn tương đối nằm trong thư mục HNMO (ví dụ \"../save\")."));
             }
         }
 
         if (string.IsNullOrWhiteSpace(settings.ServerProgram) || settings.ServerProgram.IndexOfAny(['/', '\\', ':']) >= 0 || settings.ServerProgram.Contains("..", StringComparison.Ordinal))
         {
-            errors.Add("ServerProgram must be a program name only, without a folder.");
+            errors.Add(T("ServerProgram must be a program name only, without a folder.", "ServerProgram chỉ được là tên chương trình, không kèm thư mục."));
         }
 
         if (!HostSettings.IsValidTimeZoneId(settings.TimeZoneId))
         {
-            errors.Add($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.");
+            errors.Add(T($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.", $"TimeZoneId '{settings.TimeZoneId.Trim()}' không phải là múi giờ đã biết."));
         }
 
         return errors;
@@ -210,11 +211,18 @@ public static class HostSettingsValidator
         };
     }
 
+    /// <summary>Picks the message in the UI language: Vietnamese for "vi", English otherwise (the admin panel shows it).</summary>
+    /// <param name="english">The English message.</param>
+    /// <param name="vietnamese">The Vietnamese message.</param>
+    /// <returns>The message in the UI language.</returns>
+    private static string T(string english, string vietnamese) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vietnamese : english;
+
     private static void ValidatePort(int port, string name, List<string> errors)
     {
         if (port is < 1 or > 65535)
         {
-            errors.Add($"{name} must be between 1 and 65535.");
+            errors.Add(T($"{name} must be between 1 and 65535.", $"{name} phải từ 1 đến 65535."));
         }
     }
 
