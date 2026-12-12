@@ -936,6 +936,43 @@ public sealed class EscrowConsistencyTests
     }
 
     /// <summary>
+    /// K3 round 9 (SF-b): a commit whose answer is lost but whose receipt is found afterwards counts as committed. For
+    /// escrow and the market, the context isn't accepted as saved: the player is disconnected without a save and the next
+    /// login loads what the commit wrote. Negative control: any other kind (here a Gremory claim) is accepted as before.
+    /// </summary>
+    /// <param name="kind">The operation's kind.</param>
+    /// <param name="disconnects">Whether the player is disconnected without a save.</param>
+    /// <returns>A task.</returns>
+    [TestCase("escrow-claim", true)]
+    [TestCase("market-zen-payout", true)]
+    [TestCase("gremory-claim", false)]
+    public async Task AFoundReceiptAfterALostAnswerDisconnectsEscrowAndMarketAsync(string kind, bool disconnects)
+    {
+        AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromMilliseconds(1);
+        try
+        {
+            var (_, _, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var request = new AssetOperationRequest(Guid.NewGuid(), buyer.Account!.GetId(), kind, "hash", "game", "x", []);
+            using (var other = buyer.GameContext.PersistenceContextProvider.CreateNewPlayerContext(buyer.GameContext.Configuration))
+            {
+                Assert.That(await other.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed), "the database took it");
+            }
+
+            CashShopActionsTest.SaveFailingContext.Install(buyer, () => true);
+            Assert.That(await AssetOperationCommitter.CommitAsync(buyer, request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+            Assert.That(buyer.SavesDisabled, Is.EqualTo(disconnects));
+            if (disconnects)
+            {
+                await buyer.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromSeconds(2);
+        }
+    }
+
+    /// <summary>
     /// K3 round 9 (SF-a): the uncertain flag doesn't block an account until a restart: a login clears it (the character is
     /// loaded fresh), and it ends by itself after <see cref="AssetOperationCommitter.UncertainLimit"/>.
     /// </summary>
