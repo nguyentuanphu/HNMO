@@ -459,6 +459,7 @@ public static class LegacyServerImportEngine
             existingGuilds.Where(g => g.Name != null).Select(g => g.Name!),
             cancellationToken).ConfigureAwait(false);
 
+        var importOrigins = new List<ItemOriginRecord>();
         var nowUtc = DateTime.UtcNow;
         var backupId = $"import-{nowUtc:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
         var sydneyTime = HnmoStateStore.ToTimeZone(nowUtc, HnmoStateStore.ResolveTimeZone(null));
@@ -1178,12 +1179,17 @@ public static class LegacyServerImportEngine
 
         if (options.ImportDatabaseEntities && preview.DatabaseSnapshot is { } db)
         {
-            ApplyDatabaseEntities(options, db, persistenceContext, config, existingAccounts, existingCharacters, existingGuilds, itemsByKey, mapsByNum, snapshot, result);
+            ApplyDatabaseEntities(options, db, persistenceContext, config, existingAccounts, existingCharacters, existingGuilds, itemsByKey, mapsByNum, snapshot, result, importOrigins);
         }
 
         snapshot.SummaryText = $"{preview.DetectedVersion}: {result.AppliedCount} applied, {result.SkippedCount} skipped";
         result.BackupFilePath = LegacyImportBackupSnapshot.SaveAtomic(backupDirectory, snapshot);
-        await persistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (await persistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // K4: the imported items exist only now; their origins go to the trace queue in chunks, none dropped.
+            await ItemTraceRegistry.RecordOriginsAsync(importOrigins).ConfigureAwait(false);
+        }
+
         return result;
     }
 
@@ -1513,7 +1519,8 @@ public static class LegacyServerImportEngine
         Dictionary<string, ItemDefinition> itemsByKey,
         Dictionary<int, GameMapDefinition> mapsByNum,
         LegacyImportBackupSnapshot snapshot,
-        LegacyImportApplyResult result)
+        LegacyImportApplyResult result,
+        List<ItemOriginRecord> importOrigins)
     {
         var accountsByLogin = existingAccounts.ToDictionary(a => a.LoginName, StringComparer.OrdinalIgnoreCase);
         var charsByName = existingCharacters.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
@@ -1549,7 +1556,7 @@ public static class LegacyServerImportEngine
             {
                 account.Vault = persistenceContext.CreateNew<ItemStorage>();
                 account.Vault.Money = Math.Max(0, vaultRow.Money);
-                PopulateStorageFromBlob(account.Vault, vaultRow.ItemsBlob, persistenceContext, itemsByKey);
+                PopulateStorageFromBlob(account.Vault, vaultRow.ItemsBlob, persistenceContext, itemsByKey, $"Legacy server import ({snapshot.SourceVersion}), vault", row.LoginName, null, importOrigins);
             }
 
             accountsByLogin[row.LoginName] = account;
@@ -1589,7 +1596,7 @@ public static class LegacyServerImportEngine
 
             character.Inventory ??= persistenceContext.CreateNew<ItemStorage>();
             character.Inventory.Money = Math.Max(0, crow.Money);
-            PopulateStorageFromBlob(character.Inventory, crow.InventoryBlob, persistenceContext, itemsByKey);
+            PopulateStorageFromBlob(character.Inventory, crow.InventoryBlob, persistenceContext, itemsByKey, $"Legacy server import ({snapshot.SourceVersion}), inventory", ownerAccount.LoginName, crow.Name, importOrigins);
 
             ownerAccount.Characters.Add(character);
             charsByName[crow.Name] = character;
@@ -1639,7 +1646,11 @@ public static class LegacyServerImportEngine
         ItemStorage storage,
         byte[] blob,
         IContext context,
-        Dictionary<string, ItemDefinition> itemsByKey)
+        Dictionary<string, ItemDefinition> itemsByKey,
+        string sourceName,
+        string? ownerAccount,
+        string? ownerCharacter,
+        List<ItemOriginRecord> importOrigins)
     {
         foreach (var decoded in LegacyFileParsers.ParseLegacyBinaryStorage(blob, LegacyFileParsers.ItemSlotSizeOf(blob)))
         {
@@ -1656,6 +1667,10 @@ public static class LegacyServerImportEngine
             item.HasSkill = decoded.HasSkill;
             AddLegacyOptions(context, item, decoded.HasLuck, decoded.OptionLevel, decoded.ExcellentFlags);
             storage.Items.Add(item);
+            if (ItemTraceHelper.PrepareOrigin(item, ItemOriginKinds.Import, sourceName, ownerAccount, ownerCharacter) is { } origin)
+            {
+                importOrigins.Add(origin); // queued after the save
+            }
         }
     }
 

@@ -273,9 +273,13 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         var serial = item.EnsureSerial();
 
                         // K3: the tag first; an item is never saved without it.
-                        GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AdminAddItem", GrantedBy: actor.Name, Reason: reason?.Trim() ?? string.Empty, CreatedAtUtc: DateTimeOffset.UtcNow));
+                        var giftTag = new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AdminAddItem", GrantedBy: actor.Name, Reason: reason?.Trim() ?? string.Empty, CreatedAtUtc: DateTimeOffset.UtcNow);
+                        GiftItemRegistry.Register(giftTag);
                         storage.Items.Add(item);
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
+
+                        // K4: the origin names the admin, the gift id and the reason (queued; written in the background).
+                        HNMO.GameLogic.ItemTraceHelper.RecordGiftOrigin(item, giftTag, account.LoginName, vault ? "Vault" : character.Name);
                         return;
                     }
 

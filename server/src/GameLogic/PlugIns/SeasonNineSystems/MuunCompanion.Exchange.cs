@@ -430,6 +430,7 @@ public sealed partial class MuunCompanion
             return null;
         }
 
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Muun, "Muun exchange", player);
         return item;
     }
 }

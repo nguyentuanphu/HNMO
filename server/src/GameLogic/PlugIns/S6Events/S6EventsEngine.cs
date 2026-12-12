@@ -208,6 +208,7 @@ public static class S6EventsEngine
 
         foreach (var item in added)
         {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Event, $"S6 event: {reward.ReasonEn}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
 

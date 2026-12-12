@@ -205,6 +205,31 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
 
+**K4 item trace tables (12 Dec 2026, PR #568):** the startup shared-schema step (`PostgresBootstrap.EnsureSharedSchemaAsync`, under the bootstrap advisory lock) creates `hnmo.item_origin` (one row per serial, first origin wins), `hnmo.item_trace_event` (moves of valuable items) and `hnmo.item_trace_meta` (key `baseline_utc`: when tracking started on this database). The baseline is written once by the trace scan service, under its own advisory lock (`ComputeAdvisoryLockKey(conn, "k4-baseline")`, not the bootstrap lock), in one transaction: first every stored item without a serial gets one (same filter as the startup serial step: items in no storage and merchant store templates are skipped), then every item with a serial gets one `PreK4` origin, so the daily scan doesn't report it. K3 gift items from before K4 get their admin, gift id and reason from `data."GiftItemTag"`, so they still load as admin-made.
+
+**EF item and owner tables (checked on a fresh PostgreSQL with all migrations):** `data."Item"` has `"Id"`, `"Serial"` (uuid, nullable), `"Level"`, `"ItemStorageId"`, `"DefinitionId"`; `config."ItemDefinition"` has `"Group"`, `"Number"`, `"Name"`; `data."Character"` has `"InventoryId"`, `"Name"`, `"AccountId"`; `data."Account"` has `"LoginName"`, `"VaultId"`. PostgreSQL has no `max(uuid)`, so paging by item id uses keyset (`WHERE "Id" > @after ORDER BY "Id"`).
+
+**`data."GiftItemTag"` is created lazily (12 Dec 2026):** the K3 gift store (`PostgresGiftItemStore`) creates the table on its first use, not at startup, so code that reads it must check `to_regclass('data."GiftItemTag"')` first. Columns used by K4: `"Serial"`, `"GiftId"`, `"Source"`, `"GrantedBy"`, `"Reason"`.
+
+**Admin audit results of a value tuple are `{}` (12 Dec 2026):** `AdminOperationExecutor` writes `ResultJson` with System.Text.Json, which skips value tuple fields, so an operation returning `(Status, Amount)` logged `{}`. `cashshop_set_balance` now returns a record (`CashShopSetBalanceOutcome`), so its result has `status` and `amount` (the change; negative for a lower balance). Rows written before that have no `amount`.
+
+**Weekly gift summary counts claims (owner decision 12 Dec 2026):** a gift code counts what players got: each delivered claim (goods or coins) writes one `gift_code_claim` audit row in the name of the admin who saved the code (frontend `GameClaim`). `gift_code_save` rows are not summed any more, and `cashshop_set_balance` counts only an increase.
+
+**Multi-vault pages don't move items (12 Dec 2026):** switching a vault page swaps the whole `ItemStorage` the account points at (`account.Vault`); items stay in their own storage, so there is no K4 move to record. Only an older JSON page snapshot, restored once when its page is first opened, creates new items; those get an `Import` origin.
+
+**Legacy server import, item call site (12 Dec 2026):** player items come only from `PopulateStorageFromBlob` (inventory and vault blobs); they get an `Import` origin naming the source version and the owner. The importer's other item creations are merchant store templates, which have no serial and are not traced.
+
+**Market keeps the real item:** a market listing holds the real item (`HeldItems`), so the item's serial survives listing, cancel and sale. The K4 market moves use that serial.
+
+**Origins that wait for a save (K4 round 4, 12 Dec 2026):**
+- `ICharacterCreatedPlugIn` runs before `CreateCharacterAction` saves the new character; a taken name fails only at that save (`IX_Character_Name` / 23505). The starting-item plug-ins give the item its serial at once and keep its origin until the save went through (`ItemTraceHelper.RecordOriginAfterSave`, then `CommitPendingOrigins`). `Player.OnPlayerEnteredWorldAsync` also runs these plug-ins for an older character with no inventory; those origins are written by the next successful progress save.
+- A Gremory Case claim is real only when `AssetOperationCommitter.CommitAsync` answers `Committed`; the K4 origin is written there (gift: the K3 tag's admin, gift id and reason; otherwise kind `GremoryCase` with the reward id and source, e.g. a Season 9 mini game reward that didn't fit in the bag). Before round 4 a non-gift claim got a serial only when the activity log was on; now every claimed item gets one before it is saved.
+- The legacy server import queues its origins after `SaveChangesAsync`, through `ItemTraceRegistry.RecordOriginsAsync`: 5,000 at a time, each chunk waiting until the 20,000-record queue has room. The queue's pending count goes down only when a record is written (or dropped after the retries), so the wait always ends.
+
+**Event floor drops (K4 round 4):** the Crywolf reward, the Imperial Guardian fragments and the MuRummy card pieces are `TemporaryItem`s put on the map as `DroppedItem`; they use `ItemTraceHelper.RecordFloorDrop` like monster drops (a low-value item gets its origin at pickup). `PickupItemAction` passes the dropped `TemporaryItem` to `OnPickedUp`, and `TemporaryItem.MakePersistent` copies the serial (`Item.AssignValues`), so the origin names the saved item.
+
+**Test fact:** `PlugInManager.RegisterPlugInAtPlugInPoint` refuses a plug-in class without a `[Guid]` attribute (ArgumentException), test plug-ins included.
+
 ## Facts checked 12 Dec 2026 (Season 9 Gremory Case on the server)
 
 - HNMO's own packets (not the reference client's codes): C1 F5 61 asks for the list, C2 F5 62 answers (JSON, at most

@@ -10,9 +10,12 @@ using System.Text.Json;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +40,7 @@ public partial class Index : IDisposable
 
     private string? _timeZoneNotice;
 
+    private IReadOnlyList<WeeklyAdminGiftRow> _weeklyAdminGifts = [];
     private string? _auditChainWarning;
 
     private string? _auditChainUnknown;
@@ -89,8 +93,38 @@ public partial class Index : IDisposable
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
 
+        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// K4: the weekly admin gift summary, from every gift row of the audit in the last 7 days. Only an Administrator
+    /// loads it (the card is inside the Administrator view too).
+    /// </summary>
+    private async Task LoadWeeklyAdminGiftsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit
+                || this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+                || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+            {
+                return;
+            }
+
+            var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+            if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+            {
+                return;
+            }
+
+            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.BuildAsync(audit, DateTime.UtcNow).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
+        }
     }
 
     /// <summary>

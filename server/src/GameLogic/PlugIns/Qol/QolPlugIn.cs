@@ -260,6 +260,7 @@ public sealed class QolPlugIn :
                     return false;
                 }
 
+                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Qol, "Mining reward", player);
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             }
         }

@@ -47,4 +47,10 @@ public sealed class MarketItemSnapshot
     /// empty for listings made before, whose item is made again from this record.
     /// </summary>
     public Guid StorageId { get; set; }
+
+    /// <summary>Gets or sets the serial of the real item (K4 trace); empty for listings made before.</summary>
+    public Guid? Serial { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the item was valuable when listed (K4: its market moves are traced).</summary>
+    public bool Valuable { get; set; }
 }

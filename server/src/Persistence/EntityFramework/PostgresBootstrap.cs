@@ -26,12 +26,19 @@ public static class PostgresBootstrap
     /// <summary>Computes a stable 64-bit advisory lock key for the target PostgreSQL database.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     /// <returns>A deterministic 64-bit key scoped to host, port, and database name.</returns>
-    public static long ComputeAdvisoryLockKey(string connectionString)
+    public static long ComputeAdvisoryLockKey(string connectionString) => ComputeAdvisoryLockKey(connectionString, "bootstrap");
+
+    /// <summary>Computes a stable 64-bit advisory lock key for one purpose on the target PostgreSQL database.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="purpose">The purpose ("bootstrap" is the shared schema lock).</param>
+    /// <returns>A deterministic 64-bit key scoped to the purpose, host, port, and database name.</returns>
+    public static long ComputeAdvisoryLockKey(string connectionString, string purpose)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         var identity = $"{(builder.Host ?? "localhost").Trim().ToLowerInvariant()}:{builder.Port}/{(builder.Database ?? string.Empty).Trim().ToLowerInvariant()}";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("hnmo:bootstrap:" + identity));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"hnmo:{purpose}:" + identity));
         return BitConverter.ToInt64(hash, 0);
     }
 
@@ -128,7 +135,7 @@ public static class PostgresBootstrap
                 await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = SharedSchemaSql;
+                cmd.CommandText = SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
                 await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 EnsuredSharedSchema.TryAdd(cacheKey, 0);

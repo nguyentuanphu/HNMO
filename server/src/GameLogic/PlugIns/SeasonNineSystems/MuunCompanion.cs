@@ -591,6 +591,7 @@ public sealed partial class MuunCompanion
             return null;
         }
 
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Muun, "Muun system", player);
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         return item;
     }

@@ -75,6 +75,7 @@ public class PickupItemAction
                         }
 
                         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPickup(player, droppedItem.Item, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty, stackTarget);
+                        ItemTraceHelper.OnPickedUp(stackTarget is null ? droppedItem.Item : stackTarget, player, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
                     }
                     else
                     {

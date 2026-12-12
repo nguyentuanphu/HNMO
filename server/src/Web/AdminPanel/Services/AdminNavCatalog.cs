@@ -73,6 +73,7 @@ public static class AdminNavCatalog
                 new("account-safety", "players", "oi-lock-locked", "Account Safety", "Bảo mật tài khoản", "Second password (vault PIN), item lock, and login/trade audit.", "Mật khẩu cấp 2, khóa đồ và lịch sử đăng nhập/giao dịch.", "accounts", "market", "activity-log"),
                 new("anti-cheat", "players", "oi-warning", "Anti-Cheat", "Chống gian lận", "Configure attack speed, movement speed, and packet guard thresholds.", "Thiết lập ngưỡng kiểm tra tốc độ đánh, di chuyển và gói tin.", "banned-words", "crash-watch", "accounts"),
                 new("duplicate-items", "players", "oi-warning", "Duplicate Items", "Đồ nhân bản", "Items sharing one serial: frozen until you decide.", "Vật phẩm trùng serial: đóng băng tới khi bạn quyết định.", "account-safety", "activity-log", "market"),
+                new("item-trace", "players", "oi-magnifying-glass", "Item trace", "Truy vết vật phẩm", "Search valuable item origins, timelines, and missing-origin scans.", "Tìm nguồn gốc vật phẩm giá trị, lịch sử giao dịch và quét thiếu nguồn gốc.", "duplicate-items", "activity-log", "audit"),
                 new("gm", "players", "oi-badge", "GM Manager", "Quản lý GM", "Assign Game Master flags, command scopes, and GM activity.", "Phân quyền Game Master và theo dõi lệnh GM.", "accounts", "bans", "chat-commands"),
             ]),
         new(
