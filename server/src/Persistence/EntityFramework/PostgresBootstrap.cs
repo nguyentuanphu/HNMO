@@ -128,7 +128,7 @@ public static class PostgresBootstrap
                 await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = SharedSchemaSql;
+                cmd.CommandText = SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
                 await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 EnsuredSharedSchema.TryAdd(cacheKey, 0);

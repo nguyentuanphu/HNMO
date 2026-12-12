@@ -36,37 +36,6 @@
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@this._timeZoneNotice</div>
 }
-@if (this._weeklyAdminGifts.Count > 0)
-{
-    <div id="dashboard-weekly-admin-gifts" class="card mb-3">
-        <div class="card-header py-2 d-flex justify-content-between align-items-center">
-            <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tổng hợp quà tặng Admin (7 ngày qua)" : "Weekly Admin Gift Summary (Last 7 Days)")</strong>
-            <a class="small" href="item-trace">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Truy vết vật phẩm" : "Item trace")</a>
-        </div>
-        <div class="card-body py-2">
-            <table class="table table-sm mb-0 small">
-                <thead>
-                    <tr>
-                        <th>Admin</th>
-                        <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Vật phẩm đã tặng" : "Items Given")</th>
-                        <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Coin đã tặng" : "Coins Given")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in this._weeklyAdminGifts)
-                    {
-                        <tr>
-                            <td>@row.AdminName</td>
-                            <td>@row.ItemsGiven</td>
-                            <td>@row.CoinsGiven</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-}
-
 @if (!string.IsNullOrEmpty(this._auditChainWarning))
 {
     <div id="dashboard-audit-chain-broken-notice" class="alert alert-danger py-2 mb-3" role="alert">@this._auditChainWarning</div>
@@ -91,6 +60,45 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />
+</AuthorizeView>
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    @if (this._weeklyAdminGifts.Count > 0)
+    {
+        <div id="dashboard-weekly-admin-gifts" class="card mb-3">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tổng hợp quà tặng của admin (7 ngày qua)" : "Weekly admin gift summary (last 7 days)")</strong>
+                <span>
+                    <a class="small me-2" href="audit">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Nhật ký kiểm toán" : "Audit log")</a>
+                    <a class="small" href="item-trace">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Truy vết vật phẩm" : "Item trace")</a>
+                </span>
+            </div>
+            <div class="card-body py-2">
+                <p class="small text-body-secondary mb-1">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Từ mọi dòng tặng quà trong nhật ký kiểm toán. Mã quà tặng tính số vật phẩm/coin tối đa mã có thể tặng." : "From every gift row of the audit log. A gift code counts the most items/coins it can give.")</p>
+                <table class="table table-sm mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Admin</th>
+                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Vật phẩm đã tặng" : "Items given")</th>
+                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Coin đã tặng" : "Coins given")</th>
+                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Lần tặng" : "Gift actions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in this._weeklyAdminGifts)
+                        {
+                            <tr>
+                                <td>@row.AdminName</td>
+                                <td>@row.ItemsGiven.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                <td>@row.CoinsGiven.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                <td>@row.Actions</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 </AuthorizeView>
 
 <div class="dashboard">

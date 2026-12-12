@@ -33,7 +33,6 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordGrant(Player player, Item item, string source)
     {
-        ItemTraceHelper.RecordOrigin(item, source, source);
         if (this.IsEnabled)
         {
             this.RecordItemStates(ActivityKind.Grant, player, source, after: CaptureItems([item]));
@@ -45,14 +44,6 @@ public sealed partial class ActivityLogPlugIn
 
     internal void RecordCraft(Player player, CraftingResult result, string recipe, ActivityItemState[] before, IEnumerable<Item>? finished)
     {
-        foreach (var created in finished ?? [])
-        {
-            if (ItemTraceHelper.IsValuable(created) && HNMO.Interfaces.ItemTraceRegistry.GetOrigin(created.Serial) is null)
-            {
-                ItemTraceHelper.RecordOrigin(created, "ChaosMix", $"{recipe}:{result}");
-            }
-        }
-
         if (!this.IsEnabled)
         {
             return;

@@ -179,10 +179,9 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                     items.Add(item);
                     item.AssignValues(planned);
                     item.EnsureSerial();
-                    ItemTraceHelper.RecordOrigin(item, "GiftBox", letter.TitleEn, giftId: letter.Id);
                     item.ItemSlot = planned.ItemSlot;
                     dispatch.TryGetSendAttribution(letter.Id, out var grantedBy, out var reason);
-                    HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(
+                    var giftTag = new HNMO.Interfaces.GiftItemTag(
                         item.Serial!.Value,
                         IsGift: true,
                         IsBound: letter.IsBound,
@@ -190,7 +189,9 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
                         Source: "GiftBox",
                         GrantedBy: grantedBy,
                         Reason: reason,
-                        CreatedAtUtc: DateTimeOffset.UtcNow));
+                        CreatedAtUtc: DateTimeOffset.UtcNow);
+                    HNMO.Interfaces.GiftItemRegistry.Register(giftTag);
+                    ItemTraceHelper.RecordGiftOrigin(item, giftTag, account.LoginName, character.Name);
                 }
 
                 completed = new(ReceiptKind, account.GetId(), letterId, characterId, items.Select(item => item.GetId()).ToArray(), reward.Zen, reward.Coins, reward.CoinType, letter.TitleEn, letter.TitleVi);

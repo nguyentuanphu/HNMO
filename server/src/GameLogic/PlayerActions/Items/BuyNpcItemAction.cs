@@ -116,11 +116,13 @@ public class BuyNpcItemAction
 
             var newItem = player.PersistenceContext.CreateNew<Item>();
             newItem.AssignValues(itemTemplate);
+            newItem.Serial = null; // the shop item is a template; each purchase is its own item (K4 origin below)
             newItem.ItemSlot = (byte)toSlot;
             await player.InvokeViewPlugInAsync<INpcItemBoughtPlugIn>(p => p.NpcItemBoughtAsync(newItem)).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(newItem).ConfigureAwait(false);
             player.GameContext.PlugInManager.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>()?.ItemBought(player, newItem, storeItem, merchant);
             PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordNpcBuy(player, newItem, merchant.Definition?.Designation ?? string.Empty, price);
+            ItemTraceHelper.RecordOrigin(newItem, HNMO.Interfaces.ItemOriginKinds.Shop, $"{merchant.Definition?.Designation}; price {price}", player);
             if (purchasePlugIns is not null)
             {
                 await purchasePlugIns.AfterPurchaseAsync(player, merchant, purchase, newItem).ConfigureAwait(false);

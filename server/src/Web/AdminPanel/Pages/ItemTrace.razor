@@ -1,13 +1,14 @@
 @page "/item-trace"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using System.Globalization
 @using HNMO.Interfaces
 
 <PageTitle>HNMO: @L("Item trace", "Truy vết vật phẩm")</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Item trace", "Truy vết vật phẩm")" />
 
 <h1>@L("Item trace", "Truy vết vật phẩm")</h1>
-<PageHelp Text="@L("Track and trace valuable items from origin to every move (trade, personal store, market, warehouse, drop, pickup, delete). Limitation: the host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Theo dõi và truy vết vật phẩm giá trị từ nguồn gốc qua mọi giao dịch (giao dịch, cửa hàng cá nhân, chợ, rương đồ, vứt, nhặt, xóa). Giới hạn: chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")" />
+<PageHelp Text="@L("Every item gets an origin when it is made: monster drop, quest, mini game, S6/S9 event, starter kit and onboarding, other feature rewards, chaos mix, NPC shop, gift box, gift code, GM give, /item, admin add item and account editor. Gift, GM and admin items show the admin, the gift id and the reason. Low-value floor drops get their origin only when a player picks them up. Valuable items (excellent, ancient, socket, +9 and above, jewels, wings, every admin-made or gift item) also get every move: trade, personal store, market (list, buy, cancel, expire), vault in/out, drop, pickup, gift box letter, admin edit, and leaving the game (sold to an NPC or used up in a chaos mix). Other ways an item disappears (used as a jewel or potion, broken, expired) are not recorded. Search finds a serial, or a whole account login or character name. Trace writes run in the background: if the database is down, the game goes on, and records that still can't be written after the retries are dropped and logged. Limitation: the host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Mỗi vật phẩm có nguồn gốc khi được tạo: quái rơi, nhiệm vụ, mini game, sự kiện S6/S9, bộ khởi đầu và hướng dẫn, phần thưởng tính năng khác, chaos mix, cửa hàng NPC, hộp quà, mã quà tặng, GM tặng, /item, admin thêm vật phẩm và trình sửa tài khoản. Vật phẩm quà, GM và admin ghi rõ admin, mã quà và lý do. Đồ rơi giá trị thấp chỉ được ghi nguồn gốc khi người chơi nhặt. Vật phẩm giá trị (excellent, ancient, socket, +9 trở lên, ngọc, cánh, mọi vật phẩm admin tạo hoặc quà tặng) còn được ghi mọi lần di chuyển: giao dịch, cửa hàng cá nhân, chợ (đăng, mua, hủy, hết hạn), cất/lấy rương, vứt, nhặt, thư hộp quà, admin sửa, và rời khỏi game (bán cho NPC hoặc dùng hết trong chaos mix). Các cách khác làm vật phẩm biến mất (dùng như ngọc hoặc thuốc, hỏng, hết hạn) không được ghi. Tìm theo serial, hoặc đúng tên tài khoản hay tên nhân vật. Việc ghi truy vết chạy nền: nếu cơ sở dữ liệu ngừng, game vẫn chạy, bản ghi không ghi được sau các lần thử lại sẽ bị bỏ và ghi vào log. Giới hạn: chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")" />
 
 <div class="alert alert-info py-2 small" id="it-limitation-note">
     @L("Note: The host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Lưu ý: Chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")
@@ -18,13 +19,13 @@
     <div class="card-body">
         <div class="row g-2 align-items-end">
             <div class="col-md-8">
-                <label class="form-label form-label-sm" for="it-search">@L("Serial (UUID), Character name, or Account login", "Serial (UUID), Tên nhân vật, hoặc Tài khoản")</label>
+                <label class="form-label form-label-sm" for="it-search">@L("Serial (UUID), whole character name, or whole account login", "Serial (UUID), đúng tên nhân vật, hoặc đúng tên tài khoản")</label>
                 <input id="it-search" class="form-control form-control-sm" @bind="this._query" placeholder="e.g. 00000000-... or Hero" />
             </div>
             <div class="col-md-4">
                 <button type="button" id="it-search-btn" class="btn btn-primary btn-sm"
                         title="@L("Search item origin and movement history by serial, character, or account.", "Tìm nguồn gốc và lịch sử di chuyển vật phẩm theo serial, nhân vật hoặc tài khoản.")"
-                        @onclick="this.Search">@L("Search", "Tìm kiếm")</button>
+                        disabled="@this._searching" @onclick="this.SearchAsync">@L("Search", "Tìm kiếm")</button>
             </div>
         </div>
 
@@ -67,6 +68,14 @@
                                 {
                                     <span> · GiftId: <code>@gid</code></span>
                                 }
+                                @if (!string.IsNullOrWhiteSpace(origin.Reason))
+                                {
+                                    <span> · @L("Reason:", "Lý do:") @origin.Reason</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(origin.OwnerAccount) || !string.IsNullOrWhiteSpace(origin.OwnerCharacter))
+                                {
+                                    <span> · @L("First owner:", "Chủ đầu tiên:") @origin.OwnerAccount / @origin.OwnerCharacter</span>
+                                }
                                 <span> · @origin.CreatedAtUtc.ToString("u")</span>
                             </div>
                         }
@@ -108,35 +117,50 @@
     </div>
 </section>
 
-<section class="card mb-3">
+<section class="card mb-3" id="it-scan">
     <div class="card-header py-2 d-flex justify-content-between align-items-center">
-        <strong>@L("Items With No Origin Record (Tamper / Direct DB Scan)", "Vật phẩm không có nguồn gốc (Quét sửa DB trực tiếp)")</strong>
+        <strong>@L("Items With No Origin Record (daily scan)", "Vật phẩm không có nguồn gốc (quét hằng ngày)")</strong>
         <button type="button" id="it-scan-btn" class="btn btn-outline-warning btn-sm"
-                title="@L("Scan valuable items in storage that have no recorded origin.", "Quét các vật phẩm giá trị trong dữ liệu không có bản ghi nguồn gốc.")"
-                disabled="@this._scanning" @onclick="this.ScanMissingOriginsAsync">
-            @(this._scanning ? L("Scanning...", "Đang quét...") : L("Run origin scan", "Quét ngay"))
+                title="@L("Run the missing-origin scan now instead of waiting for the daily one.", "Chạy quét ngay thay vì chờ lần quét hằng ngày.")"
+                disabled="@(this._scanning || ItemTraceScan.IsRunning || !ItemTraceScan.IsAvailable)" @onclick="this.ScanNowAsync">
+            @(this._scanning || ItemTraceScan.IsRunning ? L("Scanning...", "Đang quét...") : L("Scan now", "Quét ngay"))
         </button>
     </div>
     <div class="card-body">
-        @if (!this._hasScanned)
+        <p class="small text-muted">@L("The server scans every item once a day in the background, page by page, and lists items that have a serial but no origin record: made outside the game (for example a direct database edit) or whose origin write was dropped. Items that already existed when item tracking started are not listed. Items without a serial can't be checked; they are only counted.", "Máy chủ quét mọi vật phẩm mỗi ngày một lần ở chế độ nền, theo từng trang, và liệt kê vật phẩm có serial nhưng không có bản ghi nguồn gốc: được tạo ngoài game (ví dụ sửa trực tiếp DB) hoặc bản ghi nguồn gốc bị bỏ. Vật phẩm đã có trước khi bắt đầu truy vết không được liệt kê. Vật phẩm không có serial không kiểm tra được; chỉ được đếm.")</p>
+        @if (!ItemTraceScan.IsAvailable)
         {
-            <p class="small text-muted mb-0">@L("Click 'Run origin scan' (or wait for the daily scan) to list items that exist without an origin record.", "Nhấn 'Quét ngay' để liệt kê vật phẩm không có bản ghi nguồn gốc.")</p>
+            <p class="small text-muted mb-0" id="it-scan-unavailable">@L("The scan needs the PostgreSQL database; it is off on this server.", "Chức năng quét cần cơ sở dữ liệu PostgreSQL; máy chủ này đang tắt.")</p>
         }
-        else if (this._missingOrigins.Count == 0)
+        else if (ItemTraceScan.LastResult is not { } scan)
         {
-            <div class="alert alert-success py-2 mb-0 small" id="it-missing-origin-ok">@L("All scanned items have valid origin records.", "Tất cả vật phẩm được quét đều có bản ghi nguồn gốc hợp lệ.")</div>
+            <p class="small text-muted mb-0" id="it-scan-pending">@L("No scan has finished since the server started. The first daily scan runs 15 minutes after start.", "Chưa có lần quét nào hoàn tất từ khi máy chủ khởi động. Lần quét đầu chạy 15 phút sau khi khởi động.")</p>
+        }
+        else if (scan.Error is { } error)
+        {
+            <div class="alert alert-danger py-2 mb-0 small" id="it-scan-error">@L("The last scan failed:", "Lần quét gần nhất bị lỗi:") @error</div>
         }
         else
         {
-            <div class="alert alert-warning py-2 small" id="it-missing-origin-list">
-                <strong>@string.Format(L("{0} items have no origin record:", "Phát hiện {0} vật phẩm không có bản ghi nguồn gốc:"), this._missingOrigins.Count)</strong>
-                <ul class="mb-0 mt-1">
-                    @foreach (var m in this._missingOrigins.Take(100))
-                    {
-                        <li>@m.ItemName +@m.Level (@m.OwnerAccount / @m.OwnerCharacter) — Serial: <code>@(m.Serial?.ToString() ?? "null")</code></li>
-                    }
-                </ul>
-            </div>
+            <p class="small mb-2" id="it-scan-summary">
+                @string.Format(CultureInfo.InvariantCulture, L("Last scan ({0}): {1:u}, {2} pages. Tracking started {3:u}. Items without a serial: {4}.", "Lần quét gần nhất ({0}): {1:u}, {2} trang. Bắt đầu truy vết {3:u}. Vật phẩm không có serial: {4}."), scan.Trigger, scan.FinishedUtc, scan.PagesRead, scan.BaselineUtc, scan.ItemsWithoutSerial)
+            </p>
+            @if (scan.MissingCount == 0)
+            {
+                <div class="alert alert-success py-2 mb-0 small" id="it-missing-origin-ok">@L("Every checked item has an origin record.", "Mọi vật phẩm được kiểm tra đều có bản ghi nguồn gốc.")</div>
+            }
+            else
+            {
+                <div class="alert alert-warning py-2 mb-0 small" id="it-missing-origin-list">
+                    <strong>@string.Format(CultureInfo.InvariantCulture, L("{0} items have no origin record:", "Phát hiện {0} vật phẩm không có bản ghi nguồn gốc:"), scan.MissingCount)</strong>
+                    <ul class="mb-0 mt-1">
+                        @foreach (var m in scan.Missing.Take(200))
+                        {
+                            <li>@m.ItemName +@m.Level (@m.OwnerAccount / @m.OwnerCharacter) — Serial: <code>@(m.Serial?.ToString() ?? "null")</code></li>
+                        }
+                    </ul>
+                </div>
+            }
         }
     </div>
 </section>

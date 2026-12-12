@@ -209,6 +209,8 @@ public sealed class MarketEngine
                 ActorLogin = sellerLogin,
                 ListingId = entry.Id,
                 ItemName = item.NameEn,
+                ItemSerial = item.Serial,
+                ItemValuable = item.Valuable,
                 Currency = currency.ToString(),
                 GrossAmount = price,
                 Source = "game",
@@ -338,6 +340,8 @@ public sealed class MarketEngine
                 CounterpartyLogin = listing.SellerLogin,
                 ListingId = listing.Id,
                 ItemName = listing.Item.NameEn,
+                ItemSerial = listing.Item.Serial,
+                ItemValuable = listing.Item.Valuable,
                 Currency = listing.Currency.ToString(),
                 GrossAmount = listing.Price,
                 FeeAmount = claim.FeeAmount,
@@ -388,6 +392,8 @@ public sealed class MarketEngine
                 CounterpartyLogin = listing.SellerLogin,
                 ListingId = listing.Id,
                 ItemName = listing.Item.NameEn,
+                ItemSerial = listing.Item.Serial,
+                ItemValuable = listing.Item.Valuable,
                 Currency = listing.Currency.ToString(),
                 GrossAmount = listing.Price,
                 Source = source,
@@ -429,6 +435,8 @@ public sealed class MarketEngine
                     CounterpartyLogin = listing.SellerLogin,
                     ListingId = listing.Id,
                     ItemName = listing.Item.NameEn,
+                    ItemSerial = listing.Item.Serial,
+                    ItemValuable = listing.Item.Valuable,
                     Currency = listing.Currency.ToString(),
                     GrossAmount = listing.Price,
                     Source = "system",
@@ -480,6 +488,23 @@ public sealed class MarketEngine
     private static void AddAudit(MarketStoreData data, int cap, MarketAuditEntry entry)
     {
         data.AuditLog.Insert(0, entry);
+        if (entry.ItemSerial is { } serial && serial != Guid.Empty)
+        {
+            // K4: every market step of a valuable item goes into its trace (queued; no database call here).
+            HNMO.Interfaces.ItemTraceRegistry.RecordMove(
+                new HNMO.Interfaces.ItemTraceEvent(
+                    Guid.NewGuid(),
+                    serial,
+                    HNMO.Interfaces.ItemMoveKinds.Market,
+                    entry.ActorLogin,
+                    null,
+                    entry.CounterpartyLogin.Length > 0 ? entry.CounterpartyLogin : null,
+                    null,
+                    $"{entry.Action} listing {entry.ListingId}; {entry.GrossAmount} {entry.Currency}; via {entry.Source}",
+                    new DateTimeOffset(DateTime.SpecifyKind(entry.AtUtc, DateTimeKind.Utc))),
+                entry.ItemValuable);
+        }
+
         var max = Math.Max(10, cap);
         if (data.AuditLog.Count > max)
         {

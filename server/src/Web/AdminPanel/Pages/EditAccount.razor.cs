@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -115,16 +116,36 @@ public partial class EditAccount : EditBase
             {
                 // K3: the tags first; a new or improved item is never saved without one. An improved item that already
                 // was a gift keeps its gift and only becomes bound when the host's default binds.
+                var tags = new List<(Item Item, GiftItemTag Tag)>();
                 foreach (var item in tagged)
                 {
                     var serial = item.EnsureSerial();
                     var existing = GiftItemRegistry.GetTag(serial);
-                    GiftItemRegistry.Register(existing is null
+                    var tag = existing is null
                         ? new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AccountEditor", GrantedBy: actor.Name, Reason: "Account editor (host only)", CreatedAtUtc: DateTimeOffset.UtcNow)
-                        : existing with { IsBound = existing.IsBound || bound, Source = "AccountEditor", GrantedBy = actor.Name, Reason = "Account editor (host only)", CreatedAtUtc = DateTimeOffset.UtcNow });
+                        : existing with { IsBound = existing.IsBound || bound, Source = "AccountEditor", GrantedBy = actor.Name, Reason = "Account editor (host only)", CreatedAtUtc = DateTimeOffset.UtcNow };
+                    GiftItemRegistry.Register(tag);
+                    tags.Add((item, tag));
                 }
 
                 saved = await context.SaveChangesAsync().ConfigureAwait(true);
+                if (saved)
+                {
+                    // K4: a new item gets its admin-made origin; an improved item keeps its origin and gets an admin edit in its trace.
+                    foreach (var (item, tag) in tags)
+                    {
+                        if (gift.NewItems.Contains(item))
+                        {
+                            ItemTraceHelper.RecordGiftOrigin(item, tag, account.LoginName, null);
+                        }
+                        else
+                        {
+                            ItemTraceRegistry.MarkAdminMade(tag.Serial);
+                            ItemTraceHelper.RecordMove(item, ItemMoveKinds.AdminEdit, actor.Name, null, account.LoginName, null, $"Improved in the account editor (+{item.Level}, {item.ItemOptions.Count} options)");
+                        }
+                    }
+                }
+
                 return new JsonObject { ["saved"] = saved };
             },
             default).ConfigureAwait(true);

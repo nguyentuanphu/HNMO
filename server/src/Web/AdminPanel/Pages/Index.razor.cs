@@ -10,9 +10,12 @@ using System.Text.Json;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -95,68 +98,34 @@ public partial class Index : IDisposable
         await this.LoadStatisticsAsync().ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// K4: the weekly admin gift summary, from every gift row of the audit in the last 7 days. Only an Administrator
+    /// loads it (the card is inside the Administrator view too).
+    /// </summary>
     private async Task LoadWeeklyAdminGiftsAsync()
     {
         try
         {
-            if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit)
+            if (this.ServiceProvider.GetService<HNMO.Persistence.AdminAuth.IAdminAuditRepository>() is not { } audit
+                || this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+                || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
             {
                 return;
             }
 
-            var (entries, _) = await audit.ReadAsync(0, 100).ConfigureAwait(true);
-            var since = DateTime.UtcNow.AddDays(-7);
-            var byAdmin = new Dictionary<string, (int Items, int Coins)>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in entries)
+            var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+            if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
             {
-                if (!string.Equals(entry.Outcome, "Succeeded", StringComparison.Ordinal)
-                    || entry.StartedAt < since
-                    || entry.Operation is not ("gift_box_send" or "gift_code_save" or "gm_item_command" or "admin_inventory_edit" or "players_give_item"))
-                {
-                    continue;
-                }
-
-                var items = 0;
-                var coins = 0;
-                try
-                {
-                    using var doc = JsonDocument.Parse(entry.ArgumentsJson);
-                    if (doc.RootElement.TryGetProperty("itemCount", out var ic) && ic.TryGetInt32(out var iv))
-                    {
-                        items = Math.Max(0, iv);
-                    }
-
-                    if (doc.RootElement.TryGetProperty("coinCount", out var cc) && cc.TryGetInt32(out var cv))
-                    {
-                        coins = Math.Max(0, cv);
-                    }
-                }
-                catch (JsonException)
-                {
-                }
-
-                if (items == 0 && coins == 0)
-                {
-                    continue;
-                }
-
-                var admin = string.IsNullOrWhiteSpace(entry.PrincipalName) ? entry.PrincipalId : entry.PrincipalName;
-                byAdmin.TryGetValue(admin, out var cur);
-                byAdmin[admin] = (cur.Items + items, cur.Coins + coins);
+                return;
             }
 
-            this._weeklyAdminGifts = byAdmin
-                .OrderByDescending(kv => kv.Value.Items + kv.Value.Coins)
-                .Select(kv => new WeeklyAdminGiftRow(kv.Key, kv.Value.Items, kv.Value.Coins))
-                .ToList();
+            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.BuildAsync(audit, DateTime.UtcNow).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            this.Logger.LogDebug(ex, "Weekly admin gift summary skipped.");
+            this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
         }
     }
-
-    private sealed record WeeklyAdminGiftRow(string AdminName, int ItemsGiven, int CoinsGiven);
 
     /// <summary>
     /// K3: shows whether the admin audit hash chain is intact. The result comes from <see cref="AdminAuditChainMonitor"/>,

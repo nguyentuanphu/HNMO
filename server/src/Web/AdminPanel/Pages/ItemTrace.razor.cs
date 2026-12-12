@@ -5,14 +5,12 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
-using HNMO.DataModel.Configuration;
-using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
-using HNMO.Persistence;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
-/// Admin Panel page <c>/item-trace</c> (K4): searches item origin + movement timelines and flags items without origin records.
+/// Admin Panel page <c>/item-trace</c> (K4): searches item origins and movement timelines, and shows the result of
+/// the daily missing-origin scan (with a button to run it now).
 /// </summary>
 public partial class ItemTrace : ComponentBase
 {
@@ -20,22 +18,15 @@ public partial class ItemTrace : ComponentBase
     private string _query = string.Empty;
     private string? _searchError;
     private List<TraceResult> _results = [];
-    private IReadOnlyList<MissingOriginItemReport> _missingOrigins = [];
-    private bool _hasScanned;
+    private bool _searching;
     private bool _scanning;
-
-    [Inject]
-    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
-
-    [Inject]
-    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     private string L(string en, string vi) => this._isVi ? vi : en;
 
-    private void Search()
+    private async Task SearchAsync()
     {
         this._searchError = null;
-        this._results.Clear();
+        this._results = [];
         var q = this._query.Trim();
         if (string.IsNullOrWhiteSpace(q))
         {
@@ -43,27 +34,41 @@ public partial class ItemTrace : ComponentBase
             return;
         }
 
-        IReadOnlyList<Guid> serials = Guid.TryParse(q, out var exactSerial) && exactSerial != Guid.Empty
-            ? [exactSerial]
-            : ItemTraceRegistry.SearchSerials(q);
-
-        foreach (var serial in serials)
+        this._searching = true;
+        try
         {
-            this._results.Add(new TraceResult(
-                serial,
-                ItemTraceRegistry.GetOrigin(serial),
-                ItemTraceRegistry.GetTimeline(serial)));
+            IReadOnlyList<Guid> serials = Guid.TryParse(q, out var exactSerial) && exactSerial != Guid.Empty
+                ? [exactSerial]
+                : await ItemTraceRegistry.SearchSerialsAsync(q).ConfigureAwait(true);
+
+            var results = new List<TraceResult>();
+            foreach (var serial in serials)
+            {
+                results.Add(new TraceResult(
+                    serial,
+                    await ItemTraceRegistry.GetOriginAsync(serial).ConfigureAwait(true),
+                    await ItemTraceRegistry.GetTimelineAsync(serial).ConfigureAwait(true)));
+            }
+
+            this._results = results;
+            if (results.Count == 0)
+            {
+                this._searchError = this.L("No matching traced items found.", "Không tìm thấy lịch sử vật phẩm phù hợp.");
+            }
         }
-
-        if (this._results.Count == 0)
+        catch (Exception ex)
         {
-            this._searchError = this.L("No matching traced items found.", "Không tìm thấy lịch sử vật phẩm phù hợp.");
+            this._searchError = this.L("The trace could not be read: ", "Không đọc được dữ liệu truy vết: ") + ex.Message;
+        }
+        finally
+        {
+            this._searching = false;
         }
     }
 
-    private async Task ScanMissingOriginsAsync()
+    private async Task ScanNowAsync()
     {
-        if (this._scanning)
+        if (this._scanning || ItemTraceScan.IsRunning)
         {
             return;
         }
@@ -71,46 +76,7 @@ public partial class ItemTrace : ComponentBase
         this._scanning = true;
         try
         {
-            var game = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-            using var ctx = this.PersistenceContextProvider.CreateNewPlayerContext(game);
-            var accounts = (await ctx.GetAsync<Account>().ConfigureAwait(true)).ToList();
-            var candidates = new List<MissingOriginItemReport>();
-            foreach (var account in accounts)
-            {
-                if (account.Vault is { } vault)
-                {
-                    foreach (var item in vault.Items)
-                    {
-                        candidates.Add(new MissingOriginItemReport(
-                            item.GetId(),
-                            item.Serial,
-                            account.LoginName,
-                            "Vault",
-                            item.Definition?.Name.ValueInNeutralLanguage ?? "Item",
-                            item.Level));
-                    }
-                }
-
-                foreach (var character in account.Characters)
-                {
-                    if (character.Inventory is { } inv)
-                    {
-                        foreach (var item in inv.Items)
-                        {
-                            candidates.Add(new MissingOriginItemReport(
-                                item.GetId(),
-                                item.Serial,
-                                account.LoginName,
-                                character.Name,
-                                item.Definition?.Name.ValueInNeutralLanguage ?? "Item",
-                                item.Level));
-                        }
-                    }
-                }
-            }
-
-            this._missingOrigins = ItemTraceRegistry.FindItemsWithoutOrigin(candidates);
-            this._hasScanned = true;
+            await ItemTraceScan.RunAsync("Manual").ConfigureAwait(true);
         }
         finally
         {

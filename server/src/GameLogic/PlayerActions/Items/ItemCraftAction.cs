@@ -61,6 +61,7 @@ public class ItemCraftAction
 
         var activity = ActivityLogPlugIn.Get(player.GameContext);
         var before = activity?.IsEnabled == true ? ActivityLogPlugIn.CaptureItems(player.TemporaryStorage?.Items) : null;
+        var traceBefore = ItemTraceHelper.CaptureMixInputs(player.TemporaryStorage?.Items);
         (CraftingResult, Item?) result;
         try
         {
@@ -74,6 +75,16 @@ public class ItemCraftAction
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemCraftedPlugIn>() is { } craftedPlugIns)
         {
             await craftedPlugIns.ItemCraftedAsync(player, result.Item1).ConfigureAwait(false);
+        }
+
+        {
+            var traced = player.TemporaryStorage?.Items.ToList() ?? [];
+            if (result.Item2 is { } tracedResult && !traced.Contains(tracedResult))
+            {
+                traced.Add(tracedResult);
+            }
+
+            ItemTraceHelper.RecordChaosMix(player, crafting.Name.ValueInNeutralLanguage ?? string.Empty, result.Item1.ToString(), traceBefore, traced);
         }
 
         if (activity is not null && before is not null)

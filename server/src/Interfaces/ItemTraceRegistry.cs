@@ -8,12 +8,15 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Origin record written once when a tracked item is created (K4).
 /// </summary>
 /// <param name="Serial">The item's unique serial.</param>
-/// <param name="SourceKind">Origin kind (MonsterDrop, Quest, Event, ChaosMix, Shop, StarterKit, GiftBox, GiftCode, GmChatCommand, AdminPanelGiveItem).</param>
+/// <param name="SourceKind">Origin kind (see <see cref="ItemOriginKinds"/>).</param>
 /// <param name="SourceDetail">Human-readable detail (e.g. recipe name, quest name, NPC name).</param>
 /// <param name="MapName">Map name for monster drops.</param>
 /// <param name="MonsterName">Monster name for monster drops.</param>
@@ -24,6 +27,9 @@ using System.Linq;
 /// <param name="Number">Item number.</param>
 /// <param name="Level">Item level at creation.</param>
 /// <param name="ItemName">Item display name.</param>
+/// <param name="Reason">The reason the admin gave for an admin-made or gift item.</param>
+/// <param name="OwnerAccount">The account that first received the item, if known.</param>
+/// <param name="OwnerCharacter">The character that first received the item, if known.</param>
 public sealed record ItemOriginRecord(
     Guid Serial,
     string SourceKind,
@@ -36,14 +42,17 @@ public sealed record ItemOriginRecord(
     int Group,
     int Number,
     int Level,
-    string ItemName);
+    string ItemName,
+    string? Reason = null,
+    string? OwnerAccount = null,
+    string? OwnerCharacter = null);
 
 /// <summary>
 /// Movement or lifecycle event for a valuable item (K4).
 /// </summary>
 /// <param name="Id">Unique event identifier.</param>
 /// <param name="Serial">The item's serial.</param>
-/// <param name="EventKind">Move kind (Trade, PersonalStore, Market, Warehouse, Drop, Pickup, Mail, Delete, Unbind).</param>
+/// <param name="EventKind">Move kind (see <see cref="ItemMoveKinds"/>).</param>
 /// <param name="ActorAccount">Acting account login.</param>
 /// <param name="ActorCharacter">Acting character name.</param>
 /// <param name="TargetAccount">Target/partner account login, if applicable.</param>
@@ -62,10 +71,10 @@ public sealed record ItemTraceEvent(
     DateTimeOffset OccurredAtUtc);
 
 /// <summary>
-/// Item detected without a matching <see cref="ItemOriginRecord"/> during scan (K4).
+/// Item detected without a matching <see cref="ItemOriginRecord"/> during the scan (K4).
 /// </summary>
 /// <param name="ItemId">Database item row ID.</param>
-/// <param name="Serial">Item serial (null if missing).</param>
+/// <param name="Serial">Item serial.</param>
 /// <param name="OwnerAccount">Owning account login.</param>
 /// <param name="OwnerCharacter">Owning character name (or "Vault").</param>
 /// <param name="ItemName">Item name.</param>
@@ -78,57 +87,226 @@ public sealed record MissingOriginItemReport(
     string ItemName,
     int Level);
 
+/// <summary>The origin kinds K4 writes.</summary>
+public static class ItemOriginKinds
+{
+    /// <summary>Dropped by a monster.</summary>
+    public const string MonsterDrop = "MonsterDrop";
+
+    /// <summary>Quest reward.</summary>
+    public const string Quest = "Quest";
+
+    /// <summary>Mini game reward (Blood Castle, Devil Square, ...).</summary>
+    public const string MiniGame = "MiniGame";
+
+    /// <summary>Season 6 or Season 9 event reward.</summary>
+    public const string Event = "Event";
+
+    /// <summary>Chaos machine result.</summary>
+    public const string ChaosMix = "ChaosMix";
+
+    /// <summary>Bought from an NPC shop.</summary>
+    public const string Shop = "Shop";
+
+    /// <summary>Starter kit of a new character.</summary>
+    public const string StarterKit = "StarterKit";
+
+    /// <summary>Gift box letter.</summary>
+    public const string GiftBox = "GiftBox";
+
+    /// <summary>Gift code reward.</summary>
+    public const string GiftCode = "GiftCode";
+
+    /// <summary>GM chat command (<c>/item</c>) or GM give action.</summary>
+    public const string GameMaster = "GameMaster";
+
+    /// <summary>Admin panel: character write (add item).</summary>
+    public const string AdminAddItem = "AdminAddItem";
+
+    /// <summary>Admin panel: account editor (vault/inventory edit).</summary>
+    public const string AccountEditor = "AccountEditor";
+
+    /// <summary>Another feature's reward (Jewel Bank, guild/world boss missions, lucky number, milestones, ...).</summary>
+    public const string Reward = "Reward";
+
+    /// <summary>An item which existed before K4 tracking started (written once by the baseline step).</summary>
+    public const string PreK4 = "PreK4";
+}
+
+/// <summary>The move kinds K4 writes for valuable items.</summary>
+public static class ItemMoveKinds
+{
+    /// <summary>Player trade.</summary>
+    public const string Trade = "Trade";
+
+    /// <summary>Personal store sale.</summary>
+    public const string PersonalStore = "PersonalStore";
+
+    /// <summary>Item market (list, buy, cancel, expire, claim).</summary>
+    public const string Market = "Market";
+
+    /// <summary>Vault (warehouse) in or out.</summary>
+    public const string Warehouse = "Warehouse";
+
+    /// <summary>Dropped to the floor.</summary>
+    public const string Drop = "Drop";
+
+    /// <summary>Picked up from the floor.</summary>
+    public const string Pickup = "Pickup";
+
+    /// <summary>Gift box letter claimed into the inventory.</summary>
+    public const string Mail = "Mail";
+
+    /// <summary>The item left the game: sold to an NPC or used up in a chaos mix.</summary>
+    public const string Delete = "Delete";
+
+    /// <summary>An admin improved the item (account editor).</summary>
+    public const string AdminEdit = "AdminEdit";
+}
+
 /// <summary>
-/// Persistence backend for <see cref="ItemTraceRegistry"/> (K4).
+/// Persistence backend for <see cref="ItemTraceRegistry"/> (K4). The writes are called only by the background
+/// writer of <see cref="ItemTraceRegistry"/>, never from a game thread.
 /// </summary>
 public interface IItemTraceStore
 {
-    /// <summary>Saves an origin record once (idempotent by serial).</summary>
-    /// <param name="origin">The origin record.</param>
-    void UpsertOrigin(ItemOriginRecord origin);
+    /// <summary>Writes a batch of origins (the first one per serial wins) and movement events.</summary>
+    /// <param name="origins">The origin records.</param>
+    /// <param name="moves">The movement events.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken);
 
     /// <summary>Gets an origin record by serial, or <see langword="null"/>.</summary>
     /// <param name="serial">The item serial.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The origin record.</returns>
-    ItemOriginRecord? TryGetOrigin(Guid serial);
-
-    /// <summary>Appends a movement event for a valuable item.</summary>
-    /// <param name="traceEvent">The movement event.</param>
-    void AppendMove(ItemTraceEvent traceEvent);
+    Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken);
 
     /// <summary>Gets all movement events for <paramref name="serial"/> ordered chronologically.</summary>
     /// <param name="serial">The item serial.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The ordered events.</returns>
-    IReadOnlyList<ItemTraceEvent> GetMoves(Guid serial);
+    Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken);
 
-    /// <summary>Finds distinct item serials matching an account login or character name.</summary>
-    /// <param name="query">Account or character name substring.</param>
+    /// <summary>Finds distinct item serials matching an account login, character name, admin or detail.</summary>
+    /// <param name="query">Search text.</param>
     /// <param name="limit">Maximum serials to return.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Matching serials.</returns>
-    IReadOnlyList<Guid> SearchSerials(string query, int limit = 50);
+    Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Gets the serials of admin-made or gift items (for the in-memory "valuable" flag), newest first.</summary>
+    /// <param name="limit">Maximum serials to return.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The serials.</returns>
+    Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Process-wide item origin &amp; movement ledger (K4).
 /// </summary>
+/// <remarks>
+/// Game code only enqueues: <see cref="RecordOrigin"/> and <see cref="RecordMove"/> never block, never touch the
+/// database and never throw. A background writer drains the bounded queue in batches. A failed batch is retried
+/// (<see cref="RetryDelays"/>), then dropped and counted in <see cref="DroppedCount"/>. A full queue drops the new
+/// record and counts it too. A trace failure therefore never loses an item or stops a game action.
+/// </remarks>
 public static class ItemTraceRegistry
 {
-    private static readonly InMemoryItemTraceStore DefaultStore = new();
-    private static IItemTraceStore _store = DefaultStore;
+    /// <summary>The queue capacity; records beyond it are dropped and counted.</summary>
+    public const int QueueCapacity = 20_000;
 
-    /// <summary>Configures the backing store (PostgreSQL in production).</summary>
+    /// <summary>The most records written in one batch.</summary>
+    public const int MaxBatchSize = 500;
+
+    private const int MaxAdminMadeSerials = 200_000;
+
+    private static readonly InMemoryItemTraceStore DefaultStore = new();
+    private static readonly ConcurrentDictionary<Guid, byte> AdminMadeSerials = new();
+    private static readonly object PipelineLock = new();
+
+    private static IItemTraceStore _store = DefaultStore;
+    private static Pipeline _pipeline = new();
+    private static long _enqueued;
+    private static long _written;
+    private static long _dropped;
+    private static long _failedAttempts;
+
+    /// <summary>Gets or sets the delays between the retries of a failed batch; the batch is dropped after the last.</summary>
+    public static IReadOnlyList<TimeSpan> RetryDelays { get; set; } = DefaultRetryDelays();
+
+    /// <summary>Gets or sets the callback for write failures and drops (set by the host to its logger).</summary>
+    public static Action<string, Exception?>? OnWriteProblem { get; set; }
+
+    /// <summary>Gets the number of records accepted into the queue.</summary>
+    public static long EnqueuedCount => Interlocked.Read(ref _enqueued);
+
+    /// <summary>Gets the number of records written to the store.</summary>
+    public static long WrittenCount => Interlocked.Read(ref _written);
+
+    /// <summary>Gets the number of records dropped (queue full, or a batch failed every retry).</summary>
+    public static long DroppedCount => Interlocked.Read(ref _dropped);
+
+    /// <summary>Gets the number of failed batch write attempts.</summary>
+    public static long FailedAttemptCount => Interlocked.Read(ref _failedAttempts);
+
+    /// <summary>Gets the number of queued records not yet written or dropped.</summary>
+    public static long PendingCount => Interlocked.Read(ref _pipeline.Pending);
+
+    /// <summary>Gets the current store.</summary>
+    public static IItemTraceStore Store => _store;
+
+    /// <summary>Configures the backing store (PostgreSQL in production) and loads the admin-made serial flags in the background.</summary>
     /// <param name="store">The store implementation.</param>
     public static void Configure(IItemTraceStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                foreach (var serial in await store.GetAdminMadeSerialsAsync(MaxAdminMadeSerials, CancellationToken.None).ConfigureAwait(false))
+                {
+                    AdminMadeSerials.TryAdd(serial, 0);
+                }
+            }
+            catch (Exception ex)
+            {
+                Report("K4 item trace: the admin-made item flags could not be loaded; until they are, older gift items count as valuable only by their own options.", ex);
+            }
+        });
     }
 
-    /// <summary>Resets to a fresh in-memory store (used by unit tests).</summary>
+    /// <summary>Resets to a fresh in-memory store and an empty queue (used by unit tests).</summary>
     public static void ResetForTests()
     {
+        Pipeline old;
+        lock (PipelineLock)
+        {
+            old = _pipeline;
+            _pipeline = new Pipeline();
+        }
+
+        old.Queue.Writer.TryComplete();
+        try
+        {
+            old.Writer?.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+        }
+
         DefaultStore.Clear();
+        AdminMadeSerials.Clear();
         _store = DefaultStore;
+        RetryDelays = DefaultRetryDelays();
+        OnWriteProblem = null;
+        Interlocked.Exchange(ref _enqueued, 0);
+        Interlocked.Exchange(ref _written, 0);
+        Interlocked.Exchange(ref _dropped, 0);
+        Interlocked.Exchange(ref _failedAttempts, 0);
     }
 
     /// <summary>
@@ -150,13 +328,13 @@ public static class ItemTraceRegistry
             return true;
         }
 
-        // Wings & capes (group 12: 0..6, 36..43, 49..50, 130..135, 262..267) and bundled jewels (group 12: 30, 31, 136..143)
+        // Wings & capes (group 12: 0..6, 36..43, 49..50, 130..135, 262..267), bundled jewels (group 12: 30, 31, 136..143), Jewel of Chaos 12:15.
         if (group == 12 && (number is (<= 6) or (>= 30 and <= 43) or (>= 49 and <= 50) or (>= 130 and <= 143) or (>= 262 and <= 267) or 15))
         {
             return true;
         }
 
-        // Individual jewels (Chaos 12:15 handled above; Bless 14:13, Soul 14:14, Life 14:16, Creation 14:22, Guardian 14:31, Harmony 14:42, Lower/Higher Refining 14:43-44, Gemstone 14:41)
+        // Individual jewels (Bless 14:13, Soul 14:14, Life 14:16, Creation 14:22, Guardian 14:31, Gemstone 14:41, Harmony 14:42, Lower/Higher Refining 14:43-44)
         if (group == 14 && number is 13 or 14 or 16 or 22 or 31 or 41 or 42 or 43 or 44)
         {
             return true;
@@ -165,78 +343,246 @@ public static class ItemTraceRegistry
         return false;
     }
 
-    /// <summary>Records an item's origin (both valuable items and potions/low items get their origin).</summary>
-    /// <param name="origin">The origin metadata.</param>
-    public static void RecordOrigin(ItemOriginRecord origin)
+    /// <summary>Gets whether <paramref name="serial"/> is a known admin-made or gift item (in-memory flag, no database read).</summary>
+    /// <param name="serial">The serial.</param>
+    /// <returns><see langword="true"/> if it was recorded as admin-made or gift.</returns>
+    public static bool IsAdminMade(Guid? serial) => serial is { } id && id != Guid.Empty && AdminMadeSerials.ContainsKey(id);
+
+    /// <summary>Marks <paramref name="serial"/> as admin-made or gift (e.g. a result inheriting a bound gift tag).</summary>
+    /// <param name="serial">The serial.</param>
+    public static void MarkAdminMade(Guid serial)
     {
-        ArgumentNullException.ThrowIfNull(origin);
-        if (origin.Serial == Guid.Empty)
+        if (serial == Guid.Empty)
         {
             return;
         }
 
-        _store.UpsertOrigin(origin);
+        if (AdminMadeSerials.Count >= MaxAdminMadeSerials)
+        {
+            // Keep the flag set bounded; the origin rows stay in the database.
+            AdminMadeSerials.Clear();
+        }
+
+        AdminMadeSerials.TryAdd(serial, 0);
     }
 
-    /// <summary>Gets the origin record for <paramref name="serial"/> if known.</summary>
+    /// <summary>Queues an item's origin (valuable items and potions/low items both get their origin). Never blocks or throws.</summary>
+    /// <param name="origin">The origin metadata.</param>
+    public static void RecordOrigin(ItemOriginRecord origin)
+    {
+        if (origin is null || origin.Serial == Guid.Empty)
+        {
+            return;
+        }
+
+        if (origin.AdminUser is not null)
+        {
+            MarkAdminMade(origin.Serial);
+        }
+
+        Enqueue(origin);
+    }
+
+    /// <summary>
+    /// Queues a movement event when <paramref name="isValuable"/> is <see langword="true"/>.
+    /// Potions and low items get their origin only, not their moves (K4). Never blocks or throws.
+    /// </summary>
+    /// <param name="traceEvent">The movement event.</param>
+    /// <param name="isValuable">Whether the item is valuable.</param>
+    public static void RecordMove(ItemTraceEvent traceEvent, bool isValuable)
+    {
+        if (traceEvent is null || !isValuable || traceEvent.Serial == Guid.Empty)
+        {
+            return;
+        }
+
+        Enqueue(traceEvent);
+    }
+
+    /// <summary>Waits until every queued record is written or dropped, up to <paramref name="timeout"/>.</summary>
+    /// <param name="timeout">The longest wait.</param>
+    /// <returns><see langword="true"/> if nothing is pending.</returns>
+    public static async Task<bool> FlushAsync(TimeSpan timeout)
+    {
+        var pipeline = _pipeline;
+        var deadline = DateTime.UtcNow + timeout;
+        while (Interlocked.Read(ref pipeline.Pending) > 0)
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the origin record for <paramref name="serial"/> if known (admin page; reads the store).</summary>
     /// <param name="serial">The item serial.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The origin record, or <see langword="null"/>.</returns>
-    public static ItemOriginRecord? GetOrigin(Guid? serial)
+    public static async Task<ItemOriginRecord?> GetOriginAsync(Guid? serial, CancellationToken cancellationToken = default)
     {
         if (serial is not { } id || id == Guid.Empty)
         {
             return null;
         }
 
-        return _store.TryGetOrigin(id);
+        return await _store.TryGetOriginAsync(id, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Records a movement event when <paramref name="isValuable"/> is <see langword="true"/>.
-    /// Potions and low items get their origin only, not their moves (K4).
-    /// </summary>
-    /// <param name="traceEvent">The movement event.</param>
-    /// <param name="isValuable">Whether the item is valuable.</param>
-    public static void RecordMove(ItemTraceEvent traceEvent, bool isValuable)
-    {
-        ArgumentNullException.ThrowIfNull(traceEvent);
-        if (!isValuable || traceEvent.Serial == Guid.Empty)
-        {
-            return;
-        }
-
-        _store.AppendMove(traceEvent);
-    }
-
-    /// <summary>Gets the chronological movement timeline for <paramref name="serial"/>.</summary>
+    /// <summary>Gets the chronological movement timeline for <paramref name="serial"/> (admin page; reads the store).</summary>
     /// <param name="serial">The item serial.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The ordered events.</returns>
-    public static IReadOnlyList<ItemTraceEvent> GetTimeline(Guid serial)
-        => serial == Guid.Empty ? [] : _store.GetMoves(serial);
+    public static async Task<IReadOnlyList<ItemTraceEvent>> GetTimelineAsync(Guid serial, CancellationToken cancellationToken = default)
+        => serial == Guid.Empty ? [] : await _store.GetMovesAsync(serial, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Searches tracked serials by account login or character name.</summary>
+    /// <summary>Searches tracked serials by account login, character name, admin or detail (admin page; reads the store).</summary>
     /// <param name="query">Search text.</param>
     /// <param name="limit">Maximum results.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Matching serials.</returns>
-    public static IReadOnlyList<Guid> SearchSerials(string query, int limit = 50)
-        => string.IsNullOrWhiteSpace(query) ? [] : _store.SearchSerials(query.Trim(), limit);
+    public static async Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit = 50, CancellationToken cancellationToken = default)
+        => string.IsNullOrWhiteSpace(query) ? [] : await _store.SearchSerialsAsync(query.Trim(), Math.Max(1, limit), cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Finds items that lack an origin record (e.g. direct DB inserts) (K4).</summary>
-    /// <param name="items">Candidate items.</param>
-    /// <returns>Items missing a serial or origin record.</returns>
-    public static IReadOnlyList<MissingOriginItemReport> FindItemsWithoutOrigin(IEnumerable<MissingOriginItemReport> items)
+    private static IReadOnlyList<TimeSpan> DefaultRetryDelays() => [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30)];
+
+    private static void Enqueue(object record)
     {
-        ArgumentNullException.ThrowIfNull(items);
-        var missing = new List<MissingOriginItemReport>();
-        foreach (var item in items)
+        try
         {
-            if (item.Serial is not { } serial || serial == Guid.Empty || GetOrigin(serial) is null)
+            var pipeline = _pipeline;
+            pipeline.EnsureWriter();
+            Interlocked.Increment(ref pipeline.Pending);
+            if (pipeline.Queue.Writer.TryWrite(record))
             {
-                missing.Add(item);
+                Interlocked.Increment(ref _enqueued);
+                return;
+            }
+
+            Interlocked.Decrement(ref pipeline.Pending);
+            if (Interlocked.Increment(ref _dropped) % 1000 == 1)
+            {
+                Report($"K4 item trace: the write queue is full; {DroppedCount} trace records dropped so far.", null);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Never let tracing break a game action.
+            Interlocked.Increment(ref _dropped);
+            Report("K4 item trace: a trace record could not be queued.", ex);
+        }
+    }
+
+    private static async Task WriteWithRetriesAsync(List<ItemOriginRecord> origins, List<ItemTraceEvent> moves)
+    {
+        var count = origins.Count + moves.Count;
+        var delays = RetryDelays;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await _store.WriteBatchAsync(origins, moves, CancellationToken.None).ConfigureAwait(false);
+                Interlocked.Add(ref _written, count);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Interlocked.Increment(ref _failedAttempts);
+                if (attempt >= delays.Count)
+                {
+                    Interlocked.Add(ref _dropped, count);
+                    Report($"K4 item trace: a batch of {count} trace records was dropped after {attempt + 1} failed writes ({DroppedCount} dropped so far).", ex);
+                    return;
+                }
+
+                Report($"K4 item trace: writing {count} trace records failed (attempt {attempt + 1}); retrying in {delays[attempt].TotalSeconds:0.##} s.", ex);
+                await Task.Delay(delays[attempt]).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void Report(string message, Exception? exception)
+    {
+        try
+        {
+            OnWriteProblem?.Invoke(message, exception);
+        }
+        catch
+        {
+            // A broken logger must not stop the writer.
+        }
+    }
+
+    private sealed class Pipeline
+    {
+        public readonly Channel<object> Queue = Channel.CreateBounded<object>(new BoundedChannelOptions(QueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait, // TryWrite then returns false instead of waiting; the drop is counted.
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+        public long Pending;
+
+        public Task? Writer;
+
+        private readonly object _lock = new();
+
+        public void EnsureWriter()
+        {
+            if (this.Writer is not null)
+            {
+                return;
+            }
+
+            lock (this._lock)
+            {
+                this.Writer ??= Task.Run(this.RunAsync);
             }
         }
 
-        return missing;
+        private async Task RunAsync()
+        {
+            var reader = this.Queue.Reader;
+            var origins = new List<ItemOriginRecord>();
+            var moves = new List<ItemTraceEvent>();
+            while (await reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                origins.Clear();
+                moves.Clear();
+                while (origins.Count + moves.Count < MaxBatchSize && reader.TryRead(out var record))
+                {
+                    switch (record)
+                    {
+                        case ItemOriginRecord origin:
+                            origins.Add(origin);
+                            break;
+                        case ItemTraceEvent move:
+                            moves.Add(move);
+                            break;
+                    }
+                }
+
+                var count = origins.Count + moves.Count;
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await WriteWithRetriesAsync(origins, moves).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Interlocked.Add(ref this.Pending, -count);
+                }
+            }
+        }
     }
 
     private sealed class InMemoryItemTraceStore : IItemTraceStore
@@ -244,39 +590,48 @@ public static class ItemTraceRegistry
         private readonly ConcurrentDictionary<Guid, ItemOriginRecord> _origins = new();
         private readonly ConcurrentDictionary<Guid, List<ItemTraceEvent>> _moves = new();
 
-        public void UpsertOrigin(ItemOriginRecord origin) => this._origins.TryAdd(origin.Serial, origin);
-
-        public ItemOriginRecord? TryGetOrigin(Guid serial) => this._origins.TryGetValue(serial, out var origin) ? origin : null;
-
-        public void AppendMove(ItemTraceEvent traceEvent)
+        public Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken)
         {
-            var list = this._moves.GetOrAdd(traceEvent.Serial, _ => []);
-            lock (list)
+            foreach (var origin in origins)
             {
-                list.Add(traceEvent);
+                this._origins.TryAdd(origin.Serial, origin);
             }
+
+            foreach (var traceEvent in moves)
+            {
+                var list = this._moves.GetOrAdd(traceEvent.Serial, _ => []);
+                lock (list)
+                {
+                    list.Add(traceEvent);
+                }
+            }
+
+            return Task.CompletedTask;
         }
 
-        public IReadOnlyList<ItemTraceEvent> GetMoves(Guid serial)
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken)
+            => Task.FromResult(this._origins.TryGetValue(serial, out var origin) ? origin : null);
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken)
         {
             if (!this._moves.TryGetValue(serial, out var list))
             {
-                return [];
+                return Task.FromResult<IReadOnlyList<ItemTraceEvent>>([]);
             }
 
             lock (list)
             {
-                return list.OrderBy(e => e.OccurredAtUtc).ThenBy(e => e.Id).ToList();
+                return Task.FromResult<IReadOnlyList<ItemTraceEvent>>(list.OrderBy(e => e.OccurredAtUtc).ThenBy(e => e.Id).ToList());
             }
         }
 
-        public IReadOnlyList<Guid> SearchSerials(string query, int limit = 50)
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken)
         {
             var matches = new HashSet<Guid>();
             foreach (var origin in this._origins.Values)
             {
-                if ((origin.AdminUser?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                    || origin.SourceDetail.Contains(query, StringComparison.OrdinalIgnoreCase))
+                if (Contains(origin.AdminUser, query) || Contains(origin.SourceDetail, query)
+                    || Contains(origin.OwnerAccount, query) || Contains(origin.OwnerCharacter, query))
                 {
                     matches.Add(origin.Serial);
                 }
@@ -286,24 +641,26 @@ public static class ItemTraceRegistry
             {
                 lock (kv.Value)
                 {
-                    if (kv.Value.Any(m =>
-                        (m.ActorAccount?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (m.ActorCharacter?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (m.TargetAccount?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-                        || (m.TargetCharacter?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)))
+                    if (kv.Value.Any(m => Contains(m.ActorAccount, query) || Contains(m.ActorCharacter, query)
+                        || Contains(m.TargetAccount, query) || Contains(m.TargetCharacter, query)))
                     {
                         matches.Add(kv.Key);
                     }
                 }
             }
 
-            return matches.Take(Math.Max(1, limit)).ToList();
+            return Task.FromResult<IReadOnlyList<Guid>>(matches.Take(Math.Max(1, limit)).ToList());
         }
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Guid>>(this._origins.Values.Where(o => o.AdminUser is not null).OrderByDescending(o => o.CreatedAtUtc).Take(limit).Select(o => o.Serial).ToList());
 
         public void Clear()
         {
             this._origins.Clear();
             this._moves.Clear();
         }
+
+        private static bool Contains(string? value, string query) => value?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false;
     }
 }

@@ -596,6 +596,7 @@ internal sealed class Program : IDisposable
             .AddHostedService<DeveloperHubWeeklyService>()
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
+            .AddHostedService<ItemTraceScanService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)
@@ -1179,6 +1180,8 @@ internal sealed class Program : IDisposable
         if (PersistenceContextProvider.ResolveConnectionString() is { } dbConn && !string.IsNullOrWhiteSpace(dbConn))
         {
             PostgresDbLogRetentionStore.RegisterExporter(dbConn);
+            HNMO.Interfaces.ItemTraceScan.Configure(new PostgresItemTraceScanner(dbConn));
+            HNMO.Interfaces.ItemTraceRegistry.OnWriteProblem = (message, exception) => this._logger.Warning(exception, message);
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry =>
             {
                 _ = Task.Run(() =>
