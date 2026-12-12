@@ -373,6 +373,21 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (bound items, review round 10)
+
+- MF-1: the Gift Box collect (`GiftBoxGameActions`) and the VIP actions (`VipGameActions`: pending coins, purchase, daily) saved the player's own context directly, outside the gate. After `SavesDisabled` was set, they could still write the suspect context (the reviewer's probe: 19 of 20 runs).
+  - `Player.SaveOwnContextAsync` is now the one gate for a direct save of a player's own `PersistenceContext`: it writes nothing once saves are off.
+  - Direct saves of a player's own context in `server/src`, after the fix:
+    - `Player.SaveOwnContextAsync` (the gate);
+    - `PlayerPersistence.SaveProgressAsync`, and `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` / `SharedCoinCoordinator` which it calls (gated by `SavesDisabled`);
+    - `AssetOperationCommitter.CommitAsync` (central gate);
+    - `GiftBoxGameActions` and `VipGameActions` (now through the gate).
+  - Every other `SaveChangesAsync` in GameLogic saves a context of its own (trade and player store item contexts, letters, dropped items, mission coins, gift codes, Gremory, event rewards, combining leftovers, VIP daily, castle siege, Gens, mini games, chat). The website Gift Box/VIP controllers save their own contexts, and the admin `ItemTable` saves the panel's context.
+  - `EscrowConsistencyTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate` fails on a new direct save of `PersistenceContext` (or of a local alias of it) outside these files.
+- SF-1: `Player.HandlePacketExclusiveAsync` drops a packet when `IsDroppingPackets` is set (the same flag as `SavesDisabled`). It checks before taking the persistence lock and again once the lock is held. `DisconnectWithoutSave` sets the flag before any await, and `RemotePlayer` handles packets through it.
+- The disconnect message is the `PlayerMessage` resource `DatabaseInterruptedLogInAgain` (EN, VI).
+- Escrow calls `MarkOutcomeLost` itself only for a replaced commit (tests); `CommitAsync` does it otherwise. The BOM added to `AssetOperationCommitter.cs` in round 9 is removed.
+
 ## Facts checked 13 Dec 2026 (bound items, review round 9)
 
 Negative controls, each fix taken out alone (148 tests of the affected suites):
@@ -404,7 +419,7 @@ Owner decision (round 9), replacing the round-8 SF-4 bag reconcile. The reconcil
 - Nits:
   - the admin texts name the refund tool: the Gift box / Mail page (Zen or coins; it asks for a reason and writes to the activity log);
   - a legacy escrow item (no storage id) counts as held only while its delivery's goods receipt `escrow:claim-goods:<id>` isn't written (an unreadable receipt counts as held).
-- Follow-up, not fixed: direct `SaveChangesAsync` calls on separate item contexts (trade, player store, letters, dropped items) don't pass the gate. They only matter in the moment between the lost answer and the disconnect, which starts right away.
+- (Round 10: the Gift Box and VIP direct saves of the player's own context were found and gated, see "review round 10".) Follow-up, not fixed: direct `SaveChangesAsync` calls on separate item contexts (trade, player store, letters, dropped items) don't pass the gate. They only matter in the moment between the lost answer and the disconnect, which starts right away.
 - PostgreSQL-checked: with a lost answer, the database ends with the delivery's Zen once and one receipt, whether the receipt was written or not, even when the context's Zen was spent before. Negative control in the same fixture: the context saved anyway (a plain save) writes the Zen with no receipt, and the relog is given it again.
 
 ## Facts checked 13 Dec 2026 (bound items, review round 8)
