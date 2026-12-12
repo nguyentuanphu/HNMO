@@ -35,4 +35,10 @@ public sealed class MarketStoreData
     /// payment found to refund). They block nothing; an admin returns them (market admin page).
     /// </summary>
     public List<MarketPendingDelivery> StuckBoundDeliveries { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the paid sales found bound which couldn't be undone inside the market (K3): frozen, nothing refunded,
+    /// for an admin to settle (market admin page).
+    /// </summary>
+    public List<MarketBoundAlert> BoundAlerts { get; set; } = [];
 }

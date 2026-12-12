@@ -145,6 +145,50 @@ else
         </div>
     </section>
 
+    @if (this._boundAlerts.Count > 0)
+    {
+        <section class="card mb-3 border-danger" id="market-bound-alerts">
+            <div class="card-body">
+                <h2 class="h5">@L("Bound items: sales to settle by hand", "Vật phẩm đã khóa: giao dịch cần xử lý thủ công")</h2>
+                <p class="text-muted small">@L("Nothing was refunded for these. The item and any unclaimed seller payout are frozen. Give the buyer's money back by hand where it is owed, then return the item to the seller or release the payout (never both), and mark the alert settled.", "Chưa hoàn gì cho các giao dịch này. Vật phẩm và tiền chưa nhận của người bán bị giữ lại. Hãy hoàn tiền cho người mua thủ công nếu cần, rồi trả vật phẩm cho người bán hoặc giải phóng tiền (không cả hai), và đánh dấu đã xử lý.")</p>
+                @foreach (var alert in this._boundAlerts)
+                {
+                    <div class="border rounded p-2 mb-2" data-market-bound-alert="@alert.Id" data-code="@alert.ReasonCode">
+                        <div><code>@alert.ListingId</code> · @BoundAlertText(alert.ReasonCode)</div>
+                        <div class="small">
+                            @L("Buyer", "Người mua"): <strong>@alert.BuyerLogin</strong> ·
+                            @L("Seller", "Người bán"): <strong>@(string.IsNullOrEmpty(alert.SellerLogin) ? "?" : alert.SellerLogin)</strong> ·
+                            @L("Paid", "Đã trả"): <strong>@(alert.Currency is null ? L("unknown", "không rõ") : $"{alert.Amount:N0} {alert.Currency}")</strong> ·
+                            @SydneyTime(alert.AtUtc)
+                            @if (alert.SettledAtUtc is not null)
+                            {
+                                <span class="badge text-bg-success ms-1">@L($"Settled by {alert.SettledBy}", $"Đã xử lý bởi {alert.SettledBy}")</span>
+                            }
+                        </div>
+                        @if (alert.Delivery is { } frozen)
+                        {
+                            <div class="small ms-3">
+                                <span>@L("Frozen item", "Vật phẩm bị giữ"): @frozen.Item.NameEn</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(frozen.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnAlertItemAsync(alert)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                            </div>
+                        }
+                        @if (alert.FrozenPayout is { } payout)
+                        {
+                            <div class="small ms-3">
+                                <span>@L("Frozen seller payout", "Tiền người bán bị giữ"): @payout.NetZen.ToString("N0") Zen</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary ms-2" title="@L("Give the payout to the seller (only when the item doesn't go back to the seller).", "Trả tiền cho người bán (chỉ khi vật phẩm không trả về người bán).")" @onclick="() => this.ReleaseAlertPayoutAsync(alert)">@L("Release payout to seller", "Giải phóng tiền cho người bán")</button>
+                            </div>
+                        }
+                        @if (alert.SettledAtUtc is null)
+                        {
+                            <button type="button" class="btn btn-sm btn-success mt-1" title="@L("Record that you settled this sale by hand; it is written to the activity log.", "Ghi nhận bạn đã xử lý thủ công giao dịch này; được ghi vào nhật ký hoạt động.")" @onclick="() => this.SettleAlertAsync(alert)">@L("Mark settled", "Đánh dấu đã xử lý")</button>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
     @if (this._stuck.Count > 0)
     {
         <section class="card mb-3 border-warning" id="market-stuck-bound">
@@ -168,7 +212,7 @@ else
                                 <tr data-market-stuck="@stuck.Id">
                                     <td>@stuck.Item.NameEn</td>
                                     <td>@stuck.Id</td>
-                                    <td>@stuck.Reason</td>
+                                    <td>@StuckReasonText(stuck.Reason)</td>
                                     <td>@stuck.Item.HeldByAccountId</td>
                                     <td>
                                         <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(stuck.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnStuckAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>

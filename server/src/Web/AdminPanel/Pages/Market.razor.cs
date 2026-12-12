@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -29,6 +30,10 @@ public partial class Market : ComponentBase
     private List<MarketListing> _listings = [];
     private List<MarketAuditEntry> _audit = [];
     private List<MarketPendingDelivery> _stuck = [];
+    private List<MarketBoundAlert> _boundAlerts = [];
+
+    [CascadingParameter]
+    private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthenticationState { get; set; }
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -50,6 +55,31 @@ public partial class Market : ComponentBase
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static void RecordBoundAction(string admin, string partner, string details) => ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+    {
+        Id = $"market-bound-{Guid.NewGuid():N}",
+        TimestampUtc = DateTime.UtcNow,
+        Kind = ActivityKind.Trade,
+        Account = admin,
+        PartnerAccount = partner,
+        Details = $"K3 admin {admin}: {details}",
+    });
+
+    private static string BoundAlertText(string code) => code switch
+    {
+        "CoinPrice" => L("Paid in coins, which the seller got at the buy: nothing was refunded. Settle the coins by hand, then return the item.", "Thanh toán bằng coin, người bán đã nhận khi mua: chưa hoàn gì. Hãy xử lý coin thủ công, rồi trả vật phẩm."),
+        "PayoutClaimed" => L("The seller had claimed the Zen already: nothing was refunded. Settle it by hand.", "Người bán đã nhận Zen: chưa hoàn gì. Hãy xử lý thủ công."),
+        "NoPaymentFound" => L("The payment of this sale wasn't found: nothing was refunded. Check the audit log and settle it by hand.", "Không tìm thấy khoản thanh toán: chưa hoàn gì. Hãy xem nhật ký và xử lý thủ công."),
+        "NoHolder" => L("No account is recorded to give the item back to: nothing was refunded. Settle it by hand.", "Không có tài khoản để trả vật phẩm: chưa hoàn gì. Hãy xử lý thủ công."),
+        _ => code,
+    };
+
+    private static string StuckReasonText(string code) => code switch
+    {
+        "BoundNoHolder" => L("Bound, no account recorded to return it to", "Đã khóa, không có tài khoản để trả về"),
+        _ => code,
+    };
 
     private static string SydneyTime(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
@@ -75,6 +105,11 @@ public partial class Market : ComponentBase
 
             var store = MarketStore.Open(configuration.FileName);
             var snapshot = store.Read(d => (d.Listings.ToList(), d.AuditLog.Take(100).ToList(), d.StuckBoundDeliveries.ToList()));
+            this._boundAlerts = store.Read(d => d.BoundAlerts
+                .Where(a => a.SettledAtUtc is null || a.Delivery is not null || a.FrozenPayout is not null)
+                .OrderBy(a => a.SettledAtUtc is not null)
+                .ThenByDescending(a => a.AtUtc)
+                .ToList());
             this._listings = snapshot.Item1;
             this._audit = snapshot.Item2;
             this._stuck = snapshot.Item3;
@@ -122,11 +157,83 @@ public partial class Market : ComponentBase
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
         if (engine.ReturnStuckDelivery(delivery.Id, login))
         {
-            this.Logger.LogWarning("Item Market: an admin returned the bound held item of {DeliveryId} to {Login}.", delivery.Id, login);
+            var admin = await this.AdminNameAsync().ConfigureAwait(true);
+            this.Logger.LogWarning("Item Market: admin {Admin} returned the bound held item of {DeliveryId} to {Login}.", admin, delivery.Id, login);
+            RecordBoundAction(admin, login, $"Returned the set-aside bound item {delivery.Item.NameEn} ({delivery.Id}) to {login}.");
             this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }
+
+    private async Task ReturnAlertItemAsync(MarketBoundAlert alert)
+    {
+        if (this._configuration is not { } c || alert.Delivery is not { } delivery)
+        {
+            return;
+        }
+
+        var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, delivery.Item.HeldByAccountId).ConfigureAwait(true);
+        if (login is null)
+        {
+            this.ToastService.ShowError(L("The account which held this item isn't known or no longer exists.", "Không tìm thấy tài khoản đã giữ vật phẩm này."));
+            return;
+        }
+
+        var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
+        if (!engine.ReturnBoundAlertItem(alert.Id, login))
+        {
+            this.ToastService.ShowError(L("Not returned: the seller's payout was released already, and the seller can't get both.", "Chưa trả: tiền của người bán đã được giải phóng, người bán không thể nhận cả hai."));
+            return;
+        }
+
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        this.Logger.LogWarning("Item Market: admin {Admin} returned the frozen item of {AlertId} (listing {ListingId}) to {Login}.", admin, alert.Id, alert.ListingId, login);
+        RecordBoundAction(admin, login, $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
+        this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
+        await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task ReleaseAlertPayoutAsync(MarketBoundAlert alert)
+    {
+        if (this._configuration is not { } c)
+        {
+            return;
+        }
+
+        var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
+        if (!engine.ReleaseBoundAlertPayout(alert.Id))
+        {
+            this.ToastService.ShowError(L("Not released: the item went back to the seller already, and the seller can't get both.", "Chưa giải phóng: vật phẩm đã trả về người bán, người bán không thể nhận cả hai."));
+            return;
+        }
+
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        this.Logger.LogWarning("Item Market: admin {Admin} released the frozen payout of listing {ListingId} to {Seller}.", admin, alert.ListingId, alert.SellerLogin);
+        RecordBoundAction(admin, alert.SellerLogin, $"Released the frozen payout of listing {alert.ListingId} ({alert.FrozenPayout?.NetZen ?? 0:N0} Zen) to {alert.SellerLogin}.");
+        this.ToastService.ShowSuccess(L($"Released to {alert.SellerLogin}.", $"Đã giải phóng cho {alert.SellerLogin}."));
+        await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task SettleAlertAsync(MarketBoundAlert alert)
+    {
+        if (this._configuration is not { } c)
+        {
+            return;
+        }
+
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
+        if (engine.SettleBoundAlert(alert.Id, admin, DateTime.UtcNow))
+        {
+            this.Logger.LogWarning("Item Market: admin {Admin} marked the bound alert of {AlertId} settled ({Code}).", admin, alert.Id, alert.ReasonCode);
+            RecordBoundAction(admin, alert.BuyerLogin, $"Marked the bound alert of listing {alert.ListingId} settled ({alert.ReasonCode}; buyer {alert.BuyerLogin}, seller {alert.SellerLogin}, {alert.Amount:N0} {alert.Currency}).");
+            this.ToastService.ShowSuccess(L("Marked settled.", "Đã đánh dấu đã xử lý."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task<string> AdminNameAsync()
+        => this.AuthenticationState is { } state ? (await state.ConfigureAwait(true)).User.Identity?.Name ?? "admin" : "admin";
 
     private async Task SaveAsync()
     {

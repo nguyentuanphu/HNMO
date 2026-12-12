@@ -100,12 +100,29 @@ public sealed class EscrowContract
     public string? CompletedCreateScope { get; set; }
 
     /// <summary>
-    /// Gets or sets the admin alert of a contract whose item turned out bound (K3): a completion refused (Direct or host
-    /// VND, admin) or a sale that couldn't be refunded in game. Empty when there is none.
+    /// Gets or sets the code of the admin alert of a contract whose item turned out bound (K3); the admin page renders its
+    /// text. <c>CompletionRefused</c>: a Direct/host VND or admin completion was refused; <c>CoinPrice</c>,
+    /// <c>OffPlatformPrice</c>, <c>PartlyDelivered</c>, <c>PayoutClaimed</c>, <c>BoundDuringClaim</c>: a paid sale that
+    /// couldn't be undone inside escrow, frozen with nothing refunded. Empty when there is none.
     /// </summary>
-    public string BoundAlert { get; set; } = string.Empty;
+    public string BoundAlertCode { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets when the buyer was refunded because an item of the sale was bound (K3); once only.</summary>
+    /// <summary>Gets or sets when the bound alert was raised.</summary>
+    public DateTime? BoundAlertAtUtc { get; set; }
+
+    /// <summary>Gets or sets when an admin marked the bound alert settled; <c>null</c> while it is open.</summary>
+    public DateTime? BoundAlertSettledAtUtc { get; set; }
+
+    /// <summary>Gets or sets the admin who settled the bound alert.</summary>
+    public string BoundAlertSettledBy { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the login the frozen goods were returned to by an admin; empty while they are frozen.</summary>
+    public string BoundGoodsReturnedTo { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether an admin released the frozen seller payout.</summary>
+    public bool BoundPayoutReleased { get; set; }
+
+    /// <summary>Gets or sets when the sale was undone inside escrow because an item was bound (K3); once only.</summary>
     public DateTime? BoundRefundAtUtc { get; set; }
 
     /// <summary>

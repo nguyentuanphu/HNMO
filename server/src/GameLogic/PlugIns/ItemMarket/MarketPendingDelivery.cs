@@ -38,4 +38,7 @@ public sealed class MarketPendingDelivery
 
     /// <summary>Gets or sets the seller's login of a purchase.</summary>
     public string SellerLogin { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when a claim first tried to give the held item (K3); <c>null</c> before any try.</summary>
+    public DateTime? GiveAttemptedAtUtc { get; set; }
 }

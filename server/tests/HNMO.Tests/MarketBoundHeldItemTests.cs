@@ -187,6 +187,120 @@ public sealed class MarketBoundHeldItemTests
         Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, boundItem)), Is.True);
     }
 
+    /// <summary>
+    /// K3 round 5 (MF-B): a paid purchase found bound which the market can't undo whole is frozen with nothing refunded:
+    /// a coin price (paid to the seller at the buy) or a Zen payout the seller claimed already. The item stays held, the
+    /// buyer gets neither Zen nor coins, and an admin gives the item back to the seller.
+    /// </summary>
+    /// <param name="currency">The price's currency.</param>
+    /// <param name="code">The alert code expected.</param>
+    /// <returns>A task.</returns>
+    [TestCase(MarketCurrency.WCoinC, "CoinPrice")]
+    [TestCase(MarketCurrency.Zen, "PayoutClaimed")]
+    public async Task APaidPurchaseWhichCantBeUndoneIsFrozenWithNoRefundAsync(MarketCurrency currency, string code)
+    {
+        var (market, seller, buyer) = await this.CreateAsync().ConfigureAwait(false);
+        var item = NewItem();
+        Assert.That(await seller.Inventory!.AddItemAsync(BagSlot, item).ConfigureAwait(false), Is.True);
+        var held = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var sellerId = HNMO.Persistence.ObjectExtensions.GetId(seller.Account!);
+        market.GetEngine().Store.Mutate(d =>
+        {
+            // No zen:L1 payout: a coin price was paid to the seller at the buy, and a Zen one was claimed.
+            d.PendingDeliveries.Add(new MarketPendingDelivery { Id = "buy:L1", RecipientLogin = "k3-buyer", Item = new MarketItemSnapshot { StorageId = held!.Id, HeldByAccountId = sellerId, HeldByLogin = "k3-seller", Serial = item.Serial }, Reason = "Purchased", CreatedAtUtc = DateTime.UtcNow, ListingId = "L1", PaidCurrency = currency, PaidAmount = 1_000, SellerLogin = "k3-seller" });
+            return (true, true);
+        });
+        Bind(item);
+
+        await market.ClaimAsync(buyer).ConfigureAwait(false);
+        await market.ClaimAsync(buyer).ConfigureAwait(false);
+
+        Assert.That(buyer.Money, Is.Zero, "no Zen is refunded");
+        Assert.That(HNMO.GameLogic.CashShop.CashShopCoinExtensions.GetCashShopCoins(buyer.Account!, HNMO.DataModel.Configuration.CashShopCoinType.WCoinC), Is.Zero, "no coins are refunded");
+        Assert.That(market.GetEngine().PeekZenPayouts("k3-buyer"), Is.Empty);
+        Assert.That(market.GetEngine().PeekDeliveries("k3-buyer"), Is.Empty, "nothing is left blocking the buyer");
+        Assert.That(market.GetEngine().PeekDeliveries("k3-seller"), Is.Empty, "the item doesn't go back on its own");
+        var alert = market.GetEngine().PeekBoundAlerts().Single();
+        Assert.That((alert.ReasonCode, alert.BuyerLogin, alert.SellerLogin, alert.Currency, alert.Amount), Is.EqualTo((code, "k3-buyer", "k3-seller", (MarketCurrency?)currency, 1_000L)));
+        var stillHeld = await HNMO.GameLogic.PlugIns.HeldItems.ReadHeldAsync(buyer.PersistenceContext, held!.Id).ConfigureAwait(false);
+        Assert.That(stillHeld.Held, Is.True, "the item stays held");
+
+        Assert.That(market.GetEngine().ReturnBoundAlertItem(alert.Id, "k3-seller"), Is.True);
+        await market.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.True, "an admin gave it back");
+        Assert.That(seller.Money, Is.Zero);
+    }
+
+    /// <summary>
+    /// K3 round 5 (N-b/N-c): a purchase whose payment isn't found is frozen with the seller's unclaimed payout: the
+    /// alert names the buyer, an admin releases the payout and then can't also give the item back to the seller, and
+    /// marks the alert settled once.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AFrozenSaleGivesTheSellerTheItemOrThePayoutNeverBothAsync()
+    {
+        var (market, seller, buyer) = await this.CreateAsync().ConfigureAwait(false);
+        var item = NewItem();
+        Assert.That(await seller.Inventory!.AddItemAsync(BagSlot, item).ConfigureAwait(false), Is.True);
+        var held = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var sellerId = HNMO.Persistence.ObjectExtensions.GetId(seller.Account!);
+        market.GetEngine().Store.Mutate(d =>
+        {
+            d.PendingDeliveries.Add(new MarketPendingDelivery { Id = "buy:L2", RecipientLogin = "k3-buyer", Item = new MarketItemSnapshot { StorageId = held!.Id, HeldByAccountId = sellerId, HeldByLogin = "k3-seller", Serial = item.Serial }, Reason = "Purchased", CreatedAtUtc = DateTime.UtcNow, ListingId = "L2" });
+            d.PendingZen.Add(new MarketPendingZen { Id = "zen:L2", SellerLogin = "k3-seller", NetZen = 900, ListingId = "L2", CreatedAtUtc = DateTime.UtcNow });
+            return (true, true);
+        });
+        Bind(item);
+
+        await market.ClaimAsync(buyer).ConfigureAwait(false);
+
+        Assert.That(buyer.Money, Is.Zero);
+        Assert.That(market.GetEngine().PeekZenPayouts("k3-seller"), Is.Empty, "the payout is frozen");
+        var alert = market.GetEngine().PeekBoundAlerts().Single();
+        Assert.That((alert.ReasonCode, alert.BuyerLogin), Is.EqualTo(("NoPaymentFound", "k3-buyer")));
+        Assert.That(alert.FrozenPayout?.NetZen, Is.EqualTo(900));
+
+        Assert.That(market.GetEngine().ReleaseBoundAlertPayout(alert.Id), Is.True);
+        Assert.That(market.GetEngine().ReleaseBoundAlertPayout(alert.Id), Is.False, "released once");
+        Assert.That(market.GetEngine().ReturnBoundAlertItem(alert.Id, "k3-seller"), Is.False, "the seller never gets both");
+        Assert.That(market.GetEngine().SettleBoundAlert(alert.Id, "admin1", DateTime.UtcNow), Is.True);
+        Assert.That(market.GetEngine().SettleBoundAlert(alert.Id, "admin1", DateTime.UtcNow), Is.False, "settled once");
+        Assert.That(market.GetEngine().PeekBoundAlerts().Single().SettledBy, Is.EqualTo("admin1"));
+
+        await market.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(seller.Money, Is.EqualTo(900), "the released payout is claimed");
+        Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.False);
+    }
+
+    /// <summary>
+    /// K3 round 5 (N-d): a held item found gone with no earlier give recorded is logged as an error; one whose give was
+    /// tried before (a claim ran twice) only as a warning. Both close the delivery.
+    /// </summary>
+    /// <param name="triedBefore">Whether an earlier give was recorded.</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AGoneHeldItemIsAnErrorOnlyWithNoEarlierGiveAsync(bool triedBefore)
+    {
+        var (market, _, buyer) = await this.CreateAsync().ConfigureAwait(false);
+        var logger = new CapturingLogger();
+        typeof(Player).GetProperty(nameof(Player.Logger))!.SetValue(buyer, logger);
+        market.GetEngine().Store.Mutate(d =>
+        {
+            d.PendingDeliveries.Add(new MarketPendingDelivery { Id = "d-gone", RecipientLogin = "k3-buyer", Item = new MarketItemSnapshot { StorageId = Guid.NewGuid() }, Reason = "Canceled", CreatedAtUtc = DateTime.UtcNow, GiveAttemptedAtUtc = triedBefore ? DateTime.UtcNow.AddMinutes(-1) : null });
+            return (true, true);
+        });
+
+        await market.ClaimAsync(buyer).ConfigureAwait(false);
+
+        Assert.That(market.GetEngine().PeekDeliveries("k3-buyer"), Is.Empty, "the delivery is closed");
+        var gone = logger.Entries.Where(e => e.Message.Contains("d-gone", StringComparison.Ordinal)).ToList();
+        Assert.That(gone.Select(e => e.Level), Is.EqualTo(new[] { triedBefore ? Microsoft.Extensions.Logging.LogLevel.Warning : Microsoft.Extensions.Logging.LogLevel.Error }));
+    }
+
     private static void Bind(Item item)
         => GiftItemRegistry.Register(new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
 
@@ -212,5 +326,18 @@ public sealed class MarketBoundHeldItemTests
             Configuration = new MarketConfiguration { FileName = this._file, AccessFee = 0, BuyerAccessFee = 0, ListingZenFee = 0, SafeZoneOnly = false },
         };
         return (market, seller, buyer);
+    }
+
+    private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger<Player>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Entries.Add((logLevel, formatter(state, exception)));
     }
 }

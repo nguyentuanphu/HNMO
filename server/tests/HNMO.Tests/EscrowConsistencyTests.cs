@@ -333,6 +333,184 @@ public sealed class EscrowConsistencyTests
         }
     }
 
+    /// <summary>
+    /// K3 round 5 (MF-A): an item given already doesn't count. Item A of a paid sale is given (room for A only), then A
+    /// is bound in the buyer's bag; the next claim gives B as usual. Nothing is refunded and the buyer keeps both. Before,
+    /// the bound serial of A undid the whole sale: a full refund while the buyer kept A.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnItemGivenBeforeItWasBoundDoesNotUndoTheSaleAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var (engine, itemA, itemB) = await this.PaidTwoItemSaleAsync(plugIn, seller, EscrowCurrency.Zen, payoutUnclaimed: true).ConfigureAwait(false);
+            var filler = await FillBagButOneSlotAsync(buyer).ConfigureAwait(false);
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            Assert.That(buyer.Inventory!.Items.Count(i => ReferenceEquals(i, itemA) || ReferenceEquals(i, itemB)), Is.EqualTo(1), "precondition: room for one item only");
+            var given = buyer.Inventory.Items.Any(i => ReferenceEquals(i, itemA)) ? itemA : itemB;
+            Bind(given);
+            await buyer.Inventory.RemoveItemAsync(filler).ConfigureAwait(false);
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.Zero, "nothing is refunded");
+            Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, itemA)), Is.True);
+            Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, itemB)), Is.True, "the rest is given as usual");
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-buyer"), Is.Empty);
+            var contract = engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == "C-TWO"));
+            Assert.That(contract.BoundRefundAtUtc, Is.Null, "not undone");
+            Assert.That(contract.BoundAlertCode, Is.Empty);
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller").Sum(d => d.Zen), Is.EqualTo(900), "the seller's payout stands");
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller").Any(d => d.Items.Count > 0), Is.False, "no goods go back to the seller");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 round 5 (MF-A): a partly delivered sale whose item still held is bound is frozen, never undone: nothing is
+    /// refunded, the held item stays in escrow storage and the seller's unclaimed payout is frozen too. An admin releases
+    /// the payout, then can't also give the goods back to the seller, and marks the alert settled once.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task APartlyDeliveredSaleWithABoundItemIsFrozenAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var (engine, itemA, itemB) = await this.PaidTwoItemSaleAsync(plugIn, seller, EscrowCurrency.Zen, payoutUnclaimed: true).ConfigureAwait(false);
+            var filler = await FillBagButOneSlotAsync(buyer).ConfigureAwait(false);
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            var left = buyer.Inventory!.Items.Any(i => ReferenceEquals(i, itemA)) ? itemB : itemA;
+            Bind(left);
+            await buyer.Inventory.RemoveItemAsync(filler).ConfigureAwait(false);
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.Zero, "nothing is refunded");
+            Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, left)), Is.False);
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-buyer"), Is.Empty);
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller"), Is.Empty, "the seller's payout is frozen");
+            var contract = engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == "C-TWO"));
+            Assert.That(contract.BoundAlertCode, Is.EqualTo("PartlyDelivered"));
+            Assert.That(contract.BoundRefundAtUtc, Is.Null);
+            var frozen = engine.PeekFrozenBoundDeliveries();
+            Assert.That(frozen, Has.Count.EqualTo(2));
+            var goods = frozen.Single(f => f.Items.Count > 0);
+            var held = await HNMO.GameLogic.PlugIns.HeldItems.ReadHeldAsync(buyer.PersistenceContext, goods.Items.Single().StorageId).ConfigureAwait(false);
+            Assert.That(held, Is.EqualTo((true, true)), "the bound item stays held in escrow storage");
+
+            var payout = frozen.Single(f => f.Items.Count == 0);
+            Assert.That(engine.ReleaseFrozenPayout(payout.DeliveryId), Is.True);
+            Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.False, "the seller never gets both");
+            Assert.That(engine.SettleBoundAlert("C-TWO", "admin1", DateTime.UtcNow), Is.True);
+            Assert.That(engine.SettleBoundAlert("C-TWO", "admin1", DateTime.UtcNow), Is.False, "settled once");
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            Assert.That(seller.Money, Is.EqualTo(900), "the released payout is claimed");
+            Assert.That(seller.Inventory!.Items.Any(i => ReferenceEquals(i, left)), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 round 5 (MF-B/SF-B): a sale paid in coins (granted to the seller at the accept) or whose Zen payout the seller
+    /// claimed already can't be undone inside escrow: nothing is refunded, the goods stay held and the contract gets an
+    /// alert. With the payout claimed, the admin can give the goods back to the seller (no payout was released).
+    /// </summary>
+    /// <param name="currency">The price's currency.</param>
+    /// <param name="payoutUnclaimed">Whether the seller's payout delivery is still there.</param>
+    /// <param name="code">The alert code expected.</param>
+    /// <returns>A task.</returns>
+    [TestCase(EscrowCurrency.WCoinC, false, "CoinPrice")]
+    [TestCase(EscrowCurrency.Zen, false, "PayoutClaimed")]
+    public async Task APaidSaleWhichCantBeUndoneIsFrozenWithNoRefundAsync(EscrowCurrency currency, bool payoutUnclaimed, string code)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var (engine, itemA, itemB) = await this.PaidTwoItemSaleAsync(plugIn, seller, currency, payoutUnclaimed).ConfigureAwait(false);
+            Bind(itemA);
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.Zero, "no Zen is refunded");
+            Assert.That(HNMO.GameLogic.CashShop.CashShopCoinExtensions.GetCashShopCoins(buyer.Account!, HNMO.DataModel.Configuration.CashShopCoinType.WCoinC), Is.Zero, "no coins are refunded");
+            Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, itemA) || ReferenceEquals(i, itemB)), Is.False);
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-buyer"), Is.Empty);
+            var contract = engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == "C-TWO"));
+            Assert.That(contract.BoundAlertCode, Is.EqualTo(code));
+            Assert.That(contract.BoundRefundAtUtc, Is.Null);
+            var goods = engine.PeekFrozenBoundDeliveries().Single();
+            Assert.That(goods.Items, Has.Count.EqualTo(2), "the goods stay held");
+
+            Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.True);
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            Assert.That(seller.Inventory!.Items.Any(i => ReferenceEquals(i, itemB)), Is.True, "the free item went back");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static void Bind(BasicModel.Item item)
+        => HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+
+    private static async Task<BasicModel.Item> FillBagButOneSlotAsync(Player player)
+    {
+        BasicModel.Item? last = null;
+        while (player.Inventory!.FreeSlots.Any())
+        {
+            last = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Filler", Width = 1, Height = 1, Durability = 1 }, Durability = 1 };
+            Assert.That(await player.Inventory.AddItemAsync(player.Inventory.FreeSlots.First(), last).ConfigureAwait(false), Is.True);
+        }
+
+        await player.Inventory.RemoveItemAsync(last!).ConfigureAwait(false);
+        return (BasicModel.Item)player.Inventory.Items.First(i => i.Definition!.Name == "Filler");
+    }
+
+    private async Task<(EscrowEngine Engine, BasicModel.Item A, BasicModel.Item B)> PaidTwoItemSaleAsync(EscrowContractsPlugIn plugIn, Player seller, EscrowCurrency currency, bool payoutUnclaimed)
+    {
+        var itemA = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Kris", Group = 0, Number = 1, Width = 1, Height = 1, Durability = 20, IsTradable = true }, Durability = 20 };
+        var itemB = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Kris", Group = 0, Number = 1, Width = 1, Height = 1, Durability = 20, IsTradable = true }, Durability = 20 };
+        Assert.That(await seller.Inventory!.AddItemAsync(20, itemA).ConfigureAwait(false), Is.True);
+        Assert.That(await seller.Inventory.AddItemAsync(21, itemB).ConfigureAwait(false), Is.True);
+        var heldA = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, itemA).ConfigureAwait(false);
+        var heldB = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, itemB).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var sellerId = seller.Account!.GetId();
+        var snapA = new EscrowItemSnapshot { Group = 0, Number = 1, NameEn = "Kris A", StorageId = heldA!.Id, HeldByAccountId = sellerId, HeldByLogin = "escrow-held-seller", Serial = itemA.EnsureSerial() };
+        var snapB = new EscrowItemSnapshot { Group = 0, Number = 1, NameEn = "Kris B", StorageId = heldB!.Id, HeldByAccountId = sellerId, HeldByLogin = "escrow-held-seller", Serial = itemB.EnsureSerial() };
+        var engine = plugIn.GetEngine();
+        engine.Store.Mutate(d =>
+        {
+            d.Contracts.Add(new EscrowContract { ContractId = "C-TWO", Status = EscrowContractStatus.Completed, SellerLogin = "escrow-held-seller", AcceptedByLogin = "escrow-held-buyer", PriceCurrency = currency, PriceAmount = 1_000, BuyerTotalDebit = 1_000, NetSellerProceeds = 900, Items = [snapA, snapB] });
+            d.OwedDeliveries.Add(new EscrowOwedDelivery { DeliveryId = "c-two-goods", ContractId = "C-TWO", RecipientLogin = "escrow-held-buyer", ReasonEn = "goods", ReasonVi = "hàng", Items = [snapA, snapB] });
+            if (payoutUnclaimed && currency == EscrowCurrency.Zen)
+            {
+                d.OwedDeliveries.Add(new EscrowOwedDelivery { DeliveryId = "c-two-payout", ContractId = "C-TWO", RecipientLogin = "escrow-held-seller", ReasonEn = "payout", ReasonVi = "tiền", Zen = 900 });
+            }
+
+            return (true, true);
+        });
+        return (engine, itemA, itemB);
+    }
+
     private async Task<(EscrowContractsPlugIn PlugIn, Player Seller, Player Buyer)> CreatePairAsync()
     {
         var (plugIn, seller) = await this.CreateAsync("escrow-held-seller").ConfigureAwait(false);

@@ -653,6 +653,19 @@ public sealed class EscrowContractsPlugIn :
 
     private static JewelBank.JewelBankConfiguration? BankConfiguration(Player player) => JewelBank.JewelBankPlugIn.Get(player.GameContext)?.Configuration;
 
+    private static async ValueTask<bool> AnyStillHeldBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items)
+    {
+        foreach (var item in items)
+        {
+            if ((await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)) is (true, true))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static async ValueTask<bool> AnyHeldItemBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items)
     {
         foreach (var item in items)
@@ -1702,27 +1715,56 @@ public sealed class EscrowContractsPlugIn :
         var cfg = engine.Configuration;
         var deliveredCount = 0;
         var refundsQueued = false;
+        var frozenSales = 0;
 
         foreach (var delivery in deliveries)
         {
-            // K3: the goods of a paid sale with an item bound now are not given at all: the sale is undone (the buyer
-            // gets the full debit back, the seller the goods), checked before any of them moves.
-            if (delivery.Items.Any(i => i.StorageId != Guid.Empty)
-                && engine.IsPaidSaleDelivery(delivery)
-                && await AnyHeldItemBoundAsync(player, delivery.Items).ConfigureAwait(false))
+            // K3: the goods of a paid sale with an item bound now and still held in escrow are not given at all. The sale
+            // is undone only when escrow can undo it whole; otherwise it is frozen for an admin and nothing is refunded.
+            // Items already given (they left their storage) don't count, whatever happened to them since.
+            var paidSale = delivery.Items.Any(i => i.StorageId != Guid.Empty) && engine.IsPaidSaleDelivery(delivery);
+            if (paidSale && await AnyStillHeldBoundAsync(player, delivery.Items).ConfigureAwait(false))
             {
-                if (engine.VoidBoundSale(delivery.DeliveryId, DateTime.UtcNow) is { } voided)
+                var allHeld = true;
+                foreach (var item in engine.GetContractItems(delivery.ContractId))
                 {
-                    player.Logger.LogError(
-                        "Escrow: contract {ContractId} was paid ({Amount} {Currency}) but an item is bound; the sale is undone, the goods go back to {Seller}. Buyer {Buyer} refunded: {Refunded}; seller payout taken back: {TakenBack}.",
-                        voided.ContractId,
-                        voided.Amount,
-                        voided.Currency,
-                        voided.SellerLogin,
-                        voided.BuyerLogin,
-                        voided.Refunded,
-                        voided.SellerPayoutTakenBack);
-                    refundsQueued |= voided.Refunded;
+                    allHeld &= (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held;
+                }
+
+                var stillHeld = new List<EscrowItemSnapshot>();
+                foreach (var item in delivery.Items)
+                {
+                    if (item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held)
+                    {
+                        stillHeld.Add(item);
+                    }
+                }
+
+                if (engine.ResolveBoundSale(delivery.DeliveryId, stillHeld, allHeld, DateTime.UtcNow) is { } resolved)
+                {
+                    if (resolved.Refunded)
+                    {
+                        player.Logger.LogError(
+                            "Escrow: contract {ContractId} was paid ({Amount} {Currency}) but an item is bound; the sale is undone inside escrow: the goods go back to {Seller}, the buyer {Buyer} is refunded, the seller's unclaimed payout is taken back.",
+                            resolved.ContractId,
+                            resolved.Amount,
+                            resolved.Currency,
+                            resolved.SellerLogin,
+                            resolved.BuyerLogin);
+                        refundsQueued = true;
+                    }
+                    else
+                    {
+                        player.Logger.LogError(
+                            "Escrow: contract {ContractId} was paid ({Amount} {Currency}) by {Buyer} to {Seller} but an item is bound, and the sale can't be undone inside escrow ({Reason}); nothing is refunded, the goods and the seller's unclaimed payout are frozen for an admin.",
+                            resolved.ContractId,
+                            resolved.Amount,
+                            resolved.Currency,
+                            resolved.BuyerLogin,
+                            resolved.SellerLogin,
+                            resolved.FrozenReason);
+                        frozenSales++;
+                    }
                 }
 
                 continue;
@@ -1746,6 +1788,20 @@ public sealed class EscrowContractsPlugIn :
                 {
                     heldLeft.Add(snap);
                 }
+            }
+
+            // K3: an item of a paid sale bound between the check above and its give: the sale is frozen for an admin with
+            // what is left of the goods (the items given stay given); nothing is refunded.
+            if (boundBack.Count > 0 && paidSale)
+            {
+                var given = delivery.Items.Where(i => i.StorageId != Guid.Empty && !heldLeft.Contains(i) && !boundBack.Contains(i)).Select(i => i.StorageId).ToHashSet();
+                if (engine.FreezeBoundSale(delivery.DeliveryId, delivery.Items.Where(i => !given.Contains(i.StorageId)).ToList(), "BoundDuringClaim", DateTime.UtcNow))
+                {
+                    player.Logger.LogError("Escrow: an item of paid contract {ContractId} was bound while its goods were given; the rest of the goods and the seller's unclaimed payout are frozen for an admin, nothing is refunded.", delivery.ContractId);
+                    frozenSales++;
+                }
+
+                continue;
             }
 
             // K3: an item bound while held goes back to the account which held it (or, with none recorded, is set aside
@@ -1814,6 +1870,11 @@ public sealed class EscrowContractsPlugIn :
 
             engine.TakeOwedDelivery(delivery.DeliveryId);
             deliveredCount++;
+        }
+
+        if (frozenSales > 0)
+        {
+            await this.SendStateAsync(player, true, "An item of an escrow sale is bound now and can't be given; the sale is held for an administrator, who will settle it.", "Vật phẩm trong một giao dịch ký gửi đã bị khóa nên không giao được; giao dịch được giữ lại để quản trị viên xử lý.").ConfigureAwait(false);
         }
 
         if (refundsQueued)

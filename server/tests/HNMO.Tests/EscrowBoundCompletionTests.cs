@@ -75,7 +75,7 @@ public class EscrowBoundCompletionTests
         Assert.That(done.Error, Is.EqualTo(bound ? "ItemBound" : "Ok"));
         Assert.That(after.Status, bound ? Is.Not.EqualTo(EscrowContractStatus.Completed) : Is.EqualTo(EscrowContractStatus.Completed));
         Assert.That(after.FrozenByAdmin, Is.EqualTo(bound));
-        Assert.That(after.BoundAlert, bound ? Is.Not.Empty : Is.Empty);
+        Assert.That(after.BoundAlertCode, bound ? Is.EqualTo("CompletionRefused") : Is.Empty);
         Assert.That(core.PeekOwedDeliveries("buyer1").Any(o => o.Items.Count == 1), Is.EqualTo(!bound), "the item goes to the buyer only when free");
         Assert.That(core.PeekOwedDeliveries("seller1").Any(o => o.Coins == 25), Is.EqualTo(!bound), "the seller's bond comes back only on completion");
     }

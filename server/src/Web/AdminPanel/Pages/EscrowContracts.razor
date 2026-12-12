@@ -27,15 +27,47 @@ else if (this._configuration is { } c)
 {
     @if (this._boundAlerts.Count > 0)
     {
-        <div class="alert alert-danger" role="alert" id="escrow-bound-alerts">
-            <strong>@L("Bound items: contracts to settle by hand", "Vật phẩm đã khóa: hợp đồng cần xử lý thủ công")</strong>
-            <ul class="mb-0">
+        <section class="card mb-3 border-danger" id="escrow-bound-alerts">
+            <div class="card-body">
+                <h2 class="h5">@L("Bound items: sales to settle by hand", "Vật phẩm đã khóa: giao dịch cần xử lý thủ công")</h2>
+                <p class="text-muted small">@L("Nothing was refunded for these. The goods and any unclaimed seller payout are frozen. Give the buyer's money back by hand where it is owed, then return the goods to the seller or release the payout (never both), and mark the alert settled.", "Chưa hoàn gì cho các giao dịch này. Hàng và tiền chưa nhận của người bán bị giữ lại. Hãy hoàn tiền cho người mua thủ công nếu cần, rồi trả hàng cho người bán hoặc giải phóng tiền (không cả hai), và đánh dấu đã xử lý.")</p>
                 @foreach (var alert in this._boundAlerts)
                 {
-                    <li data-escrow-bound-alert="@alert.ContractId"><code>@alert.ContractId</code>: @alert.BoundAlert</li>
+                    <div class="border rounded p-2 mb-2" data-escrow-bound-alert="@alert.ContractId" data-code="@alert.BoundAlertCode">
+                        <div><code>@alert.ContractId</code> · @BoundAlertText(alert.BoundAlertCode)</div>
+                        <div class="small">
+                            @L("Buyer", "Người mua"): <strong>@alert.AcceptedByLogin</strong> ·
+                            @L("Seller", "Người bán"): <strong>@alert.SellerLogin</strong> ·
+                            @L("Paid", "Đã trả"): <strong>@((alert.BuyerTotalDebit > 0 ? alert.BuyerTotalDebit : alert.PriceAmount).ToString("N0")) @alert.PriceCurrency</strong> ·
+                            @L("Seller's share", "Phần người bán"): @alert.NetSellerProceeds.ToString("N0")
+                            @if (alert.BoundAlertSettledAtUtc is { } settledAt)
+                            {
+                                <span class="badge text-bg-success ms-1">@L($"Settled by {alert.BoundAlertSettledBy}", $"Đã xử lý bởi {alert.BoundAlertSettledBy}")</span>
+                            }
+                        </div>
+                        @foreach (var frozen in this._frozenBound.Where(f => string.Equals(f.ContractId, alert.ContractId, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            <div class="small ms-3" data-escrow-frozen="@frozen.DeliveryId">
+                                @if (frozen.Items.Count > 0)
+                                {
+                                    <span>@L("Frozen goods", "Hàng bị giữ"): @string.Join(", ", frozen.Items.Select(i => i.NameEn)) @(frozen.Zen > 0 ? $"+ {frozen.Zen:N0} Zen" : string.Empty)</span>
+                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (F9).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                }
+                                else
+                                {
+                                    <span>@L("Frozen seller payout", "Tiền người bán bị giữ"): @frozen.Zen.ToString("N0") Zen @(frozen.Jewels.Count > 0 ? $"+ {frozen.Jewels.Sum(j => j.Quantity):N0} {frozen.Jewels[0].JewelKey}" : string.Empty)</span>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-2" title="@L("Give the payout to the seller (only when the goods don't go back to the seller).", "Trả tiền cho người bán (chỉ khi hàng không trả về người bán).")" @onclick="() => this.ReleaseFrozenPayoutAsync(frozen)">@L("Release payout to seller", "Giải phóng tiền cho người bán")</button>
+                                }
+                            </div>
+                        }
+                        @if (alert.BoundAlertSettledAtUtc is null)
+                        {
+                            <button type="button" class="btn btn-sm btn-success mt-1" title="@L("Record that you settled this sale by hand; it is written to the activity log.", "Ghi nhận bạn đã xử lý thủ công giao dịch này; được ghi vào nhật ký hoạt động.")" @onclick="() => this.SettleBoundAlertAsync(alert)">@L("Mark settled", "Đánh dấu đã xử lý")</button>
+                        }
+                    </div>
                 }
-            </ul>
-        </div>
+            </div>
+        </section>
     }
 
     @if (this._stuckBound.Count > 0)
