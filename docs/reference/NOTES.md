@@ -352,5 +352,50 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 **Web end-to-end fixtures:**
 - `test5`'s first character is a level 51 Dark Knight with base stats, 250 unspent points, a Small Axe +0 and not always full life (110 of 212 at the start of one run). North of Lorencia (cells x 135-240, y 20-88) stand 45 Bull Fighters and 20 Budge Dragons.
 - `quest3`'s first character is a level 400 Dark Knight with an excellent Kris +13 and Tomahawk +13 (`TestAccounts/Quest400.cs`), in Devias; no other web spec uses `quest3`.
-- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view.
+- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view. Cause found and fixed in `fix/db-pool-and-move-rubberband`: see "Facts checked 13 Dec 2026" below.
 - The character-stage delete test's lost click (CI: slot 4 never "selected") did not happen locally: 15 of 15 runs, and 10 of 10 with the CPU slowed down 10 times (CDP `Emulation.setCPUThrottlingRate`); in every run the point clicked was over the canvas and `slotAt` found slot 4.
+
+## Facts checked 13 Dec 2026 (database connection limits; the /move put-back)
+
+**Database connections (release 1.0.6):**
+- The launcher starts the folder's PostgreSQL with `-c max_connections=300` (`DatabaseConnectionLimits.ServerStartSettings`,
+  given to `pg_ctl start -o`). On the command line it wins over `postgresql.conf`, so a new save folder and one made by an
+  earlier version get it at every start, and nothing in the save folder is written. A database still running from an
+  earlier start keeps its old limit until it is restarted. If PostgreSQL doesn't start with 300 (system limits), the
+  launcher logs a warning and starts it once more without the setting (PostgreSQL's 100).
+- Checked with the launcher itself and PostgreSQL 16.9 binaries on Windows (`DatabaseConnectionLimitTests`, set
+  `HNMO_TEST_POSTGRES_BIN`): a new save folder shows `SHOW max_connections` = 300; a save folder made and started the old
+  way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged. Not run on Linux or macOS.
+- Pool sizes per server program (`DatabaseConnectionLimits`, applied by `ConnectionConfigurator.Effective` to every
+  context's connection string): the owner role's pool (game data, admin panel, typed contexts, the SQL stores: item
+  trace, gifts, GM log, player feature state, item serials) 30; the account role (accounts, characters, trades) 20;
+  config, friend and guild 5 each; the shared database (login tickets, Arena points, shared accounts and coins, set in
+  `Program.UseSharedAccounts`) 10. One program at most 75, three programs (Season 6.3, Season 9, Arena) 225, of the 297
+  PostgreSQL gives non-superusers (300 minus 3 reserved). A full pool waits for a free connection (Npgsql `Timeout`,
+  15 s by default) instead of failing.
+- A pool size in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also for the shared
+  database when it is set on the owner's connection string). Npgsql refuses `Max Pool Size` ("Couldn't set max pool size").
+- `DatabasePoolLimitPostgreSqlTests`: 450 operations at once (150 per program, each holding its connection 0.4 s) with
+  the shipped pools against a role limited to 297 connections: none refused, at most 225 connections at once. The same
+  operations with the earlier defaults (no pool size, so Npgsql's 100, and a limit of 97): 139 to 298 of 450 refused with
+  53300 in each run, plus a few connects turned away by the socket on Windows. A role's `CONNECTION LIMIT` gives the same
+  53300 as `max_connections` and doesn't apply to superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working
+  (2BP01) until it is revoked.
+
+**The put-back after `/move` (rubber-band):**
+- Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
+  Season 6.3's `/move lorencia` gate (warp 2, gate 17, x 133-150, y 118-134) has 52 blocked cells among its 306 landing
+  points (17 %); Devias (warp 4) 9 of 315; every other warp of the S6.3 warp list none. A blocked landing was found only
+  when the client's ready packet (F3 12) came, and the server then warped the player again, to the safezone
+  (`RecoverFromBlockedSpawnAsync`). The client's first walk, sent right after its ready, arrived while the player was
+  between the two maps: dropped ("requested to walk ... while changing maps"), and the hero put back when the client
+  was ready the second time, about a second later ("walked while changing maps; putting the client back").
+- The web client sends nothing out of order: `mapChanged` holds walks while it loads (`changingMap`) and sends
+  `ClientReadyAfterMapChange` before any walk; the server handles one connection's packets one after the other.
+- Fix: `PlayerMapTransitions.PlaceAtGateAsync` lands on a walkable cell of the gate (the running map's terrain, or the
+  definition's); a gate without one keeps the old recovery. Test: `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
+  (fails before the fix: the player is warped again at once). New characters are still placed with `GetRandomPoint`
+  (`CharacterInitialization`), not changed here.
+- `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
+  spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
+
