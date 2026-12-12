@@ -316,6 +316,34 @@ public class SignedUpdateTests
     }
 
     [Test]
+    public void TheInstallerRunsOnItsOwnCopyOfARuntimeInsideTheFolder()
+    {
+        // I7 local end-to-end test: the move from portable to win-x64 takes runtime/win-x64 away, and the installer ran
+        // on it (FileNotFoundException for System.Net.Security, no check of the new version, nothing put back).
+        var runtime = Path.Combine(this._root, "runtime", "win-x64");
+        Directory.CreateDirectory(Path.Combine(runtime, "host", "fxr", "10.0.15"));
+        Directory.CreateDirectory(Path.Combine(runtime, "shared", "Microsoft.NETCore.App", "10.0.15"));
+        File.WriteAllText(Path.Combine(runtime, "dotnet.exe"), "muxer");
+        File.WriteAllText(Path.Combine(runtime, "host", "fxr", "10.0.15", "hostfxr.dll"), "fxr");
+        File.WriteAllText(Path.Combine(runtime, "shared", "Microsoft.NETCore.App", "10.0.15", "System.Net.Security.dll"), "net");
+        var runner = Path.Combine(this._save, "updates", "runner");
+
+        var host = HnmoUpdater.PrepareRunnerHost(runner, this._root, Path.Combine(runtime, "dotnet.exe"));
+        Assert.That(host, Is.EqualTo(Path.Combine(runner, "dotnet", "dotnet.exe")));
+        Assert.That(File.ReadAllText(Path.Combine(runner, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.15", "System.Net.Security.dll")), Is.EqualTo("net"));
+        Assert.That(File.Exists(Path.Combine(runner, "dotnet", "host", "fxr", "10.0.15", "hostfxr.dll")), Is.True);
+        Directory.Delete(runtime, true);
+        Assert.That(File.Exists(host), Is.True, "the installer's runtime outlives the folder's");
+
+        var outside = Path.Combine(Path.GetTempPath(), "dotnet-elsewhere", "dotnet.exe");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(Path.Combine(this._save, "updates", "runner2"), this._root, outside), Is.EqualTo(outside), "a runtime outside the folder stays");
+        Assert.That(Directory.Exists(Path.Combine(this._save, "updates", "runner2")), Is.False);
+        var selfContained = Path.Combine(this._root, "web", "HNMO.exe");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(runner, this._root, selfContained), Is.EqualTo(selfContained), "a self-contained program copies itself already");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(runner, this._root, null), Is.EqualTo("dotnet"));
+    }
+
+    [Test]
     public async Task AWithdrawnOfferClearsTheAvailableBuildAsync()
     {
         var key = TestKey.Create();

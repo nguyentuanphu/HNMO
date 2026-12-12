@@ -913,7 +913,7 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(runner, planFile, Environment.ProcessId);
+            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, planFile, Environment.ProcessId);
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -1057,13 +1057,45 @@ internal sealed class HnmoUpdater
         }
     }
 
-    private static void StartRunner(string runner, string planFile, int processId)
+    /// <summary>
+    /// The program that starts the installer. A portable folder runs on the .NET runtime in its own runtime/&lt;rid&gt;
+    /// folder, which the update may change or, on the move to this computer's own package, take away (I7). The installer
+    /// would then lose the runtime it runs on halfway (seen in the local test: it stopped before it could check the new
+    /// version or put the old one back). So a runtime inside the HNMO folder is copied next to the installer first and
+    /// the installer runs on that copy; a self-contained program or a runtime outside the folder is used as it is.
+    /// </summary>
+    /// <param name="runner">The installer's folder (save/updates/runner).</param>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="processPath">This process's program (Environment.ProcessPath).</param>
+    /// <returns>The program to start the installer with.</returns>
+    internal static string PrepareRunnerHost(string runner, string root, string? processPath)
     {
-        var host = Environment.ProcessPath ?? "dotnet";
+        var host = processPath ?? "dotnet";
+        if (!Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase) || !Path.IsPathRooted(host))
+        {
+            return host;
+        }
+
+        var dotnetRoot = Path.GetDirectoryName(Path.GetFullPath(host))!;
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var compare = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!(dotnetRoot + Path.DirectorySeparatorChar).StartsWith(rootFull, compare))
+        {
+            return host;
+        }
+
+        var copy = Path.Combine(runner, "dotnet");
+        CopyFolder(dotnetRoot, copy);
+        return Path.Combine(copy, Path.GetFileName(host));
+    }
+
+    private static void StartRunner(string host, string runner, string planFile, int processId)
+    {
         var isDotnetHost = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var start = isDotnetHost
             ? new ProcessStartInfo(host) { ArgumentList = { Path.Combine(runner, "HNMO.dll") } }
             : new ProcessStartInfo(Path.Combine(runner, Path.GetFileName(host)));
+        start.Environment.Remove("DOTNET_ROOT"); // the installer's own runtime copy, not one named for HNMO
         start.ArgumentList.Add("--apply-update");
         start.ArgumentList.Add(planFile);
         start.ArgumentList.Add("--wait-pid");
