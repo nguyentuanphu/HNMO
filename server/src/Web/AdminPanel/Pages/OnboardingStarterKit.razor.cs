@@ -29,6 +29,7 @@ public partial class OnboardingStarterKit : ComponentBase
     private readonly List<StepRow> _rows = new();
     private readonly List<StarterKitItem> _kitItems = new();
     private readonly List<string> _errors = new();
+    private readonly List<string> _weaponReport = new();
     private readonly List<(int Number, string Name)> _classes = new();
     private readonly Dictionary<(short Group, short Number), ItemDefinition> _itemByKey = new();
     private IReadOnlyList<ItemDefinition> _itemDefinitions = Array.Empty<ItemDefinition>();
@@ -41,6 +42,7 @@ public partial class OnboardingStarterKit : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
+    private bool _weaponReportHasProblems;
 
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
@@ -214,59 +216,100 @@ public partial class OnboardingStarterKit : ComponentBase
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     /// <summary>
-    /// Adds a fitting +3 luck starter weapon for each creatable class in <paramref name="gameConfiguration"/>
-    /// that does not already have a weapon in <paramref name="kitItems"/>. Works for both S6.3 and S9.
+    /// Adds a +3 weapon with luck for each class a new character can have, which a new character of the class can equip
+    /// (<see cref="StarterKitWeapons.AddForAllClasses"/>, by the game's own equip rules). Rows the admin made are never
+    /// changed: a class whose weapon row its new characters can't use is reported as a conflict, a class without a
+    /// fitting weapon as unresolved. Works for both S6.3 and S9.
     /// </summary>
     /// <param name="gameConfiguration">The loaded game configuration.</param>
     /// <param name="kitItems">The target starter kit item list.</param>
-    /// <returns>The number of weapons added.</returns>
-    internal static int AddStarterWeaponsForAllClasses(GameConfiguration gameConfiguration, IList<StarterKitItem> kitItems)
+    /// <returns>What was done per class.</returns>
+    internal static StarterWeaponPlan AddStarterWeaponsForAllClasses(GameConfiguration gameConfiguration, IList<StarterKitItem> kitItems) =>
+        StarterKitWeapons.AddForAllClasses(gameConfiguration, kitItems);
+
+    /// <summary>
+    /// Describes what <see cref="AddStarterWeaponsForAllClasses(GameConfiguration, IList{StarterKitItem})"/> did, in the
+    /// language of the page.
+    /// </summary>
+    /// <param name="plan">The result.</param>
+    /// <param name="className">Gives the name of a class number.</param>
+    /// <param name="itemName">Gives the name of a kit row's item.</param>
+    /// <returns>The lines; the first one says how many weapons were added.</returns>
+    internal static List<string> DescribeWeaponPlan(StarterWeaponPlan plan, Func<int, string> className, Func<StarterKitItem, string> itemName)
     {
-        ArgumentNullException.ThrowIfNull(gameConfiguration);
-        ArgumentNullException.ThrowIfNull(kitItems);
-
-        var activeWeapons = gameConfiguration.Items
-            .Where(i => i.IsActive
-                        && i.Group is >= 0 and <= 5
-                        && (i.ItemSlot?.ItemSlots.Contains(0) ?? true))
-            .ToList();
-
-        var added = 0;
-        foreach (var cls in gameConfiguration.CharacterClasses.Where(c => c.CanGetCreated).OrderBy(c => c.Number))
+        ArgumentNullException.ThrowIfNull(plan);
+        var lines = new List<string>();
+        if (plan.Added.Count > 0)
         {
-            if (kitItems.Any(item => item.ClassNumber == cls.Number && item.Group is >= 0 and <= 5))
-            {
-                continue;
-            }
-
-            var weapon = activeWeapons
-                .Where(i => i.QualifiedCharacters.Any(q => q.Number == cls.Number))
-                .OrderBy(i => i.QualifiedCharacters.Count)
-                .ThenBy(i => i.DropLevel)
-                .ThenBy(i => i.Group)
-                .ThenBy(i => i.Number)
-                .FirstOrDefault();
-
-            if (weapon is null)
-            {
-                continue;
-            }
-
-            kitItems.Add(new StarterKitItem
-            {
-                Group = (short)weapon.Group,
-                Number = (short)weapon.Number,
-                Level = 3,
-                Luck = true,
-                Count = 1,
-                Durability = weapon.Durability,
-                ClassNumber = (short)cls.Number,
-            });
-            added++;
+            lines.Add(string.Format(CultureInfo.CurrentCulture, L("Added a starter weapon for {0} class(es): {1}.", "Đã thêm vũ khí khởi đầu cho {0} lớp nhân vật: {1}."), plan.Added.Count, string.Join(", ", plan.Added.Select(a => $"{className(a.ClassNumber)}: {itemName(a)} +{a.Level}"))));
+        }
+        else if (plan.Conflicts.Count == 0 && plan.Unresolved.Count == 0)
+        {
+            lines.Add(L("All classes already have a starter weapon.", "Mọi lớp nhân vật đã có vũ khí khởi đầu."));
         }
 
-        return added;
+        foreach (var conflict in plan.Conflicts)
+        {
+            lines.Add(string.Format(
+                CultureInfo.CurrentCulture,
+                L("{0}: a new character can't use \"{1}\" ({2}). The row is kept; change or remove it.", "{0}: nhân vật mới không dùng được \"{1}\" ({2}). Dòng này được giữ nguyên; hãy sửa hoặc xóa nó."),
+                className(conflict.ClassNumber),
+                itemName(conflict.Row),
+                ProblemText(conflict.Problem, conflict.Row.Level)));
+        }
+
+        if (plan.Unresolved.Count > 0)
+        {
+            lines.Add(string.Format(
+                CultureInfo.CurrentCulture,
+                L("No weapon of the game data fits a new character of: {0}. Add one by hand.", "Không có vũ khí nào trong dữ liệu game phù hợp với nhân vật mới của: {0}. Hãy thêm thủ công."),
+                string.Join(", ", plan.Unresolved.Select(className))));
+        }
+
+        return lines;
     }
+
+    /// <summary>
+    /// Gets what a new character of the class gets from the kit as it's edited: nothing at all when the kit is off, the
+    /// items (when they're on) and the money, points and buff which are on.
+    /// </summary>
+    /// <param name="kit">The kit settings.</param>
+    /// <param name="items">The kit's items as edited.</param>
+    /// <param name="classNumber">The class.</param>
+    /// <returns>The rewards.</returns>
+    internal static KitPreview PreviewOf(StarterKitConfiguration kit, IEnumerable<StarterKitItem> items, int classNumber)
+    {
+        ArgumentNullException.ThrowIfNull(kit);
+        if (!kit.Enabled)
+        {
+            return new KitPreview(Array.Empty<StarterKitItem>(), 0, 0, 0, 0);
+        }
+
+        var kitItems = kit.ItemsEnabled
+            ? OnboardingEngine.KitItemsOf(new StarterKitConfiguration { Items = items.ToList() }, classNumber)
+            : new List<StarterKitItem>();
+        return new KitPreview(
+            kitItems,
+            kit.ZenEnabled ? Math.Max(0, kit.Zen) : 0,
+            kit.CoinsEnabled ? Math.Max(0, kit.Coins) : 0,
+            kit.PointsEnabled ? Math.Max(0, kit.LevelUpPoints) : 0,
+            kit.ExperienceBuff.Enabled ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0);
+    }
+
+    private static string ProblemText(StarterWeaponProblem problem, byte level) => problem switch
+    {
+        StarterWeaponProblem.UnknownItem => L("the item doesn't exist", "vật phẩm không tồn tại"),
+        StarterWeaponProblem.Inactive => L("the item is turned off", "vật phẩm đang bị tắt"),
+        StarterWeaponProblem.NotAWeapon => L("it isn't a weapon", "không phải vũ khí"),
+        StarterWeaponProblem.WrongSlot => L("it can't be held in a hand", "không cầm được trên tay"),
+        StarterWeaponProblem.WrongClass => L("this class can't wear it", "lớp này không dùng được"),
+        StarterWeaponProblem.ItemLevel => string.Format(CultureInfo.CurrentCulture, L("the item can't be +{0}", "vật phẩm không thể lên +{0}"), level),
+        StarterWeaponProblem.NoLuck => L("the item can't have Luck", "vật phẩm không có Luck"),
+        StarterWeaponProblem.InvalidOptions => L("the item can't have these options", "vật phẩm không có các tùy chọn này"),
+        StarterWeaponProblem.CharacterLevel => L("a new character's level is too low", "cấp của nhân vật mới quá thấp"),
+        StarterWeaponProblem.Stats => L("a new character's stats are too low", "chỉ số của nhân vật mới quá thấp"),
+        _ => problem.ToString(),
+    };
 
     private async Task LoadClassesAsync()
     {
@@ -359,12 +402,22 @@ public partial class OnboardingStarterKit : ComponentBase
             return;
         }
 
-        var added = AddStarterWeaponsForAllClasses(this._gameConfiguration, this._kitItems);
-        if (added == 0)
+        var plan = AddStarterWeaponsForAllClasses(this._gameConfiguration, this._kitItems);
+        this._weaponReport.Clear();
+        this._weaponReport.AddRange(DescribeWeaponPlan(plan, this.ClassName, this.GetItemDisplayName));
+        this._weaponReportHasProblems = plan.Conflicts.Count > 0 || plan.Unresolved.Count > 0;
+        if (this._weaponReportHasProblems)
         {
-            this.ToastService.ShowInfo(L("All classes already have a starter weapon.", "Mọi lớp nhân vật đã có vũ khí khởi đầu."));
+            this.ToastService.ShowError(string.Join(" ", this._weaponReport));
+        }
+        else
+        {
+            this.ToastService.ShowInfo(string.Join(" ", this._weaponReport));
         }
     }
+
+    private string ClassName(int classNumber) =>
+        this._classes.FirstOrDefault(c => c.Number == classNumber).Name ?? $"#{classNumber}";
 
     private string GetItemDisplayName(StarterKitItem item)
     {
@@ -384,9 +437,6 @@ public partial class OnboardingStarterKit : ComponentBase
 
         return $"{item.Group}:{item.Number}";
     }
-
-    private IReadOnlyList<StarterKitItem> GetPreviewItemsForClass(int classNumber) =>
-        this._kitItems.Where(i => i.ClassNumber == -1 || i.ClassNumber == classNumber).ToList();
 
     private string FormatKitItemSummary(StarterKitItem item)
     {
@@ -496,5 +546,19 @@ public partial class OnboardingStarterKit : ComponentBase
         public OnboardingStep Step { get; }
 
         public MissionRewardText Reward { get; }
+    }
+
+    /// <summary>
+    /// What a new character of a class gets from the kit, as the preview shows it.
+    /// </summary>
+    /// <param name="Items">The items.</param>
+    /// <param name="Zen">The zen.</param>
+    /// <param name="Coins">The coins.</param>
+    /// <param name="Points">The extra stat points.</param>
+    /// <param name="BuffMinutes">The minutes of the EXP buff.</param>
+    internal sealed record KitPreview(IReadOnlyList<StarterKitItem> Items, int Zen, int Coins, int Points, int BuffMinutes)
+    {
+        /// <summary>Gets a value indicating whether the kit gives nothing.</summary>
+        public bool IsEmpty => this.Items.Count == 0 && this.Zen == 0 && this.Coins == 0 && this.Points == 0 && this.BuffMinutes == 0;
     }
 }

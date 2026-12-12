@@ -220,8 +220,12 @@ public class AdminRedesignTests
             ctx.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
             var cut = ctx.Render<ConfigurationSearch>();
-            cut.Find("#admin-global-search-input").Focus();
-            cut.Find("#admin-global-search-input").Input("Cẩm nang");
+
+            // The search index loads on another thread and re-renders the component when it's done; a re-render between
+            // finding the input and triggering its event would leave a stale event handler id (the failure of CI run
+            // 48744483156). Finding and triggering in one renderer call can't be interleaved.
+            cut.InvokeAsync(() => cut.Find("#admin-global-search-input").FocusAsync(new Microsoft.AspNetCore.Components.Web.FocusEventArgs())).GetAwaiter().GetResult();
+            cut.InvokeAsync(() => cut.Find("#admin-global-search-input").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "Cẩm nang" })).GetAwaiter().GetResult();
             cut.WaitForState(() => cut.FindAll(".configuration-search__result").Count > 0, TimeSpan.FromSeconds(5));
 
             Assert.That(cut.Markup, Does.Contain("Cẩm nang quản trị"));

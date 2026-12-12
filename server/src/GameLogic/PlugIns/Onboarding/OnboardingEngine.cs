@@ -68,7 +68,7 @@ public sealed class OnboardingEngine
             var state = this.GetOrCreate(characterId, login, name, nowUtc, true);
             state.CreatedHere = true;
             var kit = this.Configuration.StarterKit;
-            if (!kit.Enabled || !this.Reserve(state, characterId, login))
+            if (!kit.Enabled || !this.Reserve(state, characterId, login, nowUtc))
             {
                 return 0;
             }
@@ -336,14 +336,27 @@ public sealed class OnboardingEngine
                 || !this.Store.Data.Characters.TryGetValue(characterId, out var state)
                 || state.Status == OnboardingStatus.NotEligible
                 || state.KitGiven
-                || !this.Reserve(state, characterId, login))
+                || !this.Reserve(state, characterId, login, nowUtc))
             {
                 return null;
             }
 
-            // Zen and coins once per account: not when another character of the account got its kit already.
+            // Zen and coins once per account: not when another character of the account got its kit already (in this
+            // process, or in another one: the account's money claim). Claimed before the kit, so a failure in between
+            // leaves a claim of this character only, which its next login takes up again.
             var money = !kit.MoneyPerAccount || kit.PerAccount
-                || !this.Store.Data.Characters.Any(c => c.Key != characterId && c.Value.KitGiven && string.Equals(c.Value.Account, login, StringComparison.OrdinalIgnoreCase));
+                || (!this.Store.Data.Characters.Any(c => c.Key != characterId && c.Value.KitGiven && string.Equals(c.Value.Account, login, StringComparison.OrdinalIgnoreCase))
+                    && this.Store.TryClaim(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
+
+            // Once per character, also when another process on the same database handed it out since this store was
+            // read (a second login there, a reconnect to another game server process): the claim row decides.
+            if (this.Store.TryClaim(KitClaimKey(characterId), characterId, nowUtc) != OnboardingClaim.Claimed)
+            {
+                state.KitGiven = true;
+                this.Store.Changed();
+                return null;
+            }
+
             state.KitGiven = true;
             var reward = new OnboardingOwedReward
             {
@@ -458,6 +471,12 @@ public sealed class OnboardingEngine
         }
     }
 
+    private static string KitClaimKey(string characterId) => "kit|" + characterId;
+
+    private static string AccountClaimKey(string login) => "account|" + login.ToLowerInvariant();
+
+    private static string MoneyClaimKey(string login) => "money|" + login.ToLowerInvariant();
+
     private static StarterKitItem Copy(StarterKitItem i) => new()
     {
         Group = i.Group, Number = i.Number, Level = i.Level, Count = i.Count, Durability = i.Durability, Skill = i.Skill,
@@ -502,7 +521,7 @@ public sealed class OnboardingEngine
     /// <summary>
     /// Reserves the kit for the character: per character always, per account only for the account's first new character.
     /// </summary>
-    private bool Reserve(OnboardingCharacterState state, string characterId, string login)
+    private bool Reserve(OnboardingCharacterState state, string characterId, string login, DateTime nowUtc)
     {
         if (state.KitReserved)
         {
@@ -518,6 +537,12 @@ public sealed class OnboardingEngine
             }
 
             if (account.KitCharacter is not null && account.KitCharacter != characterId)
+            {
+                return false;
+            }
+
+            // Another process may have given the account's kit to another character since this store was read.
+            if (this.Store.TryClaim(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
             {
                 return false;
             }
