@@ -102,23 +102,30 @@ public class FolderLimitTests
         Assert.DoesNotThrow(() => FolderSeat.Evaluate(this._now));
     }
 
-    /// <summary>(a) The code: the first 16 hex digits of SHA-256 of "installId|path".</summary>
+    /// <summary>
+    /// (a) The code: the first 16 hex digits of SHA-256 of the install id alone (owner, 13 Dec 2026); the code up to 1.0.5
+    /// hashed "installId|path".
+    /// </summary>
     [Test]
-    public void TheFolderCodeIsTheHashOfInstallIdAndPath()
+    public void TheFolderCodeIsTheHashOfTheInstallIdOnly()
     {
-        var expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("0123456789abcdef|/srv/hnmo")))[..16].ToLowerInvariant();
-        Assert.That(FolderIdentity.CodeOf("0123456789abcdef", "/srv/hnmo"), Is.EqualTo(expected));
+        var expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("0123456789abcdef")))[..16].ToLowerInvariant();
+        Assert.That(FolderIdentity.CodeOf("0123456789abcdef"), Is.EqualTo(expected));
         Assert.That(expected, Does.Match("^[0-9a-f]{16}$"));
-        Assert.That(FolderIdentity.CodeOf("0123456789abcdef", "/srv/hnmo2"), Is.Not.EqualTo(expected), "another path");
-        Assert.That(FolderIdentity.CodeOf("fedcba9876543210", "/srv/hnmo"), Is.Not.EqualTo(expected), "another install");
+        Assert.That(FolderIdentity.CodeOf("fedcba9876543210"), Is.Not.EqualTo(expected), "another install");
+
+        var legacy = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("0123456789abcdef|/srv/hnmo")))[..16].ToLowerInvariant();
+        Assert.That(FolderIdentity.LegacyCodeOf("0123456789abcdef", "/srv/hnmo"), Is.EqualTo(legacy));
+        Assert.That(FolderIdentity.LegacyCodeOf("0123456789abcdef", "/srv/hnmo2"), Is.Not.EqualTo(legacy), "the old code depended on the path");
     }
 
     /// <summary>
-    /// (a) The install id is made once in save/ and kept: every program of the folder gets the same code, a copy of the
-    /// folder elsewhere another one.
+    /// (a) The install id is made once in save/ and kept: every program of the folder gets the same code, and a folder at
+    /// another path with the same install id (moved, restored with "move the server here", or copied) gets the same code
+    /// too: they count as one. Its old code differs by path.
     /// </summary>
     [Test]
-    public void TheInstallIdIsMadeOnceAndACopyGetsAnotherCode()
+    public void TheInstallIdIsMadeOnceAndTheCodeDoesNotDependOnThePath()
     {
         var save = Path.Combine(this._dir.FullName, "HNMO", "save");
         var seasonSix = FolderIdentity.CodeForSaveDirectory(save);
@@ -127,11 +134,14 @@ public class FolderLimitTests
         Assert.That(File.Exists(Path.Combine(save, FolderIdentity.InstallIdFileName)), Is.True);
         Assert.That(File.ReadAllText(Path.Combine(save, FolderIdentity.InstallIdFileName)), Does.Match("^[0-9a-f]{32}$"));
 
-        var copy = Path.Combine(this._dir.FullName, "HNMO copy", "save");
-        Directory.CreateDirectory(copy);
-        File.Copy(Path.Combine(save, FolderIdentity.InstallIdFileName), Path.Combine(copy, FolderIdentity.InstallIdFileName));
-        Assert.That(FolderIdentity.CodeForSaveDirectory(copy), Is.Not.EqualTo(seasonSix), "the copied folder");
-        Assert.That(FolderIdentity.ReadOrCreateInstallId(copy), Is.EqualTo(FolderIdentity.ReadOrCreateInstallId(save)), "the id itself is copied");
+        var moved = Path.Combine(this._dir.FullName, "HNMO moved", "save");
+        Directory.CreateDirectory(moved);
+        File.Copy(Path.Combine(save, FolderIdentity.InstallIdFileName), Path.Combine(moved, FolderIdentity.InstallIdFileName));
+        Assert.That(FolderIdentity.CodeForSaveDirectory(moved), Is.EqualTo(seasonSix), "same install id at another path");
+        Assert.That(FolderIdentity.CodesForSaveDirectory(moved).LegacyCode, Is.Not.EqualTo(FolderIdentity.CodesForSaveDirectory(save).LegacyCode));
+
+        var other = Path.Combine(this._dir.FullName, "HNMO other", "save");
+        Assert.That(FolderIdentity.CodeForSaveDirectory(other), Is.Not.EqualTo(seasonSix), "a folder with its own install id");
     }
 
     /// <summary>(a) The weekly and the setup report carry the folder code as <c>folder</c>.</summary>
@@ -147,7 +157,57 @@ public class FolderLimitTests
         await DeveloperHub.SendSetupAsync(new JsonObject(), client).ConfigureAwait(false);
         Assert.That(handler.Path, Is.EqualTo("/api/setup"));
         Assert.That(JsonNode.Parse(handler.Body!)!["folder"]!.GetValue<string>(), Is.EqualTo("0011223344556677"), "setup");
+        Assert.That(JsonNode.Parse(handler.Body!)!["legacyFolder"], Is.Null, "no old code known: none sent");
     }
+
+    /// <summary>(a) Beside the code, the reports carry the code up to 1.0.5 as <c>legacyFolder</c>, so the hub takes the old entry over.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheReportsCarryTheLegacyFolderCodeAsync()
+    {
+        DeveloperHub.FolderCode = "0011223344556677";
+        DeveloperHub.LegacyFolderCode = "8899aabbccddeeff";
+        try
+        {
+            var handler = new RecordingHandler(HttpStatusCode.OK);
+            using var client = new HttpClient(handler);
+            await DeveloperHub.SendWeeklyAsync(new JsonObject(), client).ConfigureAwait(false);
+            Assert.That(JsonNode.Parse(handler.Body!)!["legacyFolder"]!.GetValue<string>(), Is.EqualTo("8899aabbccddeeff"), "weekly");
+            await DeveloperHub.SendSetupAsync(new JsonObject(), client).ConfigureAwait(false);
+            Assert.That(JsonNode.Parse(handler.Body!)!["folder"]!.GetValue<string>(), Is.EqualTo("0011223344556677"), "setup");
+            Assert.That(JsonNode.Parse(handler.Body!)!["legacyFolder"]!.GetValue<string>(), Is.EqualTo("8899aabbccddeeff"), "setup");
+        }
+        finally
+        {
+            DeveloperHub.LegacyFolderCode = string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// (c) After the upgrade to the install-id-only code, the folder's seat under its old code (still live: written by
+    /// the version before, seconds ago) is its own: it keeps that start, removes the file and holds the seat at once,
+    /// instead of waiting behind itself while another folder that started later gets the seat.
+    /// </summary>
+    [Test]
+    public void TheSeatOfTheOldCodeIsTakenOverAfterTheUpgrade()
+    {
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        var oldStart = this._now.AddHours(-3);
+        var beforeUpgrade = this.Seats(seatDir, "1111111111111111", "/srv/A", oldStart);
+        var other = this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B", this._now.AddHours(-1));
+        Assert.That(beforeUpgrade.Refresh(1).HasSeat, Is.True);
+        Assert.That(other.Refresh(1).HasSeat, Is.False);
+
+        this._now = this._now.AddSeconds(20);
+        var upgraded = new FolderSeats(seatDir, "machine1", "aaaaaaaaaaaaaaaa", "/srv/A", () => this._now, this._now, legacyFolderCode: "1111111111111111");
+        var result = upgraded.Refresh(1);
+
+        Assert.That(result.HasSeat, Is.True, "the folder's own old seat doesn't count against it");
+        Assert.That(SinceIn(upgraded), Is.EqualTo(oldStart), "it keeps the start of its old seat");
+        Assert.That(File.Exists(beforeUpgrade.OwnFile), Is.False, "the old seat file is taken over");
+        Assert.That(other.Refresh(1).HasSeat, Is.False, "the other folder still waits");
+    }
+
 
     /// <summary>(b) <c>folders</c>: 1 for older licences without it, the signed value within 1..50 otherwise.</summary>
     /// <param name="field">The field (JSON), or null for none.</param>

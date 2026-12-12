@@ -559,11 +559,20 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   size, so Npgsql's 100, and a limit of 97): 125 to 298 refused with 53300 in each run, plus a few connects turned away
   by the socket on Windows. A role's `CONNECTION LIMIT` gives the same 53300 as `max_connections` and doesn't apply to
   superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working (2BP01) until it is revoked.
-- Deploy files which start PostgreSQL without `max_connections` (so its 100) and don't pass `HNMO_DB_MAX_CONNECTIONS`
-  (left as they are for the owner to decide): `server/deploy/all-in-one/docker-compose.yml`,
-  `server/deploy/all-in-one-traefik/docker-compose.yml` (and its `docker-compose.prod.yml`),
-  `server/deploy/distributed/docker-compose.yml`, `server/deploy/kubernetes/hnmo/values.yaml` (postgres:17). The
-  `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Deploy files (since the 13 Dec owner decision): every compose file that runs PostgreSQL starts it with
+  `command: ["postgres", "-c", "max_connections=300"]` (`server/deploy/all-in-one/docker-compose.yml`,
+  `server/deploy/all-in-one-traefik/docker-compose.yml` and its standalone `docker-compose.prod.yml`,
+  `server/deploy/distributed/docker-compose.yml` uses 500, below) and passes `HNMO_DB_MAX_CONNECTIONS: "300"` to every
+  HNMO container (all-in-one: `hnmo-startup`). The Helm chart has
+  `database.maxConnections: 300` (`values.yaml`): the bundled postgres:17 gets `args: ["-c", "max_connections=300"]`
+  (`templates/infrastructure.yaml`) and `hnmo.commonEnv` (`templates/_helpers.tpl`) gives every HNMO container
+  `HNMO_DB_MAX_CONNECTIONS`; `0` leaves both out. Checked only by a YAML parse of the compose files and `values.yaml`
+  (no docker or helm on the dev PC). The `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Distributed compose (owner, 13 Dec 2026): its PostgreSQL starts with `max_connections=500` and its five HNMO
+  containers (central server, admin panel, Discord, both game servers) get `HNMO_DB_MAX_CONNECTIONS: "500"`. From 300 on,
+  `ScaledPoolSize` keeps the shipped sizes (it never grows them), so each program uses at most 80 (30 + 20 + 3 x 5 + 10,
+  plus 5 where the admin users live in another database): 5 x 80 = 400 < 497 (500 minus 3 reserved). Each further game
+  server adds up to 80. Written in the compose file's comment and `deployment/startup-parameters.md`.
 
 **The put-back after `/move` (rubber-band):**
 - Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
@@ -599,3 +608,91 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
 - `save/host-setup.token` (the launcher's host secret, new at every start) is left out of save backups and never written back by a restore (`ControlOperations.IsLeftOutOfBackup`). Before, the updater's rollback restored the save while HNMO already ran again and put the older secret back: the tray and the host commands got HTTP 403 until the next start.
 - Save backups also leave out `*.lock` files: a restore over a lock file that a running program holds stopped half-way.
 - The installer writes `save/updates/last.json` through a temporary file and a move. The update status re-reads it whenever its write time or length changed, and counts a read only once it parsed (not while an update runs in that process). The installer writes its result after it started the new version, so the admin panel showed the previous update's result until a restart.
+
+## Facts checked 13 Dec 2026 (admin panel keys in the save folder; restoring another folder's backup)
+
+**Data protection key ring (release 1.0.6):**
+- The admin panel's ASP.NET data protection key ring (application name `HNMO.AdminPanel`) protects the sign-in cookies,
+  admin authenticator secrets (`AdminUserSecretProtector`), trusted browsers, the website e-mail password
+  (`WebsiteMailSettingsStore`), e-mail challenges, the payment test keys (`WebsiteStripeTestSettings`). Before 1.0.6 it
+  was `<working folder>/data-protection-keys`; the launcher starts all three programs (Season 6.3, Season 9, Arena) with
+  the working folder `server/`, so the packaged folder kept it in `server/data-protection-keys`, outside `save/`.
+- Now, without `AdminPanel:Auth:DataProtectionKeyPath`, it is `save/keys/data-protection`
+  (`DataProtectionKeyFolder.PathIn`, the save folder of `HnmoSaveFolder.Default`). At every start
+  (`AdminPanelAuthExtensions.ResolveDataProtectionKeyDirectory` -> `DataProtectionKeyFolder.Migrate`) each `*.xml` of
+  `<working folder>/data-protection-keys` and `<program folder>/data-protection-keys` missing in the new folder is
+  copied to `<name>.copying.tmp` (written with a FileStream and `Flush(true)`), its SHA-256 compared with the
+  original, then renamed into place. A same-name file with other bytes is kept (logged) when it is whole XML; one that
+  is empty or not whole XML (cut short by a power loss) is replaced from the old folder ("Replaced the damaged key
+  file"). Leftover `*.copying.tmp` files are deleted first. The old folder is never changed (an older version after a
+  rollback still uses it; a key it makes there is copied at the next start). The copy runs under the lock
+  `save/keys/data-protection-copy.lock` (30 s wait). If a key can't be copied, that run uses the old folder only when
+  `save/keys/data-protection` has no `*.xml` at all; otherwise it uses the save folder and logs each old key still
+  missing there ("the old key ... is missing there"), and the next start tries again. The lines are logged as "Admin
+  panel key ring: ...".
+- A manual downgrade to 1.0.5 (not the updater's rollback) reads `server/data-protection-keys` only: values protected
+  by a key that 1.0.6 made later in `save/keys/data-protection` (new keys every 90 days, or the first key of a new
+  folder) can't be read there. This goes in the 1.0.6 release notes (PR #582 body; the repo has no release-notes file).
+- A configured `AdminPanel:Auth:DataProtectionKeyPath` is used as before (relative to the working folder), nothing
+  copied. Both Dockerfiles (`Startup`, `Dapr/AdminPanel.Host`) set `ENV AdminPanel__Auth__DataProtectionKeyPath=
+  /app/data-protection-keys`, and the compose files and the Helm admin panel set it too: in containers the key ring
+  stays on the mounted volume. In Docker the save folder resolves to `/app/save`, which no compose file persists.
+  `all-in-one-traefik/docker-compose.prod.yml` had no keys volume at all (keys lost on every re-create); it now mounts
+  `adminpanel-keys`.
+- Backups: `IsLeftOutOfBackup` never left `keys/` out, so `save/keys/data-protection/key-*.xml` is in every backup; its
+  `.lock` and `.tmp` files are not. A restore writes it back while the programs are stopped (the restore endpoint stops
+  the game first), so the next start reads it. A value protected in one folder, backed up and restored into a new
+  folder unprotects there; the new folder without the restore throws `CryptographicException`
+  (`DataProtectionKeyRestoreTests`). The control page's backup card says backups hold secrets and must be kept private
+  (EN/VI; de/zh carry the English text).
+
+**Restoring a backup from another HNMO folder (install id):**
+- `save/install-id` (`FolderIdentity`) was always in backups and a restore always wrote it back: restoring another
+  folder's backup silently took that folder's install id.
+- Now `ControlOperations.InspectBackupOrigin` reads `save/install-id` from the zip: "from another folder" = the backup
+  has a valid id (16-64 hex) and this folder has another one or none yet. A backup without an id, or with this folder's
+  id, asks nothing. `RestoreBackupZip(save, file, InstallIdChoice)` throws `InstallIdChoiceRequiredException` for a
+  backup from another folder without a choice, before writing anything; `KeepThisFolder` skips `save/install-id`,
+  `TakeBackup` writes it. The updater's rollback restores a backup of the same folder, so it needs no choice.
+- API: `GET /api/control/backup-origin?file=` (host secret) gives `fromOtherFolder`; `POST /api/control/restore` takes
+  `installId: "takeBackup" | "keepThisFolder"`, answers 409 `installIdChoiceRequired` without it for another folder's
+  backup (checked before the game is stopped), 400 for any other value.
+- Every restore appends one line to `save/logs/restore.log` (Sydney time, file, which case / which choice); `logs/` is
+  not backed up.
+- The control page opens a native modal `<dialog>` for such a backup: two radio options, none pre-selected, Restore
+  disabled until one is picked, Cancel focused first. A backup of this folder keeps the old confirm box.
+- The install-id choice also decides `save/developer-hub.json` (the hub state for this server: report times, the last
+  licence request with the host's name and contact, withdrawn licences, the error-report key, the hub's folder-limit
+  switch, the hub-unreachable dates). `ControlOperations.IdentityFileNames` = `install-id`, `developer-hub.json`:
+  `KeepThisFolder` skips both, `TakeBackup` writes both. Whether an archive entry is an identity file is decided from
+  its resolved destination in the save folder (without case on Windows), and `OriginOf` finds the install id the same
+  way, so `SAVE/install-id`, `save/Install-Id` (Windows) or `save/./install-id` can't skip the question or slip past
+  "keep". Both files are held back and written last, each whole (temporary file, `Flush(true)`, rename): the hub state,
+  then the install id; a restore that fails half-way leaves this folder's own pair. An empty or invalid install id in a
+  backup is never written, and a backup without a valid install id brings no `developer-hub.json` either.
+- The updater's rollback restores its own pre-update backup with `installId: "takeBackup"`
+  (`UpdateApplier.PostRollbackRestoreAsync`), so a folder whose install id went missing during the update is still
+  rolled back. A restore that needs the choice only after the game was stopped answers 409 `installIdChoiceRequired`
+  (`ControlEndpoints.RestoreFailure`); an unknown `installId` value answers 400 `installIdChoiceInvalid`. Other save files were checked (`host-settings.json`,
+  `hnmo-state.json`, `setup-complete.json`, `license.hnmo`, the website/game data files, `keys/`): they are data or
+  settings, not the server's identity, and come over either way. The restore log line says "install id and hub state".
+- Folder code (owner, 13 Dec 2026): from 1.0.6 it is the first 16 hex digits of SHA-256 of the install id alone
+  (`FolderIdentity.CodeOf(installId)`); up to 1.0.5 it was SHA-256 of `installId|folder path`
+  (`FolderIdentity.LegacyCodeOf`). So "move the server here" is the same server for the hub and the licence's folder
+  limit at any path. The launcher computes no folder code (only the server programs do, in `Program.StartFolderSeat`).
+- Two folders with the same install id (a copy, or a moved server whose old folder still runs) now have one code: on
+  one computer they share one seat file, and the hub sees one folder. Accepted by the owner.
+- Upgrade from 1.0.4/1.0.5 without using a second folder slot: the server sends `folder` (new code) and `legacyFolder`
+  (old code) in the setup and weekly reports (`DeveloperHub.LegacyFolderCode`). The hub (hnmobug PR #44, draft) drops
+  the computer's `legacyFolder` entry when it notes the new code, and carries on the weekly and bug report gaps from the
+  old last-sent key. Without it the upgraded folder would count twice on the hub for up to 14 days (`ACTIVE_DAYS`); old
+  servers send only `folder` and are noted as before. Locally `FolderSeats` (given the legacy code) takes over the
+  still-live seat file `<machine>.<old code>.seat` the 1.0.5 run left (keeps its `since`, deletes it) and doesn't count
+  it as another folder; before, the upgraded folder would wait up to 2 minutes behind its own old seat when one folder
+  is allowed.
+
+**Follow-ups:**
+- Remove the old copy (`server/data-protection-keys`) in a release after 1.0.7, once rollback past 1.0.6 is no longer
+  supported. Until then it is kept on purpose.
+- Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
+

@@ -8,7 +8,9 @@ internal sealed record ControlAutoStartRequest(bool Enabled);
 
 internal sealed record ControlServiceRequest(string Action);
 
-internal sealed record ControlRestoreRequest(string FileName);
+// InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
+// this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null);
 
 internal sealed record ControlClientUpdatePublishRequest(
     string Version,
@@ -569,7 +571,7 @@ internal static class ControlEndpoints
             }
         });
 
-        app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
+        app.MapGet("/api/control/backup-origin", (HttpContext ctx, string file) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -578,12 +580,53 @@ internal static class ControlEndpoints
 
             try
             {
+                var origin = ControlOperations.InspectBackupOrigin(saveDir, file);
+                return Results.Ok(new { fromOtherFolder = origin.FromOtherFolder, backupHasInstallId = origin.BackupHasInstallId, thisFolderHasInstallId = origin.ThisFolderHasInstallId });
+            }
+            catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or InvalidDataException or IOException)
+            {
+                return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+            }
+        });
+
+        app.MapPost("/api/control/restore", async (HttpContext ctx, ControlRestoreRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            InstallIdChoice choice;
+            switch (req.InstallId)
+            {
+                case null or "":
+                    choice = InstallIdChoice.NotGiven;
+                    break;
+                case "takeBackup":
+                    choice = InstallIdChoice.TakeBackup;
+                    break;
+                case "keepThisFolder":
+                    choice = InstallIdChoice.KeepThisFolder;
+                    break;
+                default:
+                    return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceInvalid" });
+            }
+
+            try
+            {
+                // Asked before anything stops: a backup from another folder needs the host's choice of install id.
+                if (choice == InstallIdChoice.NotGiven && ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder)
+                {
+                    return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+                }
+
                 if (launcher is not null)
                 {
                     await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
                 }
 
-                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName);
+                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName, choice);
+                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
                 SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
                 var dbRestored = false;
                 if (sqlPath is not null && File.Exists(sqlPath))
@@ -606,8 +649,7 @@ internal static class ControlEndpoints
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Restore failed.");
-                return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+                return RestoreFailure(ex, logger);
             }
         });
 
@@ -779,6 +821,25 @@ internal static class ControlEndpoints
                 manifest,
             });
         });
+    }
+
+    /// <summary>
+    /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the
+    /// game is stopped (it changed, or this folder lost its install id, between the check and the restore) is 409
+    /// <c>installIdChoiceRequired</c>, like the check before; anything else is 400 <c>restoreFailed</c>.
+    /// </summary>
+    /// <param name="ex">The failure.</param>
+    /// <param name="logger">The log.</param>
+    /// <returns>The answer.</returns>
+    internal static IResult RestoreFailure(Exception ex, ILogger logger)
+    {
+        if (ex is InstallIdChoiceRequiredException)
+        {
+            return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+        }
+
+        logger.LogError(ex, "Restore failed.");
+        return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)

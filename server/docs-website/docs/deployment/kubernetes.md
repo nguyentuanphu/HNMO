@@ -90,6 +90,13 @@ server.
 * **PostgreSQL, RabbitMQ and Redis.** For development and tests, the chart
   deploys simple instances of them (`infrastructure.enabled`). For production,
   use your own and configure `database`, `rabbitmq` and `redis`.
+* **Database connections.** `database.maxConnections` (default `300`, like the
+  packaged HNMO) starts the bundled PostgreSQL with that `max_connections` and is
+  passed to every HNMO program as `HNMO_DB_MAX_CONNECTIONS`, which sizes their
+  connection pools. With your own database, set it to that database's
+  `max_connections`, or `0` to let the programs read it from the database. Each
+  program's pools are sized as if at most three programs share the limit: with
+  more game server replicas, raise the database's limit.
 
 ## Installation
 

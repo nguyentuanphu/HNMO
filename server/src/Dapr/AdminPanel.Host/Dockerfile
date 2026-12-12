@@ -27,5 +27,7 @@ COPY --from=publish /app/publish .
 # The container runs as a non-root user, but /app belongs to root. The data protection
 # key ring, which protects the admin panel sessions, needs a writable directory.
 RUN mkdir -p /app/data-protection-keys && chmod 777 /app/data-protection-keys
+# The key ring stays in this folder (mount a volume on it), not in the save folder the packaged HNMO uses.
+ENV AdminPanel__Auth__DataProtectionKeyPath=/app/data-protection-keys
 USER $APP_UID
 ENTRYPOINT ["dotnet", "HNMO.AdminPanel.Host.dll"]

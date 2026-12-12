@@ -105,13 +105,34 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
       const savedSettings = JSON.parse(fs.readFileSync(path.join(tmpSave, 'host-settings.json'), 'utf8'));
       expect(savedSettings.Maintenance.MaxLogDays).toBe(30);
 
-      // Backup now, mutate state file, then restore via UI button
+      // Backup now, mutate state file, then restore via UI button (a backup of this folder: no identity question)
+      fs.writeFileSync(path.join(tmpSave, 'install-id'), '0123456789abcdef0123456789abcdef', 'utf8');
+      await expect(page.getByText('Keep backup files private')).toBeVisible();
       await page.click('#btnBackup');
       await expect(page.locator('#backupRows tr')).toHaveCount(1);
       fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"corrupted":true}', 'utf8');
       await page.locator('#backupRows button[data-restore]').first().click();
       await expect(page.locator('#statusMsg')).toContainText('restored');
       expect(fs.readFileSync(path.join(tmpSave, 'hnmo-state.json'), 'utf8')).toContain('"before"');
+      await expect(page.locator('#restoreIdDialog')).not.toBeVisible();
+
+      // The same backup seen from another folder (another install id): the host picks the identity, nothing pre-selected.
+      fs.writeFileSync(path.join(tmpSave, 'install-id'), 'fedcba9876543210fedcba9876543210', 'utf8');
+      fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"corrupted":true}', 'utf8');
+      await page.locator('#backupRows button[data-restore]').first().click();
+      const idDialog = page.locator('#restoreIdDialog');
+      await expect(idDialog).toBeVisible();
+      await expect(idDialog.locator('input[name="installId"]:checked')).toHaveCount(0);
+      await expect(page.locator('#restoreIdConfirm')).toBeDisabled();
+      await idDialog.locator('input[value="keepThisFolder"]').check();
+      await expect(page.locator('#restoreIdConfirm')).toBeEnabled();
+      await page.locator('#restoreIdConfirm').click();
+      await expect(idDialog).not.toBeVisible();
+      const restoreLog = path.join(tmpSave, 'logs', 'restore.log');
+      await expect.poll(() => (fs.existsSync(restoreLog) ? fs.readFileSync(restoreLog, 'utf8') : '')).toContain("keep this folder's install id");
+      await expect(page.locator('#statusMsg')).toContainText('restored');
+      expect(fs.readFileSync(path.join(tmpSave, 'hnmo-state.json'), 'utf8')).toContain('"before"');
+      expect(fs.readFileSync(path.join(tmpSave, 'install-id'), 'utf8')).toBe('fedcba9876543210fedcba9876543210');
     } finally {
       child.kill();
       await new Promise((r) => setTimeout(r, 200));

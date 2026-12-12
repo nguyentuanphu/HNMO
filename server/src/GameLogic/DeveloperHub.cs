@@ -78,6 +78,12 @@ public static partial class DeveloperHub
     /// </summary>
     public static string FolderCode { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets this folder's code as versions up to 1.0.5 made it (<see cref="HNMO.Interfaces.FolderIdentity.LegacyCodeOf"/>),
+    /// sent as <c>legacyFolder</c> beside <see cref="FolderCode"/> so the hub takes the folder's old entry over; empty: not sent.
+    /// </summary>
+    public static string LegacyFolderCode { get; set; } = string.Empty;
+
     /// <summary>Gets the HNMO version.</summary>
     public static string Version =>
         typeof(DeveloperHub).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
@@ -676,6 +682,10 @@ public static partial class DeveloperHub
         if (FolderCode.Length > 0)
         {
             report["folder"] = FolderCode;
+            if (LegacyFolderCode.Length > 0 && LegacyFolderCode != FolderCode)
+            {
+                report["legacyFolder"] = LegacyFolderCode;
+            }
         }
     }
 
