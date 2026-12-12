@@ -2456,8 +2456,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         // Give back the timed effects of consumed items (elixirs, seals, scrolls) with the rest of their time.
-        await TimedEffectPersistence.RestoreAsync(this, selectedCharacter, DateTime.UtcNow).ConfigureAwait(false);
-        this._timedEffectsLoadedFor = selectedCharacter;
+        // Under the persistence lock, so that a save which runs at the same time doesn't write the effects while they
+        // are given back.
+        await this._persistence.RunExclusiveAsync(async () =>
+        {
+            await TimedEffectPersistence.RestoreAsync(this, selectedCharacter, DateTime.UtcNow).ConfigureAwait(false);
+            this._timedEffectsLoadedFor = selectedCharacter;
+        }).ConfigureAwait(false);
 
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();

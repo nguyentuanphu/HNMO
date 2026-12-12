@@ -125,15 +125,19 @@ public static class TimedEffectPersistence
                 continue;
             }
 
-            var maximum = TimeSpan.FromMilliseconds(int.MaxValue);
-            var effect = new MagicEffect(remaining < maximum ? remaining : maximum, definition, boosts) { KeepsAcrossLogout = true };
+            // The whole rest of the time, also beyond the 24.8 days of one timer period: the effect re-arms its timer,
+            // so the saved end isn't shortened by the next save.
+            var effect = new MagicEffect(remaining, definition, boosts) { KeepsAcrossLogout = true };
             await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Returns the time as UTC: a character loaded from PostgreSQL gets it in the local time of the database session
-    /// (the JSON of the account has the time with its offset), so it has to be converted before it's compared.
+    /// Returns the time as UTC: a character loaded from PostgreSQL gets it as local time (the JSON of the account has
+    /// the time with its offset, which the deserializer converts to the local time of the process), so it has to be
+    /// converted before it's compared. This is safe in the ambiguous hour when the clocks go back: a local time made
+    /// from an instant keeps which of the two occurrences it is, and <see cref="DateTime.ToUniversalTime"/> uses that
+    /// (tested in <c>TimedBuffRelogPostgreSqlTests</c>).
     /// </summary>
     private static DateTime AsUtc(DateTime value) => value.Kind switch
     {

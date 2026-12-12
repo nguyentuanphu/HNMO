@@ -282,6 +282,99 @@ internal class TimedBuffRelogPostgreSqlTests
         Assert.That(again.MagicEffectList.ContainsEffect((short)MagicEffectNumber.SealAscension), Is.False);
     }
 
+    /// <summary>
+    /// An effect which ends later than one period of the effect timer (int.MaxValue ms, about 24.8 days) keeps its saved
+    /// end over relogs: it was cut to 24.8 days when it was given back, and the next save wrote that shorter end.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnEffectOfFortyDaysKeepsItsEndOverRelogsAsync()
+    {
+        const string login = "test8";
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        await this.ConsumeAsync(player, 14, 78).ConfigureAwait(false); // Elixir of Strength, 10 days
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        var end = DateTime.UtcNow.AddDays(40);
+        await this.SetEndAsync(login, end).ConfigureAwait(false);
+
+        for (var relog = 0; relog < 2; relog++)
+        {
+            var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+            Assert.That(again.MagicEffectList.TryGetEffect((short)MagicEffectNumber.ElixirOfStrength, out var effect), Is.True);
+            Assert.That(DateTime.UtcNow + effect!.TimeLeft, Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)), "the whole 40 days");
+            Assert.That(await again.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            await again.RemoveFromGameAsync().ConfigureAwait(false);
+            var row = (await this.ReadRowsAsync(login).ConfigureAwait(false)).Single();
+            Assert.That(row.ExpiresAtUtc.AsUtc(), Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)), $"still 40 days after relog {relog + 1}");
+        }
+    }
+
+    /// <summary>
+    /// An end in the hour which happens twice when the clocks go back (its first occurrence, in daylight saving time) is
+    /// read back as the same instant, although the loaded account has it as local time. It needs a local time zone (of
+    /// this process and of the database session) with daylight saving time; it's ignored otherwise.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnEndInTheRepeatedHourOfTheFallBackIsReadExactlyAsync()
+    {
+        if (FirstOccurrenceInARepeatedHour(TimeZoneInfo.Local, DateTime.UtcNow) is not { } end)
+        {
+            Assert.Ignore("The local time zone has no daylight saving time.");
+            return;
+        }
+
+        var local = end.ToLocalTime();
+        Assert.That(TimeZoneInfo.Local.IsAmbiguousTime(local), Is.True, "the end is in the repeated hour");
+        Assert.That(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), TimeZoneInfo.Local), Is.Not.EqualTo(end), "a conversion without the occurrence would be wrong");
+
+        const string login = "test9";
+        var player = await EnterAsync(this.CreateGameContext(this._contextProvider), login).ConfigureAwait(false);
+        await this.ConsumeAsync(player, 14, 78).ConfigureAwait(false); // Elixir of Strength
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        await this.SetEndAsync(login, end).ConfigureAwait(false);
+
+        var again = await EnterAsync(this.CreateGameContext(new PersistenceContextProvider(new NullLoggerFactory(), null)), login).ConfigureAwait(false);
+        Assert.That(again.MagicEffectList.TryGetEffect((short)MagicEffectNumber.ElixirOfStrength, out var effect), Is.True);
+        Assert.That(DateTime.UtcNow + effect!.TimeLeft, Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)), "not an hour off");
+        Assert.That(await again.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        await again.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((await this.ReadRowsAsync(login).ConfigureAwait(false)).Single().ExpiresAtUtc.AsUtc(), Is.EqualTo(end).Within(TimeSpan.FromSeconds(5)), "and saved again unchanged");
+    }
+
+    // The middle of the first occurrence of the next repeated local hour (the clocks go back) within two years, as UTC.
+    private static DateTime? FirstOccurrenceInARepeatedHour(TimeZoneInfo zone, DateTime utcNow)
+    {
+        var start = new DateTime(utcNow.Year, utcNow.Month, utcNow.Day, utcNow.Hour, 0, 0, DateTimeKind.Utc).AddHours(1);
+        for (var instant = start; instant < utcNow.AddYears(2); instant = instant.AddMinutes(30))
+        {
+            var local = TimeZoneInfo.ConvertTimeFromUtc(instant, zone);
+            if (zone.IsAmbiguousTime(local) && zone.IsDaylightSavingTime(new DateTimeOffset(instant)) && zone.IsAmbiguousTime(local.AddMinutes(-30)))
+            {
+                return instant;
+            }
+        }
+
+        return null;
+    }
+
+    // Moves the saved end of the character's only kept effect.
+    private async Task SetEndAsync(string login, DateTime end)
+    {
+        Assert.That(await this.ReadRowsAsync(login).ConfigureAwait(false), Has.Count.EqualTo(1));
+        await using var connection = new NpgsqlConnection(this.DatabaseConnectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE data."CharacterTimedEffect" e SET "ExpiresAtUtc" = @end
+            FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId"
+            WHERE e."CharacterId" = c."Id" AND a."LoginName" = @login
+            """;
+        command.Parameters.AddWithValue("end", NpgsqlTypes.NpgsqlDbType.TimestampTz, end);
+        command.Parameters.AddWithValue("login", login);
+        Assert.That(await command.ExecuteNonQueryAsync().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
     private string DatabaseConnectionString
     {
         get

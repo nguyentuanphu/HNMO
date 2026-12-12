@@ -16,6 +16,60 @@ using HNMO.GameLogic.Attributes;
 public class MagicEffectTimerTests
 {
     /// <summary>
+    /// An effect longer than one timer period (int.MaxValue ms, about 24.8 days), e.g. a kept elixir of 40 days, has its
+    /// whole time left, also after its timer was changed. That its timer doesn't end it after the first period is tested
+    /// with a short period below.
+    /// </summary>
+    [Test]
+    public async Task AnEffectLongerThanOneTimerPeriodHasItsWholeTimeAsync()
+    {
+        var effect = new MagicEffect(TimeSpan.FromDays(40), new MagicEffectDefinition());
+        try
+        {
+            Assert.That(effect.TimeLeft, Is.EqualTo(TimeSpan.FromDays(40)).Within(TimeSpan.FromSeconds(5)));
+            effect.DecreaseTimer(1);
+            Assert.That(effect.TimeLeft, Is.GreaterThan(TimeSpan.FromDays(39)));
+            await Task.Delay(200).ConfigureAwait(false);
+            Assert.That(effect.IsDisposed, Is.False);
+        }
+        finally
+        {
+            await effect.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// When one timer period is over but the effect isn't, the timer is armed again and the effect ends at its time,
+    /// not at the end of the first period. With a period of 50 ms, which only changes how often the timer fires.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public async Task TheTimerIsArmedAgainUntilTheEffectEndsAsync()
+    {
+        var previous = MagicEffect.MaximumTimerPeriod;
+        MagicEffect.MaximumTimerPeriod = TimeSpan.FromMilliseconds(50);
+        var effect = new MagicEffect(TimeSpan.FromMilliseconds(600), new MagicEffectDefinition());
+        try
+        {
+            var ended = new TaskCompletionSource();
+            effect.EffectTimeOut += _ =>
+            {
+                ended.TrySetResult();
+                return ValueTask.CompletedTask;
+            };
+
+            await Task.Delay(250).ConfigureAwait(false);
+            Assert.That(effect.IsDisposed || effect.IsDisposing, Is.False, "not over after a few periods");
+            Assert.That(await Task.WhenAny(ended.Task, Task.Delay(5000)).ConfigureAwait(false), Is.SameAs(ended.Task), "over at its time");
+        }
+        finally
+        {
+            MagicEffect.MaximumTimerPeriod = previous;
+            await effect.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Decreasing the timer shortens its remaining time by the requested amount.
     /// </summary>
     [Test]
