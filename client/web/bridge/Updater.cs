@@ -2191,6 +2191,8 @@ internal static class UpdateApplier
         if (!File.Exists(Path.Combine(updateFolder, JournalFileName)))
         {
             TryDelete(Path.Combine(updateFolder, VerifyFileName));
+            TryDelete(Path.Combine(updateFolder, HeartbeatFileName)); // its own state goes with the marker
+            TryDelete(Path.Combine(updateFolder, EndedStartsFileName));
         }
     }
 
