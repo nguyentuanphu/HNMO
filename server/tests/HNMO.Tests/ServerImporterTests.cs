@@ -24,6 +24,7 @@ using HNMO.PlugIns;
 /// Unit tests for <see cref="LegacyFileParsers"/> and <see cref="LegacyServerImportEngine"/> using synthetic sample fixtures.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class ServerImporterTests
 {
     private string _tempDir = string.Empty;
@@ -823,6 +824,168 @@ public class ServerImporterTests
         Assert.That(spawns[0].SpawnGroup, Is.EqualTo(1));
         Assert.That(spawns[0].Quantity, Is.EqualTo(4));
         Assert.That(spawns[1].SpawnGroup, Is.EqualTo(5));
+    }
+
+    /// <summary>K4: an import whose save fails (or isn't done) writes no item origin.</summary>
+    /// <param name="saveThrows">Whether the save throws (else it answers "not saved").</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnImportWhoseSaveFailsWritesNoOriginAsync(bool saveThrows)
+    {
+        ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+            var config = CreateSyntheticConfig(context);
+            var failing = SaveFailingContext.Wrap(context, saveThrows);
+            var db = ItemsDatabase(characters: 1, itemsEach: 3);
+            var options = new LegacyImportOptions { FolderPath = this._tempDir, MssqlConnectionString = "Server=localhost;Database=LegacySample;", ImportDatabaseEntities = true };
+
+            if (saveThrows)
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await LegacyServerImportEngine.ApplyImportAsync(options, failing, config, this._backupDir, db).ConfigureAwait(false));
+            }
+            else
+            {
+                await LegacyServerImportEngine.ApplyImportAsync(options, failing, config, this._backupDir, db).ConfigureAwait(false);
+            }
+
+            await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            Assert.That(ItemTraceRegistry.EnqueuedCount, Is.Zero, "no origin for items which weren't saved");
+        }
+        finally
+        {
+            ItemTraceRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K4: an import of more items than the trace queue holds (25,250 &gt; 20,000), while the trace store is slow, writes
+    /// every origin and drops none: the origins are queued after the save, a chunk at a time.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ABigImportDropsNoOriginAsync()
+    {
+        ItemTraceRegistry.ResetForTests();
+        var store = new GatedCountingStore();
+        ItemTraceRegistry.Configure(store);
+        try
+        {
+            var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+            var config = CreateSyntheticConfig(context);
+            var options = new LegacyImportOptions { FolderPath = this._tempDir, MssqlConnectionString = "Server=localhost;Database=LegacySample;", ImportDatabaseEntities = true };
+            var opener = Task.Run(async () =>
+            {
+                // The store stays shut until the queue is three quarters full, so the import's origins meet a full queue.
+                var until = DateTime.UtcNow.AddSeconds(60);
+                while (ItemTraceRegistry.PendingCount < ItemTraceRegistry.QueueCapacity - ItemTraceRegistry.BulkChunkSize && DateTime.UtcNow < until)
+                {
+                    await Task.Delay(10).ConfigureAwait(false);
+                }
+
+                await Task.Delay(200).ConfigureAwait(false);
+                store.Open();
+            });
+
+            await LegacyServerImportEngine.ApplyImportAsync(options, context, config, this._backupDir, ItemsDatabase(characters: 101, itemsEach: 250)).ConfigureAwait(false);
+            await opener.ConfigureAwait(false);
+
+            Assert.That(await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false), Is.True);
+            Assert.That(ItemTraceRegistry.DroppedCount, Is.Zero, "none dropped");
+            Assert.That(store.Origins, Is.EqualTo(101 * 250));
+        }
+        finally
+        {
+            store.Open();
+            ItemTraceRegistry.ResetForTests();
+        }
+    }
+
+    private static StubDatabaseReader ItemsDatabase(int characters, int itemsEach)
+    {
+        var blob = new byte[itemsEach * 16];
+        for (var i = 0; i < itemsEach; i++)
+        {
+            blob[i * 16] = 1; // Short Sword
+            blob[(i * 16) + 2] = 22;
+        }
+
+        return new StubDatabaseReader(new LegacyDatabaseSnapshot
+        {
+            Accounts = [new LegacyAccountRow { LoginName = "bigimport", Email = "big@example.com" }],
+            Characters = Enumerable.Range(0, characters).Select(i => new LegacyCharacterRow
+            {
+                AccountId = "bigimport",
+                Name = $"Hero{i}",
+                ClassNumber = 16,
+                Level = 10,
+                MapNumber = 0,
+                InventoryBlob = blob,
+            }).ToList(),
+        });
+    }
+
+    /// <summary>A trace store whose writes wait until it is opened, and which counts the origins.</summary>
+    private sealed class GatedCountingStore : IItemTraceStore
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _origins;
+
+        public int Origins => Volatile.Read(ref this._origins);
+
+        public void Open() => this._gate.TrySetResult();
+
+        public async Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken)
+        {
+            await this._gate.Task.ConfigureAwait(false);
+            Interlocked.Add(ref this._origins, origins.Count);
+        }
+
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken) => Task.FromResult<ItemOriginRecord?>(null);
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ItemTraceEvent>>([]);
+
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
+    }
+
+    /// <summary>A persistence context whose save fails: it throws, or answers "not saved".</summary>
+    private class SaveFailingContext : System.Reflection.DispatchProxy
+    {
+        private HNMO.Persistence.IContext _inner = null!;
+        private bool _throws;
+
+        public static HNMO.Persistence.IContext Wrap(HNMO.Persistence.IContext inner, bool throws)
+        {
+            var proxy = Create<HNMO.Persistence.IContext, SaveFailingContext>();
+            var context = (SaveFailingContext)(object)proxy;
+            context._inner = inner;
+            context._throws = throws;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(HNMO.Persistence.IContext.SaveChangesAsync))
+            {
+                return this._throws
+                    ? ValueTask.FromException<bool>(new InvalidOperationException("duplicate key value violates unique constraint (23505)"))
+                    : ValueTask.FromResult(false);
+            }
+
+            try
+            {
+                return targetMethod.Invoke(this._inner, args);
+            }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is { } inner)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inner);
+                throw;
+            }
+        }
     }
 
     private sealed class StubDatabaseReader(LegacyDatabaseSnapshot snapshot) : ILegacyDatabaseReader

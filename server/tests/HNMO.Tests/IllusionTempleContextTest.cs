@@ -31,6 +31,7 @@ using HNMO.Pathfinding;
 /// each scenario runs deterministically without waiting on the real timers.
 /// </remarks>
 [TestFixture]
+[NonParallelizable]
 public class IllusionTempleContextTest
 {
     private const short StatueNumber = 380;
@@ -199,6 +200,34 @@ public class IllusionTempleContextTest
             var origin = await K4Trace.OriginAsync(relic).ConfigureAwait(false);
             Assert.That(origin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.MiniGame));
             Assert.That(origin!.SourceDetail, Does.Contain("Illusion Temple"));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K4: with a full bag the statue gives no relic, and no origin is written.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask AFullBagGetsNoRelicAndNoOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var gameContext = CreateGameContext();
+            var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+            await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+            var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+            await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+            var player = players[0];
+            player.OpenedNpc = CreateStatueNpc(illusionTemple);
+            await K4Trace.FillBagAsync(player).ConfigureAwait(false);
+
+            await illusionTemple.TalkToNpcStoneStatueAsync(player).ConfigureAwait(false);
+
+            Assert.That(player.Inventory!.Items.Any(IsRelicItem), Is.False);
+            Assert.That(await K4Trace.QueuedAsync().ConfigureAwait(false), Is.Zero, "no origin");
         }
         finally
         {

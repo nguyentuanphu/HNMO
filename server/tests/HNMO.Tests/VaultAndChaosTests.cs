@@ -334,7 +334,9 @@ public sealed class VaultAndChaosTests
         Assert.That(player.Account.Vault.Items.Single().Level, Is.EqualTo(9));
 
         // K4: the restored item gets an Import origin (pages switched later move nothing, so they write no move).
-        Assert.That((await K4Trace.OriginAsync(player.Account.Vault.Items.Single()).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Import));
+        var restoredOrigin = await K4Trace.OriginAsync(player.Account.Vault.Items.Single()).ConfigureAwait(false);
+        Assert.That(restoredOrigin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Import));
+        Assert.That((restoredOrigin!.OwnerAccount, restoredOrigin.OwnerCharacter), Is.EqualTo((player.Account.LoginName, (string?)null)), "the vault is the account's");
         HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
         var movedVault = player.Account.Vault;
         Assert.That(backend.LoadAll(MultiVaultPlugIn.StorageFeatureKey).Any(r => r.ScopeId == "olduser:1"), Is.False);

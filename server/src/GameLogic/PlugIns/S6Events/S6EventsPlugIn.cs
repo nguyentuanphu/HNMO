@@ -261,6 +261,7 @@ public sealed class S6EventsPlugIn :
             && monsterKiller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef)
         {
             var droppedCard = new TemporaryItem { Definition = cardPieceDef, Durability = 1 };
+            ItemTraceHelper.RecordFloorDrop(droppedCard, HNMO.Interfaces.ItemOriginKinds.Event, "MuRummy card piece", map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
             var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(droppedCard, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
         }

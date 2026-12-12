@@ -487,7 +487,8 @@ public sealed class MultiVaultPlugIn :
         {
             foreach (var restored in target.Items)
             {
-                ItemTraceHelper.RecordOrigin(restored, HNMO.Interfaces.ItemOriginKinds.Import, $"Vault page {targetIndex + 1} restored from its older snapshot", player);
+                // The vault belongs to the account, not to the character who switched the page.
+                ItemTraceHelper.RecordOriginFor(restored, HNMO.Interfaces.ItemOriginKinds.Import, $"Vault page {targetIndex + 1} restored from its older snapshot", login, null);
             }
 
             this.RemoveStorageSnapshot(login, targetIndex);

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Runtime.CompilerServices;
+using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
@@ -17,6 +18,12 @@ public static class ItemTraceHelper
 {
     /// <summary>Origins of low-value floor drops, written only when a player picks the item up.</summary>
     private static readonly ConditionalWeakTable<Item, ItemOriginRecord> PendingFloorOrigins = new();
+
+    /// <summary>Origins of items whose creation is only real once a save went through (new characters).</summary>
+    private static readonly ConditionalWeakTable<Item, ItemOriginRecord> PendingSaveOrigins = new();
+
+    /// <summary>How many origins were ever put in <see cref="PendingSaveOrigins"/>; lets a save skip the lookup when none were.</summary>
+    private static int pendingSaveOriginsEver;
 
     /// <summary>
     /// Returns whether <paramref name="item"/> qualifies as valuable (K4): excellent, ancient, socket, +9 and above,
@@ -97,6 +104,97 @@ public static class ItemTraceHelper
         }
     }
 
+    /// <summary>
+    /// Assigns a serial to <paramref name="item"/> now and returns its origin without queuing it; the caller queues it
+    /// after its save (<see cref="ItemTraceRegistry.RecordOriginsAsync"/>).
+    /// </summary>
+    /// <param name="item">The created item.</param>
+    /// <param name="sourceKind">Origin kind (see <see cref="ItemOriginKinds"/>).</param>
+    /// <param name="sourceDetail">Detail string.</param>
+    /// <param name="ownerAccount">The receiving account, if known.</param>
+    /// <param name="ownerCharacter">The receiving character, if known.</param>
+    /// <returns>The origin, or <see langword="null"/> if the item has no definition or something failed.</returns>
+    public static ItemOriginRecord? PrepareOrigin(Item? item, string sourceKind, string sourceDetail, string? ownerAccount, string? ownerCharacter)
+    {
+        try
+        {
+            return CreateOrigin(item, sourceKind, sourceDetail, ownerAccount, ownerCharacter, null, null, null, null, null);
+        }
+        catch
+        {
+            // Tracing never stops a game action.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Assigns a serial to <paramref name="item"/> now and keeps its origin until <see cref="CommitPendingOrigins"/> is called
+    /// after a successful save. An item of a save that fails (a taken character name) never gets an origin.
+    /// </summary>
+    /// <param name="item">The created item.</param>
+    /// <param name="sourceKind">Origin kind (see <see cref="ItemOriginKinds"/>).</param>
+    /// <param name="sourceDetail">Detail string.</param>
+    /// <param name="ownerAccount">The receiving account, if known.</param>
+    /// <param name="ownerCharacter">The receiving character, if known.</param>
+    public static void RecordOriginAfterSave(Item? item, string sourceKind, string sourceDetail, string? ownerAccount, string? ownerCharacter)
+    {
+        try
+        {
+            if (CreateOrigin(item, sourceKind, sourceDetail, ownerAccount, ownerCharacter, null, null, null, null, null) is { } origin)
+            {
+                PendingSaveOrigins.AddOrUpdate(item!, origin);
+                Interlocked.Increment(ref pendingSaveOriginsEver);
+            }
+        }
+        catch
+        {
+            // Tracing never stops a game action.
+        }
+    }
+
+    /// <summary>Queues the origins kept by <see cref="RecordOriginAfterSave"/> for <paramref name="items"/>; call it only after the save went through.</summary>
+    /// <param name="items">The saved items.</param>
+    public static void CommitPendingOrigins(IEnumerable<Item>? items)
+    {
+        try
+        {
+            if (items is null || Volatile.Read(ref pendingSaveOriginsEver) == 0)
+            {
+                return;
+            }
+
+            foreach (var item in items.ToList())
+            {
+                if (PendingSaveOrigins.TryGetValue(item, out var origin))
+                {
+                    PendingSaveOrigins.Remove(item);
+                    ItemTraceRegistry.RecordOrigin(origin);
+                }
+            }
+        }
+        catch
+        {
+            // Tracing never stops a game action.
+        }
+    }
+
+    /// <summary>Forgets the origins kept by <see cref="RecordOriginAfterSave"/> for <paramref name="items"/>, whose save failed.</summary>
+    /// <param name="items">The items which weren't saved.</param>
+    public static void DiscardPendingOrigins(IEnumerable<Item>? items)
+    {
+        try
+        {
+            foreach (var item in items?.ToList() ?? [])
+            {
+                PendingSaveOrigins.Remove(item);
+            }
+        }
+        catch
+        {
+            // Tracing never stops a game action.
+        }
+    }
+
     /// <summary>Queues the origin of an item that a game master, an admin or a gift created, from its K3 gift tag.</summary>
     /// <param name="item">The created item.</param>
     /// <param name="tag">The K3 gift tag (granted by, gift id, reason, source).</param>
@@ -139,10 +237,23 @@ public static class ItemTraceHelper
     /// <param name="monsterName">The monster.</param>
     /// <param name="mapName">The map.</param>
     public static void RecordMonsterDrop(Item? item, string monsterName, string? mapName)
+        => RecordFloorDrop(item, ItemOriginKinds.MonsterDrop, monsterName, mapName, monsterName);
+
+    /// <summary>
+    /// Records the origin of an item an event puts on the ground (Crywolf reward, Imperial Guardian fragments, MuRummy
+    /// card pieces). Like <see cref="RecordMonsterDrop"/>: a valuable item gets its origin now, a low-value item when a
+    /// player picks it up.
+    /// </summary>
+    /// <param name="item">The dropped item.</param>
+    /// <param name="sourceKind">Origin kind (see <see cref="ItemOriginKinds"/>).</param>
+    /// <param name="sourceDetail">Detail string.</param>
+    /// <param name="mapName">The map.</param>
+    /// <param name="monsterName">The monster whose death dropped it, if any.</param>
+    public static void RecordFloorDrop(Item? item, string sourceKind, string sourceDetail, string? mapName, string? monsterName = null)
     {
         try
         {
-            if (CreateOrigin(item, ItemOriginKinds.MonsterDrop, monsterName, null, null, mapName, monsterName, null, null, null) is not { } origin)
+            if (CreateOrigin(item, sourceKind, sourceDetail, null, null, mapName, monsterName, null, null, null) is not { } origin)
             {
                 return;
             }

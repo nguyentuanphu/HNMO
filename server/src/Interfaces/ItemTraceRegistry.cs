@@ -171,6 +171,12 @@ public static class ItemOriginKinds
     /// <summary>An item brought in from another server's data (legacy server import, an older vault page snapshot).</summary>
     public const string Import = "Import";
 
+    /// <summary>An item claimed from the Gremory Case (S9) that isn't a gift: a mini-game reward that didn't fit in the bag, and the like.</summary>
+    public const string GremoryCase = "GremoryCase";
+
+    /// <summary>A jewel bundle made from single jewels (the single jewels get a Delete move that names it).</summary>
+    public const string Stack = "Stack";
+
     /// <summary>An item which existed before K4 tracking started (written once by the baseline step).</summary>
     public const string PreK4 = "PreK4";
 }
@@ -264,6 +270,9 @@ public static class ItemTraceRegistry
 
     /// <summary>The most records written in one batch.</summary>
     public const int MaxBatchSize = 500;
+
+    /// <summary>How many origins <see cref="RecordOriginsAsync"/> queues at a time.</summary>
+    public const int BulkChunkSize = 5_000;
 
     /// <summary>The most admin-made flags loaded from the store at start.</summary>
     private const int AdminMadeLoadLimit = 1_000_000;
@@ -465,6 +474,30 @@ public static class ItemTraceRegistry
         }
 
         Enqueue(origin);
+    }
+
+    /// <summary>
+    /// Queues many origins (a legacy server import) without dropping any: each chunk of <see cref="BulkChunkSize"/>
+    /// waits until the queue has room for it. Call it only after the items were saved. The writer always moves on
+    /// (a failing batch is retried, then dropped and counted), so the wait ends.
+    /// </summary>
+    /// <param name="origins">The origins.</param>
+    /// <returns>The task.</returns>
+    public static async Task RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins)
+    {
+        ArgumentNullException.ThrowIfNull(origins);
+        for (var start = 0; start < origins.Count; start += BulkChunkSize)
+        {
+            while (Interlocked.Read(ref _pipeline.Pending) > QueueCapacity - BulkChunkSize)
+            {
+                await Task.Delay(10).ConfigureAwait(false);
+            }
+
+            for (var i = start; i < Math.Min(start + BulkChunkSize, origins.Count); i++)
+            {
+                RecordOrigin(origins[i]);
+            }
+        }
     }
 
     /// <summary>

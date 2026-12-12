@@ -117,19 +117,125 @@ public class ItemTraceK4OriginTests
         stack.Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 3, Name = "Large Healing Potion", Width = 1, Height = 1, Durability = 255 };
         stack.Durability = 5;
         await player.Inventory!.AddItemAsync(20, stack).ConfigureAwait(false);
+        Guid? partSerialAtSave = null;
+        K4Trace.SaveNotDoneContext.Install(player, () =>
+        {
+            partSerialAtSave = player.Inventory.Items.FirstOrDefault(i => i != stack)?.Serial;
+            return false;
+        });
 
         var (success, _) = await new ItemStackPlugIn().SplitAsync(player, inVault: false, 20, 2).ConfigureAwait(false);
 
         Assert.That(success, Is.True);
         var part = player.Inventory.Items.Single(i => i != stack);
+        Assert.That(partSerialAtSave, Is.Not.Null.And.EqualTo(part.Serial), "the part's serial is saved with it");
         var origin = await K4Trace.OriginAsync(part).ConfigureAwait(false);
         Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.Split));
         Assert.That(stack.Serial, Is.Not.Null);
         Assert.That(origin!.SourceDetail, Does.Contain(stack.Serial!.Value.ToString("N")));
     }
 
+    /// <summary>A split which isn't saved, or finds no free slot, gives no item and writes no origin.</summary>
+    /// <param name="fullBag">Whether the bag is full (else the save isn't done).</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ASplitWhichDoesNotHappenWritesNoOriginAsync(bool fullBag)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var stack = player.PersistenceContext.CreateNew<Item>();
+        stack.Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 3, Name = "Large Healing Potion", Width = 1, Height = 1, Durability = 255 };
+        stack.Durability = 5;
+        await player.Inventory!.AddItemAsync(20, stack).ConfigureAwait(false);
+        if (fullBag)
+        {
+            await K4Trace.FillBagAsync(player).ConfigureAwait(false);
+        }
+        else
+        {
+            K4Trace.SaveNotDoneContext.Install(player, () => true);
+        }
+
+        var (success, _) = await new ItemStackPlugIn().SplitAsync(player, inVault: false, 20, 2).ConfigureAwait(false);
+
+        Assert.That(success, Is.False);
+        Assert.That(stack.Durability, Is.EqualTo(5), "the stack is unchanged");
+        Assert.That(await K4Trace.QueuedAsync().ConfigureAwait(false), Is.Zero, "no origin");
+    }
+
+    /// <summary>A mission reward that doesn't fit (bag or zen full) gives nothing and writes no origin.</summary>
+    /// <param name="zenFull">Whether the zen is full (else the bag is).</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AMissionRewardWhichDoesNotFitWritesNoOriginAsync(bool zenFull)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1 });
+        var reward = new MissionReward { Items = [new MissionItemReward { Group = 14, Number = 13, Level = 0 }] };
+        if (zenFull)
+        {
+            player.GameContext.Configuration.MaximumInventoryMoney = 100;
+            player.Money = 100;
+            reward.Zen = 50;
+        }
+        else
+        {
+            await K4Trace.FillBagAsync(player).ConfigureAwait(false);
+        }
+
+        var give = typeof(MissionsPlugIn).GetMethod("GiveRewardAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var result = await ((ValueTask<MissionClaimResult>)give.Invoke(null, [player, "k4login", reward, "daily:k4", "test"])!).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(zenFull ? MissionClaimResult.ZenFull : MissionClaimResult.BagFull));
+        Assert.That(player.Inventory!.Items.Any(i => i.Definition!.Number == 13), Is.False, "no reward item");
+        Assert.That(await K4Trace.QueuedAsync().ConfigureAwait(false), Is.Zero, "no origin");
+    }
+
     /// <summary>
-    /// Ten jewels stacked into a bundle: each jewel gets a Delete move, the bundle a Split origin naming them; unstacking
+    /// The starting items of a new character get their origin only once the character is saved. A save that fails
+    /// (like a taken name, IX_Character_Name) gives no character and writes no origin; the item still has its serial.
+    /// </summary>
+    /// <param name="saveFails">Whether the save fails.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StartingItemsGetAnOriginOnlyOnceTheCharacterIsSavedAsync(bool saveFails)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var characterClass = new HNMO.Persistence.BasicModel.CharacterClass { Number = 1, CanGetCreated = true, IsActive = true, HomeMap = context.Configuration.Maps.Single() };
+        context.Configuration.CharacterClasses.Add(characterClass);
+        context.Configuration.MaximumCharactersPerAccount = 5;
+        context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 4, Number = 15, Name = "Arrows", Width = 1, Height = 1, Durability = 255 });
+        var starting = new StartingArrowsPlugIn();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.ICharacterCreatedPlugIn>(starting);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+        var characters = new List<Character>();
+        Mock.Get(player.Account!).Setup(a => a.Characters).Returns(characters);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        CashShopActionsTest.SaveFailingContext.Install(player, () => saveFails);
+
+        await new HNMO.GameLogic.PlayerActions.Character.CreateCharacterAction().CreateCharacterAsync(player, "Arrowhero", characterClass.Number).ConfigureAwait(false);
+
+        Assert.That(starting.Created?.Serial, Is.Not.Null, "the plug-in gave the item its serial");
+        var origin = await K4Trace.OriginAsync(starting.Created).ConfigureAwait(false);
+        if (saveFails)
+        {
+            Assert.That(characters, Is.Empty, "no character");
+            Assert.That(origin, Is.Null, "a failed save writes no origin");
+            Assert.That(await K4Trace.QueuedAsync().ConfigureAwait(false), Is.Zero);
+        }
+        else
+        {
+            Assert.That(characters.Single().Name, Is.EqualTo("Arrowhero"));
+            Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.Starting));
+            Assert.That((origin!.OwnerAccount, origin.OwnerCharacter), Is.EqualTo((player.Account!.LoginName, "Arrowhero")));
+        }
+    }
+
+    /// <summary>
+    /// Ten jewels stacked into a bundle: each jewel gets a Delete move, the bundle a Stack origin naming them; unstacking
     /// deletes the bundle and gives each jewel a Split origin naming the bundle.
     /// </summary>
     /// <returns>The task.</returns>
@@ -160,7 +266,8 @@ public class ItemTraceK4OriginTests
 
         var bundle = player.Inventory!.Items.Single(i => i.Definition == mixed);
         var bundleOrigin = await K4Trace.OriginAsync(bundle).ConfigureAwait(false);
-        Assert.That(bundleOrigin?.SourceKind, Is.EqualTo(ItemOriginKinds.Split));
+        Assert.That(bundleOrigin?.SourceKind, Is.EqualTo(ItemOriginKinds.Stack));
+        Assert.That(bundleOrigin!.SourceDetail, Does.Contain("bundle"));
         Assert.That(bundleOrigin!.SourceDetail, Does.Contain(jewels[0].Serial!.Value.ToString("N")));
         Assert.That(await K4Trace.MovesAsync(jewels[0].Serial!.Value).ConfigureAwait(false), Is.EqualTo(new[] { ItemMoveKinds.Delete }));
 
@@ -279,5 +386,22 @@ public class ItemTraceK4OriginTests
         {
             File.Delete(store);
         }
+    }
+
+    /// <summary>Gives every new character arrows (any class) and keeps the item it made.</summary>
+    [System.Runtime.InteropServices.Guid("6E1B7C1A-4D2F-4F0B-9B5E-2B7D4C3A9E11")]
+    private sealed class StartingArrowsPlugIn : HNMO.Persistence.Initialization.PlugIns.CharacterCreated.AddInitialItemPlugInBase
+    {
+        public StartingArrowsPlugIn()
+            : base(null, 4, 15, 0)
+        {
+        }
+
+        /// <summary>Gets the item made for the last character.</summary>
+        public Item? Created { get; private set; }
+
+        /// <inheritdoc />
+        protected override Item? CreateItem(IContext persistenceContext, GameConfiguration gameConfiguration, Microsoft.Extensions.Logging.ILogger logger)
+            => this.Created = base.CreateItem(persistenceContext, gameConfiguration, logger);
     }
 }

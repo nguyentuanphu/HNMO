@@ -20,6 +20,7 @@ using HNMO.Interfaces;
 /// Tests for the <see cref="GensActions"/>.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class GensActionsTest
 {
     private const short DuprianNpcNumber = 543;

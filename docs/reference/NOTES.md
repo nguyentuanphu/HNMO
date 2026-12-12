@@ -221,6 +221,15 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Market keeps the real item:** a market listing holds the real item (`HeldItems`), so the item's serial survives listing, cancel and sale. The K4 market moves use that serial.
 
+**Origins that wait for a save (K4 round 4, 12 Dec 2026):**
+- `ICharacterCreatedPlugIn` runs before `CreateCharacterAction` saves the new character; a taken name fails only at that save (`IX_Character_Name` / 23505). The starting-item plug-ins give the item its serial at once and keep its origin until the save went through (`ItemTraceHelper.RecordOriginAfterSave`, then `CommitPendingOrigins`). `Player.OnPlayerEnteredWorldAsync` also runs these plug-ins for an older character with no inventory; those origins are written by the next successful progress save.
+- A Gremory Case claim is real only when `AssetOperationCommitter.CommitAsync` answers `Committed`; the K4 origin is written there (gift: the K3 tag's admin, gift id and reason; otherwise kind `GremoryCase` with the reward id and source, e.g. a Season 9 mini game reward that didn't fit in the bag). Before round 4 a non-gift claim got a serial only when the activity log was on; now every claimed item gets one before it is saved.
+- The legacy server import queues its origins after `SaveChangesAsync`, through `ItemTraceRegistry.RecordOriginsAsync`: 5,000 at a time, each chunk waiting until the 20,000-record queue has room. The queue's pending count goes down only when a record is written (or dropped after the retries), so the wait always ends.
+
+**Event floor drops (K4 round 4):** the Crywolf reward, the Imperial Guardian fragments and the MuRummy card pieces are `TemporaryItem`s put on the map as `DroppedItem`; they use `ItemTraceHelper.RecordFloorDrop` like monster drops (a low-value item gets its origin at pickup). `PickupItemAction` passes the dropped `TemporaryItem` to `OnPickedUp`, and `TemporaryItem.MakePersistent` copies the serial (`Item.AssignValues`), so the origin names the saved item.
+
+**Test fact:** `PlugInManager.RegisterPlugInAtPlugInPoint` refuses a plug-in class without a `[Guid]` attribute (ArgumentException), test plug-ins included.
+
 ## Facts checked 12 Dec 2026 (Season 9 Gremory Case on the server)
 
 - HNMO's own packets (not the reference client's codes): C1 F5 61 asks for the list, C2 F5 62 answers (JSON, at most

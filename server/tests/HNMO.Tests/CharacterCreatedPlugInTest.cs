@@ -19,6 +19,7 @@ using HNMO.PlugIns;
 /// through the plugin point of a <see cref="PlugInManager"/>, without a player in the game.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class CharacterCreatedPlugInTest
 {
     private const byte DarkKnightNumber = 4;
@@ -135,7 +136,11 @@ public class CharacterCreatedPlugInTest
 
             this.InvokePlugIns(plugInManager, character);
 
-            var origin = await K4Trace.OriginAsync(character.Inventory!.Items.Single()).ConfigureAwait(false);
+            // The origin waits for the save of the character (CreateCharacterAction commits it).
+            var item = character.Inventory!.Items.Single();
+            Assert.That(await K4Trace.OriginAsync(item).ConfigureAwait(false), Is.Null, "not saved yet");
+            HNMO.GameLogic.ItemTraceHelper.CommitPendingOrigins(character.Inventory.Items);
+            var origin = await K4Trace.OriginAsync(item).ConfigureAwait(false);
             Assert.That(origin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Starting));
             Assert.That((origin!.OwnerAccount, origin.OwnerCharacter), Is.EqualTo(("k4new", "NewElf")));
         }

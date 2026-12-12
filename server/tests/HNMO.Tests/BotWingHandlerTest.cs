@@ -21,6 +21,7 @@ using HNMO.GameLogic.Bots;
 /// <see cref="HNMO.GameLogic.PlayerActions.Items.MoveItemAction"/>.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public class BotWingHandlerTest
 {
     private const short FirstTierWingNumber = 2;

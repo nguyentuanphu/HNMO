@@ -866,6 +866,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
         }
 
         var item = new TemporaryItem { Definition = definition, Durability = 1 };
+        ItemTraceHelper.RecordFloorDrop(item, HNMO.Interfaces.ItemOriginKinds.Event, "Crywolf reward", map.Definition?.Name.ValueInNeutralLanguage);
         await map.AddAsync(new DroppedItem(item, player.Position, map, null, player.GetAsEnumerable())).ConfigureAwait(false);
     }
 
