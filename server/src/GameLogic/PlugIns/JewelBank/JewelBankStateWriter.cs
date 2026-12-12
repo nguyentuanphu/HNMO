@@ -47,7 +47,7 @@ public static class JewelBankStateWriter
         IReadOnlyList<(string Id, string Key, int Quantity)>? pending,
         int masterFree,
         int masterSpent,
-        IReadOnlyList<(byte Slot, string Key, string NameEn, string NameVi)>? bagJewels,
+        IReadOnlyList<(byte Slot, string Key, string NameEn, string NameVi, bool Bound)>? bagJewels,
         string? actionResult = null,
         string? messageEn = null,
         string? messageVi = null)
@@ -66,6 +66,11 @@ public static class JewelBankStateWriter
             enabled = j.Enabled,
             maxCapacity = j.MaxCapacity,
             balance = balances.TryGetValue(j.Key, out var count) ? count : 0,
+
+            // K3: the jewel's bound balance (bound jewels that went in); withdrawn with the key "bound:<key>", they come
+            // out bound. It can't pay an escrow or be taken out on the website.
+            boundKey = JewelBankEngine.BoundKey(j.Key),
+            boundBalance = balances.TryGetValue(JewelBankEngine.BoundKey(j.Key), out var bound) ? bound : 0,
         }).ToList();
 
         var payload = new
@@ -85,7 +90,7 @@ public static class JewelBankStateWriter
             },
             jewels,
             pending = pendingRows,
-            bagJewels = (bagJewels ?? []).Select(b => new { slot = b.Slot, key = b.Key, nameEn = b.NameEn, nameVi = b.NameVi }).ToList(),
+            bagJewels = (bagJewels ?? []).Select(b => new { slot = b.Slot, key = b.Key, nameEn = b.NameEn, nameVi = b.NameVi, bound = b.Bound }).ToList(),
             master = new { freePoints = masterFree, spentPoints = masterSpent },
             @event = actionResult is null ? null : new { result = actionResult, textEn = messageEn, textVi = messageVi },
         };

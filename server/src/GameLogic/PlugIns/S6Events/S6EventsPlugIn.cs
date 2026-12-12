@@ -501,7 +501,8 @@ public sealed class S6EventsPlugIn :
                     return false;
                 }
 
-                if (!await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 215, cfg.MuRummyRequiredPieces).ConfigureAwait(false))
+                var (piecesTaken, boundPieces) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, 14, 215, cfg.MuRummyRequiredPieces).ConfigureAwait(false);
+                if (!piecesTaken)
                 {
                     return false;
                 }
@@ -521,7 +522,8 @@ public sealed class S6EventsPlugIn :
                     "Card Deck combined from 24 Card Pieces",
                     "Ghép Bộ bài Rummy từ 24 Mảnh bài",
                     cfg,
-                    $"s6-rummy-deck-{Guid.NewGuid():N}").ConfigureAwait(false);
+                    $"s6-rummy-deck-{Guid.NewGuid():N}",
+                    boundPieces).ConfigureAwait(false);
                 await this.SendLocalizedBlueAsync(player, "Combined 24 Card Pieces into 1 Card Deck!", "Đã ghép 24 Mảnh bài thành 1 Bộ bài Rummy!").ConfigureAwait(false);
                 return true;
             }
@@ -534,11 +536,18 @@ public sealed class S6EventsPlugIn :
                     return false;
                 }
 
-                if (!await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 216, 1).ConfigureAwait(false))
+                var (deckTaken, boundDeck) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, 14, 216, 1).ConfigureAwait(false);
+                if (!deckTaken)
                 {
                     await this.SendLocalizedBlueAsync(player, "Need 1 Card Deck (14-216) to start Mu Rummy (/rummy combine).", "Cần 1 Bộ bài Rummy (14-216) để bắt đầu (/rummy combine).").ConfigureAwait(false);
                     return false;
                 }
+
+                // K3: the game's reward comes at "finish"; a bound deck is kept in a saved marker until then.
+                // A game started with a free deck is free: a marker left from before (a crash, or a game reset by the
+                // host) is closed first.
+                PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player));
+                PlayerActions.Items.BoundItemInheritance.AddPending(RummyBoundKey(player), boundDeck, "MuRummy");
 
                 var fresh = MuRummyEngine.CreateNewGame(max => Rand.NextInt(0, max));
                 store.SaveMuRummyGame(charName, fresh);
@@ -588,6 +597,7 @@ public sealed class S6EventsPlugIn :
 
                 var finalScore = game.Score;
                 store.SaveMuRummyGame(charName, null);
+                var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player)), "MuRummy");
                 var reward = MuRummyEngine.ResolveReward(finalScore, cfg.MuRummyRewardScoreFirst, cfg.MuRummyRewardScoreSecond, Rand.NextDouble());
                 await this.DeliverRewardAsync(
                     player.GameContext,
@@ -604,7 +614,8 @@ public sealed class S6EventsPlugIn :
                     reward.ReasonEn,
                     reward.ReasonVi,
                     cfg,
-                    $"s6-rummy-fin-{Guid.NewGuid():N}").ConfigureAwait(false);
+                    $"s6-rummy-fin-{Guid.NewGuid():N}",
+                    boundGame).ConfigureAwait(false);
                 await this.SendLocalizedBlueAsync(
                     player,
                     $"Mu Rummy finished (Score {finalScore}) -> Reward: {reward.ReasonEn}!",
@@ -740,6 +751,8 @@ public sealed class S6EventsPlugIn :
 
         pick.Durability -= dec;
         await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(pick, true)).ConfigureAwait(false);
+
+        // K3 (owner decision 12 Dec 2026): the pick is a tool, not an input; jewels mined with a bound pick are free.
 
         var denom = Math.Max(1, cfg.MiningChanceDenominator);
         var rate = MiningSystemEngine.GetStageSuccessRate(cfg, twinkle, stage);
@@ -883,7 +896,10 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        if (!await S6EventsEngine.TryConsumeStackedItemsAsync(player, group, number, tier.RequiredCount).ConfigureAwait(false))
+        // K3: free tokens are used first; when bound ones went in, the items are bound and no coins are paid
+        // (DeliverRewardAsync; owner decision 12 Dec 2026).
+        var (consumed, boundTokens) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, group, number, tier.RequiredCount).ConfigureAwait(false);
+        if (!consumed)
         {
             await this.SendLocalizedBlueAsync(player, "Failed to consume required exchange items.", "Không thể trừ đủ vật phẩm đổi thưởng.").ConfigureAwait(false);
             return false;
@@ -904,7 +920,8 @@ public sealed class S6EventsPlugIn :
             reward.NameEn,
             reward.NameVi,
             cfg,
-            $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}").ConfigureAwait(false);
+            $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}",
+            boundTokens).ConfigureAwait(false);
 
         await this.SendLocalizedBlueAsync(
             player,
@@ -996,6 +1013,10 @@ public sealed class S6EventsPlugIn :
         await this.WarpBackToSafezoneAsync(winner, cfg).ConfigureAwait(false);
     }
 
+    // The saved marker that tells whether the character's Mu Rummy game was started with a bound deck (K3).
+    private static Guid RummyBoundKey(Player player)
+        => PlayerActions.Items.BoundItemInheritance.PendingKey("MuRummy", player.SelectedCharacter?.GetId() ?? Guid.Empty);
+
     internal async ValueTask DeliverRewardAsync(
         IGameContext gameContext,
         Player? player,
@@ -1011,8 +1032,20 @@ public sealed class S6EventsPlugIn :
         string reasonEn,
         string reasonVi,
         S6EventsConfiguration cfg,
-        string reference)
+        string reference,
+        HNMO.Interfaces.GiftItemTag? boundSource = null)
     {
+        // K3: coins can leave the account, so a reward made from bound tokens pays no coins; its items are bound (owner
+        // decision 12 Dec 2026: the exchange is made, only the coins are left out, and the player is told).
+        if (coins > 0 && boundSource is not null)
+        {
+            coins = 0;
+            if (player is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
+        }
+
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))
         {
             await MissionCoinGranter.GrantRewardAsync(
@@ -1034,6 +1067,7 @@ public sealed class S6EventsPlugIn :
                 ItemNumber = itemNumber,
                 ItemLevel = itemLevel,
                 ItemCount = itemCount,
+                BoundSourceSerial = boundSource?.Serial,
             };
 
             await this.QueueAndDeliverGoodsAsync(gameContext, player, owed, cfg, reference).ConfigureAwait(false);
@@ -1207,11 +1241,14 @@ public sealed class S6EventsPlugIn :
                 continue;
             }
 
-            if (!await S6EventsEngine.TryConsumeStackedItemsAsync(player, candidate.Definition.Group, candidate.Definition.Number, 1).ConfigureAwait(false))
+            var (repairTaken, boundJewel) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, candidate.Definition.Group, candidate.Definition.Number, 1).ConfigureAwait(false);
+            if (!repairTaken)
             {
                 continue;
             }
 
+            // K3: what a bound repair jewel does is decided in one place, PickRepairRule (owner: it doesn't bind the pick).
+            PickRepairRule.Apply(boundJewel, pick);
             pick.Durability = (byte)Math.Min(maxDur, (int)pick.Durability + amount);
             await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(pick, true)).ConfigureAwait(false);
             await this.SendLocalizedBlueAsync(

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.GremoryCase;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -137,6 +138,30 @@ public static class GremoryCaseService
         }
     }
 
+    /// <summary>Gets the key of the marker keeping the original binding of a bound item put in the case (K3).</summary>
+    /// <param name="rewardId">The reward.</param>
+    /// <returns>The marker key.</returns>
+    public static Guid BoundOriginKey(Guid rewardId) => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("GremoryCase", rewardId);
+
+    /// <summary>
+    /// K3: closes the marker of a bound reward's original binding once the reward is claimed or removed (cap, expiry),
+    /// so no marker outlives its reward. Its trace stays.
+    /// </summary>
+    /// <param name="rewardId">The reward.</param>
+    /// <param name="logger">The logger.</param>
+    public static void ForgetBoundOrigin(Guid rewardId, ILogger logger)
+    {
+        try
+        {
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.TakePending(BoundOriginKey(rewardId));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Only a marker: a stale one does no harm (it is read only for this reward, which is gone).
+            logger.LogWarning(ex, "Gremory Case: the binding marker of reward {Reward} couldn't be closed.", rewardId);
+        }
+    }
+
     /// <summary>
     /// Puts an item (e.g. an event reward which didn't fit in the bag) in the Gremory Case of the player's character and
     /// tells the player, also about the oldest rewards which went to keep the cap.
@@ -153,6 +178,9 @@ public static class GremoryCaseService
             return new(false, Guid.Empty, [], "invalid");
         }
 
+        // K3: the case keeps the item's description, not the item: a bound item goes in as a bound reward (with its
+        // trace), so the item made when it's claimed is bound again.
+        var boundTag = item.Serial is { } serial && GiftItemRegistry.IsBound(serial) ? GiftItemRegistry.GetTag(serial) : null;
         var result = await GremoryCaseStore.AddAsync(
             player.GameContext.PersistenceContextProvider,
             player.GameContext.Configuration,
@@ -163,9 +191,15 @@ public static class GremoryCaseService
             GremoryCaseItem.From(item),
             source,
             expiresInDays,
-            gift: null,
+            gift: boundTag is null ? null : (true, boundTag.GrantedBy, string.IsNullOrWhiteSpace(boundTag.Reason) ? "Bound item" : boundTag.Reason),
             "game",
             player.Logger).ConfigureAwait(false);
+        if (result.Added && boundTag is not null)
+        {
+            // The claim makes a new item; it keeps the original binding time, so the auto-unbind clock doesn't restart.
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(BoundOriginKey(result.Id), boundTag, "GremoryCase");
+        }
+
         if (result.Added)
         {
             await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);

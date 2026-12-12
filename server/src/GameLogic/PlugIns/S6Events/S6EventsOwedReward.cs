@@ -43,4 +43,10 @@ public sealed class S6EventsOwedReward
 
     /// <summary>Gets or sets UTC creation timestamp.</summary>
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Gets or sets the serial of a bound item that went into this reward (K3). When it is still bound at delivery, the
+    /// reward's items are bound with its tag; it is saved with a waiting reward, so a later delivery is bound too.
+    /// </summary>
+    public Guid? BoundSourceSerial { get; set; }
 }

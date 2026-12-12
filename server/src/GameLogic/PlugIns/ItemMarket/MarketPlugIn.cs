@@ -13,6 +13,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
@@ -75,13 +76,16 @@ public sealed class MarketPlugIn :
             ExcellentOptions = exMask,
             NameEn = en,
             NameVi = vi,
-            Serial = item.Serial,
+            Serial = item.EnsureSerial(),
             Valuable = ItemTraceHelper.IsValuable(item),
         };
     }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MarketConfiguration();
+
+    /// <summary>Gets or sets a test hook run after a Zen payout was paid and before its claim ends (MF-C tests).</summary>
+    internal Func<MarketPendingZen, ValueTask>? AfterZenPaidForTests { get; set; }
 
     /// <summary>Gets or creates the market engine for the current configuration.</summary>
     /// <returns>The engine.</returns>
@@ -235,6 +239,8 @@ public sealed class MarketPlugIn :
         }
 
         snapshot.StorageId = held.Id;
+        snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
+        snapshot.HeldByLogin = login;
         var listResult = engine.CreateListing(login, charName, snapshot, currency, price, DateTime.UtcNow, out var listing);
         if (listResult != MarketListResult.Success || listing is null)
         {
@@ -329,6 +335,18 @@ public sealed class MarketPlugIn :
         }
 
         var listing = claim.Listing;
+
+        // K3: an item bound while it was listed is not sold: checked before any payment. The listing is taken down and
+        // the item goes back to the seller's claim list.
+        if (await HeldItems.IsBoundNowAsync(player.PersistenceContext, listing.Item.StorageId, listing.Item.Serial).ConfigureAwait(false))
+        {
+            engine.RestoreClaimedListing(listing);
+            engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
+            player.Logger.LogWarning("Market: listing {ListingId} holds an item bound since it was listed; it is returned to {Seller}.", listing.Id, listing.SellerLogin);
+            await this.NotifyAsync(player, "ItemBound", "This item is bound now and can't be sold; it was returned to its seller.", "Vật phẩm này đã bị khóa nên không bán được; đã trả lại người bán.").ConfigureAwait(false);
+            return;
+        }
+
         var paidOk = await TryPayBuyerAsync(player, listing.Currency, listing.Price).ConfigureAwait(false);
         if (!paidOk)
         {
@@ -427,10 +445,37 @@ public sealed class MarketPlugIn :
         var bagFull = false;
         foreach (var d in deliveries)
         {
-            if (await GiveItemAsync(player, d.Item, d.Id).ConfigureAwait(false))
+            if (d.Item.StorageId != Guid.Empty)
+            {
+                // Recorded before the give: a held item found gone later was given by an earlier claim (N-d).
+                engine.MarkGiveAttempt(d.Id, DateTime.UtcNow);
+            }
+
+            var result = await GiveItemResultAsync(player, d.Item, d.Id).ConfigureAwait(false);
+            if (result == HeldItems.GiveResult.Given)
             {
                 engine.CompleteDelivery(d.Id);
                 itemsGiven++;
+            }
+            else if (result == HeldItems.GiveResult.Gone)
+            {
+                // The held item was given before (a claim ran twice, or a stop came before the delivery was taken out):
+                // the delivery is done and doesn't block the others. With no earlier give recorded, it is an error.
+                if (d.GiveAttemptedAtUtc is null)
+                {
+                    player.Logger.LogError("Market: the held item of delivery {DeliveryId} (storage {StorageId}) is gone and no earlier give of it was recorded; the delivery is closed.", d.Id, d.Item.StorageId);
+                }
+                else
+                {
+                    player.Logger.LogWarning("Market: the held item of delivery {DeliveryId} (storage {StorageId}) was given by an earlier claim.", d.Id, d.Item.StorageId);
+                }
+
+                engine.CompleteDelivery(d.Id);
+            }
+            else if (result == HeldItems.GiveResult.Bound)
+            {
+                // K3: the item was bound while held; the other deliveries go on.
+                await this.HandleBoundDeliveryAsync(player, engine, d).ConfigureAwait(false);
             }
             else
             {
@@ -440,30 +485,45 @@ public sealed class MarketPlugIn :
         }
 
         long zenGiven = 0;
-        var paidZenIds = new List<string>();
-        foreach (var z in engine.PeekZenPayouts(login))
+        var claimId = PayoutClaims.Begin();
+        try
         {
-            if (player.TryAddMoney(z.NetZen))
+            foreach (var z in engine.PeekZenPayouts(login))
             {
-                paidZenIds.Add(z.Id);
-                zenGiven += z.NetZen;
-            }
-        }
-
-        if (zenGiven > 0)
-        {
-            if (await player.SaveProgressAsync().ConfigureAwait(false))
-            {
-                foreach (var id in paidZenIds)
+                // MF-C: marked before it is paid, so a buyer's claim meanwhile sees it as claimed; paid once by its receipt
+                // (an admin release of a frozen payout keeps the id, so it can't pay twice).
+                if (!engine.BeginZenClaim(z.Id, claimId))
                 {
-                    engine.CompleteZenPayout(id);
+                    continue;
+                }
+
+                var paid = false;
+                try
+                {
+                    paid = await EscrowContractsPlugIn.GiveGoodsOnceAsync(
+                        player,
+                        $"market:zen-payout:{z.Id}",
+                        "market-zen-payout",
+                        z.Id,
+                        new GiftCodeOwedReward { Reference = z.Id, Zen = z.NetZen }).ConfigureAwait(false);
+                    if (paid)
+                    {
+                        zenGiven += z.NetZen;
+                        if (this.AfterZenPaidForTests is { } afterPaid)
+                        {
+                            await afterPaid(z).ConfigureAwait(false);
+                        }
+                    }
+                }
+                finally
+                {
+                    engine.EndZenClaim(z.Id, claimId, paid);
                 }
             }
-            else
-            {
-                player.TryRemoveMoney((int)Math.Min(int.MaxValue, zenGiven));
-                zenGiven = 0;
-            }
+        }
+        finally
+        {
+            PayoutClaims.End(claimId);
         }
 
         var en = bagFull
@@ -473,6 +533,75 @@ public sealed class MarketPlugIn :
             ? $"Đã nhận {itemsGiven} vật phẩm và {zenGiven:N0} Zen; hãy dọn thêm túi đồ cho phần còn lại."
             : $"Đã nhận {itemsGiven} vật phẩm và {zenGiven:N0} Zen từ kho chợ.";
         await this.NotifyAsync(player, bagFull ? "BagFull" : "Claimed", en, vi).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: a delivery whose held item is bound now (the item is still held: the give found it in its storage). A
+    /// purchase is undone only when the market can undo it whole (<see cref="MarketEngine.ResolveBoundPurchase"/>);
+    /// otherwise nothing is refunded and the sale is frozen for an admin. Any other delivery goes back to the account
+    /// which held the item, or is set aside for an admin when none is recorded. Nothing here blocks the other deliveries
+    /// or creates Zen or coins.
+    /// </summary>
+    /// <param name="player">The recipient.</param>
+    /// <param name="engine">The engine.</param>
+    /// <param name="delivery">The delivery.</param>
+    /// <returns>A task.</returns>
+    private async ValueTask HandleBoundDeliveryAsync(Player player, MarketEngine engine, MarketPendingDelivery delivery)
+    {
+        if (string.Equals(delivery.Reason, "Purchased", StringComparison.Ordinal))
+        {
+            var payment = engine.FindPurchasePayment(delivery);
+            if (engine.ResolveBoundPurchase(delivery.Id, payment, DateTime.UtcNow) is not { } resolved)
+            {
+                return;
+            }
+
+            if (resolved.Voided)
+            {
+                player.Logger.LogError(
+                    "Market: listing {ListingId} was paid ({Amount} {Currency}) but its item is bound; the sale is undone: the buyer {Buyer} gets the Zen back, the seller's unclaimed payout is taken back and the item returned to {Seller}.",
+                    payment?.ListingId,
+                    resolved.Amount,
+                    resolved.Currency,
+                    resolved.BuyerLogin,
+                    resolved.SellerLogin);
+                await this.NotifyAsync(
+                    player,
+                    "BoundRefund",
+                    $"{delivery.Item.NameEn} is bound now and can't be sold to you; you got {resolved.Amount:N0} Zen back.",
+                    $"{delivery.Item.NameVi} đã bị khóa nên không bán cho bạn được; bạn đã được hoàn {resolved.Amount:N0} Zen.").ConfigureAwait(false);
+            }
+            else
+            {
+                player.Logger.LogError(
+                    "Market: delivery {DeliveryId} (listing {ListingId}) was paid ({Amount} {Currency}) by {Buyer} to {Seller} but its item is bound, and the sale can't be undone in the market ({Reason}); nothing is refunded, the sale is frozen for an admin.",
+                    delivery.Id,
+                    payment?.ListingId,
+                    resolved.Amount,
+                    resolved.Currency,
+                    resolved.BuyerLogin,
+                    resolved.SellerLogin,
+                    resolved.ReasonCode);
+                await this.NotifyAsync(
+                    player,
+                    "BoundFrozen",
+                    $"{delivery.Item.NameEn} is bound now and can't be given to you; the sale is held for an administrator, who will settle it.",
+                    $"{delivery.Item.NameVi} đã bị khóa nên không giao cho bạn được; giao dịch được giữ lại để quản trị viên xử lý.").ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var login = player.Account?.LoginName ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(delivery.Item.HeldByLogin) && !string.Equals(delivery.Item.HeldByLogin, login, StringComparison.OrdinalIgnoreCase))
+        {
+            engine.RedirectDelivery(delivery.Id, delivery.Item.HeldByLogin, "ReturnedBound");
+            player.Logger.LogWarning("Market: delivery {DeliveryId} holds a bound item; it is returned to {Seller}.", delivery.Id, delivery.Item.HeldByLogin);
+            return;
+        }
+
+        engine.SetAsideBoundDelivery(delivery.Id, "BoundNoHolder");
+        player.Logger.LogError("Market: delivery {DeliveryId} holds a bound item and no account to return it to; it is set aside for an admin (market page).", delivery.Id);
     }
 
     /// <summary>Pays one of the market's one-off access fees for the player's account.</summary>
@@ -547,19 +676,23 @@ public sealed class MarketPlugIn :
     /// </summary>
     private static async ValueTask<bool> GiveItemAsync(Player player, MarketItemSnapshot item, string reference)
     {
-        if (item.StorageId == Guid.Empty)
-        {
-            return await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(item)).ConfigureAwait(false);
-        }
-
-        var result = await HeldItems.GiveAsync(player, item.StorageId).ConfigureAwait(false);
+        var result = await GiveItemResultAsync(player, item, reference).ConfigureAwait(false);
         if (result == HeldItems.GiveResult.Gone)
         {
-            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found.", reference, item.StorageId);
-            return false;
+            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found; it was given before.", reference, item.StorageId);
         }
 
         return result == HeldItems.GiveResult.Given;
+    }
+
+    private static async ValueTask<HeldItems.GiveResult> GiveItemResultAsync(Player player, MarketItemSnapshot item, string reference)
+    {
+        if (item.StorageId == Guid.Empty)
+        {
+            return await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(item)).ConfigureAwait(false) ? HeldItems.GiveResult.Given : HeldItems.GiveResult.NoRoom;
+        }
+
+        return await HeldItems.GiveAsync(player, item.StorageId, item.HeldByAccountId).ConfigureAwait(false);
     }
 
     private static GiftCodeOwedReward ToOwedReward(MarketItemSnapshot s) => new()

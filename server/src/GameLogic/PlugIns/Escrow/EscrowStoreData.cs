@@ -41,4 +41,16 @@ public sealed class EscrowStoreData
 
     /// <summary>Gets or sets latest Trade Credit circulation reconciliation report.</summary>
     public TradeCreditReconciliationReport? LastTradeCreditReconciliation { get; set; }
+
+    /// <summary>
+    /// Gets or sets held items found bound with nobody to give them back to (K3: no holder recorded, entries made
+    /// before). They block nothing; an admin returns them to the account which held them (escrow admin page).
+    /// </summary>
+    public List<EscrowOwedDelivery> StuckBoundItems { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the deliveries of paid sales frozen because an item was bound and the sale couldn't be undone inside
+    /// escrow (K3): the buyer's goods and the seller's unclaimed payout, kept as they are for an admin.
+    /// </summary>
+    public List<EscrowOwedDelivery> FrozenBoundDeliveries { get; set; } = [];
 }

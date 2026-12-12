@@ -15,6 +15,9 @@ export interface JewelEntryState {
   enabled: boolean;
   maxCapacity: number;
   balance: number;
+  /** K3: the bound balance (bound jewels that went in); withdrawn with `boundKey`, they come out bound. */
+  boundKey?: string;
+  boundBalance?: number;
 }
 
 export interface BagJewelState {
@@ -22,6 +25,8 @@ export interface BagJewelState {
   key: string;
   nameEn: string;
   nameVi: string;
+  /** K3: a bound jewel goes into the bound balance. */
+  bound?: boolean;
 }
 
 export interface JewelBankStatePayload {
@@ -154,7 +159,10 @@ export class JewelBankWindow {
     depAllBtn.className = 'hnmo-btn';
     depAllBtn.id = 'jb-deposit-all';
     depAllBtn.disabled = s.bagJewels.length === 0;
-    depAllBtn.textContent = tx(`Deposit all jewels from bag (${s.bagJewels.length})`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length})`);
+    const boundInBag = s.bagJewels.filter((b) => b.bound).length;
+    depAllBtn.textContent = boundInBag > 0
+      ? tx(`Deposit all jewels from bag (${s.bagJewels.length}, ${boundInBag} bound)`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length}, ${boundInBag} đã khóa)`)
+      : tx(`Deposit all jewels from bag (${s.bagJewels.length})`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length})`);
     depAllBtn.addEventListener('click', () => {
       this.options.send('HnmoJewelBankCommand', { Action: CMD.DepositAll, Slot: 0, Amount: 0, Key: '' });
     });
@@ -207,18 +215,47 @@ export class JewelBankWindow {
         this.options.send('HnmoJewelBankCommand', { Action: CMD.Withdraw, Slot: 0, Amount: amount, Key: j.key });
       });
 
-      const bagMatch = s.bagJewels.find((b) => b.key === j.key);
+      // Free jewels are offered first; a bound one (K3) says it goes to the bound balance.
+      const bagMatch = s.bagJewels.find((b) => b.key === j.key && !b.bound) ?? s.bagJewels.find((b) => b.key === j.key);
       const depOneBtn = document.createElement('button');
       depOneBtn.type = 'button';
       depOneBtn.className = 'hnmo-btn';
       depOneBtn.disabled = !bagMatch;
-      depOneBtn.textContent = tx('Deposit 1', 'Gửi 1');
+      depOneBtn.textContent = bagMatch?.bound ? tx('Deposit 1 (bound)', 'Gửi 1 (đã khóa)') : tx('Deposit 1', 'Gửi 1');
+      if (bagMatch?.bound) {
+        depOneBtn.setAttribute('data-jb-deposit-bound', j.key);
+        depOneBtn.title = tx('This jewel is bound: it goes to the bound balance.', 'Ngọc này đã khóa: sẽ vào số dư ngọc khóa.');
+      }
       depOneBtn.addEventListener('click', () => {
         if (!bagMatch) return;
         this.options.send('HnmoJewelBankCommand', { Action: CMD.DepositSlot, Slot: bagMatch.slot, Amount: 1, Key: j.key });
       });
 
       right.append(depOneBtn, qtyIn, wdBtn);
+
+      // K3: the bound balance stays with the account; its jewels come out bound and can't pay an escrow.
+      const boundBalance = j.boundBalance ?? 0;
+      if (boundBalance > 0 && j.boundKey) {
+        const boundKey = j.boundKey;
+        const boundLine = document.createElement('div');
+        boundLine.className = 'hnmo-muted';
+        boundLine.setAttribute('data-jb-bound', j.key);
+        boundLine.textContent = `${tx('Bound', 'Đã khóa')}: ${boundBalance.toLocaleString(locale())} / ${j.maxCapacity.toLocaleString(locale())}`;
+        left.append(boundLine);
+
+        const wdBoundBtn = document.createElement('button');
+        wdBoundBtn.type = 'button';
+        wdBoundBtn.className = 'hnmo-btn';
+        wdBoundBtn.setAttribute('data-jb-withdraw-bound', j.key);
+        wdBoundBtn.title = tx('Bound jewels come out bound.', 'Ngọc đã khóa rút ra vẫn khóa.');
+        wdBoundBtn.textContent = tx('Withdraw bound', 'Rút ngọc khóa');
+        wdBoundBtn.addEventListener('click', () => {
+          const amount = Math.max(1, Math.min(50, Math.floor(Number(qtyIn.value) || 1)));
+          this.options.send('HnmoJewelBankCommand', { Action: CMD.Withdraw, Slot: 0, Amount: amount, Key: boundKey });
+        });
+        right.append(wdBoundBtn);
+      }
+
       card.append(left, right);
       body.append(card);
     }

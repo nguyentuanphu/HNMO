@@ -12,6 +12,8 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class EscrowContract
 {
+    private string _boundAlertCode = string.Empty;
+
     /// <summary>Gets or sets contract identifier (<c>C-XXXXXXXX</c>).</summary>
     public string ContractId { get; set; } = string.Empty;
 
@@ -98,6 +100,47 @@ public sealed class EscrowContract
 
     /// <summary>Gets or sets the idempotent create request scope that created this contract (nullable for legacy records).</summary>
     public string? CompletedCreateScope { get; set; }
+
+    /// <summary>
+    /// Gets or sets the code of the admin alert of a contract whose item turned out bound (K3); the admin page renders its
+    /// text. <c>CompletionRefused</c>: a Direct/host VND or admin completion was refused; <c>CoinPrice</c>,
+    /// <c>OffPlatformPrice</c>, <c>PartlyDelivered</c>, <c>PayoutClaimed</c>, <c>BoundDuringClaim</c>: a paid sale that
+    /// couldn't be undone inside escrow, frozen with nothing refunded. Empty when there is none.
+    /// </summary>
+    public string BoundAlertCode
+    {
+        get => this._boundAlertCode.Length == 0 && !string.IsNullOrWhiteSpace(this.BoundAlert) ? "Legacy" : this._boundAlertCode;
+        set => this._boundAlertCode = value ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Gets the English alert text of a contract stored before the alert codes (round 4); read only. A non-empty text
+    /// shows as the code <c>Legacy</c> with this text on the admin page.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BoundAlert { get; private set; }
+
+    /// <summary>Gets or sets when the bound alert was raised.</summary>
+    public DateTime? BoundAlertAtUtc { get; set; }
+
+    /// <summary>Gets or sets when an admin marked the bound alert settled; <c>null</c> while it is open.</summary>
+    public DateTime? BoundAlertSettledAtUtc { get; set; }
+
+    /// <summary>Gets or sets the admin who settled the bound alert.</summary>
+    public string BoundAlertSettledBy { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the login the frozen goods were returned to by an admin; empty while they are frozen.</summary>
+    public string BoundGoodsReturnedTo { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether an admin released the frozen seller payout.</summary>
+    public bool BoundPayoutReleased { get; set; }
+
+    /// <summary>Gets or sets the login the frozen payout was released to; empty while it is frozen.</summary>
+    public string BoundPayoutReleasedTo { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when the sale was undone inside escrow because an item was bound (K3); once only.</summary>
+    public DateTime? BoundRefundAtUtc { get; set; }
 
     /// <summary>
     /// A copy for a viewer without the other parties' login names (audit 2.8): a login name is half of an account's

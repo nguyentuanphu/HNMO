@@ -33,6 +33,9 @@ public partial class EscrowContracts : ComponentBase
     private List<EscrowContract> _contracts = [];
     private List<EscrowReputationEntry> _reputations = [];
     private List<TradeCreditCashOutRequest> _tcCashOuts = [];
+    private List<EscrowOwedDelivery> _stuckBound = [];
+    private List<EscrowContract> _boundAlerts = [];
+    private List<EscrowOwedDelivery> _frozenBound = [];
     private TradeCreditReconciliationReport? _tcReconciliation;
     private string _bannedItemsText = string.Empty;
     private string _adminReason = string.Empty;
@@ -43,6 +46,9 @@ public partial class EscrowContracts : ComponentBase
     private bool _banLosingAccount;
     private bool _isLoading = true;
     private bool _isSaving;
+
+    [CascadingParameter]
+    private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthenticationState { get; set; }
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -67,6 +73,38 @@ public partial class EscrowContracts : ComponentBase
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string RefusalText(HNMO.GameLogic.PlugIns.BoundAdminResult result) => result switch
+    {
+        HNMO.GameLogic.PlugIns.BoundAdminResult.WouldGetBoth => L("Refused: that account got the other half of this sale already (the payout or the goods), and nobody gets both.", "Từ chối: tài khoản này đã nhận phần kia của giao dịch (tiền hoặc hàng), không ai được nhận cả hai."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone => L("Nothing to do: this was done already.", "Không cần làm gì: việc này đã được thực hiện."),
+        HNMO.GameLogic.PlugIns.BoundAdminResult.NoRecipient => L("Refused: no account to give it to.", "Từ chối: không có tài khoản để nhận."),
+        _ => L("Not found: the alert or what it froze is gone. Reload the page.", "Không tìm thấy: cảnh báo hoặc phần bị giữ không còn. Hãy tải lại trang."),
+    };
+
+    private static void RecordBoundAction(string admin, string partner, string details) => ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+    {
+        Id = $"esc-bound-{Guid.NewGuid():N}",
+        TimestampUtc = DateTime.UtcNow,
+        Kind = ActivityKind.Trade,
+        Account = admin,
+        PartnerAccount = partner,
+        Details = $"K3 admin {admin}: {details}",
+    });
+
+    /// <summary>Gets the admin text of a bound alert code (K3), in the admin's language.</summary>
+    /// <param name="code">The code.</param>
+    /// <returns>The text.</returns>
+    private static string BoundAlertText(string code) => code switch
+    {
+        "CompletionRefused" => L("A completion paid outside the game (Direct or host VND, or an admin award) was refused: an item is bound now. Refund the buyer by hand, then cancel the contract (the goods go back to the seller).", "Một lần hoàn tất thanh toán ngoài game (VND trực tiếp hoặc qua chủ server, hoặc admin xử lý) đã bị từ chối: vật phẩm đã bị khóa. Hãy hoàn tiền cho người mua thủ công rồi hủy hợp đồng (hàng trả về người bán)."),
+        "CoinPrice" => L("Paid in coins, which the seller got at the accept: nothing was refunded. Settle the coins by hand, then return the goods or release the payout.", "Thanh toán bằng coin, người bán đã nhận khi chấp nhận: chưa hoàn gì. Hãy xử lý coin thủ công, rồi trả hàng hoặc giải phóng tiền."),
+        "OffPlatformPrice" => L("Paid with Trade Credit or VND, which can't be refunded in game: nothing was refunded. Settle it by hand.", "Thanh toán bằng Trade Credit hoặc VND, không hoàn được trong game: chưa hoàn gì. Hãy xử lý thủ công."),
+        "PartlyDelivered" => L("Part of the goods was given already, so the sale can't be undone whole: nothing was refunded. Settle it by hand.", "Một phần hàng đã được giao nên không hủy trọn giao dịch được: chưa hoàn gì. Hãy xử lý thủ công."),
+        "PayoutClaimed" => L("The seller had claimed the payout already: nothing was refunded. Settle it by hand.", "Người bán đã nhận tiền: chưa hoàn gì. Hãy xử lý thủ công."),
+        "BoundDuringClaim" => L("An item was bound while the goods were being given; the rest is frozen and nothing was refunded. Settle it by hand.", "Vật phẩm bị khóa trong lúc giao hàng; phần còn lại bị giữ và chưa hoàn gì. Hãy xử lý thủ công."),
+        _ => code,
+    };
 
     private bool IsCurrencyAllowed(EscrowCurrency cur) =>
         this._configuration?.AllowedCurrencies?.Contains(cur) == true;
@@ -127,6 +165,14 @@ public partial class EscrowContracts : ComponentBase
             engine.ExpireDueContracts(DateTime.UtcNow);
             this._contracts = engine.Store.Read(d => d.Contracts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
+            this._stuckBound = engine.PeekStuckBoundItems().ToList();
+            this._frozenBound = engine.PeekFrozenBoundDeliveries().ToList();
+            var frozenContracts = this._frozenBound.Select(f => f.ContractId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            this._boundAlerts = engine.Store.Read(d => d.Contracts
+                .Where(x => x.BoundAlertCode.Length > 0 && (x.BoundAlertSettledAtUtc is null || frozenContracts.Contains(x.ContractId)))
+                .OrderBy(x => x.BoundAlertSettledAtUtc is not null)
+                .ThenByDescending(x => x.BoundAlertAtUtc)
+                .ToList());
             var tcEngine = new EscrowTradeCreditEngine(this._configuration, engine.Store);
             this._tcReconciliation = tcEngine.Reconcile(DateTime.UtcNow);
             this._tcCashOuts = engine.Store.Read(d => d.TradeCreditCashOuts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
@@ -270,6 +316,83 @@ public partial class EscrowContracts : ComponentBase
         }
     }
 
+    private async Task ReturnStuckBoundAsync(EscrowOwedDelivery stuck)
+    {
+        var holderId = stuck.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
+        var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, holderId).ConfigureAwait(true);
+        if (login is null)
+        {
+            this.ToastService.ShowError(L("The account which held these items isn't known or no longer exists.", "Không tìm thấy tài khoản đã giữ các vật phẩm này."));
+            return;
+        }
+
+        if (this.ResolveEngine().ReturnStuckBoundItems(stuck.DeliveryId, login))
+        {
+            var admin = await this.AdminNameAsync().ConfigureAwait(true);
+            this.Logger.LogWarning("Escrow: admin {Admin} returned the bound held items of {DeliveryId} (contract {ContractId}) to {Login}.", admin, stuck.DeliveryId, stuck.ContractId, login);
+            RecordBoundAction(admin, login, $"Returned the set-aside bound items of {stuck.DeliveryId} (contract {stuck.ContractId}) to {login}.");
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task ReturnFrozenGoodsAsync(EscrowOwedDelivery frozen)
+    {
+        var holderId = frozen.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
+        var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, holderId).ConfigureAwait(true);
+        if (login is null)
+        {
+            this.ToastService.ShowError(L("The account which held these items isn't known or no longer exists.", "Không tìm thấy tài khoản đã giữ các vật phẩm này."));
+            return;
+        }
+
+        if (this.ResolveEngine().ReturnFrozenGoods(frozen.DeliveryId, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(returned));
+            return;
+        }
+
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        this.Logger.LogWarning("Escrow: admin {Admin} returned the frozen goods of {DeliveryId} (contract {ContractId}) to {Login}.", admin, frozen.DeliveryId, frozen.ContractId, login);
+        RecordBoundAction(admin, login, $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}.");
+        this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
+        await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task ReleaseFrozenPayoutAsync(EscrowOwedDelivery frozen)
+    {
+        if (this.ResolveEngine().ReleaseFrozenPayout(frozen.DeliveryId) is var released and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(released));
+            return;
+        }
+
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        this.Logger.LogWarning("Escrow: admin {Admin} released the frozen payout {DeliveryId} of contract {ContractId} to {Seller}.", admin, frozen.DeliveryId, frozen.ContractId, frozen.RecipientLogin);
+        RecordBoundAction(admin, frozen.RecipientLogin, $"Released the frozen payout of contract {frozen.ContractId} ({frozen.Zen:N0} Zen, {frozen.Jewels.Sum(j => j.Quantity):N0} jewels) to {frozen.RecipientLogin}.");
+        this.ToastService.ShowSuccess(L($"Released to {frozen.RecipientLogin}.", $"Đã giải phóng cho {frozen.RecipientLogin}."));
+        await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task SettleBoundAlertAsync(EscrowContract contract)
+    {
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        if (this.ResolveEngine().SettleBoundAlert(contract.ContractId, admin, DateTime.UtcNow) is var settled and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(settled));
+        }
+        else
+        {
+            this.Logger.LogWarning("Escrow: admin {Admin} marked the bound alert of contract {ContractId} settled ({Code}).", admin, contract.ContractId, contract.BoundAlertCode);
+            RecordBoundAction(admin, contract.AcceptedByLogin, $"Marked the bound alert of contract {contract.ContractId} settled ({contract.BoundAlertCode}; buyer {contract.AcceptedByLogin}, seller {contract.SellerLogin}, {contract.BuyerTotalDebit:N0} {contract.PriceCurrency}).");
+            this.ToastService.ShowSuccess(L("Marked settled.", "Đã đánh dấu đã xử lý."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task<string> AdminNameAsync()
+        => this.AuthenticationState is { } state ? (await state.ConfigureAwait(true)).User.Identity?.Name ?? "admin" : "admin";
+
     private async Task ResolveDisputeAsync(string contractId, bool awardToBuyer)
     {
         var cfg = this._configuration ?? new EscrowConfiguration();
@@ -279,6 +402,14 @@ public partial class EscrowContracts : ComponentBase
             ? (awardToBuyer ? "Evidence accepted for buyer" : "Returned to seller")
             : this._adminReason.Trim();
         var (err, _, loser) = direct.ResolveDispute(contractId, awardToBuyer, note, DateTime.UtcNow);
+        if (err == "ItemBound")
+        {
+            this.Logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
+            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer by hand, then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua rồi hủy hợp đồng."));
+            await this.LoadAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (err != "Ok")
         {
             this.ToastService.ShowError(L($"Cannot resolve dispute ({err}).", $"Không thể xử lý tranh chấp ({err})."));
@@ -319,6 +450,11 @@ public partial class EscrowContracts : ComponentBase
         var host = new EscrowHostVndEngine(cfg, engine.Store);
         var txId = string.IsNullOrWhiteSpace(this._hostPayoutRef) ? $"ADM-{DateTime.UtcNow:yyyyMMddHHmmss}" : this._hostPayoutRef.Trim();
         var (err, _) = host.ConfirmHostPaymentReceived(contract.HostVnd?.PaymentReference, contract.PriceAmount, txId, DateTime.UtcNow);
+        if (err == "ItemBound")
+        {
+            this.Logger.LogError("Escrow: the host payment of contract {ContractId} was confirmed but an item is bound; nothing was released, the payment is owed back.", contract.ContractId);
+        }
+
         if (err == "Ok")
         {
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

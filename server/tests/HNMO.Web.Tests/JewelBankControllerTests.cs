@@ -106,7 +106,7 @@ public class JewelBankControllerTests
         using (var bankCtx = persistence.CreateNewPlayerContext(gameConfig))
         {
             accountId = (await bankCtx.GetAccountByLoginNameAsync("hero1").ConfigureAwait(false))!.GetId();
-            var seed = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bless", 7, 100)]);
+            var seed = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bless", 7, 100), new JewelBankDelta("bound:bless", 2, 100)]);
             Assert.That(await bankCtx.SaveChangesWithAssetOperationAsync(seed).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
         }
 
@@ -154,6 +154,21 @@ public class JewelBankControllerTests
         }
 
         Assert.That(await BankAsync().ConfigureAwait(false), Is.EqualTo((4, 3)));
+
+        // K3: the bound balance is shown on the website but is taken out in game only (its jewels come out bound).
+        var boundTry = (ContentResult)await controller.WithdrawAsync(new JewelBankWithdrawRequest("hero1", "pass123", "bound:bless", 1)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(boundTry.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("JewelNotAllowed"));
+            var bless = doc.RootElement.GetProperty("state").GetProperty("jewels").EnumerateArray().Single(j => j.GetProperty("key").GetString() == "bless");
+            Assert.That(bless.GetProperty("boundBalance").GetInt32(), Is.EqualTo(2));
+            Assert.That(bless.GetProperty("balance").GetInt32(), Is.EqualTo(4));
+        }
+
+        using (var read = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            Assert.That((await read.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false)).GetValueOrDefault("bound:bless"), Is.EqualTo(2), "the bound balance is untouched");
+        }
 
         var cmResult = (ContentResult)await controller.ClearMasterAsync(new JewelBankClearMasterRequest("hero1", "pass123", "BladeMaster")).ConfigureAwait(false);
         using (var doc = JsonDocument.Parse(cmResult.Content!))

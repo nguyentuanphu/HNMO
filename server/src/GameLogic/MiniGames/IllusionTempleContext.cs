@@ -1006,7 +1006,8 @@ public sealed class IllusionTempleContext : MiniGameContext
             return;
         }
 
-        var droppedItem = new DroppedItem(relicItem, player.Position, map, player);
+        // K3: a bound item never lies on the ground for anyone: only its owner may pick it up again.
+        var droppedItem = DroppedItem.LostBy(relicItem, player.Position, map, player);
         await map.AddAsync(droppedItem).ConfigureAwait(false);
         await player.Inventory!.RemoveItemAsync(relicItem).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemDropResultPlugIn>(p => p.ItemDropResultAsync(relicItem.ItemSlot, true)).ConfigureAwait(false);

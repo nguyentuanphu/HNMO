@@ -221,6 +221,125 @@ public class EconomyIntegrationLeftoversTests
         Assert.That(player.Inventory!.Items.Where(i => i.Definition == life), Is.Empty);
     }
 
+    /// <summary>K3: a bound material makes the combine's output bound; free materials make a free output.</summary>
+    /// <param name="bound">Whether one of the stacks is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundMaterialMakesABoundOutputAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, life, output) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+            await AddAsync(player, life, FirstBagSlot, 2).ConfigureAwait(false);
+            var second = await AddAsync(player, life, (byte)(FirstBagSlot + 1), 3).ConfigureAwait(false);
+            BindIf(bound, second);
+
+            await plugIn.CombineAsync(player, RecipeId).ConfigureAwait(false);
+
+            var made = player.Inventory!.Items.Single(i => i.Definition == output);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.EqualTo(bound));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K3: a combine output that waits for room is still bound when it is delivered after a login.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AWaitingOutputOfABoundMaterialIsDeliveredBoundAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, life, output) = await this.CreatePlayerAsync(outputWidth: 2).ConfigureAwait(false);
+            BindIf(true, await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false));
+            var fillers = await FillBagAsync(player).ConfigureAwait(false);
+
+            await plugIn.CombineAsync(player, RecipeId).ConfigureAwait(false);
+            Assert.That(await WaitingAsync(player).ConfigureAwait(false), Is.EqualTo(1), "the reward waits");
+
+            await FreeAsync(player, fillers).ConfigureAwait(false);
+            await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+            var made = player.Inventory!.Items.Single(i => i.Definition == output);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.True);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026): coins can leave the account, so an exchange of bound materials is made without
+    /// its coins (the materials are taken, no coins are paid); free materials pay the coins.
+    /// </summary>
+    /// <param name="bound">Whether the materials are bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BoundMaterialsAreExchangedWithoutCoinsAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, life, _) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+            var materials = await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false);
+            BindIf(bound, materials);
+
+            await plugIn.ExchangeAsync(player, ExchangeId).ConfigureAwait(false);
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+            Assert.That(player.Account!.WCoinC, Is.EqualTo(bound ? 0 : 7));
+            Assert.That(player.Inventory!.Items.Contains(materials), Is.False, "the exchange is made");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3: only the bound part binds: with enough free materials in the bag, the exchange takes those (and pays its
+    /// coins), and the bound ones stay, even when they come first in the bag.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FreeMaterialsAreUsedBeforeBoundOnesAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, life, _) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+            var bound = await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false);
+            BindIf(true, bound);
+            var free = await AddAsync(player, life, (byte)(FirstBagSlot + 1), 5).ConfigureAwait(false);
+
+            await plugIn.ExchangeAsync(player, ExchangeId).ConfigureAwait(false);
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+            Assert.That(player.Account!.WCoinC, Is.EqualTo(7));
+            Assert.That(player.Inventory!.Items.Contains(bound), Is.True, "the bound materials stay");
+            Assert.That(player.Inventory.Items.Contains(free), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static void BindIf(bool bound, Item item)
+    {
+        if (bound)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+        }
+    }
+
     private static List<GiftCodeOwedReward> TakeAndReturnOwed(CombiningLeftoversPlugIn plugIn, string characterId)
     {
         var store = plugIn.GetEngine().Store;

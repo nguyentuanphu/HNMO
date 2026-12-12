@@ -12,6 +12,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -168,9 +169,17 @@ public sealed partial class MuunCompanion
         var stoneSlot = stone.ItemSlot;
         var muunSlot = muun.Item.ItemSlot;
         var level = muun.Item.Level;
+
+        // K3: a bound Muun or stone makes the evolved Muun bound; bound before the save, so it is never saved free.
+        var (boundMuun, boundStone) = (BoundItemInheritance.FindBound([muun.Item]), BoundItemInheritance.FindBound([stone]));
         await TakeOneAsync(player, stone).ConfigureAwait(false);
         await RemoveAsync(player, muun.Item).ConfigureAwait(false);
         var evolved = await AddAsync(player, evolvedDefinition, level, muunSlot).ConfigureAwait(false);
+        if (evolved is not null)
+        {
+            BoundItemInheritance.BindResults(BoundItemInheritance.Newest(boundMuun, boundStone), [evolved], "MuunEvolve");
+        }
+
         if (evolved is null || !await player.SaveProgressAsync().ConfigureAwait(false))
         {
             // Nothing is changed when it can't be saved: the stone and the Muun come back.
@@ -180,7 +189,11 @@ public sealed partial class MuunCompanion
             }
 
             var back = await AddAsync(player, muun.Item.Definition!, level, muunSlot).ConfigureAwait(false);
-            await AddAsync(player, stone.Definition!, 0, stoneSlot, merge: true).ConfigureAwait(false);
+            var stoneBack = await AddAsync(player, stone.Definition!, 0, stoneSlot, merge: true).ConfigureAwait(false);
+
+            // What comes back is made anew; it keeps the binding of what it replaces.
+            BoundItemInheritance.BindResults(boundMuun, back is null ? [] : [back], "MuunEvolveUndo");
+            BoundItemInheritance.BindResults(boundStone, stoneBack is null ? [] : [stoneBack], "MuunEvolveUndo");
             state.ActiveItemId = back?.GetId();
             this.SaveState(player, state);
             await this.RecomputeAsync(player).ConfigureAwait(false);
@@ -235,7 +248,19 @@ public sealed partial class MuunCompanion
         var points = SeasonNineSystemsEngine.CalculateMuunEnergyConversionPoints(muun.Spec.MaxRank, muun.Item.Level, this.Configuration.MuunEvoPointMultiplier);
         var (muunDefinition, muunLevel) = (muun.Item.Definition!, muun.Item.Level);
         var converterSlot = converter.ItemSlot;
-        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy + points };
+        // K3: energy from a bound Muun or converter is counted as bound energy (saved with the state, in the same
+        // commit), and its tag is kept in a saved marker per character for the trace. Only the bound part is bound: a
+        // level up binds the Muun only when it spends bound energy (bound energy is spent first).
+        var (boundMuun, boundConverter) = (BoundItemInheritance.FindBound([muun.Item]), BoundItemInheritance.FindBound([converter]));
+        var boundSource = BoundItemInheritance.Newest(boundMuun, boundConverter);
+        var currentBound = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy));
+        var nextState = new MuunState
+        {
+            ActiveItemId = state.ActiveItemId,
+            Energy = state.Energy + points,
+            BoundEnergy = currentBound + (boundSource is null ? 0 : points),
+        };
+        BoundItemInheritance.AddPending(BoundEnergyKey(player), boundSource, "MuunConvert");
         await RemoveAsync(player, muun.Item).ConfigureAwait(false);
         await TakeOneAsync(player, converter).ConfigureAwait(false);
         var committed = await this.CommitStateAndSaveAsync(
@@ -246,8 +271,10 @@ public sealed partial class MuunCompanion
             $"{player.SelectedCharacter!.GetId():N}|{muun.Item.GetId():N}|{points}").ConfigureAwait(false);
         if (!committed)
         {
-            await AddAsync(player, muunDefinition, muunLevel, slot).ConfigureAwait(false);
-            await AddAsync(player, converter.Definition!, 0, converterSlot, merge: true).ConfigureAwait(false);
+            var muunBack = await AddAsync(player, muunDefinition, muunLevel, slot).ConfigureAwait(false);
+            var converterBack = await AddAsync(player, converter.Definition!, 0, converterSlot, merge: true).ConfigureAwait(false);
+            BoundItemInheritance.BindResults(boundMuun, muunBack is null ? [] : [muunBack], "MuunConvertUndo");
+            BoundItemInheritance.BindResults(boundConverter, converterBack is null ? [] : [converterBack], "MuunConvertUndo");
             await this.SendStateAsync(player, true, "SaveFailed", "The conversion couldn't be saved; nothing changed. Please try again.", "Không lưu được lần chuyển đổi, chưa có gì thay đổi. Vui lòng thử lại.").ConfigureAwait(false);
             return;
         }
@@ -290,7 +317,17 @@ public sealed partial class MuunCompanion
             return;
         }
 
-        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy - cost };
+        // K3: bound energy is spent first; a level up that spends any binds the Muun (before the commit, so it's never
+        // saved free). One that spends only free energy leaves the Muun as it is.
+        var energyKey = BoundEnergyKey(player);
+        var boundBefore = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy));
+        var boundSpent = Math.Min(boundBefore, cost);
+        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy - cost, BoundEnergy = boundBefore - boundSpent };
+        if (boundSpent > 0)
+        {
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound(energyKey), [muun.Item], "MuunEnergy");
+        }
+
         muun.Item.Level++;
         var committed = await this.CommitStateAndSaveAsync(
             player,
@@ -303,6 +340,12 @@ public sealed partial class MuunCompanion
             muun.Item.Level--;
             await this.SendStateAsync(player, true, "SaveFailed", "The level up couldn't be saved; nothing changed. Please try again.", "Không lưu được lần lên cấp, chưa có gì thay đổi. Vui lòng thử lại.").ConfigureAwait(false);
             return;
+        }
+
+        if (boundBefore > 0 && nextState.BoundEnergy <= 0)
+        {
+            // The bound energy is spent; the marker is closed (its trace stays).
+            BoundItemInheritance.TakePending(energyKey);
         }
 
         await player.InvokeViewPlugInAsync<IItemUpgradedPlugIn>(p => p.ItemUpgradedAsync(muun.Item)).ConfigureAwait(false);
@@ -340,12 +383,32 @@ public sealed partial class MuunCompanion
         }
 
         var (feederDef, feederLevel) = (feeder.Item.Definition!, feeder.Item.Level);
+
+        // K3: a bound duplicate fed to the active Muun makes it bound (before the save, never saved free). Its tag as it
+        // was is kept, so a failed save puts it back (the Muun doesn't stay bound by a feed that didn't happen).
+        var boundFeeder = BoundItemInheritance.FindBound([feeder.Item]);
+        var activeTagBefore = boundFeeder is null ? null : HNMO.Interfaces.GiftItemRegistry.GetTag(active.Item.EnsureSerial());
+        BoundItemInheritance.BindResults(boundFeeder, [active.Item], "MuunFeed");
         await RemoveAsync(player, feeder.Item).ConfigureAwait(false);
         active.Item.Level++;
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A save that throws is undone like one that returns false.
+            player.Logger.LogWarning(ex, "Muun: the feed of {Name} couldn't be saved; it is undone.", player.Name);
+            saved = false;
+        }
+
+        if (!saved)
         {
             active.Item.Level--;
-            await AddAsync(player, feederDef, feederLevel, slot).ConfigureAwait(false);
+            var feederBack = await AddAsync(player, feederDef, feederLevel, slot).ConfigureAwait(false);
+            BoundItemInheritance.BindResults(boundFeeder, feederBack is null ? [] : [feederBack], "MuunFeedUndo");
+            UndoFeedBinding(boundFeeder, activeTagBefore, active.Item);
             await this.SendStateAsync(player, true, "SaveFailed", "The level up couldn't be saved; nothing changed. Please try again.", "Không lưu được lần lên cấp, chưa có gì thay đổi. Vui lòng thử lại.").ConfigureAwait(false);
             return;
         }
@@ -353,6 +416,36 @@ public sealed partial class MuunCompanion
         await player.InvokeViewPlugInAsync<IItemUpgradedPlugIn>(p => p.ItemUpgradedAsync(active.Item)).ConfigureAwait(false);
         await this.RecomputeAsync(player).ConfigureAwait(false);
         await this.SendStateAsync(player, true, "LeveledUp", $"{active.Spec.Name} reached level {active.Item.Level}.", $"{active.Spec.Name} đạt cấp {active.Item.Level}.").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: puts the active Muun's tag back as it was before a feed whose save failed: the earlier tag, or (for a Muun
+    /// that had none) a tag that says it was unbound because the feed wasn't saved. Its trace stays.
+    /// </summary>
+    /// <param name="boundFeeder">The bound feeder's tag; <c>null</c> when the feeder was free (nothing was bound).</param>
+    /// <param name="tagBefore">The active Muun's tag before the feed.</param>
+    /// <param name="active">The active Muun.</param>
+    internal static void UndoFeedBinding(HNMO.Interfaces.GiftItemTag? boundFeeder, HNMO.Interfaces.GiftItemTag? tagBefore, Item active)
+    {
+        if (boundFeeder is null || active.Serial is not { } serial)
+        {
+            return;
+        }
+
+        if (tagBefore is not null)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(tagBefore);
+        }
+        else if (HNMO.Interfaces.GiftItemRegistry.GetTag(serial) is { IsBound: true } written)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(written with
+            {
+                IsBound = false,
+                UnboundBy = "save-failed",
+                UnboundReason = "The Muun feed that bound it couldn't be saved",
+                UnboundAtUtc = HNMO.Interfaces.GiftItemRegistry.UtcNow(),
+            });
+        }
     }
 
     /// <summary>
@@ -496,6 +589,7 @@ public sealed partial class MuunCompanion
             active = activeJson,
             bag,
             energy = state.Energy,
+            boundEnergy = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy)),
             stones = this.IsOn ? CountBag(player, EvolutionStoneNumber) : 0,
             converters = this.IsOn ? CountBag(player, EnergyConverterNumber) : 0,
             wizardryStones = this.IsOn ? CountBag(player, WizardryStoneNumber) : 0,
@@ -564,6 +658,10 @@ public sealed partial class MuunCompanion
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
         }
     }
+
+    // The saved marker that tells whether the character's Muun energy came from a bound Muun or converter.
+    private static Guid BoundEnergyKey(Player player)
+        => BoundItemInheritance.PendingKey("MuunEnergy", player.SelectedCharacter?.GetId() ?? Guid.Empty);
 
     // Puts an item into the bag slot (or adds a piece to the stack there, with merge), or into any free slot.
     private static async ValueTask<Item?> AddAsync(Player player, ItemDefinition definition, byte level, byte slot, bool merge = false)

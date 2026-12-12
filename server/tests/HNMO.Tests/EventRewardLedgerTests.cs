@@ -184,6 +184,237 @@ public sealed class EventRewardLedgerTests
         Assert.That(await WaitingAsync(player, SeasonNineEventsPlugIn.WaitingRewardKind).ConfigureAwait(false), Is.Zero);
     }
 
+    /// <summary>
+    /// K3: Lucky Coins that are bound make the exchanged item bound; free coins make a free item. Free coins are used
+    /// before bound ones.
+    /// </summary>
+    /// <param name="bound">Whether the coins are bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BoundLuckyCoinsMakeABoundRewardAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+            plugIn.Configuration!.LuckyCoinTiers = [new S6ExchangeTier { RequiredCount = 10, Rewards = [new S6ExchangeRewardEntry { NameEn = "Bless", ItemGroup = 14, ItemNumber = 13, ItemCount = 1 }] }];
+            var coins = await AddCoinsAsync(player, FirstBagSlot, 10).ConfigureAwait(false);
+            BindIf(bound, coins);
+
+            Assert.That(await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: false, 10).ConfigureAwait(false), Is.True);
+
+            var made = player.Inventory!.Items.Single(i => i.Definition == jewel);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.EqualTo(bound));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026): bound Lucky Coins are exchanged, but the reward's coins are left out (no coin
+    /// grant is written); free Lucky Coins pay the coins.
+    /// </summary>
+    /// <param name="bound">Whether the coins are bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BoundLuckyCoinsAreExchangedWithoutCoinsAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, _) = await this.CreateS6Async().ConfigureAwait(false);
+            await StoreAccountAsync(player).ConfigureAwait(false);
+            plugIn.Configuration!.LuckyCoinTiers = [new S6ExchangeTier { RequiredCount = 10, Rewards = [new S6ExchangeRewardEntry { NameEn = "Coins", Coins = 5, Zen = 1 }] }];
+            var coins = await AddCoinsAsync(player, FirstBagSlot, 10).ConfigureAwait(false);
+            BindIf(bound, coins);
+
+            var exchanged = await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: false, 10).ConfigureAwait(false);
+
+            Assert.That(exchanged, Is.True);
+            Assert.That(player.Inventory!.Items.Contains(coins), Is.False, "the tokens are taken");
+            Assert.That(await CoinGrantsAsync(player).ConfigureAwait(false), Is.EqualTo(bound ? 0 : 5));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K3: with enough free Lucky Coins, those are used (the coins are paid) and the bound ones stay.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FreeLuckyCoinsAreUsedBeforeBoundOnesAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, _) = await this.CreateS6Async().ConfigureAwait(false);
+            await StoreAccountAsync(player).ConfigureAwait(false);
+            plugIn.Configuration!.LuckyCoinTiers = [new S6ExchangeTier { RequiredCount = 10, Rewards = [new S6ExchangeRewardEntry { NameEn = "Coins", Coins = 5, Zen = 1 }] }];
+            var bound = await AddCoinsAsync(player, FirstBagSlot, 10).ConfigureAwait(false);
+            BindIf(true, bound);
+            var free = await AddCoinsAsync(player, (byte)(FirstBagSlot + 1), 10).ConfigureAwait(false);
+
+            Assert.That(await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: false, 10).ConfigureAwait(false), Is.True);
+
+            Assert.That(player.Inventory!.Items.Contains(bound), Is.True);
+            Assert.That(player.Inventory.Items.Contains(free), Is.False);
+            Assert.That(await CoinGrantsAsync(player).ConfigureAwait(false), Is.EqualTo(5));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K3: an event reward of bound tokens that waits for room is bound when it is delivered at a login.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AWaitingRewardOfBoundTokensIsDeliveredBoundAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+            var token = await AddCoinsAsync(player, FirstBagSlot, 1).ConfigureAwait(false);
+            BindIf(true, token);
+            var fillers = await FillBagAsync(player).ConfigureAwait(false);
+
+            await plugIn.DeliverRewardAsync(player.GameContext, player, player.Account!.LoginName, player.SelectedCharacter!.Name, 0, 0, default, 14, 13, 0, 1, "test", "thử", plugIn.Configuration!, "s6-bound-wait", HNMO.Interfaces.GiftItemRegistry.GetTag(token.Serial)).ConfigureAwait(false);
+            Assert.That(await WaitingAsync(player, S6EventsPlugIn.WaitingRewardKind).ConfigureAwait(false), Is.EqualTo(1));
+
+            foreach (var filler in fillers)
+            {
+                await player.Inventory!.RemoveItemAsync(filler).ConfigureAwait(false);
+            }
+
+            await plugIn.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.EnteredWorld).ConfigureAwait(false);
+            var made = player.Inventory!.Items.Single(i => i.Definition == jewel);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.True);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026): repairing the Pandora Pick with a bound Jewel of Bless doesn't bind the pick; the
+    /// jewel is used up and the pick stays free (the owner accepts the jewels it mines being free).
+    /// </summary>
+    /// <param name="bound">Whether the jewel is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundJewelRepairingThePickDoesNotBindItAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+            plugIn.Configuration!.MiningEnabled = true;
+            var pickDefinition = new BasicModel.ItemDefinition { Name = "Pandora Pick", Group = 0, Number = 41, Width = 1, Height = 2, Durability = 255 };
+            player.GameContext.Configuration.Items.Add(pickDefinition);
+            var pick = player.PersistenceContext.CreateNew<Item>();
+            pick.Definition = pickDefinition;
+            pick.Durability = 1;
+            await player.Inventory!.AddItemAsync(FirstBagSlot, pick).ConfigureAwait(false);
+            var bless = player.PersistenceContext.CreateNew<Item>();
+            bless.Definition = jewel;
+            bless.Durability = 1;
+            await player.Inventory.AddItemAsync((byte)(FirstBagSlot + 4), bless).ConfigureAwait(false);
+            BindIf(bound, bless);
+
+            Assert.That(await plugIn.HandleMineCommandAsync(player, "/mine repair").ConfigureAwait(false), Is.True);
+
+            Assert.That(pick.Durability, Is.GreaterThan(1));
+            Assert.That(player.Inventory.Items.Any(i => ReferenceEquals(i, bless)), Is.False, "the jewel is used up");
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(pick.Serial), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026): the Pandora Pick is a tool, not an input: jewels mined with a bound pick are
+    /// free. (A bound jewel that repairs the pick still binds the pick, see above.)
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task JewelsMinedWithABoundPickAreFreeAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, jewel) = await this.CreateS6Async().ConfigureAwait(false);
+            plugIn.Configuration!.MiningEnabled = true;
+            plugIn.Configuration.MiningChanceDenominator = 1;
+            plugIn.Configuration.MiningSmallRates = [1, 1, 1, 1, 1];
+            var pickDefinition = new BasicModel.ItemDefinition { Name = "Pandora Pick", Group = 0, Number = 41, Width = 1, Height = 2, Durability = 255 };
+            player.GameContext.Configuration.Items.Add(pickDefinition);
+            var pick = player.PersistenceContext.CreateNew<Item>();
+            pick.Definition = pickDefinition;
+            pick.Durability = 200;
+            await player.Inventory!.AddItemAsync(FirstBagSlot, pick).ConfigureAwait(false);
+            BindIf(true, pick);
+
+            Assert.That(await plugIn.HandleMineCommandAsync(player, "/mine").ConfigureAwait(false), Is.True);
+
+            var mined = player.Inventory.Items.Where(i => i.Definition == jewel).ToList();
+            Assert.That(mined, Is.Not.Empty);
+            Assert.That(mined.Any(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    // The coin grants need the account in the database (they are written for its id).
+    private static async Task StoreAccountAsync(Player player)
+    {
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var account = context.CreateNew<Account>();
+        account.LoginName = player.Account!.LoginName;
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+    }
+
+    private static async Task<int> CoinGrantsAsync(Player player)
+    {
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        return (await context.GetAsync<CashShopCoinGrant>().ConfigureAwait(false)).Sum(g => g.Amount);
+    }
+
+    private static void BindIf(bool bound, Item item)
+    {
+        if (bound)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+        }
+    }
+
+    private static async Task<Item> AddCoinsAsync(Player player, byte slot, int count)
+    {
+        var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == 14 && d.Number == 100);
+        if (definition is null)
+        {
+            definition = new BasicModel.ItemDefinition { Name = "Lucky Coin", Group = 14, Number = 100, Width = 1, Height = 1, Durability = 255 };
+            player.GameContext.Configuration.Items.Add(definition);
+        }
+
+        var item = player.PersistenceContext.CreateNew<Item>();
+        item.Definition = definition;
+        item.Durability = (byte)count;
+        Assert.That(await player.Inventory!.AddItemAsync(slot, item).ConfigureAwait(false), Is.True);
+        return item;
+    }
+
     private static ValueTask GrantS6Async(S6EventsPlugIn plugIn, Player player, string reference)
         => plugIn.DeliverRewardAsync(player.GameContext, player, player.Account!.LoginName, player.SelectedCharacter!.Name, 1000, 0, default, 14, 13, 0, 2, "test", "thử", plugIn.Configuration!, reference);
 

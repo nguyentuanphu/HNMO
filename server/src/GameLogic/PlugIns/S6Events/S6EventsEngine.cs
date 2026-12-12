@@ -102,22 +102,56 @@ public static class S6EventsEngine
         int group,
         short number,
         int requiredCount)
+        => (await TryConsumeStackedItemsKeepingBoundAsync(player, group, number, requiredCount).ConfigureAwait(false)).Consumed;
+
+    /// <summary>
+    /// Counts the units of matching stacks which are not bound (K3), e.g. to know whether an exchange that pays coins
+    /// can be paid without bound tokens.
+    /// </summary>
+    /// <param name="inventory">Inventory storage.</param>
+    /// <param name="group">Item group.</param>
+    /// <param name="number">Item number.</param>
+    /// <returns>The unbound units.</returns>
+    public static int CountUnboundStackedItems(IStorage? inventory, int group, short number)
+        => inventory?.Items is null
+            ? 0
+            : inventory.Items
+                .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0
+                            && !HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+                .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
+
+    /// <summary>
+    /// Consumes <paramref name="requiredCount"/> units like <see cref="TryConsumeStackedItemsAsync"/>, unbound stacks
+    /// first, and tells which bound tag (K3) went in, so the reward can be bound.
+    /// </summary>
+    /// <param name="player">Player whose inventory is modified.</param>
+    /// <param name="group">Item group.</param>
+    /// <param name="number">Item number.</param>
+    /// <param name="requiredCount">Units to consume.</param>
+    /// <returns>Whether the units were consumed, and the newest bound tag among the stacks taken from.</returns>
+    public static async ValueTask<(bool Consumed, HNMO.Interfaces.GiftItemTag? Bound)> TryConsumeStackedItemsKeepingBoundAsync(
+        Player player,
+        int group,
+        short number,
+        int requiredCount)
     {
         if (player.Inventory is not { } inventory || requiredCount <= 0)
         {
-            return false;
+            return (false, null);
         }
 
         var available = CountStackedItems(inventory, group, number);
         if (available < requiredCount)
         {
-            return false;
+            return (false, null);
         }
 
         var matching = inventory.Items
             .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0)
-            .OrderBy(i => i.Durability)
+            .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+            .ThenBy(i => i.Durability)
             .ToList();
+        var taken = new List<Item>();
 
         var remaining = requiredCount;
         foreach (var item in matching)
@@ -134,6 +168,7 @@ public static class S6EventsEngine
             }
 
             var take = Math.Min(stackUnits, remaining);
+            taken.Add(item);
             item.Durability -= take;
             remaining -= take;
             if (item.Durability <= 0.0001)
@@ -149,7 +184,7 @@ public static class S6EventsEngine
             }
         }
 
-        return remaining == 0;
+        return (remaining == 0, HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(taken));
     }
 
     /// <summary>Attempts atomic delivery of non-coin <paramref name="reward"/> (items + Zen) into <paramref name="player"/>'s bag.</summary>
@@ -205,6 +240,10 @@ public static class S6EventsEngine
             await RollbackAsync().ConfigureAwait(false);
             return false;
         }
+
+        // K3: items of a reward made from bound tokens are bound (the source serial travels with a waiting reward).
+        HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(reward.BoundSourceSerial), added, "EventReward");
 
         foreach (var item in added)
         {

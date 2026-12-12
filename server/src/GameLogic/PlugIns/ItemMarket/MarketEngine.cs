@@ -331,6 +331,10 @@ public sealed class MarketEngine
                     Item = listing.Item,
                     Reason = "Purchased",
                     CreatedAtUtc = now,
+                    ListingId = listing.Id,
+                    PaidCurrency = listing.Currency,
+                    PaidAmount = listing.Price,
+                    SellerLogin = listing.SellerLogin,
                 });
             }
 
@@ -468,6 +472,410 @@ public sealed class MarketEngine
         this.Store.Read(data => data.PendingDeliveries
             .Where(d => string.Equals(d.RecipientLogin, loginName, StringComparison.OrdinalIgnoreCase))
             .ToList());
+
+    /// <summary>
+    /// Sends a pending delivery to another account instead (K3: a held item bound meanwhile goes back to the account
+    /// which held it).
+    /// </summary>
+    /// <param name="deliveryId">Delivery ID.</param>
+    /// <param name="recipientLogin">The new recipient; nothing changes when empty.</param>
+    /// <param name="reason">The new reason.</param>
+    public void RedirectDelivery(string deliveryId, string recipientLogin, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return;
+        }
+
+        this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            delivery.RecipientLogin = recipientLogin;
+            delivery.Reason = reason;
+            return (true, true);
+        });
+    }
+
+    /// <summary>
+    /// K3: what the buyer paid for the purchase of <paramref name="delivery"/>: from the delivery, or (made before) from
+    /// the audit log. <c>null</c> when it isn't a purchase or the payment can't be found.
+    /// </summary>
+    /// <param name="delivery">The delivery.</param>
+    /// <returns>The payment.</returns>
+    public MarketPurchasePayment? FindPurchasePayment(MarketPendingDelivery delivery)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        if (!string.Equals(delivery.Reason, "Purchased", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var listingId = !string.IsNullOrEmpty(delivery.ListingId)
+            ? delivery.ListingId
+            : delivery.Id.StartsWith("buy:", StringComparison.Ordinal) ? delivery.Id[4..] : string.Empty;
+        if (delivery.PaidCurrency is { } currency && delivery.PaidAmount > 0)
+        {
+            return new MarketPurchasePayment(listingId, delivery.RecipientLogin, delivery.SellerLogin, currency, delivery.PaidAmount);
+        }
+
+        return this.Store.Read(data => data.AuditLog
+            .Where(a => a.Action == "Buy" && a.ListingId == listingId && a.GrossAmount > 0)
+            .Select(a => Enum.TryParse<MarketCurrency>(a.Currency, out var paid)
+                ? new MarketPurchasePayment(listingId, delivery.RecipientLogin, a.CounterpartyLogin, paid, a.GrossAmount)
+                : null)
+            .FirstOrDefault(p => p is not null));
+    }
+
+    /// <summary>
+    /// K3: settles a paid sale whose held item turned out bound, in one store change. It is undone inside the market
+    /// only when that is complete: a Zen price whose seller payout (<c>zen:&lt;listing&gt;</c>) is still unclaimed. Then
+    /// the payout is taken back, the buyer gets the price back as a payout of its own (<c>refund:&lt;listing&gt;</c>)
+    /// and the item goes back to the account which held it. In every other case (a coin price, paid to the seller at the
+    /// buy; a Zen payout already claimed; no payment found) nothing is refunded: the delivery and any unclaimed seller
+    /// payout are frozen in a <see cref="MarketBoundAlert"/> for an admin, and the item stays held. Nothing here creates
+    /// Zen or coins. Done once: the delivery is gone after it.
+    /// </summary>
+    /// <param name="deliveryId">The buyer's delivery.</param>
+    /// <param name="payment">The payment, from <see cref="FindPurchasePayment"/>; <c>null</c> when unknown.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns>What was done; <c>null</c> when the delivery was gone already.</returns>
+    public MarketBoundResolution? ResolveBoundPurchase(string deliveryId, MarketPurchasePayment? payment, DateTime utcNow)
+    {
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, (MarketBoundResolution?)null);
+            }
+
+            var listingId = payment?.ListingId ?? delivery.ListingId;
+            // A payout marked by a running (or stopped) claim counts as claimed (MF-C): it is never taken back here.
+            var payout = data.PendingZen.FirstOrDefault(z => !string.IsNullOrEmpty(listingId) && z.Id == $"zen:{listingId}" && z.ClaimId.Length == 0);
+            var seller = new[] { payment?.SellerLogin, delivery.SellerLogin, payout?.SellerLogin, delivery.Item.HeldByLogin }.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l)) ?? string.Empty;
+            var holder = !string.IsNullOrWhiteSpace(delivery.Item.HeldByLogin) ? delivery.Item.HeldByLogin : seller;
+            var reason = payment switch
+            {
+                null => "NoPaymentFound",
+                { Currency: not MarketCurrency.Zen } => "CoinPrice",
+                _ when payout is null => "PayoutClaimed",
+                _ when string.IsNullOrWhiteSpace(holder) => "NoHolder",
+                _ => string.Empty,
+            };
+
+            data.PendingDeliveries.Remove(delivery);
+            if (reason.Length == 0)
+            {
+                data.PendingZen.Remove(payout!);
+                data.PendingZen.Add(new MarketPendingZen
+                {
+                    Id = $"refund:{listingId}",
+                    SellerLogin = payment!.BuyerLogin,
+                    NetZen = (int)Math.Min(int.MaxValue, payment.Amount),
+                    ListingId = listingId,
+                    CreatedAtUtc = now,
+                });
+                data.PendingDeliveries.Add(new MarketPendingDelivery
+                {
+                    Id = $"bound-return:{listingId}",
+                    RecipientLogin = holder,
+                    Item = delivery.Item,
+                    Reason = "ReturnedBound",
+                    CreatedAtUtc = now,
+                    ListingId = listingId,
+                });
+            }
+            else
+            {
+                // Can't be undone inside the market: refund nothing, freeze the sale (the item stays held, and so does an
+                // unclaimed seller payout) for an admin.
+                if (payout is not null)
+                {
+                    data.PendingZen.Remove(payout);
+                }
+
+                data.BoundAlerts.Add(new MarketBoundAlert
+                {
+                    Id = delivery.Id,
+                    ReasonCode = reason,
+                    ListingId = listingId,
+                    BuyerLogin = payment?.BuyerLogin ?? delivery.RecipientLogin,
+                    SellerLogin = seller,
+                    Currency = payment?.Currency,
+                    Amount = payment?.Amount ?? 0,
+                    AtUtc = now,
+                    Delivery = delivery,
+                    FrozenPayout = payout,
+                });
+            }
+
+            AddAudit(data, this.Configuration.MaxAuditEntries, new MarketAuditEntry
+            {
+                AtUtc = now,
+                Action = reason.Length == 0 ? "BoundRefund" : "BoundFrozen",
+                ActorLogin = delivery.RecipientLogin,
+                CounterpartyLogin = seller,
+                ListingId = listingId,
+                ItemName = delivery.Item.NameEn,
+                ItemSerial = delivery.Item.Serial,
+                ItemValuable = delivery.Item.Valuable,
+                Currency = payment?.Currency.ToString() ?? string.Empty,
+                GrossAmount = (int)Math.Min(int.MaxValue, payment?.Amount ?? 0),
+                Source = "game",
+            });
+            return (true, (MarketBoundResolution?)new MarketBoundResolution(reason.Length == 0, reason, payment?.BuyerLogin ?? delivery.RecipientLogin, seller, payment?.Currency, payment?.Amount ?? 0));
+        });
+    }
+
+    /// <summary>Records that a claim is about to give the held item of a delivery (kept from the first try).</summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="utcNow">The time.</param>
+    public void MarkGiveAttempt(string deliveryId, DateTime utcNow) => this.Store.Mutate(data =>
+    {
+        if (data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId) is not { GiveAttemptedAtUtc: null } delivery)
+        {
+            return (false, false);
+        }
+
+        delivery.GiveAttemptedAtUtc = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return (true, true);
+    });
+
+    /// <summary>Gets the paid sales frozen for an admin because their item was bound (K3).</summary>
+    /// <returns>The alerts, open first.</returns>
+    public IReadOnlyList<MarketBoundAlert> PeekBoundAlerts() => this.Store.Read(data => data.BoundAlerts.OrderBy(a => a.SettledAtUtc is not null).ThenByDescending(a => a.AtUtc).ToList());
+
+    /// <summary>
+    /// K3 (admin): gives the frozen item of an alert back to <paramref name="recipientLogin"/> (the account which held it,
+    /// found by its id). Refused when the frozen payout was released to that same account: nobody gets both.
+    /// </summary>
+    /// <param name="alertId">The alert.</param>
+    /// <param name="recipientLogin">The account's login.</param>
+    /// <returns>What was done.</returns>
+    public BoundAdminResult ReturnBoundAlertItem(string alertId, string recipientLogin)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return BoundAdminResult.NoRecipient;
+        }
+
+        return this.Store.Mutate(data =>
+        {
+            var alert = data.BoundAlerts.FirstOrDefault(a => a.Id == alertId);
+            if (alert is null)
+            {
+                return (false, BoundAdminResult.NotFound);
+            }
+
+            if (alert.Delivery is not { } delivery)
+            {
+                return (false, BoundAdminResult.AlreadyDone);
+            }
+
+            if (string.Equals(alert.PayoutReleasedTo, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, BoundAdminResult.WouldGetBoth);
+            }
+
+            alert.Delivery = null;
+            alert.ItemReturnedTo = recipientLogin;
+            delivery.RecipientLogin = recipientLogin;
+            delivery.Reason = "ReturnedByAdmin";
+            delivery.Id = $"admin-return:{delivery.Id}";
+            data.PendingDeliveries.Add(delivery);
+            return (true, BoundAdminResult.Done);
+        });
+    }
+
+    /// <summary>
+    /// K3 (admin): releases the frozen Zen payout of an alert to its recipient. Refused when the item was returned to that
+    /// same account: nobody gets both. The payout keeps its id, so its receipt pays it once.
+    /// </summary>
+    /// <param name="alertId">The alert.</param>
+    /// <returns>What was done.</returns>
+    public BoundAdminResult ReleaseBoundAlertPayout(string alertId) => this.Store.Mutate(data =>
+    {
+        var alert = data.BoundAlerts.FirstOrDefault(a => a.Id == alertId);
+        if (alert is null)
+        {
+            return (false, BoundAdminResult.NotFound);
+        }
+
+        if (alert.FrozenPayout is not { } payout)
+        {
+            return (false, alert.PayoutReleased ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
+        }
+
+        if (string.Equals(alert.ItemReturnedTo, payout.SellerLogin, StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, BoundAdminResult.WouldGetBoth);
+        }
+
+        alert.FrozenPayout = null;
+        alert.PayoutReleased = true;
+        alert.PayoutReleasedTo = payout.SellerLogin;
+        payout.ClaimId = string.Empty;
+        data.PendingZen.Add(payout);
+        return (true, BoundAdminResult.Done);
+    });
+
+    /// <summary>K3 (admin): marks an alert settled (the admin settled the money by hand). What is still frozen stays frozen.</summary>
+    /// <param name="alertId">The alert.</param>
+    /// <param name="adminName">The admin.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns>What was done.</returns>
+    public BoundAdminResult SettleBoundAlert(string alertId, string adminName, DateTime utcNow) => this.Store.Mutate(data =>
+    {
+        var alert = data.BoundAlerts.FirstOrDefault(a => a.Id == alertId);
+        if (alert is null)
+        {
+            return (false, BoundAdminResult.NotFound);
+        }
+
+        if (alert.SettledAtUtc is not null)
+        {
+            return (false, BoundAdminResult.AlreadyDone);
+        }
+
+        alert.SettledAtUtc = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        alert.SettledBy = adminName ?? string.Empty;
+        return (true, BoundAdminResult.Done);
+    });
+
+    /// <summary>
+    /// K3 (MF-C): marks a Zen payout as being paid by <paramref name="claimId"/>, before it is paid, so a buyer's claim
+    /// meanwhile sees it as claimed and can't undo the sale with it. A mark of a claim not running any more (the server
+    /// stopped) is taken over, except that the payout of a sale frozen meanwhile is frozen with its alert instead (an admin
+    /// releases it; its receipt pays it once).
+    /// </summary>
+    /// <param name="payoutId">The payout.</param>
+    /// <param name="claimId">The claim, from <see cref="PayoutClaims.Begin"/>.</param>
+    /// <returns><c>true</c>, if this claim may pay it now.</returns>
+    public bool BeginZenClaim(string payoutId, string claimId) => this.Store.Mutate(data =>
+    {
+        var payout = data.PendingZen.FirstOrDefault(z => z.Id == payoutId);
+        if (payout is null || (payout.ClaimId.Length > 0 && payout.ClaimId != claimId && PayoutClaims.IsRunning(payout.ClaimId)))
+        {
+            return (false, false);
+        }
+
+        if (payout.ClaimId.Length > 0 && FreezeIfPayoutOfFrozenSaleLocked(data, payout))
+        {
+            return (true, false);
+        }
+
+        payout.ClaimId = claimId;
+        return (true, true);
+    });
+
+    /// <summary>
+    /// K3 (MF-C): ends the claim of a Zen payout: a paid one leaves the store; one not paid keeps waiting, unmarked, except
+    /// that the payout of a sale frozen meanwhile is frozen with its alert.
+    /// </summary>
+    /// <param name="payoutId">The payout.</param>
+    /// <param name="claimId">The claim.</param>
+    /// <param name="paid">Whether it was paid.</param>
+    public void EndZenClaim(string payoutId, string claimId, bool paid) => this.Store.Mutate(data =>
+    {
+        var payout = data.PendingZen.FirstOrDefault(z => z.Id == payoutId);
+        if (payout is null || (payout.ClaimId.Length > 0 && payout.ClaimId != claimId))
+        {
+            return (false, false);
+        }
+
+        if (paid)
+        {
+            data.PendingZen.Remove(payout);
+            return (true, true);
+        }
+
+        if (!FreezeIfPayoutOfFrozenSaleLocked(data, payout))
+        {
+            payout.ClaimId = string.Empty;
+        }
+
+        return (true, true);
+    });
+
+    private static bool FreezeIfPayoutOfFrozenSaleLocked(MarketStoreData data, MarketPendingZen payout)
+    {
+        var alert = string.IsNullOrEmpty(payout.ListingId) || !payout.Id.StartsWith("zen:", StringComparison.Ordinal)
+            ? null
+            : data.BoundAlerts.FirstOrDefault(a => a.ListingId == payout.ListingId && a.FrozenPayout is null && !a.PayoutReleased);
+        if (alert is null)
+        {
+            return false;
+        }
+
+        data.PendingZen.Remove(payout);
+        payout.ClaimId = string.Empty;
+        alert.FrozenPayout = payout;
+        return true;
+    }
+
+    /// <summary>
+    /// K3: sets a delivery of a bound held item aside when there is nobody to give it back to (no holder recorded); it
+    /// no longer blocks the recipient's claim. An admin returns it (<see cref="ReturnStuckDelivery"/>).
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="reason">Why.</param>
+    public void SetAsideBoundDelivery(string deliveryId, string reason)
+    {
+        this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            data.PendingDeliveries.Remove(delivery);
+            delivery.Reason = reason;
+            data.StuckBoundDeliveries.Add(delivery);
+            return (true, true);
+        });
+    }
+
+    /// <summary>Gets the deliveries of bound held items set aside for an admin (K3).</summary>
+    /// <returns>The deliveries.</returns>
+    public IReadOnlyList<MarketPendingDelivery> PeekStuckDeliveries() => this.Store.Read(data => data.StuckBoundDeliveries.ToList());
+
+    /// <summary>
+    /// K3 (admin): gives a set-aside delivery back to <paramref name="recipientLogin"/> (the account which held the item,
+    /// found by its id), as a pending delivery it claims in game.
+    /// </summary>
+    /// <param name="deliveryId">The set-aside delivery.</param>
+    /// <param name="recipientLogin">The account's login.</param>
+    /// <returns><c>true</c>, if it was moved.</returns>
+    public bool ReturnStuckDelivery(string deliveryId, string recipientLogin)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return false;
+        }
+
+        return this.Store.Mutate(data =>
+        {
+            var delivery = data.StuckBoundDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            data.StuckBoundDeliveries.Remove(delivery);
+            delivery.RecipientLogin = recipientLogin;
+            delivery.Reason = "ReturnedByAdmin";
+            delivery.Id = $"admin-return:{delivery.Id}";
+            data.PendingDeliveries.Add(delivery);
+            return (true, true);
+        });
+    }
 
     /// <summary>Removes a delivered escrow item after placing it in the bag.</summary>
     /// <param name="deliveryId">Delivery ID.</param>

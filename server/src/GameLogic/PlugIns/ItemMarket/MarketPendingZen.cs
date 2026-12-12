@@ -26,4 +26,10 @@ public sealed class MarketPendingZen
 
     /// <summary>Gets or sets UTC timestamp.</summary>
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the id of the claim paying this out now (K3, see <see cref="PayoutClaims"/>); empty when none. A payout
+    /// marked so counts as claimed for the bound check of its sale.
+    /// </summary>
+    public string ClaimId { get; set; } = string.Empty;
 }
