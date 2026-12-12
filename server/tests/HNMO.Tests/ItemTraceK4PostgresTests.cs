@@ -305,8 +305,8 @@ public class ItemTraceK4PostgresTests
         }
 
         await audit.AddAsync(Entry(admin, "gift_box_send", now.AddDays(-8), "{\"itemCount\":50}", "{}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-1), "{\"itemCount\":40}", "{}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-2), "{\"itemCount\":40}", "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-1), "{\"id\":\"" + admin + "\",\"itemCount\":40}", "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-2), "{\"id\":\"" + admin + "\",\"itemCount\":40}", "{}")).ConfigureAwait(false);
         await audit.AddAsync(HNMO.Web.AdminPanel.Operations.GiftCodeClaimAuditWriter.ToEntry(new GiftCodeClaim("r1:goods", "LAUNCH", admin, null, "acc", "Hero", 2, 0, now.AddHours(-3)))).ConfigureAwait(false);
         await audit.AddAsync(Entry(admin, "cashshop_set_balance", now.AddHours(-4), "{\"coinCount\":9000}", "{\"status\":\"Created\",\"amount\":300}")).ConfigureAwait(false);
         await audit.AddAsync(Entry(admin, "cashshop_set_balance", now.AddHours(-5), "{\"coinCount\":10}", "{\"status\":\"Created\",\"amount\":-500}")).ConfigureAwait(false);
@@ -314,9 +314,12 @@ public class ItemTraceK4PostgresTests
         var read = await audit.ReadSucceededSinceAsync(now.AddDays(-7), ["gift_box_send"]).ConfigureAwait(false);
         Assert.That(read.Count(e => e.PrincipalName == admin), Is.EqualTo(120));
 
-        var row = (await HNMO.Web.AdminPanel.Operations.WeeklyAdminGiftSummary.BuildAsync(audit, now.AddMinutes(1)).ConfigureAwait(false)).Single(r => r.AdminName == admin);
-        Assert.That(row.ItemsGiven, Is.EqualTo(122), "120 gift box items and 2 claimed; the code's two saves count nothing");
-        Assert.That(row.CoinsGiven, Is.EqualTo(300), "only the increase of a balance change");
+        var report = await HNMO.Web.AdminPanel.Operations.WeeklyAdminGiftSummary.BuildAsync(audit, now.AddMinutes(1)).ConfigureAwait(false);
+        var delivered = report.Delivered.Single(r => r.AdminName == admin);
+        var promised = report.Obligations.Single(r => r.AdminName == admin);
+        Assert.That(delivered.Items, Is.EqualTo(2), "the code's claims are delivered");
+        Assert.That(delivered.CoinsByType.Values.Sum(), Is.EqualTo(300), "only the increase of a balance change");
+        Assert.That(promised.Items, Is.EqualTo(160), "120 Gift Box items sent and the code's latest save (40), not both saves");
     }
 
     private static HNMO.Persistence.AdminAuth.AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string result) => new()

@@ -1,4 +1,4 @@
-// <copyright file="ItemTraceK4Tests.cs" company="HNMO">
+﻿// <copyright file="ItemTraceK4Tests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -136,36 +136,83 @@ public class ItemTraceK4Tests
     }
 
     /// <summary>
-    /// The weekly summary sums every gift operation of the last 7 days per admin from real audit rows, also when they
-    /// are more than one audit page; rows older than 7 days, refused rows, the delegate's reservation row and other
-    /// operations are not counted.
+    /// The weekly summary reads every gift row of the last 7 days per admin through the shared audit contract, also
+    /// past one audit page. Delivered gifts and obligations stay apart, and so does every currency; rows older than 7
+    /// days, refused rows, the delegate's reservation row, GM commands that give nothing and other operations are not
+    /// counted; a balance set counts only its increase; a gift code counts its claims as delivered and only its latest
+    /// save as an obligation; a row without amounts is unknown, not zero.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task TheWeeklySummaryCountsTheLastSevenDaysOfGiftsAsync()
+    public async Task TheWeeklySummaryKeepsDeliveredObligationsAndCurrenciesApartAsync()
     {
         var audit = new InMemoryAdminAuditRepository();
         for (var i = 0; i < 150; i++)
         {
-            await audit.AddAsync(Entry("alice", "gift_box_send", Now.AddHours(-i), "{\"itemCount\":1,\"coinCount\":10}")).ConfigureAwait(false);
+            await audit.AddAsync(Entry("alice", "gift_box_send", Now.AddHours(-i), "{\"itemCount\":1,\"coinCount\":10,\"coinType\":\"WCoinC\",\"zen\":5}")).ConfigureAwait(false);
         }
 
-        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-6.9), "{\"itemCount\":4}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-7.1), "{\"itemCount\":100}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-1), "{\"itemCount\":50}", outcome: "Refused")).ConfigureAwait(false);
-        await audit.AddAsync(Entry("bob", "gift_reservation", Now.AddDays(-1), "{\"itemCount\":4}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-6.9), "{\"itemCount\":4,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-7.1), "{\"itemCount\":100,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "players_give_item", Now.AddDays(-1), "{\"itemCount\":50,\"coinCount\":0}", outcome: "Refused")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "gift_reservation", Now.AddDays(-1), "{\"itemCount\":4,\"coinCount\":0}")).ConfigureAwait(false);
         await audit.AddAsync(Entry("bob", "players_ban", Now.AddDays(-1), "{\"itemCount\":9}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry("carol", "cashshop_grant", Now.AddDays(-2), "{\"coinCount\":500}")).ConfigureAwait(false);
-        await audit.AddAsync(Entry("dave", "gift_box_send", Now.AddDays(-2), "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "gm_command", Now.AddDays(-1), "{\"command\":\"/setlevel\",\"itemCount\":0,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("bob", "gm_command", Now.AddDays(-1), "{\"command\":\"/item\",\"itemCount\":1,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("carol", "cashshop_grant", Now.AddDays(-2), "{\"itemCount\":0,\"coinCount\":500,\"coinType\":\"WCoinC\"}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("carol", "cashshop_grant", Now.AddDays(-2), "{\"itemCount\":0,\"coinCount\":70,\"coinType\":\"GoblinPoints\"}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("carol", "cashshop_set_balance", Now.AddDays(-2), "{\"itemCount\":0,\"coinCount\":9000,\"coinType\":1}", result: "{\"amount\":300}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("dave", "players_give_item", Now.AddDays(-2), "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("erin", "gift_code_save", Now.AddDays(-3), "{\"id\":\"c1\",\"itemCount\":40,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("erin", "gift_code_save", Now.AddDays(-2), "{\"id\":\"c1\",\"itemCount\":20,\"coinCount\":0}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry("erin", "gift_code_claim", Now.AddDays(-1), "{\"itemCount\":2,\"coinCount\":0}")).ConfigureAwait(false);
 
-        var rows = await WeeklyAdminGiftSummary.BuildAsync(audit, Now).ConfigureAwait(false);
+        var report = await WeeklyAdminGiftSummary.BuildAsync(audit, Now).ConfigureAwait(false);
 
-        Assert.That(rows, Is.EqualTo(new[]
-        {
-            new WeeklyAdminGiftRow("alice", 150, 1500, 150),
-            new WeeklyAdminGiftRow("carol", 0, 500, 1),
-            new WeeklyAdminGiftRow("bob", 4, 0, 1),
-        }));
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Ok));
+        Assert.That(report.ToUtc - report.FromUtc, Is.EqualTo(TimeSpan.FromDays(7)));
+        var delivered = report.Delivered.ToDictionary(l => l.AdminName);
+        Assert.That(delivered.Keys, Is.EquivalentTo(new[] { "bob", "carol", "dave", "erin" }));
+        Assert.That((delivered["bob"].Items, delivered["bob"].Actions), Is.EqualTo((5L, 2)), "4 given and one /item; /setlevel isn't a gift");
+        Assert.That(delivered["carol"].CoinsByType, Is.EquivalentTo(new Dictionary<string, long> { ["WCoinC"] = 500, ["WCoinP"] = 300, ["GoblinPoints"] = 70 }), "only the balance increase, each coin type apart");
+        Assert.That((delivered["dave"].Items, delivered["dave"].UnknownAmounts), Is.EqualTo((0L, 1)), "a row without amounts is unknown, not zero");
+        Assert.That(delivered["erin"].Items, Is.EqualTo(2), "a code's claims are delivered");
+        var promised = report.Obligations.ToDictionary(l => l.AdminName);
+        Assert.That((promised["alice"].Items, promised["alice"].Zen, promised["alice"].Actions), Is.EqualTo((150L, 750L, 150)), "Gift Box letters are promised, past one audit page");
+        Assert.That(promised["alice"].CoinsByType["WCoinC"], Is.EqualTo(1500));
+        Assert.That(promised["erin"].Items, Is.EqualTo(20), "only the code's latest save");
+        Assert.That(delivered.ContainsKey("alice"), Is.False, "a letter sent isn't counted as delivered");
+    }
+
+    /// <summary>An audit that can't be read gives an "unavailable" report, never an empty one that reads as no gifts.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnUnreadableAuditIsUnavailableNotZeroAsync()
+    {
+        var audit = new ReadCountingAudit { Fail = true };
+        Exception? seen = null;
+
+        var report = await WeeklyAdminGiftSummary.TryBuildAsync(audit, Now, ex => seen = ex).ConfigureAwait(false);
+
+        Assert.That(report.Status, Is.EqualTo(WeeklyGiftSummaryStatus.Unavailable));
+        Assert.That(seen, Is.Not.Null);
+        Assert.That((await WeeklyAdminGiftSummary.TryBuildAsync(new InMemoryAdminAuditRepository(), Now).ConfigureAwait(false)).Status, Is.EqualTo(WeeklyGiftSummaryStatus.NoGifts));
+    }
+
+    /// <summary>The contract reads amounts as unknown when missing, refuses negative ones, and keeps 64-bit values.</summary>
+    [Test]
+    public void TheContractReadsAmountsStrictly()
+    {
+        var big = GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{\"itemCount\":9000000000000,\"coinCount\":0}"));
+        Assert.That((big.Items, big.Invalid), Is.EqualTo(((long?)9_000_000_000_000, false)));
+        var negative = GiftAuditContract.Read(Entry("a", "cashshop_grant", Now, "{\"itemCount\":0,\"coinCount\":-5}"));
+        Assert.That((negative.Coins, negative.Invalid), Is.EqualTo(((long?)null, true)));
+        var missing = GiftAuditContract.Read(Entry("a", "players_give_item", Now, "{}"));
+        Assert.That((missing.Items, missing.Coins, missing.Bound), Is.EqualTo(((long?)null, (long?)null, (bool?)null)));
+        var broken = GiftAuditContract.Read(Entry("a", "players_give_item", Now, "not json"));
+        Assert.That(broken.Invalid, Is.True);
+        var delegated = GiftAuditContract.Read(Entry("a", "gm_command", Now, "{\"itemCount\":1,\"coinCount\":0,\"zenCount\":7,\"pointCount\":3}"));
+        Assert.That((delegated.Zen, delegated.Points), Is.EqualTo(((long?)7, (long?)3)));
     }
 
     /// <summary>The dashboard shows the weekly gift card to an Administrator only, and doesn't load it for anyone else.</summary>
@@ -191,7 +238,7 @@ public class ItemTraceK4Tests
         }
     }
 
-    private static AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string outcome = "Succeeded") => new()
+    private static AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string outcome = "Succeeded", string result = "{}") => new()
     {
         Id = Guid.NewGuid(),
         StartedAt = started,
@@ -201,7 +248,7 @@ public class ItemTraceK4Tests
         Frontend = "panel",
         Operation = operation,
         ArgumentsJson = arguments,
-        ResultJson = "{}",
+        ResultJson = result,
         Outcome = outcome,
     };
 
@@ -253,6 +300,8 @@ public class ItemTraceK4Tests
 
         public int GiftReads => Volatile.Read(ref this._giftReads);
 
+        public bool Fail { get; init; }
+
         public ValueTask<AdminAuditEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default) => this._inner.GetAsync(id, cancellationToken);
 
         public ValueTask AddAsync(AdminAuditEntry entry, CancellationToken cancellationToken = default) => this._inner.AddAsync(entry, cancellationToken);
@@ -264,6 +313,11 @@ public class ItemTraceK4Tests
         public ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref this._giftReads);
+            if (this.Fail)
+            {
+                throw new InvalidOperationException("audit down");
+            }
+
             return ((IAdminAuditRepository)this._inner).ReadSucceededSinceAsync(sinceUtc, operations, cancellationToken);
         }
     }
