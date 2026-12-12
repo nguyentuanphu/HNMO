@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.Pathfinding;
+using HNMO.GameLogic.Views.World;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -135,6 +137,57 @@ public class ClientReadyAfterMapChangeTests
     }
 
     /// <summary>
+    /// A warp gate with blocked cells among its landing points (Lorencia's town gate of <c>/move lorencia</c> has 52 of
+    /// 306): the player lands on a walkable cell, so the client's first walk right after its ready packet is applied,
+    /// and the client is not put back. Before, a landing on a blocked cell was found only when the client was ready,
+    /// and the server then warped the player again, to the safezone: a walk sent right after the ready arrived while
+    /// the player was between two maps, was dropped, and the client was put back when it was ready again ("walked while
+    /// changing maps"), about a second after the walk.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync()
+    {
+        // Landing points of the gate: x and y 10 to 12 (the upper bounds are exclusive for the random landing).
+        // All but (12, 11) are blocked; the cell east of it, (13, 11), is walkable.
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var mapDefinition = gameContext.Configuration.Maps.First();
+        BlockTerrain(mapDefinition.TerrainData!, 10, 10, 12, 12);
+        UnblockTerrain(mapDefinition.TerrainData!, 12, 11);
+        var gate = new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 10, Y1 = 10, X2 = 13, Y2 = 13 };
+        mapDefinition.ExitGates.Add(gate);
+        mapDefinition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 50, Y1 = 50, X2 = 53, Y2 = 53, IsSpawnGate = true });
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        // 20 warps: with 8 of 9 landing points blocked, a random landing hits a blocked one almost surely.
+        for (var warp = 0; warp < 20; warp++)
+        {
+            await player.WarpToAsync(gate).ConfigureAwait(false);
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That(player.CurrentMap, Is.Not.Null, $"warp {warp}: on the map once the client is ready, not warped again");
+            Assert.That(player.Position, Is.EqualTo(new Point(12, 11)), $"warp {warp}: the walkable landing point");
+
+            var movedBefore = InstantMovesOf(player);
+            var target = new Point(13, 11);
+            await player.WalkToAsync(target, new[] { new WalkingStep { From = player.Position, To = target, Direction = Direction.East } }).ConfigureAwait(false);
+
+            // The walker takes the step a moment later.
+            for (var wait = 0; wait < 100 && player.Position != target; wait++)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.Position, Is.EqualTo(target), $"warp {warp}: the walk is applied");
+                Assert.That(InstantMovesOf(player), Is.EqualTo(movedBefore), $"warp {warp}: the client is not put back");
+            });
+            await player.StopWalkingAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Makes the given rectangle of the terrain non-walkable.
     /// </summary>
     /// <param name="terrainData">The terrain data, including its three byte header.</param>
@@ -152,5 +205,17 @@ public class ClientReadyAfterMapChangeTests
                 terrainData[3 + (y * 256) + x] = 4;
             }
         }
+    }
+
+    private static void UnblockTerrain(byte[] terrainData, byte x, byte y) => terrainData[3 + (y * 256) + x] = 0;
+
+    private static int InstantMovesOf(Player player)
+    {
+        var plugIn = player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>();
+        Assert.That(plugIn, Is.Not.Null);
+        return Mock.Get(plugIn!).Invocations.Count(i =>
+            i.Method.Name == nameof(IObjectMovedPlugIn.ObjectMovedAsync)
+            && ReferenceEquals(i.Arguments[0], player)
+            && (MoveType)i.Arguments[1] == MoveType.Instant);
     }
 }

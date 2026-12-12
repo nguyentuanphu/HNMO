@@ -104,8 +104,8 @@ public class CharacterInitializationTest
     }
 
     /// <summary>
-    /// Tests that spawn gate placement uses <see cref="ExitGateExtensions.GetRandomPoint"/>
-    /// (supporting single-point edge coordinates and throwing <see cref="ExitGateExtensions"/> bounds validation).
+    /// Tests that spawn gate placement uses <see cref="ExitGateExtensions.GetRandomWalkablePoint"/>, which keeps the
+    /// bounds validation of <see cref="ExitGateExtensions.GetRandomPoint"/> (a reversed gate is broken data).
     /// </summary>
     [Test]
     public void CharacterSpawnGateUsesExitGateGetRandomPointContract()
