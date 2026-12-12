@@ -23,17 +23,85 @@ using HNMO.Network.Xor;
 using Pipelines.Sockets.Unofficial;
 
 // The installer of an update (Updater.cs): a copy of this program in save/updates/runner, started by the launcher
-// before it stops HNMO; it swaps the files, starts HNMO again and goes back to the old version if that fails.
+// before it stops HNMO; it swaps the files, starts HNMO again and goes back to the old version if that fails. It holds
+// save/updates/runner/.in-use for its whole life: the system lets go of it however the installer ends (S1, M1).
 if (args.Length >= 2 && args[0] == "--apply-update")
 {
+    using var inUse = UpdateApplier.HoldRunnerLock(AppContext.BaseDirectory);
     var waitPid = args.Length >= 4 && args[2] == "--wait-pid" && int.TryParse(args[3], out var pid) ? pid : 0;
-    Environment.ExitCode = await UpdateApplier.RunAsync(args[1], waitPid).ConfigureAwait(false);
+
+    // S-C: another installer holds the lock: nothing is installed (two installers never swap files at once).
+    Environment.ExitCode = inUse is null
+        ? await UpdateApplier.AbandonUpdateAsync(args[1], waitPid).ConfigureAwait(false)
+        : await UpdateApplier.RunAsync(args[1], waitPid).ConfigureAwait(false);
     return;
+}
+
+// The installer that puts back the version from before an update never confirmed running (started below, SF1).
+if (args.Length >= 2 && args[0] == "--roll-back")
+{
+    using var inUse = UpdateApplier.HoldRunnerLock(AppContext.BaseDirectory);
+    var waitPid = args.Length >= 4 && args[2] == "--wait-pid" && int.TryParse(args[3], out var pid) ? pid : 0;
+    Environment.ExitCode = inUse is null ? 1 : await UpdateApplier.RollBackUnconfirmedAsync(args[1], waitPid).ConfigureAwait(false);
+    return;
+}
+
+var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+
+// An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
+// for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
+// version started by a running installer is left alone: the installer decides. One start at a time looks (S3).
+if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates")))
+{
+    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30));
+    if (startLock is null)
+    {
+        // N1: another start still looks at the update (or starts its way back): this one ends instead of looking too.
+        Console.WriteLine("Another start of HNMO is checking an update right now; this start ends. / Một lần mở HNMO khác đang kiểm tra bản cập nhật; lần mở này dừng.");
+        return;
+    }
+
+    var (pendingKind, pendingFolder, pendingMarker) = UpdateApplier.CheckPending(hnmoFolder);
+    switch (pendingKind)
+    {
+        case UpdateApplier.PendingKind.RollingBack:
+            Console.WriteLine("HNMO is going back to the version from before an update; it starts again by itself.");
+            return;
+        case UpdateApplier.PendingKind.Installing:
+            // N6: an installer is swapping the files; it starts HNMO when done.
+            Console.WriteLine("HNMO is installing an update; it starts again by itself.");
+            return;
+        case UpdateApplier.PendingKind.RollBack when UpdateApplier.ConfirmIfRunning(hnmoFolder, pendingFolder!):
+            // S-E: the new version runs and answers: it stays (this start then finds it running).
+            break;
+        case UpdateApplier.PendingKind.RollBack when UpdateApplier.TryStartRollBack(hnmoFolder, pendingFolder!):
+            Console.WriteLine("An update was never confirmed running: HNMO goes back to the version from before it and starts again.");
+            return;
+        case UpdateApplier.PendingKind.RollBack:
+        case UpdateApplier.PendingKind.GaveUp:
+            // M2: no loop. The tray shows its message for this exit code; the logs and the control page say what to do.
+            var gaveUp = pendingKind == UpdateApplier.PendingKind.GaveUp
+                ? UpdateApplier.GaveUpMessage(hnmoFolder, pendingFolder!, pendingMarker)
+                : "An update was never confirmed running and the installer that goes back couldn't be started; start HNMO again to retry.";
+            UpdateApplier.ReportStartStopped(hnmoFolder, gaveUp);
+            Console.Error.WriteLine(gaveUp);
+            Environment.ExitCode = UpdateApplier.RollBackStoppedExitCode;
+            return;
+    }
 }
 
 // An update whose installer stopped half-way (killed, power cut): its journal puts the old files back before anything
 // starts (Updater.cs). Nothing happens in a folder without save/updates.
-UpdateApplier.RecoverInterrupted(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")));
+UpdateApplier.RecoverInterrupted(hnmoFolder);
+if (!isToolCommand)
+{
+    // The installer's copy of the runtime goes once no update is in flight, or once the installer that started this ends (SF5).
+    if (!UpdateApplier.CleanUpRunnerRuntime(hnmoFolder))
+    {
+        _ = Task.Run(() => UpdateApplier.CleanUpRunnerRuntimeAfterInstallerAsync(hnmoFolder));
+    }
+}
 
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).
 if (HostAccountCliArguments.IsHostAccountCommand(args))
@@ -300,6 +368,14 @@ app.Lifetime.ApplicationStarted.Register(() =>
         relayBase = new Uri($"ws://{(listening.IsLoopback ? "127.0.0.1" : listening.Host)}:{listening.Port}/");
     }
 });
+
+// S-E: an update whose installer stopped while it waited for this version: once this version answers on both ports and no
+// installer runs, it confirms the update itself, so a later start never goes back from a good update (and its save game).
+if (!isToolCommand)
+{
+    var confirmAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, confirmAdminPort, app.Lifetime.ApplicationStopping)));
+}
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
 var dataPath = Path.Combine(contentRoot, (HasArg("--HNMO:DataPath") ? app.Configuration["HNMO:DataPath"] : hostSettings?.DataPath) ?? app.Configuration["HNMO:DataPath"] ?? "../../src/bin/Data");

@@ -4,7 +4,9 @@ name: HNMO package
 # web client + game data + save database), offers it as a download on the run's page and publishes
 # it on the release page as HNMO.zip (a link that always gives the newest build). The server and the
 # web server are portable .NET programs built once; runtime/<system> holds Microsoft's .NET runtime
-# for each system. Each supported system also gets a portable PostgreSQL installation.
+# for each system. Each supported system also gets a portable PostgreSQL installation. Next to it, one package per
+# system (package-per-os: win-x64, macos, linux-x64, linux-arm64) is built for the updater (I7); a push to main signs and
+# uploads them with the release, a pull request only builds them.
 on:
   workflow_dispatch:
   pull_request:
@@ -118,6 +120,86 @@ jobs:
             HNMO-linux.deb
           retention-days: 14
 
+  # One package per system next to the portable one (I7, i120): win-x64 (self-contained), macos (both macOS runtimes),
+  # linux-x64 and linux-arm64 (self-contained), each with that system's PostgreSQL only. They are what a host's update
+  # moves to (the launcher names its system; a portable folder moves to its own system's package once). The game data is
+  # the portable package's, byte for byte (HNMO_DATA_FROM; checked below), so the move downloads only program files, and
+  # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
+  # Built from the same commit on every run; only the release job, on a push to main, uploads them.
+  package-per-os:
+    needs: [postgres, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [win-x64, macos, linux-x64, linux-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the web client's library
+        run: npm ci --prefix client/web
+      - name: Get a portable PostgreSQL for Windows (the save game database)
+        if: matrix.target == 'win-x64'
+        run: |
+          for version in 16.9-1 16.8-1 16.6-1 16.4-1; do
+            if curl -fsSL -o pg.zip "https://get.enterprisedb.com/postgresql/postgresql-$version-windows-x64-binaries.zip"; then echo "PostgreSQL $version"; break; fi
+          done
+          unzip -q pg.zip -d pg
+          rm -rf pg/pgsql/pgAdmin* pg/pgsql/StackBuilder pg/pgsql/stackbuilder pg/pgsql/doc pg/pgsql/include pg/pgsql/symbols
+      - uses: actions/download-artifact@v4
+        if: matrix.target != 'win-x64'
+        with:
+          pattern: postgres-*
+          path: pg-artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - name: Build the ${{ matrix.target }} package (the game data of the portable package)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
+          if [ "$TARGET" = win-x64 ]; then
+            export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
+          else
+            for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+              mkdir -p "pg/$rid"
+              tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
+            done
+            export POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg"
+          fi
+          HNMO_DATA_FROM="$GITHUB_WORKSPACE/portable/HNMO" \
+            client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" "$TARGET" "$GITHUB_WORKSPACE/HNMO"
+      - name: Check that the game data is the portable package's, then pack the program part
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 - portable/HNMO/manifest.json HNMO/manifest.json <<'PY'
+          import json, sys
+          def data(path):
+              return {f['path']: (f['sha256'], f['size']) for f in json.load(open(path, encoding='utf-8'))['files']
+                      if f['path'].startswith(('Data/', 'Data_S9/'))}
+          portable, per_os = data(sys.argv[1]), data(sys.argv[2])
+          if not per_os or portable != per_os:
+              print(f"::error::The game data of this package differs from the portable one ({len(per_os)} / {len(portable)} files).")
+              sys.exit(1)
+          print(f"Game data: {len(per_os)} files, the same as the portable package")
+          PY
+          python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); t=m["buildMetadata"]["packageTarget"]; assert t == sys.argv[2], t; print("target", t, "files", len(m["files"]))' HNMO/manifest.json "$TARGET"
+          tar -cf "HNMO-$TARGET.tar" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+          ls -la "HNMO-$TARGET.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-per-os-unsigned-${{ matrix.target }}
+          path: HNMO-${{ matrix.target }}.tar
+          retention-days: 7
+
   # The desktop game client for Windows (owner, 2026-12-09): Main.exe, the game files and the launcher players open,
   # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
   # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
@@ -224,7 +306,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release-signing
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -256,6 +338,60 @@ jobs:
             HNMO-linux.deb
           retention-days: 14
 
+  # I7: the per-OS packages are signed the same way, each for its own target, in a job of their own: a per-OS failure
+  # leaves the portable release alone (SF4; the release job then leaves the per-OS manifests out, with a warning). Their
+  # game data is the portable folder's (hard links to unsigned/HNMO; package-per-os checked it is the same), as the
+  # signature covers it.
+  sign-per-os:
+    needs: [package, package-per-os]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-signing
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - name: Unpack the portable folder (its game data)
+        run: unzip -q HNMO.zip -d unsigned && rm -f HNMO.zip HNMO-linux.deb
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: HNMO-per-os-unsigned-*
+          path: per-os-unsigned
+          merge-multiple: true
+      - name: Sign the per-OS packages through the hub (embedded public key must match)
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          for target in win-x64 macos linux-x64 linux-arm64; do
+            mkdir -p "per-os/$target"
+            tar -xf "per-os-unsigned/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-unsigned/HNMO-$target.tar"
+            for dir in Data Data_S9; do
+              if [ -d "unsigned/HNMO/$dir" ]; then cp -al "unsigned/HNMO/$dir" "per-os/$target/HNMO/$dir"; fi
+            done
+            python3 client/web/tools/package-signing.py sign --official --remote-signer --tag "$version" --folder "per-os/$target/HNMO" --target "$target"
+            python3 client/web/tools/package-signing.py verify --folder "per-os/$target/HNMO" --target "$target"
+            tar -cf "HNMO-$target.tar" -C "per-os/$target" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+            rm -rf "per-os/$target"
+          done
+          ls -la HNMO-*.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-per-os
+          path: |
+            HNMO-win-x64.tar
+            HNMO-macos.tar
+            HNMO-linux-x64.tar
+            HNMO-linux-arm64.tar
+          retention-days: 14
+
   # Pull requests and manual runs: the same folder, unsigned (a development build; signed launchers refuse it as an
   # update), under the name the smoke tests download.
   unsigned:
@@ -282,6 +418,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: HNMO
@@ -290,144 +429,77 @@ jobs:
         run: Expand-Archive -Path HNMO.zip -DestinationPath "C:\hnmo test (1)" -Force
       - name: Start HNMO.bat and verify Windows readiness
         shell: pwsh
+        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo test (1)\HNMO" -Log "C:\hnmo test (1)\start.log"
+
+  # I7 (SF3): the per-OS packages a host's update moves to start like the portable folder: the same checks, on Windows
+  # (win-x64), Linux (linux-x64, linux-arm64) and macOS (macos), from the signed packages on a push to main and the unsigned ones otherwise, with the
+  # portable package's game data (the per-OS artifacts leave it out). Not a condition of the portable release (SF4).
+  per-os-start:
+    needs: [package, package-per-os, sign-per-os]
+    if: ${{ !cancelled() && needs.package-per-os.result == 'success' && (needs.sign-per-os.result == 'success' || needs.sign-per-os.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win-x64
+            runner: windows-latest
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+          - target: macos
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - uses: actions/download-artifact@v4
+        if: needs.sign-per-os.result == 'success'
+        with:
+          name: HNMO-per-os
+          path: per-os
+      - uses: actions/download-artifact@v4
+        if: needs.sign-per-os.result != 'success'
+        with:
+          name: HNMO-per-os-unsigned-${{ matrix.target }}
+          path: per-os
+      - name: Put the ${{ matrix.target }} folder together (its program files and the portable game data)
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
-          $folder = "C:\hnmo test (1)\HNMO"
-          $log = "C:\hnmo test (1)\start.log"
-          $pgIsReady = Join-Path $folder "postgres\bin\pg_isready.exe"
-          $pgVersion = Join-Path $folder "save\database\PG_VERSION"
-          $havePgIsReady = Test-Path -LiteralPath $pgIsReady -PathType Leaf
-          if (-not $havePgIsReady) { Write-Host "pg_isready.exe not in the package; using a TCP check on 55432" }
-
-          $PSNativeCommandUseErrorActionPreference = $false
-          $handler = [System.Net.Http.HttpClientHandler]::new()
-          $handler.AllowAutoRedirect = $false
-          $handler.UseProxy = $false
-          $handler.UseCookies = $false
-          $http = [System.Net.Http.HttpClient]::new($handler)
-          $http.Timeout = [TimeSpan]::FromSeconds(5)
-
-          function Get-ProbeResponse {
-            param([uri]$Uri, [switch]$ReadJson)
-
-            try {
-              $response = $http.GetAsync($Uri).GetAwaiter().GetResult()
-              try {
-                $status = [int]$response.StatusCode
-                $mediaType = $null
-                if ($null -ne $response.Content.Headers.ContentType) { $mediaType = $response.Content.Headers.ContentType.MediaType }
-                $target = $null
-                if ($null -ne $response.Headers.Location) {
-                  $target = [uri]::new($Uri, $response.Headers.Location)
-                }
-                $location = if ($null -ne $target) {
-                  $target.GetLeftPart([System.UriPartial]::Path)
-                } else { "-" }
-                Write-Host "  $Uri HTTP $status type=$mediaType location=$location"
-                $payload = $null
-                if ($ReadJson -and $status -eq 200) {
-                  $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                  $payload = ConvertFrom-Json -InputObject $body -ErrorAction Stop
-                }
-                return [pscustomobject]@{
-                  Status = $status
-                  MediaType = $mediaType
-                  Target = $target
-                  Payload = $payload
-                }
-              } finally {
-                $response.Dispose()
-              }
-            } catch {
-              Write-Host "  $Uri probe error ($($_.Exception.GetBaseException().GetType().Name)): $($_.Exception.GetBaseException().Message)"
-              return $null
-            }
-          }
-
-          function Test-DatabaseTcp {
-            $client = [System.Net.Sockets.TcpClient]::new()
-            try {
-              $task = $client.ConnectAsync("127.0.0.1", 55432)
-              return $task.Wait(3000) -and $client.Connected
-            } catch { return $false } finally { $client.Dispose() }
-          }
-
-          $ready = $false
-          $summary = "readiness probes did not complete"
-          try {
-            $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /s /c `"`"$folder\Start HNMO.bat`" > `"$log`" 2>&1`"" -WorkingDirectory $folder -PassThru
-            $deadline = [DateTime]::UtcNow.AddMinutes(20)
-
-            while ([DateTime]::UtcNow -lt $deadline) {
-              Write-Host "Readiness attempt $([DateTime]::UtcNow.ToString('o'))"
-              $game = Get-ProbeResponse "http://127.0.0.1:8080/index.html"
-              $progress = Get-ProbeResponse "http://127.0.0.1:8080/starting/progress" -ReadJson
-              $panel = Get-ProbeResponse "http://127.0.0.1:8095/"
-
-              $gameReady = $game.Status -eq 200 -and $game.MediaType -eq "text/html"
-              $startup = $progress.Payload
-              $launcherFailed = $startup.Failed -is [bool] -and $startup.Failed
-              $launcherReady = $startup.Ready -is [bool] -and $startup.Ready -and
-                $startup.Failed -is [bool] -and -not $startup.Failed -and
-                $startup.Phase -eq "ready"
-
-              $adminReady = $panel.Status -eq 200 -and $panel.MediaType -eq "text/html"
-              $target = $panel.Target
-              if ($panel.Status -eq 302 -and $null -ne $target -and
-                  $target.Scheme -eq "http" -and $target.Host -eq "127.0.0.1" -and
-                  $target.Port -eq 8095 -and $target.AbsolutePath -ceq "/login" -and
-                  $target.UserInfo -eq "") {
-                $login = Get-ProbeResponse "http://127.0.0.1:8095/login"
-                $adminReady = $login.Status -eq 200 -and $login.MediaType -eq "text/html"
-                Write-Host "  Expected login redirect, login page ready=$adminReady"
-              }
-
-              $major = if (Test-Path -LiteralPath $pgVersion -PathType Leaf) {
-                (Get-Content -LiteralPath $pgVersion -Raw).Trim()
-              } else { "missing" }
-              if ($havePgIsReady) {
-                $pgResult = & $pgIsReady -h 127.0.0.1 -p 55432 -U postgres -d postgres -t 3 2>&1
-                $pgExit = $LASTEXITCODE
-                $databaseReady = $pgExit -eq 0 -and $major -eq "16"
-                Write-Host "  PostgreSQL exit=$pgExit PG_VERSION=$major output=$($pgResult -join ' ')"
-              } else {
-                $tcp = Test-DatabaseTcp
-                $databaseReady = $tcp -and $major -eq "16"
-                Write-Host "  PostgreSQL tcp=$tcp PG_VERSION=$major (no pg_isready)"
-              }
-
-              $summary = "web=$gameReady admin=$adminReady database=$databaseReady launcherReady=$launcherReady launcherFailed=$launcherFailed phase=$($startup.Phase)"
-              Write-Host "  $summary"
-              if ($launcherFailed) { throw "HNMO launcher reported startup failure. $summary" }
-
-              if ($gameReady -and $adminReady -and $databaseReady -and $launcherReady) {
-                $ready = $true
-                break
-              }
-              Start-Sleep -Seconds 10
-            }
-
-            if (-not $ready) { throw "HNMO Windows readiness timed out. $summary" }
-            Write-Host "HNMO Windows readiness PASS. $summary"
-          } finally {
-            $http.Dispose()
-            if ($null -ne $p) {
-              $p.Refresh()
-              if ($p.HasExited) { Write-Host "Start HNMO.bat exit=$($p.ExitCode)" }
-            }
-            if (Test-Path -LiteralPath $log -PathType Leaf) {
-              Write-Host "--- start.log"
-              Get-Content -LiteralPath $log -Tail 80 -ErrorAction Continue
-            }
-            if (-not $ready) {
-              Get-ChildItem -LiteralPath "$folder\save\logs" -Filter "*.log" -File -ErrorAction SilentlyContinue |
-                ForEach-Object {
-                  Write-Host "--- $($_.Name)"
-                  Get-Content -LiteralPath $_.FullName -Tail 80 -ErrorAction Continue
-                }
-            }
-            Get-Process | Where-Object { $_.Path -like "$folder\*" } |
-              Stop-Process -Force -ErrorAction SilentlyContinue
-          }
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" - "per-os/HNMO-$TARGET.tar" HNMO.zip "$RUNNER_TEMP/hnmo per-os (1)" <<'PY'
+          import json, os, sys, tarfile, zipfile
+          package, portable, dest = sys.argv[1:4]
+          os.makedirs(dest, exist_ok=True)
+          with tarfile.open(package) as t:
+              try:
+                  t.extractall(dest, filter='tar')  # keeps the programs' exec bits
+              except TypeError:
+                  t.extractall(dest)
+          with zipfile.ZipFile(portable) as z:
+              names = [n for n in z.namelist() if n.startswith(('HNMO/Data/', 'HNMO/Data_S9/'))]
+              for name in names:
+                  z.extract(name, dest)
+          m = json.load(open(os.path.join(dest, 'HNMO', 'manifest.json'), encoding='utf-8'))
+          print(m['version'], m['buildMetadata']['packageTarget'], len(m['files']), 'files; game data:', len(names), 'entries')
+          if m['buildMetadata']['packageTarget'] != os.environ['TARGET']:
+              sys.exit('not the ' + os.environ['TARGET'] + ' package')
+          PY
+          rm -f HNMO.zip HNMO-linux.deb
+      - name: Start HNMO.bat and verify Windows readiness
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "$env:RUNNER_TEMP\hnmo per-os (1)\HNMO" -Log "$env:RUNNER_TEMP\hnmo per-os (1)\start.log"
+      - name: Start the folder and check the database
+        if: runner.os != 'Windows'
+        run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
 
   macos-package:
     needs: [sign, unsigned]
@@ -494,7 +566,7 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, macos-package, windows-start, linux-start, macos-start, client, sign-client]
+    needs: [sign, macos-package, windows-start, linux-start, macos-start, client, sign-client, sign-per-os, per-os-start]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.macos-package.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.macos-start.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -510,6 +582,34 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO-client-signed
+      # I7 (SF4): the per-OS packages go with this release only when all four were signed and the started ones passed;
+      # otherwise the portable release goes on without them (a warning) unless HNMO_REQUIRE_PER_OS (a repository
+      # variable, "1" from 1.0.7 on) asks for them: upload-release.sh then stops before any write.
+      - name: Decide on the per-OS packages
+        id: per-os
+        env:
+          REQUIRE_PER_OS: ${{ vars.HNMO_REQUIRE_PER_OS }}
+        run: |
+          case "$(printf '%s' "${REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
+            1|true|yes) required=1 ;;
+            *) required=0 ;;
+          esac
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          if [ "${{ needs.sign-per-os.result }}" = success ] && [ "${{ needs.per-os-start.result }}" = success ]; then
+            echo "use=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "use=0" >> "$GITHUB_OUTPUT"
+            if [ "$required" = 1 ]; then
+              echo "::error::The per-OS packages are missing (sign-per-os: ${{ needs.sign-per-os.result }}, per-os-start: ${{ needs.per-os-start.result }}) and HNMO_REQUIRE_PER_OS asks for them: the upload stops before anything is written."
+            else
+              echo "::warning::The per-OS packages are left out of this release (sign-per-os: ${{ needs.sign-per-os.result }}, per-os-start: ${{ needs.per-os-start.result }}). The portable release goes on; hosts keep updating the portable folder."
+            fi
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.per-os.outputs.use == '1'
+        with:
+          name: HNMO-per-os
+          path: per-os-signed
       - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
         run: |
           unzip -q HNMO.zip -d tested
@@ -517,6 +617,19 @@ jobs:
           sha256sum -c HNMO-client.zip.sha256
           test -f tested/HNMO/manifest.json
           test -f tested/HNMO/manifest.json.sig
+      # I7: the signed per-OS packages, where upload-release.sh reads them (per-os/<target>/HNMO), with the game data of
+      # the tested portable folder (hard links); upload-release.sh checks every hash and signature again before any write.
+      - name: Unpack the signed per-OS packages
+        if: steps.per-os.outputs.use == '1'
+        run: |
+          for target in win-x64 macos linux-x64 linux-arm64; do
+            mkdir -p "per-os/$target"
+            tar -xf "per-os-signed/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-signed/HNMO-$target.tar"
+            for dir in Data Data_S9; do
+              if [ -d "tested/HNMO/$dir" ]; then cp -al "tested/HNMO/$dir" "per-os/$target/HNMO/$dir"; fi
+            done
+            test -f "per-os/$target/HNMO/manifest.json.sig"
+          done
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
       # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
       # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.
@@ -530,6 +643,7 @@ jobs:
           AWS_DEFAULT_REGION: auto
           HNMO_REQUIRE_SIGNED_RELEASE: "1"
           HNMO_REQUIRE_CLIENT: "1"
+          HNMO_REQUIRE_PER_OS: ${{ steps.per-os.outputs.required }}
         run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
       # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
       # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);
@@ -578,6 +692,7 @@ jobs:
           {
             echo "### HNMO $(tr -d '[:space:]' < VERSION)"
             echo "- Upload to R2: ${{ steps.upload.outcome }}"
+            echo "- Per-OS packages: $([ '${{ steps.per-os.outputs.use }}' = 1 ] && echo included || echo 'left out (portable only)')"
             echo "- Latest release on the hub: ${{ steps.hub.outcome }}"
             echo "- GitHub release page (mirror): ${{ steps.mirror.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"

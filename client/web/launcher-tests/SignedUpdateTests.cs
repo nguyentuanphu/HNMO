@@ -179,15 +179,808 @@ public class SignedUpdateTests
     public async Task APlatformOrTargetMismatchIsRefusedAsync()
     {
         var key = TestKey.Create();
-        this.Install("1.0.2", BaseFiles(), key, target: "portable");
-        var otherTarget = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
-        var target = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: otherTarget)), key).StatusAsync(true, CancellationToken.None);
-        Assert.That(target.OfferProblem, Does.Contain("this folder is portable"), "U19");
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.6", BaseFiles(), key, target: hostTarget);
+        var portableOffer = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: "portable")), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(portableOffer.Available, Is.False);
+        Assert.That(portableOffer.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19: a per-OS folder never goes back to portable");
+
+        var otherPerOs = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: ForeignTarget())), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(otherPerOs.Available, Is.False);
+        Assert.That(otherPerOs.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19: nor to another system's package");
+
+        // I7 (i120): a portable folder takes only the per-OS release of this computer; another system's is refused, even
+        // one whose platform would pass the computer check (Linux of the other processor, for example).
+        this.Install("1.0.6", BaseFiles(), key, target: "portable");
+        foreach (var foreignTarget in new[] { "win-x64", "macos", "linux-x64", "linux-arm64" }.Where(t => t != hostTarget))
+        {
+            var foreignOffer = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: foreignTarget)), key).StatusAsync(true, CancellationToken.None);
+            Assert.That(foreignOffer.Available, Is.False, foreignTarget);
+            Assert.That(foreignOffer.OfferProblem, Does.Contain($"this folder is portable and this computer needs {hostTarget}"), foreignTarget);
+        }
+
+        var matchingPerOs = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: hostTarget)), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(matchingPerOs.OfferProblem, Is.Null);
+        Assert.That(matchingPerOs.Available, Is.True);
 
         this.Install("1.0.2", BaseFiles(), key, target: null);
         var foreign = OperatingSystem.IsMacOS() ? "linux-x64" : "osx-arm64";
         var platform = await this.Updater(new Hub(Release.Make("1.0.3", BaseFiles(), key, target: foreign)), key).StatusAsync(true, CancellationToken.None);
         Assert.That(platform.OfferProblem, Does.Contain("not this computer"), "U19");
+    }
+
+    [Test]
+    public void TheMacOsPackageFitsEveryMacAndNothingElse()
+    {
+        Assert.That(UpdatePaths.FitsThisComputer("macos", "multi"), Is.EqualTo(OperatingSystem.IsMacOS()));
+        Assert.That(UpdatePaths.FitsThisComputer("windows", "multi"), Is.False, "multi is the macOS package's only");
+        Assert.That(UpdatePaths.FitsThisComputer("portable", "multi"), Is.True);
+    }
+
+    [Test]
+    public async Task APortableFolderMovesToThisComputersPackageAndCanGoBackAsync()
+    {
+        var key = TestKey.Create();
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.6", PortableFiles(), key, target: "portable");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), """{"host":"settings"}""");
+        Directory.CreateDirectory(Path.Combine(this._save, "database"));
+        File.WriteAllText(Path.Combine(this._save, "database", "PG_VERSION"), "16");
+        File.WriteAllText(Path.Combine(this._root, "license.hnmo"), "host licence (not in any manifest)");
+
+        var release = Release.Make("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True, status.OfferProblem);
+        Assert.That(status.OfferSigned, Is.True);
+        var before = this.Snapshot();
+
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var otherSystems = PortableFiles().Keys.Where(p => !PerOsFiles(hostTarget).ContainsKey(p)).ToList();
+        Assert.That(plan.Removes, Is.EquivalentTo(otherSystems), "every file only the other systems need is taken away");
+        Assert.That(hub.Downloads, Does.Not.Contain("start-hnmo.sh"), "an unchanged file is not downloaded");
+
+        var moved = UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        foreach (var path in otherSystems)
+        {
+            Assert.That(File.Exists(Path.Combine(this._root, path)), Is.False, path);
+            Assert.That(File.Exists(Path.Combine(plan.BackupFolder, path)), Is.True, $"{path} is backed up");
+        }
+
+        foreach (var (path, spec) in PerOsFiles(hostTarget))
+        {
+            Assert.That(File.ReadAllText(Path.Combine(this._root, path)), Is.EqualTo(spec.Text), path);
+        }
+
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "manifest.json")), Is.EqualTo(release.Manifest));
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo(hostTarget), "the folder is now this computer's package");
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.7"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "hnmo-settings.json")), Is.EqualTo("""{"host":"settings"}"""), "U14");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "database", "PG_VERSION")), Is.EqualTo("16"), "U14");
+        Assert.That(File.Exists(Path.Combine(this._root, "license.hnmo")), Is.True);
+
+        // The new version didn't start: the installer puts every moved file back (the portable folder as it was).
+        UpdateApplier.PutBack(moved);
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "rollback: the portable folder, its manifest and signature are back");
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo("portable"));
+
+        // Installed again and started: the folders the other systems' runtimes leave empty go too.
+        var retry = this.Updater(new Hub(release), key);
+        Assert.That((await retry.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var again = (await retry.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        UpdateApplier.ApplyFiles(again, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(UpdateApplier.PruneEmptyFolders(this._root, again.Removes), Is.GreaterThan(0));
+        foreach (var rid in new[] { "win-x64", "linux-x64", "linux-arm64", "osx-arm64", "osx-x64" })
+        {
+            var kept = PerOsFiles(hostTarget).Keys.Any(p => p.StartsWith($"runtime/{rid}/", StringComparison.Ordinal));
+            Assert.That(Directory.Exists(Path.Combine(this._root, "runtime", rid)), Is.EqualTo(kept), rid);
+        }
+
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "database", "PG_VERSION")), Is.EqualTo("16"));
+    }
+
+    [Test]
+    public async Task AFolderThatIsAlreadyPerOsUpdatesAsBeforeAsync()
+    {
+        var key = TestKey.Create();
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var next = Changed(PerOsFiles(hostTarget), "server/app.dll", "dll v3");
+        var release = Release.Make("1.0.8", next, key, target: hostTarget);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        Assert.That(plan.Copies.Select(c => c.Path), Is.EquivalentTo(new[] { "server/app.dll", "version.json" }));
+        Assert.That(plan.Removes, Is.Empty);
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v3"));
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo(hostTarget));
+    }
+
+    [Test]
+    public void PruningKeepsFoldersWithHostFilesTheSaveFolderAndTheRoot()
+    {
+        Directory.CreateDirectory(Path.Combine(this._root, "runtime", "linux-x64", "shared"));
+        Directory.CreateDirectory(Path.Combine(this._root, "runtime", "osx-x64"));
+        File.WriteAllText(Path.Combine(this._root, "runtime", "osx-x64", "host-note.txt"), "mine");
+        Directory.CreateDirectory(Path.Combine(this._save, "empty"));
+        var count = UpdateApplier.PruneEmptyFolders(this._root, ["runtime/linux-x64/shared/a.dll", "runtime/osx-x64/dotnet", "save/empty/x", "../outside/x", "top.txt"]);
+        Assert.That(count, Is.EqualTo(2), "runtime/linux-x64/shared and runtime/linux-x64");
+        Assert.That(Directory.Exists(Path.Combine(this._root, "runtime", "linux-x64")), Is.False);
+        Assert.That(File.Exists(Path.Combine(this._root, "runtime", "osx-x64", "host-note.txt")), Is.True);
+        Assert.That(Directory.Exists(Path.Combine(this._save, "empty")), Is.True, "the save folder is never touched");
+        Assert.That(Directory.Exists(Path.Combine(this._root, "runtime")), Is.True, "runtime still holds osx-x64");
+        Assert.That(Directory.Exists(this._root), Is.True);
+    }
+
+    [Test]
+    public void TheInstallerRunsOnItsOwnCopyOfARuntimeInsideTheFolder()
+    {
+        // I7 local end-to-end test: the move from portable to win-x64 takes runtime/win-x64 away, and the installer ran
+        // on it (FileNotFoundException for System.Net.Security, no check of the new version, nothing put back).
+        var runtime = Path.Combine(this._root, "runtime", "win-x64");
+        Directory.CreateDirectory(Path.Combine(runtime, "host", "fxr", "10.0.15"));
+        Directory.CreateDirectory(Path.Combine(runtime, "shared", "Microsoft.NETCore.App", "10.0.15"));
+        File.WriteAllText(Path.Combine(runtime, "dotnet.exe"), "muxer");
+        File.WriteAllText(Path.Combine(runtime, "host", "fxr", "10.0.15", "hostfxr.dll"), "fxr");
+        File.WriteAllText(Path.Combine(runtime, "shared", "Microsoft.NETCore.App", "10.0.15", "System.Net.Security.dll"), "net");
+        var runner = Path.Combine(this._save, "updates", "runner");
+
+        var host = HnmoUpdater.PrepareRunnerHost(runner, this._root, Path.Combine(runtime, "dotnet.exe"));
+        Assert.That(host, Is.EqualTo(Path.Combine(runner, "dotnet", "dotnet.exe")));
+        Assert.That(File.ReadAllText(Path.Combine(runner, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.15", "System.Net.Security.dll")), Is.EqualTo("net"));
+        Assert.That(File.Exists(Path.Combine(runner, "dotnet", "host", "fxr", "10.0.15", "hostfxr.dll")), Is.True);
+        Directory.Delete(runtime, true);
+        Assert.That(File.Exists(host), Is.True, "the installer's runtime outlives the folder's");
+
+        var outside = Path.Combine(Path.GetTempPath(), "dotnet-elsewhere", "dotnet.exe");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(Path.Combine(this._save, "updates", "runner2"), this._root, outside), Is.EqualTo(outside), "a runtime outside the folder stays");
+        Assert.That(Directory.Exists(Path.Combine(this._save, "updates", "runner2")), Is.False);
+        var selfContained = Path.Combine(this._root, "web", "HNMO.exe");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(runner, this._root, selfContained), Is.EqualTo(selfContained), "a self-contained program copies itself already");
+        Assert.That(HnmoUpdater.PrepareRunnerHost(runner, this._root, null), Is.EqualTo("dotnet"));
+    }
+
+    [Test]
+    public async Task AnUpdateWhoseInstallerStoppedBeforeTheNewVersionRanIsUndoneAtTheNextStartAsync()
+    {
+        // SF1: the installer put the new version in place, started it and was killed (or the computer restarted) while it
+        // waited to see it run. The next start must put the old version back, although the installation itself was complete.
+        var key = TestKey.Create();
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.6", PortableFiles(), key, target: "portable");
+        var release = Release.Make("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var before = this.Snapshot(); // after the check, which keeps its state in the save folder
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+
+        // What RunAsync leaves when it dies in WaitForHnmoAsync: HNMO started, the complete installation, its journal and the
+        // marker, and no installer (its lock went with it, as on a kill or a restart).
+        var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"))!;
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.7"));
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None), "while the installer runs, it decides");
+        installer.Dispose();
+
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False, "the in-process undo leaves an installer's update to the installer path");
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.EqualTo(folder), "the next start finds the unconfirmed update");
+        UpdateApplier.RollBackFiles(this._root, folder);
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "the portable 1.0.6 folder is back");
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.True, "the journal and the marker go last (M1)");
+        Assert.That(UpdateApplier.RollBackFiles(this._root, folder), Is.GreaterThan(0), "a second way back (stopped after the first) puts back nothing new");
+        Assert.That(this.Snapshot(), Is.EqualTo(before));
+    }
+
+    [Test]
+    public void AWayBackWithAnInstallerRunningEndsTheStartUntilItsFilesAreBackAndStopsAfterTwoTries()
+    {
+        var folder = Path.Combine(this._save, "updates", "1.0.7");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "journal.jsonl"), string.Empty);
+        var marker = new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion, 1, "1.0.6", "1.0.7", Started: true, RollBackAttempts: 1);
+        UpdateApplier.WriteVerifyMarker(folder, marker);
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
+        {
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollingBack), "a start while it walks back ends");
+            UpdateApplier.WriteVerifyMarker(folder, marker with { FilesBack = true });
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None), "the old version it started runs");
+        }
+
+        UpdateApplier.WriteVerifyMarker(folder, marker);
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack), "one try failed: one more");
+        UpdateApplier.WriteVerifyMarker(folder, marker with { RollBackAttempts = 2 });
+        var (kind, found, foundMarker) = UpdateApplier.CheckPending(this._root);
+        Assert.That(kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "two tries failed: no loop (M2)");
+        var message = UpdateApplier.GaveUpMessage(this._root, found!, foundMarker!);
+        Assert.That(message, Does.Contain("1.0.7").And.Contain(Path.Combine("save", "updates", "1.0.7", "verify.json")).And.Contain("1.0.6"));
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")) && File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.True, "the state stays for recovery");
+        Assert.That(UpdateApplier.RollBackStoppedExitCode, Is.EqualTo(HNMO.Tray.TrayState.UpdateRollBackStoppedExitCode));
+        Assert.That(HNMO.Tray.TrayState.StoppedMessage(UpdateApplier.RollBackStoppedExitCode).LogFile, Is.EqualTo("update.log"));
+        Assert.That(HNMO.Tray.TrayState.StoppedMessage(1).LogFile, Is.EqualTo("launcher.log"));
+    }
+
+    [Test]
+    public async Task AWayBackThatFailsSaysSoAndLeavesItsStateAsync()
+    {
+        var folder = Path.Combine(this._save, "updates", "1.0.7");
+        Directory.CreateDirectory(folder);
+        var plan = new UpdatePlan(this._root, "1.0.6", "1.0.7", Path.Combine(folder, "files"), Path.Combine(folder, "backup"), [], [], null, 1, 2);
+        File.WriteAllText(Path.Combine(folder, "plan.json"), JsonSerializer.Serialize(plan));
+        File.WriteAllText(Path.Combine(folder, "journal.jsonl"), string.Empty);
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { RollBackAttempts = 1 });
+        UpdateApplier.RollBackFailureForTests = new IOException("disk gone");
+        try
+        {
+            Assert.That(await UpdateApplier.RollBackUnconfirmedAsync(folder, int.MaxValue), Is.EqualTo(1));
+        }
+        finally
+        {
+            UpdateApplier.RollBackFailureForTests = null;
+        }
+
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("failed (try 1 of 2)").And.Contain("disk gone"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("\u0022failed\u0022").Or.Contain("\"failed\""));
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")) && File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.True);
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack));
+    }
+
+    [Test]
+    public void AReleaseLauncherIgnoresTheTestSwitchThatMakesTheWayBackFail()
+    {
+        var previous = Environment.GetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS");
+        Environment.SetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS", "1");
+        try
+        {
+#if DEBUG
+            Assert.That(UpdateApplier.FailureFromEnvironment(), Is.Not.Null, "a Debug build honours it (end-to-end tests)");
+#else
+            Assert.That(UpdateApplier.FailureFromEnvironment(), Is.Null, "a shipped (Release) launcher never fails on purpose");
+#endif
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS", previous);
+        }
+    }
+
+    [Test]
+    public void AnInstallersLockTellsItRunsAndTwoStartsNeverLookAtOnce()
+    {
+        var runner = Path.Combine(this._save, "updates", "runner");
+        Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.False, "no installer yet");
+        var held = UpdateApplier.HoldRunnerLock(runner);
+        Assert.That(held, Is.Not.Null);
+        Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.True);
+        Assert.That(UpdateApplier.HoldRunnerLock(runner), Is.Null, "one installer at a time");
+        held!.Dispose();
+        Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.False, "its end (any end) lets go");
+
+        using var first = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero);
+        Assert.That(first, Is.Not.Null);
+        Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(300)), Is.Null, "a second start waits for the first (S3)");
+        Assert.That(UpdateApplier.TrayInstanceKey(this._root), Is.EqualTo(HNMO.Tray.TrayState.SingleInstanceKey(this._root)), "the tray the installer waits for");
+    }
+
+    [Test]
+    public async Task AConfirmedUpdateIsNeverUndoneEvenWhenItsJournalCantBeDeletedAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("An open file can be deleted on this system: the failed delete is a Windows case.");
+        }
+
+        // S2: the journal can't go (a scanner holds it) when the installer confirms the new version, then it stops.
+        using (new FileStream(Path.Combine(folder, "journal.jsonl"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            UpdateApplier.Confirm(plan);
+            Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.True);
+            Assert.That(UpdateApplier.ReadVerifyMarker(folder)!.Confirmed, Is.True, "the marker stays, saying confirmed");
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None));
+            Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+            Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+        }
+
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None), "the next start finishes the clean-up");
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False);
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+    }
+
+    [Test]
+    public void PuttingBackWaitsForAFileStillHeld()
+    {
+        var target = Path.Combine(this._root, "launcher", "Start HNMO.exe");
+        var backup = Path.Combine(this._save, "updates", "1.0.7", "backup", "launcher", "Start HNMO.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        File.WriteAllText(target, "new tray");
+        File.WriteAllText(backup, "old tray");
+        var held = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None);
+        UpdateApplier.LockedFileRetryDelay = TimeSpan.FromMilliseconds(100);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            await held.DisposeAsync().ConfigureAwait(false); // the tray ends
+        });
+        UpdateApplier.PutBack([(target, backup)]);
+        Assert.That(File.ReadAllText(target), Is.EqualTo("old tray"));
+    }
+
+    [Test]
+    public async Task TheNewVersionStartedByItsInstallerDoesNotRollItselfBackAndAConfirmedUpdateStaysAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+
+        // The installer still runs (holds its lock) and waits: the new version's own start must leave everything alone.
+        using var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"));
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.Null, "a running installer decides, not the version it started");
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+
+        // Seen running: confirmed. Nothing rolls it back afterwards, even with no installer around.
+        UpdateApplier.Confirm(plan);
+        installer!.Dispose();
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False);
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.Null);
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.3"));
+    }
+
+    [Test]
+    public void AConfirmedUpdateKeepsOneRollbackSetAndTheRunnerCopyGoesWhenNoUpdateIsInFlight()
+    {
+        var updates = Path.Combine(this._save, "updates");
+        foreach (var version in new[] { "1.0.5", "1.0.6", "1.0.7" })
+        {
+            Directory.CreateDirectory(Path.Combine(updates, version, "backup", "server"));
+            File.WriteAllText(Path.Combine(updates, version, "backup", "server", "app.dll"), version);
+        }
+
+        var plan = new UpdatePlan(this._root, "1.0.6", "1.0.7", Path.Combine(updates, "1.0.7", "files"), Path.Combine(updates, "1.0.7", "backup"), [], [], null, 1, 2);
+        var (_, oldBackups) = UpdateApplier.Confirm(plan);
+        Assert.That(oldBackups, Is.EqualTo(2));
+        Assert.That(Directory.Exists(Path.Combine(updates, "1.0.5", "backup")), Is.False);
+        Assert.That(Directory.Exists(Path.Combine(updates, "1.0.6", "backup")), Is.False);
+        Assert.That(File.Exists(Path.Combine(updates, "1.0.7", "backup", "server", "app.dll")), Is.True, "the one rollback set kept");
+
+        var copy = Path.Combine(updates, "runner", "dotnet");
+        Directory.CreateDirectory(copy);
+        File.WriteAllText(Path.Combine(copy, "dotnet.exe"), "muxer");
+        File.WriteAllText(Path.Combine(updates, "runner", "HNMO.dll"), "installer");
+        var inFlight = new UpdatePlan(this._root, "1.0.7", "1.0.8", Path.Combine(updates, "1.0.8", "files"), Path.Combine(updates, "1.0.8", "backup"), [], [], null, 1, 2);
+        UpdateApplier.WriteVerifyMarker(Path.Combine(updates, "1.0.8"), UpdateApplier.VerifyMarker.For(inFlight, started: true));
+        Assert.That(UpdateApplier.CleanUpRunnerRuntime(this._root), Is.False, "the installer of an update in flight runs on it");
+        Assert.That(File.Exists(Path.Combine(copy, "dotnet.exe")), Is.True);
+        File.Delete(Path.Combine(updates, "1.0.8", UpdateApplier.VerifyFileName));
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(updates, "runner")))
+        {
+            // M1: a way back whose marker went already (its last step) still runs on it until it ends.
+            Assert.That(UpdateApplier.CleanUpRunnerRuntime(this._root), Is.False, "an installer still runs on it");
+            Assert.That(File.Exists(Path.Combine(copy, "dotnet.exe")), Is.True);
+        }
+
+        Assert.That(UpdateApplier.CleanUpRunnerRuntime(this._root), Is.True);
+        Assert.That(Directory.Exists(copy), Is.False);
+        Assert.That(File.Exists(Path.Combine(updates, "runner", "HNMO.dll")), Is.True, "only the runtime copy goes");
+    }
+
+    [Test]
+    public async Task ANewVersionWhoseInstallerStoppedConfirmsItselfOnceItAnswersAsync()
+    {
+        // S-E: the installer died while it waited for the new version, which runs well. The new version confirms the update
+        // itself (no installer lock, both ports answer), so no later start goes back and loses the play since the update.
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+        var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"))!;
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        using var web = new FakeHnmo();
+        using var admin = new FakeHnmo();
+
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            Assert.That(await UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, admin.Port, soon.Token), Is.Null, "while its installer runs, the installer decides");
+        }
+
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.HeartbeatFileName)), Is.True, "it says how long it has run");
+        installer.Dispose();
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            Assert.That(await UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, FakeHnmo.FreePort(), soon.Token), Is.Null, "one port that doesn't answer: not confirmed");
+        }
+
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.EqualTo(folder), "not yet confirmed: a start would go back");
+        Assert.That(await UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, admin.Port, CancellationToken.None), Is.EqualTo(folder));
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")) || File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False, "confirmed and settled");
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None), "a later start keeps the update");
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("confirmed the update itself"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("done"));
+    }
+
+    [Test]
+    public async Task AStartThatFindsTheNewVersionRunningConfirmsItInsteadOfGoingBackAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+        plan = plan with { WebPort = FakeHnmo.FreePort(), AdminPort = FakeHnmo.FreePort() }; // never a real HNMO's ports
+        File.WriteAllText(Path.Combine(folder, "plan.json"), JsonSerializer.Serialize(plan));
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        Assert.That(UpdateApplier.ConfirmIfRunning(this._root, folder), Is.False, "nothing answers on its ports: it goes back");
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.EqualTo(folder));
+
+        using var web = new FakeHnmo(plan.WebPort);
+        using var admin = new FakeHnmo(plan.AdminPort);
+        Assert.That(UpdateApplier.ConfirmIfRunning(this._root, folder), Is.True);
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+    }
+
+    [Test]
+    public void ANewVersionThatRanLongEnoughIsToldByItsHeartbeatOrItsDatabase()
+    {
+        var folder = Path.Combine(this._save, "updates", "1.0.7");
+        Directory.CreateDirectory(folder);
+        var startedAt = DateTime.UtcNow.AddHours(-2);
+        var marker = new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion, 1, "1.0.6", "1.0.7", Started: true, StartedUtcTicks: startedAt.Ticks);
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker), Is.Null, "no sign it ran");
+
+        var heartbeat = Path.Combine(folder, UpdateApplier.HeartbeatFileName);
+        File.WriteAllText(heartbeat, startedAt.AddMinutes(2).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker), Is.Null, "two minutes: the save game from before comes back");
+        File.WriteAllText(heartbeat, startedAt.AddHours(1).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker), Is.Not.Null, "an hour: its save game stays");
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker with { StartedUtcTicks = 0 }), Is.Null, "an old marker without a start time: as before");
+
+        File.Delete(heartbeat);
+        var table = Path.Combine(this._save, "database", "base", "1", "16384");
+        Directory.CreateDirectory(Path.GetDirectoryName(table)!);
+        File.WriteAllText(table, "rows");
+        File.SetLastWriteTimeUtc(table, startedAt.AddMinutes(1));
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker), Is.Null);
+        File.SetLastWriteTimeUtc(table, startedAt.AddMinutes(40));
+        Assert.That(UpdateApplier.RanLongEnough(this._root, folder, marker), Does.Contain("database"), "its database was written long after it started");
+    }
+
+    [Test]
+    public async Task AWayBackKeepsTheSaveGameOfANewVersionThatRanAndRestoresAnOtherOnlyOnceAsync()
+    {
+        // S-E and N3. The way back after a dead installer: the save game from before the update comes back only when the
+        // new version can't have been played, and never twice.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { StartedUtcTicks = DateTime.UtcNow.AddHours(-3).Ticks });
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.HeartbeatFileName), DateTime.UtcNow.AddHours(-1).Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var requests = await this.RollBackWithStandInAsync(folder, plan);
+        Assert.That(requests, Has.None.Contain("/api/control/restore"), "it ran two hours: its save game stays");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("its save game stays"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("rolled-back"));
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False, "settled");
+
+        (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        requests = await this.RollBackWithStandInAsync(folder, plan);
+        Assert.That(requests.Count(r => r.Contains("/api/control/restore", StringComparison.Ordinal)), Is.EqualTo(1), "it never ran for long: the save game from before comes back");
+
+        (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = true, RollBackAttempts = 1 });
+        requests = await this.RollBackWithStandInAsync(folder, plan);
+        Assert.That(requests, Has.None.Contain("/api/control/restore"), "restored once already (N3)");
+
+        // Decided when the files went back, before the old version wrote its database: a later try keeps the decision.
+        (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, NewVersionRan = "it ran until yesterday" });
+        requests = await this.RollBackWithStandInAsync(folder, plan);
+        Assert.That(requests, Has.None.Contain("/api/control/restore"));
+    }
+
+    [Test]
+    public void AMarkerThatCantBeReadNeverLetsAStartGoOnSilently()
+    {
+        // S-A and N5: a journal with a damaged marker goes back (a new marker from the plan, the try counted); without a
+        // plan, or with a marker of a newer format, the start stops with advice that works.
+        var (folder, _) = this.UnconfirmedUpdate();
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.VerifyFileName), "{ damaged");
+        var (kind, found, marker) = UpdateApplier.CheckPending(this._root);
+        Assert.That(kind, Is.EqualTo(UpdateApplier.PendingKind.RollBack));
+        Assert.That(found, Is.EqualTo(folder));
+        Assert.That(marker, Is.Not.Null);
+        Assert.That(marker!.Started && marker.RollBackAttempts == 0, Is.True, "started (the save game step is weighed), no try counted yet");
+        Assert.That(UpdateApplier.ReadVerifyMarker(folder), Is.EqualTo(marker), "the new marker is on the disk");
+
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.VerifyFileName), "{ damaged");
+        File.Delete(Path.Combine(folder, "plan.json"));
+        (kind, found, marker) = UpdateApplier.CheckPending(this._root);
+        Assert.That(kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp));
+        Assert.That(marker, Is.Null);
+        Assert.That(UpdateApplier.GaveUpMessage(this._root, found!, marker), Does.Contain("without " + Path.Combine("save", "updates")));
+
+        UpdateApplier.WriteVerifyMarker(folder, new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion + 1, 1, "1.0.6", "1.0.7", Started: true));
+        Assert.That(UpdateApplier.ReadVerifyMarkerState(folder).State, Is.EqualTo(UpdateApplier.MarkerState.Newer));
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "a newer format is never rewritten nor undone");
+        Assert.That(File.ReadAllText(Path.Combine(folder, UpdateApplier.VerifyFileName)), Does.Contain("\"Version\":2"));
+        Assert.That(Directory.GetFiles(folder, "*.tmp"), Is.Empty, "the marker is written whole");
+
+        File.Delete(Path.Combine(folder, "journal.jsonl"));
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.VerifyFileName), "{ damaged");
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None), "no journal: nothing to undo");
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+    }
+
+    [Test]
+    public void TheGaveUpAdviceKeepsTheUpdateStateOutOfAFreshFolder()
+    {
+        var folder = Path.Combine(this._save, "updates", "1.0.7");
+        var marker = new UpdateApplier.VerifyMarker(UpdateApplier.VerifyMarker.CurrentVersion, 1, "1.0.6", "1.0.7", Started: true, RollBackAttempts: 2);
+        var message = UpdateApplier.GaveUpMessage(this._root, folder, marker);
+        Assert.That(message, Does.Contain("RollBackAttempts to 0").And.Contain("fresh HNMO 1.0.6").And.Contain("without " + Path.Combine("save", "updates")));
+    }
+
+    [Test]
+    public void TwoWaysBackStoppedAfterTheFilesWereBackFinishTheCleanUpInsteadOfStoppingEveryStart()
+    {
+        // S-D: only the save game step failed twice; the old files are back. The start settles and goes on.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { RollBackAttempts = UpdateApplier.MaxRollBackAttempts, FilesBack = true });
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.None));
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")) || File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("rolled-back").And.Contain("control page"));
+
+        (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { RollBackAttempts = UpdateApplier.MaxRollBackAttempts });
+        Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "files not back: still stops (M2)");
+    }
+
+    [Test]
+    public void StartsEndedUnderAnInstallerAreCappedAndAStartNeverRunsWhileFilesAreSwapped()
+    {
+        // N6 and N4: while an installer swaps the files, a start ends; a lock that never goes stops it after a few starts.
+        var (folder, plan) = this.UnconfirmedUpdate();
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: false));
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
+        {
+            for (var start = 1; start <= UpdateApplier.MaxRollingBackStarts; start++)
+            {
+                Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.Installing), $"start {start}");
+            }
+
+            var (kind, found, marker) = UpdateApplier.CheckPending(this._root);
+            Assert.That(kind, Is.EqualTo(UpdateApplier.PendingKind.GaveUp), "the lock looks stuck");
+            Assert.That(UpdateApplier.GaveUpMessage(this._root, found!, marker), Does.Contain("can't be checked").And.Contain("Restart the computer"));
+        }
+
+        UpdateApplier.CheckPending(this._root);
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.EndedStartsFileName)), Is.False, "the count starts again once no installer runs");
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true) with { RollBackAttempts = 1 });
+        using (UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner")))
+        {
+            Assert.That(UpdateApplier.CheckPending(this._root).Kind, Is.EqualTo(UpdateApplier.PendingKind.RollingBack));
+        }
+    }
+
+    [Test]
+    public void TheInstallersLockCheckNeverCollidesWithAnotherCheckOrTheInstaller()
+    {
+        // S-C: the check opens the lock file shared; the installer tries again for a few seconds.
+        var runner = Path.Combine(this._save, "updates", "runner");
+        Directory.CreateDirectory(runner);
+        var lockFile = Path.Combine(runner, UpdateApplier.RunnerLockFileName);
+        File.WriteAllText(lockFile, string.Empty);
+        var check = new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.False, "two checks at once: both see no installer");
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+            check.Dispose();
+        });
+        using var held = UpdateApplier.HoldRunnerLock(runner);
+        Assert.That(held, Is.Not.Null, "the installer met a check and took its lock once the check ended");
+        Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.True);
+    }
+
+    [Test]
+    public async Task AnInstallerWithoutItsLockInstallsNothingAndStartsHnmoAgainAsync()
+    {
+        var (folder, plan) = this.UnconfirmedUpdate();
+        File.Delete(Path.Combine(folder, "journal.jsonl"));
+        var started = 0;
+        UpdateApplier.StartHnmoForTests = _ => started++;
+        try
+        {
+            Assert.That(await UpdateApplier.AbandonUpdateAsync(Path.Combine(folder, "plan.json"), int.MaxValue), Is.EqualTo(1));
+        }
+        finally
+        {
+            UpdateApplier.StartHnmoForTests = null;
+        }
+
+        Assert.That(started, Is.EqualTo(1), "the HNMO that stopped for the update runs again");
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False, "nothing was installed");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("nothing was installed"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("failed"));
+    }
+
+    /// <summary>An update installed and never confirmed, with an empty journal (nothing to put back) and a backup zip.</summary>
+    private (string Folder, UpdatePlan Plan) UnconfirmedUpdate()
+    {
+        var folder = Path.Combine(this._save, "updates", "1.0.7");
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, true);
+        }
+
+        Directory.CreateDirectory(folder);
+        var plan = new UpdatePlan(this._root, "1.0.6", "1.0.7", Path.Combine(folder, "files"), Path.Combine(folder, "backup"), [], [], "before-1.0.7.zip", FakeHnmo.FreePort(), FakeHnmo.FreePort());
+        File.WriteAllText(Path.Combine(folder, "plan.json"), JsonSerializer.Serialize(plan));
+        File.WriteAllText(Path.Combine(folder, "journal.jsonl"), string.Empty);
+        return (folder, plan);
+    }
+
+    /// <summary>Runs the way back with a stand-in HNMO on the plan's ports; returns the requests it got.</summary>
+    private async Task<List<string>> RollBackWithStandInAsync(string folder, UpdatePlan plan)
+    {
+        FakeHnmo? web = null, admin = null;
+        UpdateApplier.StartHnmoForTests = _ =>
+        {
+            web = new FakeHnmo(plan.WebPort);
+            admin = new FakeHnmo(plan.AdminPort);
+        };
+        try
+        {
+            Assert.That(await UpdateApplier.RollBackUnconfirmedAsync(folder, int.MaxValue), Is.EqualTo(0));
+            return web?.Requests.ToList() ?? [];
+        }
+        finally
+        {
+            UpdateApplier.StartHnmoForTests = null;
+            web?.Dispose();
+            admin?.Dispose();
+        }
+    }
+
+    /// <summary>A stand-in for a running HNMO: answers every request with 200 and keeps its request lines.</summary>
+    private sealed class FakeHnmo : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _stop = new();
+
+        public FakeHnmo(int port = 0)
+        {
+            this._listener = new TcpListener(IPAddress.Loopback, port);
+            this._listener.Start();
+            this.Port = ((IPEndPoint)this._listener.LocalEndpoint).Port;
+            _ = Task.Run(this.ServeAsync);
+        }
+
+        public int Port { get; }
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> Requests { get; } = new();
+
+        public static int FreePort()
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
+        }
+
+        public void Dispose()
+        {
+            this._stop.Cancel();
+            this._listener.Stop();
+        }
+
+        private async Task ServeAsync()
+        {
+            while (!this._stop.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await this._listener.AcceptTcpClientAsync(this._stop.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+                {
+                    return;
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    using (client)
+                    {
+                        try
+                        {
+                            var stream = client.GetStream();
+                            var reader = new StreamReader(stream, Encoding.ASCII);
+                            var line = await reader.ReadLineAsync().ConfigureAwait(false) ?? string.Empty;
+                            this.Requests.Enqueue(line);
+                            var length = 0;
+                            string? header;
+                            while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync().ConfigureAwait(false)))
+                            {
+                                if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    length = int.Parse(header["Content-Length:".Length..].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                                }
+                            }
+
+                            if (length > 0)
+                            {
+                                await reader.ReadAsync(new char[length], 0, length).ConfigureAwait(false);
+                            }
+
+                            var answer = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                            await stream.WriteAsync(answer).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
+                        {
+                            // the client went
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    [Test]
+    public void TheWindowsX64PackageFitsWindowsOnArm64()
+    {
+        Assert.That(UpdatePaths.Fits("windows", "x64", "windows", System.Runtime.InteropServices.Architecture.Arm64), Is.True, "x64 emulation");
+        Assert.That(UpdatePaths.Fits("windows", "x64", "windows", System.Runtime.InteropServices.Architecture.X64), Is.True);
+        Assert.That(UpdatePaths.Fits("linux", "x64", "linux", System.Runtime.InteropServices.Architecture.Arm64), Is.False, "no emulation assumed on Linux");
+        Assert.That(UpdatePaths.Fits("windows", "x64", "linux", System.Runtime.InteropServices.Architecture.X64), Is.False);
+        Assert.That(UpdatePaths.Fits("windows", "arm64", "windows", System.Runtime.InteropServices.Architecture.X64), Is.False);
+        Assert.That(UpdatePaths.Fits("macos", "multi", "macos", System.Runtime.InteropServices.Architecture.Arm64), Is.True);
+        Assert.That(UpdatePaths.Fits("macos", "multi", "windows", System.Runtime.InteropServices.Architecture.Arm64), Is.False);
+        Assert.That(UpdatePaths.Fits("portable", "multi", "linux", System.Runtime.InteropServices.Architecture.Arm64), Is.True);
+    }
+
+    [Test]
+    public void TheInstallerDropsEveryRuntimeOverride()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["DOTNET_ROOT"] = "a", ["DOTNET_ROOT_X64"] = "b", ["DOTNET_ROOT_ARM64"] = "c", ["PATH"] = "keep",
+        };
+        HnmoUpdater.RemoveRuntimeOverrides(environment);
+        Assert.That(environment.Keys, Is.EquivalentTo(new[] { "PATH" }));
     }
 
     [Test]
@@ -525,6 +1318,60 @@ public class SignedUpdateTests
         ["server/appsettings.json"] = new("""{"package":"default"}"""),
     };
 
+    /// <summary>A portable folder: every system's .NET runtime and PostgreSQL (package-hnmo.sh portable).</summary>
+    private static Dictionary<string, FileSpec> PortableFiles() => new(StringComparer.Ordinal)
+    {
+        ["server/app.dll"] = new("dll v1"),
+        ["web/HNMO.dll"] = new("portable web"),
+        ["runtime/win-x64/dotnet.exe"] = new("win-rt"),
+        ["runtime/win-x64/shared/Microsoft.NETCore.App/10.0.0/coreclr.dll"] = new("win-coreclr"),
+        ["runtime/linux-x64/dotnet"] = new("linux-x64-rt", Exec: true),
+        ["runtime/linux-arm64/dotnet"] = new("linux-arm64-rt", Exec: true),
+        ["runtime/osx-arm64/dotnet"] = new("osx-arm64-rt", Exec: true),
+        ["runtime/osx-x64/dotnet"] = new("osx-x64-rt", Exec: true),
+        ["postgres/bin/pg_ctl.exe"] = new("windows postgres"),
+        ["postgres/linux-x64/bin/pg_ctl"] = new("linux-x64 postgres", Exec: true),
+        ["postgres/linux-arm64/bin/pg_ctl"] = new("linux-arm64 postgres", Exec: true),
+        ["postgres/osx-arm64/bin/pg_ctl"] = new("osx-arm64 postgres", Exec: true),
+        ["postgres/osx-x64/bin/pg_ctl"] = new("osx-x64 postgres", Exec: true),
+        ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
+    };
+
+    /// <summary>The next version as one system's package (package-hnmo.sh win-x64 | macos | linux-x64 | linux-arm64).</summary>
+    private static Dictionary<string, FileSpec> PerOsFiles(string target)
+    {
+        var files = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
+        {
+            ["server/app.dll"] = new("dll v2"),
+            ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
+        };
+        switch (target)
+        {
+            case "win-x64":
+                files["web/HNMO.exe"] = new("self-contained web");
+                files["server/HNMO.Startup.exe"] = new("self-contained server");
+                files["postgres/bin/pg_ctl.exe"] = new("windows postgres");
+                break;
+            case "macos":
+                files["web/HNMO.dll"] = new("portable web");
+                files["runtime/osx-arm64/dotnet"] = new("osx-arm64-rt", Exec: true);
+                files["runtime/osx-x64/dotnet"] = new("osx-x64-rt", Exec: true);
+                files["postgres/osx-arm64/bin/pg_ctl"] = new("osx-arm64 postgres", Exec: true);
+                files["postgres/osx-x64/bin/pg_ctl"] = new("osx-x64 postgres", Exec: true);
+                break;
+            default:
+                files["web/HNMO"] = new("self-contained web", Exec: true);
+                files["server/HNMO.Startup"] = new("self-contained server", Exec: true);
+                files[$"postgres/{target}/bin/pg_ctl"] = new($"{target} postgres", Exec: true);
+                break;
+        }
+
+        return files;
+    }
+
+    /// <summary>A per-OS target that is not this computer's.</summary>
+    private static string ForeignTarget() => HnmoUpdater.CurrentHostTarget() == "win-x64" ? "linux-x64" : "win-x64";
+
     private static Dictionary<string, FileSpec> Changed(Dictionary<string, FileSpec> files, string path, string text)
     {
         var copy = new Dictionary<string, FileSpec>(files, StringComparer.Ordinal) { [path] = new(text, files.TryGetValue(path, out var old) && old.Exec) };
@@ -623,6 +1470,7 @@ public class SignedUpdateTests
             var (platform, arch) = target switch
             {
                 "portable" => ("portable", "multi"),
+                "macos" => ("macos", "multi"),
                 _ => (target.Split('-')[0] switch { "win" => "windows", "osx" => "macos", var s => s }, target.Split('-')[1]),
             };
             var metadata = withMetadata ? new JsonObject

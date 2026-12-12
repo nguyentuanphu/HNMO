@@ -73,6 +73,8 @@ def platform_of(target: str) -> tuple[str, str]:
     """The system and processor a package target runs on (portable: every supported one)."""
     if target == 'portable':
         return 'portable', 'multi'
+    if target == 'macos':
+        return 'macos', 'multi'
     system, _, arch = target.partition('-')
     names = {'win': 'windows', 'linux': 'linux', 'osx': 'macos', 'linux-musl': 'linux-musl'}
     return names.get(system, system), (arch or 'unknown')

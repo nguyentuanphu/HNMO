@@ -49,7 +49,26 @@ if [ -z "$foreground" ]; then
     fi
   fi
   HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
-  echo $! > save/hnmo.pid
+  child=$!
+  echo "$child" > save/hnmo.pid
+  # A start that finds an update it can't go back from by itself stops at once with exit code 75 (its message is in
+  # save/logs): with an update in the folder, watch the start for a few seconds and say so here.
+  if [ -d save/updates ]; then
+    ticks=$(( ${HNMO_START_WATCH_SECONDS:-10} * 5 ))
+    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
+    if ! kill -0 "$child" 2>/dev/null; then
+      status=0
+      wait "$child" || status=$?
+      if [ "$status" -eq 75 ]; then
+        rm -f save/hnmo.pid
+        echo "HNMO did not start: it could not go back from an update by itself." >&2
+        echo "HNMO chưa khởi động: không tự quay lại được từ một bản cập nhật." >&2
+        grep -v '^[[:space:]]*$' save/logs/console.log 2>/dev/null | tail -n 3 >&2 || true
+        echo "What to do: save/logs/update.log. / Cách xử lý: xem save/logs/update.log." >&2
+        exit 75
+      fi
+    fi
+  fi
   echo "HNMO is starting in the background; the game opens in your browser."
   echo "Log: the admin panel's \"Server log\" (or save/logs). Stop: \"Stop HNMO\" there, or ./stop-hnmo.sh."
   echo "HNMO đang khởi động chạy nền; game sẽ mở trong trình duyệt. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
