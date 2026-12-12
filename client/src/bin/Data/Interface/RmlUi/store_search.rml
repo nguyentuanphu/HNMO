@@ -1,0 +1,55 @@
+<rml>
+<head>
+	<title>Personal Store Search</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="store_search.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="store_search">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{search_label}}</span></div>
+			<input type="text" maxlength="40" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-event-click="store_search_go">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{search_button}}</span>
+				</div>
+			</div>
+			<div class="s9-note" data-if="status_text != ''">
+				<span class="sharp-text" data-class-s9-error="status_error" data-class-s9-muted="!status_error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
+			</div>
+			<div class="s9-note" data-if="!searched">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{intro_text}}</span>
+			</div>
+			<div class="s9-note" data-if="searched && results.size == 0">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
+			</div>
+			<div class="s9-line" data-if="more_text != ''">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{more_text}}</span>
+			</div>
+			<div class="s9-list scroll-pane">
+				<div class="s9-row" data-for="s : results">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-class-s9-excellent="s.excellent" data-style-font-size="text_px + 'px'">{{s.name}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{s.where}}</span></div>
+					<div class="s9-btn-row" data-if="s.nearby">
+						<div class="s9-btn" data-event-click="store_search_open(s.seller_id)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{inspect_label}}</span>
+						</div>
+					</div>
+					<div class="s9-line" data-if="!s.nearby"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{walk_label}}</span></div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="store_search_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="store_search_exit"></div>
+	</div>
+</body>
+</rml>

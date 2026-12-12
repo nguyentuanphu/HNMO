@@ -221,3 +221,12 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/Skills/SkillIconAtlas.cpp
         ${CMAKE_SOURCE_DIR}/src/source/UI/HUD/Skills/MasterSkillTreeLayout.cpp
 )
+
+# The Season 9 server feature packets (Gremory Case, matching, store search): game-free, with nlohmann/json.
+mu_add_test(
+    NAME test_s9_server_features
+    SOURCES
+        test_s9_server_features.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/SeasonNine/S9ServerFeatures.cpp
+)
+target_include_directories(test_s9_server_features PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

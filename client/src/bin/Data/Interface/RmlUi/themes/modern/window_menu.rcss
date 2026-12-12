@@ -73,3 +73,23 @@
 .lines .line:nth-child(3) { top: 73px; }
 .lines .line:nth-child(4) { top: 93px; }
 .lines .line:nth-child(5) { top: 113px; }
+
+/* The Season 9 box (S9 Realm only, window_menu.rml): four rows right above the six, 106 tall, so
+   it ends where #panel starts (284). */
+#s9_panel {
+	position: absolute;
+	left: 528px;
+	top: 178px;
+	width: 112px;
+	height: 106px;
+	font-family: "token(font-body)";
+	background-color: token(surface-panel);
+	border: 1px token(border-frame);
+	pointer-events: auto;
+}
+.s9-back, .s9-frame-up, .s9-frame-middle, .s9-frame-down { display: none; }
+.s9-rows { position: absolute; left: 0; top: 20px; width: 112px; }
+.s9-lines { position: static; }
+.s9-lines .line:nth-child(1) { top: 33px; }
+.s9-lines .line:nth-child(2) { top: 53px; }
+.s9-lines .line:nth-child(3) { top: 73px; }

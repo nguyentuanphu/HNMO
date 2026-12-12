@@ -9648,4 +9648,181 @@
   <data name="Tormented Square" xml:space="preserve">
     <value>Tormented Square</value>
   </data>
+  <data name="S9 Gremory Title" xml:space="preserve">
+    <value>Gremory Case</value>
+  </data>
+  <data name="S9 Gremory Hint" xml:space="preserve">
+    <value>Event rewards are held here temporarily before claiming into your inventory.</value>
+  </data>
+  <data name="S9 Gremory Character" xml:space="preserve">
+    <value>Character</value>
+  </data>
+  <data name="S9 Gremory Account" xml:space="preserve">
+    <value>Account</value>
+  </data>
+  <data name="S9 Gremory Claim" xml:space="preserve">
+    <value>Claim</value>
+  </data>
+  <data name="S9 Gremory Claiming" xml:space="preserve">
+    <value>Claiming...</value>
+  </data>
+  <data name="S9 Gremory Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="S9 Gremory Empty" xml:space="preserve">
+    <value>No unclaimed rewards in this storage.</value>
+  </data>
+  <data name="S9 Loading" xml:space="preserve">
+    <value>Loading...</value>
+  </data>
+  <data name="S9 Gremory Load Failed" xml:space="preserve">
+    <value>The Gremory Case could not be loaded.</value>
+  </data>
+  <data name="S9 Gremory Claim Timeout" xml:space="preserve">
+    <value>No answer from the server. Check the list and try again.</value>
+  </data>
+  <data name="S9 Gremory Claim Failed" xml:space="preserve">
+    <value>The reward could not be claimed.</value>
+  </data>
+  <data name="S9 Gremory No Expiry" xml:space="preserve">
+    <value>No expiry</value>
+  </data>
+  <data name="S9 Gremory Expired" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="S9 Gremory Days Left" xml:space="preserve">
+    <value>%dd %dh left</value>
+  </data>
+  <data name="S9 Gremory Hours Left" xml:space="preserve">
+    <value>%dh %dm left</value>
+  </data>
+  <data name="S9 Gremory Minutes Left" xml:space="preserve">
+    <value>%dm left</value>
+  </data>
+  <data name="S9 Gremory Bound" xml:space="preserve">
+    <value>Bound</value>
+  </data>
+  <data name="S9 Matching Title" xml:space="preserve">
+    <value>Party / Guild Matching</value>
+  </data>
+  <data name="S9 Matching Party Tab" xml:space="preserve">
+    <value>Party Matching</value>
+  </data>
+  <data name="S9 Matching Guild Tab" xml:space="preserve">
+    <value>Guild Matching</value>
+  </data>
+  <data name="S9 Search" xml:space="preserve">
+    <value>Search</value>
+  </data>
+  <data name="S9 Matching Search Label" xml:space="preserve">
+    <value>Search title, leader or guild:</value>
+  </data>
+  <data name="S9 Matching Listing Title Label" xml:space="preserve">
+    <value>Title of your listing:</value>
+  </data>
+  <data name="S9 Matching Level Label" xml:space="preserve">
+    <value>Level range:</value>
+  </data>
+  <data name="S9 Matching Post" xml:space="preserve">
+    <value>Post My Listing</value>
+  </data>
+  <data name="S9 Matching Posted" xml:space="preserve">
+    <value>Your listing is on the board.</value>
+  </data>
+  <data name="S9 Matching Own Listing" xml:space="preserve">
+    <value>Your listing is on the board. Requests to join:</value>
+  </data>
+  <data name="S9 Matching Remove" xml:space="preserve">
+    <value>Remove my listing</value>
+  </data>
+  <data name="S9 Matching No Requests" xml:space="preserve">
+    <value>No requests yet.</value>
+  </data>
+  <data name="S9 Matching Accept" xml:space="preserve">
+    <value>Accept</value>
+  </data>
+  <data name="S9 Matching Decline" xml:space="preserve">
+    <value>Decline</value>
+  </data>
+  <data name="S9 Matching Yours" xml:space="preserve">
+    <value>Yours</value>
+  </data>
+  <data name="S9 Matching Cancel Request" xml:space="preserve">
+    <value>Cancel request</value>
+  </data>
+  <data name="S9 Matching Join" xml:space="preserve">
+    <value>Ask to join</value>
+  </data>
+  <data name="S9 Matching Empty" xml:space="preserve">
+    <value>No matching listings found.</value>
+  </data>
+  <data name="S9 Store Search Title" xml:space="preserve">
+    <value>Personal Store Search</value>
+  </data>
+  <data name="S9 Store Search Intro" xml:space="preserve">
+    <value>Search every open personal store on this server by item name. To buy, walk to the store.</value>
+  </data>
+  <data name="S9 Store Search Label" xml:space="preserve">
+    <value>Item name:</value>
+  </data>
+  <data name="S9 Store Search Too Short" xml:space="preserve">
+    <value>Type at least 2 characters.</value>
+  </data>
+  <data name="S9 Store Search None" xml:space="preserve">
+    <value>No open store sells that item.</value>
+  </data>
+  <data name="S9 Store Search Showing" xml:space="preserve">
+    <value>Showing %d of %d. Search more exactly to see the rest.</value>
+  </data>
+  <data name="S9 Store Search Inspect" xml:space="preserve">
+    <value>Inspect</value>
+  </data>
+  <data name="S9 Store Search Walk" xml:space="preserve">
+    <value>Walk there to buy</value>
+  </data>
+  <data name="S9 Event Inventory Title" xml:space="preserve">
+    <value>Event Inventory &amp; MU Rummy</value>
+  </data>
+  <data name="S9 Menu Gremory" xml:space="preserve">
+    <value>Gremory Case</value>
+  </data>
+  <data name="S9 Menu Matching" xml:space="preserve">
+    <value>Matching</value>
+  </data>
+  <data name="S9 Menu Store Search" xml:space="preserve">
+    <value>Store Search</value>
+  </data>
+  <data name="S9 Menu Event Inventory" xml:space="preserve">
+    <value>Event Inventory</value>
+  </data>
+  <data name="S9 Event Inventory Section" xml:space="preserve">
+    <value>Event Inventory</value>
+  </data>
+  <data name="S9 Coming Soon" xml:space="preserve">
+    <value>Coming soon</value>
+  </data>
+  <data name="S9 Event Inventory Coming Soon" xml:space="preserve">
+    <value>The event inventory is not on the server yet; event items go to your bag.</value>
+  </data>
+  <data name="S9 Rummy Hint" xml:space="preserve">
+    <value>MU Rummy uses the server's /rummy commands, when the host turned them on. Your hand and score show in the chat.</value>
+  </data>
+  <data name="S9 Rummy Status" xml:space="preserve">
+    <value>Check Status</value>
+  </data>
+  <data name="S9 Rummy Combine" xml:space="preserve">
+    <value>Combine Pieces</value>
+  </data>
+  <data name="S9 Rummy Start" xml:space="preserve">
+    <value>Start Game</value>
+  </data>
+  <data name="S9 Rummy Finish" xml:space="preserve">
+    <value>Finish &amp; Claim</value>
+  </data>
+  <data name="S9 Rummy Select" xml:space="preserve">
+    <value>Select 3 hand slots (1-5) to match:</value>
+  </data>
+  <data name="S9 Rummy Match" xml:space="preserve">
+    <value>Match Selected 3 Cards</value>
+  </data>
 </root>

@@ -88,6 +88,10 @@
 #include "UI/Dialogs/GenericMenuDialog.h"
 #include "UI/Windows/MuunWindow.h"
 #include "UI/Windows/PentagramWindow.h"
+#include "UI/Windows/GremoryCaseWindow.h"
+#include "UI/Windows/EventInventoryWindow.h"
+#include "UI/Windows/MatchingWindow.h"
+#include "UI/Windows/StoreSearchWindow.h"
 
 namespace mu::ui::window
 {
@@ -232,10 +236,18 @@ namespace mu::ui::window
         CGenericMenuDialog* m_pGenericMenuDialog;
         CMuunWindow* m_pNewMuunWindow;
         CPentagramWindow* m_pNewPentagramWindow;
+        CGremoryCaseWindow* m_pNewGremoryCaseWindow;
+        CEventInventoryWindow* m_pNewEventInventoryWindow;
+        CMatchingWindow* m_pNewMatchingWindow;
+        CStoreSearchWindow* m_pNewStoreSearchWindow;
 
         bool CreateChatCommandWindow();
 
     public:
+        // The Season 9 server feature answers (Gremory Case F5 62/64/66, matching F5 68/69, store search F5 6B):
+        // true when one of their windows took the packet.
+        bool HandleSeasonNineFeaturePacket(const BYTE* data, int32_t size);
+
         CChatInputBox* GetUI_NewChatInputBox() const;
         CChatLogWindow* GetUI_NewChatLogWindow() const;
         CSystemLogWindow* GetUI_NewSystemLogWindow() const;

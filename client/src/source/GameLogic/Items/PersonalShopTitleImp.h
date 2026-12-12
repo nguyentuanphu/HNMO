@@ -99,6 +99,14 @@ public:
     void GetShopTitle(CHARACTER* pPlayer, std::wstring& title);
     void GetShopTitleSummary(CHARACTER* pPlayer, std::wstring& summary);
 
+    struct OpenStoreInfo
+    {
+        int key = 0;
+        std::wstring seller;
+        std::wstring title;
+    };
+    void GetOpenStores(std::vector<OpenStoreInfo>& out) const;
+
     DWORD GetShopTextColor(CHARACTER* pPlayer);
     DWORD GetShopText2Color(CHARACTER* pPlayer);
     DWORD GetShopBGColor(CHARACTER* pPlayer);

@@ -2734,3 +2734,47 @@ void PacketFunctions_ClientToServer::SendHnmoGiftBoxRequest(uint32_t requestId, 
 
     dotnet_SendHnmoGiftBoxRequest(this->GetHandle(), requestId, json);
 }
+
+void PacketFunctions_ClientToServer::SendHnmoGremoryCaseRequest()
+{
+    static const auto dotnet_SendHnmoGremoryCaseRequest = LoadManagedSymbol<::SendHnmoGremoryCaseRequest>("SendHnmoGremoryCaseRequest");
+    if (!dotnet_SendHnmoGremoryCaseRequest)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoGremoryCaseRequest(this->GetHandle());
+}
+
+void PacketFunctions_ClientToServer::SendHnmoGremoryCaseClaim(const BYTE* rewardId, uint32_t rewardIdByteLength, uint32_t authCode)
+{
+    static const auto dotnet_SendHnmoGremoryCaseClaim = LoadManagedSymbol<::SendHnmoGremoryCaseClaim>("SendHnmoGremoryCaseClaim");
+    if (!dotnet_SendHnmoGremoryCaseClaim)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoGremoryCaseClaim(this->GetHandle(), rewardId, rewardIdByteLength, authCode);
+}
+
+void PacketFunctions_ClientToServer::SendHnmoMatchingCommand(const char16_t* json)
+{
+    static const auto dotnet_SendHnmoMatchingCommand = LoadManagedSymbol<::SendHnmoMatchingCommand>("SendHnmoMatchingCommand");
+    if (!dotnet_SendHnmoMatchingCommand)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoMatchingCommand(this->GetHandle(), json);
+}
+
+void PacketFunctions_ClientToServer::SendHnmoStoreSearchRequest(const char16_t* query)
+{
+    static const auto dotnet_SendHnmoStoreSearchRequest = LoadManagedSymbol<::SendHnmoStoreSearchRequest>("SendHnmoStoreSearchRequest");
+    if (!dotnet_SendHnmoStoreSearchRequest)
+    {
+        return;
+    }
+
+    dotnet_SendHnmoStoreSearchRequest(this->GetHandle(), query);
+}
