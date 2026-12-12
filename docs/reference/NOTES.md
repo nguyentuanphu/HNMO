@@ -352,7 +352,7 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 **Web end-to-end fixtures:**
 - `test5`'s first character is a level 51 Dark Knight with base stats, 250 unspent points, a Small Axe +0 and not always full life (110 of 212 at the start of one run). North of Lorencia (cells x 135-240, y 20-88) stand 45 Bull Fighters and 20 Budge Dragons.
 - `quest3`'s first character is a level 400 Dark Knight with an excellent Kris +13 and Tomahawk +13 (`TestAccounts/Quest400.cs`), in Devias; no other web spec uses `quest3`.
-- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view.
+- After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view. Cause found and fixed in `fix/db-pool-and-move-rubberband`: see "Facts checked 13 Dec 2026" below.
 - The character-stage delete test's lost click (CI: slot 4 never "selected") did not happen locally: 15 of 15 runs, and 10 of 10 with the CPU slowed down 10 times (CDP `Emulation.setCPUThrottlingRate`); in every run the point clicked was over the canvas and `slotAt` found slot 4.
 
 ## Facts checked 12 Dec 2026 (admin panel English/Vietnamese coverage, 1.0.6)
@@ -402,10 +402,93 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   - The self-confirm holds `.start.lock` (2 s wait) while it writes the heartbeat and confirms (N-a); a confirm that throws is logged ("tried again later") and the loop goes on (N-b); nothing is written after the confirm (N-c).
   - `start-hnmo.sh` watches only while a `save/updates/*/verify.json` exists, and stops watching when it goes (N-d). A non-numeric `HNMO_START_WATCH_SECONDS` falls back to 10; the `.command` and `.app` alerts have `giving up after 60`, and an `osascript` failure doesn't change the exit code (N-e).
   - Tests: `SignedUpdateTests` (`OnlyAHealthyHeartbeat…`, `AWayBackAlwaysRestores…`, `TheOldGameServerWaits…`, `AStartNeverGoesBack…` (port and process), `AStartEndsUnderAWorkingInstaller…`, `TheSelfConfirmWaits…`) and `test-release-scripts.sh`.
+  - CI `per-os-start (win-x64)` failed from round 2 on: initdb couldn't read `save/db-password.tmp` ("Permission denied") in a folder under `RUNNER_TEMP` (a D: folder on GitHub's Windows runners); initdb on Windows drops to a restricted token. `windows-start` (portable folder on `C:\`) passed the same first start. The per-OS Windows folder now goes to `C:\hnmo per-os (1)` too.
 - **Windows on ARM64 (SF2):** the `win-x64` package fits (x64 emulation); `CurrentHostTarget` names `win-x64` on every Windows. On Linux and macOS no emulation is assumed.
 - **Clean-up (SF5):** a confirmed update keeps one rollback set, its own `save/updates/<version>/backup`, and takes away the `backup` folders of the other updates. The installer's runtime copy (`save/updates/runner/dotnet`) goes only while no installer holds its lock and no update is in flight: at the next start, or, in the version an installer started, once that installer has ended (M1: deleting it under a running way back made the installer crash before it restored the save). The installer's environment has no `DOTNET_ROOT`, `DOTNET_ROOT_X64`, `DOTNET_ROOT_ARM64` or `DOTNET_ROOT_X86`.
 - **Per-OS packages are optional for 1.0.6 (SF4):** `sign` signs only the portable folder; `sign-per-os` (a push to main) signs the four per-OS packages. The release job includes them only when `sign-per-os` and `per-os-start` both succeeded; otherwise it releases the portable folder alone, with a warning. `upload-release.sh` is called with `HNMO_REQUIRE_PER_OS` from the repository variable of that name (unset means 0; `1`, `true` and `yes` count as set; with it set, the Decide step reports an error instead of the warning). Set the variable to `1` from 1.0.7 on: a release without all four per-OS packages then stops before any write.
 - **Per-OS start test (SF3):** `per-os-start` starts the `win-x64` package (`smoke-windows-folder.ps1`, the same checks as `windows-start`, which now calls that script too) and the `linux-x64` package (`smoke-unix-package.sh` with an unpacked folder: started with its own `start-hnmo.sh`, the same readiness and bundled-database checks as the .deb). The game data comes from the portable artifact. Round 3: `linux-arm64` (ubuntu-22.04-arm) and `macos` (macos-15) are started too; the folder mode is the explicit `smoke-unix-package.sh --folder <HNMO folder>`.
+
+## Facts checked 13 Dec 2026 (database connection limits; the /move put-back)
+
+**Database connections (release 1.0.6):**
+- The launcher starts the folder's PostgreSQL with `-c max_connections=300` (`DatabaseConnectionLimits.ServerStartSettings`,
+  given to `pg_ctl start -o`). A setting on the command line wins over `postgresql.conf`, also over a value a host put
+  there themselves: a new save folder and one made by an earlier version get it at every start, and nothing in the save
+  folder is written. A database still running from an earlier start keeps its limit until it is restarted.
+- If that start fails, the launcher reads the lines PostgreSQL wrote to `save/logs/database.log` during it. Only a
+  shared memory or semaphore failure ("could not create semaphores", "could not create shared memory segment", Linux's
+  "could not map anonymous shared memory", or "No space left on device" with `semget`/`shmget`, e.g. macOS's small
+  System V limits) is tried again, with 200, then 150,
+  then PostgreSQL's default (100). Any other failure (port in use, lock file, permissions...) is thrown at once, with
+  those log lines in the message (`GameLauncher.StartWithConnectionLimitAsync`). Lines from earlier starts in the same
+  log don't count: only what was written after this start began.
+- The launcher passes the limit the database runs with (the one it started, or `SHOW max_connections` of a database
+  still running) to every server program as `HNMO_DB_MAX_CONNECTIONS`. Below 300 the pools are smaller in proportion
+  (`DatabaseConnectionLimits.ScaledPoolSize`: size x (limit - 3) / 297, at least 2, or the shipped size if smaller).
+  All programs together: 235 of 297 at 300, 147 of 197 at 200, 103 of 147 at 150, 76 of 97 at 100.
+- Without the variable (a host's own PostgreSQL, or a still-running database whose limit the launcher couldn't read),
+  the server runs `SHOW max_connections` once at its start, before anything connects, without a pool, in its own
+  database or in `postgres` while that doesn't exist yet (`ConnectionConfigurator.DetectServerConnectionsAsync`), and
+  scales the pools to it. If that fails, it warns and uses the pools for 300. The launcher's value wins when given.
+- Checked with the launcher itself and PostgreSQL 16.9 binaries on Windows (`DatabaseConnectionLimitTests`, set
+  `HNMO_TEST_POSTGRES_BIN`): a new save folder shows `SHOW max_connections` = 300; a save folder made and started the old
+  way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged; a database still running the
+  old way is used as it is and its 100 is passed on. The fallback order and the log check are unit tests with made-up
+  pg_ctl failures; a real semaphore failure was not reproduced (not run on Linux or macOS).
+- Pool sizes per server program (`DatabaseConnectionLimits`, applied by `ConnectionConfigurator.Effective` to every
+  context's connection string): the owner role's pool (game data, admin panel, typed contexts, the SQL stores: item
+  trace, gifts, GM log, player feature state, item serials) 30; the account role (accounts, characters, trades) 20;
+  config, friend and guild 5 each; the shared database (login tickets, Arena points, shared accounts and coins, set in
+  `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
+  database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
+  capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
+- A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
+  by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
+  Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
+  the 15 s default, 40 of 300 failed with the pool exhausted (`DatabasePoolLimitPostgreSqlTests`).
+- A pool size or `Timeout` in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also
+  for the shared database when it is set on the owner's connection string). Npgsql refuses `Max Pool Size` ("Couldn't
+  set max pool size"). `Command Timeout` is a different setting.
+- `DatabasePoolLimitPostgreSqlTests`: 470 operations at once (150 per program, plus 10 admin panel ones in each of the
+  Season 9 and Arena programs, each holding its connection 0.4 s) with the shipped pools against a role limited to 297
+  connections: none refused, at most 235 connections at once. The same operations with the earlier defaults (no pool
+  size, so Npgsql's 100, and a limit of 97): 125 to 298 refused with 53300 in each run, plus a few connects turned away
+  by the socket on Windows. A role's `CONNECTION LIMIT` gives the same 53300 as `max_connections` and doesn't apply to
+  superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working (2BP01) until it is revoked.
+- Deploy files which start PostgreSQL without `max_connections` (so its 100) and don't pass `HNMO_DB_MAX_CONNECTIONS`
+  (left as they are for the owner to decide): `server/deploy/all-in-one/docker-compose.yml`,
+  `server/deploy/all-in-one-traefik/docker-compose.yml` (and its `docker-compose.prod.yml`),
+  `server/deploy/distributed/docker-compose.yml`, `server/deploy/kubernetes/hnmo/values.yaml` (postgres:17). The
+  `tests/reconnect-real/stack.sh` web test already starts it with 300.
+
+**The put-back after `/move` (rubber-band):**
+- Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
+  Season 6.3's `/move lorencia` gate (warp 2, gate 17, x 133-150, y 118-134) has 52 blocked cells among its 306 landing
+  points (17 %); Devias (warp 4) 9 of 315; every other warp of the S6.3 warp list none. A blocked landing was found only
+  when the client's ready packet (F3 12) came, and the server then warped the player again, to the safezone
+  (`RecoverFromBlockedSpawnAsync`). The client's first walk, sent right after its ready, arrived while the player was
+  between the two maps: dropped ("requested to walk ... while changing maps"), and the hero put back when the client
+  was ready the second time, about a second later ("walked while changing maps; putting the client back").
+- The web client sends nothing out of order: `mapChanged` holds walks while it loads (`changingMap`) and sends
+  `ClientReadyAfterMapChange` before any walk; the server handles one connection's packets one after the other.
+- Fix: every placement at a gate picks a random walkable cell of it (`ExitGateExtensions.GetRandomWalkablePoint`; any
+  cell when it has none or the terrain is unknown): warps (`PlayerMapTransitions.PlaceAtGateAsync`, the running map's
+  terrain), new characters (`CharacterInitialization`), moves off inactive and mini game maps (`Player`), the Arena home
+  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`), summons (`PlayerSummon`) and the
+  test accounts' characters (`Version075` and `VersionSeasonSix` `TestAccounts/AccountInitializerBase`). The
+  cells are `GetRandomPoint`'s landing points (differing upper bounds exclusive): the bots' gate choice
+  (`BotNavigator`) checks exactly these, and an inclusive version let a warp land on a cell it hadn't checked
+  (`BotLeaderFollowMapIdentityTest.SameMapGateSelectionDoesNotPathfindPerLandingPointAsync` failed). So the two reset
+  paths (`Rand.NextInt(X1, X2)`) already had this domain; the moves off inactive and mini game maps and the Arena home
+  (`X2 + 1`) now no longer reach the upper row and column. Terrains read from map definitions are built once per
+  terrain data (cached), not per placement. `GameMapTerrain.GetWalkableCoordinate` is not used because it gives the gate's first walkable cell, which
+  would put everyone on the same cell.
+- Tests (each fails without the change): `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
+  (before: the player is warped again at once); `NewCharacterSpawnTest` (Season 6.3 data: 500 new Lorencia characters,
+  none on a blocked cell; before: character 6 started at 140,126, blocked); `ResetCharacterActionTest.MoveHomePutsTheCharacterOnAWalkableCellOfTheSpawnGateAsync`
+  (before: a blocked cell); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
+- `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
+  spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
 
 ## Facts checked 13 Dec 2026 (updater rollback: host secret and status)
 

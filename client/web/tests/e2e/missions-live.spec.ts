@@ -62,17 +62,15 @@ async function playAndClaim(page: Page, rewardZen: number): Promise<void> {
     }
     return best ? best.id : null;
   });
-  // The server may still count the hero as changing maps when the first steps go out (it waits for the client's ready
-  // after the move): it then puts the hero back in town ("walked while changing maps"), sometimes after the walk looked
-  // done, far from every monster. So the walk is done again from where the hero stands until a monster is in view.
-  await expect(async () => {
-    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: 170, y: 58 }, { x: 185, y: 45 }, { x: 200, y: 35 }]) {
-      await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
-      await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
-      if (goal.y <= 70 && await nearest()) break;
-    }
-    await expect.poll(nearest, { timeout: 20_000 }).not.toBeNull();
-  }).toPass({ timeout: 4 * 60_000 });
+  // One walk, no retry: the server lands the hero on a walkable cell of the town gate, so it is on the map once the
+  // client is ready and the first steps count. (It used to land on a blocked cell now and then, warp the hero again
+  // and put it back in town about a second after the walk: "walked while changing maps".)
+  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }, { x: 170, y: 58 }, { x: 185, y: 45 }, { x: 200, y: 35 }]) {
+    await page.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+    if (goal.y <= 70 && await nearest()) break;
+  }
+  await expect.poll(nearest, { timeout: 20_000 }).not.toBeNull();
   await expect(async () => {
     const id = await nearest();
     if (id !== null) await page.evaluate((target) => { const g = (window as unknown as Win).__game; g.combat.attack(g.online.characters.get(target)); }, id);
