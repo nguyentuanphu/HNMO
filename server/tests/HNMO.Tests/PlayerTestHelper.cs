@@ -79,14 +79,34 @@ public static class PlayerTestHelper
     }
 
     /// <summary>
+    /// Gets a test player whose character has an id (<c>GetId()</c>).
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="characterId">The character's id.</param>
+    /// <returns>The test player.</returns>
+    public static async ValueTask<Player> CreatePlayerAsync(IGameContext gameContext, Guid characterId)
+    {
+        var player = new TestPlayer(gameContext);
+        await EnterWorldAsync(player, CreateCharacter(gameContext, characterId)).ConfigureAwait(false);
+        return player;
+    }
+
+    /// <summary>
     /// Creates a character of a minimal character class on the map with the number 0, which is sufficient for test players.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
+    /// <param name="id">An id for the character (its <c>GetId()</c>), or <c>null</c> for none.</param>
     /// <returns>The character.</returns>
-    public static Character CreateCharacter(IGameContext gameContext)
+    public static Character CreateCharacter(IGameContext gameContext, Guid? id = null)
     {
         var characterMock = new Mock<Character>();
+        var identifiable = id is not null ? characterMock.As<HNMO.Persistence.IIdentifiable>() : null;
         characterMock.SetupAllProperties();
+        if (identifiable is not null)
+        {
+            identifiable.Setup(c => c.Id).Returns(id!.Value);
+        }
+
         characterMock.Setup(c => c.LearnedSkills).Returns(new List<SkillEntry>());
         characterMock.Setup(c => c.Attributes).Returns(new List<StatAttribute>());
         characterMock.Setup(c => c.DropItemGroups).Returns(new List<DropItemGroup>());

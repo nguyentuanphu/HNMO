@@ -1,0 +1,107 @@
+@page "/gremory-case"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+
+@using HNMO.Web.AdminPanel.Auth
+
+<PageTitle>HNMO: @L("Gremory Case", "Kho Thưởng Gremory")</PageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Gremory Case", "Kho Thưởng Gremory")" />
+
+<div class="gremory-case-admin">
+    <h1>@L("Gremory Case", "Kho Thưởng Gremory")</h1>
+    <PageHelp Text="@L("Season 9: what waits in a player's Gremory Case on this Realm (event rewards that didn't fit the bag, and gifts). Gifts follow the host/delegate gift rule, need a reason and are audited; the player claims them in game.", "Season 9: phần thưởng đang chờ trong Kho Thưởng Gremory của người chơi trên Realm này (thưởng sự kiện không vừa túi đồ và quà tặng). Quà theo luật tặng quà của chủ máy/người được ủy quyền, cần lý do và được ghi nhật ký; người chơi nhận trong game.")" />
+
+    @if (!string.IsNullOrWhiteSpace(this._statusMessage))
+    {
+        <div id="gremory-status" class="alert @(this._statusError ? "alert-danger" : "alert-success") py-2" role="status">@this._statusMessage</div>
+    }
+
+    <div class="card mb-3">
+        <div class="card-header py-2"><strong>@L("Player", "Người chơi")</strong></div>
+        <div class="card-body">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label form-label-sm" for="gc-login">@L("Account login", "Tên đăng nhập")</label>
+                    <input id="gc-login" class="form-control form-control-sm" maxlength="10" @bind="this._login" />
+                </div>
+                <div class="col-md-2">
+                    <button id="gc-load" type="button" title="@L("Show what waits in this account's case", "Xem phần thưởng đang chờ trong kho của tài khoản")" class="btn btn-sm btn-primary" disabled="@this._busy" @onclick="this.LoadAsync">@L("Show case", "Xem kho")</button>
+                </div>
+            </div>
+
+            @if (this._rewards is not null)
+            {
+                <table id="gc-rewards" class="table table-sm mt-3">
+                    <thead>
+                        <tr>
+                            <th>@L("Storage", "Ngăn")</th>
+                            <th>@L("Item", "Vật phẩm")</th>
+                            <th>@L("Source", "Nguồn")</th>
+                            <th>@L("Received", "Nhận lúc")</th>
+                            <th>@L("Expires", "Hết hạn")</th>
+                            <th>@L("Gift", "Quà")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (this._rewards.Count == 0)
+                        {
+                            <tr><td colspan="6">@L("Nothing waits in this case.", "Kho đang trống.")</td></tr>
+                        }
+
+                        @foreach (var reward in this._rewards)
+                        {
+                            <tr class="@(reward.Expired ? "text-muted" : string.Empty)">
+                                <td>@(reward.Character ?? L("Account", "Tài khoản"))</td>
+                                <td>@reward.Item@(reward.Level > 0 ? $" +{reward.Level}" : string.Empty)</td>
+                                <td>@reward.Source</td>
+                                <td>@FormatTime(reward.ReceivedAtUtc)</td>
+                                <td>@(reward.ExpiresAtUtc is { } expires ? FormatTime(expires) : L("Never", "Không"))@(reward.Expired ? $" ({L("expired", "đã hết hạn")})" : string.Empty)</td>
+                                <td>@(reward.Gift ? $"{reward.GrantedBy}{(reward.Bound ? " · " + L("bound", "khóa") : string.Empty)}" : "-")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <AuthorizeView Policy="@AdminPolicies.Administrator">
+        <div class="card mb-3">
+            <div class="card-header py-2"><strong>@L("Give an item into the case", "Tặng vật phẩm vào kho")</strong></div>
+            <div class="card-body">
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm" for="gc-character">@L("Character (empty = account storage)", "Nhân vật (để trống = ngăn tài khoản)")</label>
+                        <input id="gc-character" class="form-control form-control-sm" maxlength="10" @bind="this._character" disabled="@(this._confirmationToken is not null)" />
+                    </div>
+                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-group">@L("Group", "Nhóm")</label><input id="gc-group" type="number" min="0" max="15" class="form-control form-control-sm" @bind="this._group" disabled="@(this._confirmationToken is not null)" /></div>
+                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-number">@L("Number", "Số")</label><input id="gc-number" type="number" min="0" max="511" class="form-control form-control-sm" @bind="this._number" disabled="@(this._confirmationToken is not null)" /></div>
+                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-level">+Lv</label><input id="gc-level" type="number" min="0" max="15" class="form-control form-control-sm" @bind="this._level" disabled="@(this._confirmationToken is not null)" /></div>
+                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-option">Opt</label><input id="gc-option" type="number" min="0" max="7" class="form-control form-control-sm" @bind="this._optionLevel" disabled="@(this._confirmationToken is not null)" /></div>
+                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-exc">Exc</label><input id="gc-exc" type="number" min="0" max="63" class="form-control form-control-sm" @bind="this._excellent" disabled="@(this._confirmationToken is not null)" /></div>
+                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-days">@L("Days in the case", "Số ngày trong kho")</label><input id="gc-days" type="number" min="1" max="365" class="form-control form-control-sm" @bind="this._days" disabled="@(this._confirmationToken is not null)" /></div>
+                </div>
+                <div class="row g-2 mt-1">
+                    <div class="col-md-2"><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" @bind="this._luck" disabled="@(this._confirmationToken is not null)" />Luck</label></div>
+                    <div class="col-md-2"><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" @bind="this._skill" disabled="@(this._confirmationToken is not null)" />Skill</label></div>
+                    <div class="col-md-3"><label class="form-check-label"><input id="gc-bound" type="checkbox" class="form-check-input me-1" @bind="this._bound" disabled="@(this._confirmationToken is not null)" />@L("Bound (host only)", "Khóa (chỉ chủ máy)")</label></div>
+                </div>
+                <div class="mt-2">
+                    <label class="form-label form-label-sm" for="gc-reason">@L("Reason (private, audited)", "Lý do (riêng tư, ghi nhật ký)")</label>
+                    <input id="gc-reason" class="form-control form-control-sm" maxlength="500" @bind="this._reason" disabled="@(this._confirmationToken is not null)" />
+                </div>
+                <div class="mt-2">
+                    @if (this._confirmationToken is null)
+                    {
+                        <button id="gc-review" type="button" title="@L("Check the gift and get a confirmation before giving", "Kiểm tra quà và nhận xác nhận trước khi tặng")" class="btn btn-sm btn-outline-primary" disabled="@this._busy" @onclick="this.PreviewAsync">@L("Review", "Kiểm tra")</button>
+                    }
+                    else
+                    {
+                        <div id="gc-review-box" class="alert alert-warning py-2">@this._reviewText</div>
+                        <button id="gc-give" type="button" title="@L("Give the reviewed item into the case", "Tặng vật phẩm đã kiểm tra vào kho")" class="btn btn-sm btn-primary me-2" disabled="@this._busy" @onclick="this.GiveAsync">@L("Give", "Tặng")</button>
+                        <button type="button" title="@L("Change the gift before giving", "Sửa quà trước khi tặng")" class="btn btn-sm btn-outline-secondary" disabled="@this._busy" @onclick="this.CancelReview">@L("Change", "Sửa")</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </AuthorizeView>
+</div>

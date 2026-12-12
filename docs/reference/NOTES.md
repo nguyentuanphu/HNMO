@@ -204,3 +204,23 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 **`deferred_tcp_pipe` on this PC (late 4 Dec 2026):** it failed three times in a row, also run alone, with SocketException 10054 in `ServerCloseEndsInput`. It also logs "this computer loses the FIN of a half-closed loopback connection … (a network filter)". Earlier the same day it passed when run alone. No branch had changed `client/ClientLibrary` or `client/tests/network`, so treat it as this machine's network stack (VPN or filter), not as a code failure.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
+
+## Facts checked 12 Dec 2026 (Season 9 Gremory Case on the server)
+
+- HNMO's own packets (not the reference client's codes): C1 F5 61 asks for the list, C2 F5 62 answers (JSON, at most
+  50 per view), C1 F5 63 claims (16 bytes of the reward id in the order of its 32 hex digits, then a 32-bit
+  little-endian auth code), C2 F5 64 answers the claim, C2 F5 66 says a reward landed. F5 65 is kept free.
+- Storage numbers follow the reference model: account = 1, character = 2. A character sees the account storage and
+  its own character storage; at most 50 per view, the 51st reward removes the oldest of that view.
+- Rewards live in the Realm's own game database (asset operation rows of kind `gremory-case`), so the Season 6.3
+  and Season 9 Realms never see each other's rewards; each row also names its Realm and a row of another Realm is
+  "not found" (in-memory and PostgreSQL tests).
+- A claim takes the reward and saves the bag in one database transaction, under a fixed claim id: a double click,
+  two sessions at once, a reconnect and a restart give the item once (PostgreSQL tests, 12 Dec). A full bag, a busy
+  player (dead, NPC window, own store open) and a failed save leave the reward waiting.
+- Claim errors: notLoaded, notFound, gone, noSpace, busy (the reference's five) and saveFailed (HNMO's own).
+- Season 9 only: a mini game item reward (Blood Castle, Devil Square, Chaos Castle, Illusion Temple, other mini games)
+  which doesn't fit the bag goes to the character's case for 7 days instead of being dropped on the ground. Item
+  drop rewards and the other owed-reward queues are unchanged.
+- A PostgreSQL cluster made by `initdb` on Windows without `-E UTF8` uses WIN1252; the Version 0.75 data then fails
+  with 22P05 on Vietnamese text. Test databases are made with `ENCODING 'UTF8' ... TEMPLATE template0`.

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Collections.Concurrent;
 using HNMO.DataModel.Statistics;
+using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 
@@ -247,6 +248,15 @@ internal sealed class MiniGameRewardService
                 var inventoryItem = inventory.GetItem(slot)!;
                 activity?.RecordGrant(player, inventoryItem, "MiniGame");
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
+                continue;
+            }
+
+            // Season 9: an item reward which doesn't fit in the bag waits in the character's Gremory Case instead of
+            // lying on the ground. A reward meant to be dropped (ItemDrop) is still dropped.
+            if (!drop && GremoryCaseService.KeepsMiniGameRewards
+                && await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseService.SourceOf(this._definition.Type), GremoryCaseService.EventRewardExpiryDays).ConfigureAwait(false))
+            {
+                this._logger.LogDebug("{context}: Reward {item} for {player} didn't fit in the bag; it waits in the Gremory Case.", this._owner, item, player);
                 continue;
             }
 

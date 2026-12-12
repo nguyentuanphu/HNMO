@@ -3070,7 +3070,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   window.addEventListener('hnmo-pentagram-open', () => { pentagram.open(); });
   // Season 9 extra system windows (Gremory Case [K], Event Inventory/MU Rummy, Party/Guild Matching, Store Search).
-  const gremoryCase = new GremoryCaseWindow({ message: (text) => chat.add(text, 'system') });
+  const gremoryCase = new GremoryCaseWindow({
+    message: (text) => chat.add(text, 'system'),
+    send: (name, fields) => connection.send('ClientToServer', name, fields),
+  });
+  connection.onPacket((bytes) => { gremoryCase.handle(bytes); });
   const rummyWindow = new EventInventoryRummyWindow({ sendChat: (text) => connection.send('ClientToServer', 'ChatMessage', { Message: text, Character: character.name }) });
   const matchingWindow = new MatchingWindow({ heroName: () => character.name, level: () => stats.level, message: (text) => chat.add(text, 'system') });
   const storeSearch = new StoreSearchWindow({

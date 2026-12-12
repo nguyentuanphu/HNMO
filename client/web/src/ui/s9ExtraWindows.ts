@@ -7,14 +7,56 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
+import { read, type PacketValues } from '../net/packets.js';
 
 export interface GremoryRewardItem {
+  /** The reward's id: 32 hex digits (F5 62 "id"). */
   id: string;
+  /** The reward's auth code, sent back with a claim. */
+  auth: number;
   storage: 'character' | 'account';
   name: string;
   source: string;
   expiresAtUtc: number | null;
+  level?: number;
+  bound?: boolean;
 }
+
+/** One reward as the server lists it (F5 62). */
+export interface GremoryServerReward {
+  id: string;
+  auth: number;
+  storage: string;
+  name: string;
+  sourceEn: string;
+  sourceVi: string;
+  level: number;
+  bound: boolean;
+  expiresAtUtc: number | null;
+}
+
+/** Turns the reward id's 32 hex digits into the 16 bytes of the claim (F5 63), in written order. */
+export function gremoryIdBytes(id: string): Uint8Array | null {
+  if (!/^[0-9a-fA-F]{32}$/.test(id)) return null;
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) bytes[i] = parseInt(id.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+/** Maps the server's list (F5 62) to window rows. */
+export function gremoryItemsFromServer(rewards: readonly GremoryServerReward[], vi: boolean): GremoryRewardItem[] {
+  return rewards.map((r) => ({
+    id: r.id,
+    auth: r.auth,
+    storage: r.storage === 'account' ? 'account' : 'character',
+    name: r.level > 0 ? `${r.name} +${r.level}` : r.name,
+    source: vi ? r.sourceVi : r.sourceEn,
+    expiresAtUtc: r.expiresAtUtc,
+    level: r.level,
+    bound: r.bound,
+  }));
+}
+
 
 export interface PersonalStoreEntry {
   id: number;
@@ -64,12 +106,19 @@ export function filterPersonalStores(stores: readonly PersonalStoreEntry[], quer
   return stores.filter((s) => s.seller.toLowerCase().includes(q) || s.title.toLowerCase().includes(q));
 }
 
+type SendPacket = (name: string, fields: PacketValues) => void;
+
 export class GremoryCaseWindow {
   private readonly panel: HnmoPanel;
   private tab: 'character' | 'account' = 'character';
   private items: GremoryRewardItem[] = [];
+  /** The list hasn't arrived since the window opened. */
+  private loading = false;
+  /** The reward whose claim was sent and not answered yet. */
+  private claiming: string | null = null;
+  private status = '';
 
-  constructor(private readonly options: { message: (text: string) => void }) {
+  constructor(private readonly options: { message: (text: string) => void; send: SendPacket }) {
     this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
@@ -78,13 +127,75 @@ export class GremoryCaseWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void {
+    this.panel.open();
+    this.refresh();
+  }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
+
+  /** Asks the server for the list (F5 61). */
+  refresh(): void {
+    this.loading = true;
+    this.options.send('HnmoGremoryCaseRequest', {});
+    this.render();
+  }
 
   setItems(items: GremoryRewardItem[]): void {
     this.items = items;
     if (this.panel.isOpen()) this.render();
+  }
+
+  /** F5 62 (list), F5 64 (claim result), F5 66 (a reward landed). Returns whether the packet was one of them. */
+  handle(bytes: Uint8Array): boolean {
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5) return false;
+    const sub = bytes[4];
+    const name = sub === 0x62 ? 'HnmoGremoryCaseList' : sub === 0x64 ? 'HnmoGremoryCaseClaimResult' : sub === 0x66 ? 'HnmoGremoryCaseNotice' : null;
+    if (!name) return false;
+    const parsed = read('ServerToClient', name, bytes);
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(typeof parsed.Json === 'string' ? parsed.Json : '') as Record<string, unknown>;
+    } catch {
+      return true;
+    }
+    if (sub === 0x62) {
+      this.loading = false;
+      if (data.ok === true && Array.isArray(data.rewards)) {
+        this.status = '';
+        this.setItems(gremoryItemsFromServer(data.rewards as GremoryServerReward[], currentLanguage() === 'vi'));
+      } else {
+        this.status = typeof data.message === 'string' ? data.message : tx('The Gremory Case could not be loaded.', 'Không thể tải Kho Thưởng Gremory.');
+        this.render();
+      }
+    } else if (sub === 0x64) {
+      const id = typeof data.id === 'string' ? data.id : '';
+      const message = typeof data.message === 'string' ? data.message : '';
+      if (this.claiming === id) this.claiming = null;
+      if (data.ok === true) {
+        // Only the server's acknowledgement removes the row.
+        this.items = this.items.filter((entry) => entry.id !== id);
+        this.status = '';
+      } else {
+        this.status = message;
+      }
+      if (message) this.options.message(message);
+      if (this.panel.isOpen()) this.render();
+    } else {
+      if (typeof data.message === 'string') this.options.message(data.message);
+      if (this.panel.isOpen()) this.refresh();
+    }
+    return true;
+  }
+
+  private claim(item: GremoryRewardItem): void {
+    if (this.claiming) return;
+    const id = gremoryIdBytes(item.id);
+    if (!id) return;
+    this.claiming = item.id;
+    this.status = '';
+    this.options.send('HnmoGremoryCaseClaim', { RewardId: id, AuthCode: item.auth >>> 0 });
+    this.render();
   }
 
   private render(): void {
@@ -99,14 +210,20 @@ export class GremoryCaseWindow {
         'Event rewards are held here temporarily before claiming into your inventory.',
         'Phần thưởng sự kiện được giữ tạm tại đây trước khi nhận vào túi đồ.',
       ))}</p>
+      <div id="hnmo-gremory-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
       <div id="hnmo-gremory-list"></div>
     `;
+    body.querySelector<HTMLElement>('#hnmo-gremory-status')!.textContent = this.status;
     body.querySelectorAll<HTMLButtonElement>('.hnmo-s9-tab').forEach((btn) => {
       const active = btn.dataset.tab === this.tab;
       btn.style.cssText = `padding:4px 10px;border:1px solid ${active ? '#f0d27a' : '#6d5528'};background:${active ? '#4a3817' : 'rgba(0,0,0,0.4)'};color:#ffe9a8;cursor:pointer;`;
       btn.onclick = () => { this.tab = btn.dataset.tab === 'account' ? 'account' : 'character'; this.render(); };
     });
     const list = body.querySelector<HTMLElement>('#hnmo-gremory-list')!;
+    if (this.loading && this.items.length === 0) {
+      list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      return;
+    }
     if (visible.length === 0) {
       list.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx(
         'No unclaimed rewards in this storage.',
@@ -116,17 +233,19 @@ export class GremoryCaseWindow {
     }
     for (const item of visible) {
       const row = document.createElement('div');
+      row.className = 'hnmo-gremory-row';
+      row.dataset.rewardId = item.id;
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
-      row.innerHTML = `<div><strong>${escapeHtml(item.name)}</strong><div style="font-size:12px;opacity:0.8;">${escapeHtml(item.source)} · ${escapeHtml(formatGremoryExpiry(item.expiresAtUtc))}</div></div>`;
+      const bound = item.bound ? ` · ${tx('Bound', 'Khoá')}` : '';
+      row.innerHTML = `<div><strong>${escapeHtml(item.name)}</strong><div style="font-size:12px;opacity:0.8;">${escapeHtml(item.source)} · ${escapeHtml(formatGremoryExpiry(item.expiresAtUtc))}${escapeHtml(bound)}</div></div>`;
       const claim = document.createElement('button');
       claim.type = 'button';
-      claim.textContent = tx('Claim', 'Nhận');
-      claim.style.cssText = 'padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;';
-      claim.onclick = () => {
-        this.items = this.items.filter((entry) => entry.id !== item.id);
-        this.options.message(tx(`Claimed from Gremory Case: ${item.name}`, `Đã nhận từ Gremory Case: ${item.name}`));
-        this.render();
-      };
+      claim.className = 'hnmo-gremory-claim';
+      const pending = this.claiming === item.id;
+      claim.textContent = pending ? tx('Claiming...', 'Đang nhận...') : tx('Claim', 'Nhận');
+      claim.disabled = this.claiming !== null;
+      claim.style.cssText = `padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;opacity:${claim.disabled ? '0.6' : '1'};`;
+      claim.onclick = () => this.claim(item);
       row.append(claim);
       list.append(row);
     }
