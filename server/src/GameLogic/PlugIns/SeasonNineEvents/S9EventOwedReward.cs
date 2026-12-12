@@ -43,4 +43,10 @@ public sealed class S9EventOwedReward
 
     /// <summary>Gets or sets optional item count.</summary>
     public int ItemCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the serial of a bound item that went into this reward (K3). When it is still bound at delivery, the
+    /// reward's items are bound with its tag; it is saved with a waiting reward, so a later delivery is bound too.
+    /// </summary>
+    public Guid? BoundSourceSerial { get; set; }
 }

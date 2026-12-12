@@ -263,6 +263,18 @@ public sealed class SeasonNineEventsPlugIn :
         if (npc.Definition.Number == ElementMasterAdnielNpc)
         {
             var available = S6EventsEngine.CountStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber);
+
+            // K3: the mix pays coins, which can leave the account, so it takes only free trophies.
+            if (available > 0 && S6EventsEngine.CountUnboundStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber) == 0)
+            {
+                await this.SendLocalizedBlueAsync(
+                    player,
+                    "Bound Trophies of Battle can't be used in the Booty Mix, because it pays coins.",
+                    "Chiến Lợi Phẩm đã khóa không thể dùng để Hợp Thành, vì phần thưởng có xu.").ConfigureAwait(false);
+                eventArgs.HasBeenHandled = true;
+                return;
+            }
+
             if (available > 0 && await S6EventsEngine.TryConsumeStackedItemsAsync(player, TrophyOfBattleGroup, TrophyOfBattleNumber, 1).ConfigureAwait(false))
             {
                 var rate = SeasonNineEventsEngine.CalculateTrophyOfBattleMixRate(
@@ -739,8 +751,16 @@ public sealed class SeasonNineEventsPlugIn :
         string reasonEn,
         string reasonVi,
         SeasonNineEventsConfiguration cfg,
-        string reference)
+        string reference,
+        HNMO.Interfaces.GiftItemTag? boundSource = null)
     {
+        // K3: coins can leave the account, so a reward made from bound tokens never pays coins (the callers refuse such
+        // an exchange before anything is taken; this is the last guard).
+        if (coins > 0 && boundSource is not null)
+        {
+            coins = 0;
+        }
+
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))
         {
             await MissionCoinGranter.GrantAsync(
@@ -762,6 +782,7 @@ public sealed class SeasonNineEventsPlugIn :
                 ItemNumber = itemNumber,
                 ItemLevel = itemLevel,
                 ItemCount = itemCount,
+                BoundSourceSerial = boundSource?.Serial,
             };
 
             await this.QueueAndDeliverGoodsAsync(gameContext, player, owed, cfg, reference).ConfigureAwait(false);
