@@ -331,18 +331,92 @@ check "client required and missing: nothing written" "$(ls "$FAKE_R2/bkt/release
 OUT="$(env -u R2_BUCKET FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ENDPOINT=https://r2.invalid AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz "$tools/hnmo/upload-release.sh" 1.0.2 "$tmp/b1/HNMO" "$tmp/b1/dl" 2>&1)"; RC=$?
 check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names the variable" "$OUT" "R2_BUCKET"; lacks "missing R2 secrets: no values" "$OUT" "secret-value-xyz"
 
-# I7: per-OS manifests upload before manifest.json, and HNMO_REQUIRE_PER_OS=1 fails if any OS is missing
-export FAKE_R2="$tmp/r2-os"; mkdir -p "$FAKE_R2/bkt" "$tmp/b1/dl/os-manifests"
-for t in win-x64 macos linux-x64; do
-  printf '{"version":"1.0.2","target":"%s","files":[]}' "$t" > "$tmp/b1/dl/os-manifests/manifest-$t.json"
+# I7: the per-OS packages (<downloads>/per-os/<target>/HNMO): checked like the main folder, their files stored with the
+# others, their manifests stored as manifest-<target>.json before manifest.json; HNMO_REQUIRE_PER_OS=1 needs all four.
+per_os_build() { # <downloads dir> <version> <target> [signing key, with the tools copy of the signed section]
+  local f="$1/per-os/$3/HNMO"; rm -rf "$f"; mkdir -p "$f/server" "$f/web/wwwroot/js"
+  printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
+  case "$3" in
+    win-x64) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe" ;;
+    macos) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
+    *) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO" ;;
+  esac
+  python3 - "${PER_OS_TOOLS:-$tools}/write-update-manifest.py" "$f" "$2" "$3" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('w', sys.argv[1]); w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+sha = '0123456789abcdef0123456789abcdef01234567'
+target = sys.argv[4]
+system, arch = {'win-x64': ('windows', 'x64'), 'macos': ('macos', 'multi'), 'linux-x64': ('linux', 'x64'), 'linux-arm64': ('linux', 'arm64')}[target]
+meta = {'schemaVersion': 1, 'buildId': '20261205T010203Z-' + sha[:12] + '-1a2b3c4d', 'commitSha': sha, 'shortSha': sha[:12],
+        'builtAtUtc': '2026-12-05T01:02:03Z', 'dirty': False, 'revisionState': 'clean', 'source': 'local', 'packageTarget': target,
+        'platform': system, 'architecture': arch, 'ciRunId': None, 'ciRunAttempt': None}
+w.write_outputs(sys.argv[2], sys.argv[3], 'stamp', meta)
+PY
+  if [ -n "${4:-}" ]; then
+    HNMO_SIGNING_KEY_FILE="$4" python3 "$PER_OS_TOOLS/package-signing.py" sign --folder "$f" --target "$3" > /dev/null 2>&1 || echo "signing failed for $3"
+  fi
+}
+echo "== upload-release.sh, per-OS packages"
+export FAKE_R2="$tmp/r2-os"; mkdir -p "$FAKE_R2/bkt"; build "$tmp/p1" 1.0.2
+for t in win-x64 macos linux-x64; do per_os_build "$tmp/p1/dl" 1.0.2 "$t"; done
+upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "per-OS: linux-arm64 missing with HNMO_REQUIRE_PER_OS=1: exit 2" "$RC" 2; check "per-OS missing: nothing written" "$(puts | wc -l)" 0
+contains "per-OS missing: names the target" "$OUT" "linux-arm64"
+per_os_build "$tmp/p1/dl" 1.0.2 linux-arm64
+: > "$FAKE_R2/_puts.log"; upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "per-OS: all four: exit 0" "$RC" 0
+check "per-OS: manifest.json is still the last object of the release" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
+for t in win-x64 macos linux-x64 linux-arm64; do
+  check "per-OS: manifest-$t.json is the $t folder's manifest, same bytes" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.2/manifest-$t.json" "$tmp/p1/dl/per-os/$t/HNMO/manifest.json" && echo same)" same
+  h="$(sha256sum "$tmp/p1/dl/per-os/$t/HNMO/server/os-$t.dll" | cut -d' ' -f1)"
+  check "per-OS: the $t-only file is in files/ (an update to it can be downloaded)" "$([ -f "$FAKE_R2/bkt/files/$h" ] && echo yes)" yes
 done
-: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2 HNMO_REQUIRE_PER_OS=1
-check "missing linux-arm64 with HNMO_REQUIRE_PER_OS=1: exit 2" "$RC" 2; check "missing-OS: nothing written" "$(puts | wc -l)" 0
-printf '{"version":"1.0.2","target":"linux-arm64","files":[]}' > "$tmp/b1/dl/os-manifests/manifest-linux-arm64.json"
-: > "$FAKE_R2/_puts.log"; upload "$tmp/b1" 1.0.2 HNMO_REQUIRE_PER_OS=1
-check "all 4 per-OS manifests with HNMO_REQUIRE_PER_OS=1: exit 0" "$RC" 0
-check "per-OS manifests uploaded before manifest.json" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
-check "all 4 per-OS manifests stored" "$(ls "$FAKE_R2/bkt/releases/1.0.2"/manifest-*.json | wc -l)" 4
+check "per-OS: every per-OS manifest is written before manifest.json" "$(puts | awk '/^releases\/1.0.2\/manifest.json$/ {m=NR} /^releases\/1.0.2\/manifest-/ {if (!m) n++} END {print n}')" 4
+check "per-OS: every file is written before any per-OS manifest" "$(puts | awk '/^releases\/1.0.2\/manifest-/ {if (!m) m=NR} /^files\// {if (m) late++} END {print late+0}')" 0
+check "per-OS: a file the packages share is stored once" "$(ls "$FAKE_R2/bkt/files" | wc -l | tr -d ' ')" "$(python3 -c '
+import json,sys,glob
+s=set()
+for m in sys.argv[1:]: s|={f["sha256"] for f in json.load(open(m))["files"]}
+print(len(s))' "$tmp/p1/HNMO/manifest.json" "$tmp"/p1/dl/per-os/*/HNMO/manifest.json)"
+contains "per-OS: complete, naming the packages" "$OUT" "per-OS packages: win-x64 macos linux-x64 linux-arm64"
+: > "$FAKE_R2/_puts.log"; upload "$tmp/p1" 1.0.2 HNMO_REQUIRE_PER_OS=1
+check "per-OS rerun: exit 0" "$RC" 0; check "per-OS rerun: nothing written again" "$(puts | grep -vc '^builds/')" 0
+# another per-OS manifest already stored under the version: version_conflict, nothing written
+printf ' ' >> "$FAKE_R2/bkt/releases/1.0.2/manifest-macos.json"; : > "$FAKE_R2/_puts.log"; upload "$tmp/p1" 1.0.2
+check "per-OS: another stored manifest-macos.json: exit 3" "$RC" 3; contains "per-OS conflict named" "$OUT" "manifest-macos.json (differs)"; check "per-OS conflict: nothing written" "$(puts | wc -l)" 0
+# a per-OS folder that is not the package its place says, or whose file changed: exit 4, nothing written
+export FAKE_R2="$tmp/r2-os2"; mkdir -p "$FAKE_R2/bkt"
+build "$tmp/p2" 1.0.2; per_os_build "$tmp/p2/dl" 1.0.2 linux-x64; rm -rf "$tmp/p2/dl/per-os/linux-arm64"; mv "$tmp/p2/dl/per-os/linux-x64" "$tmp/p2/dl/per-os/linux-arm64"
+upload "$tmp/p2" 1.0.2
+check "per-OS: the linux-x64 package in the linux-arm64 place: exit 4" "$RC" 4; check "wrong target: nothing written" "$(puts | wc -l)" 0
+build "$tmp/p3" 1.0.2; per_os_build "$tmp/p3/dl" 1.0.2 win-x64; printf 'tampered' > "$tmp/p3/dl/per-os/win-x64/HNMO/server/os-win-x64.dll"
+upload "$tmp/p3" 1.0.2
+check "per-OS: a changed file in a per-OS package: exit 4" "$RC" 4; check "changed per-OS file: nothing written" "$(puts | wc -l)" 0
+build "$tmp/p4" 1.0.2; per_os_build "$tmp/p4/dl" 1.0.3 win-x64
+upload "$tmp/p4" 1.0.2
+check "per-OS: a per-OS package of another version: exit 4" "$RC" 4
+# signed: a signed release needs signed per-OS packages, verified for their own target
+if command -v openssl > /dev/null; then
+  export PER_OS_TOOLS="$tmp/tools" UPLOADER="$tmp/tools/hnmo/upload-release.sh"
+  cp "$tools/hnmo/upload-release.sh" "$tmp/tools/hnmo/"
+  export FAKE_R2="$tmp/r2-os-s"; mkdir -p "$FAKE_R2/bkt"
+  signed_build "$tmp/ps" 1.0.6 "$tmp/k1.pem"; per_os_build "$tmp/ps/dl" 1.0.6 win-x64
+  upload "$tmp/ps" 1.0.6
+  check "signed release, unsigned per-OS package: exit 5" "$RC" 5; check "unsigned per-OS: nothing written" "$(puts | wc -l)" 0
+  per_os_build "$tmp/ps/dl" 1.0.6 win-x64 "$tmp/k1.pem"
+  python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["signature"]=("A" if d["signature"][0]!="A" else "B")+d["signature"][1:]; open(p,"w").write(json.dumps(d))' "$tmp/ps/dl/per-os/win-x64/HNMO/manifest.json.sig"
+  upload "$tmp/ps" 1.0.6
+  check "per-OS package with a damaged signature: exit 5" "$RC" 5; check "damaged per-OS signature: nothing written" "$(puts | wc -l)" 0
+  for t in win-x64 macos linux-x64 linux-arm64; do per_os_build "$tmp/ps/dl" 1.0.6 "$t" "$tmp/k1.pem"; done
+  upload "$tmp/ps" 1.0.6 HNMO_REQUIRE_SIGNED_RELEASE=1 HNMO_REQUIRE_PER_OS=1
+  check "signed per-OS packages: exit 0" "$RC" 0
+  for t in win-x64 macos linux-x64 linux-arm64; do
+    check "signed per-OS: manifest-$t.json.sig stored, same bytes" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.6/manifest-$t.json.sig" "$tmp/ps/dl/per-os/$t/HNMO/manifest.json.sig" && echo same)" same
+    check "signed per-OS: the $t signature goes up right before its manifest" "$(puts | grep -A1 "^releases/1.0.6/manifest-$t.json.sig$" | tail -1)" "releases/1.0.6/manifest-$t.json"
+  done
+  check "signed per-OS: manifest.json last" "$(puts | grep '^releases/1.0.6/' | tail -1)" "releases/1.0.6/manifest.json"
+  unset PER_OS_TOOLS UPLOADER
+fi
 
 echo
 echo "$pass passed, $failed failed"

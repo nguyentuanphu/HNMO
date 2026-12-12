@@ -17,6 +17,9 @@
 #   HNMO_REMOTE_SIGNER=1 (with HUB_URL, RELEASE_PUBLISH_KEY, HNMO_OFFICIAL_RELEASE=1): the developer hub signs instead.
 #   HNMO_OFFICIAL_RELEASE=1: an official release: a release build that must be signed with the authorized key.
 #   HNMO_TRUSTED_PUBLIC_KEY: (tests, not official) the public half of a disposable test signing key.
+#   HNMO_DATA_FROM: a finished HNMO folder (the portable one of the same commit) whose Data, Data_S9 and web game sounds
+#     are copied as they are instead of being made again (I7: the per-OS packages carry the same bytes as the portable
+#     one, so a portable folder that moves to its system's package downloads only the program files).
 # The folder records which source built it: version.json and manifest.json get "buildMetadata"
 # (tools/build-metadata.py: the checked-out commit, clean/dirty, local/CI, the target).
 set -euo pipefail
@@ -314,7 +317,20 @@ cat > "$OUT/web/appsettings.json" <<JSON
 }
 JSON
 
-if [ "$WITH_DATA" = 1 ]; then
+if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
+  # The finished data of another package of this commit, byte for byte (I7). The leak guard below reads it again.
+  if [ ! -d "$HNMO_DATA_FROM/Data/packs" ]; then
+    echo "ERROR: HNMO_DATA_FROM=$HNMO_DATA_FROM has no Data/packs (give a finished HNMO folder)." >&2
+    exit 1
+  fi
+  echo "Copying the finished game data from $HNMO_DATA_FROM"
+  cp -r "$HNMO_DATA_FROM/Data" "$OUT/Data"
+  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then cp -r "$HNMO_DATA_FROM/Data_S9" "$OUT/Data_S9"; fi
+  if [ -d "$HNMO_DATA_FROM/web/wwwroot/data/Sound" ]; then
+    rm -rf "$OUT/web/wwwroot/data/Sound"
+    cp -r "$HNMO_DATA_FROM/web/wwwroot/data/Sound" "$OUT/web/wwwroot/data/Sound"
+  fi
+elif [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
   # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to

@@ -4,7 +4,9 @@ name: HNMO package
 # web client + game data + save database), offers it as a download on the run's page and publishes
 # it on the release page as HNMO.zip (a link that always gives the newest build). The server and the
 # web server are portable .NET programs built once; runtime/<system> holds Microsoft's .NET runtime
-# for each system. Each supported system also gets a portable PostgreSQL installation.
+# for each system. Each supported system also gets a portable PostgreSQL installation. Next to it, one package per
+# system (package-per-os: win-x64, macos, linux-x64, linux-arm64) is built for the updater (I7); a push to main signs and
+# uploads them with the release, a pull request only builds them.
 on:
   workflow_dispatch:
   pull_request:
@@ -118,6 +120,86 @@ jobs:
             HNMO-linux.deb
           retention-days: 14
 
+  # One package per system next to the portable one (I7, i120): win-x64 (self-contained), macos (both macOS runtimes),
+  # linux-x64 and linux-arm64 (self-contained), each with that system's PostgreSQL only. They are what a host's update
+  # moves to (the launcher names its system; a portable folder moves to its own system's package once). The game data is
+  # the portable package's, byte for byte (HNMO_DATA_FROM; checked below), so the move downloads only program files, and
+  # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
+  # Built from the same commit on every run; only the release job, on a push to main, uploads them.
+  package-per-os:
+    needs: [postgres, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [win-x64, macos, linux-x64, linux-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the web client's library
+        run: npm ci --prefix client/web
+      - name: Get a portable PostgreSQL for Windows (the save game database)
+        if: matrix.target == 'win-x64'
+        run: |
+          for version in 16.9-1 16.8-1 16.6-1 16.4-1; do
+            if curl -fsSL -o pg.zip "https://get.enterprisedb.com/postgresql/postgresql-$version-windows-x64-binaries.zip"; then echo "PostgreSQL $version"; break; fi
+          done
+          unzip -q pg.zip -d pg
+          rm -rf pg/pgsql/pgAdmin* pg/pgsql/StackBuilder pg/pgsql/stackbuilder pg/pgsql/doc pg/pgsql/include pg/pgsql/symbols
+      - uses: actions/download-artifact@v4
+        if: matrix.target != 'win-x64'
+        with:
+          pattern: postgres-*
+          path: pg-artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-unsigned
+      - name: Build the ${{ matrix.target }} package (the game data of the portable package)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
+          if [ "$TARGET" = win-x64 ]; then
+            export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
+          else
+            for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
+              mkdir -p "pg/$rid"
+              tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
+            done
+            export POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg"
+          fi
+          HNMO_DATA_FROM="$GITHUB_WORKSPACE/portable/HNMO" \
+            client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" "$TARGET" "$GITHUB_WORKSPACE/HNMO"
+      - name: Check that the game data is the portable package's, then pack the program part
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 - portable/HNMO/manifest.json HNMO/manifest.json <<'PY'
+          import json, sys
+          def data(path):
+              return {f['path']: (f['sha256'], f['size']) for f in json.load(open(path, encoding='utf-8'))['files']
+                      if f['path'].startswith(('Data/', 'Data_S9/'))}
+          portable, per_os = data(sys.argv[1]), data(sys.argv[2])
+          if not per_os or portable != per_os:
+              print(f"::error::The game data of this package differs from the portable one ({len(per_os)} / {len(portable)} files).")
+              sys.exit(1)
+          print(f"Game data: {len(per_os)} files, the same as the portable package")
+          PY
+          python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); t=m["buildMetadata"]["packageTarget"]; assert t == sys.argv[2], t; print("target", t, "files", len(m["files"]))' HNMO/manifest.json "$TARGET"
+          tar -cf "HNMO-$TARGET.tar" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+          ls -la "HNMO-$TARGET.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-per-os-unsigned-${{ matrix.target }}
+          path: HNMO-${{ matrix.target }}.tar
+          retention-days: 7
+
   # The desktop game client for Windows (owner, 2026-12-09): Main.exe, the game files and the launcher players open,
   # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
   # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
@@ -220,7 +302,7 @@ jobs:
   # exact folder the package job built (HNMO.integrity.json + .sig, manifest.json + manifest.json.sig), checks each
   # signature and then the folder with the embedded public key, and packs it again; the smoke tests start the signed package.
   sign:
-    needs: package
+    needs: [package, package-per-os]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: release-signing
@@ -254,6 +336,42 @@ jobs:
           path: |
             HNMO.zip
             HNMO-linux.deb
+          retention-days: 14
+      # I7: the per-OS packages are signed the same way, each for its own target. Their game data is the portable
+      # folder's (hard links to unsigned/HNMO; the package-per-os job checked it is the same), as the signature covers it.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: HNMO-per-os-unsigned-*
+          path: per-os-unsigned
+          merge-multiple: true
+      - name: Sign the per-OS packages through the hub (embedded public key must match)
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          for target in win-x64 macos linux-x64 linux-arm64; do
+            mkdir -p "per-os/$target"
+            tar -xf "per-os-unsigned/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-unsigned/HNMO-$target.tar"
+            for dir in Data Data_S9; do
+              if [ -d "unsigned/HNMO/$dir" ]; then cp -al "unsigned/HNMO/$dir" "per-os/$target/HNMO/$dir"; fi
+            done
+            python3 client/web/tools/package-signing.py sign --official --remote-signer --tag "$version" --folder "per-os/$target/HNMO" --target "$target"
+            python3 client/web/tools/package-signing.py verify --folder "per-os/$target/HNMO" --target "$target"
+            tar -cf "HNMO-$target.tar" -C "per-os/$target" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
+            rm -rf "per-os/$target"
+          done
+          ls -la HNMO-*.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-per-os
+          path: |
+            HNMO-win-x64.tar
+            HNMO-macos.tar
+            HNMO-linux-x64.tar
+            HNMO-linux-arm64.tar
           retention-days: 14
 
   # Pull requests and manual runs: the same folder, unsigned (a development build; signed launchers refuse it as an
@@ -510,6 +628,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO-client-signed
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-per-os
+          path: per-os-signed
       - name: Unpack the tested HNMO.zip (the files and the manifest come from it)
         run: |
           unzip -q HNMO.zip -d tested
@@ -517,6 +639,18 @@ jobs:
           sha256sum -c HNMO-client.zip.sha256
           test -f tested/HNMO/manifest.json
           test -f tested/HNMO/manifest.json.sig
+      # I7: the signed per-OS packages, where upload-release.sh reads them (per-os/<target>/HNMO), with the game data of
+      # the tested portable folder (hard links); upload-release.sh checks every hash and signature again before any write.
+      - name: Unpack the signed per-OS packages
+        run: |
+          for target in win-x64 macos linux-x64 linux-arm64; do
+            mkdir -p "per-os/$target"
+            tar -xf "per-os-signed/HNMO-$target.tar" -C "per-os/$target" && rm -f "per-os-signed/HNMO-$target.tar"
+            for dir in Data Data_S9; do
+              if [ -d "tested/HNMO/$dir" ]; then cp -al "tested/HNMO/$dir" "per-os/$target/HNMO/$dir"; fi
+            done
+            test -f "per-os/$target/HNMO/manifest.json.sig"
+          done
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
       # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
       # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.
@@ -530,6 +664,7 @@ jobs:
           AWS_DEFAULT_REGION: auto
           HNMO_REQUIRE_SIGNED_RELEASE: "1"
           HNMO_REQUIRE_CLIENT: "1"
+          HNMO_REQUIRE_PER_OS: "1"
         run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
       # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
       # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);

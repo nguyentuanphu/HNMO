@@ -20,6 +20,13 @@
 # as releases/<version>/manifest.json.sig (and builds/<run>/) just before manifest.json, under the same write-once rule.
 # HNMO_REQUIRE_SIGNED_RELEASE=1 makes an unsigned or badly signed folder fail (exit 5) before anything is written.
 #
+# Per-OS packages (I7): <downloads>/per-os/<target>/HNMO (target win-x64, macos, linux-x64, linux-arm64) is the unzipped,
+# tested folder of that system's package, of this version. Each is checked like the main folder (version, every hash, its
+# packageTarget; its signature when it has one, required when HNMO_REQUIRE_SIGNED_RELEASE=1 or when the main folder is
+# signed), its files go to files/<sha256> with the others, and its manifest (and signature) is stored as
+# releases/<version>/manifest-<target>.json(.sig), all of them before manifest.json, under the same write-once rule.
+# HNMO_REQUIRE_PER_OS=1 (the release job) makes a missing one fail before anything is written.
+#
 # Exit codes: 0 done, 2 usage or secrets, 3 version_conflict, 4 the build and its manifest disagree, 5 signature missing
 # or invalid, 1 any other failure.
 set -euo pipefail
@@ -51,19 +58,12 @@ if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
   fi
   archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
 fi
-for extra_arch in HNMO-linux-x64.deb HNMO-linux-arm64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.tar.gz; do
-  if [ -s "$downloads/$extra_arch" ]; then archives+=("$extra_arch"); fi
-done
-
-per_os_targets=(win-x64 macos linux-x64 linux-arm64)
-per_os_manifests=()
-os_manifests_dir="$downloads/os-manifests"
-for os_target in "${per_os_targets[@]}"; do
-  mfile="manifest-$os_target.json"
-  if [ -f "$os_manifests_dir/$mfile" ]; then
-    per_os_manifests+=("$mfile")
+per_os=()  # the per-OS packages of this release (I7), by target
+for os_target in win-x64 macos linux-x64 linux-arm64; do
+  if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json" ]; then
+    per_os+=("$os_target")
   elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
-    echo "::error::HNMO_REQUIRE_PER_OS=1 and $os_manifests_dir/$mfile is missing. Nothing was written."; exit 2
+    echo "::error::HNMO_REQUIRE_PER_OS=1 and the $os_target package ($downloads/per-os/$os_target/HNMO) is missing. Nothing was written."; exit 2
   fi
 done
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -80,14 +80,18 @@ head_object() {
   return 2
 }
 
-# 1. The build must be what its manifest says: same version, every listed file present with the listed hash.
+# 1. Each build must be what its manifest says: same version, every listed file present with the listed hash (and a per-OS
+#    package names its own target). files.tsv: hash, size, the file to upload (one line per distinct hash).
 [ -f "$folder/manifest.json" ] || fail "$folder/manifest.json is missing."
-python3 - "$version" "$folder" "$work/files.tsv" <<'PY' || exit 4
+check_build() { # <folder> <target or empty>
+python3 - "$version" "$1" "$work/files.tsv" "$2" <<'PY'
 import hashlib, json, os, sys
-version, folder, out = sys.argv[1:4]
+version, folder, out, target = sys.argv[1:5]
 m = json.load(open(os.path.join(folder, 'manifest.json'), encoding='utf-8'))
 if m.get('version') != version:
-    print(f"::error::The manifest is for {m.get('version')!r}, VERSION is {version!r}."); sys.exit(1)
+    print(f"::error::The manifest of {folder} is for {m.get('version')!r}, VERSION is {version!r}."); sys.exit(1)
+if target and (m.get('buildMetadata') or {}).get('packageTarget') != target:
+    print(f"::error::{folder} is not the {target} package (its manifest names {(m.get('buildMetadata') or {}).get('packageTarget')!r})."); sys.exit(1)
 if not m.get('files'):
     print("::error::The manifest lists no files."); sys.exit(1)
 seen = {}
@@ -104,12 +108,19 @@ for f in m['files']:
             h.update(chunk)
     if h.hexdigest() != sha:
         print(f"::error::{path} does not match its hash in the manifest."); sys.exit(1)
-    seen.setdefault(sha, (path, os.path.getsize(full)))
-with open(out, 'w', newline='\n') as fh:  # LF on every system: the shell reads these lines
-    for sha, (path, size) in seen.items():
-        fh.write(f"{sha}\t{size}\t{path}\n")
-print(f"manifest ok: {len(m['files'])} files, {len(seen)} distinct")
+    seen.setdefault(sha, (full, os.path.getsize(full)))
+known = set()
+if os.path.exists(out):
+    known = {line.split('\t', 1)[0] for line in open(out, encoding='utf-8') if line.strip()}
+with open(out, 'a', newline='\n', encoding='utf-8') as fh:  # LF on every system: the shell reads these lines
+    for sha, (full, size) in seen.items():
+        if sha not in known:
+            fh.write(f"{sha}\t{size}\t{full}\n")
+print(f"manifest ok ({target or 'main'}): {len(m['files'])} files, {len(seen)} distinct")
 PY
+}
+check_build "$folder" "" || exit 4
+for os_target in "${per_os[@]}"; do check_build "$downloads/per-os/$os_target/HNMO" "$os_target" || exit 4; done
 for name in "${archives[@]}"; do [ -s "$downloads/$name" ] || fail "$downloads/$name is missing or empty."; done
 
 # 1b. The signature: verified when present, required when HNMO_REQUIRE_SIGNED_RELEASE=1.
@@ -124,6 +135,15 @@ elif [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
 else
   echo "::warning::This release is UNSIGNED (no manifest.json.sig). Signed launchers refuse it."
 fi
+
+for os_target in "${per_os[@]}"; do
+  os_folder="$downloads/per-os/$os_target/HNMO"
+  if [ -f "$os_folder/manifest.json.sig" ]; then
+    python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target "$os_target" || { echo "::error::The signature of the $os_target package does not verify. Nothing was written."; exit 5; }
+  elif [ "$signed" = 1 ] || [ "${HNMO_REQUIRE_SIGNED_RELEASE:-}" = 1 ]; then
+    echo "::error::The $os_target package has no manifest.json.sig while the release is signed: signed launchers would refuse it. Nothing was written."; exit 5
+  fi
+done
 
 if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
   verify_args=(verify-client --zip "$downloads/HNMO-client.zip" --manifest "$downloads/HNMO-client.manifest.json" --sig "$downloads/HNMO-client.manifest.json.sig" --version "$version")
@@ -175,25 +195,24 @@ if [ "$signed" = 1 ]; then
       if cmp -s "$work/remote-manifest.json.sig" "$folder/manifest.json.sig"; then state[manifest.json.sig]=same; else conflicts+=("manifest.json.sig (differs)"); fi ;;
   esac
 fi
-for mfile in "${per_os_manifests[@]}"; do
-  rc=0; head_object "releases/$version/$mfile" || rc=$?
-  case "$rc" in
-    1) state[$mfile]=write ;;
-    2) fail "The storage did not answer for releases/$version/$mfile (not treated as missing)." ;;
-    0)
-      r2 s3 cp "s3://$bucket/releases/$version/$mfile" "$work/remote-$mfile" --only-show-errors || fail "Could not read stored $mfile."
-      if cmp -s "$work/remote-$mfile" "$os_manifests_dir/$mfile"; then state[$mfile]=same; else conflicts+=("$mfile (differs)"); fi ;;
-  esac
-  if [ -f "$os_manifests_dir/$mfile.sig" ]; then
-    rc=0; head_object "releases/$version/$mfile.sig" || rc=$?
-    case "$rc" in
-      1) state[$mfile.sig]=write ;;
-      2) fail "The storage did not answer for releases/$version/$mfile.sig (not treated as missing)." ;;
-      0)
-        r2 s3 cp "s3://$bucket/releases/$version/$mfile.sig" "$work/remote-$mfile.sig" --only-show-errors || fail "Could not read stored $mfile.sig."
-        if cmp -s "$work/remote-$mfile.sig" "$os_manifests_dir/$mfile.sig"; then state[$mfile.sig]=same; else conflicts+=("$mfile.sig (differs)"); fi ;;
-    esac
+# The per-OS manifests (and signatures), stored under releases/<version>/manifest-<target>.json(.sig).
+per_os_objects=()  # "<stored name>\t<local file>"
+for os_target in "${per_os[@]}"; do
+  per_os_objects+=("manifest-$os_target.json"$'\t'"$downloads/per-os/$os_target/HNMO/manifest.json")
+  if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json.sig" ]; then
+    per_os_objects+=("manifest-$os_target.json.sig"$'\t'"$downloads/per-os/$os_target/HNMO/manifest.json.sig")
   fi
+done
+for entry in "${per_os_objects[@]}"; do
+  name="${entry%%$'\t'*}"; file="${entry#*$'\t'}"
+  rc=0; head_object "releases/$version/$name" || rc=$?
+  case "$rc" in
+    1) state[$name]=write ;;
+    2) fail "The storage did not answer for releases/$version/$name (not treated as missing)." ;;
+    0)
+      r2 s3 cp "s3://$bucket/releases/$version/$name" "$work/remote-$name" --only-show-errors || fail "Could not read the stored $name."
+      if cmp -s "$work/remote-$name" "$file"; then state[$name]=same; else conflicts+=("$name (differs)"); fi ;;
+  esac
 done
 if [ "${#conflicts[@]}" -gt 0 ]; then
   echo "::error::version_conflict: HNMO $version is already stored with different bytes: ${conflicts[*]}. Nothing was written. Raise VERSION for a new release."
@@ -224,10 +243,10 @@ with open(out, 'w', newline='\n') as fh:
             fh.write(f"{sha}\t{size}\t{path}\n")
 PY
 echo "$(wc -l < "$work/upload.tsv") files to upload"
-export -f r2; export AWS_BIN endpoint bucket folder
-upload_one() { # a line of upload.tsv: hash, size, path
+export -f r2; export AWS_BIN endpoint bucket
+upload_one() { # a line of upload.tsv: hash, size, the file
   local hash size path; IFS=$'\t' read -r hash size path <<< "$1"
-  r2 s3 cp "$folder/$path" "s3://$bucket/files/$hash" --only-show-errors || { echo "::error::Upload of files/$hash ($path) failed."; return 1; }
+  r2 s3 cp "$path" "s3://$bucket/files/$hash" --only-show-errors || { echo "::error::Upload of files/$hash ($path) failed."; return 1; }
 }
 export -f upload_one
 if [ -s "$work/upload.tsv" ]; then
@@ -243,16 +262,18 @@ if bad:
     print(f"missing or wrong size: {len(bad)} (first: {bad[0]})"); sys.exit(1)
 PY
 
-# Per-OS manifests & signatures go up before the primary manifest.json.
-for mfile in "${per_os_manifests[@]}"; do
-  if [ -f "$os_manifests_dir/$mfile.sig" ] && [ "${state[$mfile.sig]:-}" = write ]; then
-    r2 s3 cp "$os_manifests_dir/$mfile.sig" "s3://$bucket/releases/$version/$mfile.sig" --content-type application/json --only-show-errors || fail "Upload of $mfile.sig failed."
-    echo "Uploaded releases/$version/$mfile.sig"
-  fi
-  if [ "${state[$mfile]:-}" = write ]; then
-    r2 s3 cp "$os_manifests_dir/$mfile" "s3://$bucket/releases/$version/$mfile" --content-type application/json --only-show-errors || fail "Upload of $mfile failed."
-    echo "Uploaded releases/$version/$mfile"
-  fi
+# The per-OS manifests (each signature before its manifest), after every file and before the main manifest.json.
+for os_target in "${per_os[@]}"; do
+  for name in "manifest-$os_target.json.sig" "manifest-$os_target.json"; do
+    case "$name" in *.sig) local_file="$downloads/per-os/$os_target/HNMO/manifest.json.sig" ;; *) local_file="$downloads/per-os/$os_target/HNMO/manifest.json" ;; esac
+    [ -f "$local_file" ] || continue
+    if [ "${state[$name]:-}" = write ]; then
+      r2 s3 cp "$local_file" "s3://$bucket/releases/$version/$name" --content-type application/json --only-show-errors || fail "Upload of $name failed."
+      echo "Uploaded releases/$version/$name"
+    else
+      echo "releases/$version/$name is already there with the same bytes."
+    fi
+  done
 done
 
 # The signature goes up before the manifest: a stored manifest of a signed release always has its signature next to it.
@@ -288,4 +309,9 @@ if [ "$signed" = 1 ]; then
   rc=0; head_object "releases/$version/manifest.json.sig" || rc=$?
   [ "$rc" = 0 ] || fail "releases/$version/manifest.json.sig is not on the storage after the upload."
 fi
-echo "HNMO $version is complete on the update storage."
+for entry in "${per_os_objects[@]}"; do
+  name="${entry%%$'\t'*}"
+  rc=0; head_object "releases/$version/$name" || rc=$?
+  [ "$rc" = 0 ] || fail "releases/$version/$name is not on the storage after the upload."
+done
+echo "HNMO $version is complete on the update storage${per_os[*]:+ (per-OS packages: ${per_os[*]})}."
