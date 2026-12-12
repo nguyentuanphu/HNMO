@@ -16710,9 +16710,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string ArenaGearLineOutOfRange => ResourceManager.GetString("ArenaGearLineOutOfRange", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
-        public static string GmManagerDefaultPolicyReason => ResourceManager.GetString("GmManagerDefaultPolicyReason", resourceCulture)!;
-
-        /// <summary>Looks up a localized string.</summary>
         public static string AdminUsersReauthRequired => ResourceManager.GetString("AdminUsersReauthRequired", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
@@ -16762,5 +16759,17 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string ImportTimeZoneVietnam => ResourceManager.GetString("ImportTimeZoneVietnam", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceSearchPlaceholder => ResourceManager.GetString("ItemTraceSearchPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceSerialLabel => ResourceManager.GetString("ItemTraceSerialLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceGiftIdLabel => ResourceManager.GetString("ItemTraceGiftIdLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string IndexGiftAdminColumn => ResourceManager.GetString("IndexGiftAdminColumn", resourceCulture)!;
     }
 }

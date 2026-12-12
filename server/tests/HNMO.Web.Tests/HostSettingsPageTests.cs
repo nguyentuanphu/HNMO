@@ -253,7 +253,7 @@ public class HostSettingsPageTests
             cut.Find("#web-port").Change("0");
             cut.Find("#save-host-settings-btn").Click();
             Assert.That(fakeService.SavedSettings, Is.Null);
-            Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain(vi ? "WebPort phải từ 1 đến 65535." : "WebPort must be between 1 and 65535."));
+            Assert.That(cut.Find("#host-settings-errors").TextContent, Does.Contain(vi ? "Cổng web (WebPort) phải từ 1 đến 65535." : "WebPort must be between 1 and 65535."));
         }
         finally
         {

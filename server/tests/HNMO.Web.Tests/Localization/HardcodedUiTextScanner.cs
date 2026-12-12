@@ -31,7 +31,7 @@ internal static partial class HardcodedUiTextScanner
         // Game terms which the Vietnamese texts keep as they are.
         "Zen", "VIP", "PK", "GM", "EXP", "Exp", "Reset", "reset", "Relife", "relife", "WCoinC", "WCoinP",
         "Season", "STR", "AGI", "VIT", "ENE", "CMD", "Lv", "Lv.", "Lv0", "Lv1", "Lv2", "Lv3", "Lv4", "Lv5", "Lv10", "+Lv", "+Exp", "+Zen",
-        "M", "X", "Y", "Z", "RX", "RY", "RZ",
+        "RX", "RY", "RZ",
 
         // Host settings which are the names of the settings in hnmo-settings.json.
         "WebRoot", "DataPath", "VendorPath", "PostgresPath", "SavePath", "ServerPath", "ServerProgram",
@@ -85,6 +85,8 @@ internal static partial class HardcodedUiTextScanner
         var findings = new List<Finding>();
         var (markup, codeBlocks) = Preprocess(razor.ReplaceLineEndings("\n"));
         ScanMarkup(markup, findings);
+        ScanTernaries(markup, findings);
+        ScanSameTextPairs(markup, findings);
         foreach (var (offset, code) in codeBlocks)
         {
             ScanCode(code, markup, offset, findings);
@@ -101,6 +103,7 @@ internal static partial class HardcodedUiTextScanner
         var code = csharp.ReplaceLineEndings("\n");
         var findings = new List<Finding>();
         ScanCode(code, code, 0, findings);
+        ScanSameTextPairs(code, findings);
         return findings;
     }
 
@@ -116,7 +119,7 @@ internal static partial class HardcodedUiTextScanner
             return false;
         }
 
-        if (plain.Any(c => VietnameseLetters.Contains(char.ToLowerInvariant(c), StringComparison.Ordinal)))
+        if (IsVietnamese(plain))
         {
             // Vietnamese text (or a language name written in its own language).
             return false;
@@ -601,6 +604,57 @@ internal static partial class HardcodedUiTextScanner
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Checks the string literals of a conditional in the markup (<c>@(cond ? "Text" : "Other")</c>): an English text of
+    /// two or more words is a finding, unless the other branch is Vietnamese (a bilingual choice).
+    /// </summary>
+    private static void ScanTernaries(string markup, List<Finding> findings)
+    {
+        foreach (Match match in TernaryLiterals().Matches(markup))
+        {
+            var first = WithoutHoles(match.Groups["a"].Value);
+            var second = WithoutHoles(match.Groups["b"].Value);
+            if (IsVietnamese(first) || IsVietnamese(second))
+            {
+                continue;
+            }
+
+            foreach (var group in new[] { match.Groups["a"], match.Groups["b"] })
+            {
+                var plain = WithoutHoles(group.Value);
+                if (WordCount(plain) >= 2 && IsEnglishText(plain))
+                {
+                    findings.Add(new Finding(LineOf(markup, group.Index), "ternary", group.Value));
+                }
+            }
+        }
+    }
+
+    /// <summary>A bilingual helper given the same English text twice (<c>L("Save all", "Save all")</c>) isn't translated.</summary>
+    private static void ScanSameTextPairs(string text, List<Finding> findings)
+    {
+        foreach (Match match in SameTextPair().Matches(text))
+        {
+            var value = match.Groups["a"].Value;
+            var plain = WithoutHoles(value);
+            if (value == match.Groups["b"].Value && WordCount(plain) >= 2 && IsEnglishText(plain))
+            {
+                findings.Add(new Finding(LineOf(text, match.Index), "same-pair", value));
+            }
+        }
+    }
+
+    private static bool IsVietnamese(string text) =>
+        text.Any(c => VietnameseLetters.Contains(char.ToLowerInvariant(c), StringComparison.Ordinal));
+
+    /// <summary>
+    /// Counts the words of a text separated by spaces. CSS classes, ids and other lowercase tokens with dashes or
+    /// underscores (<c>bg-success</c>, <c>col-md-4</c>) don't count, so a class choice isn't read as English.
+    /// </summary>
+    private static int WordCount(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Count(word => EnglishWord().IsMatch(word) && !CssLikeToken().IsMatch(word));
+
     private static int LineOf(string text, int index)
     {
         var line = 1;
@@ -630,7 +684,7 @@ internal static partial class HardcodedUiTextScanner
     [GeneratedRegex(@"@(code|functions)\s*\{")]
     private static partial Regex CodeBlock();
 
-    [GeneratedRegex(@"(;|=>|==|!=|&&|\|\||^//|^[?:]\s|^\.?[A-Za-z_][\w.]*\(|^(else|case\b|default\s*:|break|var\b|return\b|(if|foreach|for|while|switch|using|lock)\s*\())")]
+    [GeneratedRegex(@"(;|=>|==|!=|&&|\|\||^//|^[?:]\s|^\.?[A-Za-z_][\w.]*\(|^(else\b|case\b|default\s*:|break\b|var\b|return\b|(if|foreach|for|while|switch|using|lock)\s*\())")]
     private static partial Regex CodeLine();
 
     [GeneratedRegex(@"&[a-zA-Z]+;|&#\d+;")]
@@ -659,4 +713,13 @@ internal static partial class HardcodedUiTextScanner
 
     [GeneratedRegex(@"(\bShow(Success|Error|Warning|Info)\w*\s*\(|\b_?(status|error|errors|message|notice|warning|info|result)\w*\s*(=(?!=|>)|\.Add\s*\()|\b\w*(Message|Status|Error|Notice)\s*=(?!=|>))", RegexOptions.IgnoreCase)]
     private static partial Regex UiSink();
+
+    [GeneratedRegex(@"\?\s*\$?""(?<a>[^""\\\n]*)""\s*:\s*\$?""(?<b>[^""\\\n]*)""")]
+    private static partial Regex TernaryLiterals();
+
+    [GeneratedRegex(@"^[a-z0-9]+([-_][a-z0-9]+)+$")]
+    private static partial Regex CssLikeToken();
+
+    [GeneratedRegex(@"\b(L|T|L4|Text)\s*\(\s*\$?""(?<a>[^""\\\n]*)""\s*,\s*\$?""(?<b>[^""\\\n]*)""")]
+    private static partial Regex SameTextPair();
 }

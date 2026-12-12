@@ -77,19 +77,27 @@ public class AdminPanelHardcodedTextGuardTests
             "<div class=\"alert alert-warning py-2\">@Resources.HostSettingsRestartNote</div>\n"
             + "<label class=\"form-label\" title=\"Brand new hint\">Brand new label</label>\n"
             + "<input placeholder=\"Type a name\" aria-label=\"@L(\"Name\", \"Tên\")\" />\n"
-            + "@if (this._settings is null)\n{\n    <p>Nothing loaded yet.</p>\n}\n",
+            + "@if (this._settings is null)\n{\n    <p>Nothing loaded yet.</p>\n}\n"
+            + "<p>@(this._busy ? \"Saving all rows\" : \"Not saved\")</p>\n"
+            + "<p>@(this._busy ? \"Đang lưu\" : \"Saving all rows\")</p>\n"
+            + "<span>@L(\"Save all\", \"Save all\")</span>\n",
             StringComparison.Ordinal);
         Assert.That(changed, Is.Not.EqualTo(page));
         var findings = HardcodedUiTextScanner.ScanRazor(changed);
-        Assert.That(findings.Select(f => f.Text), Is.EquivalentTo(new[] { "Brand new hint", "Brand new label", "Type a name", "Nothing loaded yet." }));
-        Assert.That(findings.Select(f => f.Kind), Is.EquivalentTo(new[] { "attr:title", "text", "attr:placeholder", "text" }));
+        Assert.That(
+            findings.Select(f => f.Text),
+            Is.EquivalentTo(new[] { "Brand new hint", "Brand new label", "Type a name", "Nothing loaded yet.", "Saving all rows", "Not saved", "Save all" }));
+        Assert.That(
+            findings.Select(f => f.Kind),
+            Is.EquivalentTo(new[] { "attr:title", "text", "attr:placeholder", "text", "ternary", "ternary", "same-pair" }));
 
         var code = "class X { void A() { this.ToastService.ShowError(\"Something broke.\"); this._statusMessage = $\"Saved {n} rows.\"; "
             + "this._errors.Add(\"Bad port.\"); this._statusMessage = L(\"Saved.\", \"Đã lưu.\"); this.ToastService.ShowSuccess(Resources.Saved); "
+            + "var label = T(\"Saved all rows.\", \"Saved all rows.\"); var same = T(\"OK\", \"OK\"); "
             + "if (status == \"open\") { } } }";
         Assert.That(
             HardcodedUiTextScanner.ScanCSharp(code).Select(f => f.Text),
-            Is.EquivalentTo(new[] { "Something broke.", "Saved {n} rows.", "Bad port." }));
+            Is.EquivalentTo(new[] { "Something broke.", "Saved {n} rows.", "Bad port.", "Saved all rows." }));
     }
 
     /// <summary>Texts from resources, bilingual helpers, technical words and Vietnamese are not reported.</summary>
@@ -104,6 +112,10 @@ public class AdminPanelHardcodedTextGuardTests
             <label>STR</label><label>+Lv</label><span>VND</span><span>(Sydney)</span>
             <button title="English">EN</button><button title="Tiếng Việt">VI</button>
             <input placeholder="hnmo_world_2" />
+            <span class="@(on ? "badge bg-success" : "badge bg-secondary")">@(on ? L("Turned on", "Đang bật") : "-")</span>
+            <td>@(count > 0 ? $"{key} × {count}" : "-")</td>
+            <span>@(ok ? "Đã lưu xong" : "Saved just now")</span>
+            <span>@L("Web Push", "Thông báo đẩy (Web Push)") @L("OK", "OK")</span>
             @* A comment with English words. *@
             <!-- Another comment. -->
             @{ var text = "Not shown"; }

@@ -5567,10 +5567,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Quản lý thành viên, vai trò và khóa API ở</value>
   </data>
   <data name="PoweredByHnmo" xml:space="preserve">
-    <value>Chạy trên nền HNMO</value>
+    <value>Vận hành bởi HNMO</value>
   </data>
   <data name="PoweredByHnmoMadeBy" xml:space="preserve">
-    <value>Chạy trên nền HNMO, do HenryN phát triển</value>
+    <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
   </data>
   <data name="ConfigurationSearchItemGroup" xml:space="preserve">
     <value>Nhóm {0} #{1}</value>
@@ -5582,7 +5582,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấp Master</value>
   </data>
   <data name="CharacterToolsResets" xml:space="preserve">
-    <value>Số lần Reset</value>
+    <value>Số lần reset</value>
   </data>
   <data name="SydneyTimeSuffix" xml:space="preserve">
     <value>(giờ Sydney)</value>
@@ -5594,7 +5594,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Dòng</value>
   </data>
   <data name="ItemExcellentShort" xml:space="preserve">
-    <value>HH</value>
+    <value>Hoàn hảo</value>
   </data>
   <data name="ItemLuck" xml:space="preserve">
     <value>May mắn</value>
@@ -5650,9 +5650,6 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="ArenaGearLineOutOfRange" xml:space="preserve">
     <value>dòng {0}: "{1}" (ngoài giới hạn)</value>
   </data>
-  <data name="GmManagerDefaultPolicyReason" xml:space="preserve">
-    <value>Cập nhật chính sách bảo mật</value>
-  </data>
   <data name="AdminUsersReauthRequired" xml:space="preserve">
     <value>Cần xác thực lại bằng mật khẩu hoặc mã 2FA để đổi quyền Administrator.</value>
   </data>
@@ -5666,7 +5663,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Administrator không thể tự xóa tài khoản của mình.</value>
   </data>
   <data name="AdminUsersHostOnly" xml:space="preserve">
-    <value>Chỉ chủ máy mới đổi được tài khoản chủ máy.</value>
+    <value>Chỉ chủ máy chủ mới đổi được tài khoản chủ máy chủ.</value>
   </data>
   <data name="ImportTimeZoneThailand" xml:space="preserve">
     <value>Thái Lan (UTC+7)</value>
@@ -5703,5 +5700,17 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="ImportTimeZoneVietnam" xml:space="preserve">
     <value>Việt Nam (UTC+7)</value>
+  </data>
+  <data name="ItemTraceSearchPlaceholder" xml:space="preserve">
+    <value>vd. 00000000-... hoặc Hero</value>
+  </data>
+  <data name="ItemTraceSerialLabel" xml:space="preserve">
+    <value>Số serial:</value>
+  </data>
+  <data name="ItemTraceGiftIdLabel" xml:space="preserve">
+    <value>Mã quà (GiftId):</value>
+  </data>
+  <data name="IndexGiftAdminColumn" xml:space="preserve">
+    <value>Quản trị viên</value>
   </data>
 </root>

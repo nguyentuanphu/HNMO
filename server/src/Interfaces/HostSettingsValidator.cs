@@ -51,68 +51,68 @@ public static class HostSettingsValidator
 
             if (seen.TryGetValue(port, out var first))
             {
-                errors.Add(T($"Port {port} is assigned to both {first} and {name}.", $"Cổng {port} được gán cho cả {first} và {name}."));
+                errors.Add(T($"Port {port} is assigned to both {first} and {name}.", $"Cổng {port} được gán cho cả {Vi(first)} và {Vi(name)}."));
             }
             else
             {
                 seen[port] = name;
                 if (checkPortAvailability && (currentlyBoundPorts is null || !currentlyBoundPorts.Contains(port)) && !IsPortAvailable(port))
                 {
-                    errors.Add(T($"Port {port} ({name}) is already in use.", $"Cổng {port} ({name}) đang được dùng."));
+                    errors.Add(T($"Port {port} ({name}) is already in use.", $"Cổng {port} ({Vi(name)}) đang được dùng."));
                 }
             }
         }
 
         if (string.IsNullOrWhiteSpace(settings.PublicAddress) || !IsValidHostOrUrl(settings.PublicAddress))
         {
-            errors.Add(T("PublicAddress must be a valid hostname, IP address, or HTTP(S) URL.", "PublicAddress phải là tên máy, địa chỉ IP hoặc URL HTTP(S) hợp lệ."));
+            errors.Add(T("PublicAddress must be a valid hostname, IP address, or HTTP(S) URL.", $"{Vi(nameof(HostSettings.PublicAddress))} phải là tên máy, địa chỉ IP hoặc URL HTTP(S) hợp lệ."));
         }
 
         if (!IsValidGameAddress(settings.GameAddress))
         {
-            errors.Add(T("GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", "GameAddress phải để trống, \"public\", một tên miền hoặc một địa chỉ IPv4."));
+            errors.Add(T("GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", $"{Vi(nameof(HostSettings.GameAddress))} phải để trống, \"public\", một tên miền hoặc một địa chỉ IPv4."));
         }
 
         if (settings.GameAddressRefreshSeconds != 0 && settings.GameAddressRefreshSeconds is < 30 or > 86400)
         {
-            errors.Add(T("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.", "GameAddressRefreshSeconds phải là 0 (tắt) hoặc từ 30 đến 86400."));
+            errors.Add(T("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.", $"{Vi(nameof(HostSettings.GameAddressRefreshSeconds))} phải là 0 (tắt) hoặc từ 30 đến 86400."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
             || !Uri.TryCreate(settings.OpenBrowserUrl, UriKind.Absolute, out var browserUri)
             || (browserUri.Scheme != Uri.UriSchemeHttp && browserUri.Scheme != Uri.UriSchemeHttps))
         {
-            errors.Add(T("OpenBrowserUrl must be a valid HTTP or HTTPS URL.", "OpenBrowserUrl phải là một URL HTTP hoặc HTTPS hợp lệ."));
+            errors.Add(T("OpenBrowserUrl must be a valid HTTP or HTTPS URL.", $"{Vi(nameof(HostSettings.OpenBrowserUrl))} phải là một URL HTTP hoặc HTTPS hợp lệ."));
         }
 
         if (settings.RelayConnectTimeoutSeconds is < 1 or > 120)
         {
-            errors.Add(T("RelayConnectTimeoutSeconds must be between 1 and 120.", "RelayConnectTimeoutSeconds phải từ 1 đến 120."));
+            errors.Add(T("RelayConnectTimeoutSeconds must be between 1 and 120.", $"{Vi(nameof(HostSettings.RelayConnectTimeoutSeconds))} phải từ 1 đến 120."));
         }
 
         if (settings.ConnectionIdleTimeoutSeconds is < 5 or > 600)
         {
-            errors.Add(T("ConnectionIdleTimeoutSeconds must be between 5 and 600.", "ConnectionIdleTimeoutSeconds phải từ 5 đến 600."));
+            errors.Add(T("ConnectionIdleTimeoutSeconds must be between 5 and 600.", $"{Vi(nameof(HostSettings.ConnectionIdleTimeoutSeconds))} phải từ 5 đến 600."));
         }
 
         if (settings.RelayAllowedHosts.Length == 0 || settings.RelayAllowedHosts.Any(string.IsNullOrWhiteSpace))
         {
-            errors.Add(T("RelayAllowedHosts must contain at least one valid host.", "RelayAllowedHosts phải có ít nhất một máy hợp lệ."));
+            errors.Add(T("RelayAllowedHosts must contain at least one valid host.", $"{Vi(nameof(HostSettings.RelayAllowedHosts))} phải có ít nhất một máy hợp lệ."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseHost))
         {
-            errors.Add(T("DatabaseHost is required.", "Cần nhập DatabaseHost."));
+            errors.Add(T("DatabaseHost is required.", $"Cần nhập {Vi(nameof(HostSettings.DatabaseHost))}."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseName))
         {
-            errors.Add(T("DatabaseName is required.", "Cần nhập DatabaseName."));
+            errors.Add(T("DatabaseName is required.", $"Cần nhập {Vi(nameof(HostSettings.DatabaseName))}."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseUser))
         {
-            errors.Add(T("DatabaseUser is required.", "Cần nhập DatabaseUser."));
+            errors.Add(T("DatabaseUser is required.", $"Cần nhập {Vi(nameof(HostSettings.DatabaseUser))}."));
         }
 
         // The admin panel can be reached from the website: its paths must not point outside the HNMO folder, or an
@@ -129,18 +129,18 @@ public static class HostSettingsValidator
         {
             if (!IsInsideInstallFolder(path))
             {
-                errors.Add(T($"{name} must be a relative path inside the HNMO folder (for example \"../save\").", $"{name} phải là đường dẫn tương đối nằm trong thư mục HNMO (ví dụ \"../save\")."));
+                errors.Add(T($"{name} must be a relative path inside the HNMO folder (for example \"../save\").", $"{Vi(name)} phải là đường dẫn tương đối nằm trong thư mục HNMO (ví dụ \"../save\")."));
             }
         }
 
         if (string.IsNullOrWhiteSpace(settings.ServerProgram) || settings.ServerProgram.IndexOfAny(['/', '\\', ':']) >= 0 || settings.ServerProgram.Contains("..", StringComparison.Ordinal))
         {
-            errors.Add(T("ServerProgram must be a program name only, without a folder.", "ServerProgram chỉ được là tên chương trình, không kèm thư mục."));
+            errors.Add(T("ServerProgram must be a program name only, without a folder.", $"{Vi(nameof(HostSettings.ServerProgram))} chỉ được là tên chương trình, không kèm thư mục."));
         }
 
         if (!HostSettings.IsValidTimeZoneId(settings.TimeZoneId))
         {
-            errors.Add(T($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.", $"TimeZoneId '{settings.TimeZoneId.Trim()}' không phải là múi giờ đã biết."));
+            errors.Add(T($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.", $"{Vi(nameof(HostSettings.TimeZoneId))} '{settings.TimeZoneId.Trim()}' không phải là múi giờ đã biết."));
         }
 
         return errors;
@@ -211,6 +211,38 @@ public static class HostSettingsValidator
         };
     }
 
+    /// <summary>Vietnamese labels of the settings, as the host settings page shows them; the key stays in brackets.</summary>
+    private static readonly Dictionary<string, string> VietnameseLabels = new(StringComparer.Ordinal)
+    {
+        [nameof(HostSettings.WebPort)] = "Cổng web",
+        [nameof(HostSettings.AdminPort)] = "Cổng trang quản trị",
+        [nameof(HostSettings.ConnectServerPort)] = "Cổng Connect Server",
+        [nameof(HostSettings.DatabasePort)] = "Cổng cơ sở dữ liệu",
+        [nameof(HostSettings.PublicAddress)] = "Địa chỉ công khai",
+        [nameof(HostSettings.GameAddress)] = "Địa chỉ game",
+        [nameof(HostSettings.GameAddressRefreshSeconds)] = "Thời gian tra lại địa chỉ game",
+        [nameof(HostSettings.OpenBrowserUrl)] = "URL mở trong trình duyệt",
+        [nameof(HostSettings.RelayConnectTimeoutSeconds)] = "Thời gian chờ relay",
+        [nameof(HostSettings.ConnectionIdleTimeoutSeconds)] = "Thời gian chờ kết nối im lặng",
+        [nameof(HostSettings.RelayAllowedHosts)] = "Máy được phép relay tới",
+        [nameof(HostSettings.DatabaseHost)] = "Máy cơ sở dữ liệu",
+        [nameof(HostSettings.DatabaseName)] = "Tên cơ sở dữ liệu",
+        [nameof(HostSettings.DatabaseUser)] = "Người dùng cơ sở dữ liệu",
+        [nameof(HostSettings.DataPath)] = "Thư mục dữ liệu",
+        [nameof(HostSettings.VendorPath)] = "Thư mục thư viện ngoài",
+        [nameof(HostSettings.PostgresPath)] = "Thư mục PostgreSQL",
+        [nameof(HostSettings.SavePath)] = "Thư mục lưu",
+        [nameof(HostSettings.ServerPath)] = "Thư mục máy chủ",
+        [nameof(HostSettings.LicenseFilePath)] = "Đường dẫn tệp gói",
+        [nameof(HostSettings.ServerProgram)] = "Chương trình máy chủ",
+        [nameof(HostSettings.TimeZoneId)] = "Múi giờ máy chủ",
+    };
+
+    /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>
+    /// <param name="key">The setting name.</param>
+    /// <returns>The label and key, or the key alone when no label is known.</returns>
+    private static string Vi(string key) => VietnameseLabels.TryGetValue(key, out var label) ? $"{label} ({key})" : key;
+
     /// <summary>Picks the message in the UI language: Vietnamese for "vi", English otherwise (the admin panel shows it).</summary>
     /// <param name="english">The English message.</param>
     /// <param name="vietnamese">The Vietnamese message.</param>
@@ -222,7 +254,7 @@ public static class HostSettingsValidator
     {
         if (port is < 1 or > 65535)
         {
-            errors.Add(T($"{name} must be between 1 and 65535.", $"{name} phải từ 1 đến 65535."));
+            errors.Add(T($"{name} must be between 1 and 65535.", $"{Vi(name)} phải từ 1 đến 65535."));
         }
     }
 

@@ -5610,9 +5610,6 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="ArenaGearLineOutOfRange" xml:space="preserve">
     <value>line {0}: "{1}" (out of range)</value>
   </data>
-  <data name="GmManagerDefaultPolicyReason" xml:space="preserve">
-    <value>Security policy update</value>
-  </data>
   <data name="AdminUsersReauthRequired" xml:space="preserve">
     <value>Re-authentication with your password or 2FA code is required to change Administrator access.</value>
   </data>
@@ -5663,5 +5660,17 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="ImportTimeZoneVietnam" xml:space="preserve">
     <value>Vietnam (UTC+7)</value>
+  </data>
+  <data name="ItemTraceSearchPlaceholder" xml:space="preserve">
+    <value>e.g. 00000000-... or Hero</value>
+  </data>
+  <data name="ItemTraceSerialLabel" xml:space="preserve">
+    <value>Serial:</value>
+  </data>
+  <data name="ItemTraceGiftIdLabel" xml:space="preserve">
+    <value>GiftId:</value>
+  </data>
+  <data name="IndexGiftAdminColumn" xml:space="preserve">
+    <value>Admin</value>
   </data>
 </root>
