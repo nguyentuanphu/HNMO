@@ -115,6 +115,13 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
             return (false, stackTarget);
         }
 
+        // K3: a bound item on the ground (a quest or registration reward that didn't fit the bag) is never free for
+        // anyone after the owner time: only a named owner may pick it up.
+        if (this._owners is not null && !this.IsPlayerAnOwner(player) && HNMO.Interfaces.GiftItemRegistry.IsBound(this.Item.Serial))
+        {
+            return (false, stackTarget);
+        }
+
         if (!this.IsPlayerAnOwner(player)
             && DateTime.UtcNow < this._dropTimestamp.Add(TimeUntilDropIsFree))
         {

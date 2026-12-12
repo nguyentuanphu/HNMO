@@ -85,6 +85,7 @@ public class QuestCompletionAction
         }
 
         questState!.LastFinishedQuest = activeQuest;
+        var handedIn = new List<Item>();
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
             var requiredLevel = requiredItem.DropItemGroup?.ItemLevel;
@@ -96,20 +97,23 @@ public class QuestCompletionAction
 
             foreach (var item in items)
             {
+                handedIn.Add(item);
                 await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
             }
         }
 
+        // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
+        var boundSource = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(handedIn);
         foreach (var reward in activeQuest.Rewards)
         {
-            await AddRewardAsync(player, reward, activeQuest).ConfigureAwait(false);
+            await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
         }
 
         await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
     }
 
-    private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest)
+    private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest, HNMO.Interfaces.GiftItemTag? boundSource)
     {
         switch (reward.RewardType)
         {
@@ -138,6 +142,7 @@ public class QuestCompletionAction
                 // The definition is a reusable template. Each reward delivery is a separate item.
                 item.Serial = null;
                 item.EnsureSerial();
+                HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundSource, [item], "QuestReward");
                 var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
                 if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
                 {
