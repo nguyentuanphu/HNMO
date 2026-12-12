@@ -781,7 +781,7 @@ public partial class MapEditor : IAsyncDisposable
         if (invalidSpawns.Count > 0)
         {
             var summary = string.Join(", ", invalidSpawns.Select(s => $"({s.X1},{s.Y1})-({s.X2},{s.Y2})"));
-            this.ToastService.ShowError($"Cannot save: {invalidSpawns.Count} spawn(s) have no monster assigned ({summary}).");
+            this.ToastService.ShowError(string.Format(System.Globalization.CultureInfo.CurrentCulture, Properties.Resources.MapEditorSpawnsWithoutMonster, invalidSpawns.Count, summary));
             return;
         }
 
@@ -802,7 +802,7 @@ public partial class MapEditor : IAsyncDisposable
         }
         catch (Exception)
         {
-            this.ToastService.ShowError("Save failed. Please retry.");
+            this.ToastService.ShowError(Properties.Resources.MapEditorSaveFailed);
         }
     }
 
