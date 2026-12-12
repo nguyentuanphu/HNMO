@@ -161,7 +161,70 @@ internal class DatabasePoolLimitPostgreSqlTests
         Assert.That(failed.First().Message, Does.Contain("pool"));
     }
 
+    /// <summary>
+    /// Without the launcher's value (a host's own PostgreSQL), the server reads <c>max_connections</c> itself at its
+    /// start, also while its own database doesn't exist yet (through <c>postgres</c>); when it can't (nothing listens),
+    /// it keeps the pools for 300 and warns.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheServerReadsTheLimitItselfWithoutTheLaunchersValueAsync()
+    {
+        var before = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, null);
+            DatabaseConnectionLimits.DetectedServerConnections = null;
+            var shown = await this.ShowMaxConnectionsAsync().ConfigureAwait(false);
+            var notYetCreated = new NpgsqlConnectionStringBuilder(this._server.ConnectionString) { Database = "hnmo_not_created_" + this._suffix };
+
+            var read = await ConnectionConfigurator.DetectServerConnectionsAsync(notYetCreated.ConnectionString, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).ConfigureAwait(false);
+
+            Assert.That(read, Is.EqualTo(shown));
+            Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(shown));
+
+            DatabaseConnectionLimits.DetectedServerConnections = null;
+            var logger = new CountingLogger();
+            var nothingListens = new NpgsqlConnectionStringBuilder(this._server.ConnectionString) { Port = 1 };
+            Assert.That(await ConnectionConfigurator.DetectServerConnectionsAsync(nothingListens.ConnectionString, logger).ConfigureAwait(false), Is.Null);
+            Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(DatabaseConnectionLimits.ServerMaxConnections));
+            Assert.That(logger.Warnings, Is.EqualTo(1));
+        }
+        finally
+        {
+            DatabaseConnectionLimits.DetectedServerConnections = null;
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, before);
+        }
+    }
+
     private const int SavesAtOnce = 300;
+
+    private async Task<int> ShowMaxConnectionsAsync()
+    {
+        await using var connection = new NpgsqlConnection(this._server.ConnectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SHOW max_connections";
+        return int.Parse(Convert.ToString(await command.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture)!, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private sealed class CountingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public int Warnings { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                this.Warnings++;
+            }
+        }
+    }
 
     private async Task<(int Done, IReadOnlyCollection<NpgsqlException> Failed)> SaveAllAsync(string connectionString)
     {

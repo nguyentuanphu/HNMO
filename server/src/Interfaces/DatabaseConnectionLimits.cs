@@ -66,6 +66,9 @@ public static class DatabaseConnectionLimits
     /// </summary>
     public const int PoolWaitSeconds = 60;
 
+    /// <summary>The smallest size a pool is scaled down to (the shipped size, if that is smaller).</summary>
+    public const int MinimumScaledPoolSize = 2;
+
     /// <summary>The connections which stay free at <see cref="ServerMaxConnections"/> when all programs use their whole pools.</summary>
     public const int MinimumHeadroom = 50;
 
@@ -97,10 +100,25 @@ public static class DatabaseConnectionLimits
     public static string ServerStartSettings => StartSettingsFor(ServerMaxConnections);
 
     /// <summary>
-    /// Gets the <c>max_connections</c> this program's PostgreSQL runs with, as the launcher passed it
-    /// (<see cref="MaxConnectionsVariableName"/>); <see cref="ServerMaxConnections"/> without it.
+    /// Gets or sets the <c>max_connections</c> the server program read from its PostgreSQL itself at its start
+    /// (<c>SHOW max_connections</c>), when the launcher passed none; <c>null</c> if not read.
     /// </summary>
-    public static int ServerConnections => ParseServerConnections(Environment.GetEnvironmentVariable(MaxConnectionsVariableName));
+    public static int? DetectedServerConnections { get; set; }
+
+    /// <summary>
+    /// Gets whether the launcher passed the <c>max_connections</c> (<see cref="MaxConnectionsVariableName"/>).
+    /// </summary>
+    public static bool LauncherPassedServerConnections => TryParseServerConnections(Environment.GetEnvironmentVariable(MaxConnectionsVariableName), out _);
+
+    /// <summary>
+    /// Gets the <c>max_connections</c> this program's PostgreSQL runs with: as the launcher passed it
+    /// (<see cref="MaxConnectionsVariableName"/>), else as the program read it at its start
+    /// (<see cref="DetectedServerConnections"/>), else <see cref="ServerMaxConnections"/>.
+    /// </summary>
+    public static int ServerConnections
+        => TryParseServerConnections(Environment.GetEnvironmentVariable(MaxConnectionsVariableName), out var passed)
+            ? passed
+            : DetectedServerConnections ?? ServerMaxConnections;
 
     /// <summary>The arguments of <c>pg_ctl start -o</c> which set the specified connection limit.</summary>
     /// <param name="maxConnections">The <c>max_connections</c>.</param>
@@ -111,14 +129,20 @@ public static class DatabaseConnectionLimits
     /// <param name="value">The value.</param>
     /// <returns>The value; <see cref="ServerMaxConnections"/>, if it isn't a usable number.</returns>
     public static int ParseServerConnections(string? value)
-        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > ReservedConnections
-            ? parsed
-            : ServerMaxConnections;
+        => TryParseServerConnections(value, out var parsed) ? parsed : ServerMaxConnections;
+
+    /// <summary>Reads a <c>max_connections</c> value, as the launcher passes it or PostgreSQL shows it.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="maxConnections">The value read.</param>
+    /// <returns><c>true</c>, if it is a usable number.</returns>
+    public static bool TryParseServerConnections(string? value, out int maxConnections)
+        => int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out maxConnections) && maxConnections > ReservedConnections;
 
     /// <summary>
     /// The pool size for a PostgreSQL with the specified <c>max_connections</c>: the shipped size at
     /// <see cref="ServerMaxConnections"/> or above; below, smaller in the same proportion as the connections a non-superuser
-    /// may open (at least 1), so all programs together keep about the same share of headroom.
+    /// may open, so all programs together keep about the same share of headroom; never below 2 (or the shipped size,
+    /// if smaller), so the small pools still let a second operation run while one waits on a lock.
     /// </summary>
     /// <param name="shippedPoolSize">The pool size at <see cref="ServerMaxConnections"/>.</param>
     /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
@@ -131,7 +155,7 @@ public static class DatabaseConnectionLimits
         }
 
         var available = Math.Max(1, serverConnections - ReservedConnections);
-        return Math.Max(1, shippedPoolSize * available / (ServerMaxConnections - ReservedConnections));
+        return Math.Max(Math.Min(MinimumScaledPoolSize, shippedPoolSize), shippedPoolSize * available / (ServerMaxConnections - ReservedConnections));
     }
 
     /// <summary>The pool size for this program's PostgreSQL (<see cref="ServerConnections"/>).</summary>

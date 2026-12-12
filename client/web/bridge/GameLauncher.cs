@@ -847,6 +847,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         bool Has(string text) => log.Contains(text, StringComparison.OrdinalIgnoreCase);
         return Has("could not create semaphores")
                || Has("could not create shared memory segment")
+               || Has("could not map anonymous shared memory")
                || (Has("No space left on device") && (Has("semget") || Has("shmget")));
     }
 
@@ -894,7 +895,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            logger.LogWarning("Couldn't read the running database's connection limit ({Reason}); the game servers use their usual pool sizes.", ex.Message);
+            logger.LogWarning("Couldn't read the running database's connection limit ({Reason}); each game server reads it itself.", ex.Message);
             return null;
         }
     }

@@ -374,15 +374,20 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   there themselves: a new save folder and one made by an earlier version get it at every start, and nothing in the save
   folder is written. A database still running from an earlier start keeps its limit until it is restarted.
 - If that start fails, the launcher reads the lines PostgreSQL wrote to `save/logs/database.log` during it. Only a
-  shared memory or semaphore failure ("could not create semaphores", "could not create shared memory segment", or "No
-  space left on device" with `semget`/`shmget`, e.g. macOS's small System V limits) is tried again, with 200, then 150,
+  shared memory or semaphore failure ("could not create semaphores", "could not create shared memory segment", Linux's
+  "could not map anonymous shared memory", or "No space left on device" with `semget`/`shmget`, e.g. macOS's small
+  System V limits) is tried again, with 200, then 150,
   then PostgreSQL's default (100). Any other failure (port in use, lock file, permissions...) is thrown at once, with
-  those log lines in the message (`GameLauncher.StartWithConnectionLimitAsync`).
+  those log lines in the message (`GameLauncher.StartWithConnectionLimitAsync`). Lines from earlier starts in the same
+  log don't count: only what was written after this start began.
 - The launcher passes the limit the database runs with (the one it started, or `SHOW max_connections` of a database
   still running) to every server program as `HNMO_DB_MAX_CONNECTIONS`. Below 300 the pools are smaller in proportion
-  (`DatabaseConnectionLimits.ScaledPoolSize`: size x (limit - 3) / 297, at least 1). All programs together: 235 of 297
-  at 300, 147 of 197 at 200, 103 of 147 at 150, 65 of 97 at 100. Without the variable (a host's own PostgreSQL), the
-  pools are the 300 ones.
+  (`DatabaseConnectionLimits.ScaledPoolSize`: size x (limit - 3) / 297, at least 2, or the shipped size if smaller).
+  All programs together: 235 of 297 at 300, 147 of 197 at 200, 103 of 147 at 150, 76 of 97 at 100.
+- Without the variable (a host's own PostgreSQL, or a still-running database whose limit the launcher couldn't read),
+  the server runs `SHOW max_connections` once at its start, before anything connects, without a pool, in its own
+  database or in `postgres` while that doesn't exist yet (`ConnectionConfigurator.DetectServerConnectionsAsync`), and
+  scales the pools to it. If that fails, it warns and uses the pools for 300. The launcher's value wins when given.
 - Checked with the launcher itself and PostgreSQL 16.9 binaries on Windows (`DatabaseConnectionLimitTests`, set
   `HNMO_TEST_POSTGRES_BIN`): a new save folder shows `SHOW max_connections` = 300; a save folder made and started the old
   way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged; a database still running the
@@ -395,7 +400,8 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
   database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
   capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
-- A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective`; Npgsql's default is 15 s).
+- A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
+  by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
   Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
   the 15 s default, 40 of 300 failed with the pool exhausted (`DatabasePoolLimitPostgreSqlTests`).
 - A pool size or `Timeout` in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also
@@ -426,7 +432,8 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - Fix: every placement at a gate picks a random walkable cell of it (`ExitGateExtensions.GetRandomWalkablePoint`; any
   cell when it has none or the terrain is unknown): warps (`PlayerMapTransitions.PlaceAtGateAsync`, the running map's
   terrain), new characters (`CharacterInitialization`), moves off inactive and mini game maps (`Player`), the Arena home
-  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`) and summons (`PlayerSummon`). The
+  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`), summons (`PlayerSummon`) and the
+  test accounts' characters (`Version075` and `VersionSeasonSix` `TestAccounts/AccountInitializerBase`). The
   cells are `GetRandomPoint`'s landing points (differing upper bounds exclusive): the bots' gate choice
   (`BotNavigator`) checks exactly these, and an inclusive version let a warp land on a cell it hadn't checked
   (`BotLeaderFollowMapIdentityTest.SameMapGateSelectionDoesNotPathfindPerLandingPointAsync` failed). So the two reset

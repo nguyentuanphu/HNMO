@@ -153,7 +153,7 @@ public class DatabaseConnectionLimitsTest
 
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "100");
             Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(9));
-            Assert.That(PoolSizeOf(typeof(ConfigurationContext)), Is.EqualTo(1));
+            Assert.That(PoolSizeOf(typeof(ConfigurationContext)), Is.EqualTo(2), "config, friend and guild keep 2");
             Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(100), Is.LessThan(100 - DatabaseConnectionLimits.ReservedConnections));
 
             Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "300");
@@ -166,6 +166,56 @@ public class DatabaseConnectionLimitsTest
 
         static int PoolSizeOf(Type context)
             => new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(context, Shipped.First(s => s.Context == context).ConnectionString)).MaxPoolSize;
+    }
+
+    /// <summary>
+    /// The launcher's value wins; without it, the value the program read from PostgreSQL at its start; without both,
+    /// the pools for 300.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void TheLaunchersValueWinsOverTheOneTheServerRead()
+    {
+        var before = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, null);
+            DatabaseConnectionLimits.DetectedServerConnections = null;
+            Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(300));
+
+            DatabaseConnectionLimits.DetectedServerConnections = 100;
+            Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(100));
+            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSize), Is.EqualTo(9));
+            Assert.That(DatabaseConnectionLimits.LauncherPassedServerConnections, Is.False);
+
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "200");
+            Assert.That(DatabaseConnectionLimits.ServerConnections, Is.EqualTo(200));
+            Assert.That(DatabaseConnectionLimits.LauncherPassedServerConnections, Is.True);
+        }
+        finally
+        {
+            DatabaseConnectionLimits.DetectedServerConnections = null;
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, before);
+        }
+    }
+
+    /// <summary>
+    /// The shared database's connection string: the shared database, its pool of 10 and the 60 s pool wait, each unless
+    /// the host set it.
+    /// </summary>
+    [Test]
+    public void TheSharedDatabaseHasItsPoolAndThePoolWait()
+    {
+        var owner = Shipped[0].ConnectionString;
+        var shared = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner, hostSetsPoolSize: false));
+        Assert.That(shared.Database, Is.EqualTo(HnmoSeasonInstance.SharedDatabaseName("hnmo")));
+        Assert.That(shared.MaxPoolSize, Is.EqualTo(DatabaseConnectionLimits.SharedDatabasePoolSize));
+        Assert.That(shared.Timeout, Is.EqualTo(60));
+        Assert.That(shared.CommandTimeout, Is.EqualTo(120));
+
+        var hostSet = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.SharedDatabaseConnectionString(owner + "Timeout=9;Maximum Pool Size=44;", hostSetsPoolSize: true));
+        Assert.That(hostSet.Timeout, Is.EqualTo(9));
+        Assert.That(hostSet.MaxPoolSize, Is.EqualTo(44));
     }
 
     /// <summary>The distinct pools (connection strings) a program of the season opens with the shipped settings.</summary>

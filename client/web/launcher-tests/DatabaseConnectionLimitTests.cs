@@ -58,15 +58,16 @@ public class DatabaseConnectionLimitTests
     // still fit with a fifth of the connections or more left over.
     [TestCase(200, 147)]
     [TestCase(150, 103)]
-    [TestCase(100, 65)]
+    [TestCase(100, 76)]
     public void ThePoolsScaleDownToALowerLimit(int maxConnections, int expectedTotal)
     {
         var total = DatabaseConnectionLimits.AllProgramsConnectionsFor(maxConnections);
         var usable = maxConnections - DatabaseConnectionLimits.ReservedConnections;
         Assert.That(total, Is.EqualTo(expectedTotal));
         Assert.That(usable - total, Is.GreaterThanOrEqualTo(usable / 5));
-        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.SmallPoolSize, maxConnections), Is.GreaterThanOrEqualTo(1));
-        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.AccountPoolSize, 4), Is.EqualTo(1), "never below one connection");
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.SmallPoolSize, maxConnections), Is.GreaterThanOrEqualTo(2), "config, friend and guild keep 2");
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.AccountPoolSize, 4), Is.EqualTo(2), "never below two connections");
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(1, 4), Is.EqualTo(1), "nor above the shipped size");
         Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.MainPoolSize, 500), Is.EqualTo(30), "never above the shipped size");
     }
 
@@ -86,6 +87,7 @@ public class DatabaseConnectionLimitTests
     [TestCase("FATAL:  could not create shared memory segment: Cannot allocate memory\nDETAIL:  Failed system call was shmget(key=5432001, size=56, 03600).")]
     [TestCase("FATAL:  could not create shared memory segment: Invalid argument")]
     [TestCase("FATAL:  something: No space left on device\nDETAIL:  Failed system call was shmget(key=1, size=2, 03600).")]
+    [TestCase("FATAL:  could not map anonymous shared memory: Cannot allocate memory\nHINT:  This error usually means that PostgreSQL's request for a shared memory segment exceeded available memory.")]
     public async Task ASystemLimitFailureTriesTheNextLowerLimitAsync(string logged)
     {
         var fake = new FakeStarts(failWith: limit => limit is 300 or 200 ? logged : null);
@@ -121,6 +123,20 @@ public class DatabaseConnectionLimitTests
         Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300 }));
         Assert.That(thrown!.Message, Does.Contain("pg_ctl failed"));
         Assert.That(thrown.Message, Does.Contain(logged));
+    }
+
+    // The log keeps the lines of earlier starts: a semaphore failure of an earlier start doesn't make a later failure
+    // of another kind look like a system limit. Only what this start logged counts.
+    [Test]
+    public void AnEarlierStartsSystemLimitFailureInTheLogDoesNotCount()
+    {
+        var fake = new FakeStarts(failWith: _ => "FATAL:  lock file \"postmaster.pid\" already exists", earlierLog: SemaphoreFailure);
+
+        var thrown = Assert.ThrowsAsync<InvalidOperationException>(() => fake.StartAsync());
+
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300 }));
+        Assert.That(thrown!.Message, Does.Contain("lock file"));
+        Assert.That(thrown.Message, Does.Not.Contain("could not create semaphores"));
     }
 
     [Test]
@@ -318,9 +334,9 @@ public class DatabaseConnectionLimitTests
     private static string Tool(string bin, string name) => Path.Combine(bin, OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     // Starts which fail with the given log text (null: the start works), as pg_ctl does.
-    private sealed class FakeStarts(Func<int?, string?> failWith)
+    private sealed class FakeStarts(Func<int?, string?> failWith, string earlierLog = "LOG:  an earlier start")
     {
-        private readonly StringBuilder _log = new("LOG:  an earlier start\n");
+        private readonly StringBuilder _log = new StringBuilder(earlierLog).Append('\n');
 
         public List<int?> Attempts { get; } = [];
 
