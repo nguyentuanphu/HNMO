@@ -137,6 +137,130 @@ public sealed class EscrowConsistencyTests
         Assert.That(plugIn.GetEngine().PeekOwedDeliveries("escrow-buyer-fail"), Has.Count.EqualTo(1), "the delivery keeps waiting");
     }
 
+    /// <summary>
+    /// K3: escrow takes jewels only from the free balances of the jewels it deals in, named by currency
+    /// (<c>JewelBless</c>) or bank key (<c>bless</c>); a key from the client naming a bound balance (<c>bound:bless</c>)
+    /// is refused and nothing is taken. Before, escrow used the client's key as it was: a crafted request moved the bound
+    /// balance, and the currency name debited a balance the Jewel Bank never fills.
+    /// </summary>
+    /// <param name="key">The jewel key the client sends.</param>
+    /// <param name="accepted">Whether the contract is made.</param>
+    /// <returns>A task.</returns>
+    [TestCase("bound:bless", false)]
+    [TestCase("BOUND:bless", false)]
+    [TestCase("JewelBless", true)]
+    [TestCase("bless", true)]
+    public async Task EscrowTakesOnlyFreeEscrowJewelsAsync(string key, bool accepted)
+    {
+        var (plugIn, player) = await this.CreateAsync("escrow-jewels").ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var seed = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bless", 10, int.MaxValue), new JewelBankDelta("bound:bless", 10, int.MaxValue)]);
+        Assert.That(await player.PersistenceContext.SaveChangesWithAssetOperationAsync(seed).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+        var request = JsonSerializer.Serialize(new { escrowedJewelKey = key, escrowedJewelQty = 3, priceCurrency = "WCoinC", priceAmount = 10, deadlineHours = 24 });
+        await plugIn.HandlePacketAsync(player, 1, request).ConfigureAwait(false);
+
+        var balances = await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false);
+        Assert.That(balances.GetValueOrDefault("bound:bless"), Is.EqualTo(10), "the bound balance never goes into escrow");
+        Assert.That(balances.GetValueOrDefault("bless"), Is.EqualTo(accepted ? 7 : 10), string.Join(" | ", this._states));
+        Assert.That(plugIn.GetEngine().Store.Read(d => d.Contracts.Count(c => c.SellerLogin == "escrow-jewels")), Is.EqualTo(accepted ? 1 : 0));
+    }
+
+    /// <summary>
+    /// K3: an escrowed item bound after the contract was made (the account editor can bind existing items) is not sold:
+    /// the accept is refused before the buyer pays, the contract is cancelled and the seller gets the item back. A free
+    /// item is sold as usual.
+    /// </summary>
+    /// <param name="bound">Whether the item is bound after the contract was made.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnItemBoundInEscrowIsNotSoldAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var item = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Kris", Group = 0, Number = 1, Width = 1, Height = 1, Durability = 20, IsTradable = true }, Durability = 20 };
+            Assert.That(await seller.Inventory!.AddItemAsync(20, item).ConfigureAwait(false), Is.True);
+            await plugIn.HandlePacketAsync(seller, 1, JsonSerializer.Serialize(new { slot = 20, priceCurrency = "Zen", priceAmount = 1_000, deadlineHours = 24 })).ConfigureAwait(false);
+            var contract = plugIn.GetEngine().Store.Read(d => d.Contracts.Single(c => c.SellerLogin == "escrow-held-seller"));
+            Assert.That(seller.Inventory.GetItem(20), Is.Null, string.Join(" | ", this._states));
+            if (bound)
+            {
+                HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            }
+
+            buyer.Money = 10_000;
+            using var accept = JsonDocument.Parse(JsonSerializer.Serialize(new { contractId = contract.ContractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-bound-1" }));
+            await plugIn.AcceptContractFromPlayerAsync(buyer, accept.RootElement).ConfigureAwait(false);
+
+            var status = plugIn.GetEngine().Store.Read(d => d.Contracts.Single(c => c.ContractId == contract.ContractId).Status);
+            Assert.That(buyer.Money, bound ? Is.EqualTo(10_000) : Is.LessThan(10_000), "the buyer pays only for a free item");
+            Assert.That(status, Is.EqualTo(bound ? EscrowContractStatus.Cancelled : EscrowContractStatus.Completed));
+            Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, item)), Is.EqualTo(!bound));
+            if (bound)
+            {
+                await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+                Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.True, "back to the seller");
+                Assert.That(seller.Money, Is.Zero, "the seller is paid nothing");
+            }
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3: a delivery holding an item bound while held goes to the buyer's claim without that item (it goes back to the
+    /// account which held it); the delivery's Zen is given, and the claim doesn't stop at it or give the Zen twice.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABoundItemInADeliveryGoesBackAndTheRestIsGivenAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var item = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Kris", Group = 0, Number = 1, Width = 1, Height = 1, Durability = 20, IsTradable = true }, Durability = 20 };
+            Assert.That(await seller.Inventory!.AddItemAsync(20, item).ConfigureAwait(false), Is.True);
+            var held = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            var snapshot = new EscrowItemSnapshot { Group = 0, Number = 1, NameEn = "Kris", StorageId = held!.Id, HeldByAccountId = seller.Account!.GetId(), HeldByLogin = "escrow-held-seller" };
+            plugIn.GetEngine().RestoreOwedDelivery(new EscrowOwedDelivery { ContractId = "C-BOUND", RecipientLogin = "escrow-held-buyer", ReasonEn = "test", ReasonVi = "thử", Items = [snapshot], Zen = 500 });
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.EqualTo(500), "the Zen is given once");
+            Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, item)), Is.False);
+            Assert.That(plugIn.GetEngine().PeekOwedDeliveries("escrow-held-buyer"), Is.Empty, "nothing is left waiting");
+
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.True, "the bound item went back");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private async Task<(EscrowContractsPlugIn PlugIn, Player Seller, Player Buyer)> CreatePairAsync()
+    {
+        var (plugIn, seller) = await this.CreateAsync("escrow-held-seller").ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(seller.GameContext).ConfigureAwait(false);
+        buyer.SelectedCharacter!.Name = "escrow-held-buyer-char";
+        buyer.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "escrow-held-buyer", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IHnmoEscrowViewPlugIn>()!)
+            .Setup(v => v.ShowEscrowAsync(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((json, _) => this._states.Add(json))
+            .Returns(ValueTask.CompletedTask);
+        return (plugIn, seller, buyer);
+    }
+
     private async Task<(EscrowContractsPlugIn PlugIn, Player Player)> CreateAsync(string login)
     {
         var context = GameContextTestHelper.CreateGameContext();

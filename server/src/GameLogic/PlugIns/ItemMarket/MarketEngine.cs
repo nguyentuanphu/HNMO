@@ -447,6 +447,34 @@ public sealed class MarketEngine
             .Where(d => string.Equals(d.RecipientLogin, loginName, StringComparison.OrdinalIgnoreCase))
             .ToList());
 
+    /// <summary>
+    /// Sends a pending delivery to another account instead (K3: a held item bound meanwhile goes back to the account
+    /// which held it).
+    /// </summary>
+    /// <param name="deliveryId">Delivery ID.</param>
+    /// <param name="recipientLogin">The new recipient; nothing changes when empty.</param>
+    /// <param name="reason">The new reason.</param>
+    public void RedirectDelivery(string deliveryId, string recipientLogin, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return;
+        }
+
+        this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            delivery.RecipientLogin = recipientLogin;
+            delivery.Reason = reason;
+            return (true, true);
+        });
+    }
+
     /// <summary>Removes a delivered escrow item after placing it in the bag.</summary>
     /// <param name="deliveryId">Delivery ID.</param>
     public void CompleteDelivery(string deliveryId)

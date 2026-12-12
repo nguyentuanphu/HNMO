@@ -146,12 +146,12 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         await SeedJewelsAsync(seller, 50, 0).ConfigureAwait(false);
 
         async Task<int> TotalBlessAsync()
-            => await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false)
-               + await ReadJewelAsync(info.Provider, info.Config, b2Id, "JewelBless").ConfigureAwait(false)
-               + await ReadJewelAsync(info.Provider, info.Config, sId, "JewelBless").ConfigureAwait(false)
+            => await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false)
+               + await ReadJewelAsync(info.Provider, info.Config, b2Id, "bless").ConfigureAwait(false)
+               + await ReadJewelAsync(info.Provider, info.Config, sId, "bless").ConfigureAwait(false)
                + (int)engine.Store.Read(d =>
                    d.FeeLedger.Where(f => f.Currency == "JewelBless").Sum(f => f.FeeAmount)
-                   + d.OwedDeliveries.Sum(o => o.Jewels.Where(j => j.JewelKey == "JewelBless").Sum(j => j.Quantity)));
+                   + d.OwedDeliveries.Sum(o => o.Jewels.Where(j => EscrowJewelKeys.ToBankKey(j.JewelKey) == "bless").Sum(j => j.Quantity)));
 
         var initialBlessTotal = await TotalBlessAsync().ConfigureAwait(false);
         Assert.That(initialBlessTotal, Is.EqualTo(1050));
@@ -166,10 +166,10 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
 
         // T02: Not enough Jewels MUST refuse AND keep contract Open (tests fixed missing else branch!)
         var c2 = engine.CreateContract("test1", "Seller1", "test0", [Item("Sword")], 0, null, EscrowCurrency.JewelBless, 9999, 24, true, DateTime.UtcNow).Contract!;
-        var bBeforeT02 = await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false);
+        var bBeforeT02 = await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false);
         await AcceptAsync(plugIn, buyer, c2.ContractId, true, "t02-req").ConfigureAwait(false);
         Assert.That(GetStatus(engine, c2.ContractId), Is.EqualTo(EscrowContractStatus.Open), $"[{realm}] T02 insufficient jewels must NOT complete free");
-        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false), Is.EqualTo(bBeforeT02));
+        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false), Is.EqualTo(bBeforeT02));
         Assert.That(await TotalBlessAsync().ConfigureAwait(false), Is.EqualTo(initialBlessTotal), $"[{realm}] T02 conservation");
 
         // T03: Failure before debit (expired / own contract / high-value unconfirmed -> no debit/rollback row)
@@ -182,10 +182,10 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         var scopeT04 = EscrowContractsPlugIn.AcceptAttemptScope(c4.ContractId, "test0", "t04-req");
         var opIdT04 = EscrowContractsPlugIn.DeterministicOperationId($"escrow:accept:{scopeT04}");
         Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(
-            new AssetOperationRequest(opIdT04, bId, "escrow-accept", AssetOperationCommitter.PayloadHash($"accept:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("JewelBless", -30, int.MaxValue)])).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+            new AssetOperationRequest(opIdT04, bId, "escrow-accept", AssetOperationCommitter.PayloadHash($"accept:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("bless", -30, int.MaxValue)])).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
         var rbIdT04 = EscrowContractsPlugIn.DeterministicOperationId($"escrow:accept-rollback:{scopeT04}");
         Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(
-            new AssetOperationRequest(rbIdT04, bId, "escrow-accept-rollback", AssetOperationCommitter.PayloadHash($"rollback:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("JewelBless", 30, int.MaxValue)])).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+            new AssetOperationRequest(rbIdT04, bId, "escrow-accept-rollback", AssetOperationCommitter.PayloadHash($"rollback:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("bless", 30, int.MaxValue)])).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
 
         // T05: Retry with SAME rolled-back id is refused!
         await AcceptAsync(plugIn, buyer, c4.ContractId, true, "t04-req").ConfigureAwait(false);
@@ -206,17 +206,17 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         Assert.That(await TotalBlessAsync().ConfigureAwait(false), Is.EqualTo(initialBlessTotal), $"[{realm}] T07 conservation");
 
         // T08: Replay of ALREADY COMPLETED request MUST NOT debit again AND MUST NOT refund buyer (tests critical BUG B fix!)
-        var buyerBeforeT08 = await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false);
-        var sellerBeforeT08 = await ReadJewelAsync(info.Provider, info.Config, sId, "JewelBless").ConfigureAwait(false);
+        var buyerBeforeT08 = await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false);
+        var sellerBeforeT08 = await ReadJewelAsync(info.Provider, info.Config, sId, "bless").ConfigureAwait(false);
         await AcceptAsync(plugIn, buyer, c4.ContractId, true, "t06-new-req").ConfigureAwait(false);
         await ClaimAsync(plugIn, seller).ConfigureAwait(false);
-        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false), Is.EqualTo(buyerBeforeT08), $"[{realm}] T08 replay neither debits nor refunds buyer");
-        Assert.That(await ReadJewelAsync(info.Provider, info.Config, sId, "JewelBless").ConfigureAwait(false), Is.EqualTo(sellerBeforeT08), $"[{realm}] T08 replay keeps seller proceeds exact");
+        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false), Is.EqualTo(buyerBeforeT08), $"[{realm}] T08 replay neither debits nor refunds buyer");
+        Assert.That(await ReadJewelAsync(info.Provider, info.Config, sId, "bless").ConfigureAwait(false), Is.EqualTo(sellerBeforeT08), $"[{realm}] T08 replay keeps seller proceeds exact");
 
         // T09: Rollback executed twice is idempotent via DeterministicOperationId
         var twiceStatus = await AssetOperationCommitter.CommitAsync(
             buyer,
-            new AssetOperationRequest(rbIdT04, bId, "escrow-accept-rollback", AssetOperationCommitter.PayloadHash($"rollback:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("JewelBless", 30, int.MaxValue)])).ConfigureAwait(false);
+            new AssetOperationRequest(rbIdT04, bId, "escrow-accept-rollback", AssetOperationCommitter.PayloadHash($"rollback:{c4.ContractId}:JewelBless:30"), "escrow", "test", [new JewelBankDelta("bless", 30, int.MaxValue)])).ConfigureAwait(false);
         Assert.That(twiceStatus, Is.EqualTo(AssetCommitStatus.AlreadyCommitted), $"[{realm}] T09 idempotent second rollback");
         Assert.That(await TotalBlessAsync().ConfigureAwait(false), Is.EqualTo(initialBlessTotal), $"[{realm}] T09 conservation");
 
@@ -262,7 +262,7 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
 
         // T14: Concurrent Jewel Bank withdrawal vs escrow accept (both share PostgreSQL SaveChangesWithAssetOperationAsync balance guard)
         var c14 = engine.CreateContract("test1", "Seller1", "test2", [Item("Gloves")], 0, null, EscrowCurrency.JewelBless, 10, 24, true, DateTime.UtcNow).Contract!;
-        var withdrawOp = new AssetOperationRequest(Guid.NewGuid(), b2Id, "jewel-withdraw", "t14", "escrow", null, [new JewelBankDelta("JewelBless", -10, int.MaxValue)]);
+        var withdrawOp = new AssetOperationRequest(Guid.NewGuid(), b2Id, "jewel-withdraw", "t14", "escrow", null, [new JewelBankDelta("bless", -10, int.MaxValue)]);
         var acceptTask = AcceptAsync(plugIn, buyer2, c14.ContractId, true, "t14-accept").AsTask();
         var withdrawTask = buyer2.PersistenceContext.SaveChangesWithAssetOperationAsync(withdrawOp).AsTask();
         await Task.WhenAll(acceptTask, withdrawTask).ConfigureAwait(false);
@@ -293,10 +293,10 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         var buyerRestarted = await this.LoadPlayerAsync(info.Provider, info.Config, "test0").ConfigureAwait(false);
         var sellerRestarted = await this.LoadPlayerAsync(info.Provider, info.Config, "test1").ConfigureAwait(false);
         // Replay T19 completed request after restart -> must NOT double-pay or refund!
-        var balBeforeRestart = await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false);
+        var balBeforeRestart = await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false);
         await AcceptAsync(restartedPlugIn, buyerRestarted, c4.ContractId, true, "t06-new-req").ConfigureAwait(false);
         await ClaimAsync(restartedPlugIn, sellerRestarted).ConfigureAwait(false);
-        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "JewelBless").ConfigureAwait(false), Is.EqualTo(balBeforeRestart), $"[{realm}] T19 replay across restart preserves balance");
+        Assert.That(await ReadJewelAsync(info.Provider, info.Config, bId, "bless").ConfigureAwait(false), Is.EqualTo(balBeforeRestart), $"[{realm}] T19 replay across restart preserves balance");
         Assert.That(await TotalBlessAsync().ConfigureAwait(false), Is.EqualTo(initialBlessTotal), $"[{realm}] T18-T21 restart conservation");
 
         // T22: Empty / whitespace / oversized (>128 chars) / control-char clientRequestId
@@ -313,14 +313,14 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         Assert.That(GetStatus(engine, c23.ContractId), Is.EqualTo(EscrowContractStatus.Open), $"[{realm}] T23 overflow blocked");
 
         // T24: Several Jewel types (JewelSoul alongside JewelBless) conserve every currency
-        var soulBefore = await ReadJewelAsync(info.Provider, info.Config, bId, "JewelSoul").ConfigureAwait(false)
-            + await ReadJewelAsync(info.Provider, info.Config, sId, "JewelSoul").ConfigureAwait(false);
+        var soulBefore = await ReadJewelAsync(info.Provider, info.Config, bId, "soul").ConfigureAwait(false)
+            + await ReadJewelAsync(info.Provider, info.Config, sId, "soul").ConfigureAwait(false);
         var c24 = engine.CreateContract("test1", "Seller1", "test0", [Item("JewelMix")], 0, null, EscrowCurrency.JewelSoul, 50, 24, true, DateTime.UtcNow).Contract!;
         await AcceptAsync(plugIn, buyer, c24.ContractId, true, "t24-soul").ConfigureAwait(false);
         await ClaimAsync(plugIn, seller).ConfigureAwait(false);
         var soulFee = (int)engine.Store.Read(d => d.FeeLedger.Where(f => f.ContractId == c24.ContractId).Sum(f => f.FeeAmount));
-        var soulAfter = await ReadJewelAsync(info.Provider, info.Config, bId, "JewelSoul").ConfigureAwait(false)
-            + await ReadJewelAsync(info.Provider, info.Config, sId, "JewelSoul").ConfigureAwait(false);
+        var soulAfter = await ReadJewelAsync(info.Provider, info.Config, bId, "soul").ConfigureAwait(false)
+            + await ReadJewelAsync(info.Provider, info.Config, sId, "soul").ConfigureAwait(false);
         Assert.That(soulAfter + soulFee, Is.EqualTo(soulBefore), $"[{realm}] T24 Soul balance + fee conserved");
 
         // T26: Legacy contract record created before patch (CompletedAttemptScope == null) refuses new/same accepts safely
@@ -362,7 +362,7 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         using (ConnectionConfigurator.UseTemporarily(new RealmConnProvider(s9Conn)))
         {
             var p9 = await this.LoadPlayerAsync(s9.Provider, s9.Config, "test9").ConfigureAwait(false);
-            Assert.That(await ReadJewelAsync(s9.Provider, s9.Config, p9.Account!.GetId(), "JewelBless").ConfigureAwait(false), Is.Zero);
+            Assert.That(await ReadJewelAsync(s9.Provider, s9.Config, p9.Account!.GetId(), "bless").ConfigureAwait(false), Is.Zero);
         }
     }
 
@@ -393,12 +393,12 @@ internal sealed class EscrowAuditT01ToT26PostgresTests
         var deltas = new System.Collections.Generic.List<JewelBankDelta>();
         if (bless > 0)
         {
-            deltas.Add(new JewelBankDelta("JewelBless", bless, int.MaxValue));
+            deltas.Add(new JewelBankDelta("bless", bless, int.MaxValue));
         }
 
         if (soul > 0)
         {
-            deltas.Add(new JewelBankDelta("JewelSoul", soul, int.MaxValue));
+            deltas.Add(new JewelBankDelta("soul", soul, int.MaxValue));
         }
 
         if (deltas.Count == 0)

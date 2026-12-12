@@ -233,6 +233,7 @@ public sealed class MarketPlugIn :
 
         snapshot.StorageId = held.Id;
         snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
+        snapshot.HeldByLogin = login;
         var listResult = engine.CreateListing(login, charName, snapshot, currency, price, DateTime.UtcNow, out var listing);
         if (listResult != MarketListResult.Success || listing is null)
         {
@@ -327,6 +328,18 @@ public sealed class MarketPlugIn :
         }
 
         var listing = claim.Listing;
+
+        // K3: an item bound while it was listed is not sold: checked before any payment. The listing is taken down and
+        // the item goes back to the seller's claim list.
+        if (await HeldItems.IsBoundNowAsync(player, listing.Item.StorageId).ConfigureAwait(false))
+        {
+            engine.RestoreClaimedListing(listing);
+            engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
+            player.Logger.LogWarning("Market: listing {ListingId} holds an item bound since it was listed; it is returned to {Seller}.", listing.Id, listing.SellerLogin);
+            await this.NotifyAsync(player, "ItemBound", "This item is bound now and can't be sold; it was returned to its seller.", "Vật phẩm này đã bị khóa nên không bán được; đã trả lại người bán.").ConfigureAwait(false);
+            return;
+        }
+
         var paidOk = await TryPayBuyerAsync(player, listing.Currency, listing.Price).ConfigureAwait(false);
         if (!paidOk)
         {
@@ -425,10 +438,18 @@ public sealed class MarketPlugIn :
         var bagFull = false;
         foreach (var d in deliveries)
         {
-            if (await GiveItemAsync(player, d.Item, d.Id).ConfigureAwait(false))
+            var result = await GiveItemResultAsync(player, d.Item, d.Id).ConfigureAwait(false);
+            if (result == HeldItems.GiveResult.Given)
             {
                 engine.CompleteDelivery(d.Id);
                 itemsGiven++;
+            }
+            else if (result == HeldItems.GiveResult.Bound)
+            {
+                // K3: the item was bound while held: it goes back to the account which held it, and the other
+                // deliveries go on.
+                engine.RedirectDelivery(d.Id, d.Item.HeldByLogin, "ReturnedBound");
+                player.Logger.LogWarning("Market: delivery {DeliveryId} holds a bound item; it is returned to {Seller}.", d.Id, d.Item.HeldByLogin);
             }
             else
             {
@@ -544,20 +565,23 @@ public sealed class MarketPlugIn :
     /// before) an item made from the record. Returns whether it's in the bag now (a held item is saved there at once).
     /// </summary>
     private static async ValueTask<bool> GiveItemAsync(Player player, MarketItemSnapshot item, string reference)
+        => await GiveItemResultAsync(player, item, reference).ConfigureAwait(false) == HeldItems.GiveResult.Given;
+
+    private static async ValueTask<HeldItems.GiveResult> GiveItemResultAsync(Player player, MarketItemSnapshot item, string reference)
     {
         if (item.StorageId == Guid.Empty)
         {
-            return await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(item)).ConfigureAwait(false);
+            return await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(item)).ConfigureAwait(false) ? HeldItems.GiveResult.Given : HeldItems.GiveResult.NoRoom;
         }
 
         var result = await HeldItems.GiveAsync(player, item.StorageId, item.HeldByAccountId).ConfigureAwait(false);
         if (result == HeldItems.GiveResult.Gone)
         {
             player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found.", reference, item.StorageId);
-            return false;
+            return HeldItems.GiveResult.Failed;
         }
 
-        return result == HeldItems.GiveResult.Given;
+        return result;
     }
 
     private static GiftCodeOwedReward ToOwedReward(MarketItemSnapshot s) => new()

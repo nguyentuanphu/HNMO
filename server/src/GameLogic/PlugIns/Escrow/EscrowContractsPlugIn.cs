@@ -413,11 +413,20 @@ public sealed class EscrowContractsPlugIn :
             .ToList();
 
         var accountId = player.Account?.GetId() ?? Guid.Empty;
-        var jewelBalances = accountId == Guid.Empty
+
+        // The escrow window names the jewels by currency (JewelBless…); each shows the free Jewel Bank balance it is
+        // paid from (bless…). Bound balances aren't shown: escrow can't use them (K3).
+        var bankBalances = accountId == Guid.Empty
             ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, int>(
                 await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false),
                 StringComparer.OrdinalIgnoreCase);
+        var jewelBalances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var currency in new[] { EscrowCurrency.JewelBless, EscrowCurrency.JewelSoul, EscrowCurrency.JewelChaos, EscrowCurrency.JewelCreation, EscrowCurrency.JewelLife })
+        {
+            jewelBalances[currency.ToString()] = bankBalances.GetValueOrDefault(EscrowJewelKeys.ToBankKey(currency)!);
+        }
+
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
         var tcAcct = this.GetTradeCreditEngine().GetAccount(login);
         var nowUtc = DateTime.UtcNow;
@@ -641,6 +650,19 @@ public sealed class EscrowContractsPlugIn :
         return await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
     }
 
+    private static async ValueTask<bool> AnyHeldItemBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items)
+    {
+        foreach (var item in items)
+        {
+            if (await HeldItems.IsBoundNowAsync(player, item.StorageId).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static async ValueTask<AssetCommitStatus?> RefundJewelsToBankAsync(Player player, string scopeKey, IReadOnlyList<EscrowJewelLine> jewels)
     {
         if (jewels.Count == 0)
@@ -648,8 +670,10 @@ public sealed class EscrowContractsPlugIn :
             return AssetCommitStatus.Committed;
         }
 
+        // Records name the jewels by escrow currency or bank key; both go to the bank key. A key escrow doesn't deal in
+        // (an older record) is paid back to the very key it was taken from, so nothing is lost.
         var deltas = jewels
-            .GroupBy(j => j.JewelKey, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(j => EscrowJewelKeys.ToBankKey(j.JewelKey) ?? j.JewelKey, StringComparer.OrdinalIgnoreCase)
             .Select(g => new JewelBankDelta(g.Key, g.Sum(x => x.Quantity), int.MaxValue))
             .Where(d => d.Delta > 0)
             .ToList();
@@ -788,7 +812,16 @@ public sealed class EscrowContractsPlugIn :
         var jQty = (int)Math.Max(0, ReadLong(json, "escrowedJewelQty"));
         if (!string.IsNullOrWhiteSpace(jKey) && jQty > 0)
         {
-            jewelsList.Add(new EscrowJewelLine { JewelKey = jKey, Quantity = jQty });
+            // K3: only the escrow jewels' free balances can go in; a key from the client is never used as it is (a bound
+            // balance, "bound:…", must not leave the account).
+            if (EscrowJewelKeys.ToBankKey(jKey) is not { } bankKey)
+            {
+                player.Logger.LogWarning("Escrow: {Login} tried to escrow the jewel key {Key}, which escrow doesn't deal in.", login, jKey);
+                await this.SendStateAsync(player, true, "That jewel can't be put in escrow.", "Không thể ký gửi loại ngọc này.", true).ConfigureAwait(false);
+                return;
+            }
+
+            jewelsList.Add(new EscrowJewelLine { JewelKey = bankKey, Quantity = jQty });
         }
 
         // Validate & snapshot bag items cleanly BEFORE removing them from inventory.
@@ -889,6 +922,7 @@ public sealed class EscrowContractsPlugIn :
 
             snapshot.StorageId = heldId;
             snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
+            snapshot.HeldByLogin = login;
             heldItems.Add(held);
         }
 
@@ -1409,6 +1443,16 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
+            // K3: an item bound since it was put in escrow is not sold: checked before any payment. The contract is
+            // cancelled and the goods go back to the seller.
+            if (targetContract.Status == EscrowContractStatus.Open && await AnyHeldItemBoundAsync(player, targetContract.Items).ConfigureAwait(false))
+            {
+                engine.CancelContract(targetContract.SellerLogin, contractId, isAdmin: true, "An item is bound", now);
+                player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled and returned to {Seller}.", contractId, targetContract.SellerLogin);
+                await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
+                return;
+            }
+
             if (targetContract.Status == EscrowContractStatus.Completed
                 && trimmedRequestId.Length > 0
                 && string.Equals(targetContract.CompletedAttemptScope, attemptScope, StringComparison.Ordinal)
@@ -1457,14 +1501,16 @@ public sealed class EscrowContractsPlugIn :
             }
             else if (targetContract.PriceCurrency is >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife)
             {
+                // The payload keeps the currency name; the bank is debited under its jewel key.
                 var jk = targetContract.PriceCurrency.ToString();
+                var bankKey = EscrowJewelKeys.ToBankKey(targetContract.PriceCurrency)!;
                 var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
                 var acceptStatus = await TryAdjustJewelBankAsync(
                     player,
                     DeterministicOperationId($"escrow:accept:{attemptScope}"),
                     "escrow-accept",
                     $"accept:{contractId}:{jk}:{debitAmount}",
-                    [new JewelBankDelta(jk, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                    [new JewelBankDelta(bankKey, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
                 var rollbackId = DeterministicOperationId($"escrow:accept-rollback:{attemptScope}");
                 if (acceptStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
                 {
@@ -1503,7 +1549,7 @@ public sealed class EscrowContractsPlugIn :
                             rollbackId,
                             "escrow-accept-rollback",
                             $"rollback:{contractId}:{jk}:{debitAmount}",
-                            [new JewelBankDelta(jk, debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                            [new JewelBankDelta(bankKey, debitAmount, int.MaxValue)]).ConfigureAwait(false);
                         if (rollbackStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
                         {
                             player.Logger.LogError("Escrow accept rollback failed ({Status}) for {ContractId} ({Login}).", rollbackStatus, contractId, login);
@@ -1643,6 +1689,7 @@ public sealed class EscrowContractsPlugIn :
         {
             // Credit goods FIRST; only remove the owed delivery after all credits succeed.
             var heldLeft = new List<EscrowItemSnapshot>();
+            var boundBack = new List<EscrowItemSnapshot>();
             foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
             {
                 var given = await HeldItems.GiveAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
@@ -1650,10 +1697,36 @@ public sealed class EscrowContractsPlugIn :
                 {
                     player.Logger.LogWarning("Escrow: the held item {Name} of delivery {DeliveryId} (storage {StorageId}) was given before.", snap.NameEn, delivery.DeliveryId, snap.StorageId);
                 }
+                else if (given == HeldItems.GiveResult.Bound && !string.IsNullOrWhiteSpace(snap.HeldByLogin))
+                {
+                    boundBack.Add(snap);
+                }
                 else if (given != HeldItems.GiveResult.Given)
                 {
                     heldLeft.Add(snap);
                 }
+            }
+
+            // K3: an item bound while held goes back to the account which held it, in a delivery of its own; the rest
+            // of this delivery (Zen, jewels, coins, other items) goes on as usual and isn't held up by it.
+            if (boundBack.Count > 0)
+            {
+                foreach (var group in boundBack.GroupBy(s => s.HeldByLogin, StringComparer.OrdinalIgnoreCase))
+                {
+                    engine.RestoreOwedDelivery(new EscrowOwedDelivery
+                    {
+                        DeliveryId = $"{delivery.DeliveryId}-bound-{group.Key}".ToLowerInvariant(),
+                        ContractId = delivery.ContractId,
+                        RecipientLogin = group.Key,
+                        ReasonEn = $"Bound item of escrow {delivery.ContractId} returned",
+                        ReasonVi = $"Hoàn trả vật phẩm đã khóa của hợp đồng {delivery.ContractId}",
+                        Items = group.ToList(),
+                        CreatedAtUtc = DateTime.UtcNow,
+                    });
+                }
+
+                delivery.Items = delivery.Items.Where(i => !boundBack.Contains(i)).ToList();
+                player.Logger.LogWarning("Escrow: {Count} bound item(s) of delivery {DeliveryId} were returned to the account which held them.", boundBack.Count, delivery.DeliveryId);
             }
 
             if (heldLeft.Count > 0)

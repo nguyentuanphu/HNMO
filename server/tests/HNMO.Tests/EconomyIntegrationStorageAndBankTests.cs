@@ -320,6 +320,34 @@ public class EconomyIntegrationJewelBankPlugInTests
         }
     }
 
+    /// <summary>
+    /// K3: a bound balance with no marker for the account (the balance got there some other way, or the marker was lost)
+    /// still gives bound jewels, bound to the account. Before, the jewels came out free.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABoundBalanceWithoutAMarkerStillGivesBoundJewelsAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, bless) = await this.CreateAsync(capacity: 50, depositFee: 0).ConfigureAwait(false);
+            var seed = new AssetOperationRequest(Guid.NewGuid(), player.Account!.GetId(), "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bound:bless", 2, int.MaxValue)]);
+            Assert.That(await player.PersistenceContext.SaveChangesWithAssetOperationAsync(seed).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+            await plugIn.WithdrawAsync(player, "bound:bless", 2).ConfigureAwait(false);
+
+            var given = player.Inventory!.Items.Where(i => i.Definition == bless).ToList();
+            Assert.That(given, Has.Count.EqualTo(2));
+            Assert.That(given.All(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)), Is.True, "never free jewels");
+            Assert.That(await BankAsync(player, "bound:bless").ConfigureAwait(false), Is.Zero);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>A deposit into a full bank writes nothing, leaves the stack in the bag and gives the Zen fee back.</summary>
     /// <returns>A task.</returns>
     [Test]

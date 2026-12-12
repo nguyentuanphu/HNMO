@@ -349,6 +349,25 @@ public sealed class JewelBankPlugIn :
     /// <summary>Gets the saved marker of an account's bound Jewel Bank balance (K3): it holds the newest tag of the bound jewels that went in.</summary>
     /// <param name="accountId">The account id.</param>
     /// <returns>The marker's serial.</returns>
+    /// <summary>
+    /// K3: jewels of a bound balance never come out free. The balance's marker is written at each bound deposit; a
+    /// balance without one (a record from elsewhere, or a lost marker) gets a marker binding them to this account.
+    /// </summary>
+    /// <param name="accountId">The account.</param>
+    internal static void EnsureBoundBalanceMarker(Guid accountId)
+    {
+        var key = BoundBalanceKey(accountId);
+        if (HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(key) is not null)
+        {
+            return;
+        }
+
+        HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(
+            key,
+            new GiftItemTag(key, IsGift: true, IsBound: true, Guid.NewGuid(), "JewelBank", "system", "Bound Jewel Bank balance", DateTimeOffset.UtcNow),
+            "JewelBank");
+    }
+
     internal static Guid BoundBalanceKey(Guid accountId)
         => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("JewelBankBound", accountId);
 
@@ -634,6 +653,11 @@ public sealed class JewelBankPlugIn :
         // The jewels go into the bag, and the bank is debited in the same transaction as that bag; a refusal (the website
         // took some meanwhile) or a failure takes them out again.
         var before = player.Inventory!.Items.ToDictionary(i => i, i => i.Durability);
+        if (fromBound)
+        {
+            EnsureBoundBalanceMarker(accountId);
+        }
+
         var given = await GiveSinglesAsync(player, cfg, count, fromBound ? BoundBalanceKey(accountId) : null).ConfigureAwait(false);
         if (given == 0)
         {
