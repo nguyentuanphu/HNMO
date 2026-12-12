@@ -7,10 +7,11 @@
 // latest.json (UTF-8 JSON object):
 //   {"schemaVersion":1, "artifactType":"hnmo-latest", "channel":"official", "version":"1.0.6",
 //    "releaseDate":"2026-12-14", "notes":{"en":"...", "vi":"..."}}
-// latest.json.sig: the same detached signature format as manifest.json.sig (schemaVersion 1, Ed25519, keyId, base64
-// signature over the exact bytes of latest.json), made with the release key and checked with the keys built into this
-// program (UpdateTrust). "artifactType" keeps the two apart: a signed manifest is never a latest file (no artifactType)
-// and a latest file is never a manifest (no files).
+// latest.json.sig: the same detached signature format as manifest.json.sig (schemaVersion 1, Ed25519, keyId, base64),
+// made with the release key and checked with the keys built into this program (UpdateTrust), but over
+// "HNMO-LATEST-V1\n" + the exact bytes of latest.json (the hub's kind "latest"; package-signing.py LATEST_SIGN_DOMAIN).
+// The stored file stays plain JSON. The prefix keeps the kinds apart: the signature of a latest file never verifies as
+// an update manifest or an integrity list (both signed without a prefix), and theirs never verifies as a latest file.
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -34,8 +35,17 @@ internal static class LatestReleaseFile
     /// <summary>The default address of the latest file.</summary>
     public const string DefaultUrl = "https://download.hnmo.au/latest.json";
 
-    /// <summary>The environment variable which names another address ("off" turns the check off).</summary>
+    /// <summary>
+    /// The environment variable for the host: "off" (or "none") turns the weekly check off. Another address is taken only
+    /// by a Debug build (tests); a Release build ignores any other value and reads the default address.
+    /// </summary>
     public const string UrlVariableName = "HNMO_LATEST_URL";
+
+    /// <summary>What the signature covers before the bytes of latest.json (the hub's kind "latest").</summary>
+    public const string SignDomain = "HNMO-LATEST-V1\n";
+
+    /// <summary>The start of the problem text of a signature that doesn't verify (read again sooner: see the planner).</summary>
+    public const string SignatureProblemPrefix = "the latest file's signature: ";
 
     /// <summary>The largest latest file or signature read (bytes).</summary>
     public const int MaxBytes = 64 * 1024;
@@ -55,7 +65,16 @@ internal static class LatestReleaseFile
             if (configured is not null)
             {
                 var trimmed = configured.Trim();
-                return trimmed.Equals("off", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("none", StringComparison.OrdinalIgnoreCase) ? string.Empty : trimmed;
+                if (trimmed.Equals("off", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.Empty;
+                }
+#if DEBUG
+                if (trimmed.Length > 0)
+                {
+                    return trimmed;
+                }
+#endif
             }
 
             return HNMO.Interfaces.DeveloperHubAddress.Url.Length == 0 ? string.Empty : DefaultUrl;
@@ -76,14 +95,26 @@ internal static class LatestReleaseFile
             return null;
         }
 
-        problem = trust.CheckSignature(bytes, signatureFile);
+        problem = trust.CheckSignature(SignedBytes(bytes), signatureFile);
         if (problem is not null)
         {
-            problem = "the latest file's signature: " + problem;
+            problem = SignatureProblemPrefix + problem;
             return null;
         }
 
         return Parse(bytes, out problem);
+    }
+
+    /// <summary>The bytes the signature of a latest file covers: <see cref="SignDomain"/> (UTF-8) + the file's bytes.</summary>
+    /// <param name="bytes">The exact bytes of latest.json.</param>
+    /// <returns>The signed bytes.</returns>
+    public static byte[] SignedBytes(byte[] bytes)
+    {
+        var domain = System.Text.Encoding.UTF8.GetBytes(SignDomain);
+        var signed = new byte[domain.Length + bytes.Length];
+        domain.CopyTo(signed, 0);
+        bytes.CopyTo(signed, domain.Length);
+        return signed;
     }
 
     /// <summary>Reads the content of a latest file whose signature was checked.</summary>
@@ -110,7 +141,7 @@ internal static class LatestReleaseFile
                 return null;
             }
 
-            if (Text(root, "artifactType") != ArtifactType)
+            if (Text(root, "artifactType") != ArtifactType || root.TryGetProperty("files", out _))
             {
                 problem = "the file is not a latest file (artifactType)";
                 return null;

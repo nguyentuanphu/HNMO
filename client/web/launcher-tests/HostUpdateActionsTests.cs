@@ -55,13 +55,31 @@ public class HostUpdateActionsTests
                 return (true, "started");
             });
 
-        var (started, refused, reason) = await actions.InstallAsync(CancellationToken.None);
-        Assert.That(started, Is.False);
-        Assert.That(refused, Is.True);
-        Assert.That(reason, Does.Contain("403").And.Contain("licence_withdrawn"));
+        var outcome = await actions.InstallAsync(CancellationToken.None);
+        Assert.That(outcome.Kind, Is.EqualTo(HostUpdateOutcome.RefusedKind));
+        Assert.That(outcome.Reason, Does.Contain("403").And.Contain("licence_withdrawn"));
         Assert.That(starts, Is.EqualTo(0));
         Assert.That(calls.Count(c => c == "/api/update-check"), Is.EqualTo(1));
         Assert.That(calls.First(), Is.EqualTo(LauncherHostUpdateActions.NoticePath), "the players are told and saved before the check");
+
+        // The preparation asks the same check and says nothing in the game.
+        calls.Clear();
+        outcome = await actions.PrepareAsync(CancellationToken.None);
+        Assert.That(outcome.Kind, Is.EqualTo(HostUpdateOutcome.RefusedKind));
+        Assert.That(calls, Is.EqualTo(new[] { "/api/update-check" }));
+    }
+
+    [Test]
+    public async Task NoOfferFromTheHubIsNotYetNotARefusalAsync()
+    {
+        var actions = this.Actions(
+            request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(request.RequestUri!.AbsolutePath == "/api/update-check" ? "{}" : """{"players":0,"saved":0}""", Encoding.UTF8, "application/json") },
+            () => (true, "started"));
+
+        var outcome = await actions.PrepareAsync(CancellationToken.None);
+        Assert.That(outcome.Kind, Is.EqualTo(HostUpdateOutcome.NotYetKind));
+        Assert.That(outcome.Reason, Does.Contain("no newer version"));
+        Assert.That((await actions.InstallAsync(CancellationToken.None)).Kind, Is.EqualTo(HostUpdateOutcome.NotYetKind));
     }
 
     [Test]
@@ -73,10 +91,9 @@ public class HostUpdateActionsTests
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") },
             () => (true, "started"));
 
-        var (started, refused, reason) = await actions.InstallAsync(CancellationToken.None);
-        Assert.That(started, Is.False);
-        Assert.That(refused, Is.False, "tried again at the next quiet time, not marked refused");
-        Assert.That(reason, Does.Contain("can't be reached"));
+        var outcome = await actions.PrepareAsync(CancellationToken.None);
+        Assert.That(outcome.Kind, Is.EqualTo(HostUpdateOutcome.FailedKind), "tried again at the next quiet time, not marked refused");
+        Assert.That(outcome.Reason, Does.Contain("can't be reached"));
     }
 
     [Test]
@@ -99,7 +116,7 @@ public class HostUpdateActionsTests
 
         seen.Clear();
         await actions.LogAsync("HNMO 1.0.6 is available", CancellationToken.None);
-        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("Host update: HNMO 1.0.6 is available"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("Host update: HNMO 1.0.6 is available").And.Contain(" +07:00 Host update:"), "stamped in the host's timezone");
         Assert.That(seen.Single().Url, Does.StartWith("http://127.0.0.1:18495/"), "the activity log of the main admin panel only");
         Assert.That(seen.Single().Body, Does.Contain("\"log\":\"HNMO 1.0.6 is available\""));
     }
@@ -120,7 +137,7 @@ public class HostUpdateActionsTests
     {
         var handler = new Stub(answer);
         var updater = new HnmoUpdater(this._root, this._save, 8080, 8095, new Factory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
-        return new LauncherHostUpdateActions(updater, this._save, () => admins ?? ["http://127.0.0.1:18495"], "test-token", new HttpClient(handler, false), start, NullLogger.Instance);
+        return new LauncherHostUpdateActions(updater, this._save, () => admins ?? ["http://127.0.0.1:18495"], "test-token", new HttpClient(handler, false), start, () => TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh"), NullLogger.Instance);
     }
 
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory

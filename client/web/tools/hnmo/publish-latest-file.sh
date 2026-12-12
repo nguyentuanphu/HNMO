@@ -4,22 +4,35 @@
 # there. Every HNMO launcher reads it once a week to learn that a newer version exists (owner, 12 Dec 2026).
 #
 #   publish-latest-file.sh <version> <folder holding latest.json and latest.json.sig>
+#   publish-latest-file.sh --withdraw <older version> <folder holding that version's latest.json and latest.json.sig>
 #
 # Checks before anything is written: the pair verifies with the keys the launcher embeds and names <version>;
 # releases/<version>/manifest.json is on the storage (the release is complete); the latest file on the storage, when
-# there is one, is not for a newer version (the file never moves back: exit 10, nothing written). The signature is
-# written first, then latest.json, both with a short cache time (max-age=300) so launchers see a new version soon.
+# there is one, is not for a newer version (the file never moves back by itself: exit 10, nothing written).
+#
+# --withdraw is the one way back, for a release that must not reach more hosts: the pair is a normal signed latest file
+# for the older version (write-latest-file.py --version <older>, signed by the hub as kind "latest"), the storage must
+# name a NEWER version now (else exit 11, nothing written), and the move is printed as a warning. Launchers that read it
+# drop a plan for the withdrawn version that is not counting down yet (HostUpdatePlanner.Detected); a countdown or an
+# install already running is not stopped by the file (the hub's update-check decides; withdraw the release there too).
+#
+# latest.json is written first, then latest.json.sig, both with a short cache time (max-age=300). A launcher reading
+# between the two (or from a cache holding one old and one new) finds a signature that doesn't match: it reads again
+# 15 minutes later, a few times, before its usual 12 hours.
 # Needs the same R2 secrets as upload-release.sh (R2_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ACCOUNT_ID or
 # R2_ENDPOINT); names only are printed when one is missing. AWS_BIN names the aws program (the test uses a fake one).
 # HNMO_LATEST_PUBLIC_KEY names another public key to verify with (tests only; never in the release job).
 #
 # Exit codes: 0 written (or already the same bytes), 2 usage or secrets, 4 the pair does not verify, 6 the release is
-# not on the storage, 10 the storage already names a newer version, 1 any other failure.
+# not on the storage, 10 the storage already names a newer version, 11 --withdraw with nothing newer to withdraw,
+# 1 any other failure.
 set -euo pipefail
 
+withdraw=0
+if [ "${1:-}" = "--withdraw" ]; then withdraw=1; shift; fi
 version="${1:-}"; folder="${2:-}"
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ ! -s "$folder/latest.json" ] || [ ! -s "$folder/latest.json.sig" ]; then
-  echo "Usage: publish-latest-file.sh <version like 1.0.6> <folder with latest.json and latest.json.sig>" >&2; exit 2
+  echo "Usage: publish-latest-file.sh [--withdraw] <version like 1.0.6> <folder with latest.json and latest.json.sig>" >&2; exit 2
 fi
 AWS_BIN="${AWS_BIN:-aws}"
 absent=()
@@ -64,22 +77,33 @@ if ! r2 s3api head-object --bucket "$bucket" --key "releases/$version/manifest.j
   fail "The storage did not answer for releases/$version/manifest.json."
 fi
 
-# 3. Never move back: compare with the latest file already there.
+# 3. Never move back without --withdraw: compare with the latest file already there.
+newer() { python3 -c 'import sys; a=tuple(map(int,sys.argv[1].split("."))); b=tuple(map(int,sys.argv[2].split("."))); sys.exit(0 if a>b else 1)' "$1" "$2"; }
+remote_version=""
 if r2 s3 cp "s3://$bucket/latest.json" "$work/remote.json" --only-show-errors 2> "$work/get.err"; then
   if cmp -s "$work/remote.json" "$folder/latest.json"; then
     echo "latest.json is already HNMO $version (same bytes)."
-  else
-    remote_version="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("version","") if isinstance(d,dict) else "")' "$work/remote.json" 2>/dev/null || true)"
-    if [[ "$remote_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && python3 -c 'import sys; a=tuple(map(int,sys.argv[1].split("."))); b=tuple(map(int,sys.argv[2].split("."))); sys.exit(0 if a>b else 1)' "$remote_version" "$version"; then
-      echo "::notice::The storage's latest.json already names HNMO $remote_version, newer than $version: nothing was written."; exit 10
-    fi
   fi
+  remote_version="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("version","") if isinstance(d,dict) else "")' "$work/remote.json" 2>/dev/null || true)"
 elif ! grep -qiE 'not found|404|NoSuchKey|does not exist' "$work/get.err"; then
   fail "The storage did not answer for latest.json."
 fi
+remote_newer=0
+if [[ "$remote_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && newer "$remote_version" "$version"; then remote_newer=1; fi
+if [ "$withdraw" = 1 ]; then
+  if [ "$remote_newer" != 1 ]; then
+    echo "::error::--withdraw: the storage's latest.json names ${remote_version:-nothing}, not a version newer than $version: nothing to withdraw, nothing was written."; exit 11
+  fi
+  echo "::warning::Withdrawing HNMO $remote_version: latest.json goes back to HNMO $version. Hosts that have not started the update to $remote_version drop it at their next read."
+elif [ "$remote_newer" = 1 ]; then
+  echo "::notice::The storage's latest.json already names HNMO $remote_version, newer than $version: nothing was written (use --withdraw to go back on purpose)."; exit 10
+fi
 
-# 4. The signature first, then the file (a launcher reading between the two sees a signature that doesn't match the old
-#    file for a moment: it tries again 12 hours later, quietly).
-r2 s3 cp "$folder/latest.json.sig" "s3://$bucket/latest.json.sig" --content-type application/json --cache-control "public, max-age=300" --only-show-errors || fail "Upload of latest.json.sig failed."
+# 4. The file first, then its signature (see the top: a reader in between reads again in 15 minutes).
 r2 s3 cp "$folder/latest.json" "s3://$bucket/latest.json" --content-type application/json --cache-control "public, max-age=300" --only-show-errors || fail "Upload of latest.json failed."
-echo "Wrote latest.json and latest.json.sig: HNMO $version."
+r2 s3 cp "$folder/latest.json.sig" "s3://$bucket/latest.json.sig" --content-type application/json --cache-control "public, max-age=300" --only-show-errors || fail "Upload of latest.json.sig failed."
+if [ "$withdraw" = 1 ]; then
+  echo "Withdrew HNMO $remote_version: latest.json and latest.json.sig now name HNMO $version."
+else
+  echo "Wrote latest.json and latest.json.sig: HNMO $version."
+fi

@@ -31,6 +31,19 @@ public class HostUpdateTests
 
     private static DateTime Local(string text, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeToUtc(DateTime.Parse(text, CultureInfo.InvariantCulture), zone);
 
+    /// <summary>One step; a preparation it starts succeeds at once (the update check offers it and it downloads), and the step runs again.</summary>
+    private static HostUpdateState Run(HostUpdateState state, DateTime t, string current, TimeOnly quiet, TimeZoneInfo zone, bool atStart, string? last, List<HostUpdateAction> actions, bool busy = false, HostUpdateOutcome? prepared = null)
+    {
+        state = HostUpdatePlanner.Step(state, t, current, quiet, zone, atStart, last, busy, actions);
+        if (state.Phase == HostUpdatePhases.Preparing && actions.Any(a => a.Kind == HostUpdateAction.Prepare))
+        {
+            state = HostUpdatePlanner.Outcome(state, t, false, prepared ?? HostUpdateOutcome.Ok, current, quiet, zone, actions);
+            state = HostUpdatePlanner.Step(state, t, current, quiet, zone, false, last, busy, actions);
+        }
+
+        return state;
+    }
+
     // ---------- quiet time ----------
     [Test]
     public void QuietTimeIsTheNextFourOClockInTheHostTimezone()
@@ -125,10 +138,12 @@ public class HostUpdateTests
         Assert.That(again.NotesEn, Is.EqualTo("Fixes, corrected."));
         Assert.That(actions, Is.Empty);
 
-        // An old copy (a cache or a replayed file) never moves back.
+        // An older version than the planned one (a signed withdrawal) drops the plan, said in the log; never a downgrade.
         var old = HostUpdatePlanner.Detected(state, new LatestRelease("1.0.5", "2026-12-01", "Old.", "Cũ."), "1.0.5", now.AddDays(1), Four, Sydney, actions);
-        Assert.That(old.LatestVersion, Is.EqualTo("1.0.6"));
-        Assert.That(old.NotesEn, Is.EqualTo("Fixes."));
+        Assert.That(old.LatestVersion, Is.Null);
+        Assert.That(old.Phase, Is.EqualTo(HostUpdatePhases.None));
+        Assert.That(actions.Single().Text, Does.Contain("withdrawn"));
+        actions.Clear();
 
         // Not newer than this HNMO: nothing.
         var installed = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.6", now, Four, Sydney, actions);
@@ -171,12 +186,13 @@ public class HostUpdateTests
         for (var t = restart.AddMinutes(-30); t <= restart.AddMinutes(2); t = t.AddSeconds(30))
         {
             var actions = new List<HostUpdateAction>();
-            state = HostUpdatePlanner.Step(state, t, "1.0.5", Four, Sydney, false, null, actions);
+            state = Run(state, t, "1.0.5", Four, Sydney, false, null, actions);
             notices.AddRange(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft));
             installs += actions.Count(a => a.Kind == HostUpdateAction.Install);
             if (t < restart.AddMinutes(-10))
             {
-                Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled), $"no countdown yet at {t:O}");
+                Assert.That(state.Phase, Is.EqualTo(t < restart.AddMinutes(-30) ? HostUpdatePhases.Scheduled : HostUpdatePhases.Ready), $"no countdown yet at {t:O}");
+                Assert.That(notices, Is.Empty);
             }
         }
 
@@ -193,7 +209,7 @@ public class HostUpdateTests
         // Seen 12 Dec 21:00; 13 Dec 04:00 is missed (the computer was off); HNMO starts at 09:00.
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, Local("2026-12-13 09:00", Sydney), "1.0.5", Four, Sydney, true, null, actions);
+        state = Run(state, Local("2026-12-13 09:00", Sydney), "1.0.5", Four, Sydney, true, null, actions);
 
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
         Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-14 04:00", Sydney)));
@@ -211,9 +227,9 @@ public class HostUpdateTests
         Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-13 22:00", Sydney)));
 
         // Missed on the 13th and 14th; on the 15th at 06:00 the next 22:00 is after the deadline (21:30): the deadline.
-        state = HostUpdatePlanner.Step(state, Local("2026-12-14 06:00", Sydney), "1.0.5", quiet, Sydney, true, null, []);
+        state = Run(state, Local("2026-12-14 06:00", Sydney), "1.0.5", quiet, Sydney, true, null, []);
         Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-14 22:00", Sydney)));
-        state = HostUpdatePlanner.Step(state, Local("2026-12-15 06:00", Sydney), "1.0.5", quiet, Sydney, true, null, []);
+        state = Run(state, Local("2026-12-15 06:00", Sydney), "1.0.5", quiet, Sydney, true, null, []);
         Assert.That(state.ScheduledUtc, Is.EqualTo(seen.AddDays(3)));
         Assert.That(state.ScheduledUtc, Is.LessThanOrEqualTo(state.DeadlineUtc));
     }
@@ -227,13 +243,13 @@ public class HostUpdateTests
         // The computer was off for five days; HNMO starts at 14:00 on the 17th.
         var start = Local("2026-12-17 14:00", Sydney);
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, start, "1.0.5", Four, Sydney, true, null, actions);
+        state = Run(state, start, "1.0.5", Four, Sydney, true, null, actions);
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Countdown));
         Assert.That(state.ScheduledUtc, Is.EqualTo(start.AddMinutes(10)));
         Assert.That(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft), Is.EqualTo(new[] { 10 }));
 
         actions.Clear();
-        state = HostUpdatePlanner.Step(state, start.AddMinutes(10), "1.0.5", Four, Sydney, false, null, actions);
+        state = Run(state, start.AddMinutes(10), "1.0.5", Four, Sydney, false, null, actions);
         Assert.That(actions.Count(a => a.Kind == HostUpdateAction.Install), Is.EqualTo(1));
     }
 
@@ -243,19 +259,217 @@ public class HostUpdateTests
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
         var late = Local("2026-12-13 04:20", Sydney);
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, late, "1.0.5", Four, Sydney, true, null, actions);
+        state = Run(state, late, "1.0.5", Four, Sydney, true, null, actions);
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Countdown));
         Assert.That(state.ScheduledUtc, Is.EqualTo(late.AddMinutes(10)));
         Assert.That(actions.Any(a => a.Kind == HostUpdateAction.Install), Is.False);
     }
 
     [Test]
-    public void ACountdownStartedLateSaysTheRealMinutesLeft()
+    public void ACountdownIsAlwaysTenMinutesEvenWhenPreparedLate()
     {
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
         var actions = new List<HostUpdateAction>();
-        HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value.AddMinutes(-3), "1.0.5", Four, Sydney, true, null, actions);
-        Assert.That(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft), Is.EqualTo(new[] { 3 }));
+        var late = state.ScheduledUtc!.Value.AddMinutes(-3);
+        state = Run(state, late, "1.0.5", Four, Sydney, true, null, actions);
+        Assert.That(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft), Is.EqualTo(new[] { 10 }));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(late.AddMinutes(10)));
+    }
+
+    // ---------- the order: update check and download first, then the countdown ----------
+    [Test]
+    public void NothingIsSaidInTheGameBeforeTheUpdateIsDownloadedAndChecked()
+    {
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
+        var restart = state.ScheduledUtc!.Value;
+        var log = new List<string>();
+
+        // Half an hour before: the preparation starts (no notice).
+        var actions = new List<HostUpdateAction>();
+        state = HostUpdatePlanner.Step(state, restart.AddMinutes(-30), "1.0.5", Four, Sydney, false, null, false, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Preparing));
+        Assert.That(actions.Select(a => a.Kind), Is.EqualTo(new[] { HostUpdateAction.Log, HostUpdateAction.Prepare }));
+
+        // Still downloading at the countdown's time, and later: no notice, no install.
+        foreach (var t in new[] { restart.AddMinutes(-10), restart, restart.AddMinutes(5) })
+        {
+            actions.Clear();
+            state = HostUpdatePlanner.Step(state, t, "1.0.5", Four, Sydney, false, null, true, actions);
+            Assert.That(actions, Is.Empty, $"at {t:O}");
+            Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Preparing));
+        }
+
+        // Downloaded at restart + 6: a full countdown from then on.
+        actions.Clear();
+        var ready = restart.AddMinutes(6);
+        state = HostUpdatePlanner.Outcome(state, ready, false, HostUpdateOutcome.Ok, "1.0.5", Four, Sydney, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Ready));
+        state = HostUpdatePlanner.Step(state, ready, "1.0.5", Four, Sydney, false, null, false, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Countdown));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(ready.AddMinutes(10)));
+        Assert.That(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft), Is.EqualTo(new[] { 10 }));
+
+        // An answer that comes when the phase moved on changes nothing.
+        Assert.That(HostUpdatePlanner.Outcome(state, ready, false, HostUpdateOutcome.Refused("late"), "1.0.5", Four, Sydney, []), Is.SameAs(state));
+    }
+
+    [Test]
+    public void ARestartDuringThePreparationOrWhileReadyAsksTheOfferAgain()
+    {
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
+        var restart = state.ScheduledUtc!.Value;
+        foreach (var phase in new[] { HostUpdatePhases.Preparing, HostUpdatePhases.Ready })
+        {
+            var actions = new List<HostUpdateAction>();
+            var next = HostUpdatePlanner.Step(state with { Phase = phase, PrepareStartedUtc = restart.AddMinutes(-30) }, restart.AddMinutes(-20), "1.0.5", Four, Sydney, true, null, false, actions);
+            Assert.That(next.Phase, Is.EqualTo(HostUpdatePhases.Preparing), phase);
+            Assert.That(actions.Count(a => a.Kind == HostUpdateAction.Prepare), Is.EqualTo(1), phase);
+            Assert.That(actions.Any(a => a.Kind == HostUpdateAction.Notice), Is.False, phase);
+        }
+    }
+
+    // ---------- no offer yet, an update already running, a rollback after it was done ----------
+    [Test]
+    public void NoNewerOfferYetIsTriedAgainLaterNotARefusal()
+    {
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
+        var at = state.ScheduledUtc!.Value.AddMinutes(-30);
+        var actions = new List<HostUpdateAction>();
+        state = Run(state, at, "1.0.5", Four, Sydney, false, null, actions, prepared: HostUpdateOutcome.NotYet("the update check offers no newer version for this server yet"));
+
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        Assert.That(state.Attempts, Is.EqualTo(0));
+        Assert.That(state.LastError, Does.Contain("no newer version"));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-14 04:00", Sydney)));
+        Assert.That(state.DeadlineUtc, Is.GreaterThanOrEqualTo(state.ScheduledUtc));
+        Assert.That(actions.Any(a => a.Kind == HostUpdateAction.Notice), Is.False);
+
+        // The latest file is read again 12 hours later (not a week).
+        Assert.That(HostUpdatePlanner.IsCheckDue(state with { LastCheckUtc = at.AddHours(-1), LastCheckOk = true }, at.AddHours(11)), Is.False);
+        Assert.That(HostUpdatePlanner.IsCheckDue(state with { LastCheckUtc = at.AddHours(-1), LastCheckOk = true }, at.AddHours(12)), Is.True);
+
+        // Negative control: a refusal is final.
+        var refused = Run(HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []), at, "1.0.5", Four, Sydney, false, null, [], prepared: HostUpdateOutcome.Refused("HTTP 403 licence_withdrawn"));
+        Assert.That(refused.Phase, Is.EqualTo(HostUpdatePhases.Refused));
+    }
+
+    [Test]
+    public void AnUpdateAlreadyRunningIsWatchedNotCountedDownNorCountedAsATry()
+    {
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
+        var restart = state.ScheduledUtc!.Value;
+
+        // The host started the update from the Updates page; the preparation's time comes.
+        var actions = new List<HostUpdateAction>();
+        state = HostUpdatePlanner.Step(state, restart.AddMinutes(-30), "1.0.5", Four, Sydney, false, null, true, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Installing));
+        Assert.That(state.Attempts, Is.EqualTo(0));
+        Assert.That(actions.Any(a => a.Kind is HostUpdateAction.Prepare or HostUpdateAction.Notice or HostUpdateAction.Install), Is.False);
+
+        // It downloads for an hour: no timeout while the updater works.
+        actions.Clear();
+        state = HostUpdatePlanner.Step(state, restart.AddMinutes(40), "1.0.5", Four, Sydney, false, null, true, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Installing));
+        Assert.That(actions, Is.Empty);
+
+        // Negative control: the same time with the updater idle is a try that didn't finish.
+        var idle = HostUpdatePlanner.Step(state, restart.AddMinutes(40), "1.0.5", Four, Sydney, false, null, false, actions);
+        Assert.That(idle.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+
+        // At the end of our own countdown an update already runs: watched, the try given back, no install action.
+        var counting = Run(HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []), restart.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
+        Assert.That(counting.Phase, Is.EqualTo(HostUpdatePhases.Countdown));
+        actions.Clear();
+        var watched = HostUpdatePlanner.Step(counting, restart, "1.0.5", Four, Sydney, false, null, true, actions);
+        Assert.That(watched.Phase, Is.EqualTo(HostUpdatePhases.Installing));
+        Assert.That(watched.Attempts, Is.EqualTo(0));
+        Assert.That(actions.Any(a => a.Kind == HostUpdateAction.Install), Is.False);
+
+        // Our install found one running (the updater said so): not a try either.
+        var installing = HostUpdatePlanner.Step(counting, restart, "1.0.5", Four, Sydney, false, null, false, []);
+        Assert.That(installing.Attempts, Is.EqualTo(1));
+        var busy = HostUpdatePlanner.Outcome(installing, restart, true, HostUpdateOutcome.Busy("An update is already running."), "1.0.5", Four, Sydney, []);
+        Assert.That(busy.Phase, Is.EqualTo(HostUpdatePhases.Installing));
+        Assert.That(busy.Attempts, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ARollbackAfterTheUpdateWasDoneIsAFailedTry()
+    {
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
+        for (var attempt = 1; attempt <= HostUpdatePlanner.MaxAttempts; attempt++)
+        {
+            var restart = state.ScheduledUtc!.Value;
+            state = Run(state, restart.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
+            state = Run(state, restart, "1.0.5", Four, Sydney, false, null, []);
+            Assert.That(state.Attempts, Is.EqualTo(attempt));
+
+            // The new version starts: done.
+            state = Run(state, restart.AddMinutes(3), "1.0.6", Four, Sydney, true, null, []);
+            Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Done));
+
+            // It was never confirmed running and a start put 1.0.5 back (or the updater rolled it back).
+            var actions = new List<HostUpdateAction>();
+            state = Run(state, restart.AddMinutes(9), "1.0.5", Four, Sydney, true, "The update to HNMO 1.0.6 was never confirmed running, so HNMO 1.0.5 is back.", actions);
+            Assert.That(state.LastError, Does.Contain("never confirmed"));
+            if (attempt < HostUpdatePlanner.MaxAttempts)
+            {
+                Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+                Assert.That(state.ScheduledUtc, Is.GreaterThan(restart.AddMinutes(9)));
+                Assert.That(actions.Single(a => a.Kind == HostUpdateAction.Log).Text, Does.Contain($"try {attempt + 1} of"));
+            }
+        }
+
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Failed));
+
+        // Negative control: done and still on the new version stays done.
+        var done = HostUpdatePlanner.Step(state with { Phase = HostUpdatePhases.Done }, Local("2026-12-20 04:00", Sydney), "1.0.6", Four, Sydney, true, null, false, []);
+        Assert.That(done.Phase, Is.EqualTo(HostUpdatePhases.Done));
+    }
+
+    // ---------- withdrawal and a signature that doesn't match ----------
+    [Test]
+    public void AWithdrawnReleaseDropsAPlanNotYetCountingDown()
+    {
+        var now = Local("2026-12-12 21:00", Sydney);
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), new LatestRelease("1.0.7", "2026-12-14", "N", "N"), "1.0.5", now, Four, Sydney, []);
+        var actions = new List<HostUpdateAction>();
+
+        // Withdrawn back to 1.0.6, still newer than this 1.0.5: 1.0.6 is planned instead.
+        var back = HostUpdatePlanner.Detected(state, Release106, "1.0.5", now.AddHours(1), Four, Sydney, actions);
+        Assert.That(back.LatestVersion, Is.EqualTo("1.0.6"));
+        Assert.That(back.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        Assert.That(actions.First().Text, Does.Contain("withdrawn"));
+
+        // A countdown already running is not stopped by the file (the update check decides at the install).
+        var counting = state with { Phase = HostUpdatePhases.Countdown };
+        Assert.That(HostUpdatePlanner.Detected(counting, Release106, "1.0.5", now.AddHours(1), Four, Sydney, []).LatestVersion, Is.EqualTo("1.0.7"));
+    }
+
+    [Test]
+    public void ASignatureThatDoesNotMatchIsReadAgainSoonAFewTimes()
+    {
+        var now = Utc("2026-12-12T00:00:00Z");
+        var ok = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.6", now, Four, Sydney, []);
+        var mismatch = LatestReleaseFile.SignatureProblemPrefix + "the update manifest's signature is invalid (the manifest was changed)";
+        var state = ok;
+        var t = now;
+        for (var i = 0; i < HostUpdatePlanner.MaxQuickRetries; i++)
+        {
+            state = HostUpdatePlanner.CheckFailed(state, t, mismatch);
+            Assert.That(HostUpdatePlanner.IsCheckDue(state, t.AddMinutes(14)), Is.False);
+            Assert.That(HostUpdatePlanner.IsCheckDue(state, t.AddMinutes(15)), Is.True);
+            t = t.AddMinutes(15);
+        }
+
+        // Then the usual 12 hours.
+        state = HostUpdatePlanner.CheckFailed(state, t, mismatch);
+        Assert.That(HostUpdatePlanner.IsCheckDue(state, t.AddHours(11)), Is.False);
+
+        // Negative control: another problem waits 12 hours from the first time; a good read resets the count.
+        var offline = HostUpdatePlanner.CheckFailed(ok, now, "the latest file can't be read (offline)");
+        Assert.That(HostUpdatePlanner.IsCheckDue(offline, now.AddMinutes(15)), Is.False);
+        Assert.That(HostUpdatePlanner.Detected(state, Release106, "1.0.6", t, Four, Sydney, []).QuickRetries, Is.EqualTo(0));
     }
 
     [Test]
@@ -263,13 +477,13 @@ public class HostUpdateTests
     {
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, Local("2026-12-12 21:05", Sydney), "1.0.5", new TimeOnly(2, 0), Sydney, false, null, actions);
+        state = Run(state, Local("2026-12-12 21:05", Sydney), "1.0.5", new TimeOnly(2, 0), Sydney, false, null, actions);
         Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-13 02:00", Sydney)));
         Assert.That(state.PlannedQuietTime, Is.EqualTo("02:00"));
         Assert.That(actions.Single().Kind, Is.EqualTo(HostUpdateAction.Log));
 
         // Another timezone too.
-        state = HostUpdatePlanner.Step(state, Local("2026-12-12 21:10", Sydney), "1.0.5", new TimeOnly(2, 0), Saigon, false, null, []);
+        state = Run(state, Local("2026-12-12 21:10", Sydney), "1.0.5", new TimeOnly(2, 0), Saigon, false, null, []);
         Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-13 02:00", Saigon)));
     }
 
@@ -277,12 +491,9 @@ public class HostUpdateTests
     public void ARefusedUpdateIsShownAndNeverTriedAgainByItself()
     {
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
-        state = HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value, "1.0.5", Four, Sydney, false, null, []);
-        state = HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value, "1.0.5", Four, Sydney, false, null, []);
-        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Installing));
-
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Refused(state, state.ScheduledUtc!.Value, "the update check refused this server (HTTP 403 licence withdrawn)", actions);
+        state = Run(state, state.ScheduledUtc!.Value.AddMinutes(-30), "1.0.5", Four, Sydney, false, null, actions, prepared: HostUpdateOutcome.Refused("the update check refused this server (HTTP 403 licence withdrawn)"));
+        Assert.That(actions.Any(a => a.Kind is HostUpdateAction.Notice or HostUpdateAction.Install), Is.False, "refused before anything is said in the game");
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Refused));
         Assert.That(state.LastError, Does.Contain("403"));
         Assert.That(HostUpdatePlanner.ShowsBanner(state, "1.0.5"), Is.True);
@@ -291,7 +502,7 @@ public class HostUpdateTests
         for (var day = 0; day < 10; day++)
         {
             actions.Clear();
-            state = HostUpdatePlanner.Step(state, Local("2026-12-13 04:00", Sydney).AddDays(day), "1.0.5", Four, Sydney, day % 2 == 0, null, actions);
+            state = Run(state, Local("2026-12-13 04:00", Sydney).AddDays(day), "1.0.5", Four, Sydney, day % 2 == 0, null, actions);
             Assert.That(actions, Is.Empty);
         }
 
@@ -316,17 +527,17 @@ public class HostUpdateTests
         {
             // Count down to the quiet time and install.
             var restart = state.ScheduledUtc!.Value;
-            state = HostUpdatePlanner.Step(state, restart.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
-            state = HostUpdatePlanner.Step(state, restart, "1.0.5", Four, Sydney, false, null, []);
+            state = Run(state, restart.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
+            state = Run(state, restart, "1.0.5", Four, Sydney, false, null, []);
             Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Installing));
             Assert.That(state.Attempts, Is.EqualTo(attempt));
 
             // Still installing a few minutes later: wait.
-            Assert.That(HostUpdatePlanner.Step(state, restart.AddMinutes(5), "1.0.5", Four, Sydney, false, null, []).Phase, Is.EqualTo(HostUpdatePhases.Installing));
+            Assert.That(Run(state, restart.AddMinutes(5), "1.0.5", Four, Sydney, false, null, []).Phase, Is.EqualTo(HostUpdatePhases.Installing));
 
             // HNMO starts again on the old version: the updater rolled back.
             var actions = new List<HostUpdateAction>();
-            state = HostUpdatePlanner.Step(state, restart.AddMinutes(8), "1.0.5", Four, Sydney, true, "rolled back: a file check failed", actions);
+            state = Run(state, restart.AddMinutes(8), "1.0.5", Four, Sydney, true, "rolled back: a file check failed", actions);
             if (attempt < HostUpdatePlanner.MaxAttempts)
             {
                 Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
@@ -337,7 +548,7 @@ public class HostUpdateTests
 
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Failed));
         var none = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, state.LastErrorUtc!.Value.AddDays(2), "1.0.5", Four, Sydney, true, null, none);
+        state = Run(state, state.LastErrorUtc!.Value.AddDays(2), "1.0.5", Four, Sydney, true, null, none);
         Assert.That(none, Is.Empty);
     }
 
@@ -345,10 +556,10 @@ public class HostUpdateTests
     public void AnInstalledVersionEndsTheFlow()
     {
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", Local("2026-12-12 21:00", Sydney), Four, Sydney, []);
-        state = HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
-        state = HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value, "1.0.5", Four, Sydney, false, null, []);
+        state = Run(state, state.ScheduledUtc!.Value.AddMinutes(-10), "1.0.5", Four, Sydney, false, null, []);
+        state = Run(state, state.ScheduledUtc!.Value, "1.0.5", Four, Sydney, false, null, []);
         var actions = new List<HostUpdateAction>();
-        state = HostUpdatePlanner.Step(state, state.ScheduledUtc!.Value.AddMinutes(4), "1.0.6", Four, Sydney, true, null, actions);
+        state = Run(state, state.ScheduledUtc!.Value.AddMinutes(4), "1.0.6", Four, Sydney, true, null, actions);
         Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Done));
         Assert.That(HostUpdatePlanner.ShowsBanner(state, "1.0.6"), Is.False);
         Assert.That(HostUpdatePlanner.ShouldShowPopup(state, "1.0.6"), Is.False);
@@ -398,7 +609,7 @@ public class HostUpdateTests
     {
         var key = TestKey.Create();
         var bytes = LatestJson("1.0.6");
-        var release = LatestReleaseFile.Check(bytes, key.SignatureFile(bytes), new UpdateTrust([key.PublicPem]), out var problem);
+        var release = LatestReleaseFile.Check(bytes, key.LatestSignature(bytes), new UpdateTrust([key.PublicPem]), out var problem);
         Assert.That(problem, Is.Null);
         Assert.That(release, Is.EqualTo(new LatestRelease("1.0.6", "2026-12-14", "Fixes and the host update flow.", "Sửa lỗi và tự cập nhật.")));
     }
@@ -410,17 +621,17 @@ public class HostUpdateTests
         var other = TestKey.Create();
         var trust = new UpdateTrust([key.PublicPem]);
         var bytes = LatestJson("1.0.6");
-        var signature = key.SignatureFile(bytes);
+        var signature = key.LatestSignature(bytes);
 
         var tampered = LatestJson("9.9.9");
         Assert.That(LatestReleaseFile.Check(tampered, signature, trust, out var problem), Is.Null);
         Assert.That(problem, Does.Contain("signature"));
 
-        Assert.That(LatestReleaseFile.Check(bytes, other.SignatureFile(bytes), trust, out problem), Is.Null, "a key not built in");
+        Assert.That(LatestReleaseFile.Check(bytes, other.LatestSignature(bytes), trust, out problem), Is.Null, "a key not built in");
         Assert.That(problem, Does.Contain("signature"));
 
         Assert.That(LatestReleaseFile.Check(bytes, null, trust, out problem), Is.Null, "no signature");
-        Assert.That(LatestReleaseFile.Check(bytes, key.SignatureFile(bytes), new UpdateTrust([key.PublicPem], [key.KeyId]), out problem), Is.Null, "a revoked key");
+        Assert.That(LatestReleaseFile.Check(bytes, key.LatestSignature(bytes), new UpdateTrust([key.PublicPem], [key.KeyId]), out problem), Is.Null, "a revoked key");
 
         // Negative control: the same bytes and signature with the right trust pass.
         Assert.That(LatestReleaseFile.Check(bytes, signature, trust, out problem), Is.Not.Null);
@@ -445,17 +656,45 @@ public class HostUpdateTests
         })
         {
             var bytes = Encoding.UTF8.GetBytes(json);
-            Assert.That(LatestReleaseFile.Check(bytes, key.SignatureFile(bytes), trust, out problem), Is.Null, json);
+            Assert.That(LatestReleaseFile.Check(bytes, key.LatestSignature(bytes), trust, out problem), Is.Null, json);
             Assert.That(problem, Does.Contain(why), json);
         }
 
         var huge = new byte[LatestReleaseFile.MaxBytes + 1];
-        Assert.That(LatestReleaseFile.Check(huge, key.SignatureFile(huge), trust, out problem), Is.Null);
+        Assert.That(LatestReleaseFile.Check(huge, key.LatestSignature(huge), trust, out problem), Is.Null);
         Assert.That(problem, Does.Contain("too large"));
 
         // A latest file is never a manifest either: the updater requires "files".
         var latest = LatestJson("1.0.6");
         Assert.That(UpdateManifestHasFiles(latest), Is.False);
+    }
+
+    [Test]
+    public void SignaturesNeverCrossKinds()
+    {
+        var key = TestKey.Create();
+        var trust = new UpdateTrust([key.PublicPem]);
+        var bytes = LatestJson("1.0.6");
+
+        // A signature over the bytes alone (an unprefixed kind, as 1.0.6's first draft signed it) is not a latest signature.
+        Assert.That(LatestReleaseFile.Check(bytes, key.SignatureFile(bytes), trust, out var problem), Is.Null);
+        Assert.That(problem, Does.StartWith(LatestReleaseFile.SignatureProblemPrefix));
+
+        // A latest signature does not verify the stored file as an update manifest (the updater checks the raw bytes), and
+        // the file is not a manifest anyway (no files).
+        var latestSignature = key.LatestSignature(bytes);
+        Assert.That(trust.CheckSignature(bytes, latestSignature), Does.Contain("invalid"));
+        Assert.That(ParsedManifest.TryParse(bytes, out var manifestProblem), Is.Null);
+        Assert.That(manifestProblem, Does.Contain("no files"));
+
+        // A latest file that carries "files" is refused even when signed as a latest file.
+        var withFiles = Encoding.UTF8.GetBytes("""{"schemaVersion":1,"artifactType":"hnmo-latest","channel":"official","version":"1.0.6","releaseDate":"2026-12-14","files":[]}""");
+        Assert.That(LatestReleaseFile.Check(withFiles, key.LatestSignature(withFiles), trust, out problem), Is.Null);
+        Assert.That(problem, Does.Contain("artifactType"));
+
+        // Negative control: the prefixed signature over the same bytes passes.
+        Assert.That(LatestReleaseFile.Check(bytes, latestSignature, trust, out problem), Is.Not.Null, problem);
+        Assert.That(LatestReleaseFile.SignedBytes(bytes).Take(15).ToArray(), Is.EqualTo(Encoding.UTF8.GetBytes(LatestReleaseFile.SignDomain)));
     }
 
     [Test]
@@ -482,7 +721,7 @@ public class HostUpdateTests
             return await LatestReleaseFile.FetchAsync(http, url, trust, CancellationToken.None);
         }
 
-        var good = await Fetch(r => r.RequestUri!.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) ? Ok(key.SignatureFile(bytes)) : Ok(bytes));
+        var good = await Fetch(r => r.RequestUri!.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) ? Ok(key.LatestSignature(bytes)) : Ok(bytes));
         Assert.That(good.Release?.Version, Is.EqualTo("1.0.6"), good.Problem);
 
         var missing = await Fetch(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -496,7 +735,7 @@ public class HostUpdateTests
         Assert.That(offline.Release, Is.Null);
         Assert.That(offline.Problem, Does.Contain("can't be read"));
 
-        var broken = await Fetch(r => r.RequestUri!.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) ? Ok(key.SignatureFile(Encoding.UTF8.GetBytes("{oops"))) : Ok(Encoding.UTF8.GetBytes("{oops")));
+        var broken = await Fetch(r => r.RequestUri!.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) ? Ok(key.LatestSignature(Encoding.UTF8.GetBytes("{oops"))) : Ok(Encoding.UTF8.GetBytes("{oops")));
         Assert.That(broken.Problem, Does.Contain("JSON"));
 
         var tooBig = await Fetch(_ => Ok(new byte[LatestReleaseFile.MaxBytes + 10]));
@@ -515,7 +754,7 @@ public class HostUpdateTests
         try
         {
             var clock = new ManualClock(Local("2026-12-13 03:00", Sydney));
-            var actions = new FakeActions { InstallResult = (false, true, "the update check refused this server (HTTP 403 licence withdrawn)") };
+            var actions = new FakeActions { PrepareResult = HostUpdateOutcome.Refused("the update check refused this server (HTTP 403 licence withdrawn)") };
             var reads = 0;
             var service = new HostUpdateService(
                 save,
@@ -550,14 +789,15 @@ public class HostUpdateTests
             Assert.That(reads, Is.EqualTo(1));
             Assert.That(service.View().ScheduledLocal, Is.EqualTo("2026-12-14 04:00"));
 
-            // The countdown and the install.
-            for (clock.Now = Local("2026-12-14 03:45", Sydney); clock.Now <= Local("2026-12-14 04:01", Sydney); clock.Now = clock.Now.AddSeconds(30))
+            // Half an hour before: the update check refuses; nothing is said in the game, nothing is installed.
+            for (clock.Now = Local("2026-12-14 03:25", Sydney); clock.Now <= Local("2026-12-14 04:01", Sydney); clock.Now = clock.Now.AddSeconds(30))
             {
                 await service.TickAsync(false, CancellationToken.None);
             }
 
-            Assert.That(actions.Notices, Is.EqualTo(new[] { (10, false), (5, false), (1, true) }));
-            Assert.That(actions.Installs, Is.EqualTo(1));
+            Assert.That(actions.Prepares, Is.EqualTo(1));
+            Assert.That(actions.Notices, Is.Empty);
+            Assert.That(actions.Installs, Is.EqualTo(0));
             view = service.View();
             Assert.That(view.Phase, Is.EqualTo(HostUpdatePhases.Refused));
             Assert.That(view.LastError, Does.Contain("403"));
@@ -570,9 +810,10 @@ public class HostUpdateTests
                 await service.TickAsync(day % 2 == 0, CancellationToken.None);
             }
 
-            Assert.That(actions.Installs, Is.EqualTo(1));
+            Assert.That(actions.Prepares, Is.EqualTo(1));
+            Assert.That(actions.Installs, Is.EqualTo(0));
             Assert.That(actions.Logs.Any(l => l.Contains("refused", StringComparison.Ordinal)), Is.True);
-            Assert.That(actions.Logs.Count(l => l.StartsWith("In-game notice", StringComparison.Ordinal)), Is.EqualTo(3));
+            Assert.That(actions.Logs.Count(l => l.StartsWith("In-game notice", StringComparison.Ordinal)), Is.EqualTo(0));
 
             // A broken state file is a new state, not a crash.
             File.WriteAllText(service.StatePath, "{broken");
@@ -594,7 +835,7 @@ public class HostUpdateTests
         try
         {
             var clock = new ManualClock(Local("2026-12-13 10:00", Sydney));
-            var actions = new FakeActions { InstallResult = (false, false, "HNMO can't update itself here (no manifest.json)") };
+            var actions = new FakeActions { PrepareResult = HostUpdateOutcome.Failed("HNMO can't update itself here (no manifest.json)") };
             (LatestRelease?, string?) answer = (null, "no latest file is published (404)");
             var service = new HostUpdateService(save, actions, _ => Task.FromResult(answer), () => (Four, Sydney), clock, NullLogger.Instance);
 
@@ -610,18 +851,51 @@ public class HostUpdateTests
             await service.TickAsync(false, CancellationToken.None);
             Assert.That(service.View().Latest, Is.EqualTo("1.0.6"));
 
-            // At the quiet time the updater can't start: it counts as a try and moves to the next quiet time.
+            // Before the quiet time the updater can't prepare: it counts as a try and moves to the next quiet time.
             var scheduled = service.View().ScheduledUtc!.Value;
-            clock.Now = scheduled.AddMinutes(-10);
+            clock.Now = scheduled.AddMinutes(-30);
             await service.TickAsync(false, CancellationToken.None);
             clock.Now = scheduled;
             await service.TickAsync(false, CancellationToken.None);
             view = service.View();
-            Assert.That(actions.Installs, Is.EqualTo(1));
+            Assert.That(actions.Prepares, Is.EqualTo(1));
+            Assert.That(actions.Installs, Is.EqualTo(0));
+            Assert.That(actions.Notices, Is.Empty);
             Assert.That(view.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
             Assert.That(view.Attempts, Is.EqualTo(1));
             Assert.That(view.LastError, Does.Contain("manifest.json"));
             Assert.That(view.ScheduledUtc, Is.GreaterThan(scheduled));
+        }
+        finally
+        {
+            if (Directory.Exists(save))
+            {
+                Directory.Delete(save, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task TheServicePreparesThenCountsDownThenInstallsInThatOrder()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-hostupdate-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var clock = new ManualClock(Local("2026-12-12 21:00", Sydney));
+            var actions = new FakeActions();
+            var service = new HostUpdateService(save, actions, _ => Task.FromResult<(LatestRelease?, string?)>((Release106, null)), () => (Four, Sydney), clock, NullLogger.Instance);
+            await service.TickAsync(true, CancellationToken.None);
+            for (clock.Now = Local("2026-12-13 03:00", Sydney); clock.Now <= Local("2026-12-13 04:05", Sydney); clock.Now = clock.Now.AddSeconds(30))
+            {
+                await service.TickAsync(false, CancellationToken.None);
+            }
+
+            Assert.That(actions.Events, Is.EqualTo(new[] { "prepare", "notice 10", "notice 5", "notice 1", "install" }));
+            Assert.That(service.View().Phase, Is.EqualTo(HostUpdatePhases.Installing));
+
+            // The update log is stamped in the host's timezone, with its offset.
+            Assert.That(LauncherHostUpdateActions.Stamp(new DateTimeOffset(2026, 12, 13, 17, 0, 0, TimeSpan.Zero), Saigon), Is.EqualTo("2026-12-14 00:00:00 +07:00"));
+            Assert.That(LauncherHostUpdateActions.Stamp(new DateTimeOffset(2026, 12, 13, 17, 0, 0, TimeSpan.Zero), Sydney), Is.EqualTo("2026-12-14 04:00:00 +11:00"));
         }
         finally
         {
@@ -663,15 +937,24 @@ public class HostUpdateTests
 
         public int Installs { get; private set; }
 
-        public (bool Started, bool Refused, string? Reason) InstallResult { get; set; }
+        public int Prepares { get; private set; }
+
+        public List<string> Events { get; } = [];
+
+        public HostUpdateOutcome PrepareResult { get; set; } = HostUpdateOutcome.Ok;
+
+        public HostUpdateOutcome InstallResult { get; set; } = HostUpdateOutcome.Ok;
 
         public string CurrentVersion => "1.0.5";
+
+        public bool UpdaterBusy => false;
 
         public string? LastInstallProblem() => null;
 
         public Task NoticeAsync(int minutesLeft, bool savePlayers, CancellationToken cancellationToken)
         {
             this.Notices.Add((minutesLeft, savePlayers));
+            this.Events.Add($"notice {minutesLeft}");
             return Task.CompletedTask;
         }
 
@@ -681,9 +964,17 @@ public class HostUpdateTests
             return Task.CompletedTask;
         }
 
-        public Task<(bool Started, bool Refused, string? Reason)> InstallAsync(CancellationToken cancellationToken)
+        public Task<HostUpdateOutcome> PrepareAsync(CancellationToken cancellationToken)
+        {
+            this.Prepares++;
+            this.Events.Add("prepare");
+            return Task.FromResult(this.PrepareResult);
+        }
+
+        public Task<HostUpdateOutcome> InstallAsync(CancellationToken cancellationToken)
         {
             this.Installs++;
+            this.Events.Add("install");
             return Task.FromResult(this.InstallResult);
         }
     }
@@ -707,6 +998,8 @@ public class HostUpdateTests
             writer.Writer.Flush();
             return new TestKey { _private = (Ed25519PrivateKeyParameters)pair.Private, PublicPem = Encoding.ASCII.GetBytes(text.ToString()) };
         }
+
+        public byte[] LatestSignature(byte[] data) => this.SignatureFile(LatestReleaseFile.SignedBytes(data));
 
         public byte[] SignatureFile(byte[] data)
         {

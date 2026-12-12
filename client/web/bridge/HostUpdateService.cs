@@ -1,8 +1,9 @@
 // The host update flow's runner in the launcher (decisions: HostUpdatePlanner.cs). It reads the static latest file once
 // a week, keeps the schedule in save/updates/host-update.json (left out of save backups, like all of save/updates, so a
-// rollback's restore keeps it), sends the in-game countdown through the admin panel of each game server program, and at
-// the quiet time saves the players and asks the existing updater (update-check with the licence, download, backup,
-// apply). Each step is written to save/logs/update.log, the launcher log and the admin panel's activity log.
+// rollback's restore keeps it), asks the update check (with the licence) and downloads the update before anything is
+// said in the game, then sends the in-game countdown through the admin panel of each game server program, and at its
+// end saves the players and starts the existing updater (backup, apply). Each step is written to save/logs/update.log
+// (stamped in the host's timezone), the launcher log and the admin panel's activity log.
 using System.Net.Http.Json;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -12,6 +13,9 @@ internal interface IHostUpdateActions
 {
     /// <summary>Gets the installed version.</summary>
     string CurrentVersion { get; }
+
+    /// <summary>Gets a value indicating whether the updater is downloading or installing right now.</summary>
+    bool UpdaterBusy { get; }
 
     /// <summary>Gets the updater's last result when it was a failure or a rollback (save/updates/last.json).</summary>
     /// <returns>The message, or <c>null</c>.</returns>
@@ -30,10 +34,15 @@ internal interface IHostUpdateActions
     /// <returns>A task.</returns>
     Task LogAsync(string text, CancellationToken cancellationToken);
 
-    /// <summary>Asks the update check (with the licence) and starts the updater.</summary>
+    /// <summary>Asks the update check (with the licence) and downloads the update; nothing stops, nothing is said in the game.</summary>
     /// <param name="cancellationToken">The cancellation.</param>
-    /// <returns>Started; or refused by the update check (and why); or not started (and why).</returns>
-    Task<(bool Started, bool Refused, string? Reason)> InstallAsync(CancellationToken cancellationToken);
+    /// <returns>ok (downloaded and checked), refused, not-yet, busy or failed.</returns>
+    Task<HostUpdateOutcome> PrepareAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves the players and starts the updater (backup, then the install; HNMO stops).</summary>
+    /// <param name="cancellationToken">The cancellation.</param>
+    /// <returns>ok (started), refused, not-yet, busy or failed.</returns>
+    Task<HostUpdateOutcome> InstallAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>What the banners, the popup and the tray show (GET /api/control/host-update).</summary>
@@ -267,41 +276,38 @@ internal sealed class HostUpdateService
                 cancellationToken).ConfigureAwait(false);
         }
 
-        var install = false;
+        string? run = null;
         await this.MutateAsync(
             (s, now, quiet, zone, actions) =>
             {
-                var next = HostUpdatePlanner.Step(s, now, this._actions.CurrentVersion, quiet, zone, atStart, s.Phase == HostUpdatePhases.Installing ? this._actions.LastInstallProblem() : null, actions);
-                install = actions.Any(a => a.Kind == HostUpdateAction.Install);
+                var lastResult = s.Phase is HostUpdatePhases.Installing or HostUpdatePhases.Done ? this._actions.LastInstallProblem() : null;
+                var next = HostUpdatePlanner.Step(s, now, this._actions.CurrentVersion, quiet, zone, atStart, lastResult, this._actions.UpdaterBusy, actions);
+                run = actions.FirstOrDefault(a => a.Kind is HostUpdateAction.Install or HostUpdateAction.Prepare)?.Kind;
                 return next;
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (!install)
+        if (run is null)
         {
             return;
         }
 
-        // The install: the state already says "installing" (saved), so a crash here is a failed try at the next start.
-        (bool Started, bool Refused, string? Reason) result;
+        // The state already says "preparing" or "installing" (saved), so a crash here is handled at the next start.
+        var install = run == HostUpdateAction.Install;
+        HostUpdateOutcome result;
         try
         {
-            result = await this._actions.InstallAsync(cancellationToken).ConfigureAwait(false);
+            result = install
+                ? await this._actions.InstallAsync(cancellationToken).ConfigureAwait(false)
+                : await this._actions.PrepareAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            result = (false, false, ex.Message);
-        }
-
-        if (result.Started)
-        {
-            return;
+            result = HostUpdateOutcome.Failed(ex.Message);
         }
 
         await this.MutateAsync(
-            (s, now, quiet, zone, actions) => result.Refused
-                ? HostUpdatePlanner.Refused(s, now, result.Reason ?? "refused", actions)
-                : HostUpdatePlanner.InstallDidNotStart(s, now, result.Reason ?? "unknown", quiet, zone, actions),
+            (s, now, quiet, zone, actions) => HostUpdatePlanner.Outcome(s, now, install, result, this._actions.CurrentVersion, quiet, zone, actions),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -352,6 +358,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     private readonly string _hostToken;
     private readonly HttpClient _http;
     private readonly Func<(bool Ok, string Message)> _startUpdate;
+    private readonly Func<TimeZoneInfo> _zone;
     private readonly ILogger _logger;
 
     /// <summary>Initializes a new instance of the <see cref="LauncherHostUpdateActions"/> class.</summary>
@@ -361,8 +368,9 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     /// <param name="hostToken">The host secret the admin panels check.</param>
     /// <param name="http">An HTTP client.</param>
     /// <param name="startUpdate">Starts the updater (the same as the Update button).</param>
+    /// <param name="zone">The host's timezone (the update log's stamps).</param>
     /// <param name="logger">The logger.</param>
-    public LauncherHostUpdateActions(HnmoUpdater updater, string saveDir, Func<IReadOnlyList<string>> adminUrls, string hostToken, HttpClient http, Func<(bool Ok, string Message)> startUpdate, ILogger logger)
+    public LauncherHostUpdateActions(HnmoUpdater updater, string saveDir, Func<IReadOnlyList<string>> adminUrls, string hostToken, HttpClient http, Func<(bool Ok, string Message)> startUpdate, Func<TimeZoneInfo> zone, ILogger logger)
     {
         this._updater = updater;
         this._saveDir = saveDir;
@@ -370,11 +378,15 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         this._hostToken = hostToken;
         this._http = http;
         this._startUpdate = startUpdate;
+        this._zone = zone;
         this._logger = logger;
     }
 
     /// <inheritdoc />
     public string CurrentVersion => this._updater.CurrentVersion;
+
+    /// <inheritdoc />
+    public bool UpdaterBusy => this._updater.IsBusy;
 
     /// <inheritdoc />
     public string? LastInstallProblem()
@@ -420,7 +432,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         {
             var log = Path.Combine(this._saveDir, "logs", "update.log");
             Directory.CreateDirectory(Path.GetDirectoryName(log)!);
-            await File.AppendAllTextAsync(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} Host update: {text}{Environment.NewLine}", cancellationToken).ConfigureAwait(false);
+            await File.AppendAllTextAsync(log, $"{Stamp(DateTimeOffset.UtcNow, this._zone())} Host update: {text}{Environment.NewLine}", cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -434,27 +446,68 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         }
     }
 
+    /// <summary>A line's stamp in the update log: the host's time, with its offset (2026-12-14 04:00:00 +11:00).</summary>
+    /// <param name="utc">The instant.</param>
+    /// <param name="zone">The host's timezone.</param>
+    /// <returns>The stamp.</returns>
+    public static string Stamp(DateTimeOffset utc, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(utc, zone).ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <inheritdoc />
-    public async Task<(bool Started, bool Refused, string? Reason)> InstallAsync(CancellationToken cancellationToken)
+    public async Task<HostUpdateOutcome> PrepareAsync(CancellationToken cancellationToken)
+    {
+        if (this._updater.IsBusy)
+        {
+            return HostUpdateOutcome.Busy("an update is already running");
+        }
+
+        if (await this.CheckOfferAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return problem;
+        }
+
+        var (ok, message) = await this._updater.PrefetchAsync(cancellationToken).ConfigureAwait(false);
+        return ok ? HostUpdateOutcome.Ok : this._updater.IsBusy ? HostUpdateOutcome.Busy(message) : HostUpdateOutcome.Failed(message);
+    }
+
+    /// <inheritdoc />
+    public async Task<HostUpdateOutcome> InstallAsync(CancellationToken cancellationToken)
     {
         // The players are saved again (the 1-minute notice saved them too); the updater then backs the save game up
         // (database included) before it changes a file, and stopping HNMO saves every player once more.
         await this.NoticeAsync(0, savePlayers: true, cancellationToken).ConfigureAwait(false);
-        var status = await this._updater.StatusAsync(true, cancellationToken).ConfigureAwait(false);
-        if (!status.Available)
+        if (this._updater.IsBusy)
         {
-            var (kind, detail) = this._updater.LastCheck;
-            return kind switch
-            {
-                "unreachable" => (false, false, $"the update check can't be reached ({detail})"),
-                "invalid" => (false, true, status.OfferProblem ?? detail ?? "the offered update was refused"),
-                "refused" => (false, true, detail ?? "refused"),
-                _ => (false, true, "the update check offers no newer version for this server"),
-            };
+            return HostUpdateOutcome.Busy("an update is already running");
+        }
+
+        // The offer of the preparation is used; after a restart in the countdown it is asked again (the download stays).
+        if (!this._updater.HasOffer && await this.CheckOfferAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            return problem;
         }
 
         var (ok, message) = this._startUpdate();
-        return ok ? (true, false, null) : (false, false, message);
+        return ok ? HostUpdateOutcome.Ok : this._updater.IsBusy ? HostUpdateOutcome.Busy(message) : HostUpdateOutcome.Failed(message);
+    }
+
+    /// <summary>Asks the update check; <c>null</c> when it offers the update, else what to make of it.</summary>
+    private async Task<HostUpdateOutcome?> CheckOfferAsync(CancellationToken cancellationToken)
+    {
+        var status = await this._updater.StatusAsync(true, cancellationToken).ConfigureAwait(false);
+        if (status.Available && this._updater.HasOffer)
+        {
+            return null;
+        }
+
+        var (kind, detail) = this._updater.LastCheck;
+        return kind switch
+        {
+            "unreachable" => HostUpdateOutcome.Failed($"the update check can't be reached ({detail})"),
+            "invalid" => HostUpdateOutcome.Refused(status.OfferProblem ?? detail ?? "the offered update was refused"),
+            "refused" => HostUpdateOutcome.Refused(detail ?? "refused"),
+            _ => HostUpdateOutcome.NotYet("the update check offers no newer version for this server yet"),
+        };
     }
 
     private async Task<(int? Players, int? Saved)> PostAsync(string adminUrl, object body, CancellationToken cancellationToken)

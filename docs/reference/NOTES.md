@@ -696,6 +696,52 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   supported. Until then it is kept on purpose.
 - Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
 
+## Facts checked 13 Dec 2026 (host update flow, review round 2: signature kinds, order, what is left)
+
+- **Cross-kind signature (fixed).** The release key signs the update manifest and the integrity list with no prefix. Up
+  to 1.0.5, `IntegrityVerifier` read a missing `files` as an empty list and answered Ok. So a signed file-less JSON
+  (the first draft signed latest.json that way, as kind `manifest`) saved as `server/HNMO.integrity.json`/`.sig` would
+  make any changed folder report integrity OK and lift the integrity-based player cap. This also works against shipped
+  1.0.4/1.0.5, so **never publish an unprefixed signature over a file-less JSON**.
+- **The fix, in three places.**
+  - latest.json is now signed as hub kind `latest` over `HNMO-LATEST-V1` + a newline + its bytes (`LATEST_SIGN_DOMAIN` in
+    `package-signing.py`, `LatestReleaseFile.SignDomain`). The stored file stays plain JSON.
+  - The hub refuses `manifest`/`integrity` without a non-empty `files` (hub draft PR #45 on hnmobug, not deployed yet).
+  - `IntegrityVerifier` returns ManifestInvalid for a list with no files, or with an entry lacking path or sha256.
+- **The order at the quiet time.**
+  - From 30 minutes before the quiet time (phase `preparing`), the launcher asks the update check and downloads the files
+    (`HnmoUpdater.PrefetchAsync`, download only, no backup or plan). Nothing is said in the game.
+  - Once the files are downloaded and checked (phase `ready`), the players always get a full 10-minute countdown (10/5/1).
+  - Then the players are saved, and `Start` backs up and installs; the files are already staged.
+- **Other changes from the review.**
+  - A refusal is final: 403/404 from the update check, or an offer that fails its checks.
+  - "No offer" or a not-newer signed offer is `not-yet`: latest.json is read again, and the update is planned, 12 hours later.
+  - While the updater is downloading or installing, nothing times out. An update the host started is watched: it is not
+    counted as a try and gets no countdown.
+  - A `done` that falls back to the old version is a failed try. This covers the updater's rollback and #543's
+    "never confirmed" rollback.
+  - A signature that doesn't match its file is read again after 15 minutes, up to 4 times in a row.
+  - A signed older latest.json (`publish-latest-file.sh --withdraw`) drops a plan that is not yet counting down.
+  - `HNMO_LATEST_URL`: a Release build takes only `off`/`none`; any other address works in a Debug build only.
+  - update.log lines are stamped in the host's timezone, with its offset.
+  - `HostSettings.ResolveTimeZone` converts IANA and Windows ids. The launcher runs without ICU, so on Windows it falls
+    back to a list of common zones (`CommonIanaToWindows`) instead of Sydney.
+  - The 10/5-minute player text says "will be saved" (EN/VI/pt).
+- **Not done in round 2 (for the next agent):**
+  1. The banner is not yet authorised: `HostUpdateBanner.razor` should render only inside an AuthorizeView for
+     `AdminPolicies.Administrator`, and `RetryAsync` (and the popup-shown POST) should check the user first. Its bUnit
+     tests need `AddAuthorization()`.
+  2. `docs/release/latest-file-workflow.patch` is not reworked yet. It still needs to:
+     - apply on both main and #543's workflow (`origin/feat/i7-per-os-downloads`), or ship as two named variants;
+     - run only when the hub step really moved to this version (not rc 10);
+     - follow the new upload order, which the script already does (json first, then the signature).
+  3. `client/web/tests/host-update-e2e.py` still expects the old order (countdown, then the update check at the quiet
+     time). It was not run in round 2 and will fail as written. Rework it with `HNMO_TEST_HOST_UPDATE_UPDATER` (a Debug
+     stub of the updater: POST /prepare and /install, where 200 = ok, 403 = refused, 204 = not yet), and check that
+     prepare comes before notice 10.
+  4. The full server solution and the hub's deploy were not run in round 2. Before the release job can sign latest.json,
+     hub PR #45 must be deployed.
+
 ## Facts checked 13 Dec 2026 (host update flow: latest file, quiet time, countdown)
 
 - The flow lives in the launcher: `client/web/bridge/HostUpdatePlanner.cs` (pure decisions, time given),

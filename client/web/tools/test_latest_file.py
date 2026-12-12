@@ -130,6 +130,50 @@ class SignTests(unittest.TestCase):
         # Negative control: the untouched pair passes.
         self.assertEqual(latest.check(data, sig, [pub], signing)['version'], '1.0.6')
 
+    def test_remote_signing_asks_the_hub_for_kind_latest_over_the_prefix(self):
+        calls = []
+        key_file = str(self.key)
+        pub = self.pub.read_bytes()
+
+        class FakeHub:
+            def __init__(self, env, tag, trusted):
+                calls.append(('tag', tag))
+
+            def sign(self, kind, data):
+                calls.append((kind, data))
+                with signing.SigningKey({'HNMO_SIGNING_KEY_FILE': key_file}) as k:
+                    return k.sign(data)
+
+        saved = (latest._signing, signing.RemoteSigner, signing.remote_public_key)
+        latest._signing = lambda: signing
+        signing.RemoteSigner = FakeHub
+        signing.remote_public_key = lambda official, trusted: pub
+        try:
+            code, out = run_main(['--version', '1.0.6', '--release-date', '2026-12-14', '--notes', str(self.tmp / 'notes.json'),
+                                  '--out', str(self.tmp / 'out'), '--remote-signer'], self.env)
+        finally:
+            latest._signing, signing.RemoteSigner, signing.remote_public_key = saved
+        self.assertEqual(code, 0, out)
+        data = (self.tmp / 'out' / 'latest.json').read_bytes()
+        self.assertEqual(calls, [('tag', '1.0.6'), ('latest', signing.LATEST_SIGN_DOMAIN + data)])
+
+    def test_the_signature_covers_the_prefix_and_never_crosses_kinds(self):
+        self.assertEqual(self.write()[0], 0)
+        data = (self.tmp / 'out' / 'latest.json').read_bytes()
+        pub = self.pub.read_bytes()
+        _, raw = signing.parse_signature_file((self.tmp / 'out' / 'latest.json.sig').read_bytes())
+        self.assertFalse(data.startswith(signing.LATEST_SIGN_DOMAIN), 'the stored file is plain JSON')
+        self.assertEqual(signing.LATEST_SIGN_DOMAIN, b'HNMO-LATEST-V1' + bytes([10]))
+        # Over prefix + bytes; never over the bytes alone (so never an integrity list's or a manifest's signature).
+        self.assertTrue(signing.verify_signature(signing.LATEST_SIGN_DOMAIN + data, raw, pub))
+        self.assertFalse(signing.verify_signature(data, raw, pub))
+        self.assertFalse(signing.verify_signature(signing.CLIENT_SIGN_DOMAIN + data, raw, pub))
+        # A signature over the bytes alone (the first draft's kind "manifest") is not a latest signature.
+        with signing.SigningKey({'HNMO_SIGNING_KEY_FILE': str(self.key)}) as k:
+            unprefixed = k.sign(data)
+        with self.assertRaises(signing.VerifyError):
+            latest.check(data, signing.signature_file_bytes(unprefixed, pub), [pub], signing)
+
     def test_a_key_that_is_not_the_named_one_writes_nothing(self):
         code, out = self.write(key=self.other)
         self.assertEqual(code, 3, out)
@@ -209,12 +253,12 @@ esac
         (self.r2 / 'bkt' / 'releases' / version).mkdir(parents=True, exist_ok=True)
         (self.r2 / 'bkt' / 'releases' / version / 'manifest.json').write_text('{}', encoding='utf-8')
 
-    def publish(self, version: str, folder: Path, **extra: str) -> tuple[int, str]:
+    def publish(self, version: str, folder: Path, withdraw: bool = False, **extra: str) -> tuple[int, str]:
         env = dict(os.environ, FAKE_R2=str(self.r2).replace('\\', '/'), AWS_BIN=str(self.tmp / 'aws').replace('\\', '/'),
                    R2_ENDPOINT='https://r2.invalid', R2_BUCKET='bkt', AWS_ACCESS_KEY_ID='id',
                    AWS_SECRET_ACCESS_KEY='secret-value-xyz', HNMO_LATEST_PUBLIC_KEY=str(self.pub))
         env.update(extra)
-        result = subprocess.run([BASH, str(HERE / 'hnmo' / 'publish-latest-file.sh'), version, str(folder)],
+        result = subprocess.run([BASH, str(HERE / 'hnmo' / 'publish-latest-file.sh'), *(['--withdraw'] if withdraw else []), version, str(folder)],
                                 capture_output=True, text=True, env=env, check=False)
         return result.returncode, result.stdout + result.stderr
 
@@ -231,7 +275,7 @@ esac
         self.release('1.0.6')
         code, text = self.publish('1.0.6', out106)
         self.assertEqual(code, 0, text)
-        self.assertEqual(self.puts(), ['latest.json.sig', 'latest.json'])
+        self.assertEqual(self.puts(), ['latest.json', 'latest.json.sig'], 'the file first, then its signature')
         self.assertEqual((self.r2 / 'bkt' / 'latest.json').read_bytes(), (out106 / 'latest.json').read_bytes())
 
         self.release('1.0.7')
@@ -244,6 +288,33 @@ esac
         self.assertEqual(code, 10, text)
         self.assertEqual(len(self.puts()), before)
         self.assertIn('1.0.7', (self.r2 / 'bkt' / 'latest.json').read_text(encoding='utf-8'))
+
+    def test_withdraw_goes_back_only_on_purpose_and_only_from_a_newer_version(self):
+        self.release('1.0.6')
+        out106 = self.make('1.0.6')
+        # Nothing newer on the storage yet: nothing to withdraw.
+        code, text = self.publish('1.0.6', out106, withdraw=True)
+        self.assertEqual(code, 11, text)
+        self.assertEqual(self.puts(), [])
+        self.assertEqual(self.publish('1.0.6', out106)[0], 0)
+
+        self.release('1.0.7')
+        self.assertEqual(self.publish('1.0.7', self.make('1.0.7'))[0], 0)
+        # Without --withdraw the file never moves back.
+        self.assertEqual(self.publish('1.0.6', out106)[0], 10)
+        before = len(self.puts())
+        code, text = self.publish('1.0.6', out106, withdraw=True)
+        self.assertEqual(code, 0, text)
+        self.assertIn('::warning::Withdrawing HNMO 1.0.7', text)
+        self.assertEqual(self.puts()[before:], ['latest.json', 'latest.json.sig'])
+        self.assertEqual((self.r2 / 'bkt' / 'latest.json').read_bytes(), (out106 / 'latest.json').read_bytes())
+        self.assertEqual((self.r2 / 'bkt' / 'latest.json.sig').read_bytes(), (out106 / 'latest.json.sig').read_bytes())
+
+        # A withdrawal pair must verify like any other.
+        (out106 / 'latest.json').write_bytes((out106 / 'latest.json').read_bytes().replace(b'Fixes', b'Fixed'))
+        self.release('1.0.8')
+        self.assertEqual(self.publish('1.0.8', self.make('1.0.8'))[0], 0)
+        self.assertEqual(self.publish('1.0.6', out106, withdraw=True)[0], 4)
 
     def test_a_pair_that_does_not_verify_or_names_another_version_writes_nothing(self):
         self.release('1.0.6')

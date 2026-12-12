@@ -18,6 +18,12 @@ internal static class HostUpdateWiring
     /// <summary>Debug only: a PEM file with one more key trusted for the latest file (a throwaway test key).</summary>
     public const string TestKeyVariable = "HNMO_TEST_LATEST_KEY_FILE";
 
+    /// <summary>
+    /// Debug only: the address of a stub that stands for the updater (the end-to-end test): the preparation POSTs
+    /// &lt;address&gt;/prepare, the install &lt;address&gt;/install; 200 is ok, 403 a refusal, 204 no offer yet.
+    /// </summary>
+    public const string TestUpdaterVariable = "HNMO_TEST_HOST_UPDATE_UPDATER";
+
     /// <summary>The host's quiet time and timezone from the live host settings.</summary>
     /// <param name="settingsPath">The settings file.</param>
     /// <returns>The quiet time and the zone.</returns>
@@ -84,7 +90,7 @@ internal static class HostUpdateWiring
 #endif
 
         var http = clients.CreateClient();
-        var actions = new LauncherHostUpdateActions(
+        IHostUpdateActions actions = new LauncherHostUpdateActions(
             updater,
             saveDir,
             AdminUrls,
@@ -96,7 +102,15 @@ internal static class HostUpdateWiring
                 lifetime.StopApplication();
                 return Task.CompletedTask;
             }),
+            () => ReadSettings(settingsPath).Zone,
             logger);
+#if DEBUG
+        if (Environment.GetEnvironmentVariable(TestUpdaterVariable) is { Length: > 0 } stub && actions is LauncherHostUpdateActions real)
+        {
+            actions = new StubUpdaterActions(real, stub, http);
+            logger.LogWarning("Host update: TEST updater stub at {Stub} (Debug build).", stub);
+        }
+#endif
         var service = new HostUpdateService(
             saveDir,
             actions,
@@ -132,6 +146,43 @@ internal static class HostUpdateWiring
         return service;
     }
 }
+
+#if DEBUG
+/// <summary>The real actions with the updater replaced by a stub (Debug build, end-to-end test only).</summary>
+internal sealed class StubUpdaterActions(LauncherHostUpdateActions real, string stub, HttpClient http) : IHostUpdateActions
+{
+    public string CurrentVersion => real.CurrentVersion;
+
+    public bool UpdaterBusy => false;
+
+    public string? LastInstallProblem() => real.LastInstallProblem();
+
+    public Task NoticeAsync(int minutesLeft, bool savePlayers, CancellationToken cancellationToken) => real.NoticeAsync(minutesLeft, savePlayers, cancellationToken);
+
+    public Task LogAsync(string text, CancellationToken cancellationToken) => real.LogAsync(text, cancellationToken);
+
+    public Task<HostUpdateOutcome> PrepareAsync(CancellationToken cancellationToken) => this.AskAsync("prepare", cancellationToken);
+
+    public async Task<HostUpdateOutcome> InstallAsync(CancellationToken cancellationToken)
+    {
+        await real.NoticeAsync(0, savePlayers: true, cancellationToken).ConfigureAwait(false);
+        return await this.AskAsync("install", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<HostUpdateOutcome> AskAsync(string what, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsync($"{stub.TrimEnd('/')}/{what}", null, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return (int)response.StatusCode switch
+        {
+            200 => HostUpdateOutcome.Ok,
+            403 => HostUpdateOutcome.Refused($"HTTP 403 {text}".Trim()),
+            204 => HostUpdateOutcome.NotYet("the update check offers no newer version for this server yet"),
+            _ => HostUpdateOutcome.Failed($"HTTP {(int)response.StatusCode}"),
+        };
+    }
+}
+#endif
 
 /// <summary>The body of POST /api/control/host-update/popup-shown.</summary>
 /// <param name="Version">The version the popup showed.</param>

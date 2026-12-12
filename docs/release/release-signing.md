@@ -247,11 +247,21 @@ Every launcher reads `latest.json` + `latest.json.sig` at the root of the update
 version exists (no hub function call); the update itself still goes through the licence-gated update check.
 
 - `client/web/tools/write-latest-file.py --version <v> --notes docs/release/latest-notes.json --out latest-file
-  --remote-signer --official` writes the pair. It signs through `/api/release-sign` with kind `manifest` (the document
-  has `version` = the tag and `channel` = `official`; its `artifactType` is `hnmo-latest` and it has no `files`, so it is
-  never taken for a manifest, nor a manifest for it) and verifies the answer with the embedded key before writing.
-  `docs/release/latest-notes.json` must name the same `version` and must not say `TODO`.
-- `client/web/tools/hnmo/publish-latest-file.sh <v> latest-file` uploads it (signature first) once
+  --remote-signer --official` writes the pair. It signs through `/api/release-sign` with kind `latest`, over
+  `HNMO-LATEST-V1` + a newline + the exact bytes of latest.json (`package-signing.py LATEST_SIGN_DOMAIN`); the stored
+  file stays plain JSON. The hub checks the prefix, `version` = the tag, `channel` = `official`, `artifactType` =
+  `hnmo-latest` and that there is no `files` (hub draft PR: kind `latest`; it must be deployed first). It verifies the
+  answer with the embedded key before writing. `docs/release/latest-notes.json` must name the same `version` and must
+  not say `TODO`.
+- **Why the prefix (must never be dropped):** the update manifest and the integrity list
+  (`server/HNMO.integrity.json` + `.sig`) are signed with the same release key and **no** prefix. Up to 1.0.5 the
+  server's integrity check read a missing `files` as an empty list, so any signed file-less JSON saved as the integrity
+  list would make a changed folder report "integrity OK" (and lift the integrity-based player cap). So: never sign a
+  file-less JSON without a prefix, with any kind. Since 1.0.6 the integrity check refuses a list with no files, and the
+  hub refuses kinds `manifest` and `integrity` without a non-empty `files` array.
+- `client/web/tools/hnmo/publish-latest-file.sh <v> latest-file` uploads it (latest.json first, then its signature) once
   `releases/<v>/manifest.json` is on the storage, and never over a latest file that names a newer version (exit 10).
+  `publish-latest-file.sh --withdraw <older v> <folder>` is the only way back: a normal signed pair for the older
+  version, only when the storage names a newer one (else exit 11), printed as a warning.
 - The release job does not run these yet: `docs/release/latest-file-workflow.patch` adds the step after the hub step
   (`git apply docs/release/latest-file-workflow.patch`). Its failure is a warning in the summary, not a failed release.

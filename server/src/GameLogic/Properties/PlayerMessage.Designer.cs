@@ -205,7 +205,7 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The server restarts for an update in {0} minute(s). Your progress is saved..
+        ///   Looks up a localized string similar to The server restarts for an update in {0} minute(s). Your progress will be saved..
         /// </summary>
         public static string HostUpdateRestartInMinutes {
             get {

@@ -9,9 +9,11 @@ which version is the newest and gives short EN/VI notes:
   {"schemaVersion":1,"artifactType":"hnmo-latest","channel":"official","version":"1.0.6","releaseDate":"2026-12-14",
    "notes":{"en":"...","vi":"..."}}
 
-latest.json.sig is the same detached signature format as manifest.json.sig, over the exact bytes of latest.json, made with
-the release key (the key whose public half is the launcher's embedded integrity-pub.pem). "artifactType" keeps a latest
-file and a manifest apart (a manifest has "files", a latest file never has).
+latest.json.sig is the same detached signature format as manifest.json.sig, made with the release key (the key whose
+public half is the launcher's embedded integrity-pub.pem), but over "HNMO-LATEST-V1" + newline + the exact bytes of
+latest.json (package-signing.py LATEST_SIGN_DOMAIN). The stored file stays plain JSON. The prefix keeps the signature
+from ever standing for an integrity list or an update manifest (both signed without a prefix): a file-less JSON signed
+without it would pass an older server's integrity check as an empty list.
 
 Usage:
   write-latest-file.py --version 1.0.6 --notes docs/release/latest-notes.json --out <folder>
@@ -20,8 +22,8 @@ Usage:
 --notes is a JSON object {"version": "1.0.6", "en": "...", "vi": "..."} (at most 2000 characters each; both required;
 "version", when present, must be --version, so last release's notes are never published again). The signature is made
 locally with HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE (as package-signing.py sign), or with --remote-signer through the
-hub's /api/release-sign (kind "manifest": the hub checks version == tag and channel == official; HUB_URL and
-RELEASE_PUBLISH_KEY). Either way the signature is verified with the trusted key before anything is written, and the
+hub's /api/release-sign (kind "latest": the hub checks the prefix, version == tag, channel == official and that there
+are no "files"; HUB_URL and RELEASE_PUBLISH_KEY). Either way the signature is verified with the trusted key before anything is written, and the
 written pair is read back and checked. Exit codes: 0 written, 2 usage or input, 3 policy (key), 4 verify, 5 hub.
 """
 from __future__ import annotations
@@ -88,7 +90,7 @@ def check(data: bytes, sig_file: bytes, public_keys: list[bytes], signing, expec
         raise signing.VerifyError(f'latest.json.sig: key {kid} is revoked')
     if kid not in trusted:
         raise signing.VerifyError(f'latest.json.sig: key {kid} is not a trusted key')
-    if not signing.verify_signature(data, signature, trusted[kid]):
+    if not signing.verify_latest_signature(data, signature, trusted[kid]):
         raise signing.VerifyError('latest.json: the signature does not verify')
     doc = json.loads(data.decode('utf-8'))
     if not isinstance(doc, dict) or doc.get('schemaVersion') != 1 or doc.get('artifactType') != ARTIFACT_TYPE \
@@ -124,13 +126,13 @@ def main(argv: list[str]) -> int:
     try:
         if args.remote_signer:
             public = signing.remote_public_key(official, args.trusted_public_key)
-            raw_sig = signing.RemoteSigner(env, args.version, public).sign('manifest', data)
+            raw_sig = signing.RemoteSigner(env, args.version, public).sign('latest', signing.latest_signed_bytes(data))
         else:
             with signing.SigningKey(env) as key:
                 if not key.present:
                     raise signing.PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
                 public = signing.authorized_public_key(key, official, args.trusted_public_key)
-                raw_sig = key.sign(data)
+                raw_sig = key.sign(signing.latest_signed_bytes(data))
         sig_file = signing.signature_file_bytes(raw_sig, public)
         check(data, sig_file, [public], signing, args.version)
         os.makedirs(args.out, exist_ok=True)

@@ -72,6 +72,9 @@ MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
 CLIENT_ARTIFACT_TYPE = 'hnmo-desktop-client'
 CLIENT_SIGN_DOMAIN = b'HNMO-CLIENT-MANIFEST-V1\n'
+# The host update flow's latest.json (write-latest-file.py) is signed over this prefix + its bytes (hub kind "latest"),
+# so its signature never stands for an integrity list or an update manifest (signed without a prefix), nor the reverse.
+LATEST_SIGN_DOMAIN = b'HNMO-LATEST-V1\n'
 SIGNATURE_SCHEMA = 1
 REMOTE_SIGN_PATH = '/api/release-sign'
 REMOTE_MAX_PAYLOAD = 5 * 1024 * 1024  # the hub's limit
@@ -383,6 +386,16 @@ def verify_signature(data: bytes, signature: bytes, public_pem: bytes) -> bool:
         return result.returncode == 0
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def latest_signed_bytes(data: bytes) -> bytes:
+    """The bytes a latest file's signature covers: LATEST_SIGN_DOMAIN + the exact bytes of latest.json."""
+    return LATEST_SIGN_DOMAIN + data
+
+
+def verify_latest_signature(data: bytes, signature: bytes, public_pem: bytes) -> bool:
+    """Checks a latest file's signature over the prefix and the stored bytes (never the bytes alone)."""
+    return verify_signature(latest_signed_bytes(data), signature, public_pem)
 
 
 def signature_file_bytes(signature: bytes, public_pem: bytes) -> bytes:
