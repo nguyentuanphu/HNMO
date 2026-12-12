@@ -98,7 +98,8 @@ public static class ControlOperations
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), the updater's downloads and
-    /// helper (<c>updates/</c>), process ids and unfinished files.
+    /// helper (<c>updates/</c>), the launcher's host secret, process ids, lock files (a restore over a held one stopped
+    /// half-way) and unfinished files.
     /// </summary>
     /// <param name="relativePath">The path inside <c>save/</c>, with forward slashes.</param>
     /// <returns><c>true</c> if the file is left out.</returns>
@@ -111,6 +112,7 @@ public static class ControlOperations
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
     }
 

@@ -168,6 +168,69 @@ public class UpdaterTests
     }
 
     [Test]
+    public async Task AHalfWrittenResultIsReadAgainOnceWholeAsync()
+    {
+        // A status asked while the installer writes last.json may see it half-written: that read must not count, even when
+        // the whole file then has the same write time.
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "updates"));
+        var last = Path.Combine(save, "updates", "last.json");
+        var at = DateTime.UtcNow.AddMinutes(-5);
+        try
+        {
+            var handler = new StubHubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var updater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+            const string Whole = """{"state":"done","message":"Updated to HNMO 1.0.8."}""";
+            File.WriteAllText(last, Whole[..^1] + " "); // same length and time as the whole file, not yet valid
+            File.SetLastWriteTimeUtc(last, at);
+            Assert.That((await updater.StatusAsync(false, CancellationToken.None)).State, Is.EqualTo("idle"));
+
+            File.WriteAllText(last, Whole);
+            File.SetLastWriteTimeUtc(last, at);
+            var status = await updater.StatusAsync(false, CancellationToken.None);
+            Assert.That(status.State, Is.EqualTo("done"));
+            Assert.That(status.Message, Is.EqualTo("Updated to HNMO 1.0.8."));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ABackupLeavesOutLockFilesAndARestoreNeverWritesOne()
+    {
+        // A restore over a lock file that a running program holds stopped half-way (the file can't be written).
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(save, "seats"));
+        File.WriteAllText(Path.Combine(save, "seats", "m1.lock"), "held");
+        File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
+        try
+        {
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var zipPath = Path.Combine(save, "backups", backup.FileName);
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
+            {
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+                using var writer = new StreamWriter(zip.CreateEntry("save/seats/m1.lock").Open());
+                writer.Write("old");
+            }
+
+            using (new FileStream(Path.Combine(save, "seats", "m1.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.DoesNotThrow(() => HNMO.Interfaces.ControlOperations.RestoreBackupZip(save, backup.FileName));
+            }
+
+            Assert.That(File.ReadAllText(Path.Combine(save, "seats", "m1.lock")), Is.EqualTo("held"));
+        }
+        finally
+        {
+            Directory.Delete(save, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task ValidLicenceAppliesHubReturnedFilesWithdrawnAndUnreachableKeepCurrentFilesAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-" + Guid.NewGuid().ToString("N"));

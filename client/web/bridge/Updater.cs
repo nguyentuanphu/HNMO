@@ -108,7 +108,7 @@ internal sealed class HnmoUpdater
     private byte[]? _signedOfferSignature;
     private string? _offerProblem;
     private string _state = "idle";
-    private DateTime _lastResultWrittenUtc;
+    private (DateTime WrittenUtc, long Length) _lastResultSeen;
     private int _percent;
     private string? _message;
     private long _downloadBytes;
@@ -1058,17 +1058,20 @@ internal sealed class HnmoUpdater
                 return;
             }
 
-            var written = File.GetLastWriteTimeUtc(file);
-            if (written == this._lastResultWrittenUtc)
+            var info = new FileInfo(file);
+            var seen = (info.LastWriteTimeUtc, info.Length);
+            if (seen == this._lastResultSeen)
             {
                 return; // read already; a state set here since then (a failed check) stays
             }
 
-            this._lastResultWrittenUtc = written;
             using var document = JsonDocument.Parse(File.ReadAllText(file));
             var root = document.RootElement;
-            this._state = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";
-            this._message = root.TryGetProperty("message", out var message) ? message.GetString() : null;
+            var newState = root.TryGetProperty("state", out var state) ? state.GetString() ?? "idle" : "idle";
+            var newMessage = root.TryGetProperty("message", out var message) ? message.GetString() : null;
+            this._state = newState;
+            this._message = newMessage;
+            this._lastResultSeen = seen; // only once read whole: a half-written file is read again next time
         }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
@@ -1528,7 +1531,11 @@ internal static class UpdateApplier
     {
         var folder = Path.Combine(saveDir, "updates");
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "last.json"), JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+        // Whole or not at all: the running HNMO may read it at any moment (ReadLastResult).
+        var file = Path.Combine(folder, "last.json");
+        var temporary = file + "." + Environment.ProcessId + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(new { state, message, at = DateTimeOffset.UtcNow }));
+        File.Move(temporary, file, overwrite: true);
     }
 }
 
