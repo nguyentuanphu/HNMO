@@ -373,6 +373,16 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (bound items, review round 6)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 5; 7 of the 8 new test cases failed with the fixes reverted (the 8th, an error right after a give, is held by the receipt that was already there).
+- Race (MF-C): a claim used to give a seller payout first and take it out of the store after. A buyer's claim in between saw the payout as unclaimed and undid the sale, so a 1,000 Zen sale paid out 1,900. Now a claim marks each escrow owed delivery (`EscrowOwedDelivery.ClaimId`) and each market Zen payout (`MarketPendingZen.ClaimId`) with its claim id before giving (`EscrowEngine.BeginClaim`, `MarketEngine.BeginZenClaim`). `ResolveBoundSale` and `ResolveBoundPurchase` count a marked payout as claimed: the sale is frozen (`PayoutClaimed`) and the marked payout is left to its claim. The claim ends with `EndClaim`/`EndZenClaim`: a given payout leaves the store; one not given is unmarked, or goes to the frozen payouts when its sale was frozen meanwhile.
+- Running claims are kept in memory (`PayoutClaims`). A mark of a claim not running any more (the server stopped between the mark and the give) is taken over by the next claim, except that the payout of a sale frozen meanwhile is frozen instead.
+- Market Zen payouts are now paid with a receipt like escrow deliveries (`EscrowContractsPlugIn.GiveGoodsOnceAsync`, operation key `market:zen-payout:<payout id>`). An admin release keeps the payout id, so a payout paid before it was frozen is not paid again.
+- Old data (SF-1): a contract stored with the round-4 `BoundAlert` text reads back with `BoundAlertCode` = `Legacy`, and the admin page shows the old text. `BoundAlert` is read only and not written when empty.
+- An escrow item recorded before the held storage (no storage id, made from its record at the give) counts as held while its delivery waits, and is checked bound by its serial.
+- Admin actions return `BoundAdminResult` (Done, NotFound, AlreadyDone, WouldGetBoth, NoRecipient), and each refusal has its own EN/VI toast. The "nobody gets both" check compares against the login the other half actually went to (`PayoutReleasedTo`, `BoundGoodsReturnedTo`). Market stuck reasons (BoundNoHolder, BoundNoRefundFound, ReturnedBound, ReturnedByAdmin and others) show as EN/VI text.
+
 ## Facts checked 13 Dec 2026 (bound items, review round 5)
 
 Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 4; each has a test, and all 8 new test cases failed with the fixes reverted (negative control).
