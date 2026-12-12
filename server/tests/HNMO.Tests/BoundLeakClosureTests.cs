@@ -174,6 +174,54 @@ public class BoundLeakClosureTests
     }
 
     /// <summary>
+    /// K3: a bound drop whose owner list was cleared (the drop is disposed: removed from the map while someone picks it
+    /// up) is still only for its named owners. Before, the bound check read the cleared list and let anyone take it.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async ValueTask ABoundDropKeepsItsOwnersAfterTheListIsClearedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        context.Configuration.ItemDropDuration = TimeSpan.FromMinutes(5);
+        var owner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var other = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var item = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Box", Width = 1, Height = 1, Durability = 1 }, Durability = 1, Serial = Guid.NewGuid() };
+        Bind(item);
+        var drop = new DroppedItem(item, other.Position, other.CurrentMap!, owner, [owner]);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(DroppedItem).GetField("_dropTimestamp", flags)!.SetValue(drop, DateTime.UtcNow.AddHours(-1));
+        typeof(DroppedItem).GetField("_owners", flags)!.SetValue(drop, null);
+
+        Assert.That((await drop.TryPickUpByAsync(other).ConfigureAwait(false)).Success, Is.False);
+    }
+
+    /// <summary>
+    /// K3: a registration count reset (a new round, or a crash before the reward) leaves no stale bound marker: the next
+    /// round of free Renas gives a free reward. Before, the marker of a bound Rena from the old round bound it.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async ValueTask AResetRegistrationRoundForgetsAnOldBoundRenaAsync()
+    {
+        var rewardDefinition = new BasicModel.ItemDefinition { Name = "Reward Jewel", Group = 14, Number = 14, Width = 1, Height = 1, Durability = 1 };
+        var dropGroup = new BasicModel.DropItemGroup { Chance = 1.0 };
+        dropGroup.PossibleItems.Add(rewardDefinition);
+        var player = await CreateRegistrationPlayerAsync(dropGroup).ConfigureAwait(false);
+
+        Assert.That(await this.RegisterRenaAsync(player, true).ConfigureAwait(false), Is.True);
+        foreach (var stat in player.SelectedCharacter!.Attributes.Where(a => a.Definition == HNMO.GameLogic.Attributes.Stats.RegisteredRenas))
+        {
+            stat.Value = 0; // the count was reset; the marker of the bound Rena is still there
+        }
+
+        await this.RegisterRenaAsync(player, false).ConfigureAwait(false);
+        await this.RegisterRenaAsync(player, false).ConfigureAwait(false);
+
+        var drop = player.CurrentMap!.GetDropsInRange(player.Position, 5).OfType<DroppedItem>().Single();
+        Assert.That(GiftItemRegistry.IsBound(drop.Item.Serial), Is.False);
+    }
+
+    /// <summary>
     /// K3: an item a player loses in a mini-game (Blood Castle's quest item, Illusion Temple's relic at death) is, when
     /// bound, only for that player, even after the owner time; a free one is for anyone.
     /// </summary>

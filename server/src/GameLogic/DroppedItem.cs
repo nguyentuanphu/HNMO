@@ -30,6 +30,10 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// </summary>
     private readonly bool _wasItemPersisted;
 
+    // K3: the owners named at the drop, kept even after the drop is disposed (which clears _owners), so a bound item is
+    // never free for anyone because of the timing.
+    private readonly IReadOnlyList<object>? _namedOwners;
+
     private Player? _dropper;
 
     private IEnumerable<object>? _owners;
@@ -66,6 +70,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         this.CurrentMap = map;
         this._dropper = dropper;
         this._owners = owners;
+        this._namedOwners = owners?.ToList();
         this._wasItemPersisted = wasItemPersisted;
         this._removeTimer = new Timer(this.DisposeAndDelete, null, (int)map.ItemDropDuration.TotalMilliseconds, Timeout.Infinite);
     }
@@ -129,7 +134,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
 
         // K3: a bound item on the ground (a quest or registration reward that didn't fit the bag) is never free for
         // anyone after the owner time: only a named owner may pick it up.
-        if (this._owners is not null && !this.IsPlayerAnOwner(player) && HNMO.Interfaces.GiftItemRegistry.IsBound(this.Item.Serial))
+        if (this._namedOwners is not null && !this._namedOwners.Contains(player) && HNMO.Interfaces.GiftItemRegistry.IsBound(this.Item.Serial))
         {
             return (false, stackTarget);
         }

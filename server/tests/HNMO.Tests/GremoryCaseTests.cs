@@ -339,6 +339,27 @@ public sealed class GremoryCaseTests
         }
     }
 
+    /// <summary>
+    /// K3: a bound item that goes through the case keeps its binding time, so the auto-unbind clock doesn't start again
+    /// when it's claimed. Before, the claimed item's tag had the claim time.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AClaimedBoundItemKeepsItsBindingTimeAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var item = new TemporaryItem { Definition = jewel, Durability = 1 };
+        var boundAt = DateTimeOffset.UtcNow.AddDays(-10);
+        GiftItemRegistry.Register(new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", boundAt));
+
+        var added = await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseSource.BloodCastle, 7).ConfigureAwait(false);
+        var auth = await this.AuthOfAsync(player, added.Id).ConfigureAwait(false);
+        Assert.That(await GremoryCaseClaim.ClaimAsync(player, added.Id, auth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+
+        var claimed = player.Inventory!.Items.Single(i => i.Definition == jewel);
+        Assert.That(GiftItemRegistry.GetTag(claimed.Serial)!.CreatedAtUtc, Is.EqualTo(boundAt));
+    }
+
     /// <summary>The item comes back with its level, durability, skill and options.</summary>
     /// <returns>A task.</returns>
     [Test]

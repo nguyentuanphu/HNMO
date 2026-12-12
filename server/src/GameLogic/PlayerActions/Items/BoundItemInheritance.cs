@@ -131,7 +131,7 @@ public static class BoundItemInheritance
     }
 
     /// <summary>Binds every result item when a bound ingredient went into the mix.</summary>
-    /// <param name="source">The tag of the bound ingredient, from <see cref="FindBound"/>.</param>
+    /// <param name="source">The tag of the bound ingredient, from <see cref="FindBound(IEnumerable{Item})"/>.</param>
     /// <param name="results">The created or changed items.</param>
     /// <param name="channel">Where the items were made, e.g. <c>ChaosMix</c>.</param>
     /// <remarks>

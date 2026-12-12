@@ -739,6 +739,33 @@ public class MuunCompanionTests
     }
 
     /// <summary>
+    /// K3: a feed with a bound duplicate whose save fails leaves the active Muun as it was: free when it was free, bound
+    /// when it was bound. Before, it stayed bound by a feed that didn't happen.
+    /// </summary>
+    /// <param name="activeWasBound">Whether the active Muun was bound before.</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AFailedFeedLeavesTheActiveMuunAsItWasAsync(bool activeWasBound)
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+            var active = await AddAsync(player, 212, FirstBagSlot, level: 1).ConfigureAwait(false);
+            var dup = await AddAsync(player, 212, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+            BindIf(true, dup);
+            BindIf(activeWasBound, active);
+            await plugIn.Muuns.EquipAsync(player, active.ItemSlot).ConfigureAwait(false);
+            CashShopActionsTest.SaveFailingContext.Install(player, () => true);
+
+            await plugIn.Muuns.FeedDuplicateAsync(player, dup.ItemSlot).ConfigureAwait(false);
+
+            Assert.That(active.Level, Is.EqualTo(1), "nothing changed");
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(active.Serial), Is.EqualTo(activeWasBound));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// K3: energy from a bound Muun binds the Muun it levels up; once that energy is spent, energy from a free Muun
     /// levels up another Muun without binding it.
     /// </summary>

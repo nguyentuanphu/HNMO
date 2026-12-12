@@ -543,6 +543,9 @@ public sealed class S6EventsPlugIn :
                 }
 
                 // K3: the game's reward comes at "finish"; a bound deck is kept in a saved marker until then.
+                // A game started with a free deck is free: a marker left from before (a crash, or a game reset by the
+                // host) is closed first.
+                PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player));
                 PlayerActions.Items.BoundItemInheritance.AddPending(RummyBoundKey(player), boundDeck, "MuRummy");
 
                 var fresh = MuRummyEngine.CreateNewGame(max => Rand.NextInt(0, max));
@@ -1243,8 +1246,8 @@ public sealed class S6EventsPlugIn :
                 continue;
             }
 
-            // K3: a bound jewel that repairs the pick makes the pick bound (its durability turns into mined jewels).
-            PlayerActions.Items.BoundItemInheritance.BindResults(boundJewel, [pick], "PickRepair");
+            // K3: what a bound repair jewel does is decided in one place, PickRepairRule (owner: it doesn't bind the pick).
+            PickRepairRule.Apply(boundJewel, pick);
             pick.Durability = (byte)Math.Min(maxDur, (int)pick.Durability + amount);
             await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(pick, true)).ConfigureAwait(false);
             await this.SendLocalizedBlueAsync(

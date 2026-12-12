@@ -192,18 +192,22 @@ public sealed class MountChainPlugIn :
         // spent first, so a craft is bound only while bound shards are left.
         var shardKey = BoundShardsKey(player);
         var boundSource = BoundItemInheritance.FindBound(consumedSlots.Distinct().Select(s => player.Inventory.GetItem(s)).OfType<Item>().ToList());
-        var boundShards = engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? Math.Clamp(a.BoundShards, 0, Math.Max(0, a.Shards)) : 0);
-        if (Math.Min(boundShards, Math.Max(0, tier.ShardsRequired)) > 0)
+        var shardMarker = BoundItemInheritance.FindBound(shardKey);
+
+        await RemoveBagSlotsAsync(player, consumedSlots).ConfigureAwait(false);
+
+        // What the craft really spent decides: the count of bound shards it took, from the same update that took them.
+        var boundSpent = engine.CompleteCraft(login, tier, DateTime.UtcNow);
+        if (boundSpent > 0)
         {
-            boundSource = BoundItemInheritance.Newest(boundSource, BoundItemInheritance.FindBound(shardKey));
+            // Bound shards never make a free mount, even if their marker was lost.
+            shardMarker ??= new HNMO.Interfaces.GiftItemTag(shardKey, IsGift: true, IsBound: true, Guid.NewGuid(), "MountSalvage", "system", "Bound mount shards", DateTimeOffset.UtcNow);
+            boundSource = BoundItemInheritance.Newest(boundSource, shardMarker);
         }
 
         // The reward may wait for room (owed), and the shard marker may be closed below: it keeps a copy of its own.
         boundSource = BoundItemInheritance.Keep(boundSource, "MountCraft");
-
-        await RemoveBagSlotsAsync(player, consumedSlots).ConfigureAwait(false);
-        engine.CompleteCraft(login, tier, DateTime.UtcNow);
-        if (boundShards > 0 && engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.BoundShards : 0) <= 0)
+        if (boundSpent > 0 && engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.BoundShards : 0) <= 0)
         {
             // The bound shards are spent; the marker is closed (its trace stays).
             BoundItemInheritance.TakePending(shardKey);

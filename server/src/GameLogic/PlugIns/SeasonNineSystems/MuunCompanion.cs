@@ -384,16 +384,31 @@ public sealed partial class MuunCompanion
 
         var (feederDef, feederLevel) = (feeder.Item.Definition!, feeder.Item.Level);
 
-        // K3: a bound duplicate fed to the active Muun makes it bound (before the save, never saved free).
+        // K3: a bound duplicate fed to the active Muun makes it bound (before the save, never saved free). Its tag as it
+        // was is kept, so a failed save puts it back (the Muun doesn't stay bound by a feed that didn't happen).
         var boundFeeder = BoundItemInheritance.FindBound([feeder.Item]);
+        var activeTagBefore = boundFeeder is null ? null : HNMO.Interfaces.GiftItemRegistry.GetTag(active.Item.EnsureSerial());
         BoundItemInheritance.BindResults(boundFeeder, [active.Item], "MuunFeed");
         await RemoveAsync(player, feeder.Item).ConfigureAwait(false);
         active.Item.Level++;
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A save that throws is undone like one that returns false.
+            player.Logger.LogWarning(ex, "Muun: the feed of {Name} couldn't be saved; it is undone.", player.Name);
+            saved = false;
+        }
+
+        if (!saved)
         {
             active.Item.Level--;
             var feederBack = await AddAsync(player, feederDef, feederLevel, slot).ConfigureAwait(false);
             BoundItemInheritance.BindResults(boundFeeder, feederBack is null ? [] : [feederBack], "MuunFeedUndo");
+            UndoFeedBinding(boundFeeder, activeTagBefore, active.Item);
             await this.SendStateAsync(player, true, "SaveFailed", "The level up couldn't be saved; nothing changed. Please try again.", "Không lưu được lần lên cấp, chưa có gì thay đổi. Vui lòng thử lại.").ConfigureAwait(false);
             return;
         }
@@ -401,6 +416,36 @@ public sealed partial class MuunCompanion
         await player.InvokeViewPlugInAsync<IItemUpgradedPlugIn>(p => p.ItemUpgradedAsync(active.Item)).ConfigureAwait(false);
         await this.RecomputeAsync(player).ConfigureAwait(false);
         await this.SendStateAsync(player, true, "LeveledUp", $"{active.Spec.Name} reached level {active.Item.Level}.", $"{active.Spec.Name} đạt cấp {active.Item.Level}.").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: puts the active Muun's tag back as it was before a feed whose save failed: the earlier tag, or (for a Muun
+    /// that had none) a tag that says it was unbound because the feed wasn't saved. Its trace stays.
+    /// </summary>
+    /// <param name="boundFeeder">The bound feeder's tag; <c>null</c> when the feeder was free (nothing was bound).</param>
+    /// <param name="tagBefore">The active Muun's tag before the feed.</param>
+    /// <param name="active">The active Muun.</param>
+    internal static void UndoFeedBinding(HNMO.Interfaces.GiftItemTag? boundFeeder, HNMO.Interfaces.GiftItemTag? tagBefore, Item active)
+    {
+        if (boundFeeder is null || active.Serial is not { } serial)
+        {
+            return;
+        }
+
+        if (tagBefore is not null)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(tagBefore);
+        }
+        else if (HNMO.Interfaces.GiftItemRegistry.GetTag(serial) is { IsBound: true } written)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(written with
+            {
+                IsBound = false,
+                UnboundBy = "save-failed",
+                UnboundReason = "The Muun feed that bound it couldn't be saved",
+                UnboundAtUtc = HNMO.Interfaces.GiftItemRegistry.UtcNow(),
+            });
+        }
     }
 
     /// <summary>

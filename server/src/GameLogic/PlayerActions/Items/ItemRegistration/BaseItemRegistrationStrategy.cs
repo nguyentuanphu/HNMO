@@ -63,6 +63,13 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
 
         // K3: the reward comes after several registrations, so a bound item is remembered in a saved marker until then.
         var pendingKey = BoundItemInheritance.PendingKey($"NpcRegistration:{this.NpcNumber}:{this.TargetStat?.Designation}", (player.SelectedCharacter is { } registeringCharacter ? HNMO.Persistence.ObjectExtensions.GetId(registeringCharacter) : Guid.Empty));
+        if (peekRegistered <= 1)
+        {
+            // A new round starts with nothing handed in: a marker left from before (a crash, or a count reset by the host)
+            // must not bind its reward.
+            BoundItemInheritance.TakePending(pendingKey);
+        }
+
         BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([item]), "NpcRegistration");
         await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
 

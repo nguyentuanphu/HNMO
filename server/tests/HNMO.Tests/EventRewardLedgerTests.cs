@@ -302,12 +302,15 @@ public sealed class EventRewardLedgerTests
         }
     }
 
-    /// <summary>K3: a bound Jewel of Bless that repairs the Pandora Pick makes the pick bound.</summary>
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026): repairing the Pandora Pick with a bound Jewel of Bless doesn't bind the pick; the
+    /// jewel is used up and the pick stays free (the owner accepts the jewels it mines being free).
+    /// </summary>
     /// <param name="bound">Whether the jewel is bound.</param>
     /// <returns>A task.</returns>
     [TestCase(true)]
     [TestCase(false)]
-    public async Task ABoundJewelRepairingThePickBindsItAsync(bool bound)
+    public async Task ABoundJewelRepairingThePickDoesNotBindItAsync(bool bound)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();
         try
@@ -329,7 +332,8 @@ public sealed class EventRewardLedgerTests
             Assert.That(await plugIn.HandleMineCommandAsync(player, "/mine repair").ConfigureAwait(false), Is.True);
 
             Assert.That(pick.Durability, Is.GreaterThan(1));
-            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(pick.Serial), Is.EqualTo(bound));
+            Assert.That(player.Inventory.Items.Any(i => ReferenceEquals(i, bless)), Is.False, "the jewel is used up");
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(pick.Serial), Is.False);
         }
         finally
         {

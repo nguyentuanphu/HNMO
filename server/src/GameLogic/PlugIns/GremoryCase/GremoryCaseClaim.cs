@@ -158,7 +158,9 @@ public static class GremoryCaseClaim
         var activity = ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
         if (reward.IsGift)
         {
-            // K3: the tag is written before the item exists, so a gift is never in the bag without its tag.
+            // K3: the tag is written before the item exists, so a gift is never in the bag without its tag. A bound item
+            // that went into the case keeps its original binding time (auto-unbind counts from it).
+            var origin = reward.Bound ? HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(GremoryCaseService.BoundOriginKey(rewardId)) : null;
             try
             {
                 GiftItemRegistry.Register(new GiftItemTag(
@@ -169,7 +171,7 @@ public static class GremoryCaseClaim
                     Source: "GremoryCase",
                     GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "unknown" : reward.GrantedBy,
                     Reason: reward.Reason,
-                    CreatedAtUtc: DateTimeOffset.UtcNow));
+                    CreatedAtUtc: origin?.CreatedAtUtc ?? DateTimeOffset.UtcNow));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

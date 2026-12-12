@@ -287,6 +287,38 @@ public class MountChainAuraTests
         }
     }
 
+    /// <summary>
+    /// K3: the craft decides by the bound shards it really spent (CompleteCraft's count), and bound shards whose marker
+    /// was lost still make a bound mount. Before, a lost marker let bound shards make a free mount.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BoundShardsWithoutAMarkerStillMakeABoundMountAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            const string login = "salvage-nomarker";
+            var (plugIn, player, _) = await this.CreateAsync(login).ConfigureAwait(false);
+            player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+            player.TryAddMoney(100_000_000);
+            await AddMountAsync(player, 2, bound: true).ConfigureAwait(false);
+            await plugIn.SalvageDuplicateAsync(player, "horn-uniria").ConfigureAwait(false);
+            Assert.That(plugIn.GetEngine().Store.Read(d => d.Accounts[login].BoundShards), Is.GreaterThan(0));
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests(); // the marker is lost
+            plugIn.GetEngine().AwardShards(login, 6);
+
+            await plugIn.CraftTierAsync(player, "horn-uniria").ConfigureAwait(false);
+
+            var made = player.Inventory!.Items.Single(i => i.Definition is { Group: 13, Number: 2 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.True);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>K3: a bound previous-tier mount that goes into a craft makes the new mount bound.</summary>
     /// <param name="bound">Whether the previous mount is bound.</param>
     /// <returns>A task.</returns>

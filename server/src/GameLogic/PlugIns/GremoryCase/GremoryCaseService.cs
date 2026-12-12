@@ -138,6 +138,11 @@ public static class GremoryCaseService
         }
     }
 
+    /// <summary>Gets the key of the marker keeping the original binding of a bound item put in the case (K3).</summary>
+    /// <param name="rewardId">The reward.</param>
+    /// <returns>The marker key.</returns>
+    public static Guid BoundOriginKey(Guid rewardId) => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("GremoryCase", rewardId);
+
     /// <summary>
     /// Puts an item (e.g. an event reward which didn't fit in the bag) in the Gremory Case of the player's character and
     /// tells the player, also about the oldest rewards which went to keep the cap.
@@ -170,6 +175,12 @@ public static class GremoryCaseService
             gift: boundTag is null ? null : (true, boundTag.GrantedBy, string.IsNullOrWhiteSpace(boundTag.Reason) ? "Bound item" : boundTag.Reason),
             "game",
             player.Logger).ConfigureAwait(false);
+        if (result.Added && boundTag is not null)
+        {
+            // The claim makes a new item; it keeps the original binding time, so the auto-unbind clock doesn't restart.
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(BoundOriginKey(result.Id), boundTag, "GremoryCase");
+        }
+
         if (result.Added)
         {
             await NotifyAsync(player, GremoryCaseStorage.Character, item.Definition.Name.ValueInNeutralLanguage, source).ConfigureAwait(false);
