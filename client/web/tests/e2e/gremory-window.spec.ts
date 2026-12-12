@@ -71,6 +71,14 @@ test('the Gremory Case lists, claims on the server and removes a row only on its
   await expect(panel.locator('#hnmo-gremory-status')).toHaveText('Not enough space in your inventory.');
   await expect(panel.locator('.hnmo-gremory-row')).toHaveCount(2);
 
+  // A refusal with no list after it, then a refresh the player asks for: the ok list clears it.
+  await panel.locator(`[data-reward-id="${jewel.id}"] .hnmo-gremory-claim`).click();
+  await feed(page, 'HnmoGremoryCaseClaimResult', { id: jewel.id, ok: false, error: 'noSpace', message: 'Not enough space in your inventory.' });
+  await expect(panel.locator('#hnmo-gremory-status')).toHaveText('Not enough space in your inventory.');
+  await page.evaluate(() => (window as unknown as Win & { __gremory: { refresh(): void } }).__gremory.refresh());
+  await feed(page, 'HnmoGremoryCaseList', { ok: true, max: 50, rewards: [jewel, sword] });
+  await expect(panel.locator('#hnmo-gremory-status')).toHaveText('');
+
   // Claimed: only now does the row go.
   await panel.locator(`[data-reward-id="${jewel.id}"] .hnmo-gremory-claim`).click();
   await feed(page, 'HnmoGremoryCaseClaimResult', { id: jewel.id, ok: true, message: 'You received Jewel of Bless.' });

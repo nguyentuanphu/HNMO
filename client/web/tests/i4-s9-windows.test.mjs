@@ -124,11 +124,3 @@ test('the skill cooldown snapshot on F5 62 is not read as the Gremory list', () 
   assert.equal(isGremoryListJson({ ok: true, max: 50, rewards: [] }), true);
   assert.equal(isGremoryListJson({ ok: false, error: 'x' }), true);
 });
-
-test('a refused Gremory claim stays shown when the server sends the fresh list after it', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const src = await readFile(path.resolve(__dirname, '../src/ui/s9ExtraWindows.ts'), 'utf8');
-  const list = src.slice(src.indexOf('if (sub === 0x62) {'), src.indexOf('} else if (sub === 0x64) {'));
-  assert.ok(list.includes("if (!this.keepClaimError) this.status = '';"), 'the list keeps a refusal');
-  assert.ok(/this\.keepClaimError = message !== ''/.test(src), 'a refusal with a message is kept');
-});

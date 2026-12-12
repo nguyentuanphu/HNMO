@@ -196,6 +196,8 @@ export class GremoryCaseWindow {
   refresh(): void {
     // A fresh list settles any claim still waiting: the row is gone or claimable again.
     this.endClaim();
+    // A refresh the player asks for drops a refusal kept from an earlier claim.
+    this.keepClaimError = false;
     this.loading = true;
     this.options.send('HnmoGremoryCaseRequest', {});
     this.render();
@@ -229,6 +231,7 @@ export class GremoryCaseWindow {
         this.keepClaimError = false;
         this.setItems(gremoryItemsFromServer(data.rewards as GremoryServerReward[], currentLanguage() === 'vi'));
       } else {
+        this.keepClaimError = false;
         this.status = typeof data.message === 'string' ? data.message : tx('The Gremory Case could not be loaded.', 'Không thể tải Kho Thưởng Gremory.');
         this.render();
       }
@@ -240,6 +243,7 @@ export class GremoryCaseWindow {
         // Only the server's acknowledgement removes the row.
         this.items = this.items.filter((entry) => entry.id !== id);
         this.status = '';
+        this.keepClaimError = false;
       } else {
         this.status = message;
         this.keepClaimError = message !== '';
@@ -259,6 +263,7 @@ export class GremoryCaseWindow {
     if (!id) return;
     this.claiming = item.id;
     this.status = '';
+    this.keepClaimError = false;
     // No answer in time (a lost packet): the buttons come back and the list is asked again.
     this.claimTimer = setTimeout(() => {
       this.claimTimer = null;
