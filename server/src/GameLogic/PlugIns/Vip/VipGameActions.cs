@@ -37,9 +37,9 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
             VipRuleResult? rule = null;
             if (request.Action == "purchase")
             {
-                if (await VipPendingCoins.ApplyAsync(context, account, now, () => context.SaveChangesAsync()).ConfigureAwait(false))
+                if (await VipPendingCoins.ApplyAsync(context, account, now, () => player.SaveOwnContextAsync()).ConfigureAwait(false))
                 {
-                    var result = await wallet.PurchaseAsync(context, account, request.OperationId!.Value, request.LevelId, request.Days, now, () => context.SaveChangesAsync(), request.OfferToken).ConfigureAwait(false);
+                    var result = await wallet.PurchaseAsync(context, account, request.OperationId!.Value, request.LevelId, request.Days, now, () => player.SaveOwnContextAsync(), request.OfferToken).ConfigureAwait(false);
                     status = result.Status;
                     rule = result.Rule;
                 }
@@ -55,7 +55,7 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                 if (status is "DailyApplied" or "AlreadyClaimed")
                 {
                     // A recorded credit remains owed if applying it fails. Retrying the daily reference never duplicates it.
-                    await VipPendingCoins.ApplyAsync(context, account, now, () => context.SaveChangesAsync()).ConfigureAwait(false);
+                    await VipPendingCoins.ApplyAsync(context, account, now, () => player.SaveOwnContextAsync()).ConfigureAwait(false);
                 }
             }
 

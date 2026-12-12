@@ -31,6 +31,15 @@
     .msg.err { background: #3b1c20; border-color: #8b323b; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    .note { color: var(--muted); font-size: 0.85rem; margin: 0 0 10px; }
+    dialog { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 18px; max-width: 560px; }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgb(0 0 0 / 0.6); overflow: hidden; overscroll-behavior: contain; }
+    dialog h1 { font-size: 1.1rem; margin: 0 0 10px; }
+    dialog fieldset { border: 0; padding: 0; margin: 12px 0; }
+    dialog fieldset label { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 0.92rem; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+    dialog fieldset label input { width: auto; margin-top: 4px; }
+    dialog fieldset label span small { display: block; color: var(--muted); font-size: 0.85rem; }
   </style>
 </head>
 <body>
@@ -176,7 +185,24 @@
         <thead><tr><th data-i18n="colFile">File</th><th data-i18n="colTime">Created (Sydney)</th><th data-i18n="colSize">Size</th><th></th></tr></thead>
         <tbody id="backupRows"></tbody>
       </table>
+      <p class="note" data-i18n="backupPrivate" style="margin-top:10px">Backups hold secrets: the admin panel's keys, the admin sign-in codes, the e-mail password and the payment test keys. Keep backup files private and don't share or upload them anywhere public.</p>
     </section>
+
+    <dialog id="restoreIdDialog" aria-labelledby="restoreIdTitle">
+      <h1 id="restoreIdTitle" data-i18n="restoreIdTitle">This backup comes from another HNMO folder</h1>
+      <p id="restoreIdIntro"></p>
+      <form method="dialog" id="restoreIdForm">
+        <fieldset>
+          <legend class="note" data-i18n="restoreIdLegend">Which server identity should this folder use? Choose one each time.</legend>
+          <label><input type="radio" name="installId" value="takeBackup" /><span><span data-i18n="restoreIdTake">Move the server here: use the backup's identity</span><small data-i18n="restoreIdTakeHelp">This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.</small></span></label>
+          <label><input type="radio" name="installId" value="keepThisFolder" /><span><span data-i18n="restoreIdKeep">Keep this folder's own identity</span><small data-i18n="restoreIdKeepHelp">Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.</small></span></label>
+        </fieldset>
+        <div class="row" style="justify-content:flex-end">
+          <button type="submit" value="cancel" autofocus data-i18n="restoreIdCancel">Cancel</button>
+          <button type="submit" value="restore" id="restoreIdConfirm" class="primary" disabled data-i18n="restoreIdConfirm">Restore</button>
+        </div>
+      </form>
+    </dialog>
 
     <section class="card control-main-card" style="display:none" id="retentionCard">
       <h2 data-i18n="retentionTitle">Log &amp; Backup Retention Settings</h2>
@@ -296,6 +322,15 @@
         btnOpenAdmin: 'Open admin panel',
         systemTitle: 'Startup & Service (VPS)',
         backupTitle: 'Backup & Restore (Sydney time)',
+        backupPrivate: "Backups hold secrets: the admin panel's keys, the admin sign-in codes, the e-mail password and the payment test keys. Keep backup files private and don't share or upload them anywhere public.",
+        restoreIdTitle: 'This backup comes from another HNMO folder',
+        restoreIdLegend: 'Which server identity should this folder use? Choose one each time.',
+        restoreIdTake: "Move the server here: use the backup's identity",
+        restoreIdTakeHelp: "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
+        restoreIdKeep: "Keep this folder's own identity",
+        restoreIdKeepHelp: 'Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.',
+        restoreIdCancel: 'Cancel',
+        restoreIdConfirm: 'Restore',
         diskTitle: 'Disk Usage & Database Maintenance',
         btnVacuum: 'Run PostgreSQL VACUUM ANALYZE',
         retentionTitle: 'Log & Backup Retention Settings',
@@ -368,6 +403,15 @@
         btnOpenAdmin: 'Mở trang quản trị',
         systemTitle: 'Khởi động & Dịch vụ (VPS)',
         backupTitle: 'Sao lưu & Khôi phục (giờ Sydney)',
+        backupPrivate: 'Bản sao lưu chứa dữ liệu bí mật: khoá của trang quản trị, mã đăng nhập của quản trị viên, mật khẩu e-mail và khoá thanh toán thử. Hãy giữ kín các tệp sao lưu, không chia sẻ hay tải chúng lên nơi công khai.',
+        restoreIdTitle: 'Bản sao lưu này đến từ một thư mục HNMO khác',
+        restoreIdLegend: 'Thư mục này dùng danh tính máy chủ nào? Mỗi lần khôi phục đều phải chọn.',
+        restoreIdTake: 'Chuyển máy chủ về đây: dùng danh tính của bản sao lưu',
+        restoreIdTakeHelp: 'Thư mục này trở thành máy chủ cũ: trung tâm HNMO và giới hạn thư mục của giấy phép tính đây là cùng một máy chủ, dù thư mục nằm ở đâu. Chọn khi bạn chuyển máy chủ về đây. Nếu thư mục cũ vẫn chạy, cả hai được tính là một máy chủ.',
+        restoreIdKeep: 'Giữ danh tính riêng của thư mục này',
+        restoreIdKeepHelp: 'Chỉ chép dữ liệu sang. Thư mục này giữ danh tính và hồ sơ trung tâm của riêng nó, vẫn là một máy chủ khác với thư mục cũ. Chọn khi thư mục cũ vẫn tiếp tục chạy.',
+        restoreIdCancel: 'Huỷ',
+        restoreIdConfirm: 'Khôi phục',
         diskTitle: 'Dung lượng ổ đĩa & Bảo trì CSDL',
         btnVacuum: 'Chạy PostgreSQL VACUUM ANALYZE',
         retentionTitle: 'Cài đặt Lưu trữ Nhật ký & Sao lưu',
@@ -426,6 +470,15 @@
       "btnOpenAdmin": "Admin-Panel öffnen",
       "systemTitle": "Autostart und Systemdienst",
       "backupTitle": "Sicherung und Wiederherstellung (Sydney)",
+      "backupPrivate": "Backups hold secrets: the admin panel's keys, the admin sign-in codes, the e-mail password and the payment test keys. Keep backup files private and don't share or upload them anywhere public.",
+      "restoreIdTitle": "This backup comes from another HNMO folder",
+      "restoreIdLegend": "Which server identity should this folder use? Choose one each time.",
+      "restoreIdTake": "Move the server here: use the backup's identity",
+      "restoreIdTakeHelp": "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
+      "restoreIdKeep": "Keep this folder's own identity",
+      "restoreIdKeepHelp": "Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.",
+      "restoreIdCancel": "Cancel",
+      "restoreIdConfirm": "Restore",
       "diskTitle": "Speicherplatz und Datenbankwartung",
       "btnVacuum": "PostgreSQL VACUUM ANALYZE ausführen",
       "retentionTitle": "Aufbewahrung von Protokollen und Sicherungen",
@@ -490,6 +543,15 @@
       "btnOpenAdmin": "打开管理面板",
       "systemTitle": "自动启动与系统服务",
       "backupTitle": "备份与恢复（悉尼时间）",
+      "backupPrivate": "Backups hold secrets: the admin panel's keys, the admin sign-in codes, the e-mail password and the payment test keys. Keep backup files private and don't share or upload them anywhere public.",
+      "restoreIdTitle": "This backup comes from another HNMO folder",
+      "restoreIdLegend": "Which server identity should this folder use? Choose one each time.",
+      "restoreIdTake": "Move the server here: use the backup's identity",
+      "restoreIdTakeHelp": "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
+      "restoreIdKeep": "Keep this folder's own identity",
+      "restoreIdKeepHelp": "Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.",
+      "restoreIdCancel": "Cancel",
+      "restoreIdConfirm": "Restore",
       "diskTitle": "磁盘空间与数据库维护",
       "btnVacuum": "运行 PostgreSQL VACUUM ANALYZE",
       "retentionTitle": "日志与备份保留设置",
@@ -605,6 +667,9 @@
       archives: ["{count} archives · {size}", "{count} bản sao lưu · {size}", "{count} Archive · {size}", "{count} 个备份 · {size}"],
       retention: ["{daily} daily / {weekly} weekly / {monthly} monthly", "{daily} theo ngày / {weekly} theo tuần / {monthly} theo tháng", "{daily} täglich / {weekly} wöchentlich / {monthly} monatlich", "每日 {daily} / 每周 {weekly} / 每月 {monthly}"],
       restore: ["Restore", "Khôi phục", "Wiederherstellen", "恢复"],
+      restoreIdIntro: ["\"{file}\" was made in another HNMO folder. Current save/database data here will be overwritten.", "\"{file}\" được tạo ở một thư mục HNMO khác. Dữ liệu lưu/cơ sở dữ liệu hiện tại ở đây sẽ bị ghi đè.", "\"{file}\" was made in another HNMO folder. Current save/database data here will be overwritten.", "\"{file}\" was made in another HNMO folder. Current save/database data here will be overwritten."],
+      installIdChoiceRequired: ["This backup comes from another HNMO folder: choose which server identity to use.", "Bản sao lưu này đến từ thư mục HNMO khác: hãy chọn danh tính máy chủ.", "This backup comes from another HNMO folder: choose which server identity to use.", "This backup comes from another HNMO folder: choose which server identity to use."],
+      installIdChoiceInvalid: ["The identity choice wasn't understood: pick one of the two options again.", "Không hiểu lựa chọn danh tính: hãy chọn lại một trong hai mục.", "The identity choice wasn't understood: pick one of the two options again.", "The identity choice wasn't understood: pick one of the two options again."],
       restoredDatabase: ["Backup and database restored. Start the server to play.", "Đã khôi phục bản sao lưu và cơ sở dữ liệu. Hãy khởi động máy chủ để chơi.", "Sicherung und Datenbank wiederhergestellt. Starten Sie den Server, um zu spielen.", "备份和数据库已恢复。启动服务器后即可游玩。"],
       restoredFiles: ["Save files restored. Start the server to use the restored save.", "Đã khôi phục tệp lưu. Hãy khởi động máy chủ để dùng bản đã khôi phục.", "Speicherdateien wiederhergestellt. Starten Sie den Server, um sie zu verwenden.", "存档文件已恢复。请启动服务器以使用恢复的存档。"],
       allLogs: ["All logs", "Tất cả nhật ký", "Alle Protokolle", "所有日志"],
@@ -892,12 +957,22 @@
         tbody.querySelectorAll('button[data-restore]').forEach((btn) => {
           btn.onclick = async () => {
             const file = btn.getAttribute('data-restore');
-            const promptText = lang === 'vi'
-              ? `Khôi phục bản sao lưu "${file}"? Dữ liệu hiện tại sẽ bị ghi đè.`
-              : `Restore backup "${file}"? Current save/database data will be overwritten.`;
-            if (!window.confirm(promptText)) return;
+            let installId = null;
             try {
-              const r = await api('/api/control/restore', 'POST', { fileName: file });
+              // A backup made in another HNMO folder: the host chooses the server identity each time (no default).
+              const origin = await api(`/api/control/backup-origin?file=${encodeURIComponent(file)}`);
+              if (origin.fromOtherFolder) {
+                installId = await askInstallIdChoice(file);
+                if (!installId) return;
+              } else {
+                const promptText = lang === 'vi'
+                  ? `Khôi phục bản sao lưu "${file}"? Dữ liệu hiện tại sẽ bị ghi đè.`
+                  : `Restore backup "${file}"? Current save/database data will be overwritten.`;
+                if (!window.confirm(promptText)) return;
+              }
+            } catch (e) { showMsg(e.message, true); return; }
+            try {
+              const r = await api('/api/control/restore', 'POST', installId ? { fileName: file, installId } : { fileName: file });
               showMsg(copy(r.dbRestored ? 'restoredDatabase' : 'restoredFiles'));
               refresh();
             } catch (e) { showMsg(e.message, true); }
@@ -908,6 +983,26 @@
       } catch (e) {
         showMsg(e.message, true);
       }
+    }
+
+    // Asks which install id a restore from another folder keeps; resolves to 'takeBackup', 'keepThisFolder' or null.
+    function askInstallIdChoice(file) {
+      const dialog = document.getElementById('restoreIdDialog');
+      const form = document.getElementById('restoreIdForm');
+      const confirmBtn = document.getElementById('restoreIdConfirm');
+      form.reset();
+      confirmBtn.disabled = true;
+      document.getElementById('restoreIdIntro').textContent = copy('restoreIdIntro', { file });
+      form.onchange = () => { confirmBtn.disabled = !form.querySelector('input[name="installId"]:checked'); };
+      return new Promise((resolve) => {
+        dialog.addEventListener('close', () => {
+          const chosen = form.querySelector('input[name="installId"]:checked');
+          const value = dialog.returnValue === 'restore' && chosen ? chosen.value : null;
+          dialog.returnValue = '';
+          resolve(value);
+        }, { once: true });
+        dialog.showModal();
+      });
     }
 
     async function refreshLogs() {

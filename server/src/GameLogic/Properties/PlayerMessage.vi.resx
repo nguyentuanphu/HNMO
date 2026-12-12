@@ -982,6 +982,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.</value>
+  </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Hành trang của bạn đã được mở rộng. Hãy chọn lại nhân vật để dùng chỗ mới.</value>
   </data>

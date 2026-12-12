@@ -319,6 +319,10 @@ public static class SeasonNineEventsEngine
             return false;
         }
 
+        // K3: items of a reward made from bound tokens are bound (the source serial travels with a waiting reward).
+        HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(reward.BoundSourceSerial), added, "EventReward");
+
         foreach (var item in added)
         {
             ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Event, $"S9 event: {reward.ReasonEn}", player);

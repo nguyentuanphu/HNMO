@@ -162,6 +162,16 @@ public class BuyRequestAction
                 return;
             }
 
+            // K3: bound status is checked again under the lock, right before the payment: the item may have been bound
+            // since the check above (the account editor binds existing items).
+            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            {
+                player.Logger.LogWarning("Player {0} tried to buy {1} from the store of {2}, which is bound now.", player, item, requestedPlayer);
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore)).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+                return;
+            }
+
             // The free slot is checked again for the item read under the lock, right before the payment: the buyer's
             // inventory may have filled up since the first check (e.g. by a buy at another store at the same time).
             freeslot = player.Inventory?.CheckInvSpace(item);

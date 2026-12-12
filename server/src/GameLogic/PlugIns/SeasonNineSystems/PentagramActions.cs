@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -130,6 +131,23 @@ public static class PentagramActions
             var before = pentagram.PentagramErrtels;
             slots[slotIndex] = info;
             Pentagram.WriteSlots(pentagram, slots);
+
+            // K3: a bound errtel makes the pentagram that holds it bound. Bound before the save, so a crash can't leave
+            // a saved pentagram without its tag (a failed save leaves it bound, which only errs on the safe side).
+            // The slot keeps the errtel's own status in a saved marker (pentagram serial + slot), so the errtel comes out
+            // as it went in: the pentagram's binding doesn't spread to a free errtel (owner decision 12 Dec 2026).
+            var boundErrtel = BoundItemInheritance.FindBound([errtel]);
+            BoundItemInheritance.BindResults(boundErrtel, [pentagram], "ErrtelAttach");
+            var socketKey = SocketKey(pentagram, slotIndex);
+            if (boundErrtel is null)
+            {
+                BoundItemInheritance.TakePending(socketKey);
+            }
+            else
+            {
+                BoundItemInheritance.AddPending(socketKey, boundErrtel, "ErrtelSocket");
+            }
+
             await player.Inventory.RemoveItemAsync(errtel).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(errtel).ConfigureAwait(false);
             if (!await SaveAsync(player).ConfigureAwait(false))
@@ -202,6 +220,11 @@ public static class PentagramActions
             errtel.Definition = definition;
             errtel.Durability = 1;
             Pentagram.WriteErrtel(errtel, info);
+
+            // K3: the errtel comes out with its own status, kept by the slot's marker since it went in; the marker is
+            // closed only after the save, so a failed save can't leave a bound errtel in the slot without it.
+            var extractKey = SocketKey(pentagram, slotIndex);
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound(extractKey), [errtel], "ErrtelExtract");
             if (player.Inventory?.CheckInvSpace(errtel) is not { } freeSlot)
             {
                 await player.PersistenceContext.DeleteAsync(errtel).ConfigureAwait(false);
@@ -237,6 +260,7 @@ public static class PentagramActions
                 return PentagramActionResult.SaveFailed;
             }
 
+            BoundItemInheritance.TakePending(extractKey);
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
             if (!intact)
             {
@@ -386,6 +410,8 @@ public static class PentagramActions
                 Pentagram.WriteErrtel(errtel, info with { Options = [.. info.Options, (chosen.Index, (byte)0)] });
             }
 
+            // K3: a bound second errtel goes into the first one (a mix), so the first one becomes bound.
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([second]), [errtel], "ErrtelRankUp");
             var secondSlot = second.ItemSlot;
             await player.Inventory.RemoveItemAsync(second).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(second).ConfigureAwait(false);
@@ -414,6 +440,10 @@ public static class PentagramActions
             : null;
 
     // The mixes are done at the mix NPC when one is set, else in a safe zone.
+    // K3: the saved marker of an errtel slot of a pentagram: set while a bound errtel sits in it.
+    internal static Guid SocketKey(Item pentagram, int slotIndex)
+        => BoundItemInheritance.PendingKey($"PentagramSocket:{slotIndex}", pentagram.EnsureSerial());
+
     private static bool AtMixPlace(Player player, SeasonNineSystemsConfiguration configuration)
     {
         if (configuration.PentagramMixNpcNumber > 0)

@@ -12,4 +12,10 @@ public sealed class MuunState
 
     /// <summary>Gets or sets the energy from converted Muuns, spent on level ups.</summary>
     public int Energy { get; set; }
+
+    /// <summary>
+    /// Gets or sets the part of <see cref="Energy"/> that came from bound Muuns or converters (K3). It is spent first: a
+    /// level up that uses any of it binds the Muun. Never more than <see cref="Energy"/>.
+    /// </summary>
+    public int BoundEnergy { get; set; }
 }

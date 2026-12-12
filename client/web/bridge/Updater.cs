@@ -2820,8 +2820,7 @@ internal static class UpdateApplier
         UpdaterHostToken.Add(http, saveDir);
         try
         {
-            using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip }).ConfigureAwait(false);
-            if (!restore.IsSuccessStatusCode)
+            if (!await PostRollbackRestoreAsync(http, webPort, zip).ConfigureAwait(false))
             {
                 return false;
             }
@@ -2833,6 +2832,21 @@ internal static class UpdateApplier
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Asks the running HNMO to restore the backup the updater made before the update. It is this folder's own backup, so
+    /// it takes the backup's identity: a folder whose install id went missing during the update (and so would count the
+    /// backup as another folder's) is still rolled back, with its own id.
+    /// </summary>
+    /// <param name="http">A client with the host secret.</param>
+    /// <param name="webPort">The launcher's port.</param>
+    /// <param name="zip">The backup's file name in save/backups.</param>
+    /// <returns>Whether the restore succeeded.</returns>
+    internal static async Task<bool> PostRollbackRestoreAsync(HttpClient http, int webPort, string zip)
+    {
+        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup" }).ConfigureAwait(false);
+        return restore.IsSuccessStatusCode;
     }
 
     private static void WriteResult(string saveDir, string state, string message)

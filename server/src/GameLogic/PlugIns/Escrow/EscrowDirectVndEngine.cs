@@ -595,6 +595,11 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("InvalidState", (EscrowContract?)null));
             }
 
+            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The seller's confirmation", utcNow))
+            {
+                return (true, ("ItemBound", (EscrowContract?)c));
+            }
+
             CompleteDirectSwapLocked(this._cfg, data, c, utcNow, viaWebhook: false, webhookNote: string.Empty);
             return (true, ("Ok", (EscrowContract?)c));
         });
@@ -694,6 +699,11 @@ public sealed class EscrowDirectVndEngine
             if (data.UsedWebhookNonces.Count > MaxStoredNonces)
             {
                 data.UsedWebhookNonces = data.UsedWebhookNonces.Take(MaxStoredNonces).ToList();
+            }
+
+            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The payment webhook", utcNow))
+            {
+                return (true, ("ItemBound", (EscrowContract?)c));
             }
 
             CompleteDirectSwapLocked(this._cfg, data, c, utcNow, viaWebhook: true, webhookNote: $"Verified webhook nonce={nonce}");
@@ -813,6 +823,11 @@ public sealed class EscrowDirectVndEngine
             if (c.Status != EscrowContractStatus.Disputed)
             {
                 return (false, ("NotDisputed", (EscrowContract?)null, string.Empty));
+            }
+
+            if (awardToBuyer && EscrowEngine.RefuseBoundCompletionLocked(c, "The admin award to the buyer", utcNow))
+            {
+                return (true, ("ItemBound", (EscrowContract?)c, string.Empty));
             }
 
             var dv = c.DirectVnd;

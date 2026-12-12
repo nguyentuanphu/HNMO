@@ -47,4 +47,10 @@ public sealed class EscrowOwedDelivery
 
     /// <summary>Gets or sets post-escrow re-trade cooldown end timestamp when items are buyer-received (not seller return).</summary>
     public DateTime? ItemTradeCooldownUntilUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the id of the claim giving this delivery now (K3, see <see cref="PayoutClaims"/>); empty when none. A
+    /// seller payout marked so counts as claimed for the bound check of its sale.
+    /// </summary>
+    public string ClaimId { get; set; } = string.Empty;
 }

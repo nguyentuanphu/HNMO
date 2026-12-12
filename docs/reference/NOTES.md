@@ -333,6 +333,152 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - Running `dotnet ef` without the global tool, from `server/src/Persistence/EntityFramework`, after building `EntityFramework.DesignTime` without `-p:ci=true` (that switch skips the model generators): `dotnet exec --depsfile <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.deps.json --runtimeconfig <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.runtimeconfig.json --additionalprobingpath <NuGet packages folder> <NuGet packages folder>/microsoft.entityframeworkcore.tools/10.0.2/tools/net8.0/any/ef.dll migrations add <Name> --assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.dll --startup-assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.dll --project-dir . --root-namespace HNMO.Persistence.EntityFramework --context EntityDataContext --output-dir Migrations`. `dbcontext optimize` runs the same way. The NuGet packages folder is the user's global packages folder (`dotnet nuget locals global-packages --list`).
 - A throwaway PostgreSQL cluster for tests must be made with `initdb -E UTF8 --locale=C`: the Windows default encoding (WIN1252) fails the data initialization with "character ... has no equivalent".
 
+## Facts checked 12 Dec 2026 (bound items, K3 leak closure)
+
+Checked on main 6ec25b113 with tests (each fails without the fix, branch `feat/bound-lifecycle-hardening`).
+- Bound status lives in `GiftItemRegistry`, keyed by `Item.Serial`, outside the EF save. A tag is never removed (unbinding re-registers it with `IsBound = false`), so a deleted item's tag can still be read by its serial. The fixes bind *before* the save, so a failed save can only leave an extra bound tag, never a free item.
+- `PostgresGiftItemStore` (table `data."GiftItemTag"`) keeps a 5 s cache, misses included: a binding written by another process (the account editor) is seen at most 5 s later. A database that can't be reached makes `IsBound` throw; it is never read as "not bound".
+- On main these turned a bound item into a free one: applying a jewel (the item wasn't bound), quest hand-in rewards, NPC registration rewards (dropped for anyone once the owner time ended), Pentagram attach/extract/rank-up, Muun evolve/feed/exchange/energy, Combining Leftovers outputs and coins, Mount Chain crafts and salvage shards, the S6 Lucky Coin/Cherry Blossom/Mu Rummy exchanges, Pandora Pick mining and repair, and the S9 Trophy of Battle mix (which also pays coins).
+- Not leaks: trade, market, escrow, personal store, Gremory, mail and dropping check `IsBound` when the item moves (market and escrow hold the item from the listing). The Jewel Bank refused bound deposits (`JewelBankPlugIn`); replaced by a separate bound balance, see the next section.
+- Value that is carried over several requests (NPC registration hand-ins, Muun energy, mount shards, a Mu Rummy game) is tracked by a saved marker: a tag stored under `BoundItemInheritance.PendingKey(scope, owner id)`. It is taken (`UnboundBy = "reward-given"`) when the reward is given.
+- Coins (GoblinPoints, WCoin) can leave the account (escrow, market and shop prices), so an exchange that can pay coins refused bound tokens; replaced, see the next section.
+
+## Facts checked 12 Dec 2026 (bound items, owner answers Q1-Q6)
+
+Owner answers of 12 Dec 2026 to #569 part 1, built on `feat/bound-lifecycle-hardening` after merging main (Gremory Case #573); each rule has a test that fails without it.
+- Q1 Zen: Zen paid for bound inputs is still paid. Zen stays on the character and can't be moved as an item.
+- Q2 Coins: an exchange of bound tokens/materials is made, its items are given bound and only its coins are left out, with the note "No coins are given for bound items." / "Vật phẩm đã khóa không được đổi ra xu." (Combining Leftovers exchanges, S6 Lucky Coin/Cherry Blossom tiers, S9 Trophy of Battle). Free inputs are always taken first (`S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync`, the leftovers and mount bags are read free-first), so a player who has free inputs gets the coins.
+- Q3/Q4 "only the bound part is bound":
+  - Muun energy and mount shards are kept as two amounts: `MuunState.BoundEnergy` (in the Muun state JSON, `boundEnergy`) and `MountAccountState.BoundShards`, both counted inside the total. Rule (deterministic): bound units are spent first. A level-up or craft is bound only if it spends at least one bound unit; when the bound amount reaches 0 the marker is closed, so the free rest levels or crafts free items.
+  - A Mu Rummy game takes one Card Deck (free decks first), so a game is wholly bound or free; its marker is taken when the game is finished.
+  - The Pandora Pick is a tool, not an input: jewels mined with a bound pick are free. Owner decision 12 Dec 2026 (round 3): a bound jewel that repairs the pick no longer binds it either (`PickRepairRule.BoundJewelBindsPick = false`, the one switch); a bound jewel can so turn into free mined jewels, which the owner accepts.
+  - An errtel keeps its own status: attaching a bound errtel binds the pentagram and leaves a marker for that socket (`PentagramActions.SocketKey`); taking the errtel out binds it only from that marker, which is closed after the save. A free errtel from a bound pentagram comes out free.
+  - Tags are still written before the save where the registry is outside the transaction (a tag written after a save that then can't be written would leave a free bound-derived item). A failed save can leave an extra tag on an item that never existed or on one that is rightly bound. The socket marker is the exception: closed after the save.
+- Q5 Jewel Bank: a bound jewel goes into the jewel's bound balance, stored as `JewelBankBalance` rows with the key `bound:<key>` (the key column is text up to 64, so no migration). Withdrawing `bound:<key>` gives jewels bound with the trace of the newest bound deposit (marker `JewelBankPlugIn.BoundBalanceKey(account)`). Escrow's bank keys: see the round-3 section (before it, escrow used keys equal to the currency name, `JewelBless`…, a pool the Jewel Bank never fills). The website withdraws configured keys only. Both balances show in the F7 window (with "Withdraw bound"), on the website account widget (bound shown, game-only) and on the admin Jewel Bank page (per-account free/bound table). Concurrency: two withdrawals of the whole bound balance at once give it once (PostgreSQL test).
+- Q6: castle siege marks and mission progress count normally; event and mission rewards are not bound.
+- Hardening: `HeldItems.GiveAsync` checks the binding again when a held market/escrow item is given (an item bound while held goes only back to the account which held it; `HeldByAccountId` in the snapshots, empty for old entries), the personal store checks it again under the store lock, and Blood Castle's quest item / Illusion Temple's relic lost at death are, when bound, only for their owner (`DroppedItem.LostBy`).
+- CI note: the test configuration has `ItemDropDuration = 0`, so a drop's remove timer fires at once and `DisposeAsyncCore` sets its owners to null, after which `IsPlayerAnOwner` is true for anyone. Drop tests that check owners must set a drop time first.
+
+## Facts checked 12 Dec 2026 (bound items, review round 3)
+
+Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has a test that fails without it.
+- Escrow and the Jewel Bank: escrow names jewels by currency (`JewelBless`, `JewelSoul`, `JewelChaos`, `JewelCreation`, `JewelLife`), the bank by key (`bless`, `soul`, `chaos`, `creation`, `life`). `EscrowJewelKeys.ToBankKey` maps both; any other key from the client (`bound:bless`, unknown) is refused on create and nothing is taken. Before, the client's key was used as it was: `bound:bless` moved a bound balance to another account, and `JewelBless` debited a balance nobody fills. Contracts made before keep their old line keys; refunds map them. The escrow window's balances are now the bank's free balances.
+- Withdrawing a bound balance with no marker for the account (`JewelBankPlugIn.EnsureBoundBalanceMarker`) writes a marker first, so the jewels come out bound to the account, never free.
+- Held market/escrow items bound while held: the buy or accept checks `HeldItems.IsBoundNowAsync` before any payment. Market: the listing is cancelled and the item goes to the seller's deliveries. Escrow: the contract is cancelled as admin, everything goes back to the seller. A delivery found bound when claimed (`GiveResult.Bound`) goes back to `HeldByLogin` (new in the snapshots) and the claim goes on with the other deliveries; it is never counted as "bag full". Entries made before (no `HeldByLogin`) stay held.
+- A bound item's tag must carry its serial before it is saved into a held storage: `GiftItemRegistry` is keyed by serial, and the in-memory test context keeps a copy made at save time. `Item.Equals` compares ids, so tests compare items with `ReferenceEquals`.
+- `DroppedItem` keeps the named owners in a readonly field: `_owners` is set to null when the drop is disposed, after which a bound drop was open to anyone.
+- NPC registration and Mu Rummy markers are cleared when a new round starts (registration count 1, Rummy "start"), so a marker left by a crash or a count reset doesn't bind the next round.
+- Muun feed: the bind stays before the save (a registry write after a good save could fail and leave a free item). A failed save (false or an exception; an exception used to skip the undo) puts the active Muun's tag back (`MuunCompanion.UndoFeedBinding`): its earlier tag, or unbound with `UnboundBy = "save-failed"`. The Mu Rummy marker fix has no test of its own (same pattern as the registration test).
+- Mount craft: binds by the bound-shard count `MountChainEngine.CompleteCraft` returns from the update that spent them; bound shards whose marker was lost still make a bound mount.
+- Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
+- F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
+
+## Facts checked 13 Dec 2026 (bound items, review round 10)
+
+- MF-1: the Gift Box collect (`GiftBoxGameActions`) and the VIP actions (`VipGameActions`: pending coins, purchase, daily) saved the player's own context directly, outside the gate. After `SavesDisabled` was set, they could still write the suspect context (the reviewer's probe: 19 of 20 runs).
+  - `Player.SaveOwnContextAsync` is now the one gate for a direct save of a player's own `PersistenceContext`: it writes nothing once saves are off.
+  - Direct saves of a player's own context in `server/src`, after the fix:
+    - `Player.SaveOwnContextAsync` (the gate);
+    - `PlayerPersistence.SaveProgressAsync`, and `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` / `SharedCoinCoordinator` which it calls (gated by `SavesDisabled`);
+    - `AssetOperationCommitter.CommitAsync` (central gate);
+    - `GiftBoxGameActions` and `VipGameActions` (now through the gate).
+  - Every other `SaveChangesAsync` in GameLogic saves a context of its own (trade and player store item contexts, letters, dropped items, mission coins, gift codes, Gremory, event rewards, combining leftovers, VIP daily, castle siege, Gens, mini games, chat). The website Gift Box/VIP controllers save their own contexts, and the admin `ItemTable` saves the panel's context.
+  - `EscrowConsistencyTests.ThePlayersOwnContextIsSavedOnlyThroughTheGate` fails on a new direct save of `PersistenceContext` (or of a local alias of it) outside these files.
+- SF-1: `Player.HandlePacketExclusiveAsync` drops a packet when `IsDroppingPackets` is set (the same flag as `SavesDisabled`). It checks before taking the persistence lock and again once the lock is held. `DisconnectWithoutSave` sets the flag before any await, and `RemotePlayer` handles packets through it.
+- The disconnect message is the `PlayerMessage` resource `DatabaseInterruptedLogInAgain` (EN, VI).
+- Escrow calls `MarkOutcomeLost` itself only for a replaced commit (tests); `CommitAsync` does it otherwise. The BOM added to `AssetOperationCommitter.cs` in round 9 is removed.
+
+## Facts checked 13 Dec 2026 (bound items, review round 9)
+
+Negative controls, each fix taken out alone (148 tests of the affected suites):
+- disconnect without a save: 12 fail;
+- central gate: 3 fail;
+- clear at login: 1 fails;
+- time limit: 1 fails;
+- legacy receipt: 1 fails;
+- SF-b: 2 fail;
+- loop stop after Unknown: 0 fail. It is backed by the `SavesDisabled` break at the top of the loop and the check in `GiveGoodsOnceAsync`.
+
+`DatabasePoolLimitPostgreSqlTests` (from #581) needs a test server that allows more than 235 connections. With `max_connections=100` the shipped-limits case fails with 53300; at 300, all 5 pass.
+
+Owner decision (round 9), replacing the round-8 SF-4 bag reconcile. The reconcile let goods given with a lost answer be spent, moved, traded or dropped before the receipt check; `TakeGoodsBackAsync` only took back what was still in the bag (reproduced: 500 owed, 800 received). The new rule: an unknown outcome disconnects the player WITHOUT a save.
+- `AssetOperationCommitter.CommitAsync` returning null (the outcome can't be read) calls `MarkOutcomeLost`, which runs `Player.DisconnectWithoutSave`:
+  - `PlayerPersistence.SavesDisabled` is set, so every `SaveProgressAsync` of that context (periodic, logout, teardown) returns false and writes nothing;
+  - the player gets "The connection to the database was interrupted; please log in again." (VI: "Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.");
+  - then the player is disconnected.
+- The next login loads the character from the database: the goods are there when the commit went through. When it didn't, they aren't, and the delivery is still owed, guarded by its receipt.
+- The round-8 `SettleUnknownGiveAsync` and the reconciler set in `GiveGoodsOnceAsync` are removed. The Muun exchange keeps its own `SuspectReconciler` mechanism.
+- Central gate (MF-2): `CommitAsync` returns Refused while the account `IsUncertain` or the player's saves are off. This covers `TryAdjustJewelBankAsync` (escrow jewels), `MuunCompanion.CommitStateAndSaveAsync` and every other `CommitAsync` caller (Gremory, event rewards, combining leftovers, Jewel Bank).
+- The escrow and market claim loops stop after an Unknown outcome.
+- SF-a: the uncertain flag holds the operation id and since when. It is cleared:
+  - at a login (`Player.SetAccountAsync`, a fresh load; logged as a warning);
+  - when the disconnect without a save ends;
+  - after `UncertainLimit` (15 minutes), with an error log line naming the operation and the account.
+- SF-b: when the read-back after a lost answer finds this operation's receipt, escrow and market operations (source `escrow`, kind `escrow*` or `market*`) don't use `AcceptChangesOfCommittedOperation`. The player is disconnected without a save instead (the result is still Committed). Other kinds accept as before.
+- Gremory claims and every other `CommitAsync` user now also disconnect on an unknown outcome.
+- Nits:
+  - the admin texts name the refund tool: the Gift box / Mail page (Zen or coins; it asks for a reason and writes to the activity log);
+  - a legacy escrow item (no storage id) counts as held only while its delivery's goods receipt `escrow:claim-goods:<id>` isn't written (an unreadable receipt counts as held).
+- (Round 10: the Gift Box and VIP direct saves of the player's own context were found and gated, see "review round 10".) Follow-up, not fixed: direct `SaveChangesAsync` calls on separate item contexts (trade, player store, letters, dropped items) don't pass the gate. They only matter in the moment between the lost answer and the disconnect, which starts right away.
+- PostgreSQL-checked: with a lost answer, the database ends with the delivery's Zen once and one receipt, whether the receipt was written or not, even when the context's Zen was spent before. Negative control in the same fixture: the context saved anyway (a plain save) writes the Zen with no receipt, and the relog is given it again.
+
+## Facts checked 13 Dec 2026 (bound items, review round 8)
+
+Negative control: with the MF-E, SF-A, SF-B (escrow and market), SF-3, SF-4 and confirmation fixes taken out, 8 of the 9 new test cases failed; the 9th (coins already given by their reference) passes either way.
+
+Owner decision (round 8), replacing the round-5 rule: a paid sale whose held item turns out bound is ALWAYS frozen with an admin alert. There is no automatic refund or undo any more, in escrow or in the market; the admin settles it with the audited actions (return the goods, release the payout, mark settled). Four review rounds of auto-undo edge cases (the last, MF-E: a partly given delivery undone as "whole", buyer 1,500 and seller 500 on a 1,000 sale) showed the auto-undo itself was the risk.
+- `EscrowEngine.ResolveBoundSale` and `MarketEngine.ResolveBoundPurchase` only freeze: what is left of the goods and the seller's unclaimed payout go to the frozen list / `MarketBoundAlert`; a payout marked by a claim stays with its claim (given: the seller's; not given: frozen when the claim ends). The reason code stays informative: escrow `CoinPrice`, `OffPlatformPrice`, `PartlyDelivered`, `PayoutClaimed`, `BoundDuringClaim`, and the new `BoundAfterSale` (whole goods, payout waiting); market `NoPaymentFound`, `CoinPrice`, `PayoutClaimed`, `NoHolder`, `BoundAfterSale`. Removed with the undo: `EscrowContract.BoundRefundAtUtc`, the `-bound-return`/`-bound-refund` deliveries, the market `refund:`/`bound-return:` entries, the "BoundRefund" notice and the claim's second run. `EscrowBoundSaleVoid` is now `EscrowBoundSaleFrozen`.
+- SF-B: the seller is recorded as having the payout (`BoundPayoutClaimedBy`, `MarketBoundAlert.PayoutClaimedBy`) whenever the payout isn't among the unclaimed payouts or the price was coins, whatever the code (before: only `PayoutClaimed`/`CoinPrice`).
+- MF-E: a claim that gives a delivery only in part writes what is left back while the delivery is still marked (`EscrowEngine.TrimClaimedDelivery`, one store change). Before, `RestoreOwedDelivery` was a no-op while the delivery was still in the store. The parts given leave the delivery; Zen or legacy items whose outcome is unknown stay, and their receipt decides at the next claim. A delivery given in part ends Unknown (mark kept), not NotGiven.
+- SF-A: the receipt shortcut for a mark left by a stopped claim only applies to a seller-payout-shaped delivery (only Zen or jewels). A delivery with items or coins runs its claim again; each part is given once (held items by their storage, Zen/legacy items and jewels by their receipts, coins by the reference `escrow-owed:<id>`).
+- SF-3: `MissionCoinGranter.GrantOnceAsync` returns `CoinGrantResult` (Granted, AlreadyGranted, NoAccount, Invalid, Failed). A save that throws is read back by the reference (there means AlreadyGranted). The escrow claim goes on only on Granted/AlreadyGranted; otherwise the coins keep waiting. `GrantAsync` keeps its old meaning (true only when given now).
+- A jewel refund with a `Conflict` receipt counts as given, like the goods.
+- (Replaced in round 9 by disconnect-without-save, see "review round 9".) SF-4 (was on main): when a give's commit lost its answer, the goods stayed in the bag and the next ordinary save wrote them with no receipt; after a restart the delivery was given again. Now `GiveGoodsOnceAsync` (escrow deliveries and market Zen payouts) sets `Player.SuspectReconciler`, the mechanism the Muun exchange already used: every save and every give first reads the receipt with a context of its own. Written with this give's payload, the changes are accepted as saved. Not written, the goods leave the bag (items detached, Zen taken back). Unreadable, saves keep waiting. Follow-up, not fixed: accepting the changes as saved also accepts unrelated changes made between the lost answer and the read (same as the Muun exchange), and Zen spent meanwhile can't be fully taken back (logged as an error).
+- Admin pages: "Return to original account" asks for a confirmation when that account also has the payout by its own claim, and the activity-log entry says so. While the seller's payout is only marked by a claim, the badge reads "Payout claimed by the seller X (may still be in progress)".
+- Test hooks: the static `CommitOutcomeForTests` is replaced by the instance hooks `EscrowContractsPlugIn.CommitForTests` / `MarketPlugIn.CommitForTests` (they commit in place of `AssetOperationCommitter.CommitAsync`) and `EscrowContractsPlugIn.CoinGrantForTests`.
+
+## Facts checked 13 Dec 2026 (bound items, review round 7)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 6; with the fixes reverted, 9 of the 11 bound-payout test cases tried failed (the 2 that passed cover paths the fixes don't touch).
+- MF-D: a claim's end is now three-way (`GiveOutcome`: Given, NotGiven, Unknown). The mark is lifted only when it is certain nothing was given. These keep the mark: the commit's outcome can't be read (`AssetOperationCommitter.CommitAsync` returns null), the account's operations wait (`IsUncertain`), a jewel refund's outcome is unknown, part of the delivery was given already, or an error came after the give. A kept mark counts as claimed for the bound check, so the buyer's claim freezes the sale with nothing refunded. Before, the payout was unmarked and a 1,000 Zen sale paid out 1,900.
+- SF-A: a mark left by a claim that stopped is settled first by its receipts (`escrow:claim-goods:<id>` and, for jewels, `escrow:refund:claim:<id>`; market `market:zen-payout:<id>`). When all are written, the payout is closed as given (`RecordStaleClaimGiven`, `RecordStaleZenPaid`), and a frozen sale records it as claimed by the seller (`BoundPayoutClaimedBy`, `MarketBoundAlert.PayoutClaimedBy`) instead of freezing it. When none is written, the payout of a frozen sale is frozen for the admin as before. When the database can't tell, it waits.
+- SF-B: while the alert is open, the goods don't go back to an account that has the payout by its own claim, or that got the coins at the sale (`BoundAdminResult.ClaimedByThem`, with its own toast). After the admin marks the alert settled, they can. A release with nothing frozen because the seller's claim paid it gives AlreadyDone, with an "already paid by claim" toast; the admin page shows a badge for it.
+- Records from before `PayoutReleasedTo` was kept: a released payout with no login counts as released to the seller.
+- `PayoutClaims` (the running claims) assumes one process per state file: each season has its own escrow and market files, and its admin panel runs in the same process. An admin panel hosted on its own against the same files is not supported.
+- Test hook (replaced in round 8 by `CommitForTests`): `EscrowContractsPlugIn.CommitOutcomeForTests` replaced a give's commit outcome, to simulate an answer lost after the commit.
+
+## Facts checked 13 Dec 2026 (bound items, review round 6)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 5; 7 of the 8 new test cases failed with the fixes reverted (the 8th, an error right after a give, is held by the receipt that was already there).
+- Race (MF-C): a claim used to give a seller payout first and take it out of the store after. A buyer's claim in between saw the payout as unclaimed and undid the sale, so a 1,000 Zen sale paid out 1,900. Now a claim marks each escrow owed delivery (`EscrowOwedDelivery.ClaimId`) and each market Zen payout (`MarketPendingZen.ClaimId`) with its claim id before giving (`EscrowEngine.BeginClaim`, `MarketEngine.BeginZenClaim`). `ResolveBoundSale` and `ResolveBoundPurchase` count a marked payout as claimed: the sale is frozen (`PayoutClaimed`) and the marked payout is left to its claim. The claim ends with `EndClaim`/`EndZenClaim`: a given payout leaves the store; one not given is unmarked, or goes to the frozen payouts when its sale was frozen meanwhile.
+- Running claims are kept in memory (`PayoutClaims`). A mark of a claim not running any more (the server stopped between the mark and the give) is taken over by the next claim, except that the payout of a sale frozen meanwhile is frozen instead.
+- Market Zen payouts are now paid with a receipt like escrow deliveries (`EscrowContractsPlugIn.GiveGoodsOnceAsync`, operation key `market:zen-payout:<payout id>`). An admin release keeps the payout id, so a payout paid before it was frozen is not paid again.
+- Old data (SF-1): a contract stored with the round-4 `BoundAlert` text reads back with `BoundAlertCode` = `Legacy`, and the admin page shows the old text. `BoundAlert` is read only and not written when empty.
+- An escrow item recorded before the held storage (no storage id, made from its record at the give) counts as held while its delivery waits, and is checked bound by its serial.
+- Admin actions return `BoundAdminResult` (Done, NotFound, AlreadyDone, WouldGetBoth, NoRecipient), and each refusal has its own EN/VI toast. The "nobody gets both" check compares against the login the other half actually went to (`PayoutReleasedTo`, `BoundGoodsReturnedTo`). Market stuck reasons (BoundNoHolder, BoundNoRefundFound, ReturnedBound, ReturnedByAdmin and others) show as EN/VI text.
+
+## Facts checked 13 Dec 2026 (bound items, review round 5)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 4; each has a test, and all 8 new test cases failed with the fixes reverted (negative control).
+- (Replaced in round 8 by "always freeze + admin", see "review round 8" above.) Rule for a paid sale whose held item is found bound at the buyer's claim: it is undone automatically ONLY when the market or escrow can undo it whole: every held item still in escrow storage and the seller's whole payout still unclaimed, taken back in the same store change. In every other case nothing is refunded: the sale is frozen (items stay held, the seller's unclaimed payout is frozen with them) and an alert goes to the admin page with the buyer, the seller, the amount and a reason code. No path creates Zen, jewels or coins.
+- Market (`MarketEngine.ResolveBoundPurchase`): auto-undone only for a Zen price whose `zen:<listing>` payout is still pending (buyer gets pending Zen `refund:<listing>`, the item goes back to the holder). A coin price (paid to the seller at the buy), a claimed Zen payout or no payment found go to `MarketStoreData.BoundAlerts` (`MarketBoundAlert`, codes `CoinPrice`, `PayoutClaimed`, `NoPaymentFound`, `NoHolder`). The market no longer grants coins back (`market-refund:` is gone), so SF-A (a granter returning false for a reference granted before) no longer applies to bound paths.
+- Escrow (`EscrowEngine.ResolveBoundSale`): auto-undone only for a Zen or jewel price, every contract item still in its storage (`HeldItems.ReadHeldAsync`, storage only), the goods delivery whole (Zen and jewels as escrowed), and the seller's whole Zen/jewel payout delivery still owed. Otherwise the goods delivery (only the items still held) and the payout go to `EscrowStoreData.FrozenBoundDeliveries` and the contract gets `BoundAlertCode`: `CoinPrice`, `OffPlatformPrice`, `PartlyDelivered`, `PayoutClaimed`, or `BoundDuringClaim` (bound between the check and the give).
+- Why MF-A happened: an escrow owed delivery keeps all its items until it is done (`RestoreOwedDelivery` doesn't replace a delivery still in the store), so after a partial claim it still lists items given already; the old check read their serials. Items given (gone from storage) no longer count.
+- Admin pages (Market, Escrow Contracts): the alert text is rendered from the code with `L(en, vi)`; actions "Return to original account", "Release payout to seller" and "Mark settled". The seller never gets both: returning goods to the seller is refused after the payout was released to the seller, and the other way round. Each action is written with `ActivityLogPlugIn.RecordExternal` with the admin's login name (also the set-aside "Return to original account").
+- Market claim: a held item found gone is logged at error level when no earlier give was recorded (`MarketPendingDelivery.GiveAttemptedAtUtc`, set before each give), at warning level otherwise.
+
+## Facts checked 13 Dec 2026 (bound items, review round 4)
+
+Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has a test with a negative control.
+- Website market buy (`WebsiteMarketController.BuyLockedAsync`): checks `HeldItems.IsBoundNowAsync(context, storageId, serial)` right after the listing is claimed and before any debit. A bound item: the listing is put back and cancelled as admin, the item goes to the seller's deliveries, nobody is debited, the result is `ItemBound`. Before, the website sold it.
+- Market and escrow snapshots now carry the item serial; the bound check reads the registry by serial first, then the held storage. (Round 5: the paid-sale check at the claim reads the held storage only.)
+- (Replaced in round 5, see "review round 5" above: a paid sale found bound is no longer always refunded.)
+- Off-platform money (Direct VND seller confirm and webhook, host VND payment, admin dispute award) is refused before anything moves when an item is bound (`EscrowEngine.RefuseBoundCompletionLocked`): the contract is frozen, the alert code `CompletionRefused` is set (round 5: a code, not text), a host VND payout becomes `RefundOwed`. The webhook answers 409 `ItemBound`. Trade Credit accept and the atomic accept refuse with `ItemBound` too.
+- A bound held item with no holder recorded (or no payment found) no longer blocks a claim: market deliveries go to `StuckBoundDeliveries`, escrow items to `StuckBoundItems`; the rest is given. The admin Market and Escrow Contracts pages list them with "Return to original account", which finds the login by `HeldByAccountId`. A held item found gone counts as given in the market claim too.
+- In the escrow accept the bound check now comes after the frozen, party and target-buyer checks.
+- Gremory Case: the binding-time marker of a reward is closed on claim and when the reward is removed (cap, expiry).
+- Escrow jewel keys are found in the Jewel Bank configuration by item group/number (Bless 14:13, Soul 14:14, Chaos 12:15, Creation 14:22, Life 14:16); a renamed bank key keeps escrow working.
+
 ## Facts checked 12 Dec 2026 (CI gaps before 1.0.6)
 
 **Test database connections (PostgreSQL):**
@@ -455,11 +601,20 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   size, so Npgsql's 100, and a limit of 97): 125 to 298 refused with 53300 in each run, plus a few connects turned away
   by the socket on Windows. A role's `CONNECTION LIMIT` gives the same 53300 as `max_connections` and doesn't apply to
   superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working (2BP01) until it is revoked.
-- Deploy files which start PostgreSQL without `max_connections` (so its 100) and don't pass `HNMO_DB_MAX_CONNECTIONS`
-  (left as they are for the owner to decide): `server/deploy/all-in-one/docker-compose.yml`,
-  `server/deploy/all-in-one-traefik/docker-compose.yml` (and its `docker-compose.prod.yml`),
-  `server/deploy/distributed/docker-compose.yml`, `server/deploy/kubernetes/hnmo/values.yaml` (postgres:17). The
-  `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Deploy files (since the 13 Dec owner decision): every compose file that runs PostgreSQL starts it with
+  `command: ["postgres", "-c", "max_connections=300"]` (`server/deploy/all-in-one/docker-compose.yml`,
+  `server/deploy/all-in-one-traefik/docker-compose.yml` and its standalone `docker-compose.prod.yml`,
+  `server/deploy/distributed/docker-compose.yml` uses 500, below) and passes `HNMO_DB_MAX_CONNECTIONS: "300"` to every
+  HNMO container (all-in-one: `hnmo-startup`). The Helm chart has
+  `database.maxConnections: 300` (`values.yaml`): the bundled postgres:17 gets `args: ["-c", "max_connections=300"]`
+  (`templates/infrastructure.yaml`) and `hnmo.commonEnv` (`templates/_helpers.tpl`) gives every HNMO container
+  `HNMO_DB_MAX_CONNECTIONS`; `0` leaves both out. Checked only by a YAML parse of the compose files and `values.yaml`
+  (no docker or helm on the dev PC). The `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Distributed compose (owner, 13 Dec 2026): its PostgreSQL starts with `max_connections=500` and its five HNMO
+  containers (central server, admin panel, Discord, both game servers) get `HNMO_DB_MAX_CONNECTIONS: "500"`. From 300 on,
+  `ScaledPoolSize` keeps the shipped sizes (it never grows them), so each program uses at most 80 (30 + 20 + 3 x 5 + 10,
+  plus 5 where the admin users live in another database): 5 x 80 = 400 < 497 (500 minus 3 reserved). Each further game
+  server adds up to 80. Written in the compose file's comment and `deployment/startup-parameters.md`.
 
 **The put-back after `/move` (rubber-band):**
 - Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
@@ -495,3 +650,91 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - `save/host-setup.token` (the launcher's host secret, new at every start) is left out of save backups and never written back by a restore (`ControlOperations.IsLeftOutOfBackup`). Before, the updater's rollback restored the save while HNMO already ran again and put the older secret back: the tray and the host commands got HTTP 403 until the next start.
 - Save backups also leave out `*.lock` files: a restore over a lock file that a running program holds stopped half-way.
 - The installer writes `save/updates/last.json` through a temporary file and a move. The update status re-reads it whenever its write time or length changed, and counts a read only once it parsed (not while an update runs in that process). The installer writes its result after it started the new version, so the admin panel showed the previous update's result until a restart.
+
+## Facts checked 13 Dec 2026 (admin panel keys in the save folder; restoring another folder's backup)
+
+**Data protection key ring (release 1.0.6):**
+- The admin panel's ASP.NET data protection key ring (application name `HNMO.AdminPanel`) protects the sign-in cookies,
+  admin authenticator secrets (`AdminUserSecretProtector`), trusted browsers, the website e-mail password
+  (`WebsiteMailSettingsStore`), e-mail challenges, the payment test keys (`WebsiteStripeTestSettings`). Before 1.0.6 it
+  was `<working folder>/data-protection-keys`; the launcher starts all three programs (Season 6.3, Season 9, Arena) with
+  the working folder `server/`, so the packaged folder kept it in `server/data-protection-keys`, outside `save/`.
+- Now, without `AdminPanel:Auth:DataProtectionKeyPath`, it is `save/keys/data-protection`
+  (`DataProtectionKeyFolder.PathIn`, the save folder of `HnmoSaveFolder.Default`). At every start
+  (`AdminPanelAuthExtensions.ResolveDataProtectionKeyDirectory` -> `DataProtectionKeyFolder.Migrate`) each `*.xml` of
+  `<working folder>/data-protection-keys` and `<program folder>/data-protection-keys` missing in the new folder is
+  copied to `<name>.copying.tmp` (written with a FileStream and `Flush(true)`), its SHA-256 compared with the
+  original, then renamed into place. A same-name file with other bytes is kept (logged) when it is whole XML; one that
+  is empty or not whole XML (cut short by a power loss) is replaced from the old folder ("Replaced the damaged key
+  file"). Leftover `*.copying.tmp` files are deleted first. The old folder is never changed (an older version after a
+  rollback still uses it; a key it makes there is copied at the next start). The copy runs under the lock
+  `save/keys/data-protection-copy.lock` (30 s wait). If a key can't be copied, that run uses the old folder only when
+  `save/keys/data-protection` has no `*.xml` at all; otherwise it uses the save folder and logs each old key still
+  missing there ("the old key ... is missing there"), and the next start tries again. The lines are logged as "Admin
+  panel key ring: ...".
+- A manual downgrade to 1.0.5 (not the updater's rollback) reads `server/data-protection-keys` only: values protected
+  by a key that 1.0.6 made later in `save/keys/data-protection` (new keys every 90 days, or the first key of a new
+  folder) can't be read there. This goes in the 1.0.6 release notes (PR #582 body; the repo has no release-notes file).
+- A configured `AdminPanel:Auth:DataProtectionKeyPath` is used as before (relative to the working folder), nothing
+  copied. Both Dockerfiles (`Startup`, `Dapr/AdminPanel.Host`) set `ENV AdminPanel__Auth__DataProtectionKeyPath=
+  /app/data-protection-keys`, and the compose files and the Helm admin panel set it too: in containers the key ring
+  stays on the mounted volume. In Docker the save folder resolves to `/app/save`, which no compose file persists.
+  `all-in-one-traefik/docker-compose.prod.yml` had no keys volume at all (keys lost on every re-create); it now mounts
+  `adminpanel-keys`.
+- Backups: `IsLeftOutOfBackup` never left `keys/` out, so `save/keys/data-protection/key-*.xml` is in every backup; its
+  `.lock` and `.tmp` files are not. A restore writes it back while the programs are stopped (the restore endpoint stops
+  the game first), so the next start reads it. A value protected in one folder, backed up and restored into a new
+  folder unprotects there; the new folder without the restore throws `CryptographicException`
+  (`DataProtectionKeyRestoreTests`). The control page's backup card says backups hold secrets and must be kept private
+  (EN/VI; de/zh carry the English text).
+
+**Restoring a backup from another HNMO folder (install id):**
+- `save/install-id` (`FolderIdentity`) was always in backups and a restore always wrote it back: restoring another
+  folder's backup silently took that folder's install id.
+- Now `ControlOperations.InspectBackupOrigin` reads `save/install-id` from the zip: "from another folder" = the backup
+  has a valid id (16-64 hex) and this folder has another one or none yet. A backup without an id, or with this folder's
+  id, asks nothing. `RestoreBackupZip(save, file, InstallIdChoice)` throws `InstallIdChoiceRequiredException` for a
+  backup from another folder without a choice, before writing anything; `KeepThisFolder` skips `save/install-id`,
+  `TakeBackup` writes it. The updater's rollback restores a backup of the same folder, so it needs no choice.
+- API: `GET /api/control/backup-origin?file=` (host secret) gives `fromOtherFolder`; `POST /api/control/restore` takes
+  `installId: "takeBackup" | "keepThisFolder"`, answers 409 `installIdChoiceRequired` without it for another folder's
+  backup (checked before the game is stopped), 400 for any other value.
+- Every restore appends one line to `save/logs/restore.log` (Sydney time, file, which case / which choice); `logs/` is
+  not backed up.
+- The control page opens a native modal `<dialog>` for such a backup: two radio options, none pre-selected, Restore
+  disabled until one is picked, Cancel focused first. A backup of this folder keeps the old confirm box.
+- The install-id choice also decides `save/developer-hub.json` (the hub state for this server: report times, the last
+  licence request with the host's name and contact, withdrawn licences, the error-report key, the hub's folder-limit
+  switch, the hub-unreachable dates). `ControlOperations.IdentityFileNames` = `install-id`, `developer-hub.json`:
+  `KeepThisFolder` skips both, `TakeBackup` writes both. Whether an archive entry is an identity file is decided from
+  its resolved destination in the save folder (without case on Windows), and `OriginOf` finds the install id the same
+  way, so `SAVE/install-id`, `save/Install-Id` (Windows) or `save/./install-id` can't skip the question or slip past
+  "keep". Both files are held back and written last, each whole (temporary file, `Flush(true)`, rename): the hub state,
+  then the install id; a restore that fails half-way leaves this folder's own pair. An empty or invalid install id in a
+  backup is never written, and a backup without a valid install id brings no `developer-hub.json` either.
+- The updater's rollback restores its own pre-update backup with `installId: "takeBackup"`
+  (`UpdateApplier.PostRollbackRestoreAsync`), so a folder whose install id went missing during the update is still
+  rolled back. A restore that needs the choice only after the game was stopped answers 409 `installIdChoiceRequired`
+  (`ControlEndpoints.RestoreFailure`); an unknown `installId` value answers 400 `installIdChoiceInvalid`. Other save files were checked (`host-settings.json`,
+  `hnmo-state.json`, `setup-complete.json`, `license.hnmo`, the website/game data files, `keys/`): they are data or
+  settings, not the server's identity, and come over either way. The restore log line says "install id and hub state".
+- Folder code (owner, 13 Dec 2026): from 1.0.6 it is the first 16 hex digits of SHA-256 of the install id alone
+  (`FolderIdentity.CodeOf(installId)`); up to 1.0.5 it was SHA-256 of `installId|folder path`
+  (`FolderIdentity.LegacyCodeOf`). So "move the server here" is the same server for the hub and the licence's folder
+  limit at any path. The launcher computes no folder code (only the server programs do, in `Program.StartFolderSeat`).
+- Two folders with the same install id (a copy, or a moved server whose old folder still runs) now have one code: on
+  one computer they share one seat file, and the hub sees one folder. Accepted by the owner.
+- Upgrade from 1.0.4/1.0.5 without using a second folder slot: the server sends `folder` (new code) and `legacyFolder`
+  (old code) in the setup and weekly reports (`DeveloperHub.LegacyFolderCode`). The hub (hnmobug PR #44, draft) drops
+  the computer's `legacyFolder` entry when it notes the new code, and carries on the weekly and bug report gaps from the
+  old last-sent key. Without it the upgraded folder would count twice on the hub for up to 14 days (`ACTIVE_DAYS`); old
+  servers send only `folder` and are noted as before. Locally `FolderSeats` (given the legacy code) takes over the
+  still-live seat file `<machine>.<old code>.seat` the 1.0.5 run left (keeps its `since`, deletes it) and doesn't count
+  it as another folder; before, the upgraded folder would wait up to 2 minutes behind its own old seat when one folder
+  is allowed.
+
+**Follow-ups:**
+- Remove the old copy (`server/data-protection-keys`) in a release after 1.0.7, once rollback past 1.0.6 is no longer
+  supported. Until then it is kept on purpose.
+- Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
+

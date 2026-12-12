@@ -311,7 +311,7 @@ internal sealed class Program : IDisposable
 
         try
         {
-            DeveloperHub.FolderCode = FolderIdentity.CodeForSaveDirectory(saveDir);
+            (DeveloperHub.FolderCode, DeveloperHub.LegacyFolderCode) = FolderIdentity.CodesForSaveDirectory(saveDir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -320,7 +320,7 @@ internal sealed class Program : IDisposable
         }
 
         var logger = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger).CreateLogger(typeof(FolderSeat).FullName!);
-        FolderSeat.Configure(new FolderSeats(FolderSeats.DefaultDirectory(), DeveloperHub.MachineId, DeveloperHub.FolderCode, FolderIdentity.FolderOf(saveDir)), logger);
+        FolderSeat.Configure(new FolderSeats(FolderSeats.DefaultDirectory(), DeveloperHub.MachineId, DeveloperHub.FolderCode, FolderIdentity.FolderOf(saveDir), legacyFolderCode: DeveloperHub.LegacyFolderCode), logger);
         FolderSeat.Start();
     }
 

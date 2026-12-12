@@ -154,4 +154,77 @@ public class MarketControllerTests
         Assert.That(store.Read(d => d.Listings.Any(l => l.Id == whilePlaying.Id)), Is.True);
         playing.Verify(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
     }
+
+    /// <summary>
+    /// K3: a listed item bound since it was listed is not sold on the website, as in game: the buy is refused before
+    /// any debit, the buyer keeps the coins, the seller gets no grant, the listing is gone and the item goes to the
+    /// seller's claim list. The same item free is sold. Before, the website skipped the check.
+    /// </summary>
+    /// <param name="bound">Whether the item is bound after it was listed.</param>
+    /// <returns>Async task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundListedItemIsNotSoldOnTheWebsiteAsync(bool bound)
+    {
+        GiftItemRegistry.ResetForTests();
+        try
+        {
+            var persistence = new InMemoryPersistenceContextProvider();
+            var gameConfig = new GameConfiguration();
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.Setup(s => s.Servers).Returns([]);
+            var marketCfg = new MarketConfiguration { FileName = Path.Combine(this._tempDir, "hnmo-state.json"), FeePercent = 10, AllowWebsite = true, AllowWCoinC = true };
+            using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+            {
+                var row = plugCtx.CreateNew<PlugInConfiguration>();
+                row.TypeId = typeof(MarketPlugIn).GUID;
+                row.IsActive = true;
+                row.SetConfiguration(marketCfg, null);
+                await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+            {
+                var seller = acctCtx.CreateNew<Account>();
+                seller.LoginName = "seller";
+                seller.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123");
+                var buyer = acctCtx.CreateNew<Account>();
+                buyer.LoginName = "buyer";
+                buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123");
+                buyer.WCoinC = 300;
+                await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var store = MarketStore.Open(marketCfg.FileName);
+            var engine = new MarketEngine(marketCfg, store, enabled: true);
+            var serial = Guid.NewGuid();
+            engine.CreateListing("seller", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện", Serial = serial, HeldByLogin = "seller" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+            engine.GrantAccess("buyer", seller: false);
+            if (bound)
+            {
+                GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            }
+
+            var controller = new WebsiteMarketController(persistence, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            var result = (ContentResult)await controller.BuyAsync(new MarketActionRequest("buyer", "pass123", listing!.Id)).ConfigureAwait(false);
+
+            using var doc = JsonDocument.Parse(result.Content!);
+            Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo(bound ? "ItemBound" : "Bought"));
+            Assert.That(doc.RootElement.GetProperty("coins").GetProperty("wCoinC").GetInt32(), Is.EqualTo(bound ? 300 : 100), "the buyer pays only for a free item");
+            Assert.That(store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.False);
+            Assert.That(store.Read(d => d.PendingDeliveries.Count(x => x.RecipientLogin == (bound ? "seller" : "buyer"))), Is.EqualTo(1));
+            using var check = persistence.CreateNewPlayerContext(gameConfig);
+            var sellerGrants = (await check.GetAsync<CashShopCoinGrant>().ConfigureAwait(false)).Count(g => g.Reference == $"market:{listing.Id}");
+            Assert.That(sellerGrants, Is.EqualTo(bound ? 0 : 1), "the seller is paid only for a free item");
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
+    }
 }

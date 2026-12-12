@@ -61,6 +61,16 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
             return;
         }
 
+        // K3: the reward comes after several registrations, so a bound item is remembered in a saved marker until then.
+        var pendingKey = BoundItemInheritance.PendingKey($"NpcRegistration:{this.NpcNumber}:{this.TargetStat?.Designation}", (player.SelectedCharacter is { } registeringCharacter ? HNMO.Persistence.ObjectExtensions.GetId(registeringCharacter) : Guid.Empty));
+        if (peekRegistered <= 1)
+        {
+            // A new round starts with nothing handed in: a marker left from before (a crash, or a count reset by the host)
+            // must not bind its reward.
+            BoundItemInheritance.TakePending(pendingKey);
+        }
+
+        BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([item]), "NpcRegistration");
         await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
 
         int currentRegistered = 1;
@@ -116,6 +126,7 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
                 player.Attributes[this.TargetStat] = remaining;
             }
 
+            var boundSource = BoundItemInheritance.TakePending(pendingKey);
             int zenReward = rule.RewardZen;
             if (zenReward > 0)
             {
@@ -130,7 +141,12 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
                 if (droppedItem != null)
                 {
                     var dropCoordinates = player.CurrentMap!.Terrain.GetRandomCoordinate(player.Position, 2);
-                    var dropped = new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player);
+                    BoundItemInheritance.BindResults(boundSource, [droppedItem], "NpcRegistration");
+
+                    // A bound reward on the ground is only for this player (DroppedItem refuses others).
+                    var dropped = boundSource is null
+                        ? new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player)
+                        : new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player, player.GetAsEnumerable());
                     await player.CurrentMap.AddAsync(dropped).ConfigureAwait(false);
                 }
             }

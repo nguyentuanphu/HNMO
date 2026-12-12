@@ -87,6 +87,38 @@ public class VipGameActionsTests
         Assert.That(history[0].AppliedAt, Is.Not.Null);
     }
 
+    /// <summary>
+    /// K3 round 10 (MF-1): once a commit of the player lost its answer, a VIP purchase never writes the player's context (the
+    /// saves go through <see cref="Player.SaveOwnContextAsync"/>). Negative control: with saves on, the same purchase saves.
+    /// </summary>
+    /// <param name="savesDisabled">The player's saves are off (as after <c>MarkOutcomeLost</c>).</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task APurchaseAfterALostAnswerWritesNothingAsync(bool savesDisabled)
+    {
+        var request = await this.SelectionAsync().ConfigureAwait(false);
+        var saves = 0;
+        CashShopActionsTest.SaveFailingContext.Install(this._player, () =>
+        {
+            saves++;
+            return false;
+        });
+        if (savesDisabled)
+        {
+            this._player.DisableSavesForTests();
+        }
+
+        var json = await this._actions.HandleAsync(this._player, request).ConfigureAwait(false);
+
+        Assert.That(saves, savesDisabled ? Is.Zero : Is.GreaterThan(0), "saves that reached the player's context");
+        if (!savesDisabled)
+        {
+            using var result = JsonDocument.Parse(json!);
+            Assert.That(result.RootElement.GetProperty("status").GetString(), Is.EqualTo("Applied"));
+        }
+    }
+
     /// <summary>Daily game claims use the same unique account/Sydney-day pending coin grant as the website.</summary>
     /// <returns>The test task.</returns>
     [Test]

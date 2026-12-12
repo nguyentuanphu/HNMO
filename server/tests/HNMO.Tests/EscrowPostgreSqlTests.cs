@@ -227,7 +227,7 @@ internal class EscrowPostgreSqlTests
             "seed-bless-100",
             "test",
             null,
-            [new JewelBankDelta("JewelBless", 100, int.MaxValue)]);
+            [new JewelBankDelta("bless", 100, int.MaxValue)]);
         Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedOp).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
 
         var plugIn = new EscrowContractsPlugIn
@@ -265,7 +265,7 @@ internal class EscrowPostgreSqlTests
         }
 
         Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open));
-        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(100), "rolled-back accept restores balance");
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false), Is.EqualTo(100), "rolled-back accept restores balance");
 
         using (var replayDoc = System.Text.Json.JsonDocument.Parse(
             System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-retry-1" })))
@@ -274,7 +274,7 @@ internal class EscrowPostgreSqlTests
         }
 
         Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open), "retrying rolled-back clientRequestId must not accept unpaid");
-        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(100));
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false), Is.EqualTo(100));
 
         using (var freshDoc = System.Text.Json.JsonDocument.Parse(
             System.Text.Json.JsonSerializer.Serialize(new { contractId, pin = string.Empty, confirmHighValue = true, clientRequestId = "req-retry-2" })))
@@ -283,7 +283,7 @@ internal class EscrowPostgreSqlTests
         }
 
         Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Completed), "fresh request id pays and completes");
-        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(80));
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false), Is.EqualTo(80));
     }
 
     /// <summary>
@@ -306,7 +306,7 @@ internal class EscrowPostgreSqlTests
             "seed-bless-500-max",
             "test",
             null,
-            [new JewelBankDelta("JewelBless", 500, int.MaxValue)]);
+            [new JewelBankDelta("bless", 500, int.MaxValue)]);
         Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedOp).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
 
         var plugIn = this.CreatePlugIn();
@@ -331,7 +331,7 @@ internal class EscrowPostgreSqlTests
         await plugIn.AcceptContractFromPlayerAsync(buyer, doc.RootElement).ConfigureAwait(false);
 
         Assert.That(engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == contractId).Status), Is.EqualTo(EscrowContractStatus.Open));
-        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false), Is.EqualTo(500));
+        Assert.That(await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false), Is.EqualTo(500));
     }
 
     /// <summary>
@@ -348,13 +348,13 @@ internal class EscrowPostgreSqlTests
         var buyerAccountId = buyer.Account!.GetId();
         var sellerAccountId = seller.Account!.GetId();
 
-        var seedBuyer = new AssetOperationRequest(Guid.NewGuid(), buyerAccountId, "jewel-deposit", "seed-b-50", "test", null, [new JewelBankDelta("JewelBless", 50, int.MaxValue)]);
-        var seedSeller = new AssetOperationRequest(Guid.NewGuid(), sellerAccountId, "jewel-deposit", "seed-s-10", "test", null, [new JewelBankDelta("JewelBless", 10, int.MaxValue)]);
+        var seedBuyer = new AssetOperationRequest(Guid.NewGuid(), buyerAccountId, "jewel-deposit", "seed-b-50", "test", null, [new JewelBankDelta("bless", 50, int.MaxValue)]);
+        var seedSeller = new AssetOperationRequest(Guid.NewGuid(), sellerAccountId, "jewel-deposit", "seed-s-10", "test", null, [new JewelBankDelta("bless", 10, int.MaxValue)]);
         Assert.That(await buyer.PersistenceContext.SaveChangesWithAssetOperationAsync(seedBuyer).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
         Assert.That(await seller.PersistenceContext.SaveChangesWithAssetOperationAsync(seedSeller).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
 
-        var initialTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false)
-            + await this.ReadJewelBalanceAsync(sellerAccountId, "JewelBless").ConfigureAwait(false);
+        var initialTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false)
+            + await this.ReadJewelBalanceAsync(sellerAccountId, "bless").ConfigureAwait(false);
 
         var plugIn = this.CreatePlugIn();
         var engine = plugIn.GetEngine();
@@ -380,8 +380,8 @@ internal class EscrowPostgreSqlTests
         await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
         await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
 
-        var finalTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "JewelBless").ConfigureAwait(false)
-            + await this.ReadJewelBalanceAsync(sellerAccountId, "JewelBless").ConfigureAwait(false);
+        var finalTotal = await this.ReadJewelBalanceAsync(buyerAccountId, "bless").ConfigureAwait(false)
+            + await this.ReadJewelBalanceAsync(sellerAccountId, "bless").ConfigureAwait(false);
         var feeCollected = engine.Store.Read(d => d.FeeLedger.Where(f => f.ContractId == contractId).Sum(f => f.FeeAmount));
         Assert.That(feeCollected, Is.GreaterThan(0), "escrow fee ledger must record the deducted fee");
         Assert.That(finalTotal + feeCollected, Is.EqualTo(initialTotal), "total Jewels across buyer, seller, and host fee ledger must be conserved");
@@ -392,6 +392,89 @@ internal class EscrowPostgreSqlTests
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
         return (await context.GetAsync<JewelBankBalance>().ConfigureAwait(false))
             .SingleOrDefault(b => b.AccountId == accountId && b.JewelKey == jewelKey)?.Count ?? 0;
+    }
+
+    /// <summary>
+    /// K3 round 9 (SF-4, MF-1): the goods commit of a claim loses its answer, with the receipt written or not. The player is
+    /// disconnected without a save: spending the Zen and saving writes nothing. The next login loads the character from
+    /// the database and claims again: the database holds the delivery's Zen exactly once, with one receipt.
+    /// </summary>
+    /// <param name="receiptWritten">The lost commit went through.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALostAnswerGivesTheGoodsOnceAcrossTheRelogAsync(bool receiptWritten)
+    {
+        var login = receiptWritten ? "test9" : "test1";
+        var plugIn = this.CreatePlugIn();
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        PutDelivery(plugIn, login, "C-PGLOST", null);
+        var character = player.SelectedCharacter!;
+        plugIn.CommitForTests = async (p, request) =>
+        {
+            if (receiptWritten)
+            {
+                Assert.That(await p.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+            }
+
+            return null;
+        };
+
+        await plugIn.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        plugIn.CommitForTests = null;
+        Assert.That(player.SavesDisabled, Is.True);
+
+        // MF-1: the Zen spent in the context (to less than before the claim) and a save: nothing is written.
+        character.Inventory!.Money = 0;
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        await player.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.AnyOf(PlayerState.Disconnected, PlayerState.Finished), "disconnected");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + (receiptWritten ? DeliveryZen : 0)), "only what the commit wrote");
+
+        var relogged = await this.LoadAsync(login).ConfigureAwait(false);
+        await relogged.SetAccountAsync(relogged.Account!).ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        Assert.That(await relogged.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(relogged.Money, Is.EqualTo(moneyBefore + DeliveryZen));
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "the database holds it once");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.EqualTo(1), "one receipt");
+        Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty);
+    }
+
+    /// <summary>
+    /// Negative control of the test above: the context whose commit lost its answer (no receipt) is saved anyway, as a
+    /// plain save would without the disconnect. The Zen goes to the database with no receipt and the next login is given
+    /// it again: the duplication the disconnect-without-save prevents.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WithoutTheDisconnectALostAnswerDuplicatesAsync()
+    {
+        const string login = "test0";
+        var plugIn = this.CreatePlugIn();
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        PutDelivery(plugIn, login, "C-PGDUP", null);
+        plugIn.CommitForTests = async (p, _) =>
+        {
+            // The commit never got there; a plain save of the context (the one the disconnect skips) writes the Zen.
+            Assert.That(await p.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+            return null;
+        };
+        await plugIn.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        plugIn.CommitForTests = null;
+        await player.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        var written = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        Assert.That(written, Is.GreaterThanOrEqualTo(moneyBefore + DeliveryZen), "written with no receipt");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.Zero);
+
+        var relogged = await this.LoadAsync(login).ConfigureAwait(false);
+        await relogged.SetAccountAsync(relogged.Account!).ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(written + DeliveryZen), "given again");
     }
 
     // Puts the delivery into the escrow store (again, with the same id, when it is given).

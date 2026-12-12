@@ -247,8 +247,8 @@ public class EconomyIntegrationJewelBankPlugInTests
     }
 
     /// <summary>
-    /// K3: a bound gift jewel doesn't go into the bank, because the balance can go into escrow; the same jewel unbound
-    /// does. Deposit-all leaves the bound jewel in the bag too.
+    /// K3 (owner decision 12 Dec 2026): a bound jewel goes into the jewel's bound balance (<c>bound:bless</c>), never into
+    /// the free balance that can pay an escrow; the same jewel unbound goes into the free balance. Deposit-all too.
     /// </summary>
     /// <param name="bound">Whether the jewel is a bound gift.</param>
     /// <param name="depositAll">Whether all jewels of the bag are deposited.</param>
@@ -257,7 +257,7 @@ public class EconomyIntegrationJewelBankPlugInTests
     [TestCase(true, true)]
     [TestCase(false, false)]
     [TestCase(false, true)]
-    public async Task ABoundGiftJewelStaysOutOfTheBankAsync(bool bound, bool depositAll)
+    public async Task ABoundJewelGoesIntoTheBoundBalanceAsync(bool bound, bool depositAll)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();
         try
@@ -271,8 +271,76 @@ public class EconomyIntegrationJewelBankPlugInTests
 
             await plugIn.DepositAsync(player, FirstBagSlot, depositAll).ConfigureAwait(false);
 
-            Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(bound ? 0 : 3));
-            Assert.That(player.Inventory!.GetItem(FirstBagSlot), bound ? Is.SameAs(stack) : Is.Null);
+            Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(bound ? 0 : 3), "free balance");
+            Assert.That(await BankAsync(player, "bound:bless").ConfigureAwait(false), Is.EqualTo(bound ? 3 : 0), "bound balance");
+            Assert.That(player.Inventory!.GetItem(FirstBagSlot), Is.Null);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3: jewels taken from the bound balance come out bound, with the trace of the bound jewels that went in; jewels of
+    /// the free balance come out free. The other balance is left as it was.
+    /// </summary>
+    /// <param name="fromBound">Whether the bound balance is withdrawn.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundBalanceGivesBoundJewelsAsync(bool fromBound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, bless) = await this.CreateAsync(capacity: 50, depositFee: 0).ConfigureAwait(false);
+            var bound = await AddStackAsync(player, bless, FirstBagSlot, 2).ConfigureAwait(false);
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(bound.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", DateTimeOffset.UtcNow));
+            await AddStackAsync(player, bless, (byte)(FirstBagSlot + 1), 2).ConfigureAwait(false);
+            await plugIn.DepositAsync(player, 0, depositAll: true).ConfigureAwait(false);
+            Assert.That(player.Inventory!.Items.Count(i => i.Definition == bless), Is.Zero);
+
+            await plugIn.WithdrawAsync(player, fromBound ? "bound:bless" : "bless", 2).ConfigureAwait(false);
+
+            var given = player.Inventory.Items.Where(i => i.Definition == bless).ToList();
+            Assert.That(given, Has.Count.EqualTo(2));
+            Assert.That(given.All(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)), Is.EqualTo(fromBound));
+            if (fromBound)
+            {
+                Assert.That(HNMO.Interfaces.GiftItemRegistry.GetTag(given[0].Serial)!.GrantedBy, Is.EqualTo("host"), "the trace goes with the jewels");
+            }
+
+            Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(fromBound ? 2 : 0));
+            Assert.That(await BankAsync(player, "bound:bless").ConfigureAwait(false), Is.EqualTo(fromBound ? 0 : 2));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3: a bound balance with no marker for the account (the balance got there some other way, or the marker was lost)
+    /// still gives bound jewels, bound to the account. Before, the jewels came out free.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ABoundBalanceWithoutAMarkerStillGivesBoundJewelsAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, bless) = await this.CreateAsync(capacity: 50, depositFee: 0).ConfigureAwait(false);
+            var seed = new AssetOperationRequest(Guid.NewGuid(), player.Account!.GetId(), "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bound:bless", 2, int.MaxValue)]);
+            Assert.That(await player.PersistenceContext.SaveChangesWithAssetOperationAsync(seed).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+
+            await plugIn.WithdrawAsync(player, "bound:bless", 2).ConfigureAwait(false);
+
+            var given = player.Inventory!.Items.Where(i => i.Definition == bless).ToList();
+            Assert.That(given, Has.Count.EqualTo(2));
+            Assert.That(given.All(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)), Is.True, "never free jewels");
+            Assert.That(await BankAsync(player, "bound:bless").ConfigureAwait(false), Is.Zero);
         }
         finally
         {
@@ -478,8 +546,8 @@ public class EconomyIntegrationJewelBankPlugInTests
     private static int InBag(Player player, BasicModel.ItemDefinition definition)
         => player.Inventory!.Items.Where(i => i.Definition == definition).Sum(i => (int)i.Durability);
 
-    private static async Task<int> BankAsync(Player player)
-        => (await player.PersistenceContext.GetJewelBankBalancesAsync(player.Account!.GetId()).ConfigureAwait(false)).GetValueOrDefault("bless");
+    private static async Task<int> BankAsync(Player player, string key = "bless")
+        => (await player.PersistenceContext.GetJewelBankBalancesAsync(player.Account!.GetId()).ConfigureAwait(false)).GetValueOrDefault(key);
 
     private static async Task SeedBankAsync(Player player, int count)
     {
