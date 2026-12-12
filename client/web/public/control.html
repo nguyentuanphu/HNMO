@@ -194,8 +194,8 @@
       <form method="dialog" id="restoreIdForm">
         <fieldset>
           <legend class="note" data-i18n="restoreIdLegend">Which server identity should this folder use? Choose one each time.</legend>
-          <label><input type="radio" name="installId" value="takeBackup" /><span><span data-i18n="restoreIdTake">Move the server here: use the backup's identity</span><small data-i18n="restoreIdTakeHelp">The licence and the HNMO hub see the same server as before. Choose this when the old folder won't run any more.</small></span></label>
-          <label><input type="radio" name="installId" value="keepThisFolder" /><span><span data-i18n="restoreIdKeep">Keep this folder's own identity</span><small data-i18n="restoreIdKeepHelp">Only the data comes over; this folder stays a different server from the old one. Choose this when the old folder keeps running.</small></span></label>
+          <label><input type="radio" name="installId" value="takeBackup" /><span><span data-i18n="restoreIdTake">Move the server here: use the backup's identity</span><small data-i18n="restoreIdTakeHelp">This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.</small></span></label>
+          <label><input type="radio" name="installId" value="keepThisFolder" /><span><span data-i18n="restoreIdKeep">Keep this folder's own identity</span><small data-i18n="restoreIdKeepHelp">Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.</small></span></label>
         </fieldset>
         <div class="row" style="justify-content:flex-end">
           <button type="submit" value="cancel" autofocus data-i18n="restoreIdCancel">Cancel</button>
@@ -326,9 +326,9 @@
         restoreIdTitle: 'This backup comes from another HNMO folder',
         restoreIdLegend: 'Which server identity should this folder use? Choose one each time.',
         restoreIdTake: "Move the server here: use the backup's identity",
-        restoreIdTakeHelp: "The licence and the HNMO hub see the same server as before. Choose this when the old folder won't run any more.",
+        restoreIdTakeHelp: "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
         restoreIdKeep: "Keep this folder's own identity",
-        restoreIdKeepHelp: 'Only the data comes over; this folder stays a different server from the old one. Choose this when the old folder keeps running.',
+        restoreIdKeepHelp: 'Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.',
         restoreIdCancel: 'Cancel',
         restoreIdConfirm: 'Restore',
         diskTitle: 'Disk Usage & Database Maintenance',
@@ -407,9 +407,9 @@
         restoreIdTitle: 'Bản sao lưu này đến từ một thư mục HNMO khác',
         restoreIdLegend: 'Thư mục này dùng danh tính máy chủ nào? Mỗi lần khôi phục đều phải chọn.',
         restoreIdTake: 'Chuyển máy chủ về đây: dùng danh tính của bản sao lưu',
-        restoreIdTakeHelp: 'Giấy phép và trung tâm HNMO xem đây vẫn là máy chủ cũ. Chọn khi thư mục cũ sẽ không chạy nữa.',
+        restoreIdTakeHelp: 'Thư mục này trở thành máy chủ cũ: trung tâm HNMO và giới hạn thư mục của giấy phép tính đây là cùng một máy chủ, dù thư mục nằm ở đâu. Chọn khi bạn chuyển máy chủ về đây. Nếu thư mục cũ vẫn chạy, cả hai được tính là một máy chủ.',
         restoreIdKeep: 'Giữ danh tính riêng của thư mục này',
-        restoreIdKeepHelp: 'Chỉ chép dữ liệu sang; thư mục này vẫn là một máy chủ khác với thư mục cũ. Chọn khi thư mục cũ vẫn tiếp tục chạy.',
+        restoreIdKeepHelp: 'Chỉ chép dữ liệu sang. Thư mục này giữ danh tính và hồ sơ trung tâm của riêng nó, vẫn là một máy chủ khác với thư mục cũ. Chọn khi thư mục cũ vẫn tiếp tục chạy.',
         restoreIdCancel: 'Huỷ',
         restoreIdConfirm: 'Khôi phục',
         diskTitle: 'Dung lượng ổ đĩa & Bảo trì CSDL',
@@ -474,9 +474,9 @@
       "restoreIdTitle": "This backup comes from another HNMO folder",
       "restoreIdLegend": "Which server identity should this folder use? Choose one each time.",
       "restoreIdTake": "Move the server here: use the backup's identity",
-      "restoreIdTakeHelp": "The licence and the HNMO hub see the same server as before. Choose this when the old folder won't run any more.",
+      "restoreIdTakeHelp": "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
       "restoreIdKeep": "Keep this folder's own identity",
-      "restoreIdKeepHelp": "Only the data comes over; this folder stays a different server from the old one. Choose this when the old folder keeps running.",
+      "restoreIdKeepHelp": "Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.",
       "restoreIdCancel": "Cancel",
       "restoreIdConfirm": "Restore",
       "diskTitle": "Speicherplatz und Datenbankwartung",
@@ -547,9 +547,9 @@
       "restoreIdTitle": "This backup comes from another HNMO folder",
       "restoreIdLegend": "Which server identity should this folder use? Choose one each time.",
       "restoreIdTake": "Move the server here: use the backup's identity",
-      "restoreIdTakeHelp": "The licence and the HNMO hub see the same server as before. Choose this when the old folder won't run any more.",
+      "restoreIdTakeHelp": "This folder becomes the old server: the HNMO hub and the licence's folder limit count it as the same server, wherever this folder is. Choose this when you move the server here. If the old folder runs too, both count as one server.",
       "restoreIdKeep": "Keep this folder's own identity",
-      "restoreIdKeepHelp": "Only the data comes over; this folder stays a different server from the old one. Choose this when the old folder keeps running.",
+      "restoreIdKeepHelp": "Only the data comes over. This folder keeps its own identity and hub records and stays a different server from the old one. Choose this when the old folder keeps running.",
       "restoreIdCancel": "Cancel",
       "restoreIdConfirm": "Restore",
       "diskTitle": "磁盘空间与数据库维护",

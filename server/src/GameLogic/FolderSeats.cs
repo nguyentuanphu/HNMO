@@ -62,8 +62,14 @@ public sealed class FolderSeats
     /// <param name="utcNow">The clock (tests).</param>
     /// <param name="processStartUtc">When this program started (UTC); none: this process's start time (tests give one).</param>
     /// <param name="tickMs">The steady clock, in milliseconds (tests); none: the system's.</param>
-    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null, Func<long>? tickMs = null)
+    /// <param name="legacyFolderCode">
+    /// This folder's code as versions up to 1.0.5 made it (<see cref="FolderIdentity.LegacyCodeOf"/>): a seat file of that
+    /// code is this folder's own (written before an upgrade), so its start is kept and the file is taken over, not counted
+    /// as another folder.
+    /// </param>
+    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null, Func<long>? tickMs = null, string? legacyFolderCode = null)
     {
+        this.LegacyFolderCode = string.IsNullOrEmpty(legacyFolderCode) ? null : SafeName(legacyFolderCode);
         this.Directory = directory;
         this.MachineId = SafeName(machineId);
         this.FolderCode = SafeName(folderCode);
@@ -82,6 +88,9 @@ public sealed class FolderSeats
 
     /// <summary>Gets this folder's code.</summary>
     public string FolderCode { get; }
+
+    /// <summary>Gets this folder's code up to 1.0.5, if it differs; <c>null</c> otherwise.</summary>
+    public string? LegacyFolderCode { get; }
 
     /// <summary>Gets this folder's path.</summary>
     public string FolderPath { get; }
@@ -138,10 +147,29 @@ public sealed class FolderSeats
         var started = this._started;
         var own = ReadSeat(this.OwnFile);
         var since = own is { } kept && IsLive(kept, now, tick) && kept.Since < started ? kept.Since : started;
+        if (this.LegacyFolderCode is { } legacy && legacy != this.FolderCode)
+        {
+            // The seat this folder held under its code up to 1.0.5 (before the upgrade): its start counts, the file goes.
+            var legacyFile = Path.Combine(this.Directory, $"{this.MachineId}.{legacy}{Extension}");
+            if (ReadSeat(legacyFile) is { } previous && IsLive(previous, now, tick) && previous.Since < since)
+            {
+                since = previous.Since;
+            }
+
+            try
+            {
+                File.Delete(legacyFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Left to expire; it is not counted below either way.
+            }
+        }
+
         this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick });
 
         var line = this.Live(now, tick, removeStale: true)
-            .Where(s => s.Folder != this.FolderCode)
+            .Where(s => s.Folder != this.FolderCode && s.Folder != this.LegacyFolderCode)
             .Append(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick })
             .OrderBy(s => s.Since)
             .ThenBy(s => s.Folder, StringComparer.Ordinal)

@@ -416,14 +416,17 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - Deploy files (since the 13 Dec owner decision): every compose file that runs PostgreSQL starts it with
   `command: ["postgres", "-c", "max_connections=300"]` (`server/deploy/all-in-one/docker-compose.yml`,
   `server/deploy/all-in-one-traefik/docker-compose.yml` and its standalone `docker-compose.prod.yml`,
-  `server/deploy/distributed/docker-compose.yml`) and passes `HNMO_DB_MAX_CONNECTIONS: "300"` to every HNMO container
-  (all-in-one: `hnmo-startup`; distributed: central server, admin panel, Discord, both game servers). The Helm chart has
+  `server/deploy/distributed/docker-compose.yml` uses 500, below) and passes `HNMO_DB_MAX_CONNECTIONS: "300"` to every
+  HNMO container (all-in-one: `hnmo-startup`). The Helm chart has
   `database.maxConnections: 300` (`values.yaml`): the bundled postgres:17 gets `args: ["-c", "max_connections=300"]`
   (`templates/infrastructure.yaml`) and `hnmo.commonEnv` (`templates/_helpers.tpl`) gives every HNMO container
   `HNMO_DB_MAX_CONNECTIONS`; `0` leaves both out. Checked only by a YAML parse of the compose files and `values.yaml`
-  (no docker or helm on the dev PC). The distributed set has five HNMO programs, each sized for 300 as if three shared
-  it: 5 x up to ~80 could pass 297 under heavy load. The `tests/reconnect-real/stack.sh` web test already starts it
-  with 300.
+  (no docker or helm on the dev PC). The `tests/reconnect-real/stack.sh` web test already starts it with 300.
+- Distributed compose (owner, 13 Dec 2026): its PostgreSQL starts with `max_connections=500` and its five HNMO
+  containers (central server, admin panel, Discord, both game servers) get `HNMO_DB_MAX_CONNECTIONS: "500"`. From 300 on,
+  `ScaledPoolSize` keeps the shipped sizes (it never grows them), so each program uses at most 80 (30 + 20 + 3 x 5 + 10,
+  plus 5 where the admin users live in another database): 5 x 80 = 400 < 497 (500 minus 3 reserved). Each further game
+  server adds up to 80. Written in the compose file's comment and `deployment/startup-parameters.md`.
 
 **The put-back after `/move` (rubber-band):**
 - Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
@@ -505,7 +508,29 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   not backed up.
 - The control page opens a native modal `<dialog>` for such a backup: two radio options, none pre-selected, Restore
   disabled until one is picked, Cancel focused first. A backup of this folder keeps the old confirm box.
-- The hub's folder code is SHA-256 of `installId|folder path` (first 16 hex digits). Taking the backup's install id
-  gives the same code only when the new folder has the same absolute path; a folder at another path reports another
-  code even with the same install id.
+- The install-id choice also decides `save/developer-hub.json` (the hub state for this server: report times, the last
+  licence request with the host's name and contact, withdrawn licences, the error-report key, the hub's folder-limit
+  switch, the hub-unreachable dates). `ControlOperations.IdentityFileNames` = `install-id`, `developer-hub.json`:
+  `KeepThisFolder` skips both, `TakeBackup` writes both. Other save files were checked (`host-settings.json`,
+  `hnmo-state.json`, `setup-complete.json`, `license.hnmo`, the website/game data files, `keys/`): they are data or
+  settings, not the server's identity, and come over either way. The restore log line says "install id and hub state".
+- Folder code (owner, 13 Dec 2026): from 1.0.6 it is the first 16 hex digits of SHA-256 of the install id alone
+  (`FolderIdentity.CodeOf(installId)`); up to 1.0.5 it was SHA-256 of `installId|folder path`
+  (`FolderIdentity.LegacyCodeOf`). So "move the server here" is the same server for the hub and the licence's folder
+  limit at any path. The launcher computes no folder code (only the server programs do, in `Program.StartFolderSeat`).
+- Two folders with the same install id (a copy, or a moved server whose old folder still runs) now have one code: on
+  one computer they share one seat file, and the hub sees one folder. Accepted by the owner.
+- Upgrade from 1.0.4/1.0.5 without using a second folder slot: the server sends `folder` (new code) and `legacyFolder`
+  (old code) in the setup and weekly reports (`DeveloperHub.LegacyFolderCode`). The hub (hnmobug PR #44, draft) drops
+  the computer's `legacyFolder` entry when it notes the new code, and carries on the weekly and bug report gaps from the
+  old last-sent key. Without it the upgraded folder would count twice on the hub for up to 14 days (`ACTIVE_DAYS`); old
+  servers send only `folder` and are noted as before. Locally `FolderSeats` (given the legacy code) takes over the
+  still-live seat file `<machine>.<old code>.seat` the 1.0.5 run left (keeps its `since`, deletes it) and doesn't count
+  it as another folder; before, the upgraded folder would wait up to 2 minutes behind its own old seat when one folder
+  is allowed.
+
+**Follow-ups:**
+- Remove the old copy (`server/data-protection-keys`) in a release after 1.0.7, once rollback past 1.0.6 is no longer
+  supported. Until then it is kept on purpose.
+- Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
 

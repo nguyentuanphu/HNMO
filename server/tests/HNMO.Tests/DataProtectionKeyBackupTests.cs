@@ -196,6 +196,14 @@ public class DataProtectionKeyBackupTests
         Assert.That(() => ControlOperations.RestoreBackupZip(target, backupName), Throws.TypeOf<InstallIdChoiceRequiredException>());
         Assert.That(File.Exists(Path.Combine(target, "hnmo-state.json")), Is.False, "nothing restored");
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(NewInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
+    }
+
+    /// <summary>The identity files are the install id and the hub's state; nothing else is held back.</summary>
+    [Test]
+    public void TheIdentityFilesAreTheInstallIdAndTheHubState()
+    {
+        Assert.That(ControlOperations.IdentityFileNames, Is.EquivalentTo(new[] { "install-id", "developer-hub.json" }));
     }
 
     /// <summary>"Move the server here": the folder takes the backup's install id; the log says so.</summary>
@@ -207,6 +215,7 @@ public class DataProtectionKeyBackupTests
         ControlOperations.RestoreBackupZip(target, backupName, InstallIdChoice.TakeBackup);
 
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(OldInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("old server"), "the hub state follows the identity");
         Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"));
         Assert.That(File.ReadAllText(Path.Combine(target, ControlOperations.RestoreLogRelativePath)), Does.Contain("take the backup's install id"));
     }
@@ -220,6 +229,7 @@ public class DataProtectionKeyBackupTests
         ControlOperations.RestoreBackupZip(target, backupName, InstallIdChoice.KeepThisFolder);
 
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(NewInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"), "this folder's hub state stays");
         Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"));
         Assert.That(File.ReadAllText(Path.Combine(target, ControlOperations.RestoreLogRelativePath)), Does.Contain("keep this folder's install id"));
     }
@@ -279,8 +289,10 @@ public class DataProtectionKeyBackupTests
     {
         var old = this.SaveWithInstallId("old", OldInstallId);
         File.WriteAllText(Path.Combine(old, "hnmo-state.json"), "{\"old\":true}");
+        File.WriteAllText(Path.Combine(old, HubFolderLimits.StateFileName), "{\"HostName\":\"old server\"}");
         var backup = ControlOperations.CreateBackupZip(old);
         var target = this.SaveWithInstallId("this", NewInstallId);
+        File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
         File.Copy(Path.Combine(old, "backups", backup.FileName), Path.Combine(target, "backups", backup.FileName));
         return (backup.FileName, target);
     }

@@ -24,6 +24,15 @@ public static class ControlOperations
     /// </summary>
     public const string HostSetupTokenFileName = "host-setup.token";
 
+    /// <summary>
+    /// The files of the save folder that make up the server's identity: the install id (the folder code for the hub and the
+    /// licence's folder limit) and the hub's state for this server (<c>developer-hub.json</c>: report times, the last licence
+    /// request with the host's name and contact, withdrawn licences, the error-report key, the folder-limit switch). A
+    /// restore from another folder writes them only when the host takes the backup's identity
+    /// (<see cref="InstallIdChoice.TakeBackup"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> IdentityFileNames = [FolderIdentity.InstallIdFileName, HubFolderLimits.StateFileName];
+
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
 
@@ -203,9 +212,9 @@ public static class ControlOperations
                     continue;
                 }
 
-                if (!takeInstallId && rel.Equals(FolderIdentity.InstallIdFileName, StringComparison.OrdinalIgnoreCase))
+                if (!takeInstallId && IdentityFileNames.Contains(rel, StringComparer.OrdinalIgnoreCase))
                 {
-                    // The host keeps this folder's own install id: only the data comes over.
+                    // The host keeps this folder's own identity: only the data comes over.
                     continue;
                 }
 
@@ -516,8 +525,8 @@ public static class ControlOperations
         var what = !origin.FromOtherFolder
             ? "backup of this folder; install id unchanged"
             : choice == InstallIdChoice.TakeBackup
-                ? "backup from another HNMO folder; the host chose to take the backup's install id (the server moved here)"
-                : "backup from another HNMO folder; the host chose to keep this folder's install id (only the data came over)";
+                ? "backup from another HNMO folder; the host chose to take the backup's install id and hub state (the server moved here)"
+                : "backup from another HNMO folder; the host chose to keep this folder's install id and hub state (only the data came over)";
         var line = $"{FormatSydneyTime(DateTimeOffset.UtcNow)} (Sydney) restored {backupFileName}: {what}.{Environment.NewLine}";
         try
         {
