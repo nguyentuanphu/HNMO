@@ -732,4 +732,16 @@ Level: {2} - {3}</value>
   <data name="PageHelpHintStatus" xml:space="preserve"><value>This disabled control shows status and does not perform an action.</value></data>
   <data name="PageHelpHintSave" xml:space="preserve"><value>Save the changes currently shown in this editor.</value></data>
   <data name="PageHelpHintCreate" xml:space="preserve"><value>Start creating a new entry on this page.</value></data>
+  <data name="TypeaheadNoResults" xml:space="preserve">
+    <value>No results found</value>
+  </data>
+  <data name="MapEditorSpawnsWithoutMonster" xml:space="preserve">
+    <value>Cannot save: {0} spawn(s) have no monster assigned ({1}).</value>
+  </data>
+  <data name="MapEditorSaveFailed" xml:space="preserve">
+    <value>Save failed. Please retry.</value>
+  </data>
+  <data name="LookupFieldNoStringParsing" xml:space="preserve">
+    <value>{0} does not support string-based value parsing.</value>
+  </data>
 </root>

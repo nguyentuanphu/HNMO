@@ -20,7 +20,7 @@
         <div class="row g-2 align-items-end">
             <div class="col-md-8">
                 <label class="form-label form-label-sm" for="it-search">@L("Serial (UUID), whole character name, or whole account login", "Serial (UUID), đúng tên nhân vật, hoặc đúng tên tài khoản")</label>
-                <input id="it-search" class="form-control form-control-sm" @bind="this._query" placeholder="e.g. 00000000-... or Hero" />
+                <input id="it-search" class="form-control form-control-sm" @bind="this._query" placeholder="@HNMO.Web.AdminPanel.Properties.Resources.ItemTraceSearchPlaceholder" />
             </div>
             <div class="col-md-4">
                 <button type="button" id="it-search-btn" class="btn btn-primary btn-sm"
@@ -41,7 +41,7 @@
                 {
                     <div class="border rounded p-2 mb-3">
                         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-                            <strong>Serial: <code>@trace.Serial</code></strong>
+                            <strong>@HNMO.Web.AdminPanel.Properties.Resources.ItemTraceSerialLabel <code>@trace.Serial</code></strong>
                             @if (trace.Origin is { } o)
                             {
                                 <span class="badge bg-secondary">@o.SourceKind — @o.ItemName +@o.Level</span>
@@ -66,7 +66,7 @@
                                 }
                                 @if (origin.GiftId is { } gid)
                                 {
-                                    <span> · GiftId: <code>@gid</code></span>
+                                    <span> · @HNMO.Web.AdminPanel.Properties.Resources.ItemTraceGiftIdLabel <code>@gid</code></span>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(origin.Reason))
                                 {
@@ -156,7 +156,7 @@
                     <ul class="mb-0 mt-1">
                         @foreach (var m in scan.Missing.Take(200))
                         {
-                            <li>@m.ItemName +@m.Level (@m.OwnerAccount / @m.OwnerCharacter) — Serial: <code>@(m.Serial?.ToString() ?? "null")</code></li>
+                            <li>@m.ItemName +@m.Level (@m.OwnerAccount / @m.OwnerCharacter) — @HNMO.Web.AdminPanel.Properties.Resources.ItemTraceSerialLabel <code>@(m.Serial?.ToString() ?? "null")</code></li>
                         }
                     </ul>
                 </div>

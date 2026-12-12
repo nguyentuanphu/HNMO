@@ -104,7 +104,7 @@ else if (this._configuration is { } cfg)
 
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <span class="fw-semibold">@L("Recent Alert Dispatches", "Lịch Sử Gửi Thông Báo") (Sydney Time)</span>
+            <span class="fw-semibold">@L("Recent Alert Dispatches", "Lịch Sử Gửi Thông Báo") @HNMO.Web.AdminPanel.Properties.Resources.SydneyTimeSuffix</span>
             <span class="badge bg-info text-dark">@L("Active Browsers:", "Trình duyệt đã bật:") @this._subscriberCount</span>
         </div>
         @if (this._logs.Count == 0)
@@ -119,7 +119,7 @@ else if (this._configuration is { } cfg)
                         <tr>
                             <th>@L("Time (Sydney)", "Thời Gian (Sydney)")</th>
                             <th>@L("Title", "Tiêu Đề")</th>
-                            <th>@L("Web Push", "Web Push")</th>
+                            <th>@L("Web Push", "Thông báo đẩy (Web Push)")</th>
                             <th>@L("Discord", "Discord")</th>
                         </tr>
                     </thead>
