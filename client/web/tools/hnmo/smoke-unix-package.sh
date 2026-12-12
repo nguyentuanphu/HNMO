@@ -73,6 +73,13 @@ cleanup() {
   exit "$result"
 }
 
+# An unpacked folder instead of the .deb (a per-OS linux package, I7): started in place with its own start-hnmo.sh.
+folder_mode=
+if [ "$os" != Darwin ] && [ -f "$artifacts/HNMO/start-hnmo.sh" ]; then
+  folder="$artifacts/HNMO"
+  folder_mode=1
+fi
+
 # Do not attach cleanup to an already existing user installation.
 if [ "$os" = Darwin ]; then check fresh-user-folder test ! -e "$folder"; fi
 trap cleanup EXIT
@@ -85,6 +92,8 @@ if [ "$os" = Darwin ]; then
   # "off", so the test machine doesn't report to the real hub as a host) through launchd.
   if [ -n "${HNMO_DEVELOPER_HUB+set}" ]; then check configure-developer-hub launchctl setenv HNMO_DEVELOPER_HUB "$HNMO_DEVELOPER_HUB"; fi
   check open-finder-app open "$scratch/Start HNMO.app"
+elif [ -n "$folder_mode" ]; then
+  check launch-folder "$folder/start-hnmo.sh"
 else
   check extract-linux-package dpkg-deb -x "$artifacts/HNMO-linux.deb" "$scratch/package"
   check validate-desktop-file desktop-file-validate "$scratch/package/usr/share/applications/hnmo.desktop"

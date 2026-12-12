@@ -344,6 +344,120 @@ public class SignedUpdateTests
     }
 
     [Test]
+    public async Task AnUpdateWhoseInstallerStoppedBeforeTheNewVersionRanIsUndoneAtTheNextStartAsync()
+    {
+        // SF1: the installer put the new version in place, started it and was killed (or the computer restarted) while it
+        // waited to see it run. The next start must put the old version back, although the installation itself was complete.
+        var key = TestKey.Create();
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.6", PortableFiles(), key, target: "portable");
+        var release = Release.Make("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var before = this.Snapshot(); // after the check, which keeps its state in the save folder
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+
+        // What RunAsync leaves when it dies in WaitForHnmoAsync: the marker of an installer that no longer runs (this process
+        // id with another start time, as after a restart), HNMO started, the complete installation and its journal.
+        File.WriteAllText(Path.Combine(folder, UpdateApplier.VerifyFileName), JsonSerializer.Serialize(
+            new UpdateApplier.VerifyMarker(Environment.ProcessId, 1, "1.0.6", "1.0.7", Started: true)));
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.7"));
+
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False, "the in-process undo leaves an installer's update to the installer path");
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.EqualTo(folder), "the next start finds the unconfirmed update");
+        UpdateApplier.RollBackFiles(this._root, folder);
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "the portable 1.0.6 folder is back");
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False);
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.Null, "nothing left to undo");
+    }
+
+    [Test]
+    public async Task TheNewVersionStartedByItsInstallerDoesNotRollItselfBackAndAConfirmedUpdateStaysAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var updater = this.Updater(new Hub(release), key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var folder = Path.GetDirectoryName(plan.BackupFolder)!;
+
+        // The installer (this process) still runs and waits: the new version's own start must leave everything alone.
+        UpdateApplier.WriteVerifyMarker(folder, plan, started: true);
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { }, keepJournal: true);
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.Null, "a running installer decides, not the version it started");
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+
+        // Seen running: confirmed. Nothing rolls it back afterwards, even with no installer around.
+        UpdateApplier.Confirm(plan);
+        Assert.That(File.Exists(Path.Combine(folder, "journal.jsonl")), Is.False);
+        Assert.That(File.Exists(Path.Combine(folder, UpdateApplier.VerifyFileName)), Is.False);
+        Assert.That(UpdateApplier.FindUnconfirmed(this._root), Is.Null);
+        Assert.That(UpdateApplier.RecoverInterrupted(this._root), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.3"));
+    }
+
+    [Test]
+    public void AConfirmedUpdateKeepsOneRollbackSetAndTheRunnerCopyGoesWhenNoUpdateIsInFlight()
+    {
+        var updates = Path.Combine(this._save, "updates");
+        foreach (var version in new[] { "1.0.5", "1.0.6", "1.0.7" })
+        {
+            Directory.CreateDirectory(Path.Combine(updates, version, "backup", "server"));
+            File.WriteAllText(Path.Combine(updates, version, "backup", "server", "app.dll"), version);
+        }
+
+        var plan = new UpdatePlan(this._root, "1.0.6", "1.0.7", Path.Combine(updates, "1.0.7", "files"), Path.Combine(updates, "1.0.7", "backup"), [], [], null, 1, 2);
+        var (_, oldBackups) = UpdateApplier.Confirm(plan);
+        Assert.That(oldBackups, Is.EqualTo(2));
+        Assert.That(Directory.Exists(Path.Combine(updates, "1.0.5", "backup")), Is.False);
+        Assert.That(Directory.Exists(Path.Combine(updates, "1.0.6", "backup")), Is.False);
+        Assert.That(File.Exists(Path.Combine(updates, "1.0.7", "backup", "server", "app.dll")), Is.True, "the one rollback set kept");
+
+        var copy = Path.Combine(updates, "runner", "dotnet");
+        Directory.CreateDirectory(copy);
+        File.WriteAllText(Path.Combine(copy, "dotnet.exe"), "muxer");
+        File.WriteAllText(Path.Combine(updates, "runner", "HNMO.dll"), "installer");
+        var inFlight = new UpdatePlan(this._root, "1.0.7", "1.0.8", Path.Combine(updates, "1.0.8", "files"), Path.Combine(updates, "1.0.8", "backup"), [], [], null, 1, 2);
+        UpdateApplier.WriteVerifyMarker(Path.Combine(updates, "1.0.8"), inFlight, started: true);
+        Assert.That(UpdateApplier.CleanUpRunnerRuntime(this._root), Is.False, "the installer of an update in flight runs on it");
+        Assert.That(File.Exists(Path.Combine(copy, "dotnet.exe")), Is.True);
+        File.Delete(Path.Combine(updates, "1.0.8", UpdateApplier.VerifyFileName));
+        Assert.That(UpdateApplier.CleanUpRunnerRuntime(this._root), Is.True);
+        Assert.That(Directory.Exists(copy), Is.False);
+        Assert.That(File.Exists(Path.Combine(updates, "runner", "HNMO.dll")), Is.True, "only the runtime copy goes");
+    }
+
+    [Test]
+    public void TheWindowsX64PackageFitsWindowsOnArm64()
+    {
+        Assert.That(UpdatePaths.Fits("windows", "x64", "windows", System.Runtime.InteropServices.Architecture.Arm64), Is.True, "x64 emulation");
+        Assert.That(UpdatePaths.Fits("windows", "x64", "windows", System.Runtime.InteropServices.Architecture.X64), Is.True);
+        Assert.That(UpdatePaths.Fits("linux", "x64", "linux", System.Runtime.InteropServices.Architecture.Arm64), Is.False, "no emulation assumed on Linux");
+        Assert.That(UpdatePaths.Fits("windows", "x64", "linux", System.Runtime.InteropServices.Architecture.X64), Is.False);
+        Assert.That(UpdatePaths.Fits("windows", "arm64", "windows", System.Runtime.InteropServices.Architecture.X64), Is.False);
+        Assert.That(UpdatePaths.Fits("macos", "multi", "macos", System.Runtime.InteropServices.Architecture.Arm64), Is.True);
+        Assert.That(UpdatePaths.Fits("macos", "multi", "windows", System.Runtime.InteropServices.Architecture.Arm64), Is.False);
+        Assert.That(UpdatePaths.Fits("portable", "multi", "linux", System.Runtime.InteropServices.Architecture.Arm64), Is.True);
+    }
+
+    [Test]
+    public void TheInstallerDropsEveryRuntimeOverride()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["DOTNET_ROOT"] = "a", ["DOTNET_ROOT_X64"] = "b", ["DOTNET_ROOT_ARM64"] = "c", ["PATH"] = "keep",
+        };
+        HnmoUpdater.RemoveRuntimeOverrides(environment);
+        Assert.That(environment.Keys, Is.EquivalentTo(new[] { "PATH" }));
+    }
+
+    [Test]
     public async Task AWithdrawnOfferClearsTheAvailableBuildAsync()
     {
         var key = TestKey.Create();

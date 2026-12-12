@@ -25,7 +25,8 @@
 # packageTarget; its signature when it has one, required when HNMO_REQUIRE_SIGNED_RELEASE=1 or when the main folder is
 # signed), its files go to files/<sha256> with the others, and its manifest (and signature) is stored as
 # releases/<version>/manifest-<target>.json(.sig), all of them before manifest.json, under the same write-once rule.
-# HNMO_REQUIRE_PER_OS=1 (the release job) makes a missing one fail before anything is written.
+# HNMO_REQUIRE_PER_OS=1 makes a missing one fail before anything is written. Without it (1.0.6: the release job passes
+# the repository variable HNMO_REQUIRE_PER_OS, unset until 1.0.7) a release without them goes on with a warning.
 #
 # Exit codes: 0 done, 2 usage or secrets, 3 version_conflict, 4 the build and its manifest disagree, 5 signature missing
 # or invalid, 1 any other failure.
@@ -66,6 +67,9 @@ for os_target in win-x64 macos linux-x64 linux-arm64; do
     echo "::error::HNMO_REQUIRE_PER_OS=1 and the $os_target package ($downloads/per-os/$os_target/HNMO) is missing. Nothing was written."; exit 2
   fi
 done
+if [ "${#per_os[@]}" -lt 4 ]; then
+  echo "::warning::Per-OS packages in this release: ${per_os[*]:-none} (of win-x64 macos linux-x64 linux-arm64); a host whose system has none keeps updating its folder as it is."
+fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
 r2() { "$AWS_BIN" "$@" --endpoint-url "$endpoint"; }

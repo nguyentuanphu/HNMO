@@ -31,9 +31,37 @@ if (args.Length >= 2 && args[0] == "--apply-update")
     return;
 }
 
+// The installer that puts back the version from before an update never confirmed running (started below, SF1).
+if (args.Length >= 2 && args[0] == "--roll-back")
+{
+    var waitPid = args.Length >= 4 && args[2] == "--wait-pid" && int.TryParse(args[3], out var pid) ? pid : 0;
+    Environment.ExitCode = await UpdateApplier.RollBackUnconfirmedAsync(args[1], waitPid).ConfigureAwait(false);
+    return;
+}
+
+var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+
+// An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
+// for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
+// new version started by a running installer is left alone: the installer decides.
+if (!isToolCommand && UpdateApplier.FindUnconfirmed(hnmoFolder) is { } unconfirmed && UpdateApplier.TryStartRollBack(hnmoFolder, unconfirmed))
+{
+    Console.WriteLine("An update was never confirmed running: HNMO goes back to the version from before it and starts again.");
+    return;
+}
+
 // An update whose installer stopped half-way (killed, power cut): its journal puts the old files back before anything
 // starts (Updater.cs). Nothing happens in a folder without save/updates.
-UpdateApplier.RecoverInterrupted(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")));
+UpdateApplier.RecoverInterrupted(hnmoFolder);
+if (!isToolCommand)
+{
+    // The installer's copy of the runtime goes once no update is in flight, or once the installer that started this ends (SF5).
+    if (!UpdateApplier.CleanUpRunnerRuntime(hnmoFolder))
+    {
+        _ = Task.Run(() => UpdateApplier.CleanUpRunnerRuntimeAfterInstallerAsync(hnmoFolder));
+    }
+}
 
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).
 if (HostAccountCliArguments.IsHostAccountCommand(args))

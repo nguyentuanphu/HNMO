@@ -90,7 +90,7 @@ internal sealed class HnmoUpdater
     /// Gets the per-OS package target of this computer (I7): the one the update check names, and the only one a portable
     /// folder may move to.
     /// </summary>
-    /// <returns>win-x64, macos (one package for Apple silicon and Intel), linux-arm64 or linux-x64.</returns>
+    /// <returns>win-x64 (also on Windows on ARM64, which runs it through x64 emulation), macos (one package for Apple silicon and Intel), linux-arm64 or linux-x64.</returns>
     public static string CurrentHostTarget()
     {
         if (OperatingSystem.IsWindows())
@@ -913,7 +913,7 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, planFile, Environment.ProcessId);
+            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId);
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -1041,7 +1041,7 @@ internal sealed class HnmoUpdater
         return Convert.ToHexString(await SHA256.HashDataAsync(stream).ConfigureAwait(false)).ToLowerInvariant();
     }
 
-    private static void CopyFolder(string from, string to)
+    internal static void CopyFolder(string from, string to)
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
@@ -1089,21 +1089,34 @@ internal sealed class HnmoUpdater
         return Path.Combine(copy, Path.GetFileName(host));
     }
 
-    private static void StartRunner(string host, string runner, string planFile, int processId)
+    internal static void StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId)
     {
         var isDotnetHost = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var start = isDotnetHost
             ? new ProcessStartInfo(host) { ArgumentList = { Path.Combine(runner, "HNMO.dll") } }
             : new ProcessStartInfo(Path.Combine(runner, Path.GetFileName(host)));
-        start.Environment.Remove("DOTNET_ROOT"); // the installer's own runtime copy, not one named for HNMO
-        start.ArgumentList.Add("--apply-update");
-        start.ArgumentList.Add(planFile);
+        RemoveRuntimeOverrides(start.Environment); // the installer's own runtime copy, not one named for HNMO
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
         start.ArgumentList.Add("--wait-pid");
         start.ArgumentList.Add(processId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         start.WorkingDirectory = runner;
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         Process.Start(start);
+    }
+
+    /// <summary>Takes away the variables that would point the installer at another .NET runtime than its own copy.</summary>
+    /// <param name="environment">The installer's environment.</param>
+    internal static void RemoveRuntimeOverrides(IDictionary<string, string?> environment)
+    {
+        foreach (var name in new[] { "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64", "DOTNET_ROOT_X86", "DOTNET_ROOT(x86)" })
+        {
+            environment.Remove(name);
+        }
     }
 
     private void ReadLastResult()
@@ -1153,27 +1166,31 @@ internal static class UpdateApplier
         await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
         await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
 
+        // Until the new version is seen running, the journal stays and a marker names this installer: if the installer
+        // stops (killed, power cut) before it confirms the new version, the next start puts the old version back (SF1).
+        var updateFolder = Path.GetDirectoryName(plan.BackupFolder)!;
+        WriteVerifyMarker(updateFolder, plan, started: false);
         List<(string Target, string? Backup)> moved;
         try
         {
-            moved = ApplyFiles(plan, UpdateTrust.Embedded, Log);
+            moved = ApplyFiles(plan, UpdateTrust.Embedded, Log, keepJournal: true);
             Log($"Installed {plan.Copies.Count} files, took away {plan.Removes.Count}. Starting HNMO {plan.ToVersion}.");
         }
         catch (Exception ex)
         {
             Log($"Installing failed ({ex.Message}): the old files are back.");
+            DeleteVerifyState(updateFolder);
             StartHnmo(plan.Root);
             WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} couldn't be installed ({ex.Message}); HNMO {plan.FromVersion} runs as before.");
             return 1;
         }
 
+        WriteVerifyMarker(updateFolder, plan, started: true);
         StartHnmo(plan.Root);
         if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false))
         {
-            // The folders the update emptied (a portable folder that became per-OS: runtime/<other system>/...) go too, once
-            // the new version runs (a rollback before this point needs none of them: it moves files back into place).
-            var pruned = PruneEmptyFolders(plan.Root, plan.Removes);
-            Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}");
+            var (pruned, oldBackups) = Confirm(plan);
+            Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}{(oldBackups > 0 ? $" {oldBackups} older backup(s) taken away." : string.Empty)}");
             WriteResult(saveDir, "done", $"Updated to HNMO {plan.ToVersion}.");
             return 0;
         }
@@ -1182,6 +1199,7 @@ internal static class UpdateApplier
         Log($"HNMO {plan.ToVersion} didn't start within {StartTimeout.TotalMinutes} minutes: going back to {plan.FromVersion}.");
         await StopHnmoAsync(plan.WebPort, saveDir).ConfigureAwait(false);
         PutBack(moved);
+        DeleteVerifyState(updateFolder);
         StartHnmo(plan.Root);
         var back = await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
         if (back && plan.BackupZip is { Length: > 0 } zip)
@@ -1192,6 +1210,292 @@ internal static class UpdateApplier
 
         WriteResult(saveDir, "rolled-back", $"HNMO {plan.ToVersion} didn't start, so HNMO {plan.FromVersion} and the save game from before the update are back. See save/logs/update.log.");
         return 2;
+    }
+
+    /// <summary>
+    /// The new version runs: the journal and the marker go (from now on nothing rolls this update back), then the folders
+    /// the update emptied (a portable folder that became per-OS: runtime/&lt;other system&gt;/...) and the backups of
+    /// older updates; the backup of this one stays, the one rollback set kept (SF5).
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The folders and the older backups taken away.</returns>
+    internal static (int Pruned, int OldBackups) Confirm(UpdatePlan plan)
+    {
+        var updateFolder = Path.GetDirectoryName(plan.BackupFolder)!;
+        DeleteVerifyState(updateFolder);
+        var pruned = PruneEmptyFolders(plan.Root, plan.Removes);
+        var oldBackups = RemoveOlderBackups(Path.Combine(plan.Root, "save"), Path.GetFileName(updateFolder));
+        return (pruned, oldBackups);
+    }
+
+    /// <summary>Takes away the backups (save/updates/&lt;version&gt;/backup) of every update but <paramref name="keepVersion"/>.</summary>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="keepVersion">The update whose backup stays.</param>
+    /// <returns>How many were taken away.</returns>
+    internal static int RemoveOlderBackups(string saveDir, string keepVersion)
+    {
+        var updates = Path.Combine(saveDir, "updates");
+        if (!Directory.Exists(updates))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var folder in Directory.EnumerateDirectories(updates))
+        {
+            var name = Path.GetFileName(folder);
+            var backup = Path.Combine(folder, "backup");
+            if (name == keepVersion || name == RunnerFolderName || !Directory.Exists(backup)
+                || File.Exists(Path.Combine(folder, JournalFileName)) || File.Exists(Path.Combine(folder, VerifyFileName)))
+            {
+                continue; // the kept set, the installer, or an update still in flight
+            }
+
+            try
+            {
+                Directory.Delete(backup, true);
+                count++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // tried again after the next update
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// The update in the HNMO folder that was installed but never confirmed running, whose installer is gone (killed, or
+    /// the computer restarted while it waited for the new version): its journal and its marker are still there (SF1). An
+    /// installer that still runs is left alone, so the new version it started never rolls itself back.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns>The update's folder (save/updates/&lt;version&gt;), or <c>null</c>.</returns>
+    public static string? FindUnconfirmed(string root)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        if (!Directory.Exists(updates))
+        {
+            return null;
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(updates))
+        {
+            var marker = ReadVerifyMarker(folder);
+            if (marker is null)
+            {
+                continue;
+            }
+
+            if (!File.Exists(Path.Combine(folder, JournalFileName)))
+            {
+                TryDelete(Path.Combine(folder, VerifyFileName)); // nothing left to undo
+                continue;
+            }
+
+            if (!IsRunning(marker.RunnerPid, marker.RunnerStartedUtcTicks))
+            {
+                return folder;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Starts an installer (a copy of this program, as for an update) that waits for this process to end and then puts back
+    /// the version from before the unconfirmed update in <paramref name="updateFolder"/>; this program can't replace its own
+    /// files while it runs. The caller ends right after.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="updateFolder">The update to undo.</param>
+    /// <returns><c>true</c> when the installer started.</returns>
+    public static bool TryStartRollBack(string root, string updateFolder)
+    {
+        try
+        {
+            var runner = Path.Combine(root, "save", "updates", RunnerFolderName);
+            if (Directory.Exists(runner))
+            {
+                Directory.Delete(runner, true);
+            }
+
+            HnmoUpdater.CopyFolder(AppContext.BaseDirectory, runner);
+            var host = HnmoUpdater.PrepareRunnerHost(runner, root, Environment.ProcessPath);
+            HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The installer started by <see cref="TryStartRollBack"/>: puts the old version back and starts it.</summary>
+    /// <param name="updateFolder">The unconfirmed update (save/updates/&lt;version&gt;).</param>
+    /// <param name="waitForProcess">The launcher that started this, which ends first.</param>
+    /// <returns>The exit code.</returns>
+    public static async Task<int> RollBackUnconfirmedAsync(string updateFolder, int waitForProcess)
+    {
+        var plan = JsonSerializer.Deserialize<UpdatePlan>(await File.ReadAllTextAsync(Path.Combine(updateFolder, "plan.json")).ConfigureAwait(false))
+            ?? throw new InvalidDataException("The update plan can't be read.");
+        var marker = ReadVerifyMarker(updateFolder);
+        var saveDir = Path.Combine(plan.Root, "save");
+        var log = Path.Combine(saveDir, "logs", "update.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        void Log(string text) => File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {text}{Environment.NewLine}");
+
+        await WaitForExitAsync(waitForProcess).ConfigureAwait(false);
+        await WaitForPortsFreeAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
+        var count = RollBackFiles(plan.Root, updateFolder);
+        Log($"The update {plan.FromVersion} → {plan.ToVersion} was never confirmed running (its installer stopped): {count} file(s) put back, starting HNMO {plan.FromVersion}.");
+        StartHnmo(plan.Root);
+        var back = await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false);
+        if (back && marker?.Started == true && plan.BackupZip is { Length: > 0 } zip)
+        {
+            // The new version may have changed the save game when it started: the one from before the update comes back.
+            var restored = await RestoreAsync(plan.WebPort, zip, saveDir).ConfigureAwait(false);
+            Log(restored ? $"The save game from before ({zip}) is back." : $"The save game from before ({zip}) couldn't be restored by itself: restore it on the control page.");
+        }
+
+        WriteResult(saveDir, "rolled-back", $"The update to HNMO {plan.ToVersion} was never confirmed running, so HNMO {plan.FromVersion} is back. See save/logs/update.log.");
+        return 0;
+    }
+
+    /// <summary>Puts back every file the journal of <paramref name="updateFolder"/> lists, then takes the journal and the marker away.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="updateFolder">The update's folder.</param>
+    /// <returns>How many journal entries were undone.</returns>
+    internal static int RollBackFiles(string root, string updateFolder)
+    {
+        var entries = ReadJournal(root, Path.Combine(updateFolder, JournalFileName));
+        PutBack(entries);
+        DeleteVerifyState(updateFolder);
+        return entries.Count;
+    }
+
+    /// <summary>
+    /// Takes away the installer's copy of the runtime (save/updates/runner/dotnet, <see cref="HnmoUpdater.PrepareRunnerHost"/>)
+    /// once no update is in flight (SF5); while one is, it is left for the installer that runs on it.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns><c>true</c> when it was taken away.</returns>
+    public static bool CleanUpRunnerRuntime(string root)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        var copy = Path.Combine(updates, RunnerFolderName, "dotnet");
+        if (!Directory.Exists(copy)
+            || Directory.EnumerateDirectories(updates).Any(d => File.Exists(Path.Combine(d, VerifyFileName)) || File.Exists(Path.Combine(d, JournalFileName))))
+        {
+            return false;
+        }
+
+        try
+        {
+            Directory.Delete(copy, true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // the installer is still finishing: the next start takes it away
+        }
+    }
+
+    /// <summary>
+    /// For the new version started by its installer: waits for that installer to end, then takes away its runtime copy
+    /// (<see cref="CleanUpRunnerRuntime"/>), so it doesn't stay until the next start.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns>The wait.</returns>
+    public static async Task CleanUpRunnerRuntimeAfterInstallerAsync(string root)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        if (!Directory.Exists(updates))
+        {
+            return;
+        }
+
+        foreach (var marker in Directory.EnumerateDirectories(updates).Select(ReadVerifyMarker).OfType<VerifyMarker>())
+        {
+            try
+            {
+                using var installer = Process.GetProcessById(marker.RunnerPid);
+                await installer.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                // gone already
+            }
+        }
+
+        await Task.Delay(2000).ConfigureAwait(false);
+        CleanUpRunnerRuntime(root);
+    }
+
+    internal const string VerifyFileName = "verify.json";
+
+    private const string RunnerFolderName = "runner";
+
+    /// <summary>The marker of an installed update not yet seen running: the installer (process id and start time) and whether HNMO was started.</summary>
+    internal sealed record VerifyMarker(int RunnerPid, long RunnerStartedUtcTicks, string FromVersion, string ToVersion, bool Started);
+
+    internal static void WriteVerifyMarker(string updateFolder, UpdatePlan plan, bool started)
+    {
+        using var self = Process.GetCurrentProcess();
+        Directory.CreateDirectory(updateFolder);
+        var marker = new VerifyMarker(self.Id, self.StartTime.ToUniversalTime().Ticks, plan.FromVersion, plan.ToVersion, started);
+        var path = Path.Combine(updateFolder, VerifyFileName);
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(marker));
+        File.Move(path + ".tmp", path, true);
+    }
+
+    internal static VerifyMarker? ReadVerifyMarker(string updateFolder)
+    {
+        try
+        {
+            var path = Path.Combine(updateFolder, VerifyFileName);
+            return File.Exists(path) ? JsonSerializer.Deserialize<VerifyMarker>(File.ReadAllText(path)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether the process with this id is the one that started at that time (an id is used again after a restart).</summary>
+    /// <param name="processId">The id.</param>
+    /// <param name="startedUtcTicks">Its start time.</param>
+    /// <returns><c>true</c> if it still runs.</returns>
+    internal static bool IsRunning(int processId, long startedUtcTicks)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited && Math.Abs(process.StartTime.ToUniversalTime().Ticks - startedUtcTicks) < TimeSpan.TicksPerSecond;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    private static void DeleteVerifyState(string updateFolder)
+    {
+        TryDelete(Path.Combine(updateFolder, JournalFileName));
+        TryDelete(Path.Combine(updateFolder, VerifyFileName));
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // left; the next start tries again
+        }
     }
 
     /// <summary>Gets or sets the wait between two tries to replace a locked file (tests shorten it).</summary>
@@ -1276,8 +1580,9 @@ internal static class UpdateApplier
     /// <param name="plan">The plan.</param>
     /// <param name="trust">The signing keys.</param>
     /// <param name="log">The log.</param>
+    /// <param name="keepJournal">Keep the journal after a complete installation (the installer takes it away once the new version runs).</param>
     /// <returns>What was moved (for a rollback when the new version doesn't start).</returns>
-    internal static List<(string Target, string? Backup)> ApplyFiles(UpdatePlan plan, UpdateTrust trust, Action<string> log)
+    internal static List<(string Target, string? Backup)> ApplyFiles(UpdatePlan plan, UpdateTrust trust, Action<string> log, bool keepJournal = false)
     {
         Preflight(plan, trust);
         var journalPath = Path.Combine(Path.GetDirectoryName(plan.BackupFolder)!, JournalFileName);
@@ -1335,7 +1640,11 @@ internal static class UpdateApplier
             }
 
             journal.Dispose();
-            File.Delete(journalPath);
+            if (!keepJournal)
+            {
+                File.Delete(journalPath);
+            }
+
             return moved;
         }
         catch (Exception ex)
@@ -1363,30 +1672,11 @@ internal static class UpdateApplier
         }
 
         var undone = false;
-        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var updatesFull = Path.GetFullPath(updates).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        foreach (var journalPath in Directory.EnumerateDirectories(updates).Select(d => Path.Combine(d, JournalFileName)).Where(File.Exists))
+        foreach (var journalPath in Directory.EnumerateDirectories(updates)
+            .Where(d => !File.Exists(Path.Combine(d, VerifyFileName))) // an installer's own update: FindUnconfirmed / the installer
+            .Select(d => Path.Combine(d, JournalFileName)).Where(File.Exists))
         {
-            var entries = new List<(string Target, string? Backup)>();
-            foreach (var line in File.ReadAllLines(journalPath))
-            {
-                try
-                {
-                    var entry = JsonSerializer.Deserialize<JournalEntry>(line);
-                    // Only paths inside the folder (not the save folder) and backups inside save/updates are ever moved.
-                    if (entry is not null
-                        && Path.GetFullPath(entry.Target).StartsWith(rootFull, StringComparison.Ordinal)
-                        && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "save" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                        && (entry.Backup is null || Path.GetFullPath(entry.Backup).StartsWith(updatesFull, StringComparison.Ordinal)))
-                    {
-                        entries.Add((entry.Target, entry.Backup));
-                    }
-                }
-                catch (JsonException)
-                {
-                    // a line cut off when the installer stopped
-                }
-            }
+            var entries = ReadJournal(root, journalPath);
 
             try
             {
@@ -1409,6 +1699,42 @@ internal static class UpdateApplier
     }
 
     private const string JournalFileName = "journal.jsonl";
+
+    /// <summary>The steps of a journal; only paths inside the folder (not the save folder) and backups inside save/updates count.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="journalPath">The journal.</param>
+    /// <returns>The steps, in order.</returns>
+    private static List<(string Target, string? Backup)> ReadJournal(string root, string journalPath)
+    {
+        var entries = new List<(string Target, string? Backup)>();
+        if (!File.Exists(journalPath))
+        {
+            return entries;
+        }
+
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var updatesFull = Path.GetFullPath(Path.Combine(root, "save", "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var line in File.ReadAllLines(journalPath))
+        {
+            try
+            {
+                var entry = JsonSerializer.Deserialize<JournalEntry>(line);
+                if (entry is not null
+                    && Path.GetFullPath(entry.Target).StartsWith(rootFull, StringComparison.Ordinal)
+                    && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "save" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && (entry.Backup is null || Path.GetFullPath(entry.Backup).StartsWith(updatesFull, StringComparison.Ordinal)))
+                {
+                    entries.Add((entry.Target, entry.Backup));
+                }
+            }
+            catch (JsonException)
+            {
+                // a line cut off when the installer stopped
+            }
+        }
+
+        return entries;
+    }
 
     private static void Retry(Action action)
     {
