@@ -71,7 +71,14 @@ public sealed class MountChainEngine
     /// <param name="login">Account login name.</param>
     /// <param name="amount">Shard count.</param>
     /// <returns>Updated shard balance.</returns>
-    public int AwardShards(string login, int amount)
+    public int AwardShards(string login, int amount) => this.AwardShards(login, amount, bound: false);
+
+    /// <summary>Awards shards to <paramref name="login"/>; <paramref name="bound"/> shards (from a bound mount, K3) are counted apart.</summary>
+    /// <param name="login">Account login name.</param>
+    /// <param name="amount">Shard count.</param>
+    /// <param name="bound">Whether the shards came from a bound mount.</param>
+    /// <returns>Updated shard balance.</returns>
+    public int AwardShards(string login, int amount, bool bound)
     {
         if (string.IsNullOrWhiteSpace(login) || amount <= 0)
         {
@@ -82,6 +89,7 @@ public sealed class MountChainEngine
         this.Store.Update(data =>
         {
             var acc = GetOrCreateAccount(data, login);
+            acc.BoundShards = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards)) + (bound ? amount : 0);
             acc.Shards += amount;
             total = acc.Shards;
         });
@@ -148,15 +156,22 @@ public sealed class MountChainEngine
     /// <param name="login">Account login.</param>
     /// <param name="tier">Tier definition.</param>
     /// <param name="utcNow">Timestamp.</param>
-    public void CompleteCraft(string login, MountTierDefinition tier, DateTime utcNow)
+    /// <returns>How many bound shards (K3) the craft used: bound shards are spent first.</returns>
+    public int CompleteCraft(string login, MountTierDefinition tier, DateTime utcNow)
     {
+        var boundSpent = 0;
         this.Store.Update(data =>
         {
             var acc = GetOrCreateAccount(data, login);
+            var bound = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards));
+            boundSpent = Math.Min(bound, Math.Max(0, tier.ShardsRequired));
+            acc.BoundShards = bound - boundSpent;
             acc.Shards = Math.Max(0, acc.Shards - tier.ShardsRequired);
             acc.Unlocked.TryAdd(tier.Id, utcNow);
             acc.ActiveTierId = tier.Id;
         });
+
+        return boundSpent;
     }
 
     /// <summary>Validates salvaging one duplicate bag mount of <paramref name="tierId"/> into shards.</summary>

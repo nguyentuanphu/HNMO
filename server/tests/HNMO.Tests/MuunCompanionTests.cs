@@ -775,6 +775,45 @@ public class MuunCompanionTests
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026, only the bound part is bound): bound and free energy are kept apart and bound
+    /// energy is spent first. A level-up which spends only free energy leaves the Muun free, even while free energy
+    /// from the same pool is left.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task OnlyALevelUpSpendingBoundEnergyBindsAsync()
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync(levelUpCost: 6).ConfigureAwait(false);
+            var luki = await AddAsync(player, 212, FirstBagSlot, level: 1).ConfigureAwait(false);
+            var bound = await AddAsync(player, 214, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+            var free = await AddAsync(player, 214, (byte)(FirstBagSlot + 2), level: 1).ConfigureAwait(false);
+            var converter = await AddAsync(player, MuunCompanion.EnergyConverterNumber, (byte)(FirstBagSlot + 3), level: 0).ConfigureAwait(false);
+            converter.Durability = 4;
+            BindIf(true, bound);
+            await plugIn.Muuns.EquipAsync(player, luki.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.ConvertAsync(player, free.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.ConvertAsync(player, bound.ItemSlot).ConfigureAwait(false);
+            var state = plugIn.Muuns.LoadState(player);
+            Assert.That(state.BoundEnergy, Is.EqualTo(6), "one Muun's energy is bound");
+            Assert.That(state.Energy, Is.EqualTo(12), "the other's is free");
+
+            // The bound energy goes first: this level-up binds luki.
+            await plugIn.Muuns.LevelUpAsync(player).ConfigureAwait(false);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(luki.Serial), Is.True);
+            Assert.That(plugIn.Muuns.LoadState(player).BoundEnergy, Is.Zero);
+
+            // What is left is free energy: another Muun levelled with it stays free.
+            var other = await AddAsync(player, 212, (byte)(FirstBagSlot + 5), level: 1).ConfigureAwait(false);
+            await plugIn.Muuns.EquipAsync(player, other.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.LevelUpAsync(player).ConfigureAwait(false);
+            Assert.That(other.Level, Is.EqualTo(2));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(other.Serial), Is.False);
+        }).ConfigureAwait(false);
+    }
+
     private static async Task WithCleanTagsAsync(Func<Task> test)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();

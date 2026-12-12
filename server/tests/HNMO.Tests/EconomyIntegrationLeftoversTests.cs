@@ -275,14 +275,14 @@ public class EconomyIntegrationLeftoversTests
     }
 
     /// <summary>
-    /// K3: coins can leave the account, so bound materials are not exchanged for coins (nothing is taken); free
-    /// materials are.
+    /// K3 (owner decision 12 Dec 2026): coins can leave the account, so an exchange of bound materials is made without
+    /// its coins (the materials are taken, no coins are paid); free materials pay the coins.
     /// </summary>
     /// <param name="bound">Whether the materials are bound.</param>
     /// <returns>A task.</returns>
     [TestCase(true)]
     [TestCase(false)]
-    public async Task BoundMaterialsAreNotExchangedForCoinsAsync(bool bound)
+    public async Task BoundMaterialsAreExchangedWithoutCoinsAsync(bool bound)
     {
         HNMO.Interfaces.GiftItemRegistry.ResetForTests();
         try
@@ -295,7 +295,36 @@ public class EconomyIntegrationLeftoversTests
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
 
             Assert.That(player.Account!.WCoinC, Is.EqualTo(bound ? 0 : 7));
-            Assert.That(player.Inventory!.Items.Contains(materials), Is.EqualTo(bound), "bound materials stay in the bag");
+            Assert.That(player.Inventory!.Items.Contains(materials), Is.False, "the exchange is made");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// K3: only the bound part binds: with enough free materials in the bag, the exchange takes those (and pays its
+    /// coins), and the bound ones stay, even when they come first in the bag.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FreeMaterialsAreUsedBeforeBoundOnesAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, life, _) = await this.CreatePlayerAsync(outputWidth: 1).ConfigureAwait(false);
+            var bound = await AddAsync(player, life, FirstBagSlot, 5).ConfigureAwait(false);
+            BindIf(true, bound);
+            var free = await AddAsync(player, life, (byte)(FirstBagSlot + 1), 5).ConfigureAwait(false);
+
+            await plugIn.ExchangeAsync(player, ExchangeId).ConfigureAwait(false);
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+            Assert.That(player.Account!.WCoinC, Is.EqualTo(7));
+            Assert.That(player.Inventory!.Items.Contains(bound), Is.True, "the bound materials stay");
+            Assert.That(player.Inventory.Items.Contains(free), Is.False);
         }
         finally
         {

@@ -502,6 +502,38 @@ public class PentagramTests
         }
     }
 
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026, only the bound part is bound): an errtel keeps its own status. A free errtel put
+    /// into a bound pentagram comes out free; the pentagram stays bound.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AFreeErrtelComesOutOfABoundPentagramFreeAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (player, _, definitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+            var pentagram = await AddAsync(player, definitions.Pentagram, FirstBagSlot, PentagramElement.Water).ConfigureAwait(false);
+            BindForTest(pentagram);
+            var errtel = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Water).ConfigureAwait(false);
+            Pentagram.WriteErrtel(errtel, new ErrtelInfo(221, PentagramElement.Water, [(0, 2)]));
+
+            Assert.That(await PentagramActions.EquipAsync(player, FirstBagSlot).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            Assert.That(await PentagramActions.AttachErrtelAsync(player, (byte)(FirstBagSlot + 3), 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            PentagramActions.NextRandom = _ => 0;
+            Assert.That(await PentagramActions.RemoveErrtelAsync(player, 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+
+            var back = player.Inventory!.Items.Single(i => i.Definition == definitions.Anger);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(back.Serial), Is.False, "the errtel keeps its own status");
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(Pentagram.Worn(player)!.Serial), Is.True, "the pentagram stays bound");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>K3: a bound second errtel used in a rank-up binds the ranked-up errtel; an unbound one doesn't.</summary>
     /// <param name="bound">Whether the second errtel is bound.</param>
     /// <returns>A task.</returns>

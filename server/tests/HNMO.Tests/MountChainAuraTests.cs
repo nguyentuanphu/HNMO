@@ -248,6 +248,45 @@ public class MountChainAuraTests
         }
     }
 
+    /// <summary>
+    /// K3 (owner decision 12 Dec 2026, only the bound part is bound): bound and free shards are kept apart and bound
+    /// shards are spent first. A craft that spends some bound shards is bound; the next craft, paid with free shards
+    /// only, is free although shards were left all along.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task OnlyACraftSpendingBoundShardsBindsAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            const string login = "salvage-mixed";
+            var (plugIn, player, _) = await this.CreateAsync(login).ConfigureAwait(false);
+            player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+            player.TryAddMoney(100_000_000);
+            await AddMountAsync(player, 2, bound: true).ConfigureAwait(false);
+            await plugIn.SalvageDuplicateAsync(player, "horn-uniria").ConfigureAwait(false);
+            var boundShards = plugIn.GetEngine().Store.Read(d => d.Accounts[login].BoundShards);
+            Assert.That(boundShards, Is.GreaterThan(0));
+            plugIn.GetEngine().AwardShards(login, 6);
+
+            await plugIn.CraftTierAsync(player, "horn-uniria").ConfigureAwait(false);
+            var first = player.Inventory!.Items.Single(i => i.Definition is { Group: 13, Number: 2 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(first.Serial), Is.True);
+            Assert.That(plugIn.GetEngine().Store.Read(d => d.Accounts[login].BoundShards), Is.Zero);
+            Assert.That(plugIn.GetEngine().Store.Read(d => d.Accounts[login].Shards), Is.GreaterThan(0), "free shards are left");
+
+            await player.Inventory.RemoveItemAsync(first).ConfigureAwait(false);
+            await plugIn.CraftTierAsync(player, "horn-uniria").ConfigureAwait(false);
+            var second = player.Inventory.Items.Single(i => i.Definition is { Group: 13, Number: 2 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(second.Serial), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>K3: a bound previous-tier mount that goes into a craft makes the new mount bound.</summary>
     /// <param name="bound">Whether the previous mount is bound.</param>
     /// <returns>A task.</returns>

@@ -748,8 +748,7 @@ public sealed class S6EventsPlugIn :
         pick.Durability -= dec;
         await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(pick, true)).ConfigureAwait(false);
 
-        // K3: jewels mined with a bound pick are bound.
-        var boundPick = PlayerActions.Items.BoundItemInheritance.FindBound([pick]);
+        // K3 (owner decision 12 Dec 2026): the pick is a tool, not an input; jewels mined with a bound pick are free.
 
         var denom = Math.Max(1, cfg.MiningChanceDenominator);
         var rate = MiningSystemEngine.GetStageSuccessRate(cfg, twinkle, stage);
@@ -778,8 +777,7 @@ public sealed class S6EventsPlugIn :
                 reward.ReasonEn,
                 reward.ReasonVi,
                 cfg,
-                $"s6-mine-{Guid.NewGuid():N}",
-                boundPick).ConfigureAwait(false);
+                $"s6-mine-{Guid.NewGuid():N}").ConfigureAwait(false);
         }
 
         if (jackpot)
@@ -894,16 +892,8 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        // K3: a tier that can pay coins (which can leave the account) takes no bound tokens; free tokens are used first.
-        if (tier.Rewards.Any(r => r.Coins > 0) && S6EventsEngine.CountUnboundStackedItems(player.Inventory, group, number) < tier.RequiredCount)
-        {
-            await this.SendLocalizedBlueAsync(
-                player,
-                "Bound tokens can't be exchanged at a tier that can pay coins. Use free tokens or another tier.",
-                "Vật phẩm đã khóa không thể đổi ở mốc có thưởng xu. Hãy dùng vật phẩm chưa khóa hoặc mốc khác.").ConfigureAwait(false);
-            return false;
-        }
-
+        // K3: free tokens are used first; when bound ones went in, the items are bound and no coins are paid
+        // (DeliverRewardAsync; owner decision 12 Dec 2026).
         var (consumed, boundTokens) = await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, group, number, tier.RequiredCount).ConfigureAwait(false);
         if (!consumed)
         {
@@ -1041,11 +1031,15 @@ public sealed class S6EventsPlugIn :
         string reference,
         HNMO.Interfaces.GiftItemTag? boundSource = null)
     {
-        // K3: coins can leave the account, so a reward made from bound tokens never pays coins (the callers refuse such
-        // an exchange before anything is taken; this is the last guard).
+        // K3: coins can leave the account, so a reward made from bound tokens pays no coins; its items are bound (owner
+        // decision 12 Dec 2026: the exchange is made, only the coins are left out, and the player is told).
         if (coins > 0 && boundSource is not null)
         {
             coins = 0;
+            if (player is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
         }
 
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))

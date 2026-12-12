@@ -264,18 +264,11 @@ public sealed class SeasonNineEventsPlugIn :
         {
             var available = S6EventsEngine.CountStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber);
 
-            // K3: the mix pays coins, which can leave the account, so it takes only free trophies.
-            if (available > 0 && S6EventsEngine.CountUnboundStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber) == 0)
-            {
-                await this.SendLocalizedBlueAsync(
-                    player,
-                    "Bound Trophies of Battle can't be used in the Booty Mix, because it pays coins.",
-                    "Chiến Lợi Phẩm đã khóa không thể dùng để Hợp Thành, vì phần thưởng có xu.").ConfigureAwait(false);
-                eventArgs.HasBeenHandled = true;
-                return;
-            }
-
-            if (available > 0 && await S6EventsEngine.TryConsumeStackedItemsAsync(player, TrophyOfBattleGroup, TrophyOfBattleNumber, 1).ConfigureAwait(false))
+            // K3: a free trophy is used first; a bound one makes the jewel bound and pays no coins (DeliverRewardAsync).
+            var (trophyTaken, boundTrophy) = available > 0
+                ? await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, TrophyOfBattleGroup, TrophyOfBattleNumber, 1).ConfigureAwait(false)
+                : (false, null);
+            if (trophyTaken)
             {
                 var rate = SeasonNineEventsEngine.CalculateTrophyOfBattleMixRate(
                     available,
@@ -301,7 +294,8 @@ public sealed class SeasonNineEventsPlugIn :
                         "Trophy of Battle Booty Mix",
                         "Hợp Thành Chiến Lợi Phẩm Arca",
                         cfg,
-                        $"s9-bootymix-{Guid.NewGuid():N}").ConfigureAwait(false);
+                        $"s9-bootymix-{Guid.NewGuid():N}",
+                        boundTrophy).ConfigureAwait(false);
                     await this.SendLocalizedBlueAsync(
                         player,
                         $"Trophy of Battle Booty Mix succeeded ({rate}%)!",
@@ -754,11 +748,15 @@ public sealed class SeasonNineEventsPlugIn :
         string reference,
         HNMO.Interfaces.GiftItemTag? boundSource = null)
     {
-        // K3: coins can leave the account, so a reward made from bound tokens never pays coins (the callers refuse such
-        // an exchange before anything is taken; this is the last guard).
+        // K3: coins can leave the account, so a reward made from bound tokens pays no coins; its items are bound (owner
+        // decision 12 Dec 2026: the exchange is made, only the coins are left out, and the player is told).
         if (coins > 0 && boundSource is not null)
         {
             coins = 0;
+            if (player is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
         }
 
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))

@@ -248,12 +248,19 @@ public sealed partial class MuunCompanion
         var points = SeasonNineSystemsEngine.CalculateMuunEnergyConversionPoints(muun.Spec.MaxRank, muun.Item.Level, this.Configuration.MuunEvoPointMultiplier);
         var (muunDefinition, muunLevel) = (muun.Item.Definition!, muun.Item.Level);
         var converterSlot = converter.ItemSlot;
-        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy + points };
-
-        // K3: energy from a bound Muun or converter is marked (a saved marker per character, set before the commit), so
-        // the Muun it later levels up becomes bound: the bound value can't move into a tradable Muun.
+        // K3: energy from a bound Muun or converter is counted as bound energy (saved with the state, in the same
+        // commit), and its tag is kept in a saved marker per character for the trace. Only the bound part is bound: a
+        // level up binds the Muun only when it spends bound energy (bound energy is spent first).
         var (boundMuun, boundConverter) = (BoundItemInheritance.FindBound([muun.Item]), BoundItemInheritance.FindBound([converter]));
-        BoundItemInheritance.AddPending(BoundEnergyKey(player), BoundItemInheritance.Newest(boundMuun, boundConverter), "MuunConvert");
+        var boundSource = BoundItemInheritance.Newest(boundMuun, boundConverter);
+        var currentBound = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy));
+        var nextState = new MuunState
+        {
+            ActiveItemId = state.ActiveItemId,
+            Energy = state.Energy + points,
+            BoundEnergy = currentBound + (boundSource is null ? 0 : points),
+        };
+        BoundItemInheritance.AddPending(BoundEnergyKey(player), boundSource, "MuunConvert");
         await RemoveAsync(player, muun.Item).ConfigureAwait(false);
         await TakeOneAsync(player, converter).ConfigureAwait(false);
         var committed = await this.CommitStateAndSaveAsync(
@@ -310,11 +317,17 @@ public sealed partial class MuunCompanion
             return;
         }
 
-        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy - cost };
-
-        // K3: energy that came from a bound Muun binds the Muun it levels up (before the commit, never saved free).
+        // K3: bound energy is spent first; a level up that spends any binds the Muun (before the commit, so it's never
+        // saved free). One that spends only free energy leaves the Muun as it is.
         var energyKey = BoundEnergyKey(player);
-        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound(energyKey), [muun.Item], "MuunEnergy");
+        var boundBefore = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy));
+        var boundSpent = Math.Min(boundBefore, cost);
+        var nextState = new MuunState { ActiveItemId = state.ActiveItemId, Energy = state.Energy - cost, BoundEnergy = boundBefore - boundSpent };
+        if (boundSpent > 0)
+        {
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound(energyKey), [muun.Item], "MuunEnergy");
+        }
+
         muun.Item.Level++;
         var committed = await this.CommitStateAndSaveAsync(
             player,
@@ -329,9 +342,9 @@ public sealed partial class MuunCompanion
             return;
         }
 
-        if (nextState.Energy <= 0)
+        if (boundBefore > 0 && nextState.BoundEnergy <= 0)
         {
-            // All the energy is spent; the marker is cleared so later energy from free Muuns stays free.
+            // The bound energy is spent; the marker is closed (its trace stays).
             BoundItemInheritance.TakePending(energyKey);
         }
 
@@ -531,6 +544,7 @@ public sealed partial class MuunCompanion
             active = activeJson,
             bag,
             energy = state.Energy,
+            boundEnergy = Math.Clamp(state.BoundEnergy, 0, Math.Max(0, state.Energy)),
             stones = this.IsOn ? CountBag(player, EvolutionStoneNumber) : 0,
             converters = this.IsOn ? CountBag(player, EnergyConverterNumber) : 0,
             wizardryStones = this.IsOn ? CountBag(player, WizardryStoneNumber) : 0,

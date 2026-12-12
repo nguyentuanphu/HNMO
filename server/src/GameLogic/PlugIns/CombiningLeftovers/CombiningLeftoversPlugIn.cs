@@ -236,17 +236,11 @@ public sealed class CombiningLeftoversPlugIn :
 
         var offer = engine.Configuration.ExchangeOffers.First(o => o.Enabled && string.Equals(o.Id, offerId.Trim(), StringComparison.OrdinalIgnoreCase));
 
-        // K3: coins can leave the account (escrow, market, player shops), so bound materials are never turned into
-        // coins; item rewards of bound materials are bound.
+        // K3: coins can leave the account (escrow, market, player shops), so bound materials never pay coins: the
+        // exchange is made without its coins (owner decision 12 Dec 2026); item rewards of bound materials are bound.
+        // Free materials are picked before bound ones (ReadPlayerBag).
         var boundSource = FindBoundMaterial(player, pickedSlots);
-        if (boundSource is not null && offer.RewardCoins > 0)
-        {
-            const string boundEn = "Bound items can't be exchanged for coins. Move them out of your bag or pick another offer.";
-            const string boundVi = "Vật phẩm đã khóa không thể đổi lấy xu. Hãy cất chúng khỏi túi đồ hoặc chọn gói khác.";
-            await player.ShowBlueMessageAsync(IsVietnamese(player) ? boundVi : boundEn).ConfigureAwait(false);
-            await this.SendStateAsync(player, requested: true, ("error", boundEn, boundVi)).ConfigureAwait(false);
-            return;
-        }
+        var rewardCoins = boundSource is null ? offer.RewardCoins : 0;
 
         await RemoveBagSlotsAsync(player, pickedSlots).ConfigureAwait(false);
 
@@ -255,12 +249,12 @@ public sealed class CombiningLeftoversPlugIn :
         // writes none.
         var opId = Guid.NewGuid().ToString("N");
         var login = player.Account.LoginName;
-        if (offer.RewardCoins > 0 && Enum.IsDefined(offer.RewardCoinType))
+        if (rewardCoins > 0 && Enum.IsDefined(offer.RewardCoinType))
         {
             var grant = player.PersistenceContext.CreateNew<CashShopCoinGrant>();
             grant.AccountId = player.Account.GetId();
             grant.CoinType = offer.RewardCoinType;
-            grant.Amount = offer.RewardCoins;
+            grant.Amount = rewardCoins;
             grant.Reason = $"Surplus exchange: {offer.NameEn}";
             grant.Reference = $"leftover-ex:{login}:{offer.Id}:{opId}";
             grant.GrantedBy = "HNMO leftovers";
@@ -298,7 +292,7 @@ public sealed class CombiningLeftoversPlugIn :
             }
         }
 
-        if (await SaveAsync(player).ConfigureAwait(false) && offer.RewardCoins > 0)
+        if (await SaveAsync(player).ConfigureAwait(false) && rewardCoins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         }
@@ -318,6 +312,11 @@ public sealed class CombiningLeftoversPlugIn :
         var msgVi = deliveredAll
             ? $"Đổi thành công: {offer.NameVi}."
             : $"Đổi thành công: {offer.NameVi}. Túi đồ đầy — phần thưởng sẽ tự động giao khi túi còn chỗ.";
+        if (rewardCoins < offer.RewardCoins)
+        {
+            msgEn += " " + NoCoinsForBoundEn;
+            msgVi += " " + NoCoinsForBoundVi;
+        }
 
         await player.ShowBlueMessageAsync(IsVietnamese(player) ? msgVi : msgEn).ConfigureAwait(false);
         await this.SendStateAsync(player, requested: true, ("ok", msgEn, msgVi)).ConfigureAwait(false);
@@ -409,6 +408,10 @@ public sealed class CombiningLeftoversPlugIn :
         }
     }
 
+    // Owner decision 12 Dec 2026: an exchange of bound items is made, without its coins.
+    private const string NoCoinsForBoundEn = "No coins are given for bound items.";
+    private const string NoCoinsForBoundVi = "Vật phẩm đã khóa không được đổi ra xu.";
+
     private static bool IsVietnamese(Player player) =>
         player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
@@ -419,7 +422,12 @@ public sealed class CombiningLeftoversPlugIn :
         Func<Item, bool>? isLocked = safety is not null && !string.IsNullOrEmpty(login)
             ? item => safety.IsLocked(login, item.GetId(), DateTime.UtcNow)
             : null;
-        return CombiningLeftoversStateWriter.ReadBag(player, isLocked);
+
+        // K3: free materials first (a stable sort keeps the slot order otherwise), so bound ones are used only when
+        // there aren't enough free ones, and only then does the output become bound.
+        return CombiningLeftoversStateWriter.ReadBag(player, isLocked)
+            .OrderBy(b => HNMO.Interfaces.GiftItemRegistry.IsBound(player.Inventory?.GetItem(b.Slot)?.Serial))
+            .ToList();
     }
 
     private async ValueTask TryDeliverOwedAsync(Player player)
