@@ -199,9 +199,20 @@ else
                     <label class="form-check-label" for="kit-items-on">@Resources.MissionsOn</label>
                 </div>
                 <button type="button" class="btn btn-outline-primary btn-sm" id="kit-add-class-weapons" @onclick="this.AddStarterWeaponsForAllClasses">
-                    @L("Add a starter weapon for every class", "Thêm vũ khí khởi đầu (+3 Luck) cho mọi lớp nhân vật")
+                    @L("Add a starter weapon for every class", "Thêm vũ khí khởi đầu cho mọi lớp nhân vật")
                 </button>
             </div>
+            @if (this._weaponReport.Count > 0)
+            {
+                <div class="alert @(this._weaponReportHasProblems ? "alert-warning" : "alert-info") small py-2" role="status" id="kit-weapon-report">
+                    <ul class="mb-0 ps-3">
+                        @foreach (var line in this._weaponReport)
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                </div>
+            }
             <div class="row g-3">
                 <div class="col-lg-7">
                     <div class="table-responsive">
@@ -270,52 +281,59 @@ else
                                     </select>
                                 </div>
                             </div>
+                            @{
+                                var preview = PreviewOf(kit, this._kitItems, this._previewClassNumber);
+                            }
                             @if (!kit.Enabled)
                             {
                                 <div class="text-warning small mb-1">@L("Starter kit is currently OFF.", "Bộ quà khởi đầu đang TẮT.")</div>
                             }
-                            @{
-                                var previewItems = this.GetPreviewItemsForClass(this._previewClassNumber);
+                            @if (preview.IsEmpty)
+                            {
+                                <div class="small text-muted" id="kit-preview-nothing">@L("A new character gets nothing.", "Nhân vật mới không nhận được gì.")</div>
                             }
-                            <div class="small">
-                                @if (kit.ItemsEnabled)
-                                {
-                                    <div class="mb-1">
-                                        <span class="fw-semibold">@L("Items:", "Vật phẩm:")</span>
-                                        @if (previewItems.Count == 0)
+                            else
+                            {
+                                <div class="small">
+                                    @if (kit.ItemsEnabled)
+                                    {
+                                        <div class="mb-1">
+                                            <span class="fw-semibold">@L("Items:", "Vật phẩm:")</span>
+                                            @if (preview.Items.Count == 0)
+                                            {
+                                                <span class="text-muted">@L("None", "Không có")</span>
+                                            }
+                                            else
+                                            {
+                                                <ul class="mb-1 ps-3" id="kit-preview-items">
+                                                    @foreach (var pItem in preview.Items)
+                                                    {
+                                                        <li>@this.FormatKitItemSummary(pItem)</li>
+                                                    }
+                                                </ul>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="d-flex flex-wrap gap-3 text-muted">
+                                        @if (preview.Zen > 0)
                                         {
-                                            <span class="text-muted">@L("None", "Không có")</span>
+                                            <span id="kit-preview-zen">Zen: <strong>@preview.Zen.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
                                         }
-                                        else
+                                        @if (preview.Coins > 0)
                                         {
-                                            <ul class="mb-1 ps-3">
-                                                @foreach (var pItem in previewItems)
-                                                {
-                                                    <li>@this.FormatKitItemSummary(pItem)</li>
-                                                }
-                                            </ul>
+                                            <span id="kit-preview-coins">@kit.CoinType: <strong>@preview.Coins.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
+                                        }
+                                        @if (preview.Points > 0)
+                                        {
+                                            <span id="kit-preview-points">@Resources.OnboardingKitPoints: <strong>@preview.Points</strong></span>
+                                        }
+                                        @if (preview.BuffMinutes > 0)
+                                        {
+                                            <span id="kit-preview-buff">@Resources.OnboardingKitBuff: <strong>@preview.BuffMinutes @L("min", "phút")</strong></span>
                                         }
                                     </div>
-                                }
-                                <div class="d-flex flex-wrap gap-3 text-muted">
-                                    @if (kit.ZenEnabled && kit.Zen > 0)
-                                    {
-                                        <span>Zen: <strong>@kit.Zen.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
-                                    }
-                                    @if (kit.CoinsEnabled && kit.Coins > 0)
-                                    {
-                                        <span>@kit.CoinType: <strong>@kit.Coins.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
-                                    }
-                                    @if (kit.PointsEnabled && kit.LevelUpPoints > 0)
-                                    {
-                                        <span>@Resources.OnboardingKitPoints: <strong>@kit.LevelUpPoints</strong></span>
-                                    }
-                                    @if (kit.ExperienceBuff.Enabled)
-                                    {
-                                        <span>@Resources.OnboardingKitBuff: <strong>@kit.ExperienceBuff.Minutes @L("min", "phút")</strong></span>
-                                    }
                                 </div>
-                            </div>
+                            }
                         </div>
                     </div>
                 </div>

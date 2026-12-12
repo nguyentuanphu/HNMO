@@ -208,7 +208,17 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         var engine = this.GetEngine();
         var character = player.SelectedCharacter!;
         engine.See(characterId, login, character.Name, character.CreateDate, player.Level, DateTime.UtcNow);
-        var kit = engine.TakeStarterKit(characterId, login, ClassOf(player), DateTime.UtcNow);
+        OnboardingOwedReward? kit = null;
+        try
+        {
+            kit = engine.TakeStarterKit(characterId, login, ClassOf(player), DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            // The claim row could not be written (the database is down): no kit now; the next login tries again.
+            player.Logger.LogWarning(ex, "Onboarding: the starter kit of {Player} could not be claimed.", player);
+        }
+
         if (kit is not null)
         {
             player.Logger.LogInformation("Onboarding: {Player} gets the starter kit.", player);
@@ -497,7 +507,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             await existing.DisposeAsync().ConfigureAwait(false);
         }
 
-        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(reward.BuffMinutes), effectDefinition, boosts)).ConfigureAwait(false);
+        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(reward.BuffMinutes), effectDefinition, boosts) { KeepsAcrossLogout = true }).ConfigureAwait(false);
     }
 
     private bool Wants(Player player, OnboardingStepKind kind) => this._current.TryGetValue(player, out var current) && current == kind;

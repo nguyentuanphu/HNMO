@@ -31,6 +31,21 @@ public enum OnboardingStatus
 }
 
 /// <summary>
+/// The result of <see cref="OnboardingStore.TryClaim"/>.
+/// </summary>
+public enum OnboardingClaim
+{
+    /// <summary>The key was free; it's claimed now.</summary>
+    Claimed,
+
+    /// <summary>The key was claimed before by the same holder.</summary>
+    HeldBySame,
+
+    /// <summary>The key is claimed by another holder.</summary>
+    HeldByOther,
+}
+
+/// <summary>
 /// Keeps the <see cref="OnboardingStoreData"/>; with a file, it outlasts a restart of the server. All game servers of a
 /// process share one store per file (<see cref="Open"/>).
 /// </summary>
@@ -39,6 +54,7 @@ public sealed class OnboardingStore
     private const string FeatureCharacters = "onboarding.char";
     private const string FeatureAccounts = "onboarding.account";
     private const string FeatureOwed = "onboarding.owed";
+    private const string FeatureClaims = "onboarding.claim";
     private const string SectionKey = "onboarding";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, OnboardingStore> Shared = new(StringComparer.Ordinal);
@@ -48,6 +64,7 @@ public sealed class OnboardingStore
     private readonly HnmoFeatureRowSync<OnboardingCharacterState> _charSync = new();
     private readonly HnmoFeatureRowSync<OnboardingAccountState> _accSync = new();
     private readonly HnmoFeatureRowSync<List<OnboardingOwedReward>> _owedSync = new();
+    private readonly ConcurrentDictionary<string, string> _claimsInMemory = new(StringComparer.Ordinal);
     private DateTime _savedActivatedAtUtc;
     private bool _changed;
 
@@ -90,6 +107,46 @@ public sealed class OnboardingStore
 
     /// <summary>Marks the data as changed.</summary>
     public void Changed() => this._changed = true;
+
+    /// <summary>
+    /// Claims a key in the database, so that only one of several processes on the same database hands out what the key
+    /// stands for (e.g. the starter kit of a character). The claim is a row which is inserted only when its key doesn't
+    /// exist yet: the primary key (feature, scope) of the row table decides, also between two processes at the same
+    /// time. A claim is never changed or deleted.
+    /// </summary>
+    /// <remarks>
+    /// The data of this store (<see cref="Data"/>) is read once at the start, so it doesn't know what another process
+    /// handed out since; the claim does. A store without a database (memory only) belongs to one process: it keeps its
+    /// claims in memory, so that two logins at the same time in this process get the same answers as on a database.
+    /// The caller doesn't hold <see cref="Lock"/>: a claim on a database is a round trip.
+    /// </remarks>
+    /// <param name="key">The key, e.g. <c>kit|characterId</c>.</param>
+    /// <param name="holder">Who claims it, e.g. the character id.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <returns>The result.</returns>
+    public OnboardingClaim TryClaim(string key, string holder, DateTime nowUtc)
+    {
+        if (this._stateStore is null || this._rowBackend is not IHnmoVersionedRowBackend backend)
+        {
+            if (this._claimsInMemory.TryAdd(key, holder))
+            {
+                return OnboardingClaim.Claimed;
+            }
+
+            return string.Equals(this._claimsInMemory[key], holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
+        }
+
+        var payload = JsonSerializer.Serialize(new ClaimPayload(holder, nowUtc), JsonOptions);
+        var row = new HnmoFeatureRow(FeatureClaims, key, payload, nowUtc, null);
+        if (backend.TryCommit(new HnmoVersionedWrite(row, null), [], []))
+        {
+            return OnboardingClaim.Claimed;
+        }
+
+        var existing = backend.FindVersioned(FeatureClaims, key);
+        var existingHolder = existing is null ? null : JsonSerializer.Deserialize<ClaimPayload>(existing.Row.PayloadJson, JsonOptions)?.Holder;
+        return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
+    }
 
     /// <summary>
     /// Saves the data when it changed. The caller holds <see cref="Lock"/>.
@@ -144,4 +201,9 @@ public sealed class OnboardingStore
 
         return data;
     }
+
+    /// <summary>The content of a claim row.</summary>
+    /// <param name="Holder">Who holds the claim.</param>
+    /// <param name="ClaimedAtUtc">When it was claimed.</param>
+    private sealed record ClaimPayload(string Holder, DateTime ClaimedAtUtc);
 }
