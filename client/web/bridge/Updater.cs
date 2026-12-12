@@ -1506,7 +1506,7 @@ internal static class UpdateApplier
     /// <returns>The message.</returns>
     internal static string GaveUpMessage(string root, string updateFolder, VerifyMarker marker)
         => $"HNMO couldn't go back from the update to {marker.ToVersion} by itself ({marker.RollBackAttempts} tries; see save/logs/update.log), so it doesn't start. "
-            + $"To let it undo the update's files at the next start, delete {Path.GetRelativePath(root, Path.Combine(updateFolder, VerifyFileName))}; "
+            + $"To let it try again at the next start, open {Path.GetRelativePath(root, Path.Combine(updateFolder, VerifyFileName))} and set RollBackAttempts to 0; "
             + $"or put a fresh HNMO {marker.FromVersion} folder in place and copy this folder's save folder into it.";
 
     /// <summary>A start that stops because of an update it can't go back from (M2): the message goes to the logs and the update's result.</summary>
