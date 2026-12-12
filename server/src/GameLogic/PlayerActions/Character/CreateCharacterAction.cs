@@ -115,10 +115,15 @@ public class CreateCharacterAction
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
         try
         {
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            if (await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                // K4: the starting items exist only now that the character is saved.
+                ItemTraceHelper.CommitPendingOrigins(character.Inventory?.Items);
+            }
         }
         catch (Exception ex)
         {
+            ItemTraceHelper.DiscardPendingOrigins(character.Inventory?.Items);
             account.Characters.Remove(character);
             player.PersistenceContext.Detach(character);
             player.Logger.LogError(ex, "Error when trying to create character '{0}'", name);

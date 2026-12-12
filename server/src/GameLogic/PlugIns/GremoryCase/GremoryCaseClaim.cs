@@ -156,6 +156,7 @@ public static class GremoryCaseClaim
         }
 
         var activity = ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
+        GiftItemTag? giftTag = null;
         if (reward.IsGift)
         {
             // K3: the tag is written before the item exists, so a gift is never in the bag without its tag. A bound item
@@ -163,7 +164,7 @@ public static class GremoryCaseClaim
             var origin = reward.Bound ? HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(GremoryCaseService.BoundOriginKey(rewardId)) : null;
             try
             {
-                GiftItemRegistry.Register(new GiftItemTag(
+                giftTag = new GiftItemTag(
                     temporary.EnsureSerial(),
                     IsGift: true,
                     IsBound: reward.Bound,
@@ -171,7 +172,8 @@ public static class GremoryCaseClaim
                     Source: "GremoryCase",
                     GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "unknown" : reward.GrantedBy,
                     Reason: reward.Reason,
-                    CreatedAtUtc: origin?.CreatedAtUtc ?? DateTimeOffset.UtcNow));
+                    CreatedAtUtc: origin?.CreatedAtUtc ?? DateTimeOffset.UtcNow);
+                GiftItemRegistry.Register(giftTag);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -180,8 +182,9 @@ public static class GremoryCaseClaim
                 return GremoryCaseClaimError.SaveFailed;
             }
         }
-        else if (activity?.IsEnabled == true)
+        else
         {
+            // The serial is saved with the claim, so the K4 origin written after the commit names the saved item.
             temporary.EnsureSerial();
         }
 
@@ -215,6 +218,16 @@ public static class GremoryCaseClaim
         {
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             activity?.RecordGrant(player, item, "GremoryCase");
+
+            // K4: the origin is written only once the claim is committed; an uncommitted claim gives no item.
+            if (giftTag is not null)
+            {
+                ItemTraceHelper.RecordGiftOrigin(item, giftTag, account.LoginName, character.Name);
+            }
+            else
+            {
+                ItemTraceHelper.RecordOrigin(item, ItemOriginKinds.GremoryCase, $"Gremory Case reward {rewardId:N} ({reward.Source})", player);
+            }
             logger.LogInformation("Gremory Case: {Player} claimed reward {Reward} ({Item}).", player.Name, rewardId, item.Definition?.Name);
             return GremoryCaseClaimError.None;
         }

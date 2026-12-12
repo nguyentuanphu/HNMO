@@ -226,6 +226,7 @@ public class GensActions
             player.Logger.LogInformation("Player {player} claimed the gens reward.", player);
             foreach (var item in rewardItems!)
             {
+                ItemTraceHelper.RecordOrigin(item, ItemOriginKinds.Gens, "Gens rank reward", player);
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             }
         }

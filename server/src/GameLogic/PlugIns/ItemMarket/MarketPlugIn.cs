@@ -75,6 +75,8 @@ public sealed class MarketPlugIn :
             ExcellentOptions = exMask,
             NameEn = en,
             NameVi = vi,
+            Serial = item.Serial,
+            Valuable = ItemTraceHelper.IsValuable(item),
         };
     }
 
@@ -223,6 +225,7 @@ public sealed class MarketPlugIn :
         // The real item leaves the bag into a storage of its own; the listing keeps that storage's id, so the buyer
         // gets this very item with all its details. Listing, fee and move are saved together; anything failing on
         // the way puts everything back.
+        item.EnsureSerial(); // K4: the market trace follows this serial.
         var snapshot = SnapshotFromItem(item);
         var held = await HeldItems.HoldAsync(player, item).ConfigureAwait(false);
         if (held is null || held.Id == Guid.Empty)

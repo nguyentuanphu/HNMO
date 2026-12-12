@@ -106,7 +106,7 @@ public static class GameMasterActions
 
         // K3: the tag is written before the item exists, so a gift is never in the bag without its tag (tradable).
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
-        GiftItemRegistry.Register(new GiftItemTag(
+        var giftTag = new GiftItemTag(
             serial,
             IsGift: true,
             IsBound: specification.Bound ?? hostSettings.GiftBoundByDefault,
@@ -114,7 +114,8 @@ public static class GameMasterActions
             Source: "AdminPanelGiveItem",
             GrantedBy: string.IsNullOrWhiteSpace(specification.GrantedBy) ? "unknown" : specification.GrantedBy,
             Reason: specification.GrantReason ?? string.Empty,
-            CreatedAtUtc: DateTimeOffset.UtcNow));
+            CreatedAtUtc: DateTimeOffset.UtcNow);
+        GiftItemRegistry.Register(giftTag);
 
         // Persist in the player's own context, including extension slots. Never save through an offline context.
         var item = temporary.MakePersistent(player.PersistenceContext);
@@ -126,6 +127,7 @@ public static class GameMasterActions
 
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordGrant(player, item, "GameMaster");
+        ItemTraceHelper.RecordGiftOrigin(item, giftTag, player.Account?.LoginName, player.SelectedCharacter?.Name);
         return GameServerAdminResult.Success;
     }
 

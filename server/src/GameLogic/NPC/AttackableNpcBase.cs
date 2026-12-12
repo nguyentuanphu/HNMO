@@ -620,6 +620,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 item.EnsureSerial();
             }
 
+            ItemTraceHelper.RecordMonsterDrop(
+                item,
+                this.Definition.Designation.ValueInNeutralLanguage ?? string.Empty,
+                this.CurrentMap.Definition?.Name.ValueInNeutralLanguage);
+
             var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners);
             await this.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");

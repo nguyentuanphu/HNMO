@@ -268,6 +268,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         this.GetEngine().CoinsGiven(coins.Reference);
         if (result == GiftCodeCoinsResult.Given)
         {
+            // K4: the weekly gift summary counts the coins a player really got.
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow));
             foreach (var context in Contexts.Values.Append(gameContext).Distinct())
             {
                 var player = (await context.GetPlayersAsync().ConfigureAwait(false))

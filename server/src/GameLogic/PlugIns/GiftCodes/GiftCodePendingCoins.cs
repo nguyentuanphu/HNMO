@@ -30,4 +30,10 @@ public sealed class GiftCodePendingCoins
 
     /// <summary>Gets or sets the reason in the coins history.</summary>
     public string Reason { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the code the player entered (K4 claim audit).</summary>
+    public string? Code { get; set; }
+
+    /// <summary>Gets or sets the admin who saved the code, if known (K4 claim audit).</summary>
+    public string? GrantedBy { get; set; }
 }

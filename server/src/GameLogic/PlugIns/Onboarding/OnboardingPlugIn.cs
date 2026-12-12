@@ -465,6 +465,11 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
 
         foreach (var item in added)
         {
+            ItemTraceHelper.RecordOrigin(
+                item,
+                string.Equals(reward.Kind, "starterKit", StringComparison.OrdinalIgnoreCase) || string.Equals(reward.Kind, "kit", StringComparison.OrdinalIgnoreCase) ? HNMO.Interfaces.ItemOriginKinds.StarterKit : HNMO.Interfaces.ItemOriginKinds.Event,
+                $"Onboarding {reward.Kind}: {reward.TitleEn}",
+                player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
 

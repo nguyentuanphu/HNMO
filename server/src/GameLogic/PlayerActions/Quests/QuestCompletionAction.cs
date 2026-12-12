@@ -147,12 +147,14 @@ public class QuestCompletionAction
                 if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
                 {
                     activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
+                    ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
                     await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
                 }
                 else if (player.CurrentMap is { } currentMap)
                 {
                     await currentMap.AddAsync(new DroppedItem(item, player.Position, currentMap, player, player.GetAsEnumerable())).ConfigureAwait(false);
                     activity?.RecordGrant(player, item, $"Quest={quest.Name.ValueInNeutralLanguage}");
+                    ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Quest, quest.Name.ValueInNeutralLanguage ?? string.Empty, player);
                 }
                 else
                 {

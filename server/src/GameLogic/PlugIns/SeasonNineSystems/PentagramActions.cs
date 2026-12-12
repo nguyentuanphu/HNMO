@@ -267,6 +267,7 @@ public static class PentagramActions
                 return PentagramActionResult.Broken;
             }
 
+            ItemTraceHelper.RecordOrigin(errtel, HNMO.Interfaces.ItemOriginKinds.Pentagram, $"Errtel taken out of pentagram {pentagram.Serial?.ToString("N") ?? "(no serial)"}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(errtel)).ConfigureAwait(false);
             return PentagramActionResult.Ok;
         });

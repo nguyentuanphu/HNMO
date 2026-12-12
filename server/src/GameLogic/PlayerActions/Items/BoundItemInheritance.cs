@@ -148,6 +148,7 @@ public static class BoundItemInheritance
         foreach (var item in results)
         {
             var serial = item.EnsureSerial();
+            ItemTraceRegistry.MarkAdminMade(serial); // K4: a result of a gift item is traced like the gift.
             if (GiftItemRegistry.IsBound(serial) && GiftItemRegistry.GetTag(serial) is { } existing)
             {
                 if (existing.CreatedAtUtc < source.CreatedAtUtc)

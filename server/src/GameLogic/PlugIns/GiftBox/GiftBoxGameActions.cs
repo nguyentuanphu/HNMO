@@ -105,6 +105,7 @@ public sealed class GiftBoxGameActions(
 
                         bagStorage?.TryIncludeStoredBagItem(item);
                         activityLog?.RecordGrant(player, item, "GiftBox");
+                        ItemTraceHelper.RecordMove(item, HNMO.Interfaces.ItemMoveKinds.Mail, player, details: $"Gift box letter {confirmedReceipt.LetterId:N}: {confirmedReceipt.TitleEn}");
                         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(item)).ConfigureAwait(false);
                     }
                 }

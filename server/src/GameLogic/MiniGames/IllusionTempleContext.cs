@@ -327,7 +327,11 @@ public sealed class IllusionTempleContext : MiniGameContext
                 return;
             }
 
-            await player.Inventory!.AddItemAsync(item).ConfigureAwait(false);
+            if (await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
+            {
+                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.MiniGame, "Illusion Temple sacred relic", player);
+            }
+
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             await this.ShowGoldenMessageAsync(nameof(PlayerMessage.IllusionTempleRelicPickedUpFormat), player.Name).ConfigureAwait(false);
 

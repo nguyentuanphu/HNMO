@@ -87,10 +87,16 @@ internal sealed class PlayerPersistence
                 if (HNMO.Persistence.SharedAccountStore.Current is HNMO.Persistence.ICoordinatedSharedCoinStore coordinatedStore
                     && this._player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 })
                 {
-                    return await Seasons.SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync(
+                    var coordinatedSaved = await Seasons.SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync(
                         coordinatedStore,
                         this._player,
                         cancellationToken).ConfigureAwait(false);
+                    if (coordinatedSaved)
+                    {
+                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                    }
+
+                    return coordinatedSaved;
                 }
 
                 var receipt = await this.SyncSharedCoinsAsync(cancellationToken).ConfigureAwait(false);
@@ -98,6 +104,13 @@ internal sealed class PlayerPersistence
                 try
                 {
                     saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    if (saved)
+                    {
+                        // K4: starting items given to an older character with no inventory (Player.OnPlayerEnteredWorldAsync)
+                        // get their origin once they are saved.
+                        ItemTraceHelper.CommitPendingOrigins(this._player.SelectedCharacter?.Inventory?.Items);
+                    }
+
                     return saved;
                 }
                 finally

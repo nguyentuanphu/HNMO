@@ -44,4 +44,10 @@ public sealed class MarketAuditEntry
 
     /// <summary>Gets or sets origin (<c>game</c>, <c>website</c>, <c>admin</c>, <c>system</c>).</summary>
     public string Source { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the serial of the item (K4 trace).</summary>
+    public Guid? ItemSerial { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the item is valuable (K4: the entry is also written to the item trace).</summary>
+    public bool ItemValuable { get; set; }
 }

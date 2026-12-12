@@ -14,6 +14,7 @@ const {
   gremoryIdBytes,
   gremoryItemsFromServer,
   matchingCommand,
+  isGremoryListJson,
 } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/s9ExtraWindows.js')).href);
 
 test('decodeOzpOrPngBytes strips 4-byte duplicate PNG header from .OZP and preserves standard PNG', () => {
@@ -113,4 +114,13 @@ test('the Gremory claim removes a row only on the server acknowledgement', async
   assert.ok(claim.includes("send('HnmoGremoryCaseClaim'"), 'the claim is sent to the server');
   assert.equal(claim.includes('this.items = this.items.filter'), false, 'clicking Claim does not remove the row');
   assert.equal(src.includes('Claimed from Gremory Case'), false, 'no local "claimed" success');
+});
+
+test('the skill cooldown snapshot on F5 62 is not read as the Gremory list', () => {
+  assert.equal(isGremoryListJson({ c: [[1, 500, 1000]] }), false);
+  assert.equal(isGremoryListJson({ c: [] }), false);
+  assert.equal(isGremoryListJson([]), false);
+  assert.equal(isGremoryListJson(null), false);
+  assert.equal(isGremoryListJson({ ok: true, max: 50, rewards: [] }), true);
+  assert.equal(isGremoryListJson({ ok: false, error: 'x' }), true);
 });

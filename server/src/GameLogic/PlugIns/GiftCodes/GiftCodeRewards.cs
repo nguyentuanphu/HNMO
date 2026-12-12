@@ -156,9 +156,10 @@ public static class GiftCodeRewards
                 // K3: a gift code's items get their tag before they are in the bag, with the code's own bound choice and
                 // trace (the admin who saved the code and its reason). A code from before K3 has none: the host's
                 // default. Goods that are not a gift code (a Jewel Bank withdrawal, a market purchase) get no tag.
+                GiftItemTag? giftTag = null;
                 if (reward.IsGiftCode)
                 {
-                    GiftItemRegistry.Register(new GiftItemTag(
+                    giftTag = new GiftItemTag(
                         temporary.EnsureSerial(),
                         IsGift: true,
                         IsBound: reward.Bound ?? bound,
@@ -166,8 +167,10 @@ public static class GiftCodeRewards
                         Source: "GiftCode",
                         GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "GiftCode" : reward.GrantedBy,
                         Reason: string.IsNullOrWhiteSpace(reward.Reason) ? $"Gift code {reward.Code}" : reward.Reason,
-                        CreatedAtUtc: DateTimeOffset.UtcNow));
+                        CreatedAtUtc: DateTimeOffset.UtcNow);
+                    GiftItemRegistry.Register(giftTag);
                 }
+
                 // K3: goods made from a bound item (a leftover combine, a mount craft) are bound, before they are in the bag.
                 HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(inherited, [temporary], "BoundReward");
                 var item = temporary.MakePersistent(player.PersistenceContext);
@@ -179,6 +182,10 @@ public static class GiftCodeRewards
                 }
 
                 added.Add(item);
+                if (giftTag is not null)
+                {
+                    ItemTraceHelper.RecordGiftOrigin(item, giftTag, player.Account?.LoginName, player.SelectedCharacter?.Name);
+                }
             }
         }
 
@@ -190,12 +197,24 @@ public static class GiftCodeRewards
 
         foreach (var item in added)
         {
+            if (!reward.IsGiftCode)
+            {
+                // K4: goods of other features (Jewel Bank, lucky number, milestones, ...); gift code items got their gift origin above.
+                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Reward, string.IsNullOrEmpty(reward.Reference) ? "Feature reward" : reward.Reference, player);
+            }
+
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
 
         if (reward.Zen > 0)
         {
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        if (reward.IsGiftCode)
+        {
+            // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow));
         }
 
         return true;

@@ -43,6 +43,14 @@ export function gremoryIdBytes(id: string): Uint8Array | null {
   return bytes;
 }
 
+/**
+ * C2 F5 62 is also the skill cooldown snapshot (`{"c":[...]}`). Only a JSON object
+ * with an "ok" field is the Gremory list; anything else belongs to another reader.
+ */
+export function isGremoryListJson(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && !Array.isArray(data) && 'ok' in data;
+}
+
 /** Maps the server's list (F5 62) to window rows. */
 export function gremoryItemsFromServer(rewards: readonly GremoryServerReward[], vi: boolean): GremoryRewardItem[] {
   return rewards.map((r) => ({
@@ -166,6 +174,7 @@ export class GremoryCaseWindow {
   private claiming: string | null = null;
   private claimTimer: ReturnType<typeof setTimeout> | null = null;
   private status = '';
+  private keepClaimError = false;
 
   constructor(private readonly options: { message: (text: string) => void; send: SendPacket; claimTimeoutMs?: number }) {
     this.panel = createHnmoPanel('hnmo-gremory-panel', tx('Gremory Case (Alt+K)', 'Kho Thưởng Gremory (Alt+K)'));
@@ -187,6 +196,8 @@ export class GremoryCaseWindow {
   refresh(): void {
     // A fresh list settles any claim still waiting: the row is gone or claimable again.
     this.endClaim();
+    // A refresh the player asks for drops a refusal kept from an earlier claim.
+    this.keepClaimError = false;
     this.loading = true;
     this.options.send('HnmoGremoryCaseRequest', {});
     this.render();
@@ -211,11 +222,16 @@ export class GremoryCaseWindow {
       return true;
     }
     if (sub === 0x62) {
+      // The cooldown snapshot shares this code: leave it to the skills reader.
+      if (!isGremoryListJson(data)) return false;
       this.loading = false;
       if (data.ok === true && Array.isArray(data.rewards)) {
-        this.status = '';
+        // The server sends a fresh list right after a refused claim: keep the refusal shown.
+        if (!this.keepClaimError) this.status = '';
+        this.keepClaimError = false;
         this.setItems(gremoryItemsFromServer(data.rewards as GremoryServerReward[], currentLanguage() === 'vi'));
       } else {
+        this.keepClaimError = false;
         this.status = typeof data.message === 'string' ? data.message : tx('The Gremory Case could not be loaded.', 'Không thể tải Kho Thưởng Gremory.');
         this.render();
       }
@@ -227,8 +243,10 @@ export class GremoryCaseWindow {
         // Only the server's acknowledgement removes the row.
         this.items = this.items.filter((entry) => entry.id !== id);
         this.status = '';
+        this.keepClaimError = false;
       } else {
         this.status = message;
+        this.keepClaimError = message !== '';
       }
       if (message) this.options.message(message);
       if (this.panel.isOpen()) this.render();
@@ -245,6 +263,7 @@ export class GremoryCaseWindow {
     if (!id) return;
     this.claiming = item.id;
     this.status = '';
+    this.keepClaimError = false;
     // No answer in time (a lost packet): the buttons come back and the list is asked again.
     this.claimTimer = setTimeout(() => {
       this.claimTimer = null;
