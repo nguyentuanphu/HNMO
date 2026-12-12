@@ -40,7 +40,7 @@ public partial class Index : IDisposable
 
     private string? _timeZoneNotice;
 
-    private IReadOnlyList<WeeklyAdminGiftRow> _weeklyAdminGifts = [];
+    private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
 
     private string? _auditChainUnknown;
@@ -119,13 +119,27 @@ public partial class Index : IDisposable
                 return;
             }
 
-            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.BuildAsync(audit, DateTime.UtcNow).ConfigureAwait(true);
+            // A failed read shows "unavailable", never a zero that looks like no gifts.
+            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.TryBuildAsync(audit, DateTime.UtcNow, ex => this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.")).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
         }
     }
+
+    /// <summary>Gets the weekly summary window in the host's timezone, for the card.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The window text.</returns>
+    private string WeeklyWindowText(WeeklyAdminGiftReport report)
+    {
+        var zone = HostSettings.ResolveTimeZone(this._selectedTimeZoneId);
+        string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        return $"{Local(report.FromUtc)} – {Local(report.ToUtc)} ({HNMO.Web.AdminPanel.Components.Layout.HostClock.OffsetLabel(zone.GetUtcOffset(report.ToUtc))})";
+    }
+
+    private static string CoinsText(IReadOnlyDictionary<string, long> coins)
+        => coins.Count == 0 ? "0" : string.Join(", ", coins.Select(c => $"{c.Value.ToString("N0", CultureInfo.CurrentCulture)} {c.Key}"));
 
     /// <summary>
     /// K3: shows whether the admin audit hash chain is intact. The result comes from <see cref="AdminAuditChainMonitor"/>,

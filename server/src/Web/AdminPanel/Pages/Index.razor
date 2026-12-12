@@ -63,39 +63,67 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 </AuthorizeView>
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
-    @if (this._weeklyAdminGifts.Count > 0)
+    @if (this._weeklyAdminGifts is { } weekly)
     {
-        <div id="dashboard-weekly-admin-gifts" class="card mb-3">
+        var vi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        <div id="dashboard-weekly-admin-gifts" class="card mb-3" data-status="@weekly.Status">
             <div class="card-header py-2 d-flex justify-content-between align-items-center">
-                <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Tổng hợp quà tặng của admin (7 ngày qua)" : "Weekly admin gift summary (last 7 days)")</strong>
+                <strong>@(vi ? "Tổng hợp quà tặng của admin (7 ngày qua)" : "Weekly admin gift summary (last 7 days)")</strong>
                 <span>
-                    <a class="small me-2" href="audit">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Nhật ký kiểm toán" : "Audit log")</a>
-                    <a class="small" href="item-trace">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Truy vết vật phẩm" : "Item trace")</a>
+                    <a class="small me-2" href="audit">@(vi ? "Nhật ký kiểm toán" : "Audit log")</a>
+                    <a class="small" href="item-trace">@(vi ? "Truy vết vật phẩm" : "Item trace")</a>
                 </span>
             </div>
             <div class="card-body py-2">
-                <p class="small text-body-secondary mb-1">@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Từ mọi dòng tặng quà trong nhật ký kiểm toán. Mã quà tặng tính số vật phẩm/coin tối đa mã có thể tặng." : "From every gift row of the audit log. A gift code counts the most items/coins it can give.")</p>
-                <table class="table table-sm mb-0 small">
-                    <thead>
-                        <tr>
-                            <th>Admin</th>
-                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Vật phẩm đã tặng" : "Items given")</th>
-                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Coin đã tặng" : "Coins given")</th>
-                            <th>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Lần tặng" : "Gift actions")</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in this._weeklyAdminGifts)
+                <p class="small text-body-secondary mb-1" data-weekly-window>@this.WeeklyWindowText(weekly)</p>
+                @if (weekly.Status == HNMO.Web.AdminPanel.Operations.WeeklyGiftSummaryStatus.Unavailable)
+                {
+                    <div class="alert alert-warning small py-1 mb-0" data-weekly-unavailable>@(vi ? "Không đọc được nhật ký kiểm toán: không có số liệu (không phải là 0)." : "The audit log couldn't be read: no figures (this is not zero).")</div>
+                }
+                else if (weekly.Status == HNMO.Web.AdminPanel.Operations.WeeklyGiftSummaryStatus.NoGifts)
+                {
+                    <p class="small mb-0" data-weekly-none>@(vi ? "Không có quà tặng nào trong 7 ngày qua." : "No gifts in the last 7 days.")</p>
+                }
+                else
+                {
+                    <p class="small text-body-secondary mb-1">@(vi ? "Đã giao: vật phẩm và tiền đã đến người nhận (mã quà tặng tính lượt đã nhận). Đã hứa: thư Hộp quà đã gửi (chưa ghi lúc nhận) và mã quà tặng đã lưu. Mỗi loại tiền tính riêng." : "Delivered: items and currency that reached the recipient (a gift code counts its claims). Promised: Gift Box letters sent (their collection isn't audited) and gift codes saved. Each currency is kept apart.")</p>
+                    @foreach (var (title, lines, id) in new[] { (vi ? "Đã giao" : "Delivered", weekly.Delivered, "delivered"), (vi ? "Đã hứa (chưa giao)" : "Promised (not delivered yet)", weekly.Obligations, "obligations") })
+                    {
+                        @if (lines.Count > 0)
                         {
-                            <tr>
-                                <td>@row.AdminName</td>
-                                <td>@row.ItemsGiven.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                <td>@row.CoinsGiven.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                <td>@row.Actions</td>
-                            </tr>
+                            <h3 class="h6 mt-2 mb-1">@title</h3>
+                            <table class="table table-sm mb-0 small" data-weekly-table="@id">
+                                <thead>
+                                    <tr>
+                                        <th>Admin</th>
+                                        <th>@(vi ? "Vật phẩm" : "Items")</th>
+                                        <th>Coin</th>
+                                        <th>Zen</th>
+                                        <th>@(vi ? "Lần tặng" : "Gift actions")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in lines)
+                                    {
+                                        <tr>
+                                            <td>@row.AdminName</td>
+                                            <td>@row.Items.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                            <td>@CoinsText(row.CoinsByType)</td>
+                                            <td>@row.Zen.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                            <td>
+                                                @row.Actions
+                                                @if (row.UnknownAmounts > 0)
+                                                {
+                                                    <span class="badge text-bg-warning ms-1" title="@(vi ? "Một số dòng thiếu số lượng; tổng có thể thấp hơn thực tế." : "Some rows have no amounts; the totals may be low.")">@(vi ? $"{row.UnknownAmounts} không rõ" : $"{row.UnknownAmounts} unknown")</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
                         }
-                    </tbody>
-                </table>
+                    }
+                }
             </div>
         </div>
     }
