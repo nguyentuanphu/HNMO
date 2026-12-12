@@ -137,9 +137,9 @@ public class ResetCharacterActionTest
     }
 
     /// <summary>
-    /// A reset which moves the character home puts it on a walkable cell of the home map's spawn gate, the gate's
-    /// upper bounds included. Before, the cell was picked without the terrain and without the upper bounds, so
-    /// with only (12, 11) walkable in a gate of x and y 10 to 12 it was always a blocked one.
+    /// A reset which moves the character home puts it on a walkable landing point of the home map's spawn gate.
+    /// Before, the point was picked without the terrain: with only (12, 11) walkable among the gate's 9 landing
+    /// points, 5 resets in a row landed on a blocked one.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -155,7 +155,7 @@ public class ResetCharacterActionTest
             }
         }
 
-        mapDefinition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 10, Y1 = 10, X2 = 12, Y2 = 12, IsSpawnGate = true });
+        mapDefinition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = mapDefinition, X1 = 10, Y1 = 10, X2 = 13, Y2 = 13, IsSpawnGate = true });
         var mapInitializer = new MapInitializer(gameConfiguration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
         var gameContext = new GameContext(gameConfiguration, new InMemoryPersistenceContextProvider(), mapInitializer, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameContext.PlugInManager;

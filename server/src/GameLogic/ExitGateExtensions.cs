@@ -19,7 +19,7 @@ public static class ExitGateExtensions
     private static readonly ConditionalWeakTable<GameMapDefinition, Tuple<byte[], GameMapTerrain>> DefinitionTerrains = new();
 
     /// <summary>
-    /// Gets a random cell of the gate on which a character can stand. This is the placement for every character
+    /// Gets a random landing point of the gate on which a character can stand. This is the placement for every character
     /// which is put at a gate (warps, new characters, resets, moves off inactive or mini game maps, the arena
     /// home, summons): a character placed on a blocked cell is warped again once its client is ready, and a walk
     /// sent right then is dropped and put back.
@@ -29,35 +29,21 @@ public static class ExitGateExtensions
     /// <returns>A random walkable cell of the gate; a random cell of it, if it has no walkable one or its terrain isn't known.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An upper bound of the gate is lower than its lower bound.</exception>
     /// <remarks>
-    /// Both bounds are inclusive, as for containment checks, terrain painting and
-    /// <see cref="GameMapTerrain.GetWalkableCoordinate"/>. That one isn't used here because it returns the first
-    /// walkable cell, which would put every arriving character on the same cell.
+    /// The cells are those <see cref="GetRandomPoint"/> may select (<see cref="GetPossibleLandingPoints"/>: differing
+    /// upper bounds are exclusive), the domain other code relies on, e.g. the bots' gate choice (<c>BotNavigator</c>
+    /// checks every one of these cells). <see cref="GameMapTerrain.GetWalkableCoordinate"/> isn't used because it
+    /// returns the first walkable cell, which would put every arriving character on the same cell.
     /// </remarks>
     public static Point GetRandomWalkablePoint(this ExitGate gate, GameMapTerrain? terrain = null)
     {
-        // Same validation as GetRandomPoint: a gate whose upper bound is lower than its lower bound is broken data.
-        _ = GetExclusiveUpperBound(gate.X1, gate.X2, nameof(gate.X2));
-        _ = GetExclusiveUpperBound(gate.Y1, gate.Y2, nameof(gate.Y2));
-        int minX = gate.X1, maxX = gate.X2, minY = gate.Y1, maxY = gate.Y2;
-        var point = new Point((byte)Rand.NextInt(minX, maxX + 1), (byte)Rand.NextInt(minY, maxY + 1));
+        var point = gate.GetRandomPoint();
         terrain ??= GetDefinitionTerrain(gate.Map);
         if (terrain is null || terrain.WalkMap[point.X, point.Y])
         {
             return point;
         }
 
-        var walkable = new List<Point>();
-        for (int x = minX; x <= maxX; x++)
-        {
-            for (int y = minY; y <= maxY; y++)
-            {
-                if (terrain.WalkMap[x, y])
-                {
-                    walkable.Add(new Point((byte)x, (byte)y));
-                }
-            }
-        }
-
+        var walkable = gate.GetPossibleLandingPoints().Where(cell => terrain.WalkMap[cell.X, cell.Y]).ToList();
         return walkable.Count == 0 ? point : walkable[Rand.NextInt(0, walkable.Count)];
     }
 

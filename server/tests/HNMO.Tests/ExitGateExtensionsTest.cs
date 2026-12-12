@@ -68,13 +68,13 @@ public class ExitGateExtensionsTest
     }
 
     /// <summary>
-    /// The walkable placement lands only on walkable cells of the gate, and reaches every one of them, the
-    /// upper bounds included (gates are inclusive rectangles, as for containment).
+    /// The walkable placement lands only on walkable landing points of the gate (the domain of
+    /// <see cref="ExitGateExtensions.GetRandomPoint"/>), and reaches every one of them.
     /// </summary>
     [Test]
     public void RandomWalkablePointLandsOnEveryWalkableCellAndNoBlockedOne()
     {
-        var gate = CreateGate(10, 20, 12, 22);
+        var gate = CreateGate(10, 20, 13, 23);
         var terrainData = new byte[3 + (256 * 256)];
         for (int x = 10; x <= 12; x++)
         {
@@ -98,12 +98,12 @@ public class ExitGateExtensionsTest
     }
 
     /// <summary>
-    /// Without a known terrain, or without a walkable cell, a random cell of the inclusive gate rectangle is used.
+    /// Without a known terrain, or without a walkable landing point, any landing point of the gate is used.
     /// </summary>
     [Test]
     public void RandomWalkablePointFallsBackToAnyCellOfTheGate()
     {
-        var gate = CreateGate(10, 20, 11, 21);
+        var gate = CreateGate(10, 20, 12, 22);
         var all = new[] { new Point(10, 20), new Point(10, 21), new Point(11, 20), new Point(11, 21) };
         var blocked = new byte[3 + (256 * 256)];
         Array.Fill(blocked, (byte)4, 3, 256 * 256);
@@ -125,7 +125,7 @@ public class ExitGateExtensionsTest
         var terrainData = new byte[3 + (256 * 256)];
         terrainData[3 + (20 * 256) + 10] = 4;
         map.TerrainData = terrainData;
-        var gate = CreateGate(10, 20, 11, 20);
+        var gate = CreateGate(10, 20, 12, 20);
         gate.Map = map;
 
         Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomWalkablePoint()), Is.All.EqualTo(new Point(11, 20)));

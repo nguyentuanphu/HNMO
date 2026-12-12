@@ -426,14 +426,17 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - Fix: every placement at a gate picks a random walkable cell of it (`ExitGateExtensions.GetRandomWalkablePoint`; any
   cell when it has none or the terrain is unknown): warps (`PlayerMapTransitions.PlaceAtGateAsync`, the running map's
   terrain), new characters (`CharacterInitialization`), moves off inactive and mini game maps (`Player`), the Arena home
-  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`) and summons (`PlayerSummon`). Gate
-  bounds are inclusive there, as for containment; the two reset paths used `Rand.NextInt(X1, X2)` and never reached
-  the upper row and column. Terrains read from map definitions are built once per terrain data (cached), not per
-  placement. `GameMapTerrain.GetWalkableCoordinate` is not used because it gives the gate's first walkable cell, which
+  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`) and summons (`PlayerSummon`). The
+  cells are `GetRandomPoint`'s landing points (differing upper bounds exclusive): the bots' gate choice
+  (`BotNavigator`) checks exactly these, and an inclusive version let a warp land on a cell it hadn't checked
+  (`BotLeaderFollowMapIdentityTest.SameMapGateSelectionDoesNotPathfindPerLandingPointAsync` failed). So the two reset
+  paths (`Rand.NextInt(X1, X2)`) already had this domain; the moves off inactive and mini game maps and the Arena home
+  (`X2 + 1`) now no longer reach the upper row and column. Terrains read from map definitions are built once per
+  terrain data (cached), not per placement. `GameMapTerrain.GetWalkableCoordinate` is not used because it gives the gate's first walkable cell, which
   would put everyone on the same cell.
 - Tests (each fails without the change): `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
   (before: the player is warped again at once); `NewCharacterSpawnTest` (Season 6.3 data: 500 new Lorencia characters,
   none on a blocked cell; before: character 6 started at 140,126, blocked); `ResetCharacterActionTest.MoveHomePutsTheCharacterOnAWalkableCellOfTheSpawnGateAsync`
-  (before: 11,11, blocked); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
+  (before: a blocked cell); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
 - `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
   spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
