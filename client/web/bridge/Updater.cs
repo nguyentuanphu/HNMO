@@ -147,6 +147,13 @@ internal sealed class HnmoUpdater
         this.ReadLastResult();
     }
 
+    /// <summary>
+    /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
+    /// hub): "offered", "refused" (the hub answered 403 or 404: a withdrawn or unknown licence, no release for it),
+    /// "invalid" (the offer was refused here), "unreachable", or <c>null</c> before the first check; and the detail.
+    /// </summary>
+    public (string? Kind, string? Detail) LastCheck { get; private set; }
+
     /// <summary>Gets the version of this HNMO folder (version.json), or the program's own.</summary>
     public string CurrentVersion => ReadVersion(this._root) ?? typeof(HnmoUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
@@ -324,6 +331,7 @@ internal sealed class HnmoUpdater
     {
         var message = $"The offered update was refused: {problem}. HNMO stays on the installed version.";
         this.ClearAuthorizedOffer(message);
+        this.LastCheck = ("invalid", message);
         this._logger.LogWarning("HNMO update check: {Message}", message);
     }
 
@@ -523,6 +531,7 @@ internal sealed class HnmoUpdater
         if (url.Length == 0)
         {
             this.ClearAuthorizedOffer();
+            this.LastCheck = ("unreachable", "update checks are off on this server");
             return;
         }
 
@@ -558,6 +567,7 @@ internal sealed class HnmoUpdater
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("refused", HubRefusal(response.StatusCode, answer));
                 return;
             }
 
@@ -575,6 +585,7 @@ internal sealed class HnmoUpdater
                 || filesEl.ValueKind != JsonValueKind.Array)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("none", "the hub offers no update");
                 return;
             }
 
@@ -597,6 +608,7 @@ internal sealed class HnmoUpdater
             if (files.Count == 0)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("none", "the hub offers no update");
                 return;
             }
 
@@ -675,12 +687,34 @@ internal sealed class HnmoUpdater
                 this._signedOfferSignature = signature;
                 this._offerProblem = null;
             }
+
+            this.LastCheck = ("offered", manifestVersion);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
             this.ClearAuthorizedOffer();
+            this.LastCheck = ("unreachable", ex.Message);
             this._logger.LogInformation("HNMO update check: the hub can't be reached ({Message}); staying on current files.", ex.Message);
         }
+    }
+
+    /// <summary>The hub's refusal as text: its HTTP status and, when it answered JSON, its error code.</summary>
+    private static string HubRefusal(HttpStatusCode status, string answer)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(answer);
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+            {
+                return $"HTTP {(int)status} {error.GetString()}";
+            }
+        }
+        catch (JsonException)
+        {
+            // not the hub's JSON
+        }
+
+        return $"HTTP {(int)status}";
     }
 
     internal async Task<UpdatePlan?> StageAuthorizedUpdateForTestAsync(CancellationToken cancellationToken = default)

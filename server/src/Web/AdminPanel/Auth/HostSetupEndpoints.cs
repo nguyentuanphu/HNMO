@@ -34,6 +34,9 @@ public static class HostSetupEndpoints
     /// <summary>The path of the password reset.</summary>
     public const string ResetPasswordPath = "/api/host-setup/reset-password";
 
+    /// <summary>The path of the launcher's host update notice (countdown, saving the players, log line).</summary>
+    public const string UpdateNoticePath = "/api/host-setup/update-notice";
+
     /// <summary>The path of this program's endpoint snapshot (the web bridge on this computer only).</summary>
     public const string EndpointsPath = "/api/internal/endpoints";
 
@@ -175,6 +178,25 @@ public static class HostSetupEndpoints
                 })
             .AllowAnonymous();
 
+        // The host update flow of the launcher (owner, 12 Dec 2026): the in-game countdown before an update restart (EN/VI,
+        // each player in the player's language), saving every player, and a line in the activity log for each step. For
+        // the launcher on this computer only, with its secret.
+        endpoints.MapPost(
+                UpdateNoticePath,
+                async (HttpContext context, UpdateNoticeRequest request) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var servers = context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) as IDictionary<int, HNMO.Interfaces.IGameServer>;
+                    var (players, saved, _) = await RunUpdateNoticeAsync(servers?.Values ?? [], request).ConfigureAwait(false);
+                    return Results.Json(new { players, saved });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
         return endpoints;
     }
 
@@ -205,6 +227,56 @@ public static class HostSetupEndpoints
 
         var given = context.Request.Headers[TokenHeaderName].ToString();
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
+    }
+
+    /// <summary>
+    /// Runs a step of the launcher's host update flow: the in-game notice on every game server (each player in the
+    /// player's language), saving every player, and a line in the activity log.
+    /// </summary>
+    /// <param name="servers">The game servers of this program.</param>
+    /// <param name="request">The step.</param>
+    /// <param name="activityLogFile">The activity log's store key (tests); the default one otherwise.</param>
+    /// <returns>How many players were told and saved, and the activity log line (if any).</returns>
+    public static async Task<(int Players, int Saved, string? Logged)> RunUpdateNoticeAsync(IEnumerable<HNMO.Interfaces.IGameServer> servers, UpdateNoticeRequest request, string? activityLogFile = null)
+    {
+        var list = servers.ToList();
+        var players = 0;
+        var saved = 0;
+        if (request.MinutesLeft is { } minutes and >= 0 and <= 60)
+        {
+            foreach (var server in list)
+            {
+                players += await server.SendHostUpdateNoticeAsync(minutes).ConfigureAwait(false);
+            }
+        }
+
+        if (request.SavePlayers)
+        {
+            foreach (var server in list)
+            {
+                saved += await server.SaveAllPlayersAsync().ConfigureAwait(false);
+            }
+        }
+
+        var text = request.Log is { Length: > 0 } log
+            ? log.Length <= 1000 ? log : log[..1000]
+            : request.MinutesLeft is { } m and >= 0 and <= 60
+                ? $"Restart notice ({m} min) sent to {players} player(s){(request.SavePlayers ? $"; {saved} saved" : string.Empty)}."
+                : null;
+        if (text is not null)
+        {
+            HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+            {
+                Id = $"host-update-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                Account = "host",
+                Details = $"Host update: {text}",
+            },
+            activityLogFile);
+        }
+
+        return (players, saved, text);
     }
 
     /// <summary>
@@ -314,4 +386,10 @@ public static class HostSetupEndpoints
     /// <param name="Password">The new password.</param>
     /// <param name="Confirmation">The password again.</param>
     public sealed record ResetPasswordRequest(string? Name, string? Password, string? Confirmation);
+
+    /// <summary>The launcher's host update step: a countdown notice, saving the players, a log line.</summary>
+    /// <param name="MinutesLeft">The minutes before the restart (0 = now); none: no notice.</param>
+    /// <param name="SavePlayers">Whether to save every player.</param>
+    /// <param name="Log">A line for the activity log.</param>
+    public sealed record UpdateNoticeRequest(int? MinutesLeft, bool SavePlayers, string? Log);
 }

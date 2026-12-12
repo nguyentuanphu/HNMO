@@ -1103,4 +1103,10 @@ Mở rộng hành trang: {18}</value>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>Không thể vào Atlans khi cưỡi Uniria hoặc Dinorant.</value>
   </data>
+  <data name="HostUpdateRestartInMinutes" xml:space="preserve">
+    <value>Máy chủ sẽ khởi động lại để cập nhật sau {0} phút. Tiến trình của bạn được lưu lại.</value>
+  </data>
+  <data name="HostUpdateRestartNow" xml:space="preserve">
+    <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
+  </data>
 </root>

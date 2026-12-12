@@ -415,6 +415,56 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     }
 
     /// <inheritdoc/>
+    public async ValueTask<int> SendHostUpdateNoticeAsync(int minutesLeft)
+    {
+        var told = 0;
+        await this._gameContext.ForEachPlayerAsync(async player =>
+        {
+            try
+            {
+                if (minutesLeft > 0)
+                {
+                    await player.ShowLocalizedGoldenMessageAsync(nameof(PlayerMessage.HostUpdateRestartInMinutes), minutesLeft).ConfigureAwait(false);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.HostUpdateRestartInMinutes), minutesLeft).ConfigureAwait(false);
+                }
+                else
+                {
+                    await player.ShowLocalizedGoldenMessageAsync(nameof(PlayerMessage.HostUpdateRestartNow)).ConfigureAwait(false);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.HostUpdateRestartNow)).ConfigureAwait(false);
+                }
+
+                Interlocked.Increment(ref told);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogWarning(ex, "Could not tell {Player} about the update restart.", player.Name);
+            }
+        }).ConfigureAwait(false);
+        return told;
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<int> SaveAllPlayersAsync()
+    {
+        var saved = 0;
+        await this._gameContext.ForEachPlayerAsync(async player =>
+        {
+            try
+            {
+                if (await player.SaveProgressAsync().ConfigureAwait(false))
+                {
+                    Interlocked.Increment(ref saved);
+                }
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogWarning(ex, "Could not save {Player} before the update.", player.Name);
+            }
+        }).ConfigureAwait(false);
+        return saved;
+    }
+
+    /// <inheritdoc/>
     public async ValueTask FriendRequestAsync(string requester, string receiver)
     {
         if (this._gameContext.GetPlayerByCharacterName(receiver) is { } player)

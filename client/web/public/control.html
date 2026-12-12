@@ -70,6 +70,13 @@
         <button type="button" id="btnAckCrash" data-i18n="btnAckCrash">Acknowledge</button>
       </div>
     </div>
+    <!-- The host update flow (owner, 12 Dec 2026): a newer HNMO is known and installs by itself at the quiet time. -->
+    <div id="hostUpdateBanner" class="msg" style="display:none" role="status">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div id="hostUpdateText"></div>
+        <button type="button" id="btnHostUpdateRetry" data-copy="hostUpdateRetry" hidden>Try again</button>
+      </div>
+    </div>
 
     <section id="firstRunProgressCard" class="card" style="display:block">
       <h2 id="firstRunProgressTitle">Starting HNMO… 0%</h2>
@@ -714,6 +721,12 @@
       autoRestartHelp: ["Automatically restart the game server if it crashes unexpectedly", "Tự khởi động lại máy chủ game khi gặp sự cố bất ngờ", "Spiele-Server nach einem unerwarteten Absturz automatisch neu starten", "游戏服务器意外崩溃后自动重启"],
       restartLimit: ["Maximum auto-restarts in a 60-minute window", "Số lần tự khởi động lại tối đa trong 60 phút", "Maximale automatische Neustarts innerhalb von 60 Minuten", "60 分钟内的最大自动重启次数"],
       restartDelay: ["Base backoff delay before auto-restarting", "Thời gian chờ cơ bản trước khi tự khởi động lại", "Basiswartezeit vor einem automatischen Neustart", "自动重启前的基础等待时间"],
+      hostUpdateScheduled: ["HNMO {latest} is available (this server runs {current}). It installs by itself at the quiet time, {when} ({zone}), at the latest {deadline}. Players get 10, 5 and 1 minutes' notice and are saved first.", "Đã có HNMO {latest} (máy chủ này chạy bản {current}). Bản mới tự cài vào giờ yên tĩnh, {when} ({zone}), chậm nhất {deadline}. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước.", "HNMO {latest} is available (this server runs {current}). It installs by itself at the quiet time, {when} ({zone}), at the latest {deadline}. Players get 10, 5 and 1 minutes' notice and are saved first.", "HNMO {latest} is available (this server runs {current}). It installs by itself at the quiet time, {when} ({zone}), at the latest {deadline}. Players get 10, 5 and 1 minutes' notice and are saved first."],
+      hostUpdateCountdown: ["HNMO {latest} installs at {when} ({zone}): the players are being told, then HNMO restarts.", "HNMO {latest} sẽ cài lúc {when} ({zone}): người chơi đang được báo, sau đó HNMO khởi động lại.", "HNMO {latest} installs at {when} ({zone}): the players are being told, then HNMO restarts.", "HNMO {latest} installs at {when} ({zone}): the players are being told, then HNMO restarts."],
+      hostUpdateInstalling: ["Installing HNMO {latest}: HNMO restarts in a minute or two.", "Đang cài HNMO {latest}: HNMO khởi động lại sau một hai phút.", "Installing HNMO {latest}: HNMO restarts in a minute or two.", "Installing HNMO {latest}: HNMO restarts in a minute or two."],
+      hostUpdateRefused: ["HNMO {latest} is available, but the update check refused this server ({reason}). HNMO stays on {current} and doesn't try again by itself.", "Đã có HNMO {latest}, nhưng máy chủ cập nhật đã từ chối máy chủ này ({reason}). HNMO giữ bản {current} và không tự thử lại.", "HNMO {latest} is available, but the update check refused this server ({reason}). HNMO stays on {current} and doesn't try again by itself.", "HNMO {latest} is available, but the update check refused this server ({reason}). HNMO stays on {current} and doesn't try again by itself."],
+      hostUpdateFailed: ["The update to HNMO {latest} failed {attempts} times ({reason}). HNMO stays on {current}; update by hand with Apply update.", "Cập nhật lên HNMO {latest} đã thất bại {attempts} lần ({reason}). HNMO giữ bản {current}; hãy cập nhật bằng nút Cập nhật.", "The update to HNMO {latest} failed {attempts} times ({reason}). HNMO stays on {current}; update by hand with Apply update.", "The update to HNMO {latest} failed {attempts} times ({reason}). HNMO stays on {current}; update by hand with Apply update."],
+      hostUpdateRetry: ["Try again", "Thử lại", "Try again", "Try again"],
       webhookHelp: ["Optional secret Discord webhook URL alerted when a crash happens", "URL webhook Discord bí mật để gửi cảnh báo khi có sự cố (không bắt buộc)", "Optionale geheime Discord-Webhook-URL für Absturzwarnungen", "用于发送崩溃通知的可选 Discord Webhook 私密 URL"],
     };
     const locales = ['en', 'vi', 'de', 'zh'];
@@ -754,6 +767,7 @@
         applyLang();
         refresh();
         renderBuild();
+        renderHostUpdate();
       };
     }
     document.getElementById('helpBtn').onclick = () => {
@@ -1125,6 +1139,24 @@
       } catch (e) { showMsg(e.message, true); }
     };
 
+    // The host update flow's banner (/api/control/host-update; HostUpdateService.cs in the launcher).
+    let hostUpdate = null;
+    function renderHostUpdate() {
+      const box = document.getElementById('hostUpdateBanner');
+      const u = hostUpdate;
+      if (!u || !u.banner) { box.style.display = 'none'; return; }
+      const values = { latest: u.latest, current: u.current, when: u.scheduledLocal ?? '?', zone: u.timeZone, deadline: u.deadlineLocal ?? '?', reason: u.lastError ?? '?', attempts: u.attempts };
+      const key = { countdown: 'hostUpdateCountdown', installing: 'hostUpdateInstalling', refused: 'hostUpdateRefused', failed: 'hostUpdateFailed' }[u.phase] || 'hostUpdateScheduled';
+      document.getElementById('hostUpdateText').textContent = copy(key, values);
+      box.classList.toggle('err', u.phase === 'refused' || u.phase === 'failed');
+      document.getElementById('btnHostUpdateRetry').hidden = !(u.phase === 'refused' || u.phase === 'failed');
+      box.style.display = 'block';
+    }
+    async function refreshHostUpdate() {
+      try { hostUpdate = await api('/api/control/host-update'); renderHostUpdate(); } catch { /* the banner keeps its last text */ }
+    }
+    document.getElementById('btnHostUpdateRetry').onclick = () => api('/api/control/host-update/retry', 'POST').then((u) => { hostUpdate = u; renderHostUpdate(); }).catch((e) => showMsg(e.message, true));
+
     async function refreshClientUpdate() {
       const info = document.getElementById('clientUpdateInfo');
       if (!info) return;
@@ -1355,6 +1387,8 @@
     refreshHostAccount();
     refreshClientUpdate();
     refreshWebsiteConnection();
+    refreshHostUpdate();
+    setInterval(refreshHostUpdate, 60000);
     setInterval(refreshHostAccount, 4000);
     setInterval(refreshWebsiteConnection, 4000);
 

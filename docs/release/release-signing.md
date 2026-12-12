@@ -240,3 +240,18 @@ bash client/web/tools/hnmo/test-release-scripts.sh
 - `client/web/tools/hnmo/integrity-pub.pem` is now the hub-held release key, key id `c98d42ed2e1127d3`. The hub made it on 8 Dec 2026, and `GET /api/release-key` returns the same PEM. Its private half never leaves the hub.
 - The previous build key (key id `2a5f31c533c2509e`) has a lost private half, so it can sign nothing new. It is kept as `legacy-build-pub.pem` **for licences only**: `PlayerLicense.CheckWithEmbeddedKeys` tries the build key, then the hub licence key, then this legacy key, so licences signed before 1.0.4 stay valid. The legacy key never verifies the build integrity or an update; the updater trust set is unchanged (`integrity-pub.pem` + `update-keys/`).
 - 1.0.4 itself is shipped **unsigned**. Installs on 1.0.3 (unsigned) accept it. From 1.0.4 on, the launcher trusts the new key, so 1.0.5 can be the first signed release (hub signing plus the workflow patch).
+
+## The latest file (host update flow, 12 Dec 2026)
+
+Every launcher reads `latest.json` + `latest.json.sig` at the root of the update storage once a week to learn that a newer
+version exists (no hub function call); the update itself still goes through the licence-gated update check.
+
+- `client/web/tools/write-latest-file.py --version <v> --notes docs/release/latest-notes.json --out latest-file
+  --remote-signer --official` writes the pair. It signs through `/api/release-sign` with kind `manifest` (the document
+  has `version` = the tag and `channel` = `official`; its `artifactType` is `hnmo-latest` and it has no `files`, so it is
+  never taken for a manifest, nor a manifest for it) and verifies the answer with the embedded key before writing.
+  `docs/release/latest-notes.json` must name the same `version` and must not say `TODO`.
+- `client/web/tools/hnmo/publish-latest-file.sh <v> latest-file` uploads it (signature first) once
+  `releases/<v>/manifest.json` is on the storage, and never over a latest file that names a newer version (exit 10).
+- The release job does not run these yet: `docs/release/latest-file-workflow.patch` adds the step after the hub step
+  (`git apply docs/release/latest-file-workflow.patch`). Its failure is a warning in the summary, not a failed release.

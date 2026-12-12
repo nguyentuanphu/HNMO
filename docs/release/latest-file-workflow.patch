@@ -1,0 +1,55 @@
+diff --git a/.github/workflows/hnmo-package.yml b/.github/workflows/hnmo-package.yml
+index 5e76585..4931209 100644
+--- a/.github/workflows/hnmo-package.yml
++++ b/.github/workflows/hnmo-package.yml
+@@ -551,6 +551,37 @@ jobs:
+             10|11) echo "The hub did not move to this version (see the warning above); the files are uploaded." ;;
+             *) exit "$rc" ;;
+           esac
++      # The host update flow's latest file (owner, 12 Dec 2026): latest.json + latest.json.sig at the root of the update
++      # storage (https://download.hnmo.au/latest.json), read once a week by every HNMO launcher to learn that a newer
++      # version exists. Signed through the hub's remote signer (kind "manifest": version = tag, channel = official) and
++      # verified with the embedded key; written only after the release is complete on R2 and the hub offers it, and never
++      # for an older version than the one already there (exit 10: a notice). Notes: docs/release/latest-notes.json (its
++      # "version" must be VERSION and it must not say TODO, or this step fails without writing anything).
++      - name: Write the latest file for the hosts' update check
++        id: latestfile
++        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' }}
++        continue-on-error: true
++        env:
++          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
++          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
++          HNMO_OFFICIAL_RELEASE: "1"
++          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
++          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
++          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
++          R2_BUCKET: ${{ secrets.R2_BUCKET }}
++          AWS_DEFAULT_REGION: auto
++        run: |
++          [ -z "$RELEASE_PUBLISH_KEY" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
++          [ -z "$HUB_URL" ] || echo "::add-mask::$HUB_URL"
++          v="$(tr -d '[:space:]' < VERSION)"
++          python3 client/web/tools/write-latest-file.py --version "$v" --notes docs/release/latest-notes.json --out latest-file --remote-signer --official
++          rc=0
++          client/web/tools/hnmo/publish-latest-file.sh "$v" latest-file || rc=$?
++          case "$rc" in
++            0) ;;
++            10) echo "The storage's latest file already names a newer version; it was left as it is." ;;
++            *) exit "$rc" ;;
++          esac
+       # The GitHub release page is a mirror of the same files (the old download link). Nothing is deleted first: the assets
+       # are replaced one by one and the tag is moved, so the page never disappears. Runs even when the hub step failed, as
+       # long as the upload succeeded; its own failure is reported by the last step.
+@@ -579,8 +610,12 @@ jobs:
+             echo "### HNMO $(tr -d '[:space:]' < VERSION)"
+             echo "- Upload to R2: ${{ steps.upload.outcome }}"
+             echo "- Latest release on the hub: ${{ steps.hub.outcome }}"
++            echo "- Latest file for the hosts' update check: ${{ steps.latestfile.outcome }}"
+             echo "- GitHub release page (mirror): ${{ steps.mirror.outcome }}"
+           } >> "$GITHUB_STEP_SUMMARY"
++          if [ "${{ steps.latestfile.outcome }}" = failure ]; then
++            echo "::warning::The latest file (download.hnmo.au/latest.json) was not written: hosts learn about this version only at their next update check by hand. Fix docs/release/latest-notes.json or the secrets and run write-latest-file.py + publish-latest-file.sh again."
++          fi
+           if [ "${{ steps.mirror.outcome }}" = failure ]; then
+             echo "::error::Only the GitHub release page (the mirror) failed to update. The R2 upload is ${{ steps.upload.outcome }} and the hub step is ${{ steps.hub.outcome }}."
+             exit 1

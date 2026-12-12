@@ -143,6 +143,11 @@ public static class HostSettingsValidator
             errors.Add(T($"TimeZoneId '{settings.TimeZoneId.Trim()}' is not a known timezone.", $"{Vi(nameof(HostSettings.TimeZoneId))} '{settings.TimeZoneId.Trim()}' không phải là múi giờ đã biết."));
         }
 
+        if (!HostSettings.IsValidQuietTime(settings.HostUpdateQuietTime))
+        {
+            errors.Add(T($"HostUpdateQuietTime '{settings.HostUpdateQuietTime?.Trim()}' must be a time of day like 04:00 (24 hours).", $"{Vi(nameof(HostSettings.HostUpdateQuietTime))} '{settings.HostUpdateQuietTime?.Trim()}' phải là giờ trong ngày, ví dụ 04:00 (24 giờ)."));
+        }
+
         return errors;
     }
 
@@ -236,6 +241,7 @@ public static class HostSettingsValidator
         [nameof(HostSettings.LicenseFilePath)] = "Đường dẫn tệp gói",
         [nameof(HostSettings.ServerProgram)] = "Chương trình máy chủ",
         [nameof(HostSettings.TimeZoneId)] = "Múi giờ máy chủ",
+        [nameof(HostSettings.HostUpdateQuietTime)] = "Giờ yên tĩnh để cập nhật",
     };
 
     /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>

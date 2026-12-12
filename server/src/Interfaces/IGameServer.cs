@@ -109,6 +109,18 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
     ValueTask SendGlobalMessageAsync(string message, MessageType messageType);
 
     /// <summary>
+    /// Tells every player, in the player's language, that the server restarts for an HNMO update (the host update flow:
+    /// 10, 5 and 1 minutes before, and 0 = now).
+    /// </summary>
+    /// <param name="minutesLeft">The minutes left; 0 = now.</param>
+    /// <returns>How many players were told.</returns>
+    ValueTask<int> SendHostUpdateNoticeAsync(int minutesLeft) => ValueTask.FromResult(0);
+
+    /// <summary>Saves the progress of every player (before an HNMO update).</summary>
+    /// <returns>How many players were saved.</returns>
+    ValueTask<int> SaveAllPlayersAsync() => ValueTask.FromResult(0);
+
+    /// <summary>
     /// Disconnects the player from the game.
     /// </summary>
     /// <param name="playerName">Name of the player.</param>

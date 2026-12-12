@@ -173,6 +173,12 @@ public sealed class HostSettings
     public string TimeZoneId { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the host's quiet time (HH:mm, 24 hours, in <see cref="TimeZoneId"/>): HNMO installs a newer version by
+    /// itself at this time, at most three days after it was seen (owner, 12 Dec 2026). Empty means 04:00.
+    /// </summary>
+    public string HostUpdateQuietTime { get; set; } = "04:00";
+
+    /// <summary>
     /// Gets or sets the UTC timestamp when the host accepted the software developer disclaimer.
     /// </summary>
     public DateTimeOffset? HostDisclaimerAcceptedAtUtc { get; set; }
@@ -289,6 +295,13 @@ public sealed class HostSettings
             return false;
         }
     }
+
+    /// <summary>Whether a quiet time is empty (04:00) or a time of day like 04:00 or 4:30 (24 hours).</summary>
+    /// <param name="value">The setting.</param>
+    /// <returns><c>true</c> when valid.</returns>
+    public static bool IsValidQuietTime(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+        || TimeOnly.TryParseExact(value.Trim(), ["HH:mm", "H:mm"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,

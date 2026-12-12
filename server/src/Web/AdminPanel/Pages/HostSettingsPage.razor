@@ -166,6 +166,11 @@
                 </select>
                 <div class="form-text">@L("Used for events, daily claims, timetable, and web timers. Restart game servers after changing.", "Dùng cho lịch sự kiện, nhận thưởng ngày, bảng lịch và giờ web. Hãy khởi động lại các máy chủ game sau khi đổi.")</div>
             </div>
+            <div class="col-md-3">
+                <label class="form-label" for="host-settings-update-quiet-time">@L("Update quiet time", "Giờ yên tĩnh để cập nhật")</label>
+                <input id="host-settings-update-quiet-time" type="text" inputmode="numeric" maxlength="5" pattern="[0-2]?[0-9]:[0-5][0-9]" placeholder="04:00" class="form-control" @bind="this._settings.HostUpdateQuietTime" />
+                <div class="form-text">@L("A new HNMO version installs by itself at this time (host timezone), at most three days after it is found. Players get 10, 5 and 1 minutes' notice and are saved first.", "Bản HNMO mới tự cài vào giờ này (theo múi giờ máy chủ), chậm nhất ba ngày sau khi phát hiện. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước.")</div>
+            </div>
         </div>
     </div>
 

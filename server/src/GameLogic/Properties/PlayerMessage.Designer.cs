@@ -205,6 +205,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The server restarts for an update in {0} minute(s). Your progress is saved..
+        /// </summary>
+        public static string HostUpdateRestartInMinutes {
+            get {
+                return ResourceManager.GetString("HostUpdateRestartInMinutes", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The server restarts for an update now. Your progress is saved; log in again in a few minutes..
+        /// </summary>
+        public static string HostUpdateRestartNow {
+            get {
+                return ResourceManager.GetString("HostUpdateRestartNow", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The connection to the database was interrupted; please log in again..
         /// </summary>
         public static string DatabaseInterruptedLogInAgain {
