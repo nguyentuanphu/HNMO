@@ -422,7 +422,8 @@ fi
 # start-hnmo.sh starts HNMO in the background; a launcher that stops at once because of an update it can't go back from
 # (exit code 75) is told on this terminal, and the macOS entry points show an alert for it (S-B).
 fake_folder() { # <dir> <HNMO program body>
-  mkdir -p "$1/Data/Monsters" "$1/web" "$1/save/updates"
+  mkdir -p "$1/Data/Monsters" "$1/web" "$1/save/updates/1.0.7"
+  echo '{}' > "$1/save/updates/1.0.7/verify.json" # an update not settled yet
   cp "$here/start-hnmo.sh" "$1/start-hnmo.sh"; chmod +x "$1/start-hnmo.sh"
   printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1/web/HNMO"; chmod +x "$1/web/HNMO"
 }
@@ -433,6 +434,17 @@ contains "start stopped by an update: says so" "$OUT" "could not go back from an
 contains "start stopped by an update: the launcher's own reason" "$OUT" "1.0.7 by itself"
 contains "start stopped by an update: where to look" "$OUT" "save/logs/update.log"
 check "start stopped by an update: no pid file left" "$(test -e "$tmp/s75/save/hnmo.pid" && echo left || echo gone)" gone
+
+fake_folder "$tmp/snum" 'exit 75'
+OUT="$(cd "$tmp/snum" && HNMO_START_WATCH_SECONDS='5; x' ./start-hnmo.sh 2>&1)"; RC=$?
+check "a watch time that isn't a number: the default, still exit 75" "$RC" 75
+lacks "a watch time that isn't a number: no shell error" "$OUT" "syntax error"
+
+fake_folder "$tmp/ssettled" 'exit 75'
+rm "$tmp/ssettled/save/updates/1.0.7/verify.json" # only the runner copy and old folders: nothing to watch
+OUT="$(cd "$tmp/ssettled" && HNMO_START_WATCH_SECONDS=5 ./start-hnmo.sh 2>&1)"; RC=$?
+check "no update waiting (no verify.json): not watched" "$RC" 0
+lacks "no update waiting: no update message" "$OUT" "could not go back"
 
 fake_folder "$tmp/srun" 'sleep 30'
 started_at=$SECONDS
@@ -448,6 +460,12 @@ cp "$here/Start HNMO.command" "$tmp/s75/Start HNMO.command"; chmod +x "$tmp/s75/
 OUT="$(HNMO_OSASCRIPT="$tmp/fake-osascript" HNMO_START_WATCH_SECONDS=5 "$tmp/s75/Start HNMO.command" 2>&1)"; RC=$?
 check "Start HNMO.command, start stopped by an update: exit 75" "$RC" 75
 contains "Start HNMO.command: an alert names update.log" "$(cat "$tmp/osascript.log")" "save/logs/update.log"
+contains "Start HNMO.command: the alert closes by itself" "$(cat "$tmp/osascript.log")" "giving up after 60"
+printf '#!/usr/bin/env bash
+exit 1
+' > "$tmp/broken-osascript"; chmod +x "$tmp/broken-osascript"
+OUT="$(HNMO_OSASCRIPT="$tmp/broken-osascript" HNMO_START_WATCH_SECONDS=5 "$tmp/s75/Start HNMO.command" 2>&1)"; RC=$?
+check "Start HNMO.command, the alert fails: still exit 75" "$RC" 75
 
 app="$tmp/app/Start HNMO.app/Contents"; mkdir -p "$app/MacOS" "$app/Resources" "$tmp/apphome/Library/Application Support/HNMO"
 cp "$here/Start HNMO.app/Contents/MacOS/start" "$app/MacOS/start"; chmod +x "$app/MacOS/start"
@@ -463,9 +481,17 @@ app_start 75
 check "Start HNMO.app, start stopped by an update: exit 75" "$RC" 75
 contains "Start HNMO.app: the update alert names update.log" "$ALERT" "update.log"
 lacks "Start HNMO.app: not the install alert" "$ALERT" "official download"
+contains "Start HNMO.app: the update alert closes by itself" "$ALERT" "giving up after 60"
 app_start 1
 check "Start HNMO.app, another failure: exit 1" "$RC" 1
 contains "Start HNMO.app, another failure: the install alert" "$ALERT" "official download"
+contains "Start HNMO.app: the install alert closes by itself" "$ALERT" "giving up after 60"
+cp "$tmp/broken-osascript" "$tmp/fake-osascript.ok"; mv "$tmp/fake-osascript" "$tmp/fake-osascript.saved"; cp "$tmp/broken-osascript" "$tmp/fake-osascript"
+app_start 75
+check "Start HNMO.app, the alert fails: still exit 75" "$RC" 75
+app_start 1
+check "Start HNMO.app, the alert fails: still exit 1" "$RC" 1
+mv "$tmp/fake-osascript.saved" "$tmp/fake-osascript"; rm -f "$tmp/fake-osascript.ok"
 app_start 0
 check "Start HNMO.app, a start: exit 0 and no alert" "$RC:$ALERT" "0:"
 

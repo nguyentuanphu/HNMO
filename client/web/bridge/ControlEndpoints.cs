@@ -602,6 +602,12 @@ internal static class ControlEndpoints
                     }
                 }
 
+                if (dbRestored)
+                {
+                    // An update whose save game from before was waiting for this is settled (its game server may start).
+                    UpdateApplier.SaveRestoredByHost(Path.GetFullPath(Path.Combine(contentRoot, "..")));
+                }
+
                 return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
             }
             catch (Exception ex)

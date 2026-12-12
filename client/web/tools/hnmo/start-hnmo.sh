@@ -52,10 +52,13 @@ if [ -z "$foreground" ]; then
   child=$!
   echo "$child" > save/hnmo.pid
   # A start that finds an update it can't go back from by itself stops at once with exit code 75 (its message is in
-  # save/logs): with an update in the folder, watch the start for a few seconds and say so here.
-  if [ -d save/updates ]; then
-    ticks=$(( ${HNMO_START_WATCH_SECONDS:-10} * 5 ))
-    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
+  # save/logs): while an update isn't settled (its verify.json is there), watch the start for a few seconds and say so here.
+  pending_update() { for marker in save/updates/*/verify.json; do [ -e "$marker" ] && return 0; done; return 1; }
+  if pending_update; then
+    watch="${HNMO_START_WATCH_SECONDS:-10}"
+    case "$watch" in ''|*[!0-9]*) watch=10 ;; esac
+    ticks=$(( watch * 5 ))
+    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null && pending_update; do sleep 0.2; ticks=$((ticks - 1)); done
     if ! kill -0 "$child" 2>/dev/null; then
       status=0
       wait "$child" || status=$?

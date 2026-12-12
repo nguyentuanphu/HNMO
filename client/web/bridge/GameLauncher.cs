@@ -357,7 +357,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         // Start in the background, so the web part answers right away and shows the game/control page while the server comes up.
         this._shutdownCts = new CancellationTokenSource();
         var stopToken = this._shutdownCts.Token;
-        _ = Task.Run(() => this.LaunchAsync(stopToken, openControlOnFailure: true), CancellationToken.None);
+        if (UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(contentRoot, ".."))) is { } pendingRestore)
+        {
+            // M1: the files of an update are back but its save game from before isn't: this version's game server never runs
+            // on the newer database. The installer (or the host, on the control page) restores it, then starts the server.
+            logger.LogWarning("The game server waits until the save game from before the update ({Backup}) is restored.", pendingRestore);
+        }
+        else
+        {
+            _ = Task.Run(() => this.LaunchAsync(stopToken, openControlOnFailure: true), CancellationToken.None);
+        }
 
         // The browser opens on the very first thing, as soon as the web part listens: the starting page shows the
         // progress and goes on to the game (or the first-run setup) by itself. Once only, so a browser the person
@@ -395,6 +404,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (this._server is { HasExited: false })
             {
+                return;
+            }
+
+            var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (!UpdateApplier.IsRunnerInUse(root) && UpdateApplier.IsSaveRestorePending(root) is { } pendingRestore)
+            {
+                // M1: never this version's game server on the database of the newer one it went back from.
+                this.LastError = $"Restore the backup {pendingRestore} (from before the update) on the control page first: this version's game server never runs on the newer version's database.";
+                logger.LogWarning("{Message}", this.LastError);
                 return;
             }
 

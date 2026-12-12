@@ -72,8 +72,16 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
             // N6: an installer is swapping the files; it starts HNMO when done.
             Console.WriteLine("HNMO is installing an update; it starts again by itself.");
             return;
-        case UpdateApplier.PendingKind.RollBack when UpdateApplier.ConfirmIfRunning(hnmoFolder, pendingFolder!):
-            // S-E: the new version runs and answers: it stays (this start then finds it running).
+        case UpdateApplier.PendingKind.NewVersionRunning:
+            // S1: nothing goes back under a version that still runs (it may still be starting).
+            Console.WriteLine($"HNMO is still running in this folder but doesn't answer yet (update {pendingMarker?.FromVersion} → {pendingMarker?.ToVersion} not confirmed); this start ends. If it never answers, stop it (\"Stop HNMO\", or end its programs) and start again: HNMO then goes back to {pendingMarker?.FromVersion}.");
+            return;
+        case UpdateApplier.PendingKind.RestoreNeeded:
+            // S-D: the old files are back; HNMO starts with its game server held until the save game from before is restored.
+            var restoreNeeded = $"HNMO {pendingMarker!.FromVersion} is back from the update to {pendingMarker.ToVersion}, but the save game from before the update couldn't be restored by itself. "
+                + "The game server waits: restore the newest backup from before the update on the control page (save/backups), then press Start.";
+            UpdateApplier.ReportStartStopped(hnmoFolder, restoreNeeded);
+            Console.Error.WriteLine(restoreNeeded);
             break;
         case UpdateApplier.PendingKind.RollBack when UpdateApplier.TryStartRollBack(hnmoFolder, pendingFolder!):
             Console.WriteLine("An update was never confirmed running: HNMO goes back to the version from before it and starts again.");
