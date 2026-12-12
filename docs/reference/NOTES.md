@@ -370,28 +370,48 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 
 **Database connections (release 1.0.6):**
 - The launcher starts the folder's PostgreSQL with `-c max_connections=300` (`DatabaseConnectionLimits.ServerStartSettings`,
-  given to `pg_ctl start -o`). On the command line it wins over `postgresql.conf`, so a new save folder and one made by an
-  earlier version get it at every start, and nothing in the save folder is written. A database still running from an
-  earlier start keeps its old limit until it is restarted. If PostgreSQL doesn't start with 300 (system limits), the
-  launcher logs a warning and starts it once more without the setting (PostgreSQL's 100).
+  given to `pg_ctl start -o`). A setting on the command line wins over `postgresql.conf`, also over a value a host put
+  there themselves: a new save folder and one made by an earlier version get it at every start, and nothing in the save
+  folder is written. A database still running from an earlier start keeps its limit until it is restarted.
+- If that start fails, the launcher reads the lines PostgreSQL wrote to `save/logs/database.log` during it. Only a
+  shared memory or semaphore failure ("could not create semaphores", "could not create shared memory segment", or "No
+  space left on device" with `semget`/`shmget`, e.g. macOS's small System V limits) is tried again, with 200, then 150,
+  then PostgreSQL's default (100). Any other failure (port in use, lock file, permissions...) is thrown at once, with
+  those log lines in the message (`GameLauncher.StartWithConnectionLimitAsync`).
+- The launcher passes the limit the database runs with (the one it started, or `SHOW max_connections` of a database
+  still running) to every server program as `HNMO_DB_MAX_CONNECTIONS`. Below 300 the pools are smaller in proportion
+  (`DatabaseConnectionLimits.ScaledPoolSize`: size x (limit - 3) / 297, at least 1). All programs together: 235 of 297
+  at 300, 147 of 197 at 200, 103 of 147 at 150, 65 of 97 at 100. Without the variable (a host's own PostgreSQL), the
+  pools are the 300 ones.
 - Checked with the launcher itself and PostgreSQL 16.9 binaries on Windows (`DatabaseConnectionLimitTests`, set
   `HNMO_TEST_POSTGRES_BIN`): a new save folder shows `SHOW max_connections` = 300; a save folder made and started the old
-  way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged. Not run on Linux or macOS.
+  way shows 100, and 300 after the launcher's next start, with `postgresql.conf` unchanged; a database still running the
+  old way is used as it is and its 100 is passed on. The fallback order and the log check are unit tests with made-up
+  pg_ctl failures; a real semaphore failure was not reproduced (not run on Linux or macOS).
 - Pool sizes per server program (`DatabaseConnectionLimits`, applied by `ConnectionConfigurator.Effective` to every
   context's connection string): the owner role's pool (game data, admin panel, typed contexts, the SQL stores: item
   trace, gifts, GM log, player feature state, item serials) 30; the account role (accounts, characters, trades) 20;
   config, friend and guild 5 each; the shared database (login tickets, Arena points, shared accounts and coins, set in
-  `Program.UseSharedAccounts`) 10. One program at most 75, three programs (Season 6.3, Season 9, Arena) 225, of the 297
-  PostgreSQL gives non-superusers (300 minus 3 reserved). A full pool waits for a free connection (Npgsql `Timeout`,
-  15 s by default) instead of failing.
-- A pool size in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also for the shared
-  database when it is set on the owner's connection string). Npgsql refuses `Max Pool Size` ("Couldn't set max pool size").
-- `DatabasePoolLimitPostgreSqlTests`: 450 operations at once (150 per program, each holding its connection 0.4 s) with
-  the shipped pools against a role limited to 297 connections: none refused, at most 225 connections at once. The same
-  operations with the earlier defaults (no pool size, so Npgsql's 100, and a limit of 97): 139 to 298 of 450 refused with
-  53300 in each run, plus a few connects turned away by the socket on Windows. A role's `CONNECTION LIMIT` gives the same
-  53300 as `max_connections` and doesn't apply to superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working
-  (2BP01) until it is revoked.
+  `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
+  database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
+  capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
+- A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective`; Npgsql's default is 15 s).
+  Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
+  the 15 s default, 40 of 300 failed with the pool exhausted (`DatabasePoolLimitPostgreSqlTests`).
+- A pool size or `Timeout` in the host's connection string wins (`Maximum Pool Size` or `MaxPoolSize`, any case; also
+  for the shared database when it is set on the owner's connection string). Npgsql refuses `Max Pool Size` ("Couldn't
+  set max pool size"). `Command Timeout` is a different setting.
+- `DatabasePoolLimitPostgreSqlTests`: 470 operations at once (150 per program, plus 10 admin panel ones in each of the
+  Season 9 and Arena programs, each holding its connection 0.4 s) with the shipped pools against a role limited to 297
+  connections: none refused, at most 235 connections at once. The same operations with the earlier defaults (no pool
+  size, so Npgsql's 100, and a limit of 97): 125 to 298 refused with 53300 in each run, plus a few connects turned away
+  by the socket on Windows. A role's `CONNECTION LIMIT` gives the same 53300 as `max_connections` and doesn't apply to
+  superusers; a `GRANT CONNECT` to the role keeps `DROP ROLE` from working (2BP01) until it is revoked.
+- Deploy files which start PostgreSQL without `max_connections` (so its 100) and don't pass `HNMO_DB_MAX_CONNECTIONS`
+  (left as they are for the owner to decide): `server/deploy/all-in-one/docker-compose.yml`,
+  `server/deploy/all-in-one-traefik/docker-compose.yml` (and its `docker-compose.prod.yml`),
+  `server/deploy/distributed/docker-compose.yml`, `server/deploy/kubernetes/hnmo/values.yaml` (postgres:17). The
+  `tests/reconnect-real/stack.sh` web test already starts it with 300.
 
 **The put-back after `/move` (rubber-band):**
 - Cause: the landing point of a warp was picked at random in the gate's rectangle without looking at the terrain.
@@ -403,9 +423,17 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   was ready the second time, about a second later ("walked while changing maps; putting the client back").
 - The web client sends nothing out of order: `mapChanged` holds walks while it loads (`changingMap`) and sends
   `ClientReadyAfterMapChange` before any walk; the server handles one connection's packets one after the other.
-- Fix: `PlayerMapTransitions.PlaceAtGateAsync` lands on a walkable cell of the gate (the running map's terrain, or the
-  definition's); a gate without one keeps the old recovery. Test: `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
-  (fails before the fix: the player is warped again at once). New characters are still placed with `GetRandomPoint`
-  (`CharacterInitialization`), not changed here.
+- Fix: every placement at a gate picks a random walkable cell of it (`ExitGateExtensions.GetRandomWalkablePoint`; any
+  cell when it has none or the terrain is unknown): warps (`PlayerMapTransitions.PlaceAtGateAsync`, the running map's
+  terrain), new characters (`CharacterInitialization`), moves off inactive and mini game maps (`Player`), the Arena home
+  (`ArenaPlugIn`), both reset paths (`ResetCharacterAction`, `ResetOptionsPlugIn`) and summons (`PlayerSummon`). Gate
+  bounds are inclusive there, as for containment; the two reset paths used `Rand.NextInt(X1, X2)` and never reached
+  the upper row and column. Terrains read from map definitions are built once per terrain data (cached), not per
+  placement. `GameMapTerrain.GetWalkableCoordinate` is not used because it gives the gate's first walkable cell, which
+  would put everyone on the same cell.
+- Tests (each fails without the change): `ClientReadyAfterMapChangeTests.AWalkRightAfterTheReadyIsAppliedAfterAWarpToAPartlyBlockedGateAsync`
+  (before: the player is warped again at once); `NewCharacterSpawnTest` (Season 6.3 data: 500 new Lorencia characters,
+  none on a blocked cell; before: character 6 started at 140,126, blocked); `ResetCharacterActionTest.MoveHomePutsTheCharacterOnAWalkableCellOfTheSpawnGateAsync`
+  (before: 11,11, blocked); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
 - `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
   spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
