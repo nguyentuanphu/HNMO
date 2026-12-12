@@ -477,6 +477,40 @@ internal class EscrowPostgreSqlTests
         Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(written + DeliveryZen), "given again");
     }
 
+    /// <summary>
+    /// The player's own Entity Framework context is blocked when its saves are turned off: a save of it from anywhere (not
+    /// through a gate) and an asset commit write nothing to the database. Negative control: with saves on, the same calls
+    /// write.
+    /// </summary>
+    /// <param name="savesOff">The player's saves are off.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABlockedPlayerContextWritesNothingAsync(bool savesOff)
+    {
+        const string login = "test2";
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        Assert.That(player.PersistenceContext, Is.InstanceOf<ISaveBlockingContext>(), "the database player context can be blocked");
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        if (savesOff)
+        {
+            player.DisableSavesForTests();
+        }
+
+        player.Money = (int)moneyBefore + 777;
+        var saved = await ((IContext)player.PersistenceContext).SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(saved, Is.EqualTo(!savesOff), "a plain save");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(savesOff ? moneyBefore : moneyBefore + 777));
+
+        player.Money = (int)moneyBefore + 1_000;
+        var operation = new AssetOperationRequest(Guid.NewGuid(), player.Account!.GetId(), "guard-probe", "x", "game", "x", []);
+        var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(operation).ConfigureAwait(false);
+        Assert.That(status, Is.EqualTo(savesOff ? AssetCommitStatus.Refused : AssetCommitStatus.Committed), "an asset commit");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(savesOff ? moneyBefore : moneyBefore + 1_000));
+        using var check = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        Assert.That(await check.GetAssetOperationAsync(operation.OperationId).ConfigureAwait(false), savesOff ? Is.Null : Is.Not.Null, "the receipt");
+    }
+
     // Puts the delivery into the escrow store (again, with the same id, when it is given).
     private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
     {

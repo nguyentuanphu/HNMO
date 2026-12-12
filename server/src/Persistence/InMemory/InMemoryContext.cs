@@ -12,7 +12,7 @@ using Nito.Disposables;
 /// <summary>
 /// An in-memory context which get it's data from the repositories of the <see cref="InMemoryPersistenceContextProvider"/>.
 /// </summary>
-public class InMemoryContext : IContext
+public class InMemoryContext : IContext, ISaveBlockingContext
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="InMemoryContext"/> class.
@@ -31,6 +31,9 @@ public class InMemoryContext : IContext
     /// <inheritdoc />
     public bool HasChanges => false;
 
+    /// <inheritdoc />
+    public bool SavesBlocked { get; private set; }
+
     /// <summary>
     /// Gets the manager which holds the memory repositories.
     /// </summary>
@@ -45,12 +48,20 @@ public class InMemoryContext : IContext
         this.SavedChanges = null;
     }
 
+    /// <inheritdoc />
+    public void BlockSaves() => this.SavesBlocked = true;
+
     /// <summary>
     /// Saves the changes of the context.
     /// </summary>
     /// <returns><c>True</c>, if the saving was successful; <c>false</c>, otherwise.</returns>
     public bool SaveChanges()
     {
+        if (this.SavesBlocked)
+        {
+            return false;
+        }
+
         foreach (var repository in this.Provider.MemoryRepositories)
         {
             repository.OnSaveChanges();

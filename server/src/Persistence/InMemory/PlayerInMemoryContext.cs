@@ -287,6 +287,11 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     /// <inheritdoc />
     public async ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, CancellationToken cancellationToken = default)
     {
+        if (this.SavesBlocked)
+        {
+            return AssetCommitStatus.Refused;
+        }
+
         // Everything is checked first and written after the save, under the lock all contexts of this database share:
         // the in-memory stand-in of the one transaction of the database.
         var linkLock = LinkLocks.GetValue(this.Provider, static _ => new AsyncLock());

@@ -53,9 +53,36 @@ internal sealed class PlayerPersistence
     /// <summary>
     /// Gets or sets a value indicating whether this player's context must never be written again (K3 SF-4, round 9): a
     /// commit lost its answer, so the context may hold goods which aren't in the database; the player is disconnected
-    /// without a save and the next login loads the character from the database.
+    /// without a save and the next login loads the character from the database. Set by <see cref="DisableSaves"/>.
     /// </summary>
-    public bool SavesDisabled { get; set; }
+    public bool SavesDisabled { get; private set; }
+
+    /// <summary>
+    /// Turns this player's saves off for good (see <see cref="SavesDisabled"/>). The player's own context is blocked too
+    /// (<see cref="ISaveBlockingContext"/>), so any save of it writes nothing, whoever calls it and however it is reached:
+    /// the gates (<see cref="SaveProgressAsync"/>, <see cref="Player.SaveOwnContextAsync"/>,
+    /// <see cref="AssetOperationCommitter.CommitAsync"/>) are no longer the only guard.
+    /// </summary>
+    /// <returns><c>true</c> if the saves were on before.</returns>
+    public bool DisableSaves()
+    {
+        if (this.SavesDisabled)
+        {
+            return false;
+        }
+
+        this.SavesDisabled = true;
+        if (this._player.PersistenceContext is ISaveBlockingContext blocking)
+        {
+            blocking.BlockSaves();
+        }
+        else if (this._player.PersistenceContext is not null)
+        {
+            this._player.Logger.LogWarning("The context of {Player} can't block its saves ({Type}); only the save gates guard it.", this._player.Name, this._player.PersistenceContext.GetType().Name);
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerPersistence"/> class.

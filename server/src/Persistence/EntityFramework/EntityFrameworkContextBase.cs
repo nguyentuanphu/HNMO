@@ -22,7 +22,7 @@ using Nito.Disposables;
 /// <summary>
 /// Abstract base class for an <see cref="IContext"/> which uses an <see cref="DbContext"/>.
 /// </summary>
-internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
+internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext, ISaveBlockingContext
 {
     /// <summary>
     /// The types whose objects are held by a collection of the <see cref="GameConfiguration"/>.
@@ -56,6 +56,8 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
 
     private int _notificationSuspensions;
 
+    private volatile bool _savesBlocked;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="EntityFrameworkContextBase" /> class.
     /// </summary>
@@ -79,6 +81,9 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
     /// <inheritdoc />
     public bool HasChanges => this.Context.ChangeTracker.HasChanges();
 
+    /// <inheritdoc />
+    public bool SavesBlocked => this._savesBlocked;
+
     /// <summary>
     /// Gets the entity framework context.
     /// </summary>
@@ -100,6 +105,9 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
 
         this._configurationEditTransaction = await this.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public void BlockSaves() => this._savesBlocked = true;
 
     /// <inheritdoc/>
     public async ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -431,6 +439,11 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
             throw new InvalidOperationException("Only a player context saves an asset operation.");
         }
 
+        if (this.RefuseBlockedSave())
+        {
+            return false;
+        }
+
         await AssetOperationTestBarrier.ReachAsync("before-write", cancellationToken).ConfigureAwait(false);
         try
         {
@@ -553,9 +566,25 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext
         return false;
     }
 
+    // Checked once the lock is held: a save which waited for a running one doesn't write after the block.
+    private bool RefuseBlockedSave()
+    {
+        if (!this._savesBlocked)
+        {
+            return false;
+        }
+
+        this._logger.LogWarning("A save of a context whose saves are blocked is refused: an asset operation's outcome was lost.");
+        return true;
+    }
+
     private async ValueTask<bool> SaveChangesCoreAsync(CancellationToken cancellationToken)
     {
         using var l = await this._lock.LockAsync(cancellationToken).ConfigureAwait(false);
+        if (this.RefuseBlockedSave())
+        {
+            return false;
+        }
 
         // when we have a change publisher attached, we want to get the changed entries before accepting them.
         // Otherwise, we can accept them.

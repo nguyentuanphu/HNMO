@@ -1550,7 +1550,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c> if saved; <c>false</c> if refused or the save failed.</returns>
-    public async ValueTask<bool> SaveOwnContextAsync(CancellationToken cancellationToken = default)
+    internal async ValueTask<bool> SaveOwnContextAsync(CancellationToken cancellationToken = default)
     {
         if (this._persistence.SavesDisabled)
         {
@@ -1588,7 +1588,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>Turns this player's saves and packets off without disconnecting it (tests of the gates).</summary>
-    internal void DisableSavesForTests() => this._persistence.SavesDisabled = true;
+    internal void DisableSavesForTests() => this._persistence.DisableSaves();
 
     /// <summary>Gets the disconnect started by <see cref="DisconnectWithoutSave"/> (tests await it).</summary>
     internal Task? DisconnectWithoutSaveTask { get; private set; }
@@ -1603,13 +1603,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <param name="operationId">The operation.</param>
     internal void DisconnectWithoutSave(Guid accountId, Guid operationId)
     {
-        if (this._persistence.SavesDisabled)
+        // Set before any await: from here on no save writes this context (the context itself is blocked too) and no packet
+        // is handled (SF-1).
+        if (!this._persistence.DisableSaves())
         {
             return;
         }
 
-        // Set before any await: from here on no save writes this context and no packet is handled (SF-1).
-        this._persistence.SavesDisabled = true;
         this.Logger.LogError("Asset operation {Operation} of {Player}: its outcome was lost; the player is disconnected without a save and loads from the database at the next login.", operationId, this.Name);
 
         // A flow of its own (without this one's persistence lock flag), so the teardown waits for the running action.
