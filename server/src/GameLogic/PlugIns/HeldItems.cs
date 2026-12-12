@@ -15,7 +15,7 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 /// </summary>
 public static class HeldItems
 {
-    /// <summary>What <see cref="GiveAsync"/> did.</summary>
+    /// <summary>What <see cref="GiveAsync(Player, Guid, Guid)"/> did.</summary>
     public enum GiveResult
     {
         /// <summary>The item is in the bag and saved.</summary>
@@ -29,6 +29,12 @@ public static class HeldItems
 
         /// <summary>Reading or saving failed; nothing changed.</summary>
         Failed,
+
+        /// <summary>
+        /// The item became bound while it was held, and the player isn't of the account which put it in (K3): it stays
+        /// held for the host to look at.
+        /// </summary>
+        Bound,
     }
 
     /// <summary>
@@ -89,7 +95,74 @@ public static class HeldItems
     /// <see cref="GiveResult.Gone"/> when no item is held under the id (it was given already);
     /// <see cref="GiveResult.Failed"/> when it couldn't be read or saved (nothing changed).
     /// </returns>
-    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId)
+    public static ValueTask<GiveResult> GiveAsync(Player player, Guid storageId) => GiveAsync(player, storageId, Guid.Empty);
+
+    /// <summary>
+    /// K3: whether the item held under <paramref name="storageId"/> is bound now. Checked before a sale takes any payment:
+    /// an item bound while it was held (the account editor binds existing items) is not sold.
+    /// </summary>
+    /// <param name="player">The player whose context reads the storage.</param>
+    /// <param name="storageId">The id of the storage holding the item; empty for records made before (never bound).</param>
+    /// <returns><c>true</c>, if the held item is bound.</returns>
+    public static ValueTask<bool> IsBoundNowAsync(Player player, Guid storageId)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return IsBoundNowAsync(player.PersistenceContext, storageId, null);
+    }
+
+    /// <summary>
+    /// K3: whether a held item is bound now, read without a player (the website): by its serial when the record has one,
+    /// else by the item in its storage.
+    /// </summary>
+    /// <param name="context">The context which reads the storage.</param>
+    /// <param name="storageId">The id of the storage holding the item; empty for records made before.</param>
+    /// <param name="serial">The item's serial from the record; <c>null</c> when not known.</param>
+    /// <returns><c>true</c>, if the held item is bound.</returns>
+    public static async ValueTask<bool> IsBoundNowAsync(HNMO.Persistence.IContext context, Guid storageId, Guid? serial)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (serial is { } known && known != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(known))
+        {
+            return true;
+        }
+
+        if (storageId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var storage = await context.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
+        return storage?.Items.FirstOrDefault() is { } item && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial);
+    }
+
+    /// <summary>
+    /// K3: whether a held item is still in its storage, and whether that item is bound now. Read from the storage only:
+    /// an item that left the storage (given) is not held, whatever happened to it after.
+    /// </summary>
+    /// <param name="context">The context which reads the storage.</param>
+    /// <param name="storageId">The id of the storage.</param>
+    /// <returns>Whether it is held, and whether it is bound.</returns>
+    public static async ValueTask<(bool Held, bool Bound)> ReadHeldAsync(HNMO.Persistence.IContext context, Guid storageId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (storageId == Guid.Empty)
+        {
+            return (false, false);
+        }
+
+        var storage = await context.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
+        return storage?.Items.FirstOrDefault() is { } item ? (true, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)) : (false, false);
+    }
+
+    /// <summary>
+    /// Gives the held item of <paramref name="storageId"/> into the player's bag and saves it there, unless it is bound
+    /// now and the player isn't of <paramref name="heldByAccountId"/>, the account which put it in (K3).
+    /// </summary>
+    /// <param name="player">The receiving player.</param>
+    /// <param name="storageId">The id of the storage holding the item.</param>
+    /// <param name="heldByAccountId">The account which put the item in; empty when not known (entries made before).</param>
+    /// <returns>What happened.</returns>
+    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId, Guid heldByAccountId)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.Inventory is not { } inventory || storageId == Guid.Empty)
@@ -111,6 +184,16 @@ public static class HeldItems
         if (storage is null || storage.Items.FirstOrDefault() is not { } item)
         {
             return GiveResult.Gone;
+        }
+
+        // K3: checked again when the item moves: an item can't be listed bound, but it may have been bound meanwhile (the
+        // account editor binds existing items). A bound item goes only back to the account which put it in.
+        if (heldByAccountId != Guid.Empty
+            && (player.Account is { } account ? HNMO.Persistence.ObjectExtensions.GetId(account) : Guid.Empty) != heldByAccountId
+            && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+        {
+            player.Logger.LogError("Held items: the item of storage {StorageId} is bound now; it isn't given to {Name}, of another account, and stays held.", storageId, player.Name);
+            return GiveResult.Bound;
         }
 
         if (inventory.CheckInvSpace(item) is not { } slot)

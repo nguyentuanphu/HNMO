@@ -29,6 +29,9 @@ public partial class JewelBank : ComponentBase
     private bool _isImporting;
     private IReadOnlyList<AssetOperationSummary> _receipts = [];
     private JewelBankImportReport? _importPreview;
+    private string _accountLogin = string.Empty;
+    private bool _accountChecked;
+    private IReadOnlyDictionary<string, (int Free, int Bound)>? _accountBalances;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -105,6 +108,31 @@ public partial class JewelBank : ComponentBase
         finally
         {
             this._isLoading = false;
+        }
+    }
+
+    private string JewelName(string key)
+    {
+        var jewel = this._configuration?.Jewels.FirstOrDefault(j => string.Equals(j.Key, key, StringComparison.OrdinalIgnoreCase));
+        return jewel is null ? key : L(jewel.NameEn, jewel.NameVi);
+    }
+
+    // K3: one account's free and bound balances, side by side.
+    private async Task LoadAccountAsync()
+    {
+        try
+        {
+            this._accountBalances = await this.JewelBankOperations.LoadAccountBalancesAsync(this._accountLogin).ConfigureAwait(true);
+            this._accountChecked = true;
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error loading Jewel Bank balances of an account.");
+            this.ToastService.ShowError(ex.Message);
         }
     }
 

@@ -48,6 +48,18 @@ public sealed class MarketItemSnapshot
     /// </summary>
     public Guid StorageId { get; set; }
 
+    /// <summary>
+    /// Gets or sets the account which put the item in (K3): a held item that became bound meanwhile goes back only to
+    /// this account (see <see cref="HeldItems.GiveAsync(Player, Guid, Guid)"/>). Empty for entries made before.
+    /// </summary>
+    public Guid HeldByAccountId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the login of the account which put the item in (K3): a held item that became bound meanwhile is
+    /// returned to it. Empty for entries made before.
+    /// </summary>
+    public string HeldByLogin { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the serial of the real item (K4 trace); empty for listings made before.</summary>
     public Guid? Serial { get; set; }
 

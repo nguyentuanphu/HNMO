@@ -415,6 +415,7 @@ public static class GremoryCaseStore
             if (status == AssetCommitStatus.Committed)
             {
                 logger.LogInformation("Gremory Case: reward {Reward} of account {Account} removed ({Reason}).", rewardId, accountId, reason);
+                GremoryCaseService.ForgetBoundOrigin(rewardId, logger);
                 return true;
             }
         }

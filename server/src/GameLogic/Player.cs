@@ -690,6 +690,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns>The async task.</returns>
     public async ValueTask SetAccountAsync(Account account)
     {
+        // K3 SF-4 (round 9): the character is loaded fresh from the database, so an outcome lost by an earlier session
+        // doesn't hold this account's asset operations any more (the receipts guard every give).
+        AssetOperationCommitter.ClearUncertainAtLogin(account.GetId(), this.Logger);
         this.Account = account;
         await this.PlayerLoggedIn.SafeInvokeAsync(this).ConfigureAwait(false);
     }
@@ -1529,6 +1532,115 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns>Success of the save operation.</returns>
     public ValueTask<bool> SaveProgressAsync(CancellationToken cancellationToken = default)
         => this._persistence.SaveProgressAsync(cancellationToken);
+
+    /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
+    internal bool SavesDisabled => this._persistence.SavesDisabled;
+
+    /// <summary>
+    /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
+    /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
+    /// action is handled with the suspect context.
+    /// </summary>
+    public bool IsDroppingPackets => this._persistence.SavesDisabled;
+
+    /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> directly (K3 round 10, MF-1): the one gate for a direct save of
+    /// it outside <see cref="SaveProgressAsync"/> and <see cref="AssetOperationCommitter.CommitAsync"/>. It writes nothing
+    /// once a commit lost its answer (<see cref="DisconnectWithoutSave"/>). Call it while holding the persistence lock.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or the save failed.</returns>
+    public async ValueTask<bool> SaveOwnContextAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Handles a packet of this player while holding its persistence lock, unless its packets are dropped
+    /// (<see cref="IsDroppingPackets"/>): checked again once the lock is held, so a packet queued behind an action whose
+    /// commit lost its answer isn't handled (K3 round 10, SF-1).
+    /// </summary>
+    /// <param name="handle">Handles the packet.</param>
+    /// <returns><c>true</c> if the packet was handled.</returns>
+    public async ValueTask<bool> HandlePacketExclusiveAsync(Func<ValueTask> handle)
+    {
+        if (this.IsDroppingPackets)
+        {
+            return false;
+        }
+
+        return await this.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (this.IsDroppingPackets)
+            {
+                return false;
+            }
+
+            await handle().ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Turns this player's saves and packets off without disconnecting it (tests of the gates).</summary>
+    internal void DisableSavesForTests() => this._persistence.SavesDisabled = true;
+
+    /// <summary>Gets the disconnect started by <see cref="DisconnectWithoutSave"/> (tests await it).</summary>
+    internal Task? DisconnectWithoutSaveTask { get; private set; }
+
+    /// <summary>
+    /// K3 SF-4 (round 9): a commit of this player lost its answer, so its context may hold goods which aren't in the
+    /// database. Nothing of the context is written again; the player gets a short message and is disconnected, and the
+    /// next login loads the character from the database: with the goods when the commit went through, without them (and
+    /// the delivery still owed, guarded by its receipt) when it didn't. Once only.
+    /// </summary>
+    /// <param name="accountId">The account whose operation's outcome was lost.</param>
+    /// <param name="operationId">The operation.</param>
+    internal void DisconnectWithoutSave(Guid accountId, Guid operationId)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            return;
+        }
+
+        // Set before any await: from here on no save writes this context and no packet is handled (SF-1).
+        this._persistence.SavesDisabled = true;
+        this.Logger.LogError("Asset operation {Operation} of {Player}: its outcome was lost; the player is disconnected without a save and loads from the database at the next login.", operationId, this.Name);
+
+        // A flow of its own (without this one's persistence lock flag), so the teardown waits for the running action.
+        using (ExecutionContext.SuppressFlow())
+        {
+            this.DisconnectWithoutSaveTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await this.ShowLocalizedBlueMessageAsync(nameof(Properties.PlayerMessage.DatabaseInterruptedLogInAgain)).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogWarning(ex, "Couldn't tell {Player} about the disconnect.", this.Name);
+                }
+
+                try
+                {
+                    await this.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogError(ex, "Error while disconnecting {Player} without a save.", this.Name);
+                }
+                finally
+                {
+                    AssetOperationCommitter.ClearUncertain(accountId, operationId);
+                }
+            });
+        }
+    }
 
     /// <summary>
     /// Gets or sets the settlement of an asset operation whose outcome is unknown (see <see cref="PlayerPersistence.SuspectReconciler"/>);

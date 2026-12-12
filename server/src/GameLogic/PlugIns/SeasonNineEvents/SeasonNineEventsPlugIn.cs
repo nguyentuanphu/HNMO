@@ -263,7 +263,12 @@ public sealed class SeasonNineEventsPlugIn :
         if (npc.Definition.Number == ElementMasterAdnielNpc)
         {
             var available = S6EventsEngine.CountStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber);
-            if (available > 0 && await S6EventsEngine.TryConsumeStackedItemsAsync(player, TrophyOfBattleGroup, TrophyOfBattleNumber, 1).ConfigureAwait(false))
+
+            // K3: a free trophy is used first; a bound one makes the jewel bound and pays no coins (DeliverRewardAsync).
+            var (trophyTaken, boundTrophy) = available > 0
+                ? await S6EventsEngine.TryConsumeStackedItemsKeepingBoundAsync(player, TrophyOfBattleGroup, TrophyOfBattleNumber, 1).ConfigureAwait(false)
+                : (false, null);
+            if (trophyTaken)
             {
                 var rate = SeasonNineEventsEngine.CalculateTrophyOfBattleMixRate(
                     available,
@@ -289,7 +294,8 @@ public sealed class SeasonNineEventsPlugIn :
                         "Trophy of Battle Booty Mix",
                         "Hợp Thành Chiến Lợi Phẩm Arca",
                         cfg,
-                        $"s9-bootymix-{Guid.NewGuid():N}").ConfigureAwait(false);
+                        $"s9-bootymix-{Guid.NewGuid():N}",
+                        boundTrophy).ConfigureAwait(false);
                     await this.SendLocalizedBlueAsync(
                         player,
                         $"Trophy of Battle Booty Mix succeeded ({rate}%)!",
@@ -739,8 +745,20 @@ public sealed class SeasonNineEventsPlugIn :
         string reasonEn,
         string reasonVi,
         SeasonNineEventsConfiguration cfg,
-        string reference)
+        string reference,
+        HNMO.Interfaces.GiftItemTag? boundSource = null)
     {
+        // K3: coins can leave the account, so a reward made from bound tokens pays no coins; its items are bound (owner
+        // decision 12 Dec 2026: the exchange is made, only the coins are left out, and the player is told).
+        if (coins > 0 && boundSource is not null)
+        {
+            coins = 0;
+            if (player is not null)
+            {
+                await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+            }
+        }
+
         if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))
         {
             await MissionCoinGranter.GrantAsync(
@@ -762,6 +780,7 @@ public sealed class SeasonNineEventsPlugIn :
                 ItemNumber = itemNumber,
                 ItemLevel = itemLevel,
                 ItemCount = itemCount,
+                BoundSourceSerial = boundSource?.Serial,
             };
 
             await this.QueueAndDeliverGoodsAsync(gameContext, player, owed, cfg, reference).ConfigureAwait(false);

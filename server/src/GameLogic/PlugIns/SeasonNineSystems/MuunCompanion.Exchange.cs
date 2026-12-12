@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using System.Text.Json;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 
@@ -194,6 +195,7 @@ public sealed partial class MuunCompanion
         var views = new List<Func<ValueTask>>();
         var undo = new List<Func<ValueTask>>();
         var remaining = exchange.WizardryStones;
+        var taken = new List<Item>();
         var stacks = inventory.Items
             .Where(i => IsBagSlot(i.ItemSlot) && i.Definition is { Group: MuunGroup } d && d.Number == WizardryStoneNumber)
             .OrderBy(i => i.ItemSlot)
@@ -208,6 +210,7 @@ public sealed partial class MuunCompanion
             var (stackSlot, stackCount) = (stack.ItemSlot, Math.Max(1, (int)stack.Durability));
             var take = Math.Min(remaining, stackCount);
             remaining -= take;
+            taken.Add(stack);
             if (take >= stackCount)
             {
                 await inventory.RemoveItemAsync(stack).ConfigureAwait(false);
@@ -227,10 +230,15 @@ public sealed partial class MuunCompanion
             }
         }
 
+        // K3: any bound Wizardry Stone taken makes the Muun and the Evolution Stones bound.
+        var boundSource = BoundItemInheritance.FindBound(taken);
+
         // The Muun and the Evolution Stones; without room for them everything goes back as it was.
         var muun = await AddNewAsync(player, result, level: 1, count: 1).ConfigureAwait(false);
         if (muun is not null)
         {
+            // Bound before the commit: the new Muun is never saved free. A rollback discards it with its tag.
+            BoundItemInheritance.BindResults(boundSource, [muun], "MuunExchange");
             views.Add(() => player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(muun)));
             undo.Add(() => DiscardNewAsync(player, muun));
         }
@@ -239,13 +247,15 @@ public sealed partial class MuunCompanion
         if (muun is not null)
         {
             var existing = inventory.Items
-                .Where(i => IsBagSlot(i.ItemSlot) && i.Definition == reward && i.Level == 0 && i.Durability + rewardCount <= MaxStack(reward))
+                .Where(i => IsBagSlot(i.ItemSlot) && i.Definition == reward && i.Level == 0 && i.Durability + rewardCount <= MaxStack(reward)
+                            && (boundSource is null || HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial)))
                 .OrderBy(i => i.ItemSlot)
                 .FirstOrDefault();
             if (existing is not null)
             {
                 existing.Durability += rewardCount;
                 gotReward = true;
+                BoundItemInheritance.BindResults(boundSource, [existing], "MuunExchange");
                 views.Add(() => player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(existing, false)));
                 undo.Add(() =>
                 {
@@ -256,6 +266,7 @@ public sealed partial class MuunCompanion
             else if (await AddNewAsync(player, reward, level: 0, count: (byte)rewardCount).ConfigureAwait(false) is { } added)
             {
                 gotReward = true;
+                BoundItemInheritance.BindResults(boundSource, [added], "MuunExchange");
                 views.Add(() => player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(added)));
                 undo.Add(() => DiscardNewAsync(player, added));
             }

@@ -53,6 +53,32 @@ public sealed class JewelBankEngine
     /// <summary>Gets a value indicating whether the Jewel Bank is active.</summary>
     public bool Enabled { get; }
 
+    /// <summary>The prefix of the bank key of a jewel's bound balance (K3): bound jewels are kept apart from free ones.</summary>
+    public const string BoundKeyPrefix = "bound:";
+
+    /// <summary>Gets the bank key of the bound balance of the jewel <paramref name="key"/> (K3).</summary>
+    /// <param name="key">The jewel key.</param>
+    /// <returns>The bank key of its bound balance.</returns>
+    public static string BoundKey(string key) => BoundKeyPrefix + key;
+
+    /// <summary>Splits a bank key into the jewel key and whether it names the bound balance (K3).</summary>
+    /// <param name="bankKey">A bank key, e.g. <c>bless</c> or <c>bound:bless</c>.</param>
+    /// <returns>The jewel key and whether the key is of the bound balance.</returns>
+    public static (string Key, bool Bound) SplitBankKey(string? bankKey)
+    {
+        var key = (bankKey ?? string.Empty).Trim();
+        return key.StartsWith(BoundKeyPrefix, StringComparison.OrdinalIgnoreCase) ? (key[BoundKeyPrefix.Length..], true) : (key, false);
+    }
+
+    /// <summary>Finds the jewel of a bank key, the bound balance's key included (K3).</summary>
+    /// <param name="bankKey">The bank key.</param>
+    /// <returns>The jewel's configuration and whether the key is of the bound balance; the configuration is <c>null</c> when unknown.</returns>
+    public (JewelBankEntryConfig? Config, bool Bound) FindByBankKey(string? bankKey)
+    {
+        var (key, bound) = SplitBankKey(bankKey);
+        return (this.FindByKey(key), bound);
+    }
+
     /// <summary>Finds an enabled jewel definition by key.</summary>
     /// <param name="key">Jewel key.</param>
     /// <returns>Definition or <c>null</c>.</returns>

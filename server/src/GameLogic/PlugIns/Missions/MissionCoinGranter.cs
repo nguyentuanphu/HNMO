@@ -97,22 +97,33 @@ public static class MissionCoinGranter
     /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
     /// <returns><c>true</c>, if it was given now; <c>false</c>, if its reference was given already or the account doesn't exist.</returns>
     public static async ValueTask<bool> GrantAsync(IGameContext gameContext, CoinGrant grant, string? grantedBy = null)
+        => await GrantOnceAsync(gameContext, grant, grantedBy).ConfigureAwait(false) == CoinGrantResult.Granted;
+
+    /// <summary>
+    /// Gives a grant once by its reference, and tells apart why it wasn't given now (K3 SF-3): a delivery which gives coins
+    /// leaves only when they are given now or were given before, and keeps waiting when the save failed.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="grant">The grant.</param>
+    /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
+    /// <returns>What happened.</returns>
+    public static async ValueTask<CoinGrantResult> GrantOnceAsync(IGameContext gameContext, CoinGrant grant, string? grantedBy = null)
     {
         if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType))
         {
-            return false;
+            return CoinGrantResult.Invalid;
         }
 
         using (var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
         {
             if (await context.GetCashShopCoinGrantByReferenceAsync(grant.Reference).ConfigureAwait(false) is not null)
             {
-                return false;
+                return CoinGrantResult.AlreadyGranted;
             }
 
             if (await context.GetAccountIdByLoginNameAsync(grant.LoginName).ConfigureAwait(false) is not { } accountId)
             {
-                return false;
+                return CoinGrantResult.NoAccount;
             }
 
             var entry = context.CreateNew<CashShopCoinGrant>();
@@ -128,14 +139,15 @@ public static class MissionCoinGranter
                 if (!await context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning("The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
-                    return false;
+                    return CoinGrantResult.Failed;
                 }
             }
             catch (Exception ex)
             {
-                // The unique reference refuses a second grant which raced this one.
+                // The unique reference refuses a second grant which raced this one: the grant is there, once. Any other
+                // error (or an answer lost) is read back by the reference with a context of its own.
                 gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning(ex, "The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
-                return false;
+                return await IsGrantedAsync(gameContext, grant.Reference).ConfigureAwait(false) == true ? CoinGrantResult.AlreadyGranted : CoinGrantResult.Failed;
             }
         }
 
@@ -146,6 +158,20 @@ public static class MissionCoinGranter
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         }
 
-        return true;
+        return CoinGrantResult.Granted;
+    }
+
+    private static async ValueTask<bool?> IsGrantedAsync(IGameContext gameContext, string reference)
+    {
+        try
+        {
+            using var check = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+            return await check.GetCashShopCoinGrantByReferenceAsync(reference).ConfigureAwait(false) is not null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning(ex, "The coin grant {Reference} couldn't be read back.", reference);
+            return null;
+        }
     }
 }

@@ -159,7 +159,9 @@ public static class GremoryCaseClaim
         GiftItemTag? giftTag = null;
         if (reward.IsGift)
         {
-            // K3: the tag is written before the item exists, so a gift is never in the bag without its tag.
+            // K3: the tag is written before the item exists, so a gift is never in the bag without its tag. A bound item
+            // that went into the case keeps its original binding time (auto-unbind counts from it).
+            var origin = reward.Bound ? HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(GremoryCaseService.BoundOriginKey(rewardId)) : null;
             try
             {
                 giftTag = new GiftItemTag(
@@ -170,7 +172,7 @@ public static class GremoryCaseClaim
                     Source: "GremoryCase",
                     GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "unknown" : reward.GrantedBy,
                     Reason: reward.Reason,
-                    CreatedAtUtc: DateTimeOffset.UtcNow);
+                    CreatedAtUtc: origin?.CreatedAtUtc ?? DateTimeOffset.UtcNow);
                 GiftItemRegistry.Register(giftTag);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -216,6 +218,8 @@ public static class GremoryCaseClaim
         {
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             activity?.RecordGrant(player, item, "GremoryCase");
+
+            GremoryCaseService.ForgetBoundOrigin(rewardId, logger);
 
             // K4: the origin is written only once the claim is committed; an uncommitted claim gives no item.
             if (giftTag is not null)

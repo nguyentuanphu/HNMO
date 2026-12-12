@@ -205,6 +205,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The connection to the database was interrupted; please log in again..
+        /// </summary>
+        public static string DatabaseInterruptedLogInAgain {
+            get {
+                return ResourceManager.GetString("DatabaseInterruptedLogInAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Your inventory has been extended. Select your character again to use the new space..
         /// </summary>
         public static string CashShopInventoryExtended {

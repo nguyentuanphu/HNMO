@@ -51,6 +51,13 @@ internal sealed class PlayerPersistence
     public Func<ValueTask<bool>>? SuspectReconciler { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether this player's context must never be written again (K3 SF-4, round 9): a
+    /// commit lost its answer, so the context may hold goods which aren't in the database; the player is disconnected
+    /// without a save and the next login loads the character from the database.
+    /// </summary>
+    public bool SavesDisabled { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PlayerPersistence"/> class.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -74,6 +81,12 @@ internal sealed class PlayerPersistence
         return await this.RunExclusiveAsync(
             async () =>
             {
+                if (this.SavesDisabled)
+                {
+                    this._player.Logger.LogWarning("The progress of {Player} isn't saved: an asset operation's outcome was lost, and the player is disconnected without a save.", this._player.Name);
+                    return false;
+                }
+
                 if (this.SuspectReconciler is { } reconcile && !await reconcile().ConfigureAwait(false))
                 {
                     this._player.Logger.LogWarning("The progress of {Player} isn't saved: an asset operation's outcome is still unknown.", this._player.Name);

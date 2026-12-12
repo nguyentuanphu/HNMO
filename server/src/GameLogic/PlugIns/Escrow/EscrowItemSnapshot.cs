@@ -47,4 +47,22 @@ public sealed class EscrowItemSnapshot
     /// empty for contracts made before, whose item is made again from this record.
     /// </summary>
     public Guid StorageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the account which put the item in (K3): a held item that became bound meanwhile goes back only to
+    /// this account (see <see cref="HeldItems.GiveAsync(Player, Guid, Guid)"/>). Empty for entries made before.
+    /// </summary>
+    public Guid HeldByAccountId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the login of the account which put the item in (K3): a held item that became bound meanwhile is
+    /// returned to it. Empty for entries made before.
+    /// </summary>
+    public string HeldByLogin { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the serial of the real item (K3): lets a completion that can't read the held storage (Direct VND,
+    /// host VND, admin) see whether the item is bound now. Empty for entries made before.
+    /// </summary>
+    public Guid? Serial { get; set; }
 }
