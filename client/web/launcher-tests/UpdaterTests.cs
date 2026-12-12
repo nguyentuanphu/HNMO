@@ -103,6 +103,134 @@ public class UpdaterTests
     }
 
     [Test]
+    public void ABackupLeavesOutTheHostSecretAndARestoreKeepsTheRunningOne()
+    {
+        // The updater's rollback restores the save game while HNMO already runs again: the older host secret in the backup
+        // replaced the running launcher's, and the tray and the host commands got HTTP 403 until the next start.
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(save);
+        File.WriteAllText(Path.Combine(save, "host-setup.token"), "secret of the run that made the backup");
+        File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
+        try
+        {
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var zipPath = Path.Combine(save, "backups", backup.FileName);
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
+            {
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+            }
+
+            // A backup from before this rule still holds one: the restore leaves the running secret alone.
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("save/host-setup.token").Open());
+                writer.Write("secret of the run that made the backup");
+            }
+
+            File.WriteAllText(Path.Combine(save, "host-setup.token"), "secret of the running launcher");
+            HNMO.Interfaces.ControlOperations.RestoreBackupZip(save, backup.FileName);
+            Assert.That(File.ReadAllText(Path.Combine(save, "host-setup.token")), Is.EqualTo("secret of the running launcher"));
+            Assert.That(HostSetupSecret.FileName, Is.EqualTo("host-setup.token"));
+        }
+        finally
+        {
+            Directory.Delete(save, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task TheAdminPanelShowsTheInstallersNewestResultAsync()
+    {
+        // The installer writes "done" after it started the new version, which had read last.json at its start: the panel
+        // showed the result of the update before (here a rollback) until the next restart.
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "updates"));
+        var last = Path.Combine(save, "updates", "last.json");
+        try
+        {
+            File.WriteAllText(last, """{"state":"rolled-back","message":"HNMO 1.0.7 didn't start"}""");
+            File.SetLastWriteTimeUtc(last, DateTime.UtcNow.AddMinutes(-30));
+            var handler = new StubHubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var updater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+            Assert.That((await updater.StatusAsync(false, CancellationToken.None)).State, Is.EqualTo("rolled-back"));
+
+            File.WriteAllText(last, """{"state":"done","message":"Updated to HNMO 1.0.8."}""");
+            File.SetLastWriteTimeUtc(last, DateTime.UtcNow);
+            var status = await updater.StatusAsync(false, CancellationToken.None);
+            Assert.That(status.State, Is.EqualTo("done"));
+            Assert.That(status.Message, Is.EqualTo("Updated to HNMO 1.0.8."));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task AHalfWrittenResultIsReadAgainOnceWholeAsync()
+    {
+        // A status asked while the installer writes last.json may see it half-written: that read must not count, even when
+        // the whole file then has the same write time.
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "updates"));
+        var last = Path.Combine(save, "updates", "last.json");
+        var at = DateTime.UtcNow.AddMinutes(-5);
+        try
+        {
+            var handler = new StubHubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var updater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(handler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+            const string Whole = """{"state":"done","message":"Updated to HNMO 1.0.8."}""";
+            File.WriteAllText(last, Whole[..^1] + " "); // same length and time as the whole file, not yet valid
+            File.SetLastWriteTimeUtc(last, at);
+            Assert.That((await updater.StatusAsync(false, CancellationToken.None)).State, Is.EqualTo("idle"));
+
+            File.WriteAllText(last, Whole);
+            File.SetLastWriteTimeUtc(last, at);
+            var status = await updater.StatusAsync(false, CancellationToken.None);
+            Assert.That(status.State, Is.EqualTo("done"));
+            Assert.That(status.Message, Is.EqualTo("Updated to HNMO 1.0.8."));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ABackupLeavesOutLockFilesAndARestoreNeverWritesOne()
+    {
+        // A restore over a lock file that a running program holds stopped half-way (the file can't be written).
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(save, "seats"));
+        File.WriteAllText(Path.Combine(save, "seats", "m1.lock"), "held");
+        File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
+        try
+        {
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var zipPath = Path.Combine(save, "backups", backup.FileName);
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
+            {
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+                using var writer = new StreamWriter(zip.CreateEntry("save/seats/m1.lock").Open());
+                writer.Write("old");
+            }
+
+            using (new FileStream(Path.Combine(save, "seats", "m1.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.DoesNotThrow(() => HNMO.Interfaces.ControlOperations.RestoreBackupZip(save, backup.FileName));
+            }
+
+            Assert.That(File.ReadAllText(Path.Combine(save, "seats", "m1.lock")), Is.EqualTo("held"));
+        }
+        finally
+        {
+            Directory.Delete(save, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task ValidLicenceAppliesHubReturnedFilesWithdrawnAndUnreachableKeepCurrentFilesAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-updater-" + Guid.NewGuid().ToString("N"));
