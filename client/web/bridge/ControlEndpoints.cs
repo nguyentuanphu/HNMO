@@ -10,6 +10,12 @@ internal sealed record ControlServiceRequest(string Action);
 
 internal sealed record ControlRestoreRequest(string FileName);
 
+internal sealed record ControlClientUpdatePublishRequest(
+    string Version,
+    string? MinVersion,
+    bool ForceUpdate,
+    string? BrandName);
+
 // AdminPassword: sent by older control pages and ignored; the first admin user is made on the admin panel's /users page.
 internal sealed record ControlSetupRequest(
     string? AdminPassword,
@@ -134,6 +140,9 @@ internal static class ControlEndpoints
             // webGame: Season 6.3's web readiness (its server list and game servers' greetings through /relay), not
             // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
             var s6Readiness = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+            var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
+            var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -141,6 +150,8 @@ internal static class ControlEndpoints
                 webGameReason = s6Readiness?.Reason,
                 desktopReady = s6Readiness?.DesktopReady,
                 realms = readiness?.All() ?? [],
+                tailscaleUrl,
+                tailscaleQrSvg,
                 database = dbUp,
                 gameServer = gameUp,
                 gameServerDownReason = gameUp ? null : launcher?.DownReason,
@@ -705,6 +716,68 @@ internal static class ControlEndpoints
             }
 
             return Results.Ok(new { ok = true });
+        });
+
+        // Public host-branded desktop client update endpoints (i130).
+        app.MapGet("/api/client-update/manifest.json", () =>
+        {
+            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
+            return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+        });
+
+        app.MapGet("/api/client-update/files/{**path}", (string? path) =>
+        {
+            var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
+            return resolved is null
+                ? Results.NotFound()
+                : Results.File(resolved, "application/octet-stream");
+        });
+
+        // Host control endpoints for managing published desktop client updates (i130).
+        app.MapGet("/api/control/client-update", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var filesRoot = HNMO.Web.ClientUpdateService.FilesRoot(saveDir);
+            var stagedFileCount = Directory.Exists(filesRoot)
+                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count()
+                : 0;
+            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
+            return Results.Ok(new
+            {
+                filesDir = filesRoot,
+                stagedFileCount,
+                manifest,
+            });
+        });
+
+        app.MapPost("/api/control/client-update/publish", (HttpContext ctx, ControlClientUpdatePublishRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (req is null || string.IsNullOrWhiteSpace(req.Version))
+            {
+                return Results.BadRequest(new { error = "Version is required." });
+            }
+
+            var manifest = HNMO.Web.ClientUpdateService.Publish(
+                saveDir,
+                req.Version,
+                req.MinVersion,
+                req.ForceUpdate,
+                req.BrandName);
+            return Results.Ok(new
+            {
+                ok = true,
+                filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
+                manifest,
+            });
         });
     }
 

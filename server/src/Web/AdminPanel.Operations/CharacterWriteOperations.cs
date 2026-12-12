@@ -42,9 +42,10 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
     /// <param name="confirmationToken">The preview token.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The preview or applied result.</returns>
+    /// <param name="reason">Why; required (10+ characters) for a delegated admin when the patch raises money, level, resets or stats (K3).</param>
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
-    public ValueTask<JsonObject> UpdateAsync(string characterName, string patch, bool apply, string? confirmationToken, CancellationToken cancellationToken)
-        => this.ChangeAsync(characterName, patch, null, 0, false, apply, confirmationToken, cancellationToken);
+    public ValueTask<JsonObject> UpdateAsync(string characterName, string patch, bool apply, string? confirmationToken, CancellationToken cancellationToken, string? reason = null)
+        => this.ChangeAsync(characterName, patch, null, 0, false, apply, confirmationToken, cancellationToken, reason);
 
     /// <summary>Adds one plain item to an offline character's bag or vault, respecting item dimensions.</summary>
     /// <param name="characterName">The exact character name.</param>
@@ -55,9 +56,32 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
     /// <param name="confirmationToken">The preview token.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The proposed slot and item, or applied result.</returns>
+    /// <param name="reason">Why; required (10+ characters) for a delegated admin (K3).</param>
     [AdminOperation(AdminRole.Operator, ReadOnly = false)]
-    public ValueTask<JsonObject> AddItemAsync(string characterName, Guid itemId, byte level, bool vault, bool apply, string? confirmationToken, CancellationToken cancellationToken)
-        => this.ChangeAsync(characterName, "{}", itemId, level, vault, apply, confirmationToken, cancellationToken);
+    public ValueTask<JsonObject> AddItemAsync(string characterName, Guid itemId, byte level, bool vault, bool apply, string? confirmationToken, CancellationToken cancellationToken, string? reason = null)
+        => this.ChangeAsync(characterName, "{}", itemId, level, vault, apply, confirmationToken, cancellationToken, reason);
+
+    /// <summary>K3: whether <paramref name="changes"/> gives something: more money, level, resets or stats than now.</summary>
+    private static bool RaisesValue(JsonObject changes, Character character)
+    {
+        foreach (var (field, value) in changes)
+        {
+            var number = value!.GetValue<int>();
+            if (EditableStats.TryGetValue(field, out var stat))
+            {
+                if (number > (character.Attributes.SingleOrDefault(a => a.Definition.Id == stat.Id)?.Value ?? 0))
+                {
+                    return true;
+                }
+            }
+            else if (field == "money" && number > (character.Inventory?.Money ?? 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static JsonObject Snapshot(Character character) => new()
     {
@@ -97,7 +121,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
         }
     }
 
-    private async ValueTask<JsonObject> ChangeAsync(string characterName, string patch, Guid? itemId, byte level, bool vault, bool apply, string? token, CancellationToken cancellationToken)
+    private async ValueTask<JsonObject> ChangeAsync(string characterName, string patch, Guid? itemId, byte level, bool vault, bool apply, string? token, CancellationToken cancellationToken, string? reason = null)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Operator, cancellationToken).ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -182,13 +206,29 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
             }
 
             var operation = itemId is null ? "characters_update" : "characters_add_item";
+
+            // K3: raising money, level, master level, resets or stats sets a value, which only the host may do (like
+            // the /set... commands). Giving an item is a gift: the host, or a delegate inside the daily limits, counted
+            // only when the change is applied (a preview reserves nothing).
+            if (RaisesValue(changes, character))
+            {
+                await executor.Gifts.RequireHostAsync(actor, "raise a character's money, level, resets or stats", cancellationToken).ConfigureAwait(false);
+            }
+
+            var bound = AdminGiftAuthorityService.ResolveBound(null);
+            if (itemId is not null && apply)
+            {
+                var permit = await executor.Gifts.AuthorizeAsync(actor, reason, 1, 0, cancellationToken).ConfigureAwait(false);
+                bound = permit.ResolveBound(null);
+            }
+
             result = await AdminChangeExecution.RunAsync(
                 executor,
                 confirmations,
                 actor,
                 AdminRoles.Operator,
                 operation,
-                new { characterName, patch, itemId, level, vault },
+                new { characterName, patch, itemId, level, vault, itemCount = itemId is null ? 0 : 1, coinCount = 0, reason = reason ?? string.Empty, bound = itemId is null ? (bool?)null : bound },
                 new JsonObject { ["before"] = before, ["after"] = after },
                 apply,
                 token,
@@ -230,7 +270,13 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         item.Level = level;
                         item.Durability = definition.Durability;
                         item.ItemSlot = freeSlot;
+                        var serial = item.EnsureSerial();
+
+                        // K3: the tag first; an item is never saved without it.
+                        GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: bound, GiftId: Guid.NewGuid(), Source: "AdminAddItem", GrantedBy: actor.Name, Reason: reason?.Trim() ?? string.Empty, CreatedAtUtc: DateTimeOffset.UtcNow));
                         storage.Items.Add(item);
+                        await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
+                        return;
                     }
 
                     await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);

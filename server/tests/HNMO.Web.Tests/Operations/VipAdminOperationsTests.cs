@@ -72,6 +72,9 @@ public class VipAdminOperationsTests
         this._login.Setup(login => login.ReleaseAccountReservationAsync("ann", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
         this._audit = new();
         this._actor = new("host-id", "Host", "panel", [AdminRoles.Administrator]);
+
+        // K3 review #3: granting VIP is host only; this actor is the host.
+        K3TestHostSetup.UseHost("Host", "host-id");
         var executor = AdminOperationTestServices.CreateExecutor(audit: this._audit, actor: () => this._actor);
         var clock = new TestClock();
         this._activities.Clear();
@@ -227,6 +230,26 @@ public class VipAdminOperationsTests
         Assert.That(this._account.AttributeGrants, Is.Empty);
         Assert.That(this._account.WCoinC, Is.EqualTo(1000));
         this._login.Verify(login => login.ReleaseAccountReservationAsync("ann", It.IsAny<int>()), Times.Once);
+    }
+
+    /// <summary>Restores the shared test host.</summary>
+    [TearDown]
+    public void RestoreHost() => K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+
+    /// <summary>K3 review #3: another Administrator (not the host) may not grant VIP; nothing is granted or audited.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AnotherAdministratorMayNotGrantVipAsync()
+    {
+        var operation = Guid.NewGuid();
+        var preview = await this.PreviewAsync(operation).ConfigureAwait(false);
+        this._actor = new("other-admin-id", "OtherAdmin", "panel", [AdminRoles.Administrator]);
+
+        var ex = Assert.ThrowsAsync<AdminOperationException>(async () => await this.ApplyAsync(operation, preview).ConfigureAwait(false));
+
+        Assert.That(ex!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        Assert.That(this._account.AttributeGrants, Is.Empty);
+        Assert.That(this._activities, Is.Empty);
     }
 
     /// <summary>Used previews fail closed; a fresh preview of the same stable operation confirms the original grant.</summary>

@@ -540,6 +540,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
         var now = DateTime.UtcNow;
         var locks = engine.Locks(login, now).ToDictionary(l => l.ItemId);
         var slots = new List<object>();
+        var giftSlots = new List<object>();
         void Add(IStorage? storage, string kind)
         {
             foreach (var item in storage?.Items ?? Enumerable.Empty<Item>())
@@ -547,6 +548,11 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
                 if (locks.TryGetValue(HNMO.Persistence.ObjectExtensions.GetId(item), out var itemLock))
                 {
                     slots.Add(new { storage = kind, slot = (int)item.ItemSlot, name = itemLock.Description, unlockAt = Iso(itemLock.UnlockAtUtc) });
+                }
+
+                if (HNMO.Interfaces.GiftItemRegistry.GetTag(item.Serial) is { IsGift: true } giftTag)
+                {
+                    giftSlots.Add(new { storage = kind, slot = (int)item.ItemSlot, bound = giftTag.IsBound });
                 }
             }
         }
@@ -564,6 +570,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             valuableLevel = configuration.ValuableMinimumLevel,
             itemLock = new { enabled = configuration.ItemLockEnabled, waitHours = configuration.UnlockWaitHours },
             locks = slots,
+            gifts = giftSlots,
             @event = eventValue,
         };
         return JsonSerializer.Serialize(state, JsonOptions);

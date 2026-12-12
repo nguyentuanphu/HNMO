@@ -147,14 +147,18 @@ for (const hero of HEROES) {
         ).toContain(c.skill);
         await page.waitForTimeout(700);
         await page.screenshot({ path: `${SHOTS_DIR}/${hero.class}-${c.name}.png` });
-        await page.waitForTimeout(2_000);
-        const made = await page.evaluate(() => {
+        const readNetMade = () => page.evaluate(() => {
           const w = window as unknown as { __made: Record<string, number>; __ambient: Record<string, number>; __ambientMs: number; __from: number };
           const scale = (performance.now() - w.__from) / Math.max(1, w.__ambientMs);
           const net: Record<string, number> = {};
           for (const [k, v] of Object.entries(w.__made)) { const n = Math.round(v - (w.__ambient[k] ?? 0) * scale * 1.5); if (n > 0) net[k] = n; }
           return net;
         });
+        await expect.poll(async () => {
+          const net = await readNetMade();
+          return c.expect.every((key) => (net[key] ?? 0) > 0);
+        }, { timeout: 8_000, intervals: [250] }).toBe(true).catch(() => {});
+        const made = await readNetMade();
         const total = Object.values(made).reduce((a, b) => a + b, 0);
         console.log(`${c.name}: ${total} effect objects ${JSON.stringify(made)}`);
         expect(total, `${c.name} makes effects`).toBeGreaterThan(0);

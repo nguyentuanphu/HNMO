@@ -150,6 +150,22 @@ export function canvasContext2d(canvas: HTMLCanvasElement): CanvasRenderingConte
 }
 
 // An image of the game's data as a canvas: .jpg/.tga (served from the .OZJ/.OZT files).
+/** Returns PNG bytes when a buffer is a PNG or a Season 9 .OZP (4-byte duplicate PNG header); otherwise null. */
+export function decodeOzpOrPngBytes(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length >= 12
+    && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+    && bytes[4] === 0x89 && bytes[5] === 0x50 && bytes[6] === 0x4e && bytes[7] === 0x47
+    && bytes[8] === 0x0d && bytes[9] === 0x0a && bytes[10] === 0x1a && bytes[11] === 0x0a) {
+    return bytes.subarray(4);
+  }
+  if (bytes.length >= 8
+    && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+    && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
+    return bytes;
+  }
+  return null;
+}
+
 export async function loadImage(url: string): Promise<HTMLCanvasElement | null> {
   if (!imageCache.has(url)) {
     let pending!: Promise<HTMLCanvasElement | null>;
@@ -160,7 +176,13 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
         if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
         const bytes = new Uint8Array(await response.arrayBuffer());
         const canvas = document.createElement('canvas');
-        if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+        const pngBytes = decodeOzpOrPngBytes(bytes);
+        if (pngBytes) {
+          const bitmap = await createImageBitmap(new Blob([new Uint8Array(pngBytes)], { type: 'image/png' }));
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          canvasContext2d(canvas).drawImage(bitmap, 0, 0);
+        } else if (bytes[0] === 0xff && bytes[1] === 0xd8) {
           const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
           canvas.width = bitmap.width;
           canvas.height = bitmap.height;

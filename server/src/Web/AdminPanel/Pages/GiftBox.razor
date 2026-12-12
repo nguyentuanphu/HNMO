@@ -33,6 +33,7 @@
                             <label class="form-label form-label-sm" for="gb-audience" title="@L("Choose how recipients are selected", "Chọn nhóm tài khoản nhận quà")">@L("Target audience", "Đối tượng nhận")</label>
                             <select id="gb-audience" class="form-select form-select-sm" @bind="this._audience" disabled="@(this._review is not null)">
                                 <option value="@GiftBoxAudienceKind.Account">@L("Single account login", "Một tài khoản cụ thể")</option>
+                                <option value="@GiftBoxAudienceKind.Character">@L("Single character", "Một nhân vật")</option>
                                 <option value="@GiftBoxAudienceKind.List">@L("Pasted account list (one per line)", "Danh sách tài khoản (mỗi dòng một tên)")</option>
                                 <option value="@GiftBoxAudienceKind.Everyone">@L("All active/existing accounts", "Tất cả tài khoản")</option>
                             </select>
@@ -155,6 +156,13 @@
                             }
                         </div>
                     }
+
+                    <div class="mb-2">
+                        <div class="form-check">
+                            <input id="gb-bound" class="form-check-input" type="checkbox" @bind="this._isBound" disabled="@(this._review is not null)" />
+                            <label class="form-check-label small" for="gb-bound" title="@L("Bound items cannot be traded, sold to NPC, listed in personal store/market, or dropped.", "Vật phẩm khóa không thể giao dịch, bán NPC, bày shop/chợ hay vứt.")">@L("Bind gift items to recipient (default: host setting)", "Khóa vật phẩm quà tặng vào người nhận (mặc định theo chủ máy chủ)")</label>
+                        </div>
+                    </div>
 
                     <div class="mb-2">
                         <label class="form-label form-label-sm" for="gb-reason" title="@L("Private internal audit reason (never shown to players)", "Lý do nội bộ bắt buộc (không hiển thị cho người chơi)")">@L("Internal operational reason (required)", "Lý do gửi quà (bắt buộc)")</label>

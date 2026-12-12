@@ -207,7 +207,8 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase))
+if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
+    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
 {
     launcherOptions.OpenBrowserUrl = null;
 }
@@ -511,6 +512,28 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
 });
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
+    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, launcherOptions.ConnectServerPort);
+    ctx.Response.Headers.CacheControl = "no-store";
+    ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
+    return Results.Text(json, "application/json; charset=utf-8");
+});
+app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var clientUrl = await ClientDownloadPage.ResolveClientUrlAsync(
+        clients.CreateClient(),
+        HNMO.Interfaces.DeveloperHubAddress.Url,
+        HNMO.Interfaces.DeveloperHubAddress.LatestRelease,
+        ctx.RequestAborted).ConfigureAwait(false);
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.Content(
+        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl),
+        "text/html; charset=utf-8");
+});
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
@@ -526,13 +549,14 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
             short_name = name.Length <= 12 ? name : "HNMO",
             start_url = "/",
             display = "fullscreen",
+            display_override = new[] { "fullscreen", "standalone" },
             orientation = "landscape",
             background_color = "#11110e",
             theme_color = "#11110e",
             icons = new[]
             {
-                new { src = "/images/icon-192.png", sizes = "192x192", type = "image/png" },
-                new { src = "/images/icon-512.png", sizes = "512x512", type = "image/png" },
+                new { src = "/images/icon-192.png", sizes = "192x192", type = "image/png", purpose = "any" },
+                new { src = "/images/icon-512.png", sizes = "512x512", type = "image/png", purpose = "any maskable" },
             },
         },
         contentType: "application/manifest+json");
@@ -701,6 +725,12 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
         }
     }
 
+    if (s9Files is not null && SeasonData.ItemTextureSubfolderFor(path) is { } s9ItemTexture
+        && await s9Files.TryServeAsync(context, s9ItemTexture).ConfigureAwait(false))
+    {
+        return;
+    }
+
     if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
     {
         return;
@@ -751,7 +781,7 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 Website.Map(app, portalOptions, app.Services.GetRequiredService<IHttpClientFactory>(), launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null, launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null);
 Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
-HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)));
+HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
     webRoot,
@@ -763,6 +793,13 @@ app.Map("/relay", async context =>
     if (!context.WebSockets.IsWebSocketRequest)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+
+    if (!HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context))
+    {
+        app.Logger.LogWarning("Refused relay WebSocket from disallowed Origin {Origin}.", context.Request.Headers.Origin.ToString());
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
 

@@ -21,6 +21,9 @@ public sealed class MapEditorHistory
     /// </summary>
     private interface IUndoStep
     {
+        /// <summary>Gets the object targeted by this undo step.</summary>
+        object Target { get; }
+
         /// <summary>
         /// Reverts the step and returns the affected object, or <see langword="null"/>.
         /// </summary>
@@ -93,6 +96,12 @@ public sealed class MapEditorHistory
     /// </summary>
     public void Clear() => this._undoList.Clear();
 
+    /// <summary>
+    /// Removes all history entries targeting <paramref name="target"/> (e.g. a cancelled session draft).
+    /// </summary>
+    /// <param name="target">The target object.</param>
+    public void RemoveFor(object target) => this._undoList.RemoveAll(step => ReferenceEquals(step.Target, target));
+
     private void Add(IUndoStep step)
     {
         if (this._undoList.Count >= MaxUndoSteps)
@@ -140,6 +149,8 @@ public sealed class MapEditorHistory
             this._y2 = area.Y2;
         }
 
+        public object Target => this._area;
+
         public virtual object? Undo()
         {
             this._area.X1 = this._x1;
@@ -160,6 +171,8 @@ public sealed class MapEditorHistory
             this._map = map;
             this._obj = obj;
         }
+
+        public object Target => this._obj;
 
         public object? Undo()
         {
@@ -191,6 +204,8 @@ public sealed class MapEditorHistory
             this._map = map;
             this._obj = obj;
         }
+
+        public object Target => this._obj;
 
         public object? Undo()
         {

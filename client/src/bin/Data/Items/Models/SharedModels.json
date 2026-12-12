@@ -92,6 +92,11 @@
       "textureFolders": ["Item/Ingameshop"]
     },
     {
+      "name": "goldenOakCharm",
+      "file": "Data/Item/goldenork_cham.bmd",
+      "textureFolders": ["Item"]
+    },
+    {
       "name": "higherRefiningStone",
       "file": "Data/Item/HighRefineStone.bmd",
       "textureFolders": ["Item"]
@@ -165,6 +170,11 @@
       "name": "membershipItem",
       "file": "Data/Item/Ingameshop/primium_membership_item.bmd",
       "textureFolders": ["Item/Ingameshop"]
+    },
+    {
+      "name": "oakCharm",
+      "file": "Data/Item/ork_cham.bmd",
+      "textureFolders": ["Item"]
     },
     {
       "name": "packageBox",
@@ -345,6 +355,11 @@
       "name": "s9Suhocham01",
       "file": "Data/s9/Item/suhocham01.bmd",
       "textureFolders": ["s9/Item", "Effect"]
+    },
+    {
+      "name": "sealOfStrength",
+      "file": "Data/Item/strongmark.bmd",
+      "textureFolders": ["Item"]
     },
     {
       "name": "secromiconFragment",

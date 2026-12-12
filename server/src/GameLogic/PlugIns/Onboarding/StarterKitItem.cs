@@ -51,4 +51,11 @@ public class StarterKitItem
     /// <summary>Gets or sets the character class number which gets it (a class a new character can have); -1 is every class.</summary>
     [Range(-1, 255)]
     public short ClassNumber { get; set; } = -1;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a new character may need stat points first before it can equip this
+    /// weapon: an exception the owner approved (12 Dec 2026) for the Dark Wizard's Skull Staff, as no weapon fits a new
+    /// Dark Wizard. The admin panel's check reports the missing stats as information instead of a conflict.
+    /// </summary>
+    public bool StatsFirst { get; set; }
 }

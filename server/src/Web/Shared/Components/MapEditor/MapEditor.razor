@@ -50,7 +50,7 @@
     <div class="btn-group" role="group" aria-label="@Resources.ControlGroup">
         @if (this._createMode)
         {
-            <button title="@HelpResources.PageHelpHintCreate" id="applyCreate" type="button" class="btn btn-primary" @onclick="@(_ => this._createMode = false)">
+            <button title="@HelpResources.PageHelpHintCreate" id="applyCreate" type="button" class="btn btn-primary" @onclick="@this.ConfirmCreation">
                 <span class="oi oi-circle-check"></span>
             </button>
             <button title="@HelpResources.PageHelpHintCancel" id="cancelCreate" type="button" class="btn btn-secondary" @onclick="@this.CancelCreation">

@@ -72,6 +72,22 @@ std::string ResolveSoundEffectPath(const wchar_t* filename)
 #ifndef _WIN32
     utf8Path = MuResolvePath(utf8Path.c_str());
 #endif
+    std::error_code ec;
+    if (utf8Path.size() > 4 && !std::filesystem::exists(std::filesystem::path(utf8Path), ec))
+    {
+        const std::string ext = utf8Path.substr(utf8Path.size() - 4);
+        if ((ext == ".wav" || ext == ".WAV" || ext == ".Wav"))
+        {
+            std::string oggPath = utf8Path.substr(0, utf8Path.size() - 4) + ".ogg";
+#ifndef _WIN32
+            oggPath = MuResolvePath(oggPath.c_str());
+#endif
+            if (std::filesystem::exists(std::filesystem::path(oggPath), ec))
+            {
+                return oggPath;
+            }
+        }
+    }
     return utf8Path;
 }
 

@@ -767,6 +767,9 @@ body.hnmo-modern-hud #touchFight button.fight {
 .mh-menu-side { display: grid; gap: 4px; align-content: start; }
 .mh-menu-group { all: unset; cursor: pointer; min-height: 36px; box-sizing: border-box; padding: 9px 8px; border-radius: 7px; font-size: 12px; font-weight: 600; color: #c8cfdf; background: rgba(25, 31, 46, 0.7); }
 .mh-menu-group.active { background: rgba(201, 162, 74, 0.3); color: #ffe8ad; }
+.mh-menu-links { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(201, 162, 74, 0.2); font-size: 12px; }
+.mh-menu-links a { color: #d4af37; text-decoration: none; }
+.mh-menu-links a:hover, .mh-menu-links a:focus-visible { text-decoration: underline; }
 .mh-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; align-content: start; }
 .mh-menu-item {
   all: unset;
@@ -1768,7 +1771,28 @@ export class MobileHud {
       side.append(b);
     }
     show();
-    wrap.append(side, body);
+    const links = document.createElement('div');
+    links.className = 'mh-menu-links';
+    links.id = 'mobileMenuCommunityLinks';
+    const site = document.createElement('a');
+    site.href = 'https://hnmo.au';
+    site.target = '_blank';
+    site.rel = 'noopener noreferrer';
+    site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
+    site.title = site.textContent;
+    site.setAttribute('aria-label', site.textContent);
+    const dot = document.createElement('span');
+    dot.textContent = '·';
+    dot.setAttribute('aria-hidden', 'true');
+    const fb = document.createElement('a');
+    fb.href = 'https://www.facebook.com/hnmodevelopments';
+    fb.target = '_blank';
+    fb.rel = 'noopener noreferrer';
+    fb.textContent = 'Facebook';
+    fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
+    fb.setAttribute('aria-label', fb.title);
+    links.append(site, dot, fb);
+    wrap.append(side, body, links);
     return wrap;
   }
 

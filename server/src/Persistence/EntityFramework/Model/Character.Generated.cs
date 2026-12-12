@@ -66,6 +66,15 @@ internal partial class Character : HNMO.DataModel.Entities.Character, IIdentifia
     public override ICollection<HNMO.DataModel.Entities.CharacterQuestState> QuestStates => base.QuestStates ??= new CollectionAdapter<HNMO.DataModel.Entities.CharacterQuestState, CharacterQuestState>(this.RawQuestStates);
 
     /// <summary>
+    /// Gets the raw collection of <see cref="TimedEffects" />.
+    /// </summary>
+    public ICollection<CharacterTimedEffect> RawTimedEffects { get; } = new EntityFramework.List<CharacterTimedEffect>();
+    
+    /// <inheritdoc/>
+    [NotMapped]
+    public override ICollection<HNMO.DataModel.Entities.CharacterTimedEffect> TimedEffects => base.TimedEffects ??= new CollectionAdapter<HNMO.DataModel.Entities.CharacterTimedEffect, CharacterTimedEffect>(this.RawTimedEffects);
+
+    /// <summary>
     /// Gets or sets the identifier of <see cref="CharacterClass"/>.
     /// </summary>
     public Guid? CharacterClassId { get; set; }

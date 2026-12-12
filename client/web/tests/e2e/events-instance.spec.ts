@@ -299,7 +299,9 @@ test('a real Illusion Temple entry request (game master)', async ({ page }) => {
   await expect(page.locator('.rml-cursed_temple_enter .band-hero:visible')).toHaveCount(1);
   await expect(page.getByText(/Illusion Temple entrance is open/).first()).toBeAttached(OPEN);
   await page.locator('.rml-cursed_temple_enter #btn_enter').click({ force: true });
-  await expect(page.getByText('The admission and scroll levels do not match.').first()).toBeAttached(OPEN);
+  // Since K3, /item puts the ticket into the game master's bag (before, it fell on the ground and the server refused
+  // the entry with "The admission and scroll levels do not match."), so the server lets the game master in.
+  await expect(page.getByText('Welcome to Illusion Temple.').first()).toBeAttached(OPEN);
   await page.waitForTimeout(1_000);
   await page.screenshot({ path: 'test-results/events-temple-real-request.png' });
   await page.keyboard.press('Escape');

@@ -63,4 +63,32 @@ public sealed class DeveloperHubState
     /// <see cref="HNMO.Interfaces.HubFolderLimits.StatePropertyName"/>, which the launcher writes too); none: off.
     /// </summary>
     public HNMO.Interfaces.HubFolderLimits? FolderLimits { get; set; }
+
+    /// <summary>Gets or sets the hub's reporting cadence and cap settings from the last answer.</summary>
+    public DeveloperHubReportSettings Reports { get; set; } = new();
+
+    /// <summary>Gets or sets when the last bug-report batch was taken by the hub (UTC).</summary>
+    public DateTime? LastBugsUtc { get; set; }
+
+    /// <summary>Gets or sets when a bug-report batch was last tried (UTC).</summary>
+    public DateTime? LastBugsTryUtc { get; set; }
+
+    /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/bugs</c> after a 429.</summary>
+    public DateTime? BugsNextUtc { get; set; }
+
+    /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/weekly</c> after a 429.</summary>
+    public DateTime? WeeklyNextUtc { get; set; }
+}
+
+/// <summary>Reporting cadence and cap settings returned by the developer hub in <c>reports</c>.</summary>
+public sealed class DeveloperHubReportSettings
+{
+    /// <summary>Gets or sets the minimum hours between <c>/api/bugs</c> sends.</summary>
+    public int BugHours { get; set; } = 24;
+
+    /// <summary>Gets or sets the maximum number of bugs sent per <c>/api/bugs</c> batch.</summary>
+    public int BugsPerDay { get; set; } = 20;
+
+    /// <summary>Gets or sets the minimum days between <c>/api/weekly</c> sends.</summary>
+    public int WeeklyMinDays { get; set; } = 7;
 }

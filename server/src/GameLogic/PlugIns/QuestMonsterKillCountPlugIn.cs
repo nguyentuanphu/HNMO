@@ -30,33 +30,60 @@ public class QuestMonsterKillCountPlugIn : IAttackableGotKilledPlugIn, ISupportC
     {
         var configuration = this.Configuration ??= CreateDefaultConfiguration();
 
-        if (!(killer is Player player && killed is Monster monster)
-            || player.SelectedCharacter?.QuestStates is null)
+        if (killer is not Player killerPlayer || killed is not Monster monster)
         {
             return;
         }
 
-        foreach (var questState in player.SelectedCharacter.QuestStates)
+        IReadOnlyList<Player> recipients;
+        if (killerPlayer.Party is { } party)
         {
-            if (questState.ActiveQuest is null)
+            using (await killerPlayer.ObserverLock.ReaderLockAsync().ConfigureAwait(false))
+            {
+                recipients = party.PartyList
+                    .OfType<Player>()
+                    .Where(p => p.Attributes is not null
+                                && p.CurrentMap == killerPlayer.CurrentMap
+                                && (p == killerPlayer || killerPlayer.Observers.Contains(p)))
+                    .Distinct()
+                    .ToList();
+            }
+        }
+        else
+        {
+            recipients = [killerPlayer];
+        }
+
+        foreach (var player in recipients)
+        {
+            if (player.SelectedCharacter?.QuestStates is null)
             {
                 continue;
             }
 
-            foreach (var killRequirement in questState.ActiveQuest.RequiredMonsterKills.Where(r => object.Equals(r.Monster, monster.Definition)))
+            foreach (var questState in player.SelectedCharacter.QuestStates)
             {
-                if (questState.RequirementStates.FirstOrDefault(s => object.Equals(s.Requirement, killRequirement))
-                    is not { } requirementState)
+                if (questState.ActiveQuest is null)
                 {
-                    requirementState = player.PersistenceContext.CreateNew<QuestMonsterKillRequirementState>();
-                    requirementState.Requirement = killRequirement;
-                    questState.RequirementStates.Add(requirementState);
+                    continue;
                 }
 
-                requirementState!.KillCount++;
-
-                if (killRequirement.MinimumNumber >= requirementState!.KillCount)
+                foreach (var killRequirement in questState.ActiveQuest.RequiredMonsterKills.Where(r => object.Equals(r.Monster, monster.Definition)))
                 {
+                    if (questState.RequirementStates.FirstOrDefault(s => object.Equals(s.Requirement, killRequirement))
+                        is not { } requirementState)
+                    {
+                        requirementState = player.PersistenceContext.CreateNew<QuestMonsterKillRequirementState>();
+                        requirementState.Requirement = killRequirement;
+                        questState.RequirementStates.Add(requirementState);
+                    }
+
+                    if (requirementState.KillCount >= killRequirement.MinimumNumber)
+                    {
+                        continue;
+                    }
+
+                    requirementState.KillCount++;
                     await player.InvokeViewPlugInAsync<IQuestStateResponsePlugIn>(p => p.ShowQuestStateAsync(questState)).ConfigureAwait(false);
 
                     if (configuration.Message.GetTranslation(player.Culture) is { Length: > 0 } translation)

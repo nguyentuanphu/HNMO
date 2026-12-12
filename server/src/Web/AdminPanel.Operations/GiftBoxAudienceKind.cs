@@ -10,6 +10,9 @@ public enum GiftBoxAudienceKind
     /// <summary>One exact account login, including any allowed punctuation.</summary>
     Account,
 
+    /// <summary>One exact character name (resolves to its owning account and restricts pickup to that character) (K3).</summary>
+    Character,
+
     /// <summary>One exact account login per pasted line.</summary>
     List,
 

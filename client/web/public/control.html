@@ -62,6 +62,14 @@
       </div>
     </div>
 
+    <section id="firstRunProgressCard" class="card" style="display:block">
+      <h2 id="firstRunProgressTitle">Starting HNMO… 0%</h2>
+      <p id="firstRunProgressDetail" class="muted" style="margin:0 0 10px" data-copy="haWait">The database is starting. This takes a few minutes the first time; the form appears when it is ready.</p>
+      <div style="height:8px;background:var(--border,#2b3446);border-radius:999px;overflow:hidden">
+        <div id="firstRunProgressBar" style="height:100%;width:0%;background:var(--accent,#d4a84f);transition:width .25s ease"></div>
+      </div>
+    </section>
+
     <section id="hostAccountCard" class="card" style="display:none">
       <h2 data-copy="haTitle">Create the host account</h2>
       <p class="muted" style="margin:0 0 10px" data-copy="haHint">This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.</p>
@@ -73,6 +81,8 @@
           <div><label for="haEmail" data-copy="haEmail">E-mail (private)</label><input id="haEmail" type="email" maxlength="254" required autocomplete="email" /></div>
           <div><label for="haPassword" data-copy="haPassword">Password (12 or more characters)</label><input id="haPassword" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
           <div><label for="haConfirm" data-copy="haConfirm">Password again</label><input id="haConfirm" type="password" minlength="12" maxlength="100" required autocomplete="new-password" /></div>
+          <div><label for="haHostName" data-copy="haHostName">Host name (optional)</label><input id="haHostName" type="text" maxlength="100" autocomplete="organization" /></div>
+          <div><label for="haHostContact" data-copy="haHostContact">Contact (optional, Discord/Telegram/e-mail)</label><input id="haHostContact" type="text" maxlength="200" autocomplete="off" /></div>
         </div>
         <label class="row" style="margin-top:12px;gap:8px;cursor:pointer;color:var(--text)">
           <input id="haDisclaimerCheck" type="checkbox" required style="width:auto" />
@@ -84,7 +94,7 @@
       </form>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="statusTitle">Services &amp; Actions</h2>
       <div class="lights" style="margin-bottom:14px">
         <div class="light"><span id="dotDb" class="dot"></span><span data-i18n="svcDb">Database</span></div>
@@ -105,7 +115,17 @@
       <p id="adminPathLine" style="margin:12px 0 0"><span data-i18n="adminPathLabel">Admin panel through the website (keep it secret):</span> <code id="adminPath"></code></p>
     </section>
 
-    <section class="card control-main-card" id="websiteConnectionCard">
+    <section class="card" id="tailscaleCard" style="display:none">
+      <h2 data-i18n="tailscaleTitle">Play on iPhone / Tailscale</h2>
+      <p class="muted" style="margin:0 0 8px" data-i18n="tailscaleHint">Open this link on your iPhone (with Tailscale connected) or scan the QR code:</p>
+      <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap">
+        <a id="tailscaleLink" href="#" target="_blank" rel="noopener"><code id="tailscaleUrlText"></code></a>
+        <button type="button" id="btnCopyTailscale" data-i18n="btnCopyTailscale">Copy link</button>
+      </div>
+      <div id="tailscaleQr" style="margin-top:10px;max-width:160px;background:#fff;padding:6px;border-radius:6px;display:inline-block"></div>
+    </section>
+
+    <section class="card control-main-card" style="display:none" id="websiteConnectionCard">
       <h2 data-copy="wcTitle">Website connection</h2>
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
         <div class="light" style="flex:1 1 220px"><span id="wcDot" class="dot"></span><span id="wcStatusText" data-copy="wcNotConnected">Not connected</span></div>
@@ -128,7 +148,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="systemTitle">Startup &amp; Service (VPS)</h2>
       <div class="row">
         <button type="button" id="btnAutoStart">Start HNMO when this computer starts: OFF</button>
@@ -136,7 +156,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card" id="diskCard">
+    <section class="card control-main-card" style="display:none" id="diskCard">
       <h2 data-i18n="diskTitle">Disk Usage &amp; Database Maintenance</h2>
       <div id="diskWarning" class="msg err" style="display:none"></div>
       <div id="diskSummary" style="color:var(--muted);font-size:0.9rem;margin-bottom:10px"></div>
@@ -146,7 +166,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="backupTitle">Backup &amp; Restore (Sydney time)</h2>
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnBackup" class="primary" data-i18n="btnBackup">Backup now</button>
@@ -158,7 +178,7 @@
       </table>
     </section>
 
-    <section class="card control-main-card" id="retentionCard">
+    <section class="card control-main-card" style="display:none" id="retentionCard">
       <h2 data-i18n="retentionTitle">Log &amp; Backup Retention Settings</h2>
       <div class="grid2">
         <div><label data-i18n="lblMaxLogDays" data-copy-title="keepLogDays" title="Days to keep rotated .log.gz files">Log retention (days)</label><input id="cfgMaxLogDays" type="number" min="1" max="3650" value="14" /></div>
@@ -186,7 +206,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="updatesTitle">Updates</h2>
       <!-- Which source built this HNMO (version.json buildMetadata): installed now, running since the start, offered. -->
       <div id="buildInfo" style="margin-bottom:10px;font-size:0.9rem">
@@ -204,7 +224,27 @@
       <div id="updateInfo" style="color:var(--muted);font-size:0.9rem"></div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none" id="clientUpdateCard">
+      <h2 data-i18n="clientUpdateTitle">Desktop client updates</h2>
+      <p data-i18n="clientUpdateHint" style="color:var(--muted);font-size:0.9rem">
+        Place files to distribute inside the folder below, then publish a manifest for your host-branded launcher.
+      </p>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label><span data-i18n="lblClientVersion">Version</span><input id="cuVersion" type="text" placeholder="1.0.6" /></label>
+        <label><span data-i18n="lblClientMinVersion">Min version</span><input id="cuMinVersion" type="text" placeholder="1.0.0" /></label>
+        <label><span data-i18n="lblClientBrand">Brand name</span><input id="cuBrand" type="text" placeholder="My MU" /></label>
+      </div>
+      <div class="row" style="margin-top:8px;align-items:center;gap:12px">
+        <label style="display:flex;align-items:center;gap:6px">
+          <input id="cuForce" type="checkbox" />
+          <span data-i18n="lblClientForce">Force update (block older versions)</span>
+        </label>
+        <button type="button" id="btnPublishClientUpdate" data-i18n="btnPublishClientUpdate">Publish client update</button>
+      </div>
+      <div id="clientUpdateInfo" style="color:var(--muted);font-size:0.9rem;margin-top:8px"></div>
+    </section>
+
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="logsTitle">Logs (View / Search / Download)</h2>
       <div class="row" style="margin-bottom:10px">
         <select id="logFileSelect" style="max-width:260px"><option value="all">All logs</option></select>
@@ -274,6 +314,16 @@
         colSize: 'Size',
         updatesTitle: 'Updates',
         btnCheckUpdates: 'Check for updates',
+        clientUpdateTitle: 'Desktop client updates',
+        clientUpdateHint: 'Place files to distribute inside the folder below, then publish a manifest for your host-branded launcher.',
+        lblClientVersion: 'Version',
+        lblClientMinVersion: 'Min version',
+        lblClientBrand: 'Brand name',
+        lblClientForce: 'Force update (block older versions)',
+        btnPublishClientUpdate: 'Publish client update',
+        tailscaleTitle: 'Play on iPhone / Tailscale',
+        tailscaleHint: 'Open this link on your iPhone (with Tailscale connected) or scan the QR code:',
+        btnCopyTailscale: 'Copy link',
         logsTitle: 'Logs (View / Search / Download)',
         btnSearchLogs: 'Search',
         btnDownloadLog: 'Download',
@@ -336,6 +386,16 @@
         colSize: 'Dung lượng',
         updatesTitle: 'Cập nhật',
         btnCheckUpdates: 'Kiểm tra cập nhật',
+        clientUpdateTitle: 'Cập nhật client máy tính',
+        clientUpdateHint: 'Đặt tệp cần phát hành vào thư mục bên dưới, rồi phát hành manifest cho launcher riêng của máy chủ.',
+        lblClientVersion: 'Phiên bản',
+        lblClientMinVersion: 'Phiên bản tối thiểu',
+        lblClientBrand: 'Tên thương hiệu',
+        lblClientForce: 'Bắt buộc cập nhật (chặn bản cũ)',
+        btnPublishClientUpdate: 'Phát hành bản cập nhật client',
+        tailscaleTitle: 'Chơi trên iPhone / Tailscale',
+        tailscaleHint: 'Mở liên kết này trên iPhone (đã bật Tailscale) hoặc quét mã QR:',
+        btnCopyTailscale: 'Sao chép liên kết',
         logsTitle: 'Nhật ký (Xem / Tìm / Tải xuống)',
         btnSearchLogs: 'Tìm kiếm',
         btnDownloadLog: 'Tải xuống',
@@ -384,6 +444,16 @@
       "colSize": "Größe",
       "updatesTitle": "Updates",
       "btnCheckUpdates": "Nach Updates suchen",
+      "clientUpdateTitle": "Desktop-Client-Updates",
+      "clientUpdateHint": "Legen Sie zu verteilende Dateien in den folgenden Ordner und veröffentlichen Sie dann ein Manifest für Ihren eigenen Launcher.",
+      "lblClientVersion": "Version",
+      "lblClientMinVersion": "Mindestversion",
+      "lblClientBrand": "Markenname",
+      "lblClientForce": "Update erzwingen (ältere Versionen blockieren)",
+      "btnPublishClientUpdate": "Client-Update veröffentlichen",
+      "tailscaleTitle": "Auf iPhone / Tailscale spielen",
+      "tailscaleHint": "Öffnen Sie diesen Link auf Ihrem iPhone (mit aktiviertem Tailscale) oder scannen Sie den QR-Code:",
+      "btnCopyTailscale": "Link kopieren",
       "logsTitle": "Protokolle anzeigen, durchsuchen und herunterladen",
       "btnSearchLogs": "Suchen",
       "btnDownloadLog": "Herunterladen",
@@ -438,6 +508,16 @@
       "colSize": "大小",
       "updatesTitle": "更新",
       "btnCheckUpdates": "检查更新",
+      "clientUpdateTitle": "桌面客户端更新",
+      "clientUpdateHint": "将要分发的文件放入下方文件夹，然后为您的自定义启动器发布清单。",
+      "lblClientVersion": "版本",
+      "lblClientMinVersion": "最低版本",
+      "lblClientBrand": "品牌名称",
+      "lblClientForce": "强制更新（阻止旧版本）",
+      "btnPublishClientUpdate": "发布客户端更新",
+      "tailscaleTitle": "在 iPhone / Tailscale 上游玩",
+      "tailscaleHint": "在连接 Tailscale 的 iPhone 上打开此链接或扫描二维码：",
+      "btnCopyTailscale": "复制链接",
       "logsTitle": "查看、搜索或下载日志",
       "btnSearchLogs": "搜索",
       "btnDownloadLog": "下载",
@@ -461,10 +541,13 @@
       haTitle: ["Create the host account", "Tạo tài khoản chủ máy chủ", "Host-Konto erstellen", "创建主机账户"],
       haHint: ["This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.", "Tài khoản này đăng nhập vào trang quản trị. Không có mật khẩu mặc định: hãy chọn tên và mật khẩu từ 12 ký tự. E-mail được giữ riêng trên máy này (chỉ để đặt lại mật khẩu); không có thư xác nhận nào được gửi.", "Mit diesem Konto melden Sie sich im Admin-Panel an. Es gibt kein Standardpasswort: Wählen Sie einen Namen und ein Passwort mit mindestens 12 Zeichen. Die E-Mail bleibt privat auf diesem Computer (nur für Passwort-Rücksetzungen); es wird keine Prüfmail gesendet.", "此账户用于登录管理面板。没有默认密码：请选择名称和至少 12 个字符的密码。电子邮件仅保存在本机（仅用于重置密码），不会发送验证邮件。"],
       haWait: ["The database is starting. This takes a few minutes the first time; the form appears when it is ready.", "Cơ sở dữ liệu đang khởi động. Lần đầu mất vài phút; biểu mẫu sẽ hiện khi sẵn sàng.", "Die Datenbank startet. Beim ersten Mal dauert das einige Minuten; das Formular erscheint, sobald sie bereit ist.", "数据库正在启动。首次需要几分钟；就绪后将显示表单。"],
+      firstRunStarting: ["Starting HNMO… {percent}%", "Đang khởi động HNMO… {percent}%", "HNMO wird gestartet… {percent}%", "正在启动 HNMO… {percent}%"],
       haName: ["Name", "Tên", "Name", "名称"],
       haEmail: ["E-mail (private)", "E-mail (riêng tư)", "E-Mail (privat)", "电子邮件（私密）"],
       haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
       haConfirm: ["Password again", "Nhập lại mật khẩu", "Passwort wiederholen", "再次输入密码"],
+      haHostName: ["Host name (optional)", "Tên chủ máy chủ (tuỳ chọn)", "Host-Name (optional)", "主机名称（可选）"],
+      haHostContact: ["Contact (optional, Discord/Telegram/e-mail)", "Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)", "Kontakt (optional, Discord/Telegram/E-Mail)", "联系方式（可选，Discord/Telegram/邮箱）"],
       haSubmit: ["Create account and open the admin panel", "Tạo tài khoản và mở trang quản trị", "Konto erstellen und Admin-Panel öffnen", "创建账户并打开管理面板"],
       haDifferent: ["The two passwords differ.", "Hai mật khẩu không giống nhau.", "Die Passwörter stimmen nicht überein.", "两次输入的密码不一致。"],
       haShort: ["The password needs 12 or more characters.", "Mật khẩu cần từ 12 ký tự.", "Das Passwort braucht mindestens 12 Zeichen.", "密码至少需要 12 个字符。"],
@@ -705,6 +788,18 @@
         document.getElementById('dotAdmin').classList.toggle('on', !!s.adminPanel);
         document.getElementById('openGame').href = s.gameUrl;
         document.getElementById('openAdmin').href = s.adminUrl;
+        const tsCard = document.getElementById('tailscaleCard');
+        if (tsCard) {
+          if (s.tailscaleUrl) {
+            tsCard.style.display = 'block';
+            document.getElementById('tailscaleLink').href = s.tailscaleUrl;
+            document.getElementById('tailscaleUrlText').textContent = s.tailscaleUrl;
+            document.getElementById('tailscaleQr').innerHTML = s.tailscaleQrSvg || '';
+            document.getElementById('btnCopyTailscale').onclick = () => navigator.clipboard?.writeText(s.tailscaleUrl);
+          } else {
+            tsCard.style.display = 'none';
+          }
+        }
         document.getElementById('adminPath').textContent = s.websiteAdminPath
           ? `${location.protocol}//${location.host}${s.websiteAdminPath}/`
           : copy('adminOff');
@@ -934,22 +1029,114 @@
         info.innerHTML = `<strong>${esc(u.latestTag)}</strong> (${esc(u.publishedAtSydney)}) — ${copy(u.isUpdateAvailable ? 'updateAvailable' : 'upToDate')} — <a href="${link}" target="_blank" rel="noopener">${copy('download')}</a><pre style="margin-top:8px">${esc(u.releaseNotes || '')}</pre>`;
       } catch (e) { showMsg(e.message, true); }
     };
+
+    async function refreshClientUpdate() {
+      const info = document.getElementById('clientUpdateInfo');
+      if (!info) return;
+      try {
+        const data = await api('/api/control/client-update');
+        const m = data.manifest;
+        const folderLine = `<div>${lang === 'vi' ? 'Thư mục tệp' : 'Files folder'}: <code>${esc(data.filesDir || '')}</code> (${Number(data.stagedFileCount || 0)} ${lang === 'vi' ? 'tệp' : 'files'})</div>`;
+        if (m) {
+          document.getElementById('cuVersion').value ||= m.version || '';
+          document.getElementById('cuMinVersion').value ||= m.minVersion || '';
+          document.getElementById('cuBrand').value ||= m.brandName || '';
+          document.getElementById('cuForce').checked = !!m.forceUpdate;
+          info.innerHTML = folderLine + `<div>${lang === 'vi' ? 'Đã phát hành' : 'Published'}: <strong>${esc(m.version)}</strong> (${(m.files || []).length} ${lang === 'vi' ? 'tệp' : 'files'}, ${esc(m.publishedUtc || '')})</div>`;
+        } else {
+          info.innerHTML = folderLine + `<div>${lang === 'vi' ? 'Chưa phát hành manifest nào.' : 'No manifest published yet.'}</div>`;
+        }
+      } catch (e) {
+        info.textContent = e.message;
+      }
+    }
+
+    document.getElementById('btnPublishClientUpdate').onclick = async () => {
+      try {
+        const version = document.getElementById('cuVersion').value.trim();
+        const minVersion = document.getElementById('cuMinVersion').value.trim() || null;
+        const brandName = document.getElementById('cuBrand').value.trim() || null;
+        const forceUpdate = !!document.getElementById('cuForce').checked;
+        if (!version) {
+          showMsg(lang === 'vi' ? 'Vui lòng nhập phiên bản.' : 'Please enter a version.', true);
+          return;
+        }
+        const res = await api('/api/control/client-update/publish', 'POST', {
+          version, minVersion, forceUpdate, brandName,
+        });
+        showMsg(lang === 'vi'
+          ? `Đã phát hành bản cập nhật client ${res.manifest.version} (${(res.manifest.files || []).length} tệp).`
+          : `Published client update ${res.manifest.version} (${(res.manifest.files || []).length} files).`);
+        await refreshClientUpdate();
+      } catch (e) { showMsg(e.message, true); }
+    };
     // The host account: shown while no admin user exists (the control page is only for this computer).
     let hostAccountBusy = false;
+    let lastStartingPercent = 0;
+    function setControlMainVisible(visible) {
+      document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = visible ? '' : 'none'; });
+    }
+    async function refreshFirstRunProgress() {
+      const title = document.getElementById('firstRunProgressTitle');
+      const bar = document.getElementById('firstRunProgressBar');
+      const detail = document.getElementById('firstRunProgressDetail');
+      if (!title || !bar) return;
+      try {
+        const res = await fetch('/starting/progress', { cache: 'no-store' });
+        if (res.ok) {
+          const p = await res.json();
+          const pct = Math.max(0, Math.min(99, Number(p.percent ?? lastStartingPercent) || 0));
+          lastStartingPercent = pct;
+          title.textContent = copy('firstRunStarting', { percent: pct });
+          bar.style.width = `${pct}%`;
+          if (detail && p.text) detail.textContent = p.text;
+          return;
+        }
+      } catch { /* keep last progress */ }
+      title.textContent = copy('firstRunStarting', { percent: lastStartingPercent });
+    }
     async function refreshHostAccount() {
       const card = document.getElementById('hostAccountCard');
+      const progressCard = document.getElementById('firstRunProgressCard');
       try {
-        const res = await fetch('/api/control/host-account');
+        const res = await fetch('/api/control/host-account', { cache: 'no-store' });
+        if (!res.ok) throw new Error('host-account failed');
         const d = await res.json();
-        const show = res.ok && d.adminReachable && (d.needsFirstAccount || !d.databaseReady);
-        card.style.display = show ? 'block' : 'none';
-        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = show ? 'none' : ''; });
-        document.getElementById('haWait').style.display = d.databaseReady ? 'none' : 'block';
-        document.getElementById('haForm').style.display = d.databaseReady ? 'block' : 'none';
         card.dataset.adminUrl = d.adminUrl || '';
-      } catch {
+        // Setup is done once the host account exists: now (admin panel up), or noted earlier in host-account-ready.json
+        // (so an install from before K1 whose admin panel is down still gets the Control tools).
+        const setupDone = Boolean(d.setupComplete || d.hostAccountReady || (d.adminReachable && d.databaseReady && !d.needsFirstAccount));
+        const needsSetup = !setupDone;
+        if (needsSetup && (!d.adminReachable || !d.databaseReady)) {
+          if (progressCard) progressCard.style.display = 'block';
+          card.style.display = 'none';
+          setControlMainVisible(false);
+          await refreshFirstRunProgress();
+          return;
+        }
+        if (d.adminReachable && d.databaseReady && d.needsFirstAccount) {
+          if (progressCard) progressCard.style.display = 'none';
+          card.style.display = 'block';
+          document.getElementById('haWait').style.display = 'none';
+          document.getElementById('haForm').style.display = 'block';
+          setControlMainVisible(false);
+          return;
+        }
+        if (setupDone) {
+          if (progressCard) progressCard.style.display = 'none';
+          card.style.display = 'none';
+          setControlMainVisible(true);
+          return;
+        }
+        if (progressCard) progressCard.style.display = 'block';
         card.style.display = 'none';
-        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = ''; });
+        setControlMainVisible(false);
+        await refreshFirstRunProgress();
+      } catch {
+        if (progressCard) progressCard.style.display = 'block';
+        card.style.display = 'none';
+        setControlMainVisible(false);
+        await refreshFirstRunProgress();
       }
     }
     const haDisclaimerCheck = document.getElementById('haDisclaimerCheck');
@@ -1043,6 +1230,8 @@
             confirmation,
             disclaimerAccepted: true,
             disclaimerVersion: '2026-12-10',
+            hostName: document.getElementById('haHostName').value.trim(),
+            hostContact: document.getElementById('haHostContact').value.trim(),
           }),
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
@@ -1069,6 +1258,7 @@
     refresh();
     refreshBuild();
     refreshHostAccount();
+    refreshClientUpdate();
     refreshWebsiteConnection();
     setInterval(refreshHostAccount, 4000);
     setInterval(refreshWebsiteConnection, 4000);

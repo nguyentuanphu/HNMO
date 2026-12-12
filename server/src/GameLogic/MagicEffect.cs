@@ -20,6 +20,13 @@ public class MagicEffect : AsyncDisposable
     private long _finishAtTimestamp;
 
     /// <summary>
+    /// Gets or sets the longest period of the timer. A <see cref="System.Threading.Timer"/> period is at most
+    /// <see cref="int.MaxValue"/> milliseconds (about 24.8 days); a longer effect re-arms its timer until its time is
+    /// over. Changed by tests only.
+    /// </summary>
+    internal static TimeSpan MaximumTimerPeriod { get; set; } = TimeSpan.FromMilliseconds(int.MaxValue);
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="MagicEffect"/> class.
     /// </summary>
     /// <param name="powerUp">The power up.</param>
@@ -47,7 +54,7 @@ public class MagicEffect : AsyncDisposable
         this.Definition = definition;
         this.Duration = duration;
         this._finishAtTimestamp = GetTimestampAfter(duration);
-        this._finishTimer = new Timer(this.OnTimerTimeout, null, (int)this.Duration.TotalMilliseconds, Timeout.Infinite);
+        this._finishTimer = new Timer(this.OnTimerTimeout, null, TimerPeriod(duration), Timeout.Infinite);
     }
 
     /// <summary>
@@ -94,6 +101,13 @@ public class MagicEffect : AsyncDisposable
             return this.PowerUpElements.First().Element.Value;
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the effect is kept across a logout and a server restart, with the rest of its
+    /// time (see <see cref="TimedEffectPersistence"/>). It's set for the timed effects of consumed items, like elixirs,
+    /// seals and scrolls.
+    /// </summary>
+    public bool KeepsAcrossLogout { get; init; }
 
     /// <summary>
     /// Gets or sets the power up elements.
@@ -155,6 +169,13 @@ public class MagicEffect : AsyncDisposable
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
+    private static int TimerPeriod(TimeSpan duration)
+    {
+        var maximum = MaximumTimerPeriod;
+        var period = duration < maximum ? duration : maximum;
+        return period > TimeSpan.Zero ? (int)Math.Ceiling(period.TotalMilliseconds) : 0;
+    }
+
     private static long GetTimestampAfter(TimeSpan duration)
     {
         return Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency);
@@ -165,6 +186,17 @@ public class MagicEffect : AsyncDisposable
     {
         try
         {
+            lock (this._timerSync)
+            {
+                // A long effect: one period of the timer is over, but not the effect.
+                var left = this.TimeLeft;
+                if (!this.IsDisposed && !this.IsDisposing && left > TimeSpan.Zero)
+                {
+                    this._finishTimer.Change(TimerPeriod(left), Timeout.Infinite);
+                    return;
+                }
+            }
+
             await this.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -196,7 +228,7 @@ public class MagicEffect : AsyncDisposable
     private void ChangeTimer(TimeSpan duration)
     {
         Interlocked.Exchange(ref this._finishAtTimestamp, GetTimestampAfter(duration));
-        this._finishTimer.Change((int)duration.TotalMilliseconds, Timeout.Infinite);
+        this._finishTimer.Change(TimerPeriod(duration), Timeout.Infinite);
     }
 
     /// <summary>

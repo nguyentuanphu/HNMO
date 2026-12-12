@@ -157,12 +157,41 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         }
     }
 
+    /// <summary>Gets or sets the maximum wait for each server to reach <see cref="ServerState.Started"/> after starting.</summary>
+    internal TimeSpan ReadinessTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
+        var failedServers = new List<string>();
         foreach (var gameServer in this._gameServers.Values)
         {
-            await gameServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            var label = string.IsNullOrWhiteSpace(gameServer.Description) ? $"GameServer {gameServer.Id}" : gameServer.Description;
+            try
+            {
+                await gameServer.StartAsync(cancellationToken).ConfigureAwait(false);
+                var deadline = DateTime.UtcNow + this.ReadinessTimeout;
+                while (gameServer.ServerState == ServerState.Starting && DateTime.UtcNow < deadline)
+                {
+                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (gameServer.ServerState != ServerState.Started)
+                {
+                    this._logger.LogError("Game Server {Server} did not reach Started state (current: {State}).", label, gameServer.ServerState);
+                    failedServers.Add(label);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                this._logger.LogError(ex, "Failed to start Game Server {Server}.", label);
+                failedServers.Add(label);
+            }
+        }
+
+        if (failedServers.Count > 0)
+        {
+            throw new GameServerRestartException(failedServers.Count, this._gameServers.Count, failedServers);
         }
     }
 

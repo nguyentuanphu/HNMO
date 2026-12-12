@@ -1,4 +1,4 @@
-// <copyright file="OnboardingStarterKitPageTests.cs" company="HNMO">
+﻿// <copyright file="OnboardingStarterKitPageTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -36,6 +36,7 @@ public sealed class OnboardingStarterKitPageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private PlugInConfiguration _plugin = null!;
+    private Mock<IToastService> _toast = null!;
     private Mock<IDataSource<GameConfiguration>> _source = null!;
     private GameConfiguration _config = null!;
 
@@ -61,6 +62,15 @@ public sealed class OnboardingStarterKitPageTests
         knight.Name = "Dark Knight";
         knight.CanGetCreated = true;
         this._config.CharacterClasses.Add(knight);
+        var sword = setup.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        sword.Group = 0;
+        sword.Number = 0;
+        sword.Width = 1;
+        sword.Height = 1;
+        sword.MaximumItemLevel = 15;
+        sword.IsActive = true;
+        sword.Name = "Short Sword";
+        this._config.Items.Add(sword);
         await setup.SaveChangesAsync().ConfigureAwait(false);
 
         this._source = new Mock<IDataSource<GameConfiguration>>();
@@ -74,7 +84,8 @@ public sealed class OnboardingStarterKitPageTests
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(this._source.Object);
         this._context.Services.AddSingleton(writes);
-        this._context.Services.AddSingleton(Mock.Of<IToastService>());
+        this._toast = new Mock<IToastService>();
+        this._context.Services.AddSingleton(this._toast.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<OnboardingStarterKit>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
@@ -108,7 +119,7 @@ public sealed class OnboardingStarterKitPageTests
         cut.Find("#kit-account").Change(true);
         cut.Find("tr[data-step='kill-10'] .step-up").Click();
         cut.Find("#onboarding-add").Click();
-        cut.Find("#kit-add").Click();
+        cut.Find(".picker-add").Click();
         cut.FindAll("#kit-items tbody tr").Last().QuerySelector(".kit-class")!.Change("4");
         cut.Find("#onboarding-save").Click();
 
@@ -120,6 +131,31 @@ public sealed class OnboardingStarterKitPageTests
         Assert.That(saved.Steps, Has.Count.EqualTo(defaultSteps + 1));
         Assert.That(saved.Steps.First().Id, Is.EqualTo("kill-10"), "Moved up.");
         Assert.That(saved.StarterKit.Items.Last().ClassNumber, Is.EqualTo(4));
+    }
+
+    /// <summary>
+    /// K3 (owner decision): the starter kit is a reward setting. An Administrator who is neither the host nor a
+    /// delegate can't save it; nothing changes. The test above is the control (the host saves).
+    /// </summary>
+    [Test]
+    public void AnAdministratorWhoIsNotTheHostCanNotSaveTheStarterKit()
+    {
+        var before = this._plugin.CustomConfiguration;
+        K3TestHostSetup.UseHost("someone-else", "someone-else-id");
+        try
+        {
+            var cut = this._context.Render<OnboardingStarterKit>();
+            cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count > 0, LoadTimeout);
+            cut.Find("#kit-zen").Change("12345");
+            cut.Find("#onboarding-save").Click();
+            Thread.Sleep(500);
+            Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+            this._toast.Verify(t => t.ShowError(It.Is<string>(m => m.Contains("Only the host account", StringComparison.Ordinal))), Times.Once);
+        }
+        finally
+        {
+            K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+        }
     }
 
     /// <summary>
@@ -136,6 +172,22 @@ public sealed class OnboardingStarterKitPageTests
         cut.WaitForState(() => cut.FindAll("#onboarding-errors li").Count > 0, LoadTimeout);
         Assert.That(cut.Find("#onboarding-errors").TextContent, Does.Contain(string.Format(Resources.OnboardingErrorDuplicateId, "talk-merchant")));
         Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+    }
+
+    /// <summary>
+    /// The preview of a kit which is off shows no reward at all, though its items, zen and coins are set.
+    /// </summary>
+    [Test]
+    public void ThePreviewOfADisabledKitShowsNoRewards()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#kit-preview-zen").Count > 0, LoadTimeout);
+        Assert.That(cut.FindAll("#kit-preview-nothing"), Is.Empty);
+
+        cut.InvokeAsync(() => cut.Find("#kit-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false })).GetAwaiter().GetResult();
+
+        cut.WaitForState(() => cut.FindAll("#kit-preview-nothing").Count == 1, LoadTimeout);
+        Assert.That(cut.FindAll("#kit-preview-items, #kit-preview-zen, #kit-preview-coins, #kit-preview-points, #kit-preview-buff"), Is.Empty);
     }
 
     /// <summary>

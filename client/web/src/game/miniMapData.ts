@@ -20,7 +20,15 @@ export interface MiniMapData {
   worldName: string;
   /** The world's mini_map picture (Data/WorldN/mini_map.ozt, served as .tga). */
   pictureUrl: string;
+  /** Season 9 NaviMap fallback picture (Interface/GFx/NaviMap/NavimapNN.OZP served as .png). */
+  naviMapUrl?: string;
   markers: MiniMapMarker[];
+}
+
+/** Season 9 NaviMap URL for a world folder when playing on a Season 9 realm. */
+export function naviMapPictureUrl(folder: number, isS9: boolean): string | undefined {
+  if (!isS9 || folder <= 0) return undefined;
+  return `/data/s9/Interface/GFx/NaviMap/Navimap${String(folder).padStart(2, '0')}.png`;
 }
 
 const MAX_MINI_MAP_DATA = 100;
@@ -112,6 +120,7 @@ async function loadFolder(folder: number, mapNumber: number): Promise<MiniMapDat
   // LoadImages(): a world without a mini_map picture has no mini map (the view finds that out
   // when the picture does not load).
   const pictureUrl = isS9 && s9OnlyWorld ? `/data/s9/${worldName}/mini_map.tga` : `/data/${worldName}/mini_map.tga`;
+  const naviMapUrl = naviMapPictureUrl(folder, isS9);
   const lang = LANGUAGE.toLowerCase();
   const bytes = await fetchBytes(`/data/Local/${LANGUAGE}/Minimap/Minimap_${worldName}_${lang}.bmd`).catch(() => null);
   const markers = bytes ? parseMiniMapMarkers(bytes) : [];
@@ -130,7 +139,7 @@ async function loadFolder(folder: number, mapNumber: number): Promise<MiniMapDat
       }
     }
   }
-  return { worldName, pictureUrl, markers };
+  return { worldName, pictureUrl, naviMapUrl, markers };
 }
 
 /** The mini map data of a map number (its world folder, picture URL and markers). */

@@ -240,10 +240,29 @@ public static class HostSetupEndpoints
             var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
             var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
             settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
+            settings.HostLoginName = request.Name?.Trim() ?? string.Empty;
             settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
                 ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
                 : request.DisclaimerVersion.Trim();
             HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+
+            var hostName = request.HostName?.Trim() ?? string.Empty;
+            var hostContact = request.HostContact?.Trim() ?? string.Empty;
+            if (hostName.Length > 0 || hostContact.Length > 0)
+            {
+                HNMO.GameLogic.DeveloperHub.ChangeState(s =>
+                {
+                    if (hostName.Length > 0)
+                    {
+                        s.HostName = hostName;
+                    }
+
+                    if (hostContact.Length > 0)
+                    {
+                        s.HostContact = hostContact;
+                    }
+                });
+            }
         }
 
         var signInToken = created.Status == HostAccountStatus.Done && !string.IsNullOrWhiteSpace(request.Name)
@@ -278,13 +297,17 @@ public static class HostSetupEndpoints
     /// <param name="Confirmation">The password again.</param>
     /// <param name="DisclaimerAccepted">Whether the host read and accepted the developer disclaimer.</param>
     /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
+    /// <param name="HostName">Optional host name saved for developer hub reports.</param>
+    /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
     public sealed record FirstAccountRequest(
         string? Name,
         string? Email,
         string? Password,
         string? Confirmation,
         bool DisclaimerAccepted = false,
-        string? DisclaimerVersion = null);
+        string? DisclaimerVersion = null,
+        string? HostName = null,
+        string? HostContact = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

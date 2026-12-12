@@ -370,6 +370,10 @@
       "renderStyle": "darkLordScroll"
     },
     {
+      "number": 26,
+      "model": "skillCrystal"
+    },
+    {
       "number": 30,
       "model": "jewelOfBless",
       "inventory": {

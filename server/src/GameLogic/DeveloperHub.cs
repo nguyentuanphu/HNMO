@@ -31,6 +31,12 @@ public static partial class DeveloperHub
     /// <summary>The days between two weekly reports (the hub takes one in six days).</summary>
     public const int WeeklyDays = 7;
 
+    /// <summary>Default hours between <c>/api/bugs</c> sends before the hub specifies <c>reports.bugHours</c>.</summary>
+    public const int DefaultBugHours = 24;
+
+    /// <summary>Default maximum bugs per <c>/api/bugs</c> send before the hub specifies <c>reports.bugsPerDay</c>.</summary>
+    public const int DefaultBugsPerDay = 20;
+
     /// <summary>The days more players than allowed may play once the limit was first passed (owner, 2026-11-20).</summary>
     public const int GraceDays = 7;
 
@@ -541,27 +547,34 @@ public static partial class DeveloperHub
             weekly.Remove("autoErrors");
         }
 
-        var (ok, answer, en, _) = await PostAsync("api/weekly", weekly, client, key).ConfigureAwait(false);
+        var (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/weekly", weekly, client, key).ConfigureAwait(false);
         if (!ok && key is not null && answer?["error"]?.GetValue<string>() == AutomaticCredentialRefused)
         {
             // The hub refuses the whole report before it writes anything when the automatic error credential is wrong;
             // the weekly report and the players' reports go without the automatic errors, which stay in the outbox.
             weekly.Remove("autoErrors");
             acceptAuto = null;
-            (ok, answer, en, _) = await PostAsync("api/weekly", weekly, client).ConfigureAwait(false);
+            (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/weekly", weekly, client).ConfigureAwait(false);
         }
 
         var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
+        var nextUtc = statusCode == 429 ? ParseNextRetryUtc(answer) : null;
         var now = DateTime.UtcNow;
         ChangeState(s =>
         {
             s.LastWeeklyTryUtc = now;
+            ApplyReportsSettings(s, answer);
             if (ok)
             {
                 s.LastWeeklyUtc = now;
+                s.WeeklyNextUtc = null;
 
                 // The hub's folder limit switch (missing: off).
                 s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+            }
+            else if (nextUtc is not null)
+            {
+                s.WeeklyNextUtc = nextUtc;
             }
 
             if (withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
@@ -586,6 +599,43 @@ public static partial class DeveloperHub
         return (ok, withdrawn, ok ? string.Empty : en);
     }
 
+    /// <summary>Sends a batch of forwarded bug reports to <c>POST /api/bugs</c>.</summary>
+    /// <param name="payload">The payload containing <c>bugs</c>.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether the hub took it, how many bugs it accepted, and the EN text of a refusal.</returns>
+    public static async Task<(bool Ok, int AcceptedCount, string Error)> SendBugsAsync(JsonObject payload, HttpClient? client = null)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        AddFolder(payload);
+        var sentCount = (payload["bugs"] as JsonArray)?.Count ?? 0;
+        var (ok, statusCode, answer, en, _) = await PostWithStatusAsync("api/bugs", payload, client).ConfigureAwait(false);
+        var acceptedCount = 0;
+        if (ok)
+        {
+            acceptedCount = answer?["bugs"] is JsonValue value && value.TryGetValue<int>(out var reported)
+                ? Math.Clamp(reported, 0, sentCount)
+                : sentCount;
+        }
+
+        var nextUtc = statusCode == 429 ? ParseNextRetryUtc(answer) : null;
+        var now = DateTime.UtcNow;
+        ChangeState(s =>
+        {
+            s.LastBugsTryUtc = now;
+            ApplyReportsSettings(s, answer);
+            if (ok)
+            {
+                s.LastBugsUtc = now;
+                s.BugsNextUtc = null;
+            }
+            else if (nextUtc is not null)
+            {
+                s.BugsNextUtc = nextUtc;
+            }
+        });
+        return (ok, acceptedCount, ok ? string.Empty : en);
+    }
+
     /// <summary>Sends the first-setup report once (the hub takes a few a day per computer).</summary>
     /// <param name="setup">The report: system and game (see <c>HostSetupReport</c>).</param>
     /// <param name="client">The HTTP client (tests).</param>
@@ -601,12 +651,13 @@ public static partial class DeveloperHub
             setup["needAutoErrorKey"] = true;
         }
 
-        var (ok, answer, en, _) = await PostAsync("api/setup", setup, client).ConfigureAwait(false);
+        var (ok, _, answer, en, _) = await PostWithStatusAsync("api/setup", setup, client).ConfigureAwait(false);
         KeepAutoErrorKey(answer);
         var now = DateTime.UtcNow;
         ChangeState(s =>
         {
             s.SetupTriedUtc = now;
+            ApplyReportsSettings(s, answer);
             if (ok)
             {
                 s.SetupReportedUtc = now;
@@ -640,17 +691,81 @@ public static partial class DeveloperHub
         }
     }
 
+    internal static void ApplyReportsSettings(DeveloperHubState state, JsonNode? answer)
+    {
+        if (answer?["reports"] is not JsonObject reports)
+        {
+            return;
+        }
+
+        state.Reports ??= new DeveloperHubReportSettings();
+        if (TryGetPositiveInt(reports["bugHours"], out var bugHours))
+        {
+            state.Reports.BugHours = bugHours;
+        }
+
+        if (TryGetPositiveInt(reports["bugsPerDay"], out var bugsPerDay))
+        {
+            state.Reports.BugsPerDay = bugsPerDay;
+        }
+
+        if (TryGetPositiveInt(reports["weeklyMinDays"], out var weeklyMinDays))
+        {
+            state.Reports.WeeklyMinDays = weeklyMinDays;
+        }
+    }
+
+    internal static DateTime? ParseNextRetryUtc(JsonNode? answer)
+    {
+        var next = answer?["next"];
+        if (next is not JsonValue value)
+        {
+            return null;
+        }
+
+        if (value.TryGetValue<string>(out var text)
+            && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var dto))
+        {
+            return dto.UtcDateTime;
+        }
+
+        if (value.TryGetValue<long>(out var unixSeconds) && unixSeconds > 0)
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(unixSeconds).UtcDateTime;
+        }
+
+        return null;
+    }
+
+    private static bool TryGetPositiveInt(JsonNode? node, out int result)
+    {
+        if (node is JsonValue value && value.TryGetValue<int>(out var n) && n > 0)
+        {
+            result = n;
+            return true;
+        }
+
+        result = 0;
+        return false;
+    }
+
     private static async Task<(bool Ok, JsonNode? Answer, string En, string Vi)> PostAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    {
+        var (ok, _, answer, en, vi) = await PostWithStatusAsync(path, message, client, autoErrorKey).ConfigureAwait(false);
+        return (ok, answer, en, vi);
+    }
+
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi)> PostWithStatusAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
     {
         var hub = Url;
         if (hub.Length == 0)
         {
-            return (false, null, "Sending to the HNMO developer is off on this server.", "Server này đã tắt gửi tới nhà phát triển HNMO.");
+            return (false, 0, null, "Sending to the HNMO developer is off on this server.", "Server này đã tắt gửi tới nhà phát triển HNMO.");
         }
 
         if (MachineId.Length == 0)
         {
-            return (false, null, "This computer's id isn't known yet; restart HNMO.", "Chưa biết mã máy này; hãy khởi động lại HNMO.");
+            return (false, 0, null, "This computer's id isn't known yet; restart HNMO.", "Chưa biết mã máy này; hãy khởi động lại HNMO.");
         }
 
         message["machine"] = MachineId;
@@ -695,23 +810,24 @@ public static partial class DeveloperHub
                 // not JSON: the status says enough
             }
 
+            var statusCode = (int)response.StatusCode;
             if (response.IsSuccessStatusCode)
             {
-                return (true, answer, "Sent to the HNMO developer.", "Đã gửi tới nhà phát triển HNMO.");
+                return (true, statusCode, answer, "Sent to the HNMO developer.", "Đã gửi tới nhà phát triển HNMO.");
             }
 
-            if ((int)response.StatusCode == 429)
+            if (statusCode == 429)
             {
-                return (false, answer, "The HNMO developer's hub takes this once a week (plan requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin gói: 3 lần một ngày); hãy thử lại sau.");
+                return (false, statusCode, answer, "The HNMO developer's hub takes this once a week (plan requests: 3 a day); try again later.", "Hub của nhà phát triển HNMO chỉ nhận việc này mỗi tuần một lần (xin gói: 3 lần một ngày); hãy thử lại sau.");
             }
 
-            return (false, answer, $"The hub answered {(int)response.StatusCode}.", $"Hub trả lời {(int)response.StatusCode}.");
+            return (false, statusCode, answer, $"The hub answered {statusCode}.", $"Hub trả lời {statusCode}.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var now = DateTime.UtcNow;
             ChangeState(s => s.FirstHubUnreachableUtc ??= now);
-            return (false, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}");
+            return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}");
         }
     }
 }

@@ -70,6 +70,8 @@ INTEGRITY_JSON = 'server/HNMO.integrity.json'
 INTEGRITY_SIG = 'server/HNMO.integrity.sig'
 MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
+CLIENT_ARTIFACT_TYPE = 'hnmo-desktop-client'
+CLIENT_SIGN_DOMAIN = b'HNMO-CLIENT-MANIFEST-V1\n'
 SIGNATURE_SCHEMA = 1
 REMOTE_SIGN_PATH = '/api/release-sign'
 REMOTE_MAX_PAYLOAD = 5 * 1024 * 1024  # the hub's limit
@@ -346,7 +348,7 @@ class RemoteSigner:
         raise HubError('unreachable')
 
     def sign(self, kind: str, data: bytes) -> bytes:
-        if kind not in ('integrity', 'manifest'):
+        if kind not in ('integrity', 'manifest', 'client-manifest'):
             raise ValueError(f'unknown signature kind {kind!r}')
         if len(data) > REMOTE_MAX_PAYLOAD:
             raise PolicyError(f'the {kind} payload ({len(data)} bytes) is over the hub\'s 5 MiB limit')
@@ -576,6 +578,96 @@ def verify_folder(folder: str, target: str, public_keys: list[bytes], revoked: s
             'version': doc.get('version'), 'channel': doc.get('channel')}
 
 
+def build_client_manifest(zip_path: str, version: str, commit: str, key_id_hex: str,
+                          file_name: str | None = None, platform: str = 'windows', arch: str = 'x64') -> bytes:
+    if not os.path.isfile(zip_path) or os.path.getsize(zip_path) == 0:
+        raise VerifyError(f'client archive missing or empty: {zip_path}')
+    doc = {
+        'schemaVersion': SIGNATURE_SCHEMA,
+        'artifactType': CLIENT_ARTIFACT_TYPE,
+        'file': file_name or os.path.basename(zip_path),
+        'platform': platform,
+        'arch': arch,
+        'version': version,
+        'commit': commit,
+        'size': os.path.getsize(zip_path),
+        'sha256': sha256_file(zip_path),
+        'keyId': key_id_hex,
+    }
+    return (json.dumps(doc, indent=2) + '\n').encode('utf-8')
+
+
+def sign_client(zip_path: str, version: str, commit: str, manifest_out: str, sig_out: str,
+                env: dict[str, str], official: bool, trusted: str | None,
+                remote: bool = False, tag: str | None = None,
+                platform: str = 'windows', arch: str = 'x64') -> dict:
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version or ''):
+        raise ValueError(f'invalid client version {version!r}')
+    if remote:
+        tag = (tag or version).strip()
+        if tag != version:
+            raise PolicyError(f'the release tag {tag!r} is not the version {version!r}')
+        public = remote_public_key(official, trusted)
+        signer = RemoteSigner(env, tag, public)
+        manifest_bytes = build_client_manifest(zip_path, version, commit, key_id(public), platform=platform, arch=arch)
+        raw_sig = signer.sign('client-manifest', CLIENT_SIGN_DOMAIN + manifest_bytes)
+    else:
+        with SigningKey(env) as key:
+            if not key.present:
+                if official:
+                    raise PolicyError('an official release must be signed: HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE is not set')
+                raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
+            public = authorized_public_key(key, official, trusted)
+            manifest_bytes = build_client_manifest(zip_path, version, commit, key_id(public), platform=platform, arch=arch)
+            raw_sig = key.sign(CLIENT_SIGN_DOMAIN + manifest_bytes)
+    write_atomic(manifest_out, manifest_bytes)
+    write_atomic(sig_out, signature_file_bytes(raw_sig, public))
+    return verify_client(zip_path, manifest_out, sig_out, [public], expected_version=version)
+
+
+def verify_client(zip_path: str, manifest_path: str, sig_path: str, public_keys: list[bytes],
+                  revoked: set[str] | None = None, expected_version: str | None = None) -> dict:
+    revoked = revoked or set()
+    trusted = {key_id(k): k for k in public_keys}
+    try:
+        with open(manifest_path, 'rb') as f:
+            manifest_bytes = f.read()
+        with open(sig_path, 'rb') as f:
+            sig_bytes = f.read()
+    except FileNotFoundError as e:
+        raise VerifyError(f'missing {e.filename}') from e
+    kid, signature = parse_signature_file(sig_bytes)
+    if kid in revoked:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is revoked')
+    if kid not in trusted:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is not a trusted key')
+    if not verify_signature(CLIENT_SIGN_DOMAIN + manifest_bytes, signature, trusted[kid]):
+        raise VerifyError(f'{os.path.basename(manifest_path)}: the signature does not verify')
+    try:
+        doc = json.loads(manifest_bytes.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise VerifyError(f'{os.path.basename(manifest_path)} is not JSON') from e
+    if not isinstance(doc, dict):
+        raise VerifyError(f'{os.path.basename(manifest_path)} must be a JSON object')
+    if doc.get('schemaVersion') != SIGNATURE_SCHEMA or doc.get('artifactType') != CLIENT_ARTIFACT_TYPE:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid schemaVersion or artifactType')
+    for field in ('file', 'platform', 'arch', 'version', 'commit', 'sha256', 'keyId'):
+        if not isinstance(doc.get(field), str) or not doc.get(field):
+            raise VerifyError(f'{os.path.basename(manifest_path)}: missing {field}')
+    if doc['keyId'].lower() != kid.lower():
+        raise VerifyError(f'{os.path.basename(manifest_path)}: keyId {doc["keyId"]} does not match signature keyId {kid}')
+    if expected_version is not None and doc['version'] != expected_version:
+        raise VerifyError(f'{os.path.basename(manifest_path)} is for {doc["version"]!r}, expected {expected_version!r}')
+    if not isinstance(doc.get('size'), int) or doc['size'] <= 0:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid size')
+    if not os.path.isfile(zip_path):
+        raise VerifyError(f'client archive missing: {zip_path}')
+    if os.path.getsize(zip_path) != doc['size'] or sha256_file(zip_path) != doc['sha256']:
+        raise VerifyError(f'{os.path.basename(zip_path)} does not match {os.path.basename(manifest_path)}')
+    return {'version': doc['version'], 'keyId': kid, 'size': doc['size'], 'sha256': doc['sha256'],
+            'platform': doc['platform'], 'arch': doc['arch'], 'artifactType': doc['artifactType']}
+
+
 def default_trust() -> tuple[list[bytes], set[str]]:
     """The keys the launcher embeds: integrity-pub.pem and update-keys/*.pem, less the key ids in update-keys/revoked.txt."""
     paths = [EMBEDDED_PUBLIC_KEY]
@@ -614,6 +706,25 @@ def main(argv: list[str]) -> int:
     i.add_argument('--target', required=True)
     k = sub.add_parser('key-id')
     k.add_argument('pem')
+    sc = sub.add_parser('sign-client')
+    sc.add_argument('--zip', required=True)
+    sc.add_argument('--version', required=True)
+    sc.add_argument('--commit', default='unknown')
+    sc.add_argument('--manifest')
+    sc.add_argument('--sig')
+    sc.add_argument('--platform', default='windows')
+    sc.add_argument('--arch', default='x64')
+    sc.add_argument('--trusted-public-key')
+    sc.add_argument('--official', action='store_true')
+    sc.add_argument('--remote-signer', action='store_true')
+    sc.add_argument('--tag')
+    vc = sub.add_parser('verify-client')
+    vc.add_argument('--zip', required=True)
+    vc.add_argument('--manifest', required=True)
+    vc.add_argument('--sig', required=True)
+    vc.add_argument('--version')
+    vc.add_argument('--public-key', action='append', default=[])
+    vc.add_argument('--revoked-key-id', action='append', default=[])
     args = parser.parse_args(argv)
     env = dict(os.environ)
     try:
@@ -635,6 +746,26 @@ def main(argv: list[str]) -> int:
             result = verify_folder(args.folder, args.target, keys, revoked | {k.lower() for k in args.revoked_key_id})
             print(f"Verified: {result['integrityCount']} integrity file(s), {result['manifestCount']} manifest file(s), "
                   f"key {result['keyId']}, version {result['version']}")
+        elif args.command == 'sign-client':
+            official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
+            remote = args.remote_signer or truthy('HNMO_REMOTE_SIGNER', env)
+            if args.tag and not remote:
+                raise PolicyError('--tag is used with the remote signer only')
+            manifest_out = args.manifest or (os.path.splitext(args.zip)[0] + '.manifest.json')
+            sig_out = args.sig or (manifest_out + '.sig')
+            result = sign_client(args.zip, args.version, args.commit, manifest_out, sig_out, env, official,
+                                 args.trusted_public_key, remote, args.tag, args.platform, args.arch)
+            print(f"Signed client: {os.path.basename(manifest_out)} (key {result['keyId']}, version {result['version']})")
+        elif args.command == 'verify-client':
+            keys, revoked = default_trust()
+            if args.public_key:
+                keys = []
+                for p in args.public_key:
+                    with open(p, 'rb') as f:
+                        keys.append(f.read())
+            result = verify_client(args.zip, args.manifest, args.sig, keys,
+                                   revoked | {k.lower() for k in args.revoked_key_id}, expected_version=args.version)
+            print(f"Verified client: {result['platform']}/{result['arch']} {result['version']} (key {result['keyId']})")
         elif args.command == 'integrity-files':
             print('\n'.join(integrity_files(args.folder, args.target)))
         else:

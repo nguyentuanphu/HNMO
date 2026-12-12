@@ -13,6 +13,7 @@
 // and applied when the page loads.
 
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { setUiScalePercent, typographyScale } from './nativeText.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
@@ -22,6 +23,10 @@ import {
   type HudMode, type QualitySettings, type QualityTarget,
 } from '../render/quality.js';
 import { currentLanguage } from '../i18n.js';
+import {
+  canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
+  isStandalonePwa, onInstallPromptChange, triggerInstallPrompt,
+} from './pwaInstall.js';
 
 const STORAGE_KEY = 'hnmo.settings';
 export const TEXT_SCALES = [0.85, 1, 1.2];
@@ -207,7 +212,7 @@ export class SettingsWindow {
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
     textValue?: HTMLDivElement; textList?: HTMLDivElement; textOptions: HTMLDivElement[]; wordFilter?: HTMLDivElement;
-    switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement;
+    switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement; installAppRow?: HTMLDivElement;
   } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
@@ -623,6 +628,57 @@ export class SettingsWindow {
         interfaceTab.append(row);
         this.extras.switchServerRow = row;
       }
+      if (isServiceWorkerSupported() && !isStandalonePwa()) {
+        const row = this.actionRow(
+          'hnmo_pwa_install',
+          vi ? 'Cài lên màn hình chính' : 'Install / Add to Home Screen',
+          canPromptInstall() ? (vi ? 'Cài' : 'Install') : (vi ? 'Hướng dẫn' : 'How to'),
+          () => {
+            if (canPromptInstall()) {
+              void triggerInstallPrompt().then(() => this.refreshExtras());
+            } else if (isIosSafari()) {
+              this.showPerfToast(iosInstallInstructions(false), iosInstallInstructions(true), true);
+            }
+          },
+        );
+        interfaceTab.append(row);
+        this.extras.installAppRow = row;
+        onInstallPromptChange(() => this.refreshExtras());
+      }
+      const linksRow = document.createElement('div');
+      linksRow.className = 'option-row hnmo-extra hnmo-community-row';
+      linksRow.id = 'hnmo_community_links';
+      linksRow.style.cssText = 'justify-content:center;gap:8px;opacity:0.8;margin-top:8px;font-size:12px;';
+      const site = document.createElement('a');
+      site.href = 'https://hnmo.au';
+      site.target = '_blank';
+      site.rel = 'noopener noreferrer';
+      site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
+      site.title = site.textContent;
+      site.setAttribute('aria-label', site.textContent);
+      site.style.cssText = 'color:#d4af37;text-decoration:none;';
+      const dot = document.createElement('span');
+      dot.textContent = '·';
+      dot.setAttribute('aria-hidden', 'true');
+      const fb = document.createElement('a');
+      fb.href = 'https://www.facebook.com/hnmodevelopments';
+      fb.target = '_blank';
+      fb.rel = 'noopener noreferrer';
+      fb.textContent = 'Facebook';
+      fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
+      fb.setAttribute('aria-label', fb.title);
+      fb.style.cssText = 'color:#d4af37;text-decoration:none;';
+      linksRow.append(site, dot, fb);
+      if (currentSeason() === 's9') {
+        const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };
+        interfaceTab.append(
+          this.actionRow('hnmo_s9_gremory', vi ? 'Kho Thưởng Gremory (Alt+K)' : 'Gremory Case (Alt+K)', vi ? 'Mở' : 'Open', s9Open('hnmo-gremory-open')),
+          this.actionRow('hnmo_s9_rummy', vi ? 'Túi Sự Kiện & MU Rummy' : 'Event Inventory & MU Rummy', vi ? 'Mở' : 'Open', s9Open('hnmo-rummy-open')),
+          this.actionRow('hnmo_s9_matching', vi ? 'Tìm Nhóm / Bang Hội' : 'Party / Guild Matching', vi ? 'Mở' : 'Open', s9Open('hnmo-matching-open')),
+          this.actionRow('hnmo_s9_store_search', vi ? 'Tìm Cửa Hàng Cá Nhân' : 'Personal Store Search', vi ? 'Mở' : 'Open', s9Open('hnmo-store-search-open')),
+        );
+      }
+      interfaceTab.append(linksRow);
     }
     if (audio) {
       const mute = checkboxRow('Mute all sound', () => { this.setMuted(!audioSystem().getSettings().muted); this.update(); });
@@ -676,11 +732,20 @@ export class SettingsWindow {
   }
 
   private refreshExtras(): void {
-    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow } = this.extras;
+    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow, installAppRow } = this.extras;
     this.extras.wordFilter?.classList.toggle('checked', wordFilterOn());
     const inWorld = this.actions.canSwitchSession?.() ?? false;
     if (switchCharRow) switchCharRow.style.display = inWorld ? '' : 'none';
     if (switchServerRow) switchServerRow.style.display = inWorld ? '' : 'none';
+    if (installAppRow) {
+      const showInstall = isServiceWorkerSupported() && !isStandalonePwa() && (canPromptInstall() || isIosSafari());
+      installAppRow.style.display = showInstall ? '' : 'none';
+      const btn = installAppRow.querySelector<HTMLElement>('.hnmo-perf-button');
+      if (btn) {
+        const vi = currentLanguage() === 'vi';
+        btn.textContent = canPromptInstall() ? (vi ? 'Cài' : 'Install') : (vi ? 'Hướng dẫn' : 'How to');
+      }
+    }
     if (textValue) textValue.textContent = TEXT_SIZE_LABELS[this.settings.textSize] ?? '';
     textList?.classList.toggle('hidden', this.model.open_dropdown !== TEXT_SIZE_DROPDOWN);
     textOptions.forEach((option, i) => option.classList.toggle('selected', i === this.settings.textSize));

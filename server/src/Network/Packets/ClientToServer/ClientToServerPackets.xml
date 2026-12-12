@@ -5763,6 +5763,76 @@
         <Field><Index>8</Index><Type>String</Type><Name>Json</Name><Description>ASCII JSON with action, offset, optional letterId and language; at most 247 bytes.</Description></Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>61</SubCode>
+      <Name>HnmoGremoryCaseRequest</Name>
+      <Length>4</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the client when the Gremory Case window opens, and after a claim to refresh it.</SentWhen>
+      <CausedReaction>The server loads the character's and the account's rewards of this Realm (expired ones are removed) and answers with HnmoGremoryCaseList (F5 62).</CausedReaction>
+      <Fields />
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>63</SubCode>
+      <Name>HnmoGremoryCaseClaim</Name>
+      <Length>24</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the client when the player claims one reward of the Gremory Case window.</SentWhen>
+      <CausedReaction>The server checks the reward (owner, Realm, expiry, auth code), the bag space and that the player isn't busy, then moves the item into the bag and consumes the reward in one database transaction. It answers with HnmoGremoryCaseClaimResult (F5 64) and a fresh HnmoGremoryCaseList (F5 62).</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>Binary</Type>
+          <Name>RewardId</Name>
+          <Description>The reward's id: the 16 bytes of the 32 hex digits of the list's "id", in the order they are written.</Description>
+          <Length>16</Length>
+        </Field>
+        <Field>
+          <Index>20</Index>
+          <Type>IntegerLittleEndian</Type>
+          <Name>AuthCode</Name>
+          <Description>The reward's random auth code ("auth" of the list, 1 to 2147483647).</Description>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>67</SubCode>
+      <Name>HnmoMatchingCommand</Name>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the client's Party / Guild Matching window: search, post or remove a listing, ask to join, answer an applicant, cancel an application.</SentWhen>
+      <CausedReaction>The server changes its in-memory listings (they are removed when the poster logs out and when the server restarts) and answers with HnmoMatchingState (F5 68). Players affected by the change get HnmoMatchingNotice (F5 69).</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Name>Json</Name>
+          <Description>Plain-ASCII JSON, at most 250 bytes: action (list, post, remove, join, cancel, applicants, accept, reject), kind (party or guild), and per action q (search text), title (at most 40 characters), minLevel, maxLevel, id (listing id) or name (applicant).</Description>
+        </Field>
+      </Fields>
+    </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>6A</SubCode>
+      <Name>HnmoStoreSearchRequest</Name>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>Sent by the client's Personal Store Search window when the player searches.</SentWhen>
+      <CausedReaction>The server searches the items of every open personal store on this server by item name (bound items are never listed) and answers with HnmoStoreSearchResult (F5 6B). Buying still means walking to the store.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Name>Query</Name>
+          <Description>The item name (or part of it) to search for, plain text, at most 40 characters.</Description>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

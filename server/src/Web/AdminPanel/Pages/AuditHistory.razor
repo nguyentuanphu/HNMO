@@ -41,6 +41,35 @@ else if (this._page is { } page)
     <button title="@HelpResources.PageHelpHintNext" class="btn btn-secondary" disabled="@(this._offset + 50 >= page["total"]!.GetValue<int>())" @onclick="this.NextAsync">@Text["AuditNext"]</button>
 }
 
+<h4 class="mt-4">@Text["GmCommandLogTitle"]</h4>
+<p>@Text["GmCommandLogExplanation"]</p>
+@if (this._gmCommands is { Count: > 0 } gmCommands)
+{
+    <table class="table table-striped" id="gm-command-log">
+        <thead><tr>
+            <th>@Text["AuditTime"]</th><th>@Text["GmCommandLogAccount"]</th><th>@Text["GmCommandLogCharacter"]</th>
+            <th>@Text["GmCommandLogCommand"]</th><th>@Text["GmCommandLogTarget"]</th><th>@Text["GmCommandLogValues"]</th>
+            <th>@Text["GmCommandLogReason"]</th><th>@Text["AuditOutcome"]</th>
+        </tr></thead>
+        <tbody>
+        @foreach (var row in gmCommands)
+        {
+            <tr>
+                <td>@row.TimeUtc.UtcDateTime.ToString("u", System.Globalization.CultureInfo.InvariantCulture)</td><td>@row.AccountLogin</td><td>@row.CharacterName</td>
+                <td>@row.Command</td><td>@row.Target</td><td>@row.Values</td><td>@row.Reason</td>
+                <td>@row.Outcome @row.RefusalReason</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <button class="btn btn-secondary" disabled="@(this._gmOffset == 0)" @onclick="this.PreviousGmAsync">@Text["AuditPrevious"]</button>
+    <button class="btn btn-secondary" disabled="@(this._gmOffset + 50 >= this._gmTotal)" @onclick="this.NextGmAsync">@Text["AuditNext"]</button>
+}
+else
+{
+    <p>@Text["GmCommandLogEmpty"]</p>
+}
+
 @code {
     private JsonObject? _page;
     private int _offset;
@@ -56,6 +85,10 @@ else if (this._page is { } page)
         }
     }
 
+    private IReadOnlyList<HNMO.Interfaces.GmCommandLogEntry>? _gmCommands;
+    private int _gmOffset;
+    private int _gmTotal;
+
     private async Task LoadAsync()
     {
         try
@@ -67,6 +100,35 @@ else if (this._page is { } page)
         {
             this._unavailable = true;
         }
+
+        this.LoadGmCommands();
+    }
+
+    private void LoadGmCommands()
+    {
+        try
+        {
+            (this._gmCommands, this._gmTotal) = HNMO.Interfaces.GmCommandLogRegistry.Store.ReadPage(this._gmOffset, 50);
+        }
+        catch
+        {
+            this._gmCommands = null;
+            this._gmTotal = 0;
+        }
+    }
+
+    private Task NextGmAsync()
+    {
+        this._gmOffset += 50;
+        this.LoadGmCommands();
+        return Task.CompletedTask;
+    }
+
+    private Task PreviousGmAsync()
+    {
+        this._gmOffset = Math.Max(0, this._gmOffset - 50);
+        this.LoadGmCommands();
+        return Task.CompletedTask;
     }
 
     private async Task NextAsync()

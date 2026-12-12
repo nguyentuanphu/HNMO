@@ -58,10 +58,11 @@ internal static class RelayRouting
             return null;
         }
 
-        var allowedByName = allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+        var allowedByName = allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase)
+            || HNMO.Web.TailscaleHelper.IsTailscaleHost(host);
         var allowed = addresses
             .Select(a => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)
-            .Where(a => allowedByName || (allowLoopback && IPAddress.IsLoopback(a)) || allowedHosts.Contains(a.ToString()))
+            .Where(a => allowedByName || (allowLoopback && IPAddress.IsLoopback(a)) || HNMO.Web.TailscaleHelper.IsTailscaleIpv4(a) || allowedHosts.Contains(a.ToString()))
             .ToList();
         if (allowed.Count == 0)
         {

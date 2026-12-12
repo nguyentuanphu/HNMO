@@ -27,3 +27,47 @@ public interface IGameServerInstanceManager
     /// <param name="serverId">The server identifier.</param>
     ValueTask RemoveGameServerAsync(byte serverId);
 }
+
+/// <summary>
+/// Thrown when a game server restart is requested while another restart is already running.
+/// </summary>
+public sealed class RestartInProgressException : InvalidOperationException
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RestartInProgressException"/> class.
+    /// </summary>
+    public RestartInProgressException()
+        : base("A game server restart is already in progress.")
+    {
+    }
+}
+
+/// <summary>
+/// Thrown when one or more game servers fail to start or reach <see cref="ServerState.Started"/> during a restart.
+/// Carries only the failure count and server names (never raw exception details).
+/// </summary>
+public sealed class GameServerRestartException : InvalidOperationException
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GameServerRestartException"/> class.
+    /// </summary>
+    /// <param name="failedCount">The number of failed servers.</param>
+    /// <param name="totalCount">The total number of target servers.</param>
+    /// <param name="failedServers">The display names or identifiers of the failed servers.</param>
+    public GameServerRestartException(int failedCount, int totalCount, IReadOnlyList<string> failedServers)
+        : base($"{failedCount} of {totalCount} game server(s) failed to restart: {string.Join(", ", failedServers)}.")
+    {
+        this.FailedCount = failedCount;
+        this.TotalCount = totalCount;
+        this.FailedServers = failedServers;
+    }
+
+    /// <summary>Gets the number of failed servers.</summary>
+    public int FailedCount { get; }
+
+    /// <summary>Gets the total number of target servers.</summary>
+    public int TotalCount { get; }
+
+    /// <summary>Gets the names or identifiers of the failed servers.</summary>
+    public IReadOnlyList<string> FailedServers { get; }
+}

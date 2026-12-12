@@ -382,6 +382,13 @@ public static partial class DeveloperHub
             }
 
             p.LastCheckUtc = nowUtc;
+            if (!otherOrder && (answer.Status == "none" || answer.OrderStatus is "cancelled" or "expired" or "refunded" or "failed"))
+            {
+                // Definite "no order" or terminal failure: stop polling immediately instead of retrying forever.
+                s.Purchase = null;
+                return;
+            }
+
             if (!otherOrder && answer.OrderStatus is { Length: > 0 } hubStatus)
             {
                 p.HubStatus = hubStatus;

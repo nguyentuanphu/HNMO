@@ -78,6 +78,7 @@ public static class AdminNavHints
         ["mounts"] = ("Mount shards, upgrades", "Mảnh thú cưỡi, nâng cấp"),
         ["party-options"] = ("Party rejoin, hunt spots", "Vào lại nhóm, bãi săn"),
         ["gift-box"] = ("Send gifts to players", "Gửi quà cho người chơi"),
+        ["gremory-case"] = ("A player's Gremory Case", "Kho Gremory của người chơi"),
         ["news"] = ("News for players", "Tin tức cho người chơi"),
         ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("PK, party EXP, combat", "PK, EXP nhóm, chiến đấu"),

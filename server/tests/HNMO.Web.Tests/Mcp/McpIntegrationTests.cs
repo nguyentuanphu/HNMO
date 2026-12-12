@@ -47,6 +47,12 @@ public sealed class McpIntegrationTests : System.IDisposable
     private const string CashShopKey = "omu_cashshop-key-for-mcp-integration-tests";
     private WebApplication _app = null!;
 
+    /// <summary>Gets the id of the administrator test key.</summary>
+    internal static Guid AdminKeyId { get; } = new("3f0c1a7e-0000-4000-8000-00000000a001");
+
+    /// <summary>Gets the id of the cash shop test key.</summary>
+    internal static Guid CashShopKeyId { get; } = new("3f0c1a7e-0000-4000-8000-00000000a002");
+
     /// <summary>Gets the admin panel users of the host; empty, so the host stays in its setup mode until a test adds one.</summary>
     internal HNMO.Web.Tests.AdminAuth.InMemoryAdminUserRepository AdminUsers { get; } = new();
 
@@ -75,9 +81,12 @@ public sealed class McpIntegrationTests : System.IDisposable
             ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(Path.GetTempPath(), "hnmo-mcp-test-keys"),
         });
         this._keys = new InMemoryApiKeyRepository();
+
+        // K3: the host is bound to an id, not a name; the admin test key is the host's.
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin, AdminKeyId.ToString());
         await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "test-viewer", KeyHash = ApiKeyGenerator.Hash(ViewerKey), Roles = AdminRoles.Viewer }).ConfigureAwait(false);
-        await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "test-cashshop", KeyHash = ApiKeyGenerator.Hash(CashShopKey), Roles = AdminRoles.CashShop }).ConfigureAwait(false);
-        await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "test-admin", KeyHash = ApiKeyGenerator.Hash("omu_mcp-admin-test"), Roles = AdminRoles.Administrator }).ConfigureAwait(false);
+        await this._keys.AddAsync(new ApiKey { Id = CashShopKeyId, Name = "test-cashshop", KeyHash = ApiKeyGenerator.Hash(CashShopKey), Roles = AdminRoles.CashShop }).ConfigureAwait(false);
+        await this._keys.AddAsync(new ApiKey { Id = AdminKeyId, Name = "test-admin", KeyHash = ApiKeyGenerator.Hash("omu_mcp-admin-test"), Roles = AdminRoles.Administrator }).ConfigureAwait(false);
         await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "unrelated", KeyHash = ApiKeyGenerator.Hash("omu_unrelated-role"), Roles = "Unrelated" }).ConfigureAwait(false);
         builder.Services.AddSingleton<IApiKeyRepository>(this._keys);
         builder.Services.AddSingleton(Mock.Of<IModalService>());
@@ -160,6 +169,7 @@ public sealed class McpIntegrationTests : System.IDisposable
     [TearDown]
     public async Task TearDownAsync()
     {
+        K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
         this.Dispose();
         if (this._app is { } app)
         {
