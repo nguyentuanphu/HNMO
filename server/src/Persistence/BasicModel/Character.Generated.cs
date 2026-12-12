@@ -128,6 +128,27 @@ public partial class Character : HNMO.DataModel.Entities.Character, IIdentifiabl
     }
 
     /// <summary>
+    /// Gets the raw collection of <see cref="TimedEffects" />.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("timedEffects")]
+    public ICollection<CharacterTimedEffect> RawTimedEffects { get; } = new List<CharacterTimedEffect>();
+    
+    /// <inheritdoc/>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public override ICollection<HNMO.DataModel.Entities.CharacterTimedEffect> TimedEffects
+    {
+        get => base.TimedEffects ??= new CollectionAdapter<HNMO.DataModel.Entities.CharacterTimedEffect, CharacterTimedEffect>(this.RawTimedEffects);
+        protected set
+        {
+            this.TimedEffects.Clear();
+            foreach (var item in value)
+            {
+                this.TimedEffects.Add(item);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the raw object of <see cref="CharacterClass" />.
     /// </summary>
     [System.Text.Json.Serialization.JsonPropertyName("characterClass")]
