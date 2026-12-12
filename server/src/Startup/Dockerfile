@@ -50,6 +50,8 @@ COPY --from=publish /app/publish .
 # application writes to have to be created and made writable beforehand - the data
 # protection key ring among them, which protects the admin panel sessions.
 RUN mkdir -p /app/logs /app/data-protection-keys && chmod 777 /app/logs /app/data-protection-keys
+# The key ring stays in this folder (mount a volume on it), not in the save folder the packaged HNMO uses.
+ENV AdminPanel__Auth__DataProtectionKeyPath=/app/data-protection-keys
 
 ARG APP_UID=1000
 USER ${APP_UID}

@@ -56,6 +56,8 @@ These may be helpful when running the server in a container or under Linux.
 | `DB_HOST` | Host name/address of the postgres database |
 | `DB_ADMIN_USER` | User name of the admin user of the postgres database. In docker compose this is also used as `POSTGRES_USER` for the database container (`${DB_ADMIN_USER:-postgres}`). |
 | `DB_ADMIN_PW` | Password of the admin user of the postgres database. In docker compose this is also used as `POSTGRES_PASSWORD` for the database container (`${DB_ADMIN_PW:-admin}`). When unset, the default `admin` keeps working. |
+| `HNMO_DB_MAX_CONNECTIONS` | The `max_connections` of the PostgreSQL server. The server sizes its connection pools to it (made for 300; smaller limits get proportionally smaller pools). The compose files and the Helm chart start their PostgreSQL with `max_connections=300` and pass `300`, like the packaged HNMO. Without it, the server reads `SHOW max_connections` once at its start. With your own database, set it to that database's value or leave it out. |
+| `AdminPanel__Auth__DataProtectionKeyPath` | Where the admin panel keeps its key ring (sign-in cookies, authenticator secrets, e-mail password and other protected settings). The docker images set `/app/data-protection-keys`, where the compose files mount a volume. Without it, the key ring is in the save folder (`save/keys/data-protection`), which the packaged HNMO backs up. |
 | `Database__AssumeExternallyProvisioned` | When `true`, an already-provisioned (empty) database is kept and only its schema is built via migrations, instead of dropping and recreating it. Default: `false`. See below. |
 
 ## Externally provisioned database

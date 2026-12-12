@@ -364,9 +364,25 @@ all](#the-first-user).
 
 ## Keeping the sessions alive across restarts
 
-The sessions and the stored authenticator secrets are protected with a key ring
-which has to survive a restart. The docker compose files mount the
-`adminpanel-keys` volume at `/app/data-protection-keys` for that.
+The sessions, the stored authenticator secrets, the e-mail (SMTP) password, the
+payment test keys and the other protected settings are protected with a key ring
+which has to survive a restart.
+
+- **Packaged HNMO folder:** the key ring is in `save/keys/data-protection`. It goes
+  into every save backup and comes back with a restore, so a backup restored onto a
+  new HNMO folder can still read those values. Versions before 1.0.6 kept it in
+  `server/data-protection-keys`; at every start the server copies any key file found
+  there into the save folder (checked byte for byte, the old folder is left as it is
+  for an older version), and if that copy fails it uses the old folder for that run.
+- **Docker and Kubernetes:** the images set `AdminPanel:Auth:DataProtectionKeyPath`
+  to `/app/data-protection-keys`, and the compose files and the Helm chart mount the
+  `adminpanel-keys` volume (the `keys` volume claim in Kubernetes) there.
+
+:::warning[Backups hold secrets]
+Because the key ring is in the save backups, a backup file can unlock the admin
+sign-in codes, the e-mail password and the payment test keys. Keep backup files
+private: don't share them or upload them anywhere public.
+:::
 
 :::warning[Don't lose that volume]
 If the key ring is lost, everybody is signed out **and** every stored

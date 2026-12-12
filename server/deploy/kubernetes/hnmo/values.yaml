@@ -20,6 +20,10 @@ database:
   name: hnmo
   adminUser: postgres
   adminPassword: admin
+  # The database's max_connections. The bundled PostgreSQL is started with it, and every HNMO program gets it as
+  # HNMO_DB_MAX_CONNECTIONS to size its connection pools (the packaged HNMO uses 300 too). With your own database,
+  # set it to that database's max_connections; 0 leaves it out (the programs then read it from the database).
+  maxConnections: 300
 
 rabbitmq:
   # Empty uses the RabbitMQ of the bundled infrastructure, e.g. "amqp://user:password@rabbitmq:5672".

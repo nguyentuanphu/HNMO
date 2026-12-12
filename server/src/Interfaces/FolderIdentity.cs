@@ -97,6 +97,16 @@ public static class FolderIdentity
         }
     }
 
+    /// <summary>Reads the install id of a save folder without making one.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>The install id; <c>null</c> when the folder has none (yet).</returns>
+    public static string? ReadInstallId(string saveDirectory) => TryRead(Path.Combine(saveDirectory, InstallIdFileName));
+
+    /// <summary>Whether a text (trimmed) is an install id: 16 to 64 hex digits.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns><c>true</c> if it is one.</returns>
+    public static bool IsInstallId(string? text) => text is { Length: >= 16 and <= 64 } && text.All(char.IsAsciiHexDigit);
+
     private static string? TryRead(string file)
     {
         // A read may meet a rename in progress or a virus scanner: look again a few times before "there is none", or a
@@ -113,7 +123,7 @@ public static class FolderIdentity
                 using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var reader = new StreamReader(stream);
                 var text = reader.ReadToEnd().Trim();
-                return text is { Length: >= 16 and <= 64 } && text.All(char.IsAsciiHexDigit) ? text : null;
+                return IsInstallId(text) ? text : null;
             }
             catch (IOException) when (attempt < 4)
             {

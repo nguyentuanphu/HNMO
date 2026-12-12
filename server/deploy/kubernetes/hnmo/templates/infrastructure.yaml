@@ -22,6 +22,9 @@ spec:
       containers:
         - name: postgres
           image: {{ $infra.postgres.image }}
+          {{- with .Values.database.maxConnections }}
+          args: ["-c", "max_connections={{ . }}"]
+          {{- end }}
           env:
             - name: POSTGRES_DB
               value: {{ .Values.database.name | quote }}

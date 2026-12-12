@@ -24,6 +24,9 @@ public static class ControlOperations
     /// </summary>
     public const string HostSetupTokenFileName = "host-setup.token";
 
+    /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
+    public const string RestoreLogRelativePath = "logs/restore.log";
+
     /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
     /// </summary>
@@ -99,7 +102,9 @@ public static class ControlOperations
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), the updater's downloads and
     /// helper (<c>updates/</c>), the launcher's host secret, process ids, lock files (a restore over a held one stopped
-    /// half-way) and unfinished files.
+    /// half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
+    /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
+    /// holds secrets and has to be kept private.
     /// </summary>
     /// <param name="relativePath">The path inside <c>save/</c>, with forward slashes.</param>
     /// <returns><c>true</c> if the file is left out.</returns>
@@ -137,31 +142,44 @@ public static class ControlOperations
     }
 
     /// <summary>
-    /// Restores <c>save/</c> files from a backup archive and returns the path to an extracted
-    /// <c>database.sql</c> file if one was included.
+    /// Tells where a backup comes from: this HNMO folder, or another one (its install id differs from this folder's, or
+    /// this folder has none yet). Only a backup from another folder needs the host's <see cref="InstallIdChoice"/>.
     /// </summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="backupFileName">The backup archive file name inside <c>save/backups</c>.</param>
-    /// <returns>Path to extracted <c>database.sql</c>, or <c>null</c> if none.</returns>
-    public static string? RestoreBackupZip(string saveDirectory, string backupFileName)
+    /// <returns>The backup's origin.</returns>
+    public static BackupOrigin InspectBackupOrigin(string saveDirectory, string backupFileName)
     {
-        if (string.IsNullOrWhiteSpace(backupFileName)
-            || backupFileName.Contains('/')
-            || backupFileName.Contains('\\')
-            || backupFileName.Contains("..", StringComparison.Ordinal))
+        var zipPath = BackupPath(saveDirectory, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        return OriginOf(saveDirectory, zip);
+    }
+
+    /// <summary>
+    /// Restores <c>save/</c> files from a backup archive and returns the path to an extracted
+    /// <c>database.sql</c> file if one was included. The admin panel's key ring (<c>save/keys/data-protection</c>) comes
+    /// back with the other files, before the server is started again. A backup from another HNMO folder
+    /// (<see cref="InspectBackupOrigin"/>) needs the host's choice of install id; every restore writes a line to
+    /// <see cref="RestoreLogRelativePath"/>.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name inside <c>save/backups</c>.</param>
+    /// <param name="installId">The host's choice for a backup from another folder; ignored for one of this folder.</param>
+    /// <returns>Path to extracted <c>database.sql</c>, or <c>null</c> if none.</returns>
+    /// <exception cref="InstallIdChoiceRequiredException">The backup comes from another folder and no choice was given.</exception>
+    public static string? RestoreBackupZip(string saveDirectory, string backupFileName, InstallIdChoice installId = InstallIdChoice.NotGiven)
+    {
+        var zipPath = BackupPath(saveDirectory, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        var origin = OriginOf(saveDirectory, zip);
+        if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
         {
-            throw new ArgumentException("Invalid backup file name.", nameof(backupFileName));
+            throw new InstallIdChoiceRequiredException();
         }
 
-        var zipPath = Path.Combine(saveDirectory, "backups", backupFileName);
-        if (!File.Exists(zipPath))
-        {
-            throw new FileNotFoundException("Backup archive not found.", zipPath);
-        }
-
+        var takeInstallId = !origin.FromOtherFolder || installId == InstallIdChoice.TakeBackup;
         string? restoredSqlPath = null;
         var fullSaveDir = Path.GetFullPath(saveDirectory);
-        using var zip = ZipFile.OpenRead(zipPath);
         foreach (var entry in zip.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name))
@@ -185,6 +203,12 @@ public static class ControlOperations
                     continue;
                 }
 
+                if (!takeInstallId && rel.Equals(FolderIdentity.InstallIdFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    // The host keeps this folder's own install id: only the data comes over.
+                    continue;
+                }
+
                 var dest = Path.GetFullPath(Path.Combine(fullSaveDir, rel));
                 if (!dest.StartsWith(fullSaveDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 {
@@ -201,6 +225,7 @@ public static class ControlOperations
             }
         }
 
+        WriteRestoreLog(fullSaveDir, backupFileName, origin, installId);
         return restoredSqlPath;
     }
 
@@ -448,6 +473,61 @@ public static class ControlOperations
             {
                 return TimeZoneInfo.Utc;
             }
+        }
+    }
+
+    private static string BackupPath(string saveDirectory, string backupFileName)
+    {
+        if (string.IsNullOrWhiteSpace(backupFileName)
+            || backupFileName.Contains('/')
+            || backupFileName.Contains('\\')
+            || backupFileName.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Invalid backup file name.", nameof(backupFileName));
+        }
+
+        var zipPath = Path.Combine(saveDirectory, "backups", backupFileName);
+        if (!File.Exists(zipPath))
+        {
+            throw new FileNotFoundException("Backup archive not found.", zipPath);
+        }
+
+        return zipPath;
+    }
+
+    private static BackupOrigin OriginOf(string saveDirectory, ZipArchive zip)
+    {
+        string? backupId = null;
+        var entry = zip.GetEntry("save/" + FolderIdentity.InstallIdFileName);
+        if (entry is not null)
+        {
+            using var reader = new StreamReader(entry.Open());
+            var text = reader.ReadToEnd().Trim();
+            backupId = FolderIdentity.IsInstallId(text) ? text : null;
+        }
+
+        var thisId = FolderIdentity.ReadInstallId(saveDirectory);
+        var fromOther = backupId is not null && !string.Equals(backupId, thisId, StringComparison.OrdinalIgnoreCase);
+        return new BackupOrigin(fromOther, backupId is not null, thisId is not null);
+    }
+
+    private static void WriteRestoreLog(string saveDirectory, string backupFileName, BackupOrigin origin, InstallIdChoice choice)
+    {
+        var what = !origin.FromOtherFolder
+            ? "backup of this folder; install id unchanged"
+            : choice == InstallIdChoice.TakeBackup
+                ? "backup from another HNMO folder; the host chose to take the backup's install id (the server moved here)"
+                : "backup from another HNMO folder; the host chose to keep this folder's install id (only the data came over)";
+        var line = $"{FormatSydneyTime(DateTimeOffset.UtcNow)} (Sydney) restored {backupFileName}: {what}.{Environment.NewLine}";
+        try
+        {
+            var log = Path.Combine(saveDirectory, RestoreLogRelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+            File.AppendAllText(log, line);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The restore itself is done; a log that can't be written doesn't undo it.
         }
     }
 }

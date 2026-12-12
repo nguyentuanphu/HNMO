@@ -60,6 +60,10 @@ dapr.io/app-health-threshold: "2"
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.database.maxConnections }}
+- name: HNMO_DB_MAX_CONNECTIONS
+  value: {{ . | quote }}
+{{- end }}
 {{- end -}}
 
 {{/* The probes of every HNMO container, see the health endpoints in the docs. */}}
