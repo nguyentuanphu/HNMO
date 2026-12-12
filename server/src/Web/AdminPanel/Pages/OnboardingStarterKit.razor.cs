@@ -258,11 +258,22 @@ public partial class OnboardingStarterKit : ComponentBase
                 ProblemText(conflict.Problem, conflict.Row.Level)));
         }
 
+        foreach (var exception in plan.StatsFirst)
+        {
+            lines.Add(string.Format(
+                CultureInfo.CurrentCulture,
+                L("{0}: \"{1}\" +{2} needs {3} first; a new character can equip it after spending stat points (an approved exception).", "{0}: \"{1}\" +{2} cần thêm {3} trước; nhân vật mới trang bị được sau khi cộng điểm (ngoại lệ đã được duyệt)."),
+                className(exception.ClassNumber),
+                itemName(exception.Row),
+                exception.Row.Level,
+                string.Join(", ", exception.Missing.Select(m => $"{m.Missing} {m.Stat}"))));
+        }
+
         if (plan.Unresolved.Count > 0)
         {
             lines.Add(string.Format(
                 CultureInfo.CurrentCulture,
-                L("No weapon of the game data fits a new character of: {0}. Add one by hand.", "Không có vũ khí nào trong dữ liệu game phù hợp với nhân vật mới của: {0}. Hãy thêm thủ công."),
+                L("No weapon of the game data fits a new character of: {0}. Pick one by hand (it will need stat points first).", "Không có vũ khí nào trong dữ liệu game phù hợp với nhân vật mới thuộc lớp: {0}. Hãy chọn thủ công (nhân vật sẽ cần cộng điểm trước)."),
                 string.Join(", ", plan.Unresolved.Select(className))));
         }
 
@@ -304,8 +315,8 @@ public partial class OnboardingStarterKit : ComponentBase
         StarterWeaponProblem.WrongSlot => L("it can't be held in a hand", "không cầm được trên tay"),
         StarterWeaponProblem.WrongClass => L("this class can't wear it", "lớp này không dùng được"),
         StarterWeaponProblem.ItemLevel => string.Format(CultureInfo.CurrentCulture, L("the item can't be +{0}", "vật phẩm không thể lên +{0}"), level),
-        StarterWeaponProblem.NoLuck => L("the item can't have Luck", "vật phẩm không có Luck"),
-        StarterWeaponProblem.InvalidOptions => L("the item can't have these options", "vật phẩm không có các tùy chọn này"),
+        StarterWeaponProblem.NoLuck => L("the item can't have Luck", "vật phẩm không thể có Luck"),
+        StarterWeaponProblem.InvalidOptions => L("the item can't have these options", "vật phẩm không thể có các tùy chọn này"),
         StarterWeaponProblem.CharacterLevel => L("a new character's level is too low", "cấp của nhân vật mới quá thấp"),
         StarterWeaponProblem.Stats => L("a new character's stats are too low", "chỉ số của nhân vật mới quá thấp"),
         _ => problem.ToString(),

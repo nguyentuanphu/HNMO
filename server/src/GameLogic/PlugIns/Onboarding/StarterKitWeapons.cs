@@ -58,6 +58,15 @@ public enum StarterWeaponProblem
 public sealed record StarterWeaponConflict(int ClassNumber, StarterKitItem Row, StarterWeaponProblem Problem);
 
 /// <summary>
+/// A weapon row marked <see cref="StarterKitItem.StatsFirst"/> which a new character of its class can equip after it
+/// spent stat points: an approved exception, reported as information.
+/// </summary>
+/// <param name="ClassNumber">The class.</param>
+/// <param name="Row">The row.</param>
+/// <param name="Missing">The stats which a new character lacks, each with how many points are missing.</param>
+public sealed record StarterWeaponStatsFirst(int ClassNumber, StarterKitItem Row, IReadOnlyList<(string Stat, int Missing)> Missing);
+
+/// <summary>
 /// What <see cref="StarterKitWeapons.AddForAllClasses"/> did per class.
 /// </summary>
 public sealed class StarterWeaponPlan
@@ -65,8 +74,14 @@ public sealed class StarterWeaponPlan
     /// <summary>Gets the rows which were added, one per class.</summary>
     public List<StarterKitItem> Added { get; } = new();
 
-    /// <summary>Gets the classes which already had a weapon a new character can use.</summary>
+    /// <summary>
+    /// Gets the classes which already had a weapon a new character can use, or one of the approved exceptions in
+    /// <see cref="StatsFirst"/>.
+    /// </summary>
     public List<int> AlreadyValid { get; } = new();
+
+    /// <summary>Gets the weapon rows which a new character can equip after it spent stat points (approved exceptions).</summary>
+    public List<StarterWeaponStatsFirst> StatsFirst { get; } = new();
 
     /// <summary>Gets the weapon rows a new character of their class can't use; nothing was added for those classes.</summary>
     public List<StarterWeaponConflict> Conflicts { get; } = new();
@@ -168,10 +183,21 @@ public static class StarterKitWeapons
                 .ToList();
             if (rows.Count > 0)
             {
-                var conflicts = rows
-                    .Select(row => new StarterWeaponConflict(characterClass.Number, row, Check(configuration, characterClass, Find(configuration, row.Group, row.Number), SpecificationOf(row), attributes)))
-                    .Where(c => c.Problem != StarterWeaponProblem.None)
-                    .ToList();
+                var conflicts = new List<StarterWeaponConflict>();
+                foreach (var row in rows)
+                {
+                    var definition = Find(configuration, row.Group, row.Number);
+                    var problem = Check(configuration, characterClass, definition, SpecificationOf(row), attributes);
+                    if (problem == StarterWeaponProblem.Stats && row.StatsFirst)
+                    {
+                        plan.StatsFirst.Add(new StarterWeaponStatsFirst(characterClass.Number, row, MissingStats(configuration, definition!, SpecificationOf(row), attributes)));
+                    }
+                    else if (problem != StarterWeaponProblem.None)
+                    {
+                        conflicts.Add(new StarterWeaponConflict(characterClass.Number, row, problem));
+                    }
+                }
+
                 if (conflicts.Count > 0)
                 {
                     plan.Conflicts.AddRange(conflicts);
@@ -216,6 +242,40 @@ public static class StarterKitWeapons
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// Gets the stats which a new character of the class lacks for the weapon of a kit row, each with how many points
+    /// are missing; empty when it can equip it or the row isn't a weapon it could equip after spending stat points.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="characterClass">The class of the new character.</param>
+    /// <param name="row">The row.</param>
+    /// <returns>The missing stats.</returns>
+    public static IReadOnlyList<(string Stat, int Missing)> MissingStats(GameConfiguration configuration, CharacterClass characterClass, StarterKitItem row)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(row);
+        using var attributes = CreateNewCharacterAttributes(configuration, characterClass);
+        var definition = Find(configuration, row.Group, row.Number);
+        return definition is null || Check(configuration, characterClass, definition, SpecificationOf(row), attributes) != StarterWeaponProblem.Stats
+            ? Array.Empty<(string, int)>()
+            : MissingStats(configuration, definition, SpecificationOf(row), attributes);
+    }
+
+    private static IReadOnlyList<(string Stat, int Missing)> MissingStats(GameConfiguration configuration, ItemDefinition definition, ItemSpecification specification, ItemAwareAttributeSystem attributes)
+    {
+        var item = GameMasterItemFactory.CreateItem(definition, specification);
+        return PlayerItemExtensions.UnmetRequirements(attributes, item, configuration)
+            .Select(r => (StatName(r.Attr), r.Value - (int)attributes[r.Attr]))
+            .ToList();
+    }
+
+    // "Total Strength" -> "Strength": the requirement is on the total, the player raises the base.
+    private static string StatName(AttributeDefinition attribute)
+    {
+        var name = attribute.Designation ?? string.Empty;
+        return name.StartsWith("Total ", StringComparison.Ordinal) ? name["Total ".Length..] : name;
     }
 
     private static ItemSpecification SpecificationOf(StarterKitItem row) =>

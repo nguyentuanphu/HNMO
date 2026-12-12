@@ -95,9 +95,11 @@ public sealed class StarterKitWeaponsTests
 
     /// <summary>
     /// The default kit's weapons (owner, 12 Dec 2026: the highest level up to +3 which a new character of the class can
-    /// equip right away, with Luck) pass the check: the Dark Knight's Short Sword and the Fairy Elf's Short Bow are +0
-    /// with Luck (+1 doesn't fit), the Short Sword without a skill. The Dark Wizard has no weapon row, as no weapon of the
-    /// data fits a new one, and is reported as unresolved; the classes without a weapon row get one added.
+    /// equip right away, with Luck; every class gets one) pass the check on the S6.3 and S9 data: Short Sword +0 (Dark
+    /// Knight, Magic Gladiator, Dark Lord, Rage Fighter; without a skill), Short Bow +0 (Fairy Elf), Small Axe +0
+    /// (Summoner). The Dark Wizard's Skull Staff +0 is the owner's exception: a new Dark Wizard lacks 9 strength, which is
+    /// reported as information, not as a conflict or as unresolved. Nothing is added; a class the data doesn't have is
+    /// skipped.
     /// </summary>
     /// <param name="seasonNine">Whether it's the S9 data.</param>
     /// <returns>The test task.</returns>
@@ -107,28 +109,61 @@ public sealed class StarterKitWeaponsTests
     {
         var configuration = await this.GetConfigurationAsync(seasonNine).ConfigureAwait(false);
         var kit = StarterKitConfiguration.CreateDefaultItems();
+        var expected = new Dictionary<int, (short Group, short Number)>
+        {
+            [DarkWizard] = (5, 0), [DarkKnight] = (0, 1), [FairyElf] = (4, 0), [MagicGladiator] = (0, 1),
+            [16] = (0, 1), [20] = (1, 0), [24] = (0, 1),
+        };
         var weaponRows = kit.Where(row => StarterKitWeapons.IsWeaponRow(configuration, row)).ToList();
-        Assert.That(weaponRows.Select(r => (int)r.ClassNumber), Is.EquivalentTo(new[] { DarkKnight, FairyElf }));
-        foreach (var row in weaponRows)
+        Assert.That(weaponRows.ToDictionary(r => (int)r.ClassNumber, r => (r.Group, r.Number)), Is.EquivalentTo(expected));
+        var classes = configuration.CharacterClasses.Where(c => c.CanGetCreated).Select(c => c.Number).ToList();
+        foreach (var row in weaponRows.Where(r => classes.Contains((byte)r.ClassNumber)))
         {
             var characterClass = configuration.CharacterClasses.Single(c => c.Number == row.ClassNumber);
-            Assert.That(StarterKitWeapons.Check(configuration, characterClass, row), Is.EqualTo(StarterWeaponProblem.None), $"{row.Group}:{row.Number} +{row.Level}");
-            Assert.That(row.Luck && row.Level <= StarterKitWeapons.StarterItemLevel, Is.True);
-            if (row.Level < StarterKitWeapons.StarterItemLevel)
+            Assert.That(row.Luck && row.Level == 0, Is.True, $"{row.ClassNumber}: +0 with Luck");
+            if (row.ClassNumber == DarkWizard)
             {
-                var higher = new StarterKitItem { Group = row.Group, Number = row.Number, Level = (byte)(row.Level + 1), Skill = row.Skill, Luck = true, Count = 1, ClassNumber = row.ClassNumber };
-                Assert.That(StarterKitWeapons.Check(configuration, characterClass, higher), Is.Not.EqualTo(StarterWeaponProblem.None), "the highest level which fits");
+                Assert.That(row.StatsFirst, Is.True);
+                Assert.That(StarterKitWeapons.Check(configuration, characterClass, row), Is.EqualTo(StarterWeaponProblem.Stats));
+                Assert.That(StarterKitWeapons.MissingStats(configuration, characterClass, row), Is.EqualTo(new[] { ("Strength", 9) }), "needs 9 more strength");
+                continue;
             }
+
+            Assert.That(row.StatsFirst, Is.False);
+            Assert.That(StarterKitWeapons.Check(configuration, characterClass, row), Is.EqualTo(StarterWeaponProblem.None), $"{row.ClassNumber}: {row.Group}:{row.Number} +{row.Level}");
         }
 
         var before = kit.Select(Describe).ToList();
         var plan = StarterKitWeapons.AddForAllClasses(configuration, kit);
 
         Assert.That(plan.Conflicts, Is.Empty, "no conflict on the defaults");
-        Assert.That(plan.AlreadyValid, Is.EquivalentTo(new[] { DarkKnight, FairyElf }));
-        Assert.That(plan.Unresolved, Is.EqualTo(new[] { DarkWizard }));
-        Assert.That(plan.Added.Select(a => (int)a.ClassNumber), Does.Not.Contain(DarkKnight).And.Not.Contain(FairyElf).And.Not.Contain(DarkWizard));
-        Assert.That(kit.Take(before.Count).Select(Describe), Is.EqualTo(before));
+        Assert.That(plan.Unresolved, Is.Empty, "the Dark Wizard isn't unresolved");
+        Assert.That(plan.Added, Is.Empty, "every class has its weapon");
+        Assert.That(plan.AlreadyValid, Is.EquivalentTo(classes));
+        Assert.That(plan.StatsFirst.Select(e => (e.ClassNumber, e.Missing.Single())), Is.EqualTo(new[] { (DarkWizard, ("Strength", 9)) }));
+        Assert.That(kit.Select(Describe), Is.EqualTo(before));
+    }
+
+    /// <summary>
+    /// The exception is only for a row marked <see cref="StarterKitItem.StatsFirst"/>: the same Skull Staff without the
+    /// mark is a conflict, and a marked row with another problem (here: +3 on a short sword with a skill) still is one.
+    /// </summary>
+    /// <param name="seasonNine">Whether it's the S9 data.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OnlyAMarkedRowWithStatsMissingIsAnExceptionAsync(bool seasonNine)
+    {
+        var configuration = await this.GetConfigurationAsync(seasonNine).ConfigureAwait(false);
+        var unmarked = new StarterKitItem { Group = 5, Number = 0, Luck = true, ClassNumber = DarkWizard };
+        var plan = StarterKitWeapons.AddForAllClasses(configuration, new List<StarterKitItem> { unmarked });
+        Assert.That(plan.Conflicts.Single(c => c.ClassNumber == DarkWizard).Problem, Is.EqualTo(StarterWeaponProblem.Stats));
+        Assert.That(plan.StatsFirst, Is.Empty);
+
+        var markedButInvalid = new StarterKitItem { Group = 0, Number = 1, Level = 3, Skill = true, Luck = true, ClassNumber = DarkKnight, StatsFirst = true };
+        plan = StarterKitWeapons.AddForAllClasses(configuration, new List<StarterKitItem> { markedButInvalid });
+        Assert.That(plan.Conflicts.Single(c => c.ClassNumber == DarkKnight).Problem, Is.EqualTo(StarterWeaponProblem.InvalidOptions));
+        Assert.That(plan.StatsFirst, Is.Empty);
     }
 
     /// <summary>

@@ -64,6 +64,7 @@ public sealed class OnboardingStore
     private readonly HnmoFeatureRowSync<OnboardingCharacterState> _charSync = new();
     private readonly HnmoFeatureRowSync<OnboardingAccountState> _accSync = new();
     private readonly HnmoFeatureRowSync<List<OnboardingOwedReward>> _owedSync = new();
+    private readonly ConcurrentDictionary<string, string> _claimsInMemory = new(StringComparer.Ordinal);
     private DateTime _savedActivatedAtUtc;
     private bool _changed;
 
@@ -115,8 +116,9 @@ public sealed class OnboardingStore
     /// </summary>
     /// <remarks>
     /// The data of this store (<see cref="Data"/>) is read once at the start, so it doesn't know what another process
-    /// handed out since; the claim does. A store without a file (memory only) belongs to one process, so it holds every
-    /// claim (its lock decides).
+    /// handed out since; the claim does. A store without a database (memory only) belongs to one process: it keeps its
+    /// claims in memory, so that two logins at the same time in this process get the same answers as on a database.
+    /// The caller doesn't hold <see cref="Lock"/>: a claim on a database is a round trip.
     /// </remarks>
     /// <param name="key">The key, e.g. <c>kit|characterId</c>.</param>
     /// <param name="holder">Who claims it, e.g. the character id.</param>
@@ -126,7 +128,12 @@ public sealed class OnboardingStore
     {
         if (this._stateStore is null || this._rowBackend is not IHnmoVersionedRowBackend backend)
         {
-            return OnboardingClaim.Claimed;
+            if (this._claimsInMemory.TryAdd(key, holder))
+            {
+                return OnboardingClaim.Claimed;
+            }
+
+            return string.Equals(this._claimsInMemory[key], holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
         }
 
         var payload = JsonSerializer.Serialize(new ClaimPayload(holder, nowUtc), JsonOptions);

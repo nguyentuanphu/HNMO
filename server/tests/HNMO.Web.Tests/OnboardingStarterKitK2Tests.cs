@@ -67,16 +67,20 @@ public class OnboardingStarterKitK2Tests
             Assert.That(lines, Has.Some.Contains("No weapon of the game data fits a new character of: " + ClassName(0)));
             Assert.That(lines, Has.None.Contains("All classes already have a starter weapon"));
 
+            Assert.That(lines, Has.Some.Contains("Pick one by hand (it will need stat points first)."));
+
             var defaults = OnboardingStarterKit.AddStarterWeaponsForAllClasses(cfg, StarterKitConfiguration.CreateDefaultItems());
             Assert.That(defaults.Conflicts, Is.Empty, "the default kit has no conflict");
-            Assert.That(defaults.Unresolved, Is.EqualTo(new[] { 0 }));
+            Assert.That(defaults.Unresolved, Is.Empty, "the Dark Wizard's staff is the owner's exception");
             lines = OnboardingStarterKit.DescribeWeaponPlan(defaults, ClassName, i => $"{i.Group}:{i.Number}");
-            Assert.That(lines, Has.Some.Contains("No weapon of the game data fits a new character of: " + ClassName(0)));
-            Assert.That(lines, Has.None.Contains("a new character can't use"));
+            Assert.That(lines, Has.Some.Contains(ClassName(0) + ": \"5:0\" +0 needs 9 Strength first"));
+            Assert.That(lines, Has.None.Contains("a new character can't use").And.None.Contains("No weapon of the game data fits"));
 
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi");
             lines = OnboardingStarterKit.DescribeWeaponPlan(unresolved, ClassName, i => $"{i.Group}:{i.Number}");
-            Assert.That(lines, Has.Some.Contains("Không có vũ khí nào trong dữ liệu game phù hợp với nhân vật mới của"));
+            Assert.That(lines, Has.Some.Contains("Không có vũ khí nào trong dữ liệu game phù hợp với nhân vật mới thuộc lớp: " + ClassName(0)));
+            var conflictLines = OnboardingStarterKit.DescribeWeaponPlan(plan, ClassName, i => $"{i.Group}:{i.Number}");
+            Assert.That(conflictLines, Has.Some.Contains("vật phẩm không thể có các tùy chọn này"));
         }
         finally
         {
