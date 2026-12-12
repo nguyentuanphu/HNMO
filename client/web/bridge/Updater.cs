@@ -1495,9 +1495,22 @@ internal static class UpdateApplier
         return entries.Count;
     }
 
-    /// <summary>Gets or sets a failure <see cref="RollBackFiles"/> throws (tests; HNMO_TEST_ROLLBACK_FAILS=1 in a test build's environment).</summary>
-    internal static Exception? RollBackFailureForTests { get; set; } =
-        Environment.GetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS") == "1" ? new IOException("test failure (HNMO_TEST_ROLLBACK_FAILS)") : null;
+    /// <summary>Gets or sets a failure <see cref="RollBackFiles"/> throws (tests set it; a Debug build also from <see cref="FailureFromEnvironment"/>).</summary>
+    internal static Exception? RollBackFailureForTests { get; set; } = FailureFromEnvironment();
+
+    /// <summary>
+    /// The way back made to fail on purpose for an end-to-end test: HNMO_TEST_ROLLBACK_FAILS=1, honoured by a Debug build
+    /// only. A Release build (every shipped launcher) never reads it.
+    /// </summary>
+    /// <returns>The failure, or <c>null</c>.</returns>
+    internal static Exception? FailureFromEnvironment()
+    {
+#if DEBUG
+        return Environment.GetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS") == "1" ? new IOException("test failure (HNMO_TEST_ROLLBACK_FAILS, Debug build)") : null;
+#else
+        return null;
+#endif
+    }
 
     /// <summary>The message of a start that stops because going back failed too often (M2): what happened and what to do.</summary>
     /// <param name="root">The HNMO folder.</param>

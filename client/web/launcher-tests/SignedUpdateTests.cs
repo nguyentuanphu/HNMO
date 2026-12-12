@@ -430,6 +430,25 @@ public class SignedUpdateTests
     }
 
     [Test]
+    public void AReleaseLauncherIgnoresTheTestSwitchThatMakesTheWayBackFail()
+    {
+        var previous = Environment.GetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS");
+        Environment.SetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS", "1");
+        try
+        {
+#if DEBUG
+            Assert.That(UpdateApplier.FailureFromEnvironment(), Is.Not.Null, "a Debug build honours it (end-to-end tests)");
+#else
+            Assert.That(UpdateApplier.FailureFromEnvironment(), Is.Null, "a shipped (Release) launcher never fails on purpose");
+#endif
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_ROLLBACK_FAILS", previous);
+        }
+    }
+
+    [Test]
     public void AnInstallersLockTellsItRunsAndTwoStartsNeverLookAtOnce()
     {
         var runner = Path.Combine(this._save, "updates", "runner");
