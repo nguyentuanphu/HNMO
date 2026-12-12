@@ -58,6 +58,7 @@ public partial class Market : ComponentBase
 
     private static string RefusalText(HNMO.GameLogic.PlugIns.BoundAdminResult result) => result switch
     {
+        HNMO.GameLogic.PlugIns.BoundAdminResult.ClaimedByThem => L("Refused: that account has the payout by its own claim (or the coins at the sale). Settle the money by hand and mark the alert settled first.", "Từ chối: tài khoản này đã nhận tiền bằng lượt nhận của mình (hoặc coin khi bán). Hãy xử lý tiền thủ công và đánh dấu đã xử lý trước."),
         HNMO.GameLogic.PlugIns.BoundAdminResult.WouldGetBoth => L("Refused: that account got the other half of this sale already (the payout or the goods), and nobody gets both.", "Từ chối: tài khoản này đã nhận phần kia của giao dịch (tiền hoặc hàng), không ai được nhận cả hai."),
         HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone => L("Nothing to do: this was done already.", "Không cần làm gì: việc này đã được thực hiện."),
         HNMO.GameLogic.PlugIns.BoundAdminResult.NoRecipient => L("Refused: no account to give it to.", "Từ chối: không có tài khoản để nhận."),
@@ -217,7 +218,9 @@ public partial class Market : ComponentBase
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
         if (engine.ReleaseBoundAlertPayout(alert.Id) is var released and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
-            this.ToastService.ShowError(RefusalText(released));
+            this.ToastService.ShowError(released == HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone && alert.PayoutClaimedBy.Length > 0
+                ? L("Nothing to release: the seller's claim already paid this payout.", "Không có gì để giải phóng: lượt nhận của người bán đã trả khoản này.")
+                : RefusalText(released));
             return;
         }
 

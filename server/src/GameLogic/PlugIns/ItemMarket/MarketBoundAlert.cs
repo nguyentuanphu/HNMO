@@ -50,6 +50,12 @@ public sealed class MarketBoundAlert
     /// <summary>Gets or sets the login the frozen payout was released to; empty while it is frozen.</summary>
     public string PayoutReleasedTo { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the login which has the payout by its own claim (or the coins at the buy); empty when nobody has it.
+    /// While the alert is open, the item doesn't go back to that account (SF-B).
+    /// </summary>
+    public string PayoutClaimedBy { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when an admin marked the alert settled; <c>null</c> while it is open.</summary>
     public DateTime? SettledAtUtc { get; set; }
 

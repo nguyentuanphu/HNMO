@@ -160,6 +160,10 @@ else
                             @L("Seller", "Người bán"): <strong>@(string.IsNullOrEmpty(alert.SellerLogin) ? "?" : alert.SellerLogin)</strong> ·
                             @L("Paid", "Đã trả"): <strong>@(alert.Currency is null ? L("unknown", "không rõ") : $"{alert.Amount:N0} {alert.Currency}")</strong> ·
                             @SydneyTime(alert.AtUtc)
+                            @if (alert.PayoutClaimedBy.Length > 0)
+                            {
+                                <span class="badge text-bg-warning ms-1">@L($"Payout already paid to {alert.PayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.PayoutClaimedBy} qua lượt nhận")</span>
+                            }
                             @if (alert.SettledAtUtc is not null)
                             {
                                 <span class="badge text-bg-success ms-1">@L($"Settled by {alert.SettledBy}", $"Đã xử lý bởi {alert.SettledBy}")</span>

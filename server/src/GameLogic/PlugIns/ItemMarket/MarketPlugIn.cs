@@ -490,23 +490,41 @@ public sealed class MarketPlugIn :
         {
             foreach (var z in engine.PeekZenPayouts(login))
             {
+                // SF-A: a mark left by a claim which stopped is settled by the receipt first: written means it was paid.
+                if (z.ClaimId.Length > 0 && !PayoutClaims.IsRunning(z.ClaimId))
+                {
+                    var receipt = await EscrowContractsPlugIn.HasAllReceiptsAsync(player, $"market:zen-payout:{z.Id}").ConfigureAwait(false);
+                    if (receipt is null)
+                    {
+                        continue;
+                    }
+
+                    if (receipt == true)
+                    {
+                        engine.RecordStaleZenPaid(z.Id, z.ClaimId);
+                        player.Logger.LogWarning("Market: payout {PayoutId} was paid by a claim which stopped before it ended (its receipt is written); it is closed.", z.Id);
+                        continue;
+                    }
+                }
+
                 // MF-C: marked before it is paid, so a buyer's claim meanwhile sees it as claimed; paid once by its receipt
-                // (an admin release of a frozen payout keeps the id, so it can't pay twice).
+                // (an admin release of a frozen payout keeps the id, so it can't pay twice). MF-D: the mark is lifted only
+                // when it is certain nothing was paid; an unknown outcome or an error keeps it.
                 if (!engine.BeginZenClaim(z.Id, claimId))
                 {
                     continue;
                 }
 
-                var paid = false;
+                var outcome = GiveOutcome.Unknown;
                 try
                 {
-                    paid = await EscrowContractsPlugIn.GiveGoodsOnceAsync(
+                    outcome = await EscrowContractsPlugIn.GiveGoodsOnceAsync(
                         player,
                         $"market:zen-payout:{z.Id}",
                         "market-zen-payout",
                         z.Id,
                         new GiftCodeOwedReward { Reference = z.Id, Zen = z.NetZen }).ConfigureAwait(false);
-                    if (paid)
+                    if (outcome == GiveOutcome.Given)
                     {
                         zenGiven += z.NetZen;
                         if (this.AfterZenPaidForTests is { } afterPaid)
@@ -517,7 +535,7 @@ public sealed class MarketPlugIn :
                 }
                 finally
                 {
-                    engine.EndZenClaim(z.Id, claimId, paid);
+                    engine.EndZenClaim(z.Id, claimId, outcome);
                 }
             }
         }

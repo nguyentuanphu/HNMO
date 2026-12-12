@@ -21,4 +21,10 @@ public enum BoundAdminResult
 
     /// <summary>Refused: no account to give it to.</summary>
     NoRecipient,
+
+    /// <summary>
+    /// Refused while the alert is open: that account has the payout by its own claim (or the coins at the accept). Settle
+    /// the money by hand and mark the alert settled first.
+    /// </summary>
+    ClaimedByThem,
 }

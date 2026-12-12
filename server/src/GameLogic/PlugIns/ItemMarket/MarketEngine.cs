@@ -612,6 +612,7 @@ public sealed class MarketEngine
                     AtUtc = now,
                     Delivery = delivery,
                     FrozenPayout = payout,
+                    PayoutClaimedBy = reason is "CoinPrice" or "PayoutClaimed" ? seller : string.Empty,
                 });
             }
 
@@ -678,9 +679,17 @@ public sealed class MarketEngine
                 return (false, BoundAdminResult.AlreadyDone);
             }
 
-            if (string.Equals(alert.PayoutReleasedTo, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            var releasedTo = alert.PayoutReleasedTo.Length > 0 ? alert.PayoutReleasedTo : alert.PayoutReleased ? alert.SellerLogin : string.Empty;
+            if (string.Equals(releasedTo, recipientLogin, StringComparison.OrdinalIgnoreCase))
             {
                 return (false, BoundAdminResult.WouldGetBoth);
+            }
+
+            // SF-B: the seller has the payout by its own claim (or the coins at the buy): the item doesn't go back to the
+            // seller while the alert is open; the admin settles the money by hand and marks it settled first.
+            if (alert.SettledAtUtc is null && string.Equals(alert.PayoutClaimedBy, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, BoundAdminResult.ClaimedByThem);
             }
 
             alert.Delivery = null;
@@ -709,7 +718,7 @@ public sealed class MarketEngine
 
         if (alert.FrozenPayout is not { } payout)
         {
-            return (false, alert.PayoutReleased ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
+            return (false, alert.PayoutReleased || alert.PayoutClaimedBy.Length > 0 ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
         }
 
         if (string.Equals(alert.ItemReturnedTo, payout.SellerLogin, StringComparison.OrdinalIgnoreCase))
@@ -775,13 +784,14 @@ public sealed class MarketEngine
     });
 
     /// <summary>
-    /// K3 (MF-C): ends the claim of a Zen payout: a paid one leaves the store; one not paid keeps waiting, unmarked, except
-    /// that the payout of a sale frozen meanwhile is frozen with its alert.
+    /// K3 (MF-C, MF-D): ends the claim of a Zen payout. A paid one leaves the store. One certainly not paid keeps waiting,
+    /// unmarked, except that the payout of a sale frozen meanwhile is frozen with its alert. One whose outcome isn't known
+    /// keeps its mark: it counts as claimed, and the next claim settles it by its receipt.
     /// </summary>
     /// <param name="payoutId">The payout.</param>
     /// <param name="claimId">The claim.</param>
-    /// <param name="paid">Whether it was paid.</param>
-    public void EndZenClaim(string payoutId, string claimId, bool paid) => this.Store.Mutate(data =>
+    /// <param name="outcome">How the payment ended.</param>
+    public void EndZenClaim(string payoutId, string claimId, GiveOutcome outcome) => this.Store.Mutate(data =>
     {
         var payout = data.PendingZen.FirstOrDefault(z => z.Id == payoutId);
         if (payout is null || (payout.ClaimId.Length > 0 && payout.ClaimId != claimId))
@@ -789,10 +799,15 @@ public sealed class MarketEngine
             return (false, false);
         }
 
-        if (paid)
+        if (outcome == GiveOutcome.Given)
         {
             data.PendingZen.Remove(payout);
             return (true, true);
+        }
+
+        if (outcome == GiveOutcome.Unknown)
+        {
+            return (false, false);
         }
 
         if (!FreezeIfPayoutOfFrozenSaleLocked(data, payout))
@@ -816,8 +831,35 @@ public sealed class MarketEngine
         data.PendingZen.Remove(payout);
         payout.ClaimId = string.Empty;
         alert.FrozenPayout = payout;
+
+        // It wasn't paid: the seller hasn't claimed it after all.
+        alert.PayoutClaimedBy = string.Empty;
         return true;
     }
+
+    /// <summary>
+    /// K3 (SF-A): closes a Zen payout left marked by a claim which stopped, whose receipt shows it was paid. The payout of
+    /// a frozen sale is recorded as claimed by the seller, so the admin page says so and the item doesn't go back to the
+    /// seller as well.
+    /// </summary>
+    /// <param name="payoutId">The payout.</param>
+    /// <param name="staleClaimId">The mark it was left with.</param>
+    public void RecordStaleZenPaid(string payoutId, string staleClaimId) => this.Store.Mutate(data =>
+    {
+        var payout = data.PendingZen.FirstOrDefault(z => z.Id == payoutId && z.ClaimId == staleClaimId);
+        if (payout is null)
+        {
+            return (false, false);
+        }
+
+        data.PendingZen.Remove(payout);
+        if (data.BoundAlerts.FirstOrDefault(a => a.ListingId == payout.ListingId && payout.Id.StartsWith("zen:", StringComparison.Ordinal)) is { } alert)
+        {
+            alert.PayoutClaimedBy = payout.SellerLogin;
+        }
+
+        return (true, true);
+    });
 
     /// <summary>
     /// K3: sets a delivery of a bound held item aside when there is nobody to give it back to (no holder recorded); it

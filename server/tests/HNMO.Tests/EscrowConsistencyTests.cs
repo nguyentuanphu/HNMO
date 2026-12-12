@@ -428,7 +428,7 @@ public sealed class EscrowConsistencyTests
     /// <summary>
     /// K3 round 5 (MF-B/SF-B): a sale paid in coins (granted to the seller at the accept) or whose Zen payout the seller
     /// claimed already can't be undone inside escrow: nothing is refunded, the goods stay held and the contract gets an
-    /// alert. With the payout claimed, the admin can give the goods back to the seller (no payout was released).
+    /// alert. The seller has the payout, so the goods go back to the seller only after the admin settled the alert.
     /// </summary>
     /// <param name="currency">The price's currency.</param>
     /// <param name="payoutUnclaimed">Whether the seller's payout delivery is still there.</param>
@@ -458,6 +458,8 @@ public sealed class EscrowConsistencyTests
             var goods = engine.PeekFrozenBoundDeliveries().Single();
             Assert.That(goods.Items, Has.Count.EqualTo(2), "the goods stay held");
 
+            Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.ClaimedByThem), "the seller has the payout: not both while the alert is open");
+            Assert.That(engine.SettleBoundAlert("C-TWO", "admin1", DateTime.UtcNow), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done));
             Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done));
             await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
             Assert.That(seller.Inventory!.Items.Any(i => ReferenceEquals(i, itemB)), Is.True, "the free item went back");
@@ -509,9 +511,11 @@ public sealed class EscrowConsistencyTests
     }
 
     /// <summary>
-    /// K3 round 6 (MF-C): a payout left marked by a claim that isn't running any more (the server stopped between the mark
-    /// and the give) is taken over by the next claim and given once; one whose claim stopped after the give (an error after
-    /// it) keeps waiting and its receipt keeps it from being given twice.
+    /// K3 round 6/7 (MF-C, MF-D): the seller's claim stops, then the buyer's bound claim runs, then the seller claims
+    /// twice. Stopped after the give (an error before the claim ended, the mark kept): the buyer's claim sees the payout
+    /// as claimed, nothing is refunded, and the next seller claim closes the payout by its receipt, recorded as paid to
+    /// the seller. Stopped before the give (the server stopped, the mark left): the payout wasn't given, so it is frozen
+    /// with the sale and an admin releases it, given once. Either way the 1,000 Zen paid stays 1,000.
     /// </summary>
     /// <param name="stopAfterGive">Whether the claim stops after the give (else before it, leaving the mark).</param>
     /// <returns>A task.</returns>
@@ -519,30 +523,112 @@ public sealed class EscrowConsistencyTests
     [TestCase(true)]
     public async Task APayoutOfAStoppedClaimIsGivenOnceAsync(bool stopAfterGive)
     {
-        var (plugIn, seller, _) = await this.CreatePairAsync().ConfigureAwait(false);
-        var engine = plugIn.GetEngine();
-        engine.Store.Mutate(d =>
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
         {
-            d.Contracts.Add(new EscrowContract { ContractId = "C-PAY", Status = EscrowContractStatus.Completed, SellerLogin = "escrow-held-seller", AcceptedByLogin = "escrow-held-buyer", PriceCurrency = EscrowCurrency.Zen, PriceAmount = 1_000, BuyerTotalDebit = 1_000, NetSellerProceeds = 900 });
-            d.OwedDeliveries.Add(new EscrowOwedDelivery { DeliveryId = "c-pay-payout", ContractId = "C-PAY", RecipientLogin = "escrow-held-seller", ReasonEn = "payout", ReasonVi = "tiền", Zen = 900, ClaimId = stopAfterGive ? string.Empty : "stopped-claim" });
-            return (true, true);
-        });
-        if (stopAfterGive)
-        {
-            plugIn.AfterGiveForTests = _ =>
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var (engine, itemA, _) = await this.PaidTwoItemSaleAsync(plugIn, seller, EscrowCurrency.Zen, payoutUnclaimed: true).ConfigureAwait(false);
+            Bind(itemA);
+            if (stopAfterGive)
             {
-                plugIn.AfterGiveForTests = null;
-                throw new InvalidOperationException("stop after the give");
-            };
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false));
-            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller"), Has.Count.EqualTo(1), "precondition: still waiting, unmarked");
+                plugIn.AfterGiveForTests = _ =>
+                {
+                    plugIn.AfterGiveForTests = null;
+                    throw new InvalidOperationException("stop after the give");
+                };
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false));
+                Assert.That(seller.Money, Is.EqualTo(900), "precondition: given");
+                Assert.That(engine.PeekOwedDeliveries("escrow-held-seller").Single().ClaimId, Is.Not.Empty, "the mark stays (MF-D)");
+            }
+            else
+            {
+                engine.Store.Mutate(d =>
+                {
+                    d.OwedDeliveries.Single(o => o.DeliveryId == "c-two-payout").ClaimId = "stopped-claim";
+                    return (true, true);
+                });
+            }
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.Zero, "nothing is refunded");
+            var contract = engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == "C-TWO"));
+            Assert.That(contract.BoundAlertCode, Is.EqualTo("PayoutClaimed"));
+            Assert.That(contract.BoundRefundAtUtc, Is.Null);
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller"), Is.Empty);
+            var frozenPayout = engine.PeekFrozenBoundDeliveries().SingleOrDefault(f => f.Items.Count == 0);
+            if (stopAfterGive)
+            {
+                Assert.That(seller.Money, Is.EqualTo(900), "given once");
+                Assert.That(frozenPayout, Is.Null);
+                Assert.That(contract.BoundPayoutClaimedBy, Is.EqualTo("escrow-held-seller"), "recorded as paid to the seller (SF-A)");
+            }
+            else
+            {
+                Assert.That(seller.Money, Is.Zero, "not given: frozen with the sale");
+                Assert.That(contract.BoundPayoutClaimedBy, Is.Empty);
+                Assert.That(engine.ReleaseFrozenPayout(frozenPayout!.DeliveryId), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done));
+                await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+                await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+                Assert.That(seller.Money, Is.EqualTo(900), "released and given once");
+            }
         }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
 
-        await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
-        await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+    /// <summary>
+    /// K3 round 7 (MF-D): the commit of the seller's payout goes through but its answer is lost (outcome unknown). The
+    /// mark stays, so the buyer's bound claim refunds nothing and freezes the sale; the next seller claim closes the payout
+    /// by its receipt. The 1,000 Zen paid stays 1,000 (900 to the seller). Before, the payout was unmarked and the buyer got
+    /// 1,000 back as well.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task APayoutWithAnUnknownOutcomeKeepsItsMarkAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, seller, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+            var (engine, itemA, _) = await this.PaidTwoItemSaleAsync(plugIn, seller, EscrowCurrency.Zen, payoutUnclaimed: true).ConfigureAwait(false);
+            Bind(itemA);
+            EscrowContractsPlugIn.CommitOutcomeForTests = (request, status) => request.Kind == "escrow-claim" ? null : status;
+            try
+            {
+                await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            }
+            finally
+            {
+                EscrowContractsPlugIn.CommitOutcomeForTests = null;
+            }
 
-        Assert.That(seller.Money, Is.EqualTo(900), "given once");
-        Assert.That(engine.PeekOwedDeliveries("escrow-held-seller"), Is.Empty);
+            Assert.That(seller.Money, Is.EqualTo(900), "precondition: the commit went through");
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller").Single().ClaimId, Is.Not.Empty, "the mark stays");
+
+            await plugIn.HandlePacketAsync(buyer, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+            await plugIn.HandlePacketAsync(seller, 4, "{}").ConfigureAwait(false);
+
+            Assert.That(buyer.Money, Is.Zero, "nothing is refunded");
+            Assert.That(seller.Money, Is.EqualTo(900), "given once");
+            var contract = engine.Store.Read(d => d.Contracts.Single(c => c.ContractId == "C-TWO"));
+            Assert.That(contract.BoundAlertCode, Is.EqualTo("PayoutClaimed"));
+            Assert.That(contract.BoundPayoutClaimedBy, Is.EqualTo("escrow-held-seller"));
+            Assert.That(engine.PeekOwedDeliveries("escrow-held-seller"), Is.Empty);
+            var goods = engine.PeekFrozenBoundDeliveries().Single();
+            Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.ClaimedByThem), "SF-B: not both while the alert is open");
+            Assert.That(engine.SettleBoundAlert("C-TWO", "admin1", DateTime.UtcNow), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done));
+            Assert.That(engine.ReturnFrozenGoods(goods.DeliveryId, "escrow-held-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done), "after the admin settled the money");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
     }
 
     /// <summary>

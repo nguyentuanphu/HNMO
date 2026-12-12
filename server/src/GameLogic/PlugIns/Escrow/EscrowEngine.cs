@@ -770,6 +770,12 @@ public sealed class EscrowEngine
 
             if (reason.Length > 0)
             {
+                if (reason is "PayoutClaimed" or "CoinPrice")
+                {
+                    // The seller has the payout (claimed, being claimed, or coins at the accept).
+                    contract.BoundPayoutClaimedBy = contract.SellerLogin;
+                }
+
                 delivery.Items = stillHeldItems.ToList();
                 FreezeLocked(d, contract, delivery, payouts, reason, utcNow);
                 return (true, (EscrowBoundSaleVoid?)new EscrowBoundSaleVoid(contract.ContractId, contract.AcceptedByLogin, contract.SellerLogin, contract.PriceCurrency, contract.BuyerTotalDebit, false, false, reason));
@@ -884,9 +890,16 @@ public sealed class EscrowEngine
                 return (false, contract?.BoundGoodsReturnedTo.Length > 0 ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
             }
 
-            if (string.Equals(contract.BoundPayoutReleasedTo, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(PayoutReleasedToLocked(contract), recipientLogin, StringComparison.OrdinalIgnoreCase))
             {
                 return (false, BoundAdminResult.WouldGetBoth);
+            }
+
+            // SF-B: the seller claimed the payout (or got the coins at the accept): the goods don't go back to the seller
+            // while the alert is open; the admin settles the money by hand and marks it settled first.
+            if (contract.BoundAlertSettledAtUtc is null && string.Equals(contract.BoundPayoutClaimedBy, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, BoundAdminResult.ClaimedByThem);
             }
 
             d.FrozenBoundDeliveries.Remove(frozen);
@@ -912,7 +925,7 @@ public sealed class EscrowEngine
         var contract = frozen is null ? null : d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, frozen.ContractId, StringComparison.OrdinalIgnoreCase));
         if (frozen is null || contract is null || frozen.Items.Count > 0)
         {
-            return (false, contract?.BoundPayoutReleased == true ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
+            return (false, contract?.BoundPayoutReleased == true || contract?.BoundPayoutClaimedBy.Length > 0 ? BoundAdminResult.AlreadyDone : BoundAdminResult.NotFound);
         }
 
         if (string.Equals(contract.BoundGoodsReturnedTo, frozen.RecipientLogin, StringComparison.OrdinalIgnoreCase))
@@ -978,13 +991,14 @@ public sealed class EscrowEngine
     });
 
     /// <summary>
-    /// K3 (MF-C): ends the claim of a delivery: a given one leaves the store; one not given keeps waiting, unmarked, except
-    /// that a seller payout of a sale frozen meanwhile goes to the frozen deliveries.
+    /// K3 (MF-C, MF-D): ends the claim of a delivery. A given one leaves the store. One certainly not given keeps waiting,
+    /// unmarked, except that a seller payout of a sale frozen meanwhile goes to the frozen deliveries. One whose outcome
+    /// isn't known keeps its mark: it counts as claimed, and the next claim settles it by its receipt.
     /// </summary>
     /// <param name="deliveryId">The delivery.</param>
     /// <param name="claimId">The claim.</param>
-    /// <param name="given">Whether it was given.</param>
-    public void EndClaim(string deliveryId, string claimId, bool given) => this._store.Mutate(d =>
+    /// <param name="outcome">How the give ended.</param>
+    public void EndClaim(string deliveryId, string claimId, GiveOutcome outcome) => this._store.Mutate(d =>
     {
         var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
         if (delivery is null || (delivery.ClaimId.Length > 0 && delivery.ClaimId != claimId))
@@ -992,10 +1006,15 @@ public sealed class EscrowEngine
             return (false, false);
         }
 
-        if (given)
+        if (outcome == GiveOutcome.Given)
         {
             d.OwedDeliveries.Remove(delivery);
             return (true, true);
+        }
+
+        if (outcome == GiveOutcome.Unknown)
+        {
+            return (false, false);
         }
 
         if (!FreezeIfPayoutOfFrozenSaleLocked(d, delivery))
@@ -1199,6 +1218,35 @@ public sealed class EscrowEngine
         });
     }
 
+    /// <summary>
+    /// K3 (SF-A): closes a delivery left marked by a claim which stopped, whose receipts show it was given. A seller payout
+    /// of a frozen sale is recorded as claimed by the seller, so the admin page says so and the goods don't go back to the
+    /// seller as well.
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="staleClaimId">The mark it was left with.</param>
+    public void RecordStaleClaimGiven(string deliveryId, string staleClaimId) => this._store.Mutate(d =>
+    {
+        var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal) && o.ClaimId == staleClaimId);
+        if (delivery is null)
+        {
+            return (false, false);
+        }
+
+        d.OwedDeliveries.Remove(delivery);
+        var contract = d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, delivery.ContractId, StringComparison.OrdinalIgnoreCase));
+        if (contract is not null && contract.BoundAlertCode.Length > 0 && IsSellerPayout(delivery, contract))
+        {
+            contract.BoundPayoutClaimedBy = delivery.RecipientLogin;
+        }
+
+        return (true, true);
+    });
+
+    /// <summary>The login a frozen payout was released to; records from before the login was kept count as the seller.</summary>
+    private static string PayoutReleasedToLocked(EscrowContract contract)
+        => contract.BoundPayoutReleasedTo.Length > 0 ? contract.BoundPayoutReleasedTo : contract.BoundPayoutReleased ? contract.SellerLogin : string.Empty;
+
     /// <summary>The seller's payouts of <paramref name="contract"/> still owed and not being claimed (a claim's mark counts as claimed).</summary>
     private static List<EscrowOwedDelivery> SellerPayoutsLocked(EscrowStoreData d, EscrowContract contract) => d.OwedDeliveries
         .Where(o => IsSellerPayout(o, contract) && o.ClaimId.Length == 0)
@@ -1223,6 +1271,9 @@ public sealed class EscrowEngine
         d.OwedDeliveries.Remove(delivery);
         delivery.ClaimId = string.Empty;
         d.FrozenBoundDeliveries.Add(delivery);
+
+        // It wasn't given: the seller hasn't claimed it after all.
+        contract.BoundPayoutClaimedBy = string.Empty;
         return true;
     }
 

@@ -139,6 +139,12 @@ public sealed class EscrowContract
     /// <summary>Gets or sets the login the frozen payout was released to; empty while it is frozen.</summary>
     public string BoundPayoutReleasedTo { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the login which has the payout of a frozen sale by its own claim (or, for a coin price, at the accept);
+    /// empty when nobody has it. While the alert is open, the goods don't go back to that account (SF-B).
+    /// </summary>
+    public string BoundPayoutClaimedBy { get; set; } = string.Empty;
+
     /// <summary>Gets or sets when the sale was undone inside escrow because an item was bound (K3); once only.</summary>
     public DateTime? BoundRefundAtUtc { get; set; }
 

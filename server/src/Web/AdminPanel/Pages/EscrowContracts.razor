@@ -40,6 +40,10 @@ else if (this._configuration is { } c)
                             @L("Seller", "Người bán"): <strong>@alert.SellerLogin</strong> ·
                             @L("Paid", "Đã trả"): <strong>@((alert.BuyerTotalDebit > 0 ? alert.BuyerTotalDebit : alert.PriceAmount).ToString("N0")) @alert.PriceCurrency</strong> ·
                             @L("Seller's share", "Phần người bán"): @alert.NetSellerProceeds.ToString("N0")
+                            @if (alert.BoundPayoutClaimedBy.Length > 0)
+                            {
+                                <span class="badge text-bg-warning ms-1">@L($"Payout already paid to {alert.BoundPayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.BoundPayoutClaimedBy} qua lượt nhận")</span>
+                            }
                             @if (alert.BoundAlertSettledAtUtc is { } settledAt)
                             {
                                 <span class="badge text-bg-success ms-1">@L($"Settled by {alert.BoundAlertSettledBy}", $"Đã xử lý bởi {alert.BoundAlertSettledBy}")</span>
