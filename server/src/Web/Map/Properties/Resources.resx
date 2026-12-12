@@ -207,4 +207,13 @@
   <data name="NoMatchingMonsters" xml:space="preserve">
     <value>No matching monster on this map</value>
   </data>
+  <data name="MapObjectId" xml:space="preserve">
+    <value>ID</value>
+  </data>
+  <data name="MapObjectPosition" xml:space="preserve">
+    <value>Position</value>
+  </data>
+  <data name="MapObjectLevel" xml:space="preserve">
+    <value>Level</value>
+  </data>
 </root>

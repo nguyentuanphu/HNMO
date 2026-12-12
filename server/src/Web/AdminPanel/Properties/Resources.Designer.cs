@@ -16498,5 +16498,278 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string HostSettingsConnectionIdleTimeoutHint => ResourceManager.GetString("HostSettingsConnectionIdleTimeoutHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsWebPort => ResourceManager.GetString("HostSettingsWebPort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsWebPortHint => ResourceManager.GetString("HostSettingsWebPortHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsAdminPort => ResourceManager.GetString("HostSettingsAdminPort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsAdminPortHint => ResourceManager.GetString("HostSettingsAdminPortHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsConnectPort => ResourceManager.GetString("HostSettingsConnectPort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsConnectPortHint => ResourceManager.GetString("HostSettingsConnectPortHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabasePort => ResourceManager.GetString("HostSettingsDatabasePort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabasePortHint => ResourceManager.GetString("HostSettingsDatabasePortHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsPublicAddress => ResourceManager.GetString("HostSettingsPublicAddress", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsPublicAddressHint => ResourceManager.GetString("HostSettingsPublicAddressHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsOpenBrowserUrl => ResourceManager.GetString("HostSettingsOpenBrowserUrl", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsOpenBrowserUrlHint => ResourceManager.GetString("HostSettingsOpenBrowserUrlHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsWebUrls => ResourceManager.GetString("HostSettingsWebUrls", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsWebUrlsHint => ResourceManager.GetString("HostSettingsWebUrlsHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayHosts => ResourceManager.GetString("HostSettingsRelayHosts", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayHostsHint => ResourceManager.GetString("HostSettingsRelayHostsHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsWebRootHint => ResourceManager.GetString("HostSettingsWebRootHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDataPathHint => ResourceManager.GetString("HostSettingsDataPathHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsVendorPathHint => ResourceManager.GetString("HostSettingsVendorPathHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayTimeout => ResourceManager.GetString("HostSettingsRelayTimeout", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayTimeoutHint => ResourceManager.GetString("HostSettingsRelayTimeoutHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayLoopback => ResourceManager.GetString("HostSettingsRelayLoopback", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsRelayLoopbackHint => ResourceManager.GetString("HostSettingsRelayLoopbackHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsLauncherEnabled => ResourceManager.GetString("HostSettingsLauncherEnabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsLauncherEnabledHint => ResourceManager.GetString("HostSettingsLauncherEnabledHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsSeasonNineHint => ResourceManager.GetString("HostSettingsSeasonNineHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsPostgresPathHint => ResourceManager.GetString("HostSettingsPostgresPathHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsSavePathHint => ResourceManager.GetString("HostSettingsSavePathHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsServerPathHint => ResourceManager.GetString("HostSettingsServerPathHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsServerProgramHint => ResourceManager.GetString("HostSettingsServerProgramHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseHost => ResourceManager.GetString("HostSettingsDatabaseHost", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseHostHint => ResourceManager.GetString("HostSettingsDatabaseHostHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseName => ResourceManager.GetString("HostSettingsDatabaseName", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseNameHint => ResourceManager.GetString("HostSettingsDatabaseNameHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseUser => ResourceManager.GetString("HostSettingsDatabaseUser", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsDatabaseUserHint => ResourceManager.GetString("HostSettingsDatabaseUserHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsCurrentDatabasePassword => ResourceManager.GetString("HostSettingsCurrentDatabasePassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsCurrentDatabasePasswordHint => ResourceManager.GetString("HostSettingsCurrentDatabasePasswordHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsNewDatabasePassword => ResourceManager.GetString("HostSettingsNewDatabasePassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsNewDatabasePasswordHint => ResourceManager.GetString("HostSettingsNewDatabasePasswordHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TeamPermissionsLink => ResourceManager.GetString("TeamPermissionsLink", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersManageInTeam => ResourceManager.GetString("AdminUsersManageInTeam", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string PoweredByHnmo => ResourceManager.GetString("PoweredByHnmo", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string PoweredByHnmoMadeBy => ResourceManager.GetString("PoweredByHnmoMadeBy", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ConfigurationSearchItemGroup => ResourceManager.GetString("ConfigurationSearchItemGroup", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContentActivationAccessDenied => ResourceManager.GetString("ContentActivationAccessDenied", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CharacterToolsMasterLevel => ResourceManager.GetString("CharacterToolsMasterLevel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CharacterToolsResets => ResourceManager.GetString("CharacterToolsResets", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SydneyTimeSuffix => ResourceManager.GetString("SydneyTimeSuffix", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string EscrowReceiptImage => ResourceManager.GetString("EscrowReceiptImage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemOptionShort => ResourceManager.GetString("ItemOptionShort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemExcellentShort => ResourceManager.GetString("ItemExcellentShort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemLuck => ResourceManager.GetString("ItemLuck", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemSkill => ResourceManager.GetString("ItemSkill", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ResetsCoins => ResourceManager.GetString("ResetsCoins", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ServersServerName => ResourceManager.GetString("ServersServerName", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TalismansBonusDamage => ResourceManager.GetString("TalismansBonusDamage", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TalismansBonusDefense => ResourceManager.GetString("TalismansBonusDefense", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TalismansBonusMaxHp => ResourceManager.GetString("TalismansBonusMaxHp", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TalismansPointsPerUse => ResourceManager.GetString("TalismansPointsPerUse", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TeamPermissionsLevelNone => ResourceManager.GetString("TeamPermissionsLevelNone", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TeamPermissionsLevelView => ResourceManager.GetString("TeamPermissionsLevelView", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string TeamPermissionsLevelChange => ResourceManager.GetString("TeamPermissionsLevelChange", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WorldEditorObjectType => ResourceManager.GetString("WorldEditorObjectType", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WorldEditorScale => ResourceManager.GetString("WorldEditorScale", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WorldEditorMinimapPreview => ResourceManager.GetString("WorldEditorMinimapPreview", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WorldsDropShort => ResourceManager.GetString("WorldsDropShort", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ChatCommandsNotAllowed => ResourceManager.GetString("ChatCommandsNotAllowed", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ArenaGearLine => ResourceManager.GetString("ArenaGearLine", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ArenaGearLineOutOfRange => ResourceManager.GetString("ArenaGearLineOutOfRange", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersReauthRequired => ResourceManager.GetString("AdminUsersReauthRequired", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersLastAdministrator => ResourceManager.GetString("AdminUsersLastAdministrator", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersNoLongerExists => ResourceManager.GetString("AdminUsersNoLongerExists", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersCannotDeleteSelf => ResourceManager.GetString("AdminUsersCannotDeleteSelf", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AdminUsersHostOnly => ResourceManager.GetString("AdminUsersHostOnly", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneThailand => ResourceManager.GetString("ImportTimeZoneThailand", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneSingapore => ResourceManager.GetString("ImportTimeZoneSingapore", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZonePhilippines => ResourceManager.GetString("ImportTimeZonePhilippines", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneChina => ResourceManager.GetString("ImportTimeZoneChina", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneKorea => ResourceManager.GetString("ImportTimeZoneKorea", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneJapan => ResourceManager.GetString("ImportTimeZoneJapan", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneNewZealand => ResourceManager.GetString("ImportTimeZoneNewZealand", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneCentralEurope => ResourceManager.GetString("ImportTimeZoneCentralEurope", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneBrazil => ResourceManager.GetString("ImportTimeZoneBrazil", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneUsEast => ResourceManager.GetString("ImportTimeZoneUsEast", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneUsWest => ResourceManager.GetString("ImportTimeZoneUsWest", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ImportTimeZoneVietnam => ResourceManager.GetString("ImportTimeZoneVietnam", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceSearchPlaceholder => ResourceManager.GetString("ItemTraceSearchPlaceholder", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceSerialLabel => ResourceManager.GetString("ItemTraceSerialLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ItemTraceGiftIdLabel => ResourceManager.GetString("ItemTraceGiftIdLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string IndexGiftAdminColumn => ResourceManager.GetString("IndexGiftAdminColumn", resourceCulture)!;
     }
 }

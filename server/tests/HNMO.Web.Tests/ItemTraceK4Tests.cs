@@ -191,6 +191,42 @@ public class ItemTraceK4Tests
         }
     }
 
+    /// <summary>The item trace search box and the weekly gift card's admin column follow the panel language.</summary>
+    /// <param name="culture">The UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void ItemTraceAndWeeklyCardTextsFollowTheLanguage(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var vi = culture == "vi";
+            using (var traceContext = new BunitContext())
+            {
+                traceContext.JSInterop.Mode = JSRuntimeMode.Loose;
+                traceContext.Services.AddSingleton<NavigationHistory>();
+                var trace = traceContext.Render<ItemTrace>();
+                Assert.That(
+                    trace.Find("#it-search").GetAttribute("placeholder"),
+                    Is.EqualTo(vi ? "vd. 00000000-... hoặc Hero" : "e.g. 00000000-... or Hero"));
+            }
+
+            var audit = new ReadCountingAudit();
+            audit.AddAsync(Entry("alice", "gift_box_send", DateTime.UtcNow.AddHours(-1), "{\"itemCount\":3}")).AsTask().GetAwaiter().GetResult();
+            using var context = CreateDashboardContext(audit, administrator: true);
+            var page = context.Render<Index>();
+            page.WaitForState(() => page.FindAll("#dashboard-weekly-admin-gifts th").Count > 0, TimeSpan.FromSeconds(10));
+            Assert.That(
+                page.FindAll("#dashboard-weekly-admin-gifts th").Select(th => th.TextContent.Trim()).First(),
+                Is.EqualTo(vi ? "Quản trị viên" : "Admin"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     private static AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string outcome = "Succeeded") => new()
     {
         Id = Guid.NewGuid(),
