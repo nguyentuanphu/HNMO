@@ -425,6 +425,7 @@ public sealed class MarketBoundHeldItemTests
     public async Task APayoutWithAnUnknownOutcomeKeepsItsMarkAsync(bool throwAfterCommit)
     {
         var (market, seller, buyer, _) = await this.PaidBoundPurchaseAsync(payoutClaimId: string.Empty).ConfigureAwait(false);
+        var sellerCharacter = seller.SelectedCharacter!;
         market.CommitForTests = async (player, request) =>
         {
             var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
@@ -441,16 +442,28 @@ public sealed class MarketBoundHeldItemTests
 
         market.CommitForTests = null;
 
-        Assert.That(seller.Money, Is.EqualTo(900), "precondition: the commit went through");
+        Assert.That(sellerCharacter.Inventory!.Money, Is.EqualTo(900), "precondition: the commit went through");
         Assert.That(market.GetEngine().PeekZenPayouts("k3-seller").Single().ClaimId, Is.Not.Empty, "the mark stays");
 
+        // Round 9: a lost answer disconnects the seller without a save; the seller logs in again (an in-memory relog starts
+        // with no Zen; the commit put the 900 in the database). An error after the commit keeps the session.
+        Assert.That(seller.SavesDisabled, Is.EqualTo(!throwAfterCommit));
+        var claimer = seller;
+        if (!throwAfterCommit)
+        {
+            await seller.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+            claimer = await PlayerTestHelper.CreatePlayerAsync(seller.GameContext).ConfigureAwait(false);
+            claimer.SelectedCharacter!.Name = "K3Seller";
+            await claimer.SetAccountAsync(seller.Account!).ConfigureAwait(false);
+        }
+
         await market.ClaimAsync(buyer).ConfigureAwait(false);
-        await market.ClaimAsync(seller).ConfigureAwait(false);
-        await market.ClaimAsync(seller).ConfigureAwait(false);
+        await market.ClaimAsync(claimer).ConfigureAwait(false);
+        await market.ClaimAsync(claimer).ConfigureAwait(false);
 
         Assert.That(buyer.Money, Is.Zero, "nothing is refunded");
         Assert.That(market.GetEngine().PeekZenPayouts("k3-buyer"), Is.Empty);
-        Assert.That(seller.Money, Is.EqualTo(900), "paid once");
+        Assert.That(claimer.Money + (throwAfterCommit ? 0 : 900), Is.EqualTo(900), "paid once");
         Assert.That(market.GetEngine().PeekZenPayouts("k3-seller"), Is.Empty);
         var alert = market.GetEngine().PeekBoundAlerts().Single();
         Assert.That((alert.ReasonCode, alert.PayoutClaimedBy), Is.EqualTo(("PayoutClaimed", "k3-seller")));

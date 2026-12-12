@@ -105,7 +105,7 @@ public partial class EscrowContracts : ComponentBase
         "CoinPrice" => L("Paid in coins, which the seller got at the accept: nothing was refunded. Settle the coins by hand, then return the goods or release the payout.", "Thanh toán bằng coin, người bán đã nhận khi chấp nhận: chưa hoàn gì. Hãy xử lý coin thủ công, rồi trả hàng hoặc giải phóng tiền."),
         "OffPlatformPrice" => L("Paid with Trade Credit or VND, which can't be refunded in game: nothing was refunded. Settle it by hand.", "Thanh toán bằng Trade Credit hoặc VND, không hoàn được trong game: chưa hoàn gì. Hãy xử lý thủ công."),
         "PartlyDelivered" => L("Part of the goods was given already: nothing was refunded. Settle it by hand.", "Một phần hàng đã được giao: chưa hoàn gì. Hãy xử lý thủ công."),
-        "BoundAfterSale" => L("An item was bound after the sale: the goods and the seller's payout are frozen and nothing was refunded. Refund the buyer by hand and return the goods to the seller, or release the payout to the seller.", "Vật phẩm bị khóa sau khi bán: hàng và tiền của người bán bị giữ, chưa hoàn gì. Hãy hoàn tiền cho người mua thủ công và trả hàng cho người bán, hoặc giải phóng tiền cho người bán."),
+        "BoundAfterSale" => L("An item was bound after the sale: the goods and the seller's payout are frozen and nothing was refunded. Refund the buyer with the Gift box / Mail page (Zen or coins; it asks for a reason and is written to the activity log), then return the goods to the seller or release the payout to the seller.", "Vật phẩm bị khóa sau khi bán: hàng và tiền của người bán bị giữ, chưa hoàn gì. Hãy hoàn tiền cho người mua bằng trang Hộp thư quà tặng (Zen hoặc xu; trang yêu cầu lý do và được ghi vào nhật ký hoạt động), rồi trả hàng cho người bán hoặc giải phóng tiền cho người bán."),
         "PayoutClaimed" => L("The seller had claimed the payout already: nothing was refunded. Settle it by hand.", "Người bán đã nhận tiền: chưa hoàn gì. Hãy xử lý thủ công."),
         "BoundDuringClaim" => L("An item was bound while the goods were being given; the rest is frozen and nothing was refunded. Settle it by hand.", "Vật phẩm bị khóa trong lúc giao hàng; phần còn lại bị giữ và chưa hoàn gì. Hãy xử lý thủ công."),
         _ => code,
@@ -434,7 +434,7 @@ public partial class EscrowContracts : ComponentBase
         if (err == "ItemBound")
         {
             this.Logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
-            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer by hand, then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua rồi hủy hợp đồng."));
+            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer with the Gift box / Mail page (Zen or coins; it asks for a reason and is written to the activity log), then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua rồi hủy hợp đồng."));
             await this.LoadAsync().ConfigureAwait(true);
             return;
         }

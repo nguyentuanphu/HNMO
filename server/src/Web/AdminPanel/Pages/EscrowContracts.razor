@@ -30,7 +30,7 @@ else if (this._configuration is { } c)
         <section class="card mb-3 border-danger" id="escrow-bound-alerts">
             <div class="card-body">
                 <h2 class="h5">@L("Bound items: sales to settle by hand", "Vật phẩm đã khóa: giao dịch cần xử lý thủ công")</h2>
-                <p class="text-muted small">@L("Nothing was refunded for these. The goods and any unclaimed seller payout are frozen. Give the buyer's money back by hand where it is owed, then return the goods to the seller or release the payout (never both), and mark the alert settled.", "Chưa hoàn gì cho các giao dịch này. Hàng và tiền chưa nhận của người bán bị giữ lại. Hãy hoàn tiền cho người mua thủ công nếu cần, rồi trả hàng cho người bán hoặc giải phóng tiền (không cả hai), và đánh dấu đã xử lý.")</p>
+                <p class="text-muted small">@L("Nothing was refunded for these. The goods and any unclaimed seller payout are frozen. Give the buyer's money back where it is owed with the Gift box / Mail page (it asks for a reason and is written to the activity log), then return the goods to the seller or release the payout (never both), and mark the alert settled.", "Chưa hoàn gì cho các giao dịch này. Hàng và tiền chưa nhận của người bán bị giữ lại. Hãy hoàn tiền cho người mua nếu cần bằng trang Hộp thư quà tặng (trang yêu cầu lý do và được ghi vào nhật ký hoạt động), rồi trả hàng cho người bán hoặc giải phóng tiền (không cả hai), và đánh dấu đã xử lý.")</p>
                 @foreach (var alert in this._boundAlerts)
                 {
                     <div class="border rounded p-2 mb-2" data-escrow-bound-alert="@alert.ContractId" data-code="@alert.BoundAlertCode">

@@ -661,21 +661,36 @@ public sealed class EscrowContractsPlugIn :
             "escrow",
             payload,
             deltas);
-        return commit is not null
+        var status = commit is not null
             ? await commit(player, request).ConfigureAwait(false)
             : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+        if (status is null)
+        {
+            // SF-4 (round 9): disconnected without a save (CommitAsync did it already; once only).
+            AssetOperationCommitter.MarkOutcomeLost(player, request);
+        }
+
+        return status;
     }
 
     private static JewelBank.JewelBankConfiguration? BankConfiguration(Player player) => JewelBank.JewelBankPlugIn.Get(player.GameContext)?.Configuration;
 
-    private static async ValueTask<bool> AnyStillHeldBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items)
+    /// <summary>
+    /// Reads whether the legacy items of a delivery (recorded before the held storage, no storage id) are still "held": they
+    /// are made from their record at the give, so they are until the delivery's goods receipt is written (round 9 nit).
+    /// An unreadable receipt counts as held.
+    /// </summary>
+    private static async ValueTask<bool> LegacyItemsStillHeldAsync(Player player, EscrowOwedDelivery delivery)
+        => await HasAllReceiptsAsync(player, $"escrow:claim-goods:{delivery.DeliveryId}").ConfigureAwait(false) != true;
+
+    private static async ValueTask<bool> AnyStillHeldBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items, bool legacyHeld)
     {
         foreach (var item in items)
         {
             // An item recorded before the held storage (no storage id) is made from its record at the give: it is "held"
-            // until then, and bound by its serial.
+            // until then (its goods receipt isn't written), and bound by its serial.
             var bound = item.StorageId == Guid.Empty
-                ? item.Serial is { } serial && serial != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(serial)
+                ? legacyHeld && item.Serial is { } serial && serial != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(serial)
                 : (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)) is (true, true);
             if (bound)
             {
@@ -1738,8 +1753,16 @@ public sealed class EscrowContractsPlugIn :
         var claimId = PayoutClaims.Begin();
         try
         {
+            var stopClaims = false;
             foreach (var delivery in deliveries)
             {
+                // SF-4 (round 9): after an unknown outcome no more is given in this claim (a lost answer disconnects the
+                // player without a save; the next claim, after a fresh login, settles it by the receipts).
+                if (stopClaims || player.SavesDisabled)
+                {
+                    break;
+                }
+
                 // SF-A: a seller payout (only Zen or jewels) left marked by a claim which stopped is settled by its receipts:
                 // written means it was given. Any other delivery (items or coins) runs its claim again; each part is given
                 // once (items by their storage, Zen and legacy items and jewels by their receipts, coins by their reference).
@@ -1788,20 +1811,21 @@ public sealed class EscrowContractsPlugIn :
                     // all; the sale is frozen for an admin and nothing is refunded or undone automatically. Items already
                     // given (they left their storage) don't count, whatever happened to them since.
                     var paidSale = delivery.Items.Count > 0 && engine.IsPaidSaleDelivery(delivery);
-                    if (paidSale && await AnyStillHeldBoundAsync(player, delivery.Items).ConfigureAwait(false))
+                    var legacyHeld = paidSale && delivery.Items.Any(i => i.StorageId == Guid.Empty) && await LegacyItemsStillHeldAsync(player, delivery).ConfigureAwait(false);
+                    if (paidSale && await AnyStillHeldBoundAsync(player, delivery.Items, legacyHeld).ConfigureAwait(false))
                     {
                         var allHeld = true;
                         foreach (var item in engine.GetContractItems(delivery.ContractId))
                         {
                             // An item with no storage id (recorded before the held storage) is made at the give, so it is
                             // still "held" while its delivery waits.
-                            allHeld &= item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held;
+                            allHeld &= item.StorageId == Guid.Empty ? legacyHeld : (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held;
                         }
 
                         var stillHeld = new List<EscrowItemSnapshot>();
                         foreach (var item in delivery.Items)
                         {
-                            if (item.StorageId == Guid.Empty || (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held)
+                            if (item.StorageId == Guid.Empty ? legacyHeld : (await HeldItems.ReadHeldAsync(player.PersistenceContext, item.StorageId).ConfigureAwait(false)).Held)
                             {
                                 stillHeld.Add(item);
                             }
@@ -1962,6 +1986,7 @@ public sealed class EscrowContractsPlugIn :
                 finally
                 {
                     engine.EndClaim(delivery.DeliveryId, claimId, outcome);
+                    stopClaims = outcome == GiveOutcome.Unknown;
                 }
             }
         }
@@ -2030,13 +2055,9 @@ public sealed class EscrowContractsPlugIn :
         var operationId = DeterministicOperationId(operationKey);
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
-            // SF-4: an earlier give whose outcome is unknown is settled first (by its receipt); until then nothing is given.
-            if (player.SuspectReconciler is { } settle && !await settle().ConfigureAwait(false))
-            {
-                return GiveOutcome.Unknown;
-            }
-
-            if (AssetOperationCommitter.IsUncertain(accountId))
+            // SF-4 (round 9): while an outcome of the account is unknown, its player is being disconnected without a save;
+            // nothing is given (the commit would refuse it too).
+            if (player.SavesDisabled || AssetOperationCommitter.IsUncertain(accountId, player.Logger))
             {
                 return GiveOutcome.Unknown;
             }
@@ -2071,15 +2092,16 @@ public sealed class EscrowContractsPlugIn :
 
             if (status is null)
             {
-                // SF-4: the outcome is unknown. The goods stay in the bag, but no save writes them (a save would put the Zen
-                // in the database with no receipt, and after a restart the delivery would be given again): the receipt,
-                // read before the next save or give, decides. Written, they are the database's; not written, they go.
-                player.SuspectReconciler = () => SettleUnknownGiveAsync(player, accountId, operationId, request.PayloadHash, deliveryId, givenItems, givenZen);
+                // SF-4 (round 9): the outcome is unknown. The player is disconnected without a save, so the goods in this
+                // context can't be spent, moved or saved; the next login loads the character from the database, with the
+                // goods when the commit went through and without them (the delivery still owed, guarded by its receipt)
+                // when it didn't.
+                AssetOperationCommitter.MarkOutcomeLost(player, request);
                 return GiveOutcome.Unknown;
             }
 
             // Not written, or given by another claim meanwhile: the goods leave the bag again.
-            await TakeGoodsBackAsync(player, givenItems, givenZen, deleteItems: true).ConfigureAwait(false);
+            await TakeGoodsBackAsync(player, givenItems, givenZen).ConfigureAwait(false);
 
             player.Logger.LogWarning("Escrow: the goods of delivery {DeliveryId} weren't saved ({Status}); the delivery keeps waiting.", deliveryId, status);
             // A receipt of the same delivery (another claim gave it) lets the delivery leave the escrow store.
@@ -2087,46 +2109,13 @@ public sealed class EscrowContractsPlugIn :
         }).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// SF-4: settles a give whose commit answer was lost, by its receipt (read with a context of its own). Written with this
-    /// give's payload: the context's changes are in the database (accepted as saved). Not written: the goods given leave the
-    /// bag again, without a delete (they were never saved). Unreadable: nothing is decided and saves keep waiting.
-    /// </summary>
-    private static async ValueTask<bool> SettleUnknownGiveAsync(Player player, Guid accountId, Guid operationId, string payloadHash, string deliveryId, List<Item> givenItems, int givenZen)
-    {
-        var (read, receipt) = await AssetOperationCommitter.TryReadReceiptAsync(player, operationId).ConfigureAwait(false);
-        if (!read)
-        {
-            return false;
-        }
-
-        player.SuspectReconciler = null;
-        AssetOperationCommitter.ClearUncertain(accountId, operationId);
-        if (receipt is not null && receipt.PayloadHash == payloadHash)
-        {
-            player.PersistenceContext.AcceptChangesOfCommittedOperation();
-            player.Logger.LogWarning("Escrow: the goods of delivery {DeliveryId}, whose commit lost its answer, were saved.", deliveryId);
-            return true;
-        }
-
-        await TakeGoodsBackAsync(player, givenItems, givenZen, deleteItems: false).ConfigureAwait(false);
-        player.Logger.LogWarning("Escrow: the goods of delivery {DeliveryId}, whose commit lost its answer, weren't saved; they left the bag again and the delivery keeps waiting.", deliveryId);
-        return true;
-    }
-
-    private static async ValueTask TakeGoodsBackAsync(Player player, List<Item> givenItems, int givenZen, bool deleteItems)
+    /// <summary>Takes the goods of a give which wasn't written out of the bag again (they were never saved).</summary>
+    private static async ValueTask TakeGoodsBackAsync(Player player, List<Item> givenItems, int givenZen)
     {
         foreach (var item in givenItems.Where(i => player.Inventory!.Items.Contains(i)))
         {
             await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
-            if (deleteItems)
-            {
-                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-            }
-            else
-            {
-                player.PersistenceContext.Detach(item);
-            }
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
 
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(item.ItemSlot)).ConfigureAwait(false);
         }

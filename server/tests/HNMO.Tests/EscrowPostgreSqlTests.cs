@@ -1,4 +1,4 @@
-// <copyright file="EscrowPostgreSqlTests.cs" company="HNMO">
+﻿// <copyright file="EscrowPostgreSqlTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -392,6 +392,89 @@ internal class EscrowPostgreSqlTests
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
         return (await context.GetAsync<JewelBankBalance>().ConfigureAwait(false))
             .SingleOrDefault(b => b.AccountId == accountId && b.JewelKey == jewelKey)?.Count ?? 0;
+    }
+
+    /// <summary>
+    /// K3 round 9 (SF-4, MF-1): the goods commit of a claim loses its answer, with the receipt written or not. The player is
+    /// disconnected without a save: spending the Zen and saving writes nothing. The next login loads the character from
+    /// the database and claims again: the database holds the delivery's Zen exactly once, with one receipt.
+    /// </summary>
+    /// <param name="receiptWritten">The lost commit went through.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ALostAnswerGivesTheGoodsOnceAcrossTheRelogAsync(bool receiptWritten)
+    {
+        var login = receiptWritten ? "test9" : "test1";
+        var plugIn = this.CreatePlugIn();
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        PutDelivery(plugIn, login, "C-PGLOST", null);
+        var character = player.SelectedCharacter!;
+        plugIn.CommitForTests = async (p, request) =>
+        {
+            if (receiptWritten)
+            {
+                Assert.That(await p.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+            }
+
+            return null;
+        };
+
+        await plugIn.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        plugIn.CommitForTests = null;
+        Assert.That(player.SavesDisabled, Is.True);
+
+        // MF-1: the Zen spent in the context (to less than before the claim) and a save: nothing is written.
+        character.Inventory!.Money = 0;
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        await player.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.AnyOf(PlayerState.Disconnected, PlayerState.Finished), "disconnected");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + (receiptWritten ? DeliveryZen : 0)), "only what the commit wrote");
+
+        var relogged = await this.LoadAsync(login).ConfigureAwait(false);
+        await relogged.SetAccountAsync(relogged.Account!).ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        Assert.That(await relogged.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(relogged.Money, Is.EqualTo(moneyBefore + DeliveryZen));
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore + DeliveryZen), "the database holds it once");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.EqualTo(1), "one receipt");
+        Assert.That(plugIn.GetEngine().PeekOwedDeliveries(login), Is.Empty);
+    }
+
+    /// <summary>
+    /// Negative control of the test above: the context whose commit lost its answer (no receipt) is saved anyway, as a
+    /// plain save would without the disconnect. The Zen goes to the database with no receipt and the next login is given
+    /// it again: the duplication the disconnect-without-save prevents.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WithoutTheDisconnectALostAnswerDuplicatesAsync()
+    {
+        const string login = "test0";
+        var plugIn = this.CreatePlugIn();
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        PutDelivery(plugIn, login, "C-PGDUP", null);
+        plugIn.CommitForTests = async (p, _) =>
+        {
+            // The commit never got there; a plain save of the context (the one the disconnect skips) writes the Zen.
+            Assert.That(await p.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+            return null;
+        };
+        await plugIn.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        plugIn.CommitForTests = null;
+        await player.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        var written = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        Assert.That(written, Is.GreaterThanOrEqualTo(moneyBefore + DeliveryZen), "written with no receipt");
+        Assert.That(await this.ReceiptsAsync(login).ConfigureAwait(false), Is.Zero);
+
+        var relogged = await this.LoadAsync(login).ConfigureAwait(false);
+        await relogged.SetAccountAsync(relogged.Account!).ConfigureAwait(false);
+        await plugIn.HandlePacketAsync(relogged, 4, "{}").ConfigureAwait(false);
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(written + DeliveryZen), "given again");
     }
 
     // Puts the delivery into the escrow store (again, with the same id, when it is given).

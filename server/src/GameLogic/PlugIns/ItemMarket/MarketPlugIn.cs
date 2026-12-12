@@ -493,6 +493,13 @@ public sealed class MarketPlugIn :
         {
             foreach (var z in engine.PeekZenPayouts(login))
             {
+                // SF-4 (round 9): after an unknown outcome no more is paid in this claim; the player is disconnected without
+                // a save and the next claim, after a fresh login, settles it by the receipt.
+                if (player.SavesDisabled)
+                {
+                    break;
+                }
+
                 // SF-A: a mark left by a claim which stopped is settled by the receipt first: written means it was paid.
                 if (z.ClaimId.Length > 0 && !PayoutClaims.IsRunning(z.ClaimId))
                 {
@@ -540,6 +547,11 @@ public sealed class MarketPlugIn :
                 finally
                 {
                     engine.EndZenClaim(z.Id, claimId, outcome);
+                }
+
+                if (outcome == GiveOutcome.Unknown)
+                {
+                    break;
                 }
             }
         }

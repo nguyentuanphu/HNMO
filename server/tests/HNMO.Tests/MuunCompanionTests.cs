@@ -611,6 +611,39 @@ public class MuunCompanionTests
         Assert.That(LastResult(player), Is.EqualTo("SaveFailed"));
     }
 
+    /// <summary>
+    /// K3 round 9 (MF-2): while an outcome of the account is unknown, a Muun action's commit
+    /// (<c>CommitStateAndSaveAsync</c>) is refused by the central gate and nothing changes; with the flag lifted, it goes on.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AMuunActionWhileUncertainIsRefusedAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync(levelUpCost: 2).ConfigureAwait(false);
+        var luki = await AddAsync(player, 212, FirstBagSlot, level: 1).ConfigureAwait(false);
+        var tony = await AddAsync(player, 214, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+        await AddAsync(player, MuunCompanion.EnergyConverterNumber, (byte)(FirstBagSlot + 2), level: 0).ConfigureAwait(false);
+        await plugIn.Muuns.EquipAsync(player, luki.ItemSlot).ConfigureAwait(false);
+        var accountId = player.Account!.GetId();
+        var operation = Guid.NewGuid();
+        AssetOperationCommitter.SetUncertainForTests(accountId, operation, DateTime.UtcNow);
+        try
+        {
+            await plugIn.Muuns.ConvertAsync(player, tony.ItemSlot).ConfigureAwait(false);
+            Assert.That(LastResult(player), Is.EqualTo("SaveFailed"));
+            Assert.That(plugIn.Muuns.LoadState(player).Energy, Is.Zero, "refused while uncertain");
+        }
+        finally
+        {
+            AssetOperationCommitter.ClearUncertain(accountId, operation);
+        }
+
+        // Negative control: the same action with the flag lifted.
+        var tonyBack = player.Inventory!.Items.Single(i => i.Definition?.Number == 214);
+        await plugIn.Muuns.ConvertAsync(player, tonyBack.ItemSlot).ConfigureAwait(false);
+        Assert.That(plugIn.Muuns.LoadState(player).Energy, Is.EqualTo(6));
+    }
+
     /// <summary>Talking to Monica opens the exchange while it is on, and does nothing while it is off.</summary>
     /// <returns>A task.</returns>
     [Test]

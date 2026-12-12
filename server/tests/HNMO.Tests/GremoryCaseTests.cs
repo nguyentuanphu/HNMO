@@ -1,4 +1,4 @@
-// <copyright file="GremoryCaseTests.cs" company="HNMO">
+﻿// <copyright file="GremoryCaseTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -605,8 +605,8 @@ public sealed class GremoryCaseTests
     }
 
     /// <summary>
-    /// A claim whose outcome nobody can read takes the item out of the bag in memory (no later save writes it); once
-    /// the outcome is known, the reward is claimed exactly once.
+    /// A claim whose outcome nobody can read takes the item out of the bag in memory, and (K3 round 9) disconnects the
+    /// player without a save; after the relog (the same character, loaded again) the reward is claimed exactly once.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -628,14 +628,21 @@ public sealed class GremoryCaseTests
                 return fails;
             });
 
+            var characterId = player.SelectedCharacter!.GetId();
             Assert.That(await GremoryCaseClaim.ClaimAsync(player, id, auth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.SaveFailed));
-            Assert.That(player.Inventory!.Items.Count(i => i.Definition == jewel), Is.Zero, "not in the bag while unknown");
+            Assert.That(player.SavesDisabled, Is.True, "disconnected without a save");
+            await player.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+            Assert.That(player.PlayerState.CurrentState, Is.AnyOf(PlayerState.Disconnected, PlayerState.Finished), "disconnected");
 
             faults.ReceiptReadThrows = false;
             fails = false;
-            AssetOperationCommitter.ClearUncertain(player.Account!.GetId(), GremoryCaseStore.ClaimIdOf(id));
-            Assert.That(await GremoryCaseClaim.ClaimAsync(player, id, auth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
-            Assert.That(player.Inventory.Items.Count(i => i.Definition == jewel), Is.EqualTo(1), "exactly once");
+            var relogged = await PlayerTestHelper.CreatePlayerAsync(player.GameContext, characterId).ConfigureAwait(false);
+            await relogged.SetAccountAsync(player.Account!).ConfigureAwait(false);
+            await relogged.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+            relogged.IsAlive = true;
+            var reloggedAuth = await this.AuthOfAsync(relogged, id).ConfigureAwait(false);
+            Assert.That(await GremoryCaseClaim.ClaimAsync(relogged, id, reloggedAuth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+            Assert.That(relogged.Inventory!.Items.Count(i => i.Definition == jewel), Is.EqualTo(1), "exactly once");
         }
         finally
         {

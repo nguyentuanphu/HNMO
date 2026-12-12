@@ -690,6 +690,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns>The async task.</returns>
     public async ValueTask SetAccountAsync(Account account)
     {
+        // K3 SF-4 (round 9): the character is loaded fresh from the database, so an outcome lost by an earlier session
+        // doesn't hold this account's asset operations any more (the receipts guard every give).
+        AssetOperationCommitter.ClearUncertainAtLogin(account.GetId(), this.Logger);
         this.Account = account;
         await this.PlayerLoggedIn.SafeInvokeAsync(this).ConfigureAwait(false);
     }
@@ -1529,6 +1532,63 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns>Success of the save operation.</returns>
     public ValueTask<bool> SaveProgressAsync(CancellationToken cancellationToken = default)
         => this._persistence.SaveProgressAsync(cancellationToken);
+
+    /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
+    internal bool SavesDisabled => this._persistence.SavesDisabled;
+
+    /// <summary>Gets the disconnect started by <see cref="DisconnectWithoutSave"/> (tests await it).</summary>
+    internal Task? DisconnectWithoutSaveTask { get; private set; }
+
+    /// <summary>
+    /// K3 SF-4 (round 9): a commit of this player lost its answer, so its context may hold goods which aren't in the
+    /// database. Nothing of the context is written again; the player gets a short message and is disconnected, and the
+    /// next login loads the character from the database: with the goods when the commit went through, without them (and
+    /// the delivery still owed, guarded by its receipt) when it didn't. Once only.
+    /// </summary>
+    /// <param name="accountId">The account whose operation's outcome was lost.</param>
+    /// <param name="operationId">The operation.</param>
+    internal void DisconnectWithoutSave(Guid accountId, Guid operationId)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            return;
+        }
+
+        this._persistence.SavesDisabled = true;
+        this.Logger.LogError("Asset operation {Operation} of {Player}: its outcome was lost; the player is disconnected without a save and loads from the database at the next login.", operationId, this.Name);
+
+        // A flow of its own (without this one's persistence lock flag), so the teardown waits for the running action.
+        using (ExecutionContext.SuppressFlow())
+        {
+            this.DisconnectWithoutSaveTask = Task.Run(async () =>
+            {
+                try
+                {
+                    var vietnamese = string.Equals(this.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    await this.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
+                        vietnamese ? "Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại." : "The connection to the database was interrupted; please log in again.",
+                        MessageType.BlueNormal)).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogWarning(ex, "Couldn't tell {Player} about the disconnect.", this.Name);
+                }
+
+                try
+                {
+                    await this.DisconnectAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogError(ex, "Error while disconnecting {Player} without a save.", this.Name);
+                }
+                finally
+                {
+                    AssetOperationCommitter.ClearUncertain(accountId, operationId);
+                }
+            });
+        }
+    }
 
     /// <summary>
     /// Gets or sets the settlement of an asset operation whose outcome is unknown (see <see cref="PlayerPersistence.SuspectReconciler"/>);
