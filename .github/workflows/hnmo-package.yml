@@ -473,13 +473,16 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          # Windows: on C:\ like windows-start. Under RUNNER_TEMP (D:\a\_temp) initdb, which drops to a restricted
-          # token, can't read its password file ("Permission denied").
-          if [ "$RUNNER_OS" = Windows ]; then py=python; dest="C:/hnmo per-os (1)"; else py=python3; dest="$RUNNER_TEMP/hnmo per-os (1)"; fi
-          "$py" - "per-os/HNMO-$TARGET.tar" HNMO.zip "$dest" <<'PY'
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" - "per-os/HNMO-$TARGET.tar" HNMO.zip "$RUNNER_TEMP/hnmo per-os (1)" <<'PY'
           import json, os, sys, tarfile, zipfile
           package, portable, dest = sys.argv[1:4]
           os.makedirs(dest, exist_ok=True)
+          if os.name == 'nt':
+              # tarfile makes each folder with os.mkdir(path, 0o700), which on Windows gives it an ACL of its own (SYSTEM,
+              # Administrators, OWNER RIGHTS) instead of the inherited one. initdb drops to a restricted token and then
+              # can't read save/db-password.tmp ("Permission denied"). Folders made as Expand-Archive does: inherited.
+              tarfile.TarFile.makedir = lambda self, tarinfo, targetpath: os.makedirs(targetpath, exist_ok=True)
           with tarfile.open(package) as t:
               try:
                   t.extractall(dest, filter='tar')  # keeps the programs' exec bits
@@ -498,7 +501,7 @@ jobs:
       - name: Start HNMO.bat and verify Windows readiness
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo per-os (1)\HNMO" -Log "C:\hnmo per-os (1)\start.log"
+        run: ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "$env:RUNNER_TEMP\hnmo per-os (1)\HNMO" -Log "$env:RUNNER_TEMP\hnmo per-os (1)\start.log"
       - name: Start the folder and check the database
         if: runner.os != 'Windows'
         run: client/web/tools/hnmo/smoke-unix-package.sh --folder "$RUNNER_TEMP/hnmo per-os (1)/HNMO"
