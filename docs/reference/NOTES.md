@@ -205,6 +205,55 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
 
+## Facts checked 12 Dec 2026 (Season 9 Gremory Case on the server)
+
+- HNMO's own packets (not the reference client's codes): C1 F5 61 asks for the list, C2 F5 62 answers (JSON, at most
+  50 per view), C1 F5 63 claims (16 bytes of the reward id in the order of its 32 hex digits, then a 32-bit
+  little-endian auth code), C2 F5 64 answers the claim, C2 F5 66 says a reward landed. F5 65 is kept free.
+- Storage numbers follow the reference model: account = 1, character = 2. A character sees the account storage and
+  its own character storage; at most 50 per view, the 51st reward removes the oldest of that view.
+- Rewards live in the Realm's own game database (asset operation rows of kind `gremory-case`), so the Season 6.3
+  and Season 9 Realms never see each other's rewards; each row also names its Realm and a row of another Realm is
+  "not found" (in-memory and PostgreSQL tests).
+- A claim takes the reward and saves the bag in one database transaction, under a fixed claim id: a double click,
+  two sessions at once, a reconnect and a restart give the item once (PostgreSQL tests, 12 Dec). A full bag, a busy
+  player (dead, NPC window, own store open) and a failed save leave the reward waiting.
+- Claim errors: notLoaded, notFound, gone, noSpace, busy (the reference's five) and saveFailed (HNMO's own).
+- Season 9 only: a mini game item reward (Blood Castle, Devil Square, Chaos Castle, Illusion Temple, other mini games)
+  which doesn't fit the bag goes to the character's case instead of being dropped on the ground. Item drop rewards
+  and the other owed-reward queues are unchanged.
+- Owner decisions 12 Dec 2026, built and tested the same day:
+  - The days an event reward waits are a host setting (`GremoryEventRewardDays`, 1-365, default 7), set on the admin
+    panel's Gremory Case page by the host or a gift delegate, audited as `gremory_case_settings_save`.
+  - Over 50 in a view: the oldest goes (as in the reference), but only after the new reward was written; the player
+    gets an F5 66 notice (`event: removed`) naming what went, and the admin give review names it first.
+  - Deleting a character removes its character-storage rewards (as in the reference); account rewards stay.
+- A reward's payload hash covers its id, storage, character, item, bound choice and source: the same id with another
+  payload is a conflict, never a second "added". An add whose answer is lost reads its receipt; if the database can't
+  tell, it is "uncertain", the mini game reward is not dropped as well, and the log tells the host.
+- A claim whose outcome nobody can read takes the item out of the bag in memory without deleting it, so no later save
+  writes it; the reward is claimable once again only if the claim did not go through.
+- A PostgreSQL cluster made by `initdb` on Windows without `-E UTF8` uses WIN1252; the Version 0.75 data then fails
+  with 22P05 on Vietnamese text. Test databases are made with `ENCODING 'UTF8' ... TEMPLATE template0`.
+
+## Facts checked 12 Dec 2026 (Season 9 matching and store search on the server)
+
+- Party/Guild matching: C1 F5 67 carries a JSON command (at most 250 bytes UTF-8: action list, post, remove, join,
+  cancel, applicants, accept, reject; kind party or guild; q, title (40 characters), minLevel, maxLevel, id, name).
+  The server answers with C2 F5 68 (the board for this player: listings (at most 50), own listing, own request,
+  applicants) and tells the other player with C2 F5 69 (event applied, accepted, rejected, removed).
+- The listings live only in the game server's memory: one per player and kind, gone at logout, character selection
+  and restart. Party: the poster is the party master or has no party; an accept makes the party (or adds to it) with
+  the same checks as a party request (Gens rule, events without parties, full party). Guild: only a guild master
+  posts; an accept adds the member through the guild server.
+- Personal Store search: C1 F5 6A (text, 2-40 characters) → C2 F5 6B (at most 50 results, total, truncated). It
+  searches the English and Vietnamese item names of every open personal store on the game server at that moment;
+  items without a price and bound (K3) items never appear. Buying still means walking to the store; the web window
+  offers "Inspect" only for a store in view.
+- Load limits (review of 12 Dec): the name is checked before the bound tag (which may ask the database); one search
+  looks at no more than 5000 store items (the answer says `partial`); a player searches once per 2 seconds. Matching
+  posts and joins: once per 3 seconds per player. A guild join or accept needs level 6, as a guild request by hand.
+  A party listing shows the configured party size (`maxMembers`), not a fixed 5.
 
 ## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
 

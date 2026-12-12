@@ -11517,4 +11517,172 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGremoryCaseList" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: ok, error (when not ok: notLoaded), max (50) and rewards, account rewards first. A reward has id (32 hex digits), auth, storage (account or character), source and sourceEn/sourceVi, name, group, number, level, durability, skill, luck, option, excellent, ancient, sockets, bound, receivedAtUtc and expiresAtUtc (Unix milliseconds; null = no expiry).</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent after HnmoGremoryCaseRequest (F5 61) and after a claim.
+    /// Causes reaction on client side: The client fills the Gremory Case window: the Character and Account tabs.
+    /// </remarks>
+    public static async ValueTask SendHnmoGremoryCaseListAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoGremoryCaseListRef.GetRequiredSize(json);
+            var packet = new HnmoGremoryCaseListRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGremoryCaseClaimResult" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: id, ok, error (notLoaded, notFound, gone, noSpace, busy, saveFailed) and message (in the player's language).</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent after HnmoGremoryCaseClaim (F5 63).
+    /// Causes reaction on client side: On ok the client removes the reward's row; otherwise it keeps the row and shows the message.
+    /// </remarks>
+    public static async ValueTask SendHnmoGremoryCaseClaimResultAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoGremoryCaseClaimResultRef.GetRequiredSize(json);
+            var packet = new HnmoGremoryCaseClaimResultRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoGremoryCaseNotice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: storage, name, sourceEn, sourceVi and message (in the player's language).</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent to an online player when a reward lands in the Gremory Case of the character or the account.
+    /// Causes reaction on client side: The client tells the player and refreshes the window when it is open.
+    /// </remarks>
+    public static async ValueTask SendHnmoGremoryCaseNoticeAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoGremoryCaseNoticeRef.GetRequiredSize(json);
+            var packet = new HnmoGremoryCaseNoticeRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMatchingState" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: kind, action, ok, error, message (in the player's language), listings (id, leader, title, minLevel, maxLevel, members, guild, mine), myListingId, myApplication (listing id) and applicants (name, level, class) of the player's own listing.</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent after HnmoMatchingCommand (F5 67).
+    /// Causes reaction on client side: The client's Party / Guild Matching window shows the listings, its own listing, its applicants and the result.
+    /// </remarks>
+    public static async ValueTask SendHnmoMatchingStateAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMatchingStateRef.GetRequiredSize(json);
+            var packet = new HnmoMatchingStateRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMatchingNotice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: kind, event (applied, accepted, rejected, removed), name and message (in the player's language).</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent to a poster when someone applies to the listing, and to an applicant when the poster accepts or rejects, or the listing is removed.
+    /// Causes reaction on client side: The client tells the player and refreshes the window when it is open.
+    /// </remarks>
+    public static async ValueTask SendHnmoMatchingNoticeAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoMatchingNoticeRef.GetRequiredSize(json);
+            var packet = new HnmoMatchingNoticeRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoStoreSearchResult" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="json">Plain-ASCII JSON: query, ok, error, total, truncated and results (seller, store, map, mapName, x, y, name, group, number, level, durability, excellent, price, currency, sellerId) of at most 50 items.</param>
+    /// <remarks>
+    /// Is sent by the server when: Sent after HnmoStoreSearchRequest (F5 6A).
+    /// Causes reaction on client side: The client's Personal Store Search window lists the matching items and where their stores are.
+    /// </remarks>
+    public static async ValueTask SendHnmoStoreSearchResultAsync(this IConnection? connection, string @json)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoStoreSearchResultRef.GetRequiredSize(json);
+            var packet = new HnmoStoreSearchResultRef(connection.Output.GetSpan(length)[..length]);
+            packet.Json = @json;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Character;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>
 /// Action to delete a character in the character selection screen.
@@ -24,6 +25,31 @@ public class DeleteCharacterAction
         using var loggerScope = player.Logger.BeginScope(this.GetType());
         var result = await this.DeleteCharacterRequestAsync(player, characterName, securityCode).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IShowCharacterDeleteResponsePlugIn>(p => p.ShowCharacterDeleteResponseAsync(result)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The deleted character's Gremory Case rewards go with it, as in the reference suite (owner decision 12 Dec 2026);
+    /// the account's rewards stay.
+    /// </summary>
+    private static async ValueTask RemoveGremoryCaseRewardsAsync(Player player, DataModel.Entities.Character character)
+    {
+        if (player.Account is not { } account)
+        {
+            return;
+        }
+
+        try
+        {
+            var removed = await PlugIns.GremoryCase.GremoryCaseStore.RemoveCharacterAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, account.GetId(), character.GetId(), player.Logger).ConfigureAwait(false);
+            if (removed > 0)
+            {
+                player.Logger.LogInformation("Gremory Case: {Count} reward(s) of the deleted character {Character} were removed.", removed, character.Name);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Gremory Case: the rewards of the deleted character {Character} couldn't be removed.", character.Name);
+        }
     }
 
     private async ValueTask<CharacterDeleteResult> DeleteCharacterRequestAsync(Player player, string characterName, string securityCode)
@@ -65,6 +91,7 @@ public class DeleteCharacterAction
         player.Account.Characters.Remove(character);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterDeletedPlugIn>()?.CharacterDeleted(player, character);
         await player.PersistenceContext.DeleteAsync(character).ConfigureAwait(false);
+        await RemoveGremoryCaseRewardsAsync(player, character).ConfigureAwait(false);
         return CharacterDeleteResult.Successful;
     }
 }
