@@ -365,3 +365,8 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - The website's Vietnamese credit line is "Vận hành bởi HNMO, phát triển bởi HenryN" (`client/web/src/websiteThemeEntry.ts`); the admin panel footer (`PoweredByHnmoMadeBy`) now uses the same words.
 - `HostSettingsValidator` messages go to the admin panel. In Vietnamese they show the Vietnamese label plus the setting key, e.g. "Cổng web (WebPort) phải từ 1 đến 65535."; the English text keeps the bare key.
 - GmManager's default policy reason "Security policy update" is stored in the audit log, so it stays English on purpose.
+## Facts checked 13 Dec 2026 (updater rollback: host secret and status)
+
+- `save/host-setup.token` (the launcher's host secret, new at every start) is left out of save backups and never written back by a restore (`ControlOperations.IsLeftOutOfBackup`). Before, the updater's rollback restored the save while HNMO already ran again and put the older secret back: the tray and the host commands got HTTP 403 until the next start.
+- Save backups also leave out `*.lock` files: a restore over a lock file that a running program holds stopped half-way.
+- The installer writes `save/updates/last.json` through a temporary file and a move. The update status re-reads it whenever its write time or length changed, and counts a read only once it parsed (not while an update runs in that process). The installer writes its result after it started the new version, so the admin panel showed the previous update's result until a restart.

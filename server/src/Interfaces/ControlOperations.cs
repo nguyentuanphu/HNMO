@@ -18,6 +18,13 @@ using System.Text.Json;
 public static class ControlOperations
 {
     /// <summary>
+    /// The host secret of the running launcher (bridge HostSetupSecret: a new one at every start). It is never backed up or
+    /// restored: a restore while HNMO runs (the updater's rollback) put the older secret back, and the tray and the host
+    /// commands, which read this file, were refused (HTTP 403) until the next start.
+    /// </summary>
+    public const string HostSetupTokenFileName = "host-setup.token";
+
+    /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
     /// </summary>
     /// <param name="utcTime">The UTC timestamp.</param>
@@ -91,7 +98,8 @@ public static class ControlOperations
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), the updater's downloads and
-    /// helper (<c>updates/</c>), process ids and unfinished files.
+    /// helper (<c>updates/</c>), the launcher's host secret, process ids, lock files (a restore over a held one stopped
+    /// half-way) and unfinished files.
     /// </summary>
     /// <param name="relativePath">The path inside <c>save/</c>, with forward slashes.</param>
     /// <returns><c>true</c> if the file is left out.</returns>
@@ -102,7 +110,9 @@ public static class ControlOperations
             || rel.StartsWith("logs/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("database/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
     }
 
