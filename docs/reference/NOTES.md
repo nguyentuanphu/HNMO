@@ -399,6 +399,7 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
   - `RemotePlayer` calling the packet handler directly: `ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync(True)` fails;
   - the EF block checked before the context's lock instead of after it: `SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync` fails.
 - Follow-up, not fixed: a trade completed by the partner writes the blocked player's trade items through the trade context (a context of its own, not blocked). It is safe: the blocked player's packets are dropped, and Zen moves as deltas. The trade receipt doesn't check `AssetOperationCommitter.IsUncertain`.
+- `FirstRunDatabaseKeepPostgreSqlTest` now uses the server of `HNMO_TEST_POSTGRES` (skipped when it is unset) instead of a hard-coded localhost:5432, and drops and creates only a database of its own with a unique name (`hnmo_firstrun_<guid>`), dropped again at the end. Before, it recreated the database `hnmo` of whatever ran on localhost:5432.
 
 ## Facts checked 13 Dec 2026 (bound items, review round 10)
 
