@@ -21,11 +21,15 @@ import type { TooltipLine } from './itemTooltip.js';
 /** A locked item of the state. */
 export interface SafetyLock { storage: 'inventory' | 'vault'; slot: number; name: string; unlockAt?: string }
 
+/** A gift item marker at a storage slot (K3). */
+export interface GiftMark { storage: 'inventory' | 'vault'; slot: number; bound: boolean }
+
 /** The account safety state from the server. */
 export interface SafetyState {
   v: number; enabled: boolean; hasPin: boolean; entered: boolean; lockedOutUntil?: string;
   required: { vault: boolean; trade: boolean; store: boolean; valuable: boolean };
   valuableLevel: number; itemLock: { enabled: boolean; waitHours: number }; locks: SafetyLock[];
+  gifts?: GiftMark[];
   event?: { type: 'prompt' | 'pin' | 'lock'; action?: string; result?: string; triesLeft?: number; until?: string; name?: string };
 }
 
@@ -77,14 +81,30 @@ export class AccountSafety {
     return kind ? this.current?.locks.find((l) => l.storage === kind && l.slot === slot) ?? null : null;
   }
 
-  /** The tooltip lines of a locked item. */
+  /** The gift tag of an item at a storage's slot, if it's a gift item (K3). */
+  giftAt(storage: number, slot: number): GiftMark | null {
+    const kind = storage === Storage.VAULT ? 'vault' : storage === Storage.INVENTORY ? 'inventory' : null;
+    return kind ? this.current?.gifts?.find((g) => g.storage === kind && g.slot === slot) ?? null : null;
+  }
+
+  /** The tooltip lines of a locked or gift item. */
   tooltipLines(storage: number, slot: number): TooltipLine[] {
     const itemLock = this.lockAt(storage, slot);
-    if (!itemLock) return [];
+    const gift = this.giftAt(storage, slot);
+    if (!itemLock && !gift) return [];
     const line = (value: string, color: string): TooltipLine => ({ text: value, color, bold: false, background: null, spacer: false });
-    const lines = [line('', 'white'), line(text('Locked (account safety)'), 'red')];
-    lines[0].spacer = true;
-    if (itemLock.unlockAt) lines.push(line(text('Unlocks at %s (Sydney time)').replace('%s', AccountSafety.sydney(itemLock.unlockAt)), 'yellow'));
+    const lines: TooltipLine[] = [];
+    if (gift) {
+      lines.push(line('', 'white'));
+      lines[lines.length - 1].spacer = true;
+      lines.push(line(gift.bound ? text('Gift (bound)') : text('Gift'), gift.bound ? 'yellow' : 'aqua'));
+    }
+    if (itemLock) {
+      lines.push(line('', 'white'));
+      lines[lines.length - 1].spacer = true;
+      lines.push(line(text('Locked (account safety)'), 'red'));
+      if (itemLock.unlockAt) lines.push(line(text('Unlocks at %s (Sydney time)').replace('%s', AccountSafety.sydney(itemLock.unlockAt)), 'yellow'));
+    }
     return lines;
   }
 

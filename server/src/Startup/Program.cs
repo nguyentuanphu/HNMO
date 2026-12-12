@@ -999,6 +999,16 @@ internal sealed class Program : IDisposable
         {
             var inMemoryProvider = new InMemoryPersistenceContextProvider();
             contextProvider = inMemoryProvider;
+
+            // K3: the in-memory demo (the browser tests' server) has no admin users and no saved settings. Without a
+            // settings file, its two seeded game masters are the host's game accounts, the /item command is on, and the
+            // demo host's gifts are unbound so the tests can drop and open what they get. A settings file still wins.
+            HostSettingsStore.DefaultsWhenMissing = static () => new HostSettings
+            {
+                HostGameAccounts = ["testgm", "testgm2"],
+                GmItemChatCommandEnabled = true,
+                GiftBoundByDefault = false,
+            };
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, ShouldCreateTestAccounts(args, Environment.GetEnvironmentVariable(TestAccountsEnvVar))).ConfigureAwait(false);
 
             // Only the demo database, and only when asked: the social browser test's own pair of accounts.

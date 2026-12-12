@@ -698,6 +698,14 @@
             "null"
           ],
           "default": null
+        },
+        "reason": {
+          "description": "Why. Only the host or a delegated admin (reason of 10+ characters) may give items.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
@@ -755,6 +763,14 @@
         },
         "confirmationToken": {
           "description": "Single-use token from the preview; expires after five minutes.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "reason": {
+          "description": "Why. Raising money, level, resets or stats is a gift: only the host or a delegated admin (reason of 10+ characters) may do it.",
           "type": [
             "string",
             "null"
@@ -1733,6 +1749,24 @@
             "ancientBonusLevel": {
               "type": "integer",
               "default": 1
+            },
+            "grantedBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "grantReason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bound": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1747,6 +1781,14 @@
         },
         "confirmationToken": {
           "description": "Single-use token from the identical preview.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "reason": {
+          "description": "Why the item is given. Required (10 or more characters) for an admin the host delegated.",
           "type": [
             "string",
             "null"

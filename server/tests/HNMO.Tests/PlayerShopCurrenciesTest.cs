@@ -151,6 +151,37 @@ public class PlayerShopCurrenciesTest
     }
 
     /// <summary>
+    /// K3: bound gift jewels don't pay a price in jewels, because they'd go to the seller; the same jewel unbound pays.
+    /// </summary>
+    /// <param name="bound">Whether the buyer's jewel is a bound gift.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask BoundJewelsDoNotPayAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+            var soldItem = await this.AddStoreItemAsync(seller, new ShopPrice(1, this._jewelOfBless)).ConfigureAwait(false);
+            seller.ShopStorage!.StoreOpen = true;
+            var jewel = await this.AddInventoryItemAsync(buyer, 12, this._jewelOfBless).ConfigureAwait(false);
+            if (bound)
+            {
+                HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(jewel.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", DateTimeOffset.UtcNow));
+            }
+
+            await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+            Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, jewel)), Is.EqualTo(bound));
+            Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, soldItem)), Is.EqualTo(!bound));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
     /// Tests that nothing is moved, when the jewels of the buyer can't pay the price exactly, because bundles are not split.
     /// </summary>
     [Test]

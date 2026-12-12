@@ -246,6 +246,40 @@ public class EconomyIntegrationJewelBankPlugInTests
         }
     }
 
+    /// <summary>
+    /// K3: a bound gift jewel doesn't go into the bank, because the balance can go into escrow; the same jewel unbound
+    /// does. Deposit-all leaves the bound jewel in the bag too.
+    /// </summary>
+    /// <param name="bound">Whether the jewel is a bound gift.</param>
+    /// <param name="depositAll">Whether all jewels of the bag are deposited.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    public async Task ABoundGiftJewelStaysOutOfTheBankAsync(bool bound, bool depositAll)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (plugIn, player, bless) = await this.CreateAsync(capacity: 50, depositFee: 0).ConfigureAwait(false);
+            var stack = await AddStackAsync(player, bless, FirstBagSlot, 3).ConfigureAwait(false);
+            if (bound)
+            {
+                HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(stack.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", DateTimeOffset.UtcNow));
+            }
+
+            await plugIn.DepositAsync(player, FirstBagSlot, depositAll).ConfigureAwait(false);
+
+            Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(bound ? 0 : 3));
+            Assert.That(player.Inventory!.GetItem(FirstBagSlot), bound ? Is.SameAs(stack) : Is.Null);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>A deposit into a full bank writes nothing, leaves the stack in the bag and gives the Zen fee back.</summary>
     /// <returns>A task.</returns>
     [Test]

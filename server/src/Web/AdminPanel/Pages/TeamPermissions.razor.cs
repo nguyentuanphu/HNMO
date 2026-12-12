@@ -6,10 +6,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Code-behind for <see cref="TeamPermissions"/> (<c>/team</c>): Members, Roles &amp; permissions, and API keys.
@@ -26,6 +30,21 @@ public partial class TeamPermissions : ComponentBase
     private IReadOnlyList<AdminRbacRoleSummary> _roles = [];
     private IList<AdminUserRole> _userRoles = [];
     private IList<ApiKey> _keys = [];
+    private bool _isCurrentHost;
+    private string _currentLoginName = string.Empty;
+    private bool _giftBoundByDefault = true;
+    private bool _gmItemChatCommandEnabled;
+    private int _giftAutoUnbindDays;
+    private List<GiftDelegateRule> _delegates = [];
+    private string _delegateLogin = string.Empty;
+    private int? _delegateDailyItems;
+    private int? _delegateDailyCoins;
+    private long? _delegateDailyZen;
+    private long? _delegateDailyPoints;
+    private string _delegateGameAccounts = string.Empty;
+    private string _hostGameAccounts = string.Empty;
+    private string _unbindSerial = string.Empty;
+    private string _unbindReason = string.Empty;
 
     /// <summary>Gets or sets the RBAC service.</summary>
     [Inject]
@@ -43,6 +62,10 @@ public partial class TeamPermissions : ComponentBase
     [Inject]
     public AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
 
+    /// <summary>Gets or sets the service provider.</summary>
+    [Inject]
+    public IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -57,6 +80,64 @@ public partial class TeamPermissions : ComponentBase
         this._roles = await this.RbacService.GetRolesAsync().ConfigureAwait(true);
         this._userRoles = (await this.RbacService.GetUserRolesAsync().ConfigureAwait(true)).ToList();
         this._keys = await this.ApiKeyManagementService.GetKeysAsync().ConfigureAwait(true);
+
+        var auth = await this.AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+        this._currentLoginName = auth.User.Identity?.Name ?? string.Empty;
+        var hostSettings = AdminGiftAuthorityService.LoadHostSettings();
+        this._giftBoundByDefault = hostSettings.GiftBoundByDefault;
+        this._gmItemChatCommandEnabled = hostSettings.GmItemChatCommandEnabled;
+        this._giftAutoUnbindDays = hostSettings.GiftAutoUnbindDays;
+        this._hostGameAccounts = string.Join(", ", hostSettings.HostGameAccounts);
+        this._delegates = hostSettings.GiftDelegates.ToList();
+        // K3: the same host check the server uses (no "admin"-name fallback; an unset host is the first administrator).
+        this._isCurrentHost = await AdminGiftAuthorityService.IsHostAsync(
+            this._currentLoginName,
+            auth.User.FindFirstValue(ClaimTypes.NameIdentifier),
+            this.ServiceProvider.GetService<IAdminUserRepository>(),
+            hostSettings).ConfigureAwait(true);
+    }
+
+    /// <summary>Re-checks on the server that the caller is the host, right before a host-only change.</summary>
+    private async Task<bool> RequireHostAsync()
+    {
+        var auth = await this.AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+        var name = auth.User.Identity?.Name ?? string.Empty;
+        var isHost = await AdminGiftAuthorityService.IsHostAsync(
+            name,
+            auth.User.FindFirstValue(ClaimTypes.NameIdentifier),
+            this.ServiceProvider.GetService<IAdminUserRepository>()).ConfigureAwait(true);
+        if (!isHost)
+        {
+            this._isCurrentHost = false;
+            this._statusError = true;
+            this._statusMessage = this.L("Only the host account can change gift authority.", "Chỉ tài khoản chủ máy chủ mới được đổi quyền tặng quà.");
+        }
+
+        return isHost;
+    }
+
+    /// <summary>Writes a succeeded entry to the hash-chained admin audit.</summary>
+    private async Task AuditAsync(string operation, object arguments)
+    {
+        if (this.ServiceProvider.GetService<IAdminAuditRepository>() is not { } audit)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        await audit.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now,
+            CompletedAt = now,
+            PrincipalId = this._currentLoginName,
+            PrincipalName = this._currentLoginName,
+            Frontend = "AdminPanel",
+            Operation = operation,
+            ArgumentsJson = JsonSerializer.Serialize(arguments),
+            ResultJson = """{"saved":true}""",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(true);
     }
 
     private bool UserHasRole(Guid userId, Guid roleId, string csvRoles, string roleName)
@@ -108,6 +189,14 @@ public partial class TeamPermissions : ComponentBase
 
     private async Task ToggleUserRoleAsync(AdminUser user, AdminRbacRole role)
     {
+        // K3: only the host may change the host account's roles.
+        if (!await this.UserManagementService.EnsureMayChangeHostAsync(user).ConfigureAwait(true))
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Only the host can change the host account.", "Chỉ host mới được thay đổi tài khoản host.");
+            return;
+        }
+
         var currentIds = this._userRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToHashSet();
         var hadRole = currentIds.Contains(role.Id);
         if (!currentIds.Remove(role.Id))
@@ -193,5 +282,119 @@ public partial class TeamPermissions : ComponentBase
         this._statusMessage = res.Status == RbacMutationStatus.Succeeded
             ? this.L("Saved.", "Đã lưu.")
             : (res.Error ?? res.Status.ToString());
+    }
+
+    private async Task SaveGiftSettings()
+    {
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftBoundByDefault = this._giftBoundByDefault;
+        settings.GmItemChatCommandEnabled = this._gmItemChatCommandEnabled;
+        settings.GiftAutoUnbindDays = Math.Clamp(this._giftAutoUnbindDays, 0, 3650);
+        this._giftAutoUnbindDays = settings.GiftAutoUnbindDays;
+        settings.HostGameAccounts = ParseLogins(this._hostGameAccounts);
+        this._hostGameAccounts = string.Join(", ", settings.HostGameAccounts);
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        HNMO.Interfaces.GiftItemRegistry.RefreshSettings();
+        await this.AuditAsync("gift_settings_save", new { giftBoundByDefault = settings.GiftBoundByDefault, gmItemChatCommandEnabled = settings.GmItemChatCommandEnabled, giftAutoUnbindDays = settings.GiftAutoUnbindDays, hostGameAccounts = settings.HostGameAccounts }).ConfigureAwait(true);
+        this._statusError = false;
+        this._statusMessage = this.L("Saved gift settings.", "Đã lưu cài đặt quà tặng.");
+    }
+
+    private async Task AddDelegate()
+    {
+        if (string.IsNullOrWhiteSpace(this._delegateLogin) || !await this.RequireHostAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var login = this._delegateLogin.Trim();
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, login, StringComparison.OrdinalIgnoreCase));
+        // K3: a delegation always has limits; an empty field takes the default limit, never "unlimited".
+        var rule = new GiftDelegateRule
+        {
+            LoginName = login,
+            GameAccounts = ParseLogins(this._delegateGameAccounts),
+            DailyItemLimit = Math.Max(0, this._delegateDailyItems ?? GiftDelegateRule.DefaultDailyItemLimit),
+            DailyCoinLimit = Math.Max(0, this._delegateDailyCoins ?? GiftDelegateRule.DefaultDailyCoinLimit),
+            DailyZenLimit = Math.Max(0, this._delegateDailyZen ?? GiftDelegateRule.DefaultDailyZenLimit),
+            DailyPointLimit = Math.Max(0, this._delegateDailyPoints ?? GiftDelegateRule.DefaultDailyPointLimit),
+            GrantedBy = this._currentLoginName,
+            GrantedAtUtc = DateTimeOffset.UtcNow,
+        };
+        settings.GiftDelegates.Add(rule);
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        await this.AuditAsync("gift_delegate_grant", new { loginName = login, gameAccounts = rule.GameAccounts, dailyItemLimit = rule.DailyItemLimit, dailyCoinLimit = rule.DailyCoinLimit, dailyZenLimit = rule.DailyZenLimit, dailyPointLimit = rule.DailyPointLimit }).ConfigureAwait(true);
+        this._delegates = settings.GiftDelegates.ToList();
+        this._delegateLogin = string.Empty;
+        this._delegateGameAccounts = string.Empty;
+        this._statusError = false;
+        this._statusMessage = this.L("Delegation updated.", "Đã cập nhật quyền tặng quà.");
+    }
+
+    /// <summary>Splits a comma- or space-separated list of game account logins.</summary>
+    private static List<string> ParseLogins(string? text)
+        => (text ?? string.Empty)
+            .Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private async Task RevokeDelegate(string loginName)
+    {
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var settings = AdminGiftAuthorityService.LoadHostSettings();
+        settings.GiftDelegates.RemoveAll(d => string.Equals(d.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
+        AdminGiftAuthorityService.SaveHostSettings(settings);
+        await this.AuditAsync("gift_delegate_revoke", new { loginName }).ConfigureAwait(true);
+        this._delegates = settings.GiftDelegates.ToList();
+        this._statusError = false;
+        this._statusMessage = this.L("Delegation revoked.", "Đã thu hồi quyền tặng quà.");
+    }
+
+    private async Task UnbindItemAsync()
+    {
+        if (!await this.RequireHostAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(this._unbindSerial.Trim(), out var serial) || serial == Guid.Empty)
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Enter a valid item serial UUID.", "Nhập serial UUID hợp lệ.");
+            return;
+        }
+
+        var reason = this._unbindReason.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("A reason is required to unbind an item.", "Cần nhập lý do để mở khóa vật phẩm.");
+            return;
+        }
+
+        var updated = GiftItemRegistry.Unbind(serial, this._currentLoginName, reason);
+        if (updated is null)
+        {
+            this._statusError = true;
+            this._statusMessage = this.L("Gift item serial not found.", "Không tìm thấy serial vật phẩm quà tặng.");
+            return;
+        }
+
+        await this.AuditAsync("gift_item_unbind", new { serial, reason }).ConfigureAwait(true);
+
+        this._unbindSerial = string.Empty;
+        this._unbindReason = string.Empty;
+        this._statusError = false;
+        this._statusMessage = this.L("Gift item unbound and logged.", "Đã mở khóa vật phẩm và ghi nhật ký.");
     }
 }

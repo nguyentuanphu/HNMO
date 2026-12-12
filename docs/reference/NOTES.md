@@ -204,3 +204,31 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 **`deferred_tcp_pipe` on this PC (late 4 Dec 2026):** it failed three times in a row, also run alone, with SocketException 10054 in `ServerCloseEndsInput`. It also logs "this computer loses the FIN of a half-closed loopback connection … (a network filter)". Earlier the same day it passed when run alone. No branch had changed `client/ClientLibrary` or `client/tests/network`, so treat it as this machine's network stack (VPN or filter), not as a code failure.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
+
+
+## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
+
+Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-feature-gap.csv`. Names below have the vendor prefix stripped.
+
+**Object counts:** S9 367 (main 251, battle database 69, events 19, ranking 26, class-unlock triggers 2); S6.3 288 (main 231, accounts database 10, events 19, ranking 26, triggers 2). No SQL Agent jobs in either suite. The events, ranking and trigger scripts are the same in both.
+
+**Gremory Case (`GremoryCase` table; `GremoryCase_AddItem`, `_GetItemList`, `_CheckUseItem`, `_DeleteItem`):**
+- One row per reward: account, character (null = account-wide), storage type (1 = account-wide, 2 = character), reward source, item fields (id, level, durability, 3 option bytes, excellent, set, socket count, main attribute, Muun evolution type and index), received date and expire date.
+- A reward is identified by item id + a per-storage GUID (the lowest free number in that character's view) + a random 31-bit auth code (1..1,999,999,999, unique in the table).
+- The claim checks those three, then deletes the row. The SQL never checks expiry.
+- A character sees its own rows plus the account rows.
+- 50 rewards per view; adding one more first deletes the oldest by received date.
+- HNMO has no such storage. The web Alt+K window is never filled (`setItems` has no caller).
+
+**Party and guild matching:** in both suites, not only S9. Party-matching listings (and applicants) are deleted when the server starts (a no-argument procedure empties both tables). One listing per leader, one post per guild; an applicant waits on one listing or one guild at a time; joinable = level fits, class fits, fewer than 5 members, no password, same gens. HNMO has no server side; the web window's Post only makes a local listing and says "Posted" (a false success).
+
+**Timed buffs:** the suites keep buff expiry per character (`PeriodBuffInfo`), so seals and elixirs survive logout. HNMO keeps active effects only in memory and clears them when the player leaves the world (`Player.cs:1484`); elixirs last 10 days. Read in code, not yet seen in a game.
+
+**Other facts:**
+- Event inventory: a 1024-byte blob per character; HNMO has none (event items go to the bag).
+- NPC buy-back (S9 only): 5 slots per character, kept 24 h, rebuy at 110 %.
+- Chaos Castle Final gates: round type 1 needs rank 20 or better, type 2 rank 10 or better. Devil Square Final (pairs): type 2 rank 40 or better, type 3 rank 10 or better.
+- Blood Castle and Illusion Temple: 6 entries per character per day in the ranking database; the SQL never resets the count.
+- Battle Core (S9): at most 2 registered characters per account, rejoin blocked 180 s after a cancel.
+- Pentagram rows: position 0 = character, any other position = account-wide.
+- Arca Battle and Chaos Castle Survival now exist in HNMO (S9 events plug-in); `docs/audit/data/s9/diff-events-all.txt` still lists them as missing.

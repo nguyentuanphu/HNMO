@@ -17,4 +17,5 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 /// <param name="MessageVi">The Vietnamese player message.</param>
 /// <param name="Reward">The exact configured reward options.</param>
 /// <param name="ExpiresAtUtc">The optional UTC deadline parsed from Sydney time by the host page.</param>
-public sealed record GiftBoxSendDraft(Guid SendId, GiftBoxAudienceKind Audience, string Logins, int? ActiveDays, string TitleEn, string TitleVi, string MessageEn, string MessageVi, GiftCodeReward Reward, DateTime? ExpiresAtUtc);
+/// <param name="Bound">Optional per-gift bound override (<see langword="null"/> uses host setting default) (K3).</param>
+public sealed record GiftBoxSendDraft(Guid SendId, GiftBoxAudienceKind Audience, string Logins, int? ActiveDays, string TitleEn, string TitleVi, string MessageEn, string MessageVi, GiftCodeReward Reward, DateTime? ExpiresAtUtc, bool? Bound = null);

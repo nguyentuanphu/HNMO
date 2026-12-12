@@ -69,18 +69,45 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             }
 
             using var context = persistence.CreateNewPlayerContext(game);
-            var recipients = frozen ?? await this.ResolveAsync(context, draft, now, token).ConfigureAwait(false);
+            var (recipients, targetCharacterId) = frozen is not null
+                ? (frozen, (Guid?)null)
+                : await this.ResolveWithTargetAsync(context, draft, now, token).ConfigureAwait(false);
             if (recipients.Count == 0)
             {
                 throw new AdminOperationException("No accounts match the reviewed gift audience.", AdminOperationErrorKind.InvalidInput);
             }
 
-            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { draft, reason, recipients }))));
+            var totalItems = draft.Reward.Items.Sum(i => i.Count) * recipients.Count;
+            var totalCoins = draft.Reward.Coins * recipients.Count;
+            var totalZen = (long)draft.Reward.Zen * recipients.Count;
+
+            // K3: the preview only checks who may send; the sent gift (items, coins and zen) counts towards a
+            // delegate's daily limits. Only the host may choose bound or unbound.
+            var permit = apply
+                ? await executor.Gifts.AuthorizeAsync(actor, reason, new GiftAmounts(totalItems, totalCoins, totalZen), token).ConfigureAwait(false)
+                : await executor.Gifts.PreviewAsync(actor, token).ConfigureAwait(false);
+            var isBound = permit.ResolveBound(draft.Bound);
+
+            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { draft, reason, recipients, isBound, targetCharacterId }))));
 
             // The full message and possibly 10,000 identities would exceed the central audit limit.
             // Hash the complete reviewed input; immutable mail rows keep the actual public contents.
-            var arguments = new { draft.SendId, reason, digest, count = recipients.Count };
-            var change = new JsonObject { ["count"] = recipients.Count, ["digest"] = digest, ["alreadyQueued"] = frozen is not null };
+            var arguments = new
+            {
+                draft.SendId,
+                reason,
+                digest,
+                count = recipients.Count,
+                audience = draft.Audience.ToString(),
+                recipient = draft.Audience is GiftBoxAudienceKind.Account or GiftBoxAudienceKind.Character ? draft.Logins.Trim() : $"{recipients.Count} accounts",
+                itemCount = totalItems,
+                coinCount = totalCoins,
+                coinType = draft.Reward.CoinType.ToString(),
+                zen = draft.Reward.Zen,
+                bound = isBound,
+                items = draft.Reward.Items.Select(i => $"{i.Group}:{i.Number}+{i.Level}x{i.Count}").ToArray(),
+            };
+            var change = new JsonObject { ["count"] = recipients.Count, ["digest"] = digest, ["alreadyQueued"] = frozen is not null, ["bound"] = isBound };
             const string operation = "gift_box_send";
             token.ThrowIfCancellationRequested();
             if (!apply)
@@ -110,7 +137,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                     try
                     {
                         token.ThrowIfCancellationRequested();
-                        var count = dispatch.Send(draft.SendId, verified.Id, reason, recipients, draft.TitleEn, draft.TitleVi, draft.MessageEn, draft.MessageVi, draft.Reward, sendNow, draft.ExpiresAtUtc);
+                        var count = dispatch.Send(draft.SendId, verified.Id, reason, recipients, draft.TitleEn, draft.TitleVi, draft.MessageEn, draft.MessageVi, draft.Reward, sendNow, draft.ExpiresAtUtc, isBound, targetCharacterId);
                         this.Record(verified, draft.SendId, reason, count, frozen is null ? "Queued" : "AlreadyQueued");
                         return new JsonObject { ["status"] = frozen is null ? "Queued" : "AlreadyQueued", ["count"] = count, ["sendId"] = draft.SendId.ToString("D") };
                     }
@@ -158,13 +185,30 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
 
     private static bool Text(string? value, int limit) => !string.IsNullOrWhiteSpace(value) && value.Length <= limit && !value.Any(character => char.IsControl(character) && character is not '\r' and not '\n' and not '\t');
 
-    private async ValueTask<IReadOnlyList<Guid>> ResolveAsync(IPlayerContext context, GiftBoxSendDraft draft, DateTime now, CancellationToken token)
+    private async ValueTask<(IReadOnlyList<Guid> Recipients, Guid? TargetCharacterId)> ResolveWithTargetAsync(IPlayerContext context, GiftBoxSendDraft draft, DateTime now, CancellationToken token)
     {
         var online = draft.ActiveDays is null ? new Dictionary<string, byte>() : await login.GetSnapshotAsync().AsTask().WaitAsync(token).ConfigureAwait(false);
         var observed = draft.ActiveDays is null ? new Dictionary<Guid, DateTime>() : new GiftBoxActivity(this.Rows).Read();
         var accounts = new List<GiftBoxRecipient>();
+        Guid? targetCharacterId = null;
         void Add(HNMO.DataModel.Entities.Account account) => accounts.Add(new(account.GetId(), account.LoginName, observed.TryGetValue(account.GetId(), out var last) ? last : null, online.ContainsKey(account.LoginName)));
-        if (draft.Audience is GiftBoxAudienceKind.Account or GiftBoxAudienceKind.List)
+        if (draft.Audience == GiftBoxAudienceKind.Character)
+        {
+            var charName = draft.Logins.Trim();
+            if (charName.Length is < 1 or > 10 || charName.Any(character => character is < '!' or > '~'))
+            {
+                throw new AdminOperationException("Supply one exact character name.", AdminOperationErrorKind.InvalidInput);
+            }
+
+            var account = await context.GetAccountByCharacterNameAsync(charName, token).ConfigureAwait(false)
+                ?? throw new AdminOperationException("The reviewed character does not exist.", AdminOperationErrorKind.InvalidInput);
+            var character = account.Characters.FirstOrDefault(c => string.Equals(c.Name, charName, StringComparison.Ordinal))
+                ?? account.Characters.FirstOrDefault(c => string.Equals(c.Name, charName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new AdminOperationException("The reviewed character does not exist.", AdminOperationErrorKind.InvalidInput);
+            targetCharacterId = character.GetId();
+            Add(account);
+        }
+        else if (draft.Audience is GiftBoxAudienceKind.Account or GiftBoxAudienceKind.List)
         {
             var requested = draft.Audience == GiftBoxAudienceKind.Account ? new[] { draft.Logins.Trim() }
                 : draft.Logins.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
@@ -197,7 +241,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             }
         }
 
-        return GiftBoxAudience.Resolve(accounts, null, draft.ActiveDays, now).Select(account => account.AccountId).ToArray();
+        return (GiftBoxAudience.Resolve(accounts, null, draft.ActiveDays, now).Select(account => account.AccountId).ToArray(), targetCharacterId);
     }
 
     private void Record(AdminActor actor, Guid sendId, string reason, int count, string status)

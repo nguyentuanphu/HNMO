@@ -45,7 +45,7 @@ public class DropItemAction
             return;
         }
 
-        if (item.Definition is { IsDroppable: false })
+        if (item.Definition is { IsDroppable: false } || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
         {
             player.Logger.LogWarning(
                 "Player {0} tried to drop {1}, which its item definition doesn't allow. The client item data may differ from the server.",

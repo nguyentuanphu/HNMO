@@ -127,13 +127,22 @@ public partial class CashShopCoins : ComponentBase
             var coinType = this._input.CoinType;
             var amount = this._input.Amount;
             var coinCaption = CashShopCoinCaption.Get(coinType);
+
+            // K3: adding coins, or setting a balance (which can raise it), is for the host or a delegated admin only.
+            // Setting a balance counts its full target towards a delegate's daily coin limit.
+            if (this._input.SetBalance || amount > 0)
+            {
+                var caller = await this.Executor.RequireAsync(AdminRoles.CashShop, default).ConfigureAwait(true);
+                await this.Executor.Gifts.AuthorizeAsync(caller, this._input.Reason, 0, Math.Max(0, amount)).ConfigureAwait(true);
+            }
+
             (CashShopCoinGrantStatus? Status, int Amount) outcome;
             if (this._input.SetBalance)
             {
                 outcome = await this.Executor.ExecuteAsync(
                     AdminRoles.CashShop,
                     "cashshop_set_balance",
-                    new { this.LoginName, coinType, balance = amount, this._input.Reason },
+                    new { this.LoginName, coinType, balance = amount, this._input.Reason, itemCount = 0, coinCount = Math.Max(0, amount) },
                     actor => this.CoinService.SetBalanceAsync(this.LoginName, coinType, amount, this._input.Reason, actor.Name),
                     default,
                     value => value.Status is null or CashShopCoinGrantStatus.Created).ConfigureAwait(true);
@@ -143,7 +152,7 @@ public partial class CashShopCoins : ComponentBase
                 var status = await this.Executor.ExecuteAsync(
                     AdminRoles.CashShop,
                     "cashshop_grant",
-                    new { this.LoginName, coinType, amount, this._input.Reason },
+                    new { this.LoginName, coinType, amount, this._input.Reason, itemCount = 0, coinCount = Math.Max(0, amount) },
                     async actor =>
                     {
                         var result = await this.CoinService.GrantAsync(this.LoginName, coinType, amount, this._input.Reason, null, actor.Name).ConfigureAwait(false);

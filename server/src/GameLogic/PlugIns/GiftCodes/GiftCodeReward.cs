@@ -27,6 +27,15 @@ public class GiftCodeReward
     /// <summary>Gets or sets the items.</summary>
     public List<GiftCodeItem> Items { get; set; } = new();
 
+    /// <summary>Gets or sets an optional per-gift bound override (<see langword="null"/> uses host setting default) (K3).</summary>
+    public bool? Bound { get; set; }
+
+    /// <summary>Gets or sets the admin login name who created this gift reward (K3).</summary>
+    public string? GrantedBy { get; set; }
+
+    /// <summary>Gets or sets the operational reason (K3).</summary>
+    public string? Reason { get; set; }
+
     /// <summary>Gets a value indicating whether the reward gives nothing.</summary>
     [JsonIgnore]
     public bool IsEmpty => this.Coins <= 0 && !this.HasGoods;

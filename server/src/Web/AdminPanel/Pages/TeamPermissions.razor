@@ -1,4 +1,5 @@
 @page "/team"
+@using HNMO.Interfaces
 @using HNMO.Persistence.AdminAuth
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
@@ -65,6 +66,129 @@
         </tbody>
     </table>
 }
+
+<section class="card mt-4" id="team-gift-authority">
+    <div class="card-header py-2"><strong>@L("Gift Authority, Bound Items & Limits", "Quyền tặng quà, khóa vật phẩm & giới hạn")</strong></div>
+    <div class="card-body">
+        @if (!this._isCurrentHost)
+        {
+            <p class="text-muted small mb-0">@L("Only the host account can change gift permissions, daily limits, or gift defaults.", "Chỉ tài khoản chủ máy chủ mới có thể thay đổi quyền tặng quà, giới hạn ngày và mặc định khóa.")</p>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap gap-4 mb-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="k3-bound-default" @bind="this._giftBoundByDefault" />
+                    <label class="form-check-label small" for="k3-bound-default">@L("Bind gift items by default", "Khóa vật phẩm quà tặng theo mặc định")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
+                    <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-auto-unbind-days">@L("Auto-unbind after (days, 0 = never)", "Tự mở khóa sau (ngày, 0 = không bao giờ)")</label>
+                    <input class="form-control form-control-sm" style="width:6rem" type="number" min="0" max="3650" id="k3-auto-unbind-days"
+                           title="@L("Days from the gift after which a bound gift item becomes tradable. It keeps its gift trace.", "Số ngày kể từ khi tặng để vật phẩm quà tặng đã khóa được giao dịch. Vật phẩm vẫn giữ dấu vết quà tặng.")"
+                           @bind="this._giftAutoUnbindDays" />
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-host-game-accounts">@L("Host game accounts", "Tài khoản game của host")</label>
+                    <input class="form-control form-control-sm" style="width:14rem" id="k3-host-game-accounts"
+                           title="@L("Game account logins, separated by commas, that act as the host for GM commands in the game. A game account is never matched to an admin login.", "Tên tài khoản game, cách nhau bằng dấu phẩy, được làm host khi dùng lệnh GM trong game. Tài khoản game không bao giờ được so với tên đăng nhập admin.")"
+                           @bind="this._hostGameAccounts" />
+                </div>
+                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
+                        title="@L("Save default gift binding, auto-unbind days, host game accounts and GM /item command settings.", "Lưu cài đặt mặc định khóa quà, số ngày tự mở khóa, tài khoản game của host và lệnh chat /item.")"
+                        @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
+            </div>
+
+            <h3 class="h6">@L("Delegated Admins", "Admin được ủy quyền tặng quà")</h3>
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-login">@L("Admin login", "Tên đăng nhập")</label>
+                    <input id="k3-delegate-login" class="form-control form-control-sm" @bind="this._delegateLogin" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-game-accounts">@L("Game accounts", "Tài khoản game")</label>
+                    <input id="k3-delegate-game-accounts" class="form-control form-control-sm"
+                           title="@L("Game account logins, separated by commas, that act as this admin for GM commands in the game.", "Tên tài khoản game, cách nhau bằng dấu phẩy, dùng quyền của admin này khi gõ lệnh GM trong game.")"
+                           @bind="this._delegateGameAccounts" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-items">@L($"Items/day (empty = {GiftDelegateRule.DefaultDailyItemLimit})", $"Món/ngày (trống = {GiftDelegateRule.DefaultDailyItemLimit})")</label>
+                    <input id="k3-delegate-items" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyItems" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-coins">@L($"Coins/day (empty = {GiftDelegateRule.DefaultDailyCoinLimit})", $"Xu/ngày (trống = {GiftDelegateRule.DefaultDailyCoinLimit})")</label>
+                    <input id="k3-delegate-coins" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyCoins" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-zen">@L($"Zen/day (empty = {GiftDelegateRule.DefaultDailyZenLimit})", $"Zen/ngày (trống = {GiftDelegateRule.DefaultDailyZenLimit})")</label>
+                    <input id="k3-delegate-zen" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyZen" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label form-label-sm" for="k3-delegate-points">@L("Points/day", "Điểm/ngày")</label>
+                    <input id="k3-delegate-points" type="number" min="0" class="form-control form-control-sm"
+                           title="@L($"Empty = {GiftDelegateRule.DefaultDailyPointLimit}", $"Trống = {GiftDelegateRule.DefaultDailyPointLimit}")"
+                           @bind="this._delegateDailyPoints" />
+                </div>
+                <div class="col-md-1">
+                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm"
+                            title="@L("Grant or update gift authority and daily limits for an admin.", "Cấp hoặc cập nhật quyền tặng quà và giới hạn ngày cho admin.")"
+                            @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
+                </div>
+            </div>
+
+            @if (this._delegates.Count > 0)
+            {
+                <table class="table table-sm align-middle mb-3" id="k3-delegates-table">
+                    <thead>
+                        <tr>
+                            <th>@L("Login", "Tài khoản")</th>
+                            <th>@L("Game accounts", "Tài khoản game")</th>
+                            <th>@L("Daily Items", "Món/ngày")</th>
+                            <th>@L("Daily Coins", "Xu/ngày")</th>
+                            <th>@L("Daily Zen", "Zen/ngày")</th>
+                            <th>@L("Daily Points", "Điểm/ngày")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in this._delegates)
+                        {
+                            <tr>
+                                <td>@d.LoginName</td>
+                                <td>@string.Join(", ", d.GameAccounts)</td>
+                                <td>@(d.DailyItemLimit ?? GiftDelegateRule.DefaultDailyItemLimit)</td>
+                                <td>@(d.DailyCoinLimit ?? GiftDelegateRule.DefaultDailyCoinLimit)</td>
+                                <td>@(d.DailyZenLimit ?? GiftDelegateRule.DefaultDailyZenLimit)</td>
+                                <td>@(d.DailyPointLimit ?? GiftDelegateRule.DefaultDailyPointLimit)</td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this admin's gift authority.", "Thu hồi quyền tặng quà của admin này.")" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3 class="h6 mt-2">@L("Unbind a Bound Gift Item", "Mở khóa vật phẩm quà tặng")</h3>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label form-label-sm" for="k3-unbind-serial">@L("Item serial (UUID)", "Serial vật phẩm (UUID)")</label>
+                    <input id="k3-unbind-serial" class="form-control form-control-sm" @bind="this._unbindSerial" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label form-label-sm" for="k3-unbind-reason">@L("Reason (required)", "Lý do mở khóa (bắt buộc)")</label>
+                    <input id="k3-unbind-reason" class="form-control form-control-sm" @bind="this._unbindReason" />
+                </div>
+                <div class="col-md-3">
+                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm"
+                            title="@L("Unbind a bound gift item so it can be traded or sold (audited).", "Mở khóa vật phẩm quà tặng để có thể giao dịch hoặc bán (có ghi kiểm toán).") "
+                            @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
+                </div>
+            </div>
+        }
+    </div>
+</section>
 else if (this._tab == "roles")
 {
     <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
@@ -163,3 +287,126 @@ else
         </tbody>
     </table>
 }
+
+<section class="card mt-4" id="team-gift-authority">
+    <div class="card-header py-2"><strong>@L("Gift Authority, Bound Items & Limits", "Quyền tặng quà, khóa vật phẩm & giới hạn")</strong></div>
+    <div class="card-body">
+        @if (!this._isCurrentHost)
+        {
+            <p class="text-muted small mb-0">@L("Only the host account can change gift permissions, daily limits, or gift defaults.", "Chỉ tài khoản chủ máy chủ mới có thể thay đổi quyền tặng quà, giới hạn ngày và mặc định khóa.")</p>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap gap-4 mb-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="k3-bound-default" @bind="this._giftBoundByDefault" />
+                    <label class="form-check-label small" for="k3-bound-default">@L("Bind gift items by default", "Khóa vật phẩm quà tặng theo mặc định")</label>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="k3-gm-item-cmd" @bind="this._gmItemChatCommandEnabled" />
+                    <label class="form-check-label small" for="k3-gm-item-cmd">@L("Enable GM /item chat command", "Bật lệnh chat /item của GM")</label>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-auto-unbind-days">@L("Auto-unbind after (days, 0 = never)", "Tự mở khóa sau (ngày, 0 = không bao giờ)")</label>
+                    <input class="form-control form-control-sm" style="width:6rem" type="number" min="0" max="3650" id="k3-auto-unbind-days"
+                           title="@L("Days from the gift after which a bound gift item becomes tradable. It keeps its gift trace.", "Số ngày kể từ khi tặng để vật phẩm quà tặng đã khóa được giao dịch. Vật phẩm vẫn giữ dấu vết quà tặng.")"
+                           @bind="this._giftAutoUnbindDays" />
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small mb-0" for="k3-host-game-accounts">@L("Host game accounts", "Tài khoản game của host")</label>
+                    <input class="form-control form-control-sm" style="width:14rem" id="k3-host-game-accounts"
+                           title="@L("Game account logins, separated by commas, that act as the host for GM commands in the game. A game account is never matched to an admin login.", "Tên tài khoản game, cách nhau bằng dấu phẩy, được làm host khi dùng lệnh GM trong game. Tài khoản game không bao giờ được so với tên đăng nhập admin.")"
+                           @bind="this._hostGameAccounts" />
+                </div>
+                <button type="button" id="k3-save-gift-settings" class="btn btn-primary btn-sm"
+                        title="@L("Save default gift binding, auto-unbind days, host game accounts and GM /item command settings.", "Lưu cài đặt mặc định khóa quà, số ngày tự mở khóa, tài khoản game của host và lệnh chat /item.")"
+                        @onclick="this.SaveGiftSettings">@L("Save settings", "Lưu cài đặt")</button>
+            </div>
+
+            <h3 class="h6">@L("Delegated Admins", "Admin được ủy quyền tặng quà")</h3>
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-login">@L("Admin login", "Tên đăng nhập")</label>
+                    <input id="k3-delegate-login" class="form-control form-control-sm" @bind="this._delegateLogin" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-game-accounts">@L("Game accounts", "Tài khoản game")</label>
+                    <input id="k3-delegate-game-accounts" class="form-control form-control-sm"
+                           title="@L("Game account logins, separated by commas, that act as this admin for GM commands in the game.", "Tên tài khoản game, cách nhau bằng dấu phẩy, dùng quyền của admin này khi gõ lệnh GM trong game.")"
+                           @bind="this._delegateGameAccounts" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-items">@L($"Items/day (empty = {GiftDelegateRule.DefaultDailyItemLimit})", $"Món/ngày (trống = {GiftDelegateRule.DefaultDailyItemLimit})")</label>
+                    <input id="k3-delegate-items" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyItems" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-coins">@L($"Coins/day (empty = {GiftDelegateRule.DefaultDailyCoinLimit})", $"Xu/ngày (trống = {GiftDelegateRule.DefaultDailyCoinLimit})")</label>
+                    <input id="k3-delegate-coins" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyCoins" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label form-label-sm" for="k3-delegate-zen">@L($"Zen/day (empty = {GiftDelegateRule.DefaultDailyZenLimit})", $"Zen/ngày (trống = {GiftDelegateRule.DefaultDailyZenLimit})")</label>
+                    <input id="k3-delegate-zen" type="number" min="0" class="form-control form-control-sm" @bind="this._delegateDailyZen" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label form-label-sm" for="k3-delegate-points">@L("Points/day", "Điểm/ngày")</label>
+                    <input id="k3-delegate-points" type="number" min="0" class="form-control form-control-sm"
+                           title="@L($"Empty = {GiftDelegateRule.DefaultDailyPointLimit}", $"Trống = {GiftDelegateRule.DefaultDailyPointLimit}")"
+                           @bind="this._delegateDailyPoints" />
+                </div>
+                <div class="col-md-1">
+                    <button type="button" id="k3-add-delegate" class="btn btn-outline-primary btn-sm"
+                            title="@L("Grant or update gift authority and daily limits for an admin.", "Cấp hoặc cập nhật quyền tặng quà và giới hạn ngày cho admin.")"
+                            @onclick="this.AddDelegate">@L("Grant / Update", "Cấp / Cập nhật")</button>
+                </div>
+            </div>
+
+            @if (this._delegates.Count > 0)
+            {
+                <table class="table table-sm align-middle mb-3" id="k3-delegates-table">
+                    <thead>
+                        <tr>
+                            <th>@L("Login", "Tài khoản")</th>
+                            <th>@L("Game accounts", "Tài khoản game")</th>
+                            <th>@L("Daily Items", "Món/ngày")</th>
+                            <th>@L("Daily Coins", "Xu/ngày")</th>
+                            <th>@L("Daily Zen", "Zen/ngày")</th>
+                            <th>@L("Daily Points", "Điểm/ngày")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in this._delegates)
+                        {
+                            <tr>
+                                <td>@d.LoginName</td>
+                                <td>@string.Join(", ", d.GameAccounts)</td>
+                                <td>@(d.DailyItemLimit ?? GiftDelegateRule.DefaultDailyItemLimit)</td>
+                                <td>@(d.DailyCoinLimit ?? GiftDelegateRule.DefaultDailyCoinLimit)</td>
+                                <td>@(d.DailyZenLimit ?? GiftDelegateRule.DefaultDailyZenLimit)</td>
+                                <td>@(d.DailyPointLimit ?? GiftDelegateRule.DefaultDailyPointLimit)</td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@L("Revoke this admin's gift authority.", "Thu hồi quyền tặng quà của admin này.")" @onclick="() => this.RevokeDelegate(d.LoginName)">@L("Revoke", "Thu hồi")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <h3 class="h6 mt-2">@L("Unbind a Bound Gift Item", "Mở khóa vật phẩm quà tặng")</h3>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label form-label-sm" for="k3-unbind-serial">@L("Item serial (UUID)", "Serial vật phẩm (UUID)")</label>
+                    <input id="k3-unbind-serial" class="form-control form-control-sm" @bind="this._unbindSerial" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label form-label-sm" for="k3-unbind-reason">@L("Reason (required)", "Lý do mở khóa (bắt buộc)")</label>
+                    <input id="k3-unbind-reason" class="form-control form-control-sm" @bind="this._unbindReason" />
+                </div>
+                <div class="col-md-3">
+                    <button type="button" id="k3-unbind-btn" class="btn btn-outline-warning btn-sm"
+                            title="@L("Unbind a bound gift item so it can be traded or sold (audited).", "Mở khóa vật phẩm quà tặng để có thể giao dịch hoặc bán (có ghi kiểm toán).") "
+                            @onclick="this.UnbindItemAsync">@L("Unbind item", "Mở khóa")</button>
+                </div>
+            </div>
+        }
+    </div>
+</section>

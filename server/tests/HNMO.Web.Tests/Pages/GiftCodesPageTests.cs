@@ -74,6 +74,7 @@ public sealed class GiftCodesPageTests
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(source.Object);
         this._context.Services.AddSingleton(writes);
+        this._context.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
         this._context.Services.AddSingleton(Mock.Of<ILogger<GiftCodes>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();

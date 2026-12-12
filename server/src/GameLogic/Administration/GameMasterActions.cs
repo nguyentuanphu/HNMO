@@ -98,11 +98,23 @@ public static class GameMasterActions
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, specification);
-        temporary.EnsureSerial();
+        var serial = temporary.EnsureSerial();
         if (inventory.CheckInvSpace(temporary) is not { } slot)
         {
             return new(false, "The live inventory has no free rectangle for this item. Free space first.");
         }
+
+        // K3: the tag is written before the item exists, so a gift is never in the bag without its tag (tradable).
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
+        GiftItemRegistry.Register(new GiftItemTag(
+            serial,
+            IsGift: true,
+            IsBound: specification.Bound ?? hostSettings.GiftBoundByDefault,
+            GiftId: Guid.NewGuid(),
+            Source: "AdminPanelGiveItem",
+            GrantedBy: string.IsNullOrWhiteSpace(specification.GrantedBy) ? "unknown" : specification.GrantedBy,
+            Reason: specification.GrantReason ?? string.Empty,
+            CreatedAtUtc: DateTimeOffset.UtcNow));
 
         // Persist in the player's own context, including extension slots. Never save through an offline context.
         var item = temporary.MakePersistent(player.PersistenceContext);

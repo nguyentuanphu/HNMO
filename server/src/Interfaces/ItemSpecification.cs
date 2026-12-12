@@ -14,4 +14,14 @@ namespace HNMO.Interfaces;
 /// <param name="ExcellentOptions">The excellent option bit mask.</param>
 /// <param name="AncientSet">The ancient set discriminator, or zero.</param>
 /// <param name="AncientBonusLevel">The ancient bonus level.</param>
-public sealed record ItemSpecification(byte Group, short Number, byte Level = 0, bool Skill = false, bool Luck = false, byte OptionLevel = 0, byte ExcellentOptions = 0, byte AncientSet = 0, byte AncientBonusLevel = 1);
+public sealed record ItemSpecification(byte Group, short Number, byte Level = 0, bool Skill = false, bool Luck = false, byte OptionLevel = 0, byte ExcellentOptions = 0, byte AncientSet = 0, byte AncientBonusLevel = 1)
+{
+    /// <summary>Gets the admin login that gives this item (K3 trace). Set by the server, never by the requester.</summary>
+    public string? GrantedBy { get; init; }
+
+    /// <summary>Gets the reason entered with the gift (K3 trace).</summary>
+    public string? GrantReason { get; init; }
+
+    /// <summary>Gets whether the given item is bound (K3); <see langword="null"/> uses the host default.</summary>
+    public bool? Bound { get; init; }
+}

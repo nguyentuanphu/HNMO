@@ -808,6 +808,12 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
+            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            {
+                await this.SendStateAsync(player, true, "Bound gift items cannot be placed in escrow.", "Vật phẩm quà tặng đã khóa không thể ký gửi.", true).ConfigureAwait(false);
+                return;
+            }
+
             if (await RefuseCooldownItemAsync(player, item).ConfigureAwait(false))
             {
                 return;
