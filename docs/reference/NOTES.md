@@ -204,3 +204,9 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 **`deferred_tcp_pipe` on this PC (late 4 Dec 2026):** it failed three times in a row, also run alone, with SocketException 10054 in `ServerCloseEndsInput`. It also logs "this computer loses the FIN of a half-closed loopback connection … (a network filter)". Earlier the same day it passed when run alone. No branch had changed `client/ClientLibrary` or `client/tests/network`, so treat it as this machine's network stack (VPN or filter), not as a code failure.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
+
+**K4 item trace tables (12 Dec 2026, PR #568):** the startup shared-schema step (`PostgresBootstrap.EnsureSharedSchemaAsync`, under the bootstrap advisory lock) creates `hnmo.item_origin` (one row per serial, first origin wins), `hnmo.item_trace_event` (moves of valuable items) and `hnmo.item_trace_meta` (key `baseline_utc`: when tracking started on this database). Items that existed at that time get one `PreK4` origin, so the daily scan doesn't report them.
+
+**EF item and owner tables (checked on a fresh PostgreSQL with all migrations):** `data."Item"` has `"Id"`, `"Serial"` (uuid, nullable), `"Level"`, `"ItemStorageId"`, `"DefinitionId"`; `config."ItemDefinition"` has `"Group"`, `"Number"`, `"Name"`; `data."Character"` has `"InventoryId"`, `"Name"`, `"AccountId"`; `data."Account"` has `"LoginName"`, `"VaultId"`. PostgreSQL has no `max(uuid)`, so paging by item id uses keyset (`WHERE "Id" > @after ORDER BY "Id"`).
+
+**Market keeps the real item:** a market listing holds the real item (`HeldItems`), so the item's serial survives listing, cancel and sale. The K4 market moves use that serial.
