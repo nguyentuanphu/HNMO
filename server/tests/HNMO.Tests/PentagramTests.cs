@@ -465,6 +465,76 @@ public class PentagramTests
         Assert.That(player.Money, Is.EqualTo(money - PentagramData.LevelUpZen(configuration, 5)));
     }
 
+    /// <summary>
+    /// K3: a bound errtel put into a pentagram makes the pentagram bound, and the errtel taken out again is bound; an
+    /// unbound errtel leaves both free.
+    /// </summary>
+    /// <param name="bound">Whether the errtel is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundErrtelBindsThePentagramAndComesOutBoundAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (player, _, definitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+            await AddAsync(player, definitions.Pentagram, FirstBagSlot, PentagramElement.Water).ConfigureAwait(false);
+            var errtel = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Water).ConfigureAwait(false);
+            Pentagram.WriteErrtel(errtel, new ErrtelInfo(221, PentagramElement.Water, [(0, 2)]));
+            if (bound)
+            {
+                BindForTest(errtel);
+            }
+
+            Assert.That(await PentagramActions.EquipAsync(player, FirstBagSlot).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            Assert.That(await PentagramActions.AttachErrtelAsync(player, (byte)(FirstBagSlot + 3), 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(Pentagram.Worn(player)!.Serial), Is.EqualTo(bound), "the pentagram");
+
+            PentagramActions.NextRandom = _ => 0;
+            Assert.That(await PentagramActions.RemoveErrtelAsync(player, 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            var back = player.Inventory!.Items.Single(i => i.Definition == definitions.Anger);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(back.Serial), Is.EqualTo(bound), "the errtel taken out");
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K3: a bound second errtel used in a rank-up binds the ranked-up errtel; an unbound one doesn't.</summary>
+    /// <param name="bound">Whether the second errtel is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundSecondErrtelBindsTheRankedUpErrtelAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var (player, _, definitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+            var first = await AddAsync(player, definitions.Anger, FirstBagSlot, PentagramElement.Wind).ConfigureAwait(false);
+            Pentagram.WriteErrtel(first, new ErrtelInfo(221, PentagramElement.Wind, [(0, 4)]));
+            var second = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Wind).ConfigureAwait(false);
+            Pentagram.WriteErrtel(second, new ErrtelInfo(221, PentagramElement.Wind, [(0, 0)]));
+            if (bound)
+            {
+                BindForTest(second);
+            }
+
+            PentagramActions.NextRandom = _ => 0;
+            Assert.That(await PentagramActions.RankUpErrtelAsync(player, FirstBagSlot, (byte)(FirstBagSlot + 3)).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(first.Serial), Is.EqualTo(bound));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static void BindForTest(Item item)
+        => HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+
     private static void Wear(Player player, PentagramElement element, params ErrtelInfo[] errtels)
     {
         var inventory = player.SelectedCharacter!.Inventory!;

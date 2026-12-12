@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -130,6 +131,10 @@ public static class PentagramActions
             var before = pentagram.PentagramErrtels;
             slots[slotIndex] = info;
             Pentagram.WriteSlots(pentagram, slots);
+
+            // K3: a bound errtel makes the pentagram that holds it bound. Bound before the save, so a crash can't leave
+            // a saved pentagram without its tag (a failed save leaves it bound, which only errs on the safe side).
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([errtel]), [pentagram], "ErrtelAttach");
             await player.Inventory.RemoveItemAsync(errtel).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(errtel).ConfigureAwait(false);
             if (!await SaveAsync(player).ConfigureAwait(false))
@@ -202,6 +207,9 @@ public static class PentagramActions
             errtel.Definition = definition;
             errtel.Durability = 1;
             Pentagram.WriteErrtel(errtel, info);
+
+            // K3: the slot keeps no serial of its own, so an errtel taken out of a bound pentagram is bound.
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([pentagram]), [errtel], "ErrtelExtract");
             if (player.Inventory?.CheckInvSpace(errtel) is not { } freeSlot)
             {
                 await player.PersistenceContext.DeleteAsync(errtel).ConfigureAwait(false);
@@ -385,6 +393,8 @@ public static class PentagramActions
                 Pentagram.WriteErrtel(errtel, info with { Options = [.. info.Options, (chosen.Index, (byte)0)] });
             }
 
+            // K3: a bound second errtel goes into the first one (a mix), so the first one becomes bound.
+            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([second]), [errtel], "ErrtelRankUp");
             var secondSlot = second.ItemSlot;
             await player.Inventory.RemoveItemAsync(second).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(second).ConfigureAwait(false);
