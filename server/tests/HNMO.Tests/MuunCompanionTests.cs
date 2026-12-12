@@ -670,6 +670,132 @@ public class MuunCompanionTests
 
     private static bool LastEvent(Player player, string name) => LastState(player).GetProperty("event").GetProperty(name).GetBoolean();
 
+    /// <summary>K3: bound Wizardry Stones make a bound Muun and bound Evolution Stones; free stones make free ones.</summary>
+    /// <param name="bound">Whether the stones are bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BoundWizardryStonesMakeABoundMuunAsync(bool bound)
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync(exchange: true).ConfigureAwait(false);
+            var stones = await AddAsync(player, MuunCompanion.WizardryStoneNumber, FirstBagSlot, level: 0).ConfigureAwait(false);
+            stones.Durability = 5;
+            BindIf(bound, stones);
+
+            await plugIn.Muuns.ExchangeAsync(player, 0).ConfigureAwait(false);
+
+            var muun = player.Inventory!.Items.Single(i => i.Definition?.Number == 280);
+            var evolution = player.Inventory.Items.Single(i => i.Definition?.Number == MuunCompanion.EvolutionStoneNumber);
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(muun.Serial), Is.EqualTo(bound));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(evolution.Serial), Is.EqualTo(bound));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>K3: a bound Evolution Stone makes the evolved Muun bound.</summary>
+    /// <param name="bound">Whether the stone is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundEvolutionStoneMakesABoundEvolvedMuunAsync(bool bound)
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+            var luki = await AddAsync(player, 212, FirstBagSlot, level: 4).ConfigureAwait(false);
+            var stone = await AddAsync(player, MuunCompanion.EvolutionStoneNumber, (byte)(FirstBagSlot + 3), level: 0).ConfigureAwait(false);
+            BindIf(bound, stone);
+            await plugIn.Muuns.EquipAsync(player, luki.ItemSlot).ConfigureAwait(false);
+
+            await plugIn.Muuns.EvolveAsync(player).ConfigureAwait(false);
+
+            var evolved = player.Inventory!.GetItem(luki.ItemSlot);
+            Assert.That(evolved?.Definition?.Number, Is.EqualTo((short)213));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(evolved!.Serial), Is.EqualTo(bound));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>K3: a bound duplicate fed to the active Muun makes it bound.</summary>
+    /// <param name="bound">Whether the duplicate is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FeedingABoundDuplicateBindsTheActiveMuunAsync(bool bound)
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync().ConfigureAwait(false);
+            var active = await AddAsync(player, 212, FirstBagSlot, level: 1).ConfigureAwait(false);
+            var dup = await AddAsync(player, 212, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+            BindIf(bound, dup);
+            await plugIn.Muuns.EquipAsync(player, active.ItemSlot).ConfigureAwait(false);
+
+            await plugIn.Muuns.FeedDuplicateAsync(player, dup.ItemSlot).ConfigureAwait(false);
+
+            Assert.That(active.Level, Is.EqualTo(2));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(active.Serial), Is.EqualTo(bound));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: energy from a bound Muun binds the Muun it levels up; once that energy is spent, energy from a free Muun
+    /// levels up another Muun without binding it.
+    /// </summary>
+    /// <param name="bound">Whether the converted Muun is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task EnergyFromABoundMuunBindsTheMuunItLevelsAsync(bool bound)
+    {
+        await WithCleanTagsAsync(async () =>
+        {
+            var (plugIn, player) = await this.CreateAsync(levelUpCost: 2).ConfigureAwait(false);
+            var luki = await AddAsync(player, 212, FirstBagSlot, level: 1).ConfigureAwait(false);
+            var tony = await AddAsync(player, 214, (byte)(FirstBagSlot + 1), level: 1).ConfigureAwait(false);
+            var converter = await AddAsync(player, MuunCompanion.EnergyConverterNumber, (byte)(FirstBagSlot + 2), level: 0).ConfigureAwait(false);
+            converter.Durability = 2;
+            BindIf(bound, tony);
+            await plugIn.Muuns.EquipAsync(player, luki.ItemSlot).ConfigureAwait(false);
+
+            await plugIn.Muuns.ConvertAsync(player, tony.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.LevelUpAsync(player).ConfigureAwait(false);
+            await plugIn.Muuns.LevelUpAsync(player).ConfigureAwait(false);
+            Assert.That(plugIn.Muuns.LoadState(player).Energy, Is.EqualTo(0), "all the energy is spent");
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(luki.Serial), Is.EqualTo(bound));
+
+            // A second, free Muun is converted; it levels up another active Muun, which stays free.
+            var free = await AddAsync(player, 214, (byte)(FirstBagSlot + 4), level: 1).ConfigureAwait(false);
+            var other = await AddAsync(player, 212, (byte)(FirstBagSlot + 5), level: 1).ConfigureAwait(false);
+            await plugIn.Muuns.EquipAsync(player, other.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.ConvertAsync(player, free.ItemSlot).ConfigureAwait(false);
+            await plugIn.Muuns.LevelUpAsync(player).ConfigureAwait(false);
+            Assert.That(other.Level, Is.EqualTo(2));
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(other.Serial), Is.False);
+        }).ConfigureAwait(false);
+    }
+
+    private static async Task WithCleanTagsAsync(Func<Task> test)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            await test().ConfigureAwait(false);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static void BindIf(bool bound, Item item)
+    {
+        if (bound)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+        }
+    }
+
     private static async Task<Item> AddAsync(Player player, short number, byte slot, byte level)
     {
         var definition = player.GameContext.Configuration.Items.First(d => d.Group == MuunCompanion.MuunGroup && d.Number == number);
