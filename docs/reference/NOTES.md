@@ -373,6 +373,16 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (bound items, review round 7)
+
+Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 6; with the fixes reverted, 9 of the 11 bound-payout test cases tried failed (the 2 that passed cover paths the fixes don't touch).
+- MF-D: a claim's end is now three-way (`GiveOutcome`: Given, NotGiven, Unknown). The mark is lifted only when it is certain nothing was given. These keep the mark: the commit's outcome can't be read (`AssetOperationCommitter.CommitAsync` returns null), the account's operations wait (`IsUncertain`), a jewel refund's outcome is unknown, part of the delivery was given already, or an error came after the give. A kept mark counts as claimed for the bound check, so the buyer's claim freezes the sale with nothing refunded. Before, the payout was unmarked and a 1,000 Zen sale paid out 1,900.
+- SF-A: a mark left by a claim that stopped is settled first by its receipts (`escrow:claim-goods:<id>` and, for jewels, `escrow:refund:claim:<id>`; market `market:zen-payout:<id>`). When all are written, the payout is closed as given (`RecordStaleClaimGiven`, `RecordStaleZenPaid`), and a frozen sale records it as claimed by the seller (`BoundPayoutClaimedBy`, `MarketBoundAlert.PayoutClaimedBy`) instead of freezing it. When none is written, the payout of a frozen sale is frozen for the admin as before. When the database can't tell, it waits.
+- SF-B: while the alert is open, the goods don't go back to an account that has the payout by its own claim, or that got the coins at the sale (`BoundAdminResult.ClaimedByThem`, with its own toast). After the admin marks the alert settled, they can. A release with nothing frozen because the seller's claim paid it gives AlreadyDone, with an "already paid by claim" toast; the admin page shows a badge for it.
+- Records from before `PayoutReleasedTo` was kept: a released payout with no login counts as released to the seller.
+- `PayoutClaims` (the running claims) assumes one process per state file: each season has its own escrow and market files, and its admin panel runs in the same process. An admin panel hosted on its own against the same files is not supported.
+- Test hook: `EscrowContractsPlugIn.CommitOutcomeForTests` replaces a give's commit outcome, to simulate an answer lost after the commit.
+
 ## Facts checked 13 Dec 2026 (bound items, review round 6)
 
 Fixes on `feat/bound-lifecycle-hardening` after the re-review of round 5; 7 of the 8 new test cases failed with the fixes reverted (the 8th, an error right after a give, is held by the receipt that was already there).
