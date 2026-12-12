@@ -379,6 +379,12 @@ public sealed class EscrowEngine
                 return (false, ("NeedsHighValueConfirmation", (EscrowContract?)null));
             }
 
+            // K3: an item bound now is not sold; nothing is debited.
+            if (AnyItemBound(contract))
+            {
+                return (false, ("ItemBound", (EscrowContract?)null));
+            }
+
             if (paymentDebiter is not null && !paymentDebiter(contract))
             {
                 return (false, ("PaymentFailed", (EscrowContract?)null));
@@ -647,6 +653,243 @@ public sealed class EscrowEngine
             }
 
             d.OwedDeliveries.Add(delivery);
+            return (true, true);
+        });
+    }
+
+    /// <summary>
+    /// K3: whether an item of <paramref name="contract"/> is bound now, by the serials in the snapshots (entries made
+    /// before have none and aren't seen here; their claim checks the held item).
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <returns><c>true</c>, if an item is bound.</returns>
+    public static bool AnyItemBound(EscrowContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.Items.Any(i => i.Serial is { } serial && serial != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(serial));
+    }
+
+    /// <summary>
+    /// K3: refuses a completion (Direct VND, host VND, admin) of a contract with a bound item, before anything moves: the
+    /// contract is frozen and gets an admin alert. The buyer's money was paid outside the game, so it can't be refunded
+    /// here; the admin settles it. Called under the store's lock.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <param name="how">What was refused (for the alert).</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns><c>true</c>, if the completion is refused.</returns>
+    public static bool RefuseBoundCompletionLocked(EscrowContract contract, string how, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        if (!AnyItemBound(contract))
+        {
+            return false;
+        }
+
+        contract.FrozenByAdmin = true;
+        contract.BoundAlert = $"{ToSydneyText(utcNow)}: {how} refused: an item is bound now and can't go to the buyer. The buyer's payment was made outside the game; settle it by hand, then cancel the contract (the item goes back to the seller).";
+        if (contract.HostVnd is { } host)
+        {
+            host.PayoutStatus = "RefundOwed";
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// K3: whether <paramref name="delivery"/> holds the goods of a completed, paid contract for its buyer (not yet
+    /// undone for a bound item).
+    /// </summary>
+    /// <param name="delivery">The delivery.</param>
+    /// <returns><c>true</c>, if it is a paid sale's goods.</returns>
+    public bool IsPaidSaleDelivery(EscrowOwedDelivery delivery)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        return this._store.Read(d => d.Contracts.Any(c =>
+            string.Equals(c.ContractId, delivery.ContractId, StringComparison.OrdinalIgnoreCase)
+            && c.Status == EscrowContractStatus.Completed
+            && c.BoundRefundAtUtc is null
+            && string.Equals(c.AcceptedByLogin, delivery.RecipientLogin, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// K3: undoes a paid sale whose item turned out bound, in one store change, once per contract. The buyer's goods
+    /// delivery goes back to the seller whole (items, Zen, jewels); the buyer gets the full debit back as a delivery
+    /// (<c>&lt;contract&gt;-bound-refund</c>: Zen, jewels or coins); the seller's Zen or jewel payout is taken back when
+    /// it wasn't claimed yet. Trade Credit and VND prices can't be refunded here: the contract gets an admin alert.
+    /// </summary>
+    /// <param name="deliveryId">The buyer's goods delivery.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns>What was done; <c>null</c> when the delivery or its contract is gone, or it was done before.</returns>
+    public EscrowBoundSaleVoid? VoidBoundSale(string deliveryId, DateTime utcNow)
+    {
+        return this._store.Mutate(d =>
+        {
+            var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
+            var contract = delivery is null ? null : d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, delivery.ContractId, StringComparison.OrdinalIgnoreCase));
+            if (delivery is null || contract is null || contract.BoundRefundAtUtc is not null)
+            {
+                return (false, (EscrowBoundSaleVoid?)null);
+            }
+
+            d.OwedDeliveries.Remove(delivery);
+            foreach (var item in delivery.Items.Where(i => string.IsNullOrWhiteSpace(i.HeldByLogin)))
+            {
+                item.HeldByLogin = contract.SellerLogin;
+            }
+
+            d.OwedDeliveries.Add(new EscrowOwedDelivery
+            {
+                DeliveryId = $"{contract.ContractId}-bound-return".ToLowerInvariant(),
+                ContractId = contract.ContractId,
+                RecipientLogin = contract.SellerLogin,
+                ReasonEn = $"Escrow {contract.ContractId}: an item was bound, the sale was undone; your goods are back",
+                ReasonVi = $"Hợp đồng {contract.ContractId}: vật phẩm đã bị khóa, giao dịch bị hủy; hàng đã hoàn về",
+                Items = delivery.Items,
+                Zen = delivery.Zen,
+                Jewels = delivery.Jewels,
+                CreatedAtUtc = utcNow,
+            });
+
+            var refund = new EscrowOwedDelivery
+            {
+                DeliveryId = $"{contract.ContractId}-bound-refund".ToLowerInvariant(),
+                ContractId = contract.ContractId,
+                RecipientLogin = contract.AcceptedByLogin,
+                ReasonEn = $"Escrow {contract.ContractId}: refund, the item was bound",
+                ReasonVi = $"Hợp đồng {contract.ContractId}: hoàn tiền, vật phẩm đã bị khóa",
+                CreatedAtUtc = utcNow,
+            };
+            var refunded = true;
+            switch (contract.PriceCurrency)
+            {
+                case EscrowCurrency.Zen:
+                    refund.Zen = contract.BuyerTotalDebit;
+                    break;
+                case >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife:
+                    refund.Jewels = [new EscrowJewelLine { JewelKey = contract.PriceCurrency.ToString(), Quantity = (int)Math.Min(int.MaxValue, contract.BuyerTotalDebit) }];
+                    break;
+                case EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints:
+                    refund.CoinCurrency = contract.PriceCurrency;
+                    refund.Coins = contract.BuyerTotalDebit;
+                    break;
+                default:
+                    refunded = false;
+                    break;
+            }
+
+            if (refunded && contract.BuyerTotalDebit > 0)
+            {
+                d.OwedDeliveries.Add(refund);
+            }
+
+            // The seller's Zen or jewel payout is taken back while it waits; coins were granted at the accept.
+            var payoutTakenBack = d.OwedDeliveries.RemoveAll(o =>
+                string.Equals(o.ContractId, contract.ContractId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(o.RecipientLogin, contract.SellerLogin, StringComparison.OrdinalIgnoreCase)
+                && o.Items.Count == 0
+                && o.Coins == 0
+                && (o.Zen > 0 || o.Jewels.Count > 0)
+                && !o.DeliveryId.EndsWith("-bound-return", StringComparison.Ordinal)) > 0;
+
+            contract.BoundRefundAtUtc = utcNow;
+            contract.AdminReason = $"K3: an item was bound after the sale; the sale was undone ({ToSydneyText(utcNow)}).";
+            if (!refunded)
+            {
+                contract.BoundAlert = $"{ToSydneyText(utcNow)}: an item was bound after the sale; the goods went back to the seller, but the {contract.PriceCurrency} price can't be refunded in game. Refund the buyer by hand.";
+            }
+            else if (!payoutTakenBack && contract.NetSellerProceeds > 0)
+            {
+                contract.BoundAlert = $"{ToSydneyText(utcNow)}: an item was bound after the sale; the buyer was refunded and the goods went back to the seller, who was already paid {contract.NetSellerProceeds} {contract.PriceCurrency}. Take it back by hand if needed.";
+            }
+
+            return (true, (EscrowBoundSaleVoid?)new EscrowBoundSaleVoid(contract.ContractId, contract.AcceptedByLogin, contract.SellerLogin, contract.PriceCurrency, contract.BuyerTotalDebit, refunded, payoutTakenBack));
+        });
+    }
+
+    /// <summary>
+    /// K3: takes bound held items out of a delivery that isn't a paid sale, in one store change: each goes back to the
+    /// account which held it, or, with none recorded, to the stuck list for an admin. The rest of the delivery stays.
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="items">The bound items.</param>
+    /// <param name="utcNow">The time.</param>
+    public void SetAsideBoundItems(string deliveryId, IReadOnlyList<EscrowItemSnapshot> items, DateTime utcNow)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        this._store.Mutate(d =>
+        {
+            var delivery = d.OwedDeliveries.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            var ids = items.Select(i => i.StorageId).ToHashSet();
+            var taken = delivery.Items.Where(i => ids.Contains(i.StorageId)).ToList();
+            if (taken.Count == 0)
+            {
+                return (false, false);
+            }
+
+            delivery.Items = delivery.Items.Where(i => !ids.Contains(i.StorageId)).ToList();
+            foreach (var group in taken.GroupBy(i => i.HeldByLogin, StringComparer.OrdinalIgnoreCase))
+            {
+                var back = new EscrowOwedDelivery
+                {
+                    DeliveryId = $"{deliveryId}-bound-{(string.IsNullOrWhiteSpace(group.Key) ? "stuck" : group.Key)}".ToLowerInvariant(),
+                    ContractId = delivery.ContractId,
+                    RecipientLogin = group.Key ?? string.Empty,
+                    ReasonEn = $"Bound item of escrow {delivery.ContractId} returned",
+                    ReasonVi = $"Hoàn trả vật phẩm đã khóa của hợp đồng {delivery.ContractId}",
+                    Items = group.ToList(),
+                    CreatedAtUtc = utcNow,
+                };
+                var list = string.IsNullOrWhiteSpace(group.Key) ? d.StuckBoundItems : d.OwedDeliveries;
+                if (list.FirstOrDefault(o => o.DeliveryId == back.DeliveryId) is { } existing)
+                {
+                    existing.Items.AddRange(back.Items);
+                }
+                else
+                {
+                    list.Add(back);
+                }
+            }
+
+            return (true, true);
+        });
+    }
+
+    /// <summary>Gets the bound held items set aside for an admin (K3).</summary>
+    /// <returns>The set-aside deliveries.</returns>
+    public IReadOnlyList<EscrowOwedDelivery> PeekStuckBoundItems() => this._store.Read(d => d.StuckBoundItems.ToList());
+
+    /// <summary>
+    /// K3 (admin): gives a set-aside delivery back to <paramref name="recipientLogin"/> (the account which held the items,
+    /// found by its id) as an owed delivery it claims in game.
+    /// </summary>
+    /// <param name="deliveryId">The set-aside delivery.</param>
+    /// <param name="recipientLogin">The account's login.</param>
+    /// <returns><c>true</c>, if it was moved.</returns>
+    public bool ReturnStuckBoundItems(string deliveryId, string recipientLogin)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return false;
+        }
+
+        return this._store.Mutate(d =>
+        {
+            var stuck = d.StuckBoundItems.FirstOrDefault(o => string.Equals(o.DeliveryId, deliveryId, StringComparison.Ordinal));
+            if (stuck is null)
+            {
+                return (false, false);
+            }
+
+            d.StuckBoundItems.Remove(stuck);
+            stuck.RecipientLogin = recipientLogin;
+            stuck.DeliveryId = $"admin-return-{stuck.DeliveryId}";
+            d.OwedDeliveries.Add(stuck);
             return (true, true);
         });
     }

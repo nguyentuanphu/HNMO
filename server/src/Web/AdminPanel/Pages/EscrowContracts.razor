@@ -25,6 +25,53 @@
 }
 else if (this._configuration is { } c)
 {
+    @if (this._boundAlerts.Count > 0)
+    {
+        <div class="alert alert-danger" role="alert" id="escrow-bound-alerts">
+            <strong>@L("Bound items: contracts to settle by hand", "Vật phẩm đã khóa: hợp đồng cần xử lý thủ công")</strong>
+            <ul class="mb-0">
+                @foreach (var alert in this._boundAlerts)
+                {
+                    <li data-escrow-bound-alert="@alert.ContractId"><code>@alert.ContractId</code>: @alert.BoundAlert</li>
+                }
+            </ul>
+        </div>
+    }
+
+    @if (this._stuckBound.Count > 0)
+    {
+        <section class="card mb-3 border-warning" id="escrow-stuck-bound">
+            <div class="card-body">
+                <h2 class="h5">@L("Bound items set aside", "Vật phẩm đã khóa đang tạm giữ")</h2>
+                <p class="text-muted">@L("These held items were bound while in escrow and have no account recorded to go back to. They block nothing. Return them to the account which put them in.", "Các vật phẩm này bị khóa khi đang ký gửi và không ghi tài khoản để trả về. Chúng không chặn gì cả. Hãy trả về tài khoản đã ký gửi.")</p>
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>@L("Contract", "Hợp đồng")</th>
+                            <th>@L("Items", "Vật phẩm")</th>
+                            <th>@L("Held by (account id)", "Tài khoản giữ (id)")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var stuck in this._stuckBound)
+                        {
+                            var holder = stuck.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
+                            <tr data-escrow-stuck="@stuck.DeliveryId">
+                                <td><code>@stuck.ContractId</code></td>
+                                <td>@string.Join(", ", stuck.Items.Select(i => i.NameEn))</td>
+                                <td>@holder</td>
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (F9).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+
     <section class="card mb-3" id="escrow-settings-card">
         <div class="card-body">
             <h2 class="h5">@L("Rules & Safety", "Quy tắc & An toàn")</h2>

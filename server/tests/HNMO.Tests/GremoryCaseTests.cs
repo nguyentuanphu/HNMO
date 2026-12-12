@@ -358,6 +358,27 @@ public sealed class GremoryCaseTests
 
         var claimed = player.Inventory!.Items.Single(i => i.Definition == jewel);
         Assert.That(GiftItemRegistry.GetTag(claimed.Serial)!.CreatedAtUtc, Is.EqualTo(boundAt));
+        Assert.That(HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(GremoryCaseService.BoundOriginKey(added.Id)), Is.Null, "N4: the marker is closed on claim");
+    }
+
+    /// <summary>
+    /// K3 (N4): the binding-time marker of a bound reward is closed when the reward is removed (cap eviction, expiry),
+    /// so no marker outlives its reward; while it waits the marker is there.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARemovedBoundRewardClosesItsMarkerAsync()
+    {
+        var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+        var item = new TemporaryItem { Definition = jewel, Durability = 1 };
+        GiftItemRegistry.Register(new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Launch event winner", DateTimeOffset.UtcNow.AddDays(-3)));
+        var added = await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseSource.BloodCastle, 7).ConfigureAwait(false);
+        var key = GremoryCaseService.BoundOriginKey(added.Id);
+        Assert.That(HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(key), Is.Not.Null, "the marker waits with the reward");
+
+        Assert.That(await GremoryCaseStore.RemoveAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, player.Account!.GetId(), added.Id, "cap", NullLogger.Instance).ConfigureAwait(false), Is.True);
+
+        Assert.That(HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(key), Is.Null);
     }
 
     /// <summary>The item comes back with its level, durability, skill and options.</summary>

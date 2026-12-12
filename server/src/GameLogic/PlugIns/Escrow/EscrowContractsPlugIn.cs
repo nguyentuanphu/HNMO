@@ -145,6 +145,7 @@ public sealed class EscrowContractsPlugIn :
             NameEn = en,
             NameVi = vi,
             OriginSummary = string.IsNullOrWhiteSpace(origin) ? "No prior Activity Log record" : origin,
+            Serial = item.EnsureSerial(),
         };
     }
 
@@ -424,7 +425,7 @@ public sealed class EscrowContractsPlugIn :
         var jewelBalances = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var currency in new[] { EscrowCurrency.JewelBless, EscrowCurrency.JewelSoul, EscrowCurrency.JewelChaos, EscrowCurrency.JewelCreation, EscrowCurrency.JewelLife })
         {
-            jewelBalances[currency.ToString()] = bankBalances.GetValueOrDefault(EscrowJewelKeys.ToBankKey(currency)!);
+            jewelBalances[currency.ToString()] = bankBalances.GetValueOrDefault(EscrowJewelKeys.ToBankKey(currency, BankConfiguration(player)) ?? string.Empty);
         }
 
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
@@ -650,11 +651,13 @@ public sealed class EscrowContractsPlugIn :
         return await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
     }
 
+    private static JewelBank.JewelBankConfiguration? BankConfiguration(Player player) => JewelBank.JewelBankPlugIn.Get(player.GameContext)?.Configuration;
+
     private static async ValueTask<bool> AnyHeldItemBoundAsync(Player player, IEnumerable<EscrowItemSnapshot> items)
     {
         foreach (var item in items)
         {
-            if (await HeldItems.IsBoundNowAsync(player, item.StorageId).ConfigureAwait(false))
+            if (await HeldItems.IsBoundNowAsync(player.PersistenceContext, item.StorageId, item.Serial).ConfigureAwait(false))
             {
                 return true;
             }
@@ -673,7 +676,7 @@ public sealed class EscrowContractsPlugIn :
         // Records name the jewels by escrow currency or bank key; both go to the bank key. A key escrow doesn't deal in
         // (an older record) is paid back to the very key it was taken from, so nothing is lost.
         var deltas = jewels
-            .GroupBy(j => EscrowJewelKeys.ToBankKey(j.JewelKey) ?? j.JewelKey, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(j => EscrowJewelKeys.ToBankKey(j.JewelKey, BankConfiguration(player)) ?? j.JewelKey, StringComparer.OrdinalIgnoreCase)
             .Select(g => new JewelBankDelta(g.Key, g.Sum(x => x.Quantity), int.MaxValue))
             .Where(d => d.Delta > 0)
             .ToList();
@@ -699,6 +702,7 @@ public sealed class EscrowContractsPlugIn :
         "TooManyOpenContracts" => ($"Maximum {cfg.MaxOpenContractsPerAccount} open contracts per account.", $"Đạt tối đa {cfg.MaxOpenContractsPerAccount} hợp đồng mở mỗi tài khoản."),
         "SelfTargetNotAllowed" => ("Cannot target your own account.", "Không thể tạo hợp đồng cho chính tài khoản mình."),
         "Frozen" => ("This contract is frozen by an administrator.", "Hợp đồng đang bị quản trị viên tạm khóa."),
+        "ItemBound" => ("An item of this contract is bound now and can't go to the buyer; the contract is frozen and an administrator will settle it.", "Vật phẩm trong hợp đồng này đã bị khóa nên không giao cho người mua được; hợp đồng bị tạm khóa và quản trị viên sẽ xử lý."),
         "Expired" => ("Contract expired; goods returned to seller.", "Hợp đồng đã hết hạn; hàng đã trả lại người bán."),
         "AlreadyClosed" => ("Contract has already been accepted or closed.", "Hợp đồng đã có người nhận hoặc đã đóng."),
         "WrongBuyer" => ("This private contract is reserved for a different buyer.", "Hợp đồng riêng này chỉ dành cho người mua được chỉ định."),
@@ -814,7 +818,7 @@ public sealed class EscrowContractsPlugIn :
         {
             // K3: only the escrow jewels' free balances can go in; a key from the client is never used as it is (a bound
             // balance, "bound:…", must not leave the account).
-            if (EscrowJewelKeys.ToBankKey(jKey) is not { } bankKey)
+            if (EscrowJewelKeys.ToBankKey(jKey, BankConfiguration(player)) is not { } bankKey)
             {
                 player.Logger.LogWarning("Escrow: {Login} tried to escrow the jewel key {Key}, which escrow doesn't deal in.", login, jKey);
                 await this.SendStateAsync(player, true, "That jewel can't be put in escrow.", "Không thể ký gửi loại ngọc này.", true).ConfigureAwait(false);
@@ -1229,6 +1233,11 @@ public sealed class EscrowContractsPlugIn :
 
         var now = DateTime.UtcNow;
         var (err, completed) = this.GetDirectEngine().SellerConfirmMoneyReceived(login, ReadString(json, "contractId"), now);
+        if (err == "ItemBound")
+        {
+            player.Logger.LogError("Escrow: the seller's confirmation of Direct VND contract {ContractId} was refused: an item is bound; the contract is frozen for an admin.", ReadString(json, "contractId"));
+        }
+
         if (err != "Ok" || completed is null)
         {
             var (en, vi) = TranslateError(err, this.GetEngine().Configuration);
@@ -1443,16 +1452,6 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            // K3: an item bound since it was put in escrow is not sold: checked before any payment. The contract is
-            // cancelled and the goods go back to the seller.
-            if (targetContract.Status == EscrowContractStatus.Open && await AnyHeldItemBoundAsync(player, targetContract.Items).ConfigureAwait(false))
-            {
-                engine.CancelContract(targetContract.SellerLogin, contractId, isAdmin: true, "An item is bound", now);
-                player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled and returned to {Seller}.", contractId, targetContract.SellerLogin);
-                await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
-                return;
-            }
-
             if (targetContract.Status == EscrowContractStatus.Completed
                 && trimmedRequestId.Length > 0
                 && string.Equals(targetContract.CompletedAttemptScope, attemptScope, StringComparison.Ordinal)
@@ -1484,6 +1483,15 @@ public sealed class EscrowContractsPlugIn :
                     _ => false,
                     attemptScope);
             }
+            else if (await AnyHeldItemBoundAsync(player, targetContract.Items).ConfigureAwait(false))
+            {
+                // K3: an item bound since it was put in escrow is not sold: checked after the party, frozen and target
+                // buyer checks and before any payment. The contract is cancelled and the goods go back to the seller.
+                engine.CancelContract(targetContract.SellerLogin, contractId, isAdmin: true, "An item is bound", now);
+                player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled and returned to {Seller}.", contractId, targetContract.SellerLogin);
+                await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
+                return;
+            }
             else if (targetContract.PriceCurrency == EscrowCurrency.Zen)
             {
                 (err, completed) = engine.AcceptContractAtomic(
@@ -1503,7 +1511,7 @@ public sealed class EscrowContractsPlugIn :
             {
                 // The payload keeps the currency name; the bank is debited under its jewel key.
                 var jk = targetContract.PriceCurrency.ToString();
-                var bankKey = EscrowJewelKeys.ToBankKey(targetContract.PriceCurrency)!;
+                var bankKey = EscrowJewelKeys.ToBankKey(targetContract.PriceCurrency, BankConfiguration(player)) ?? targetContract.PriceCurrency.ToString();
                 var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
                 var acceptStatus = await TryAdjustJewelBankAsync(
                     player,
@@ -1589,6 +1597,15 @@ public sealed class EscrowContractsPlugIn :
         {
             await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
             await this.SendStateAsync(player, true, $"Contract {completed.ContractId} completed!", $"Đã hoàn tất hợp đồng {completed.ContractId}!").ConfigureAwait(false);
+            return;
+        }
+
+        if (err == "ItemBound")
+        {
+            // K3: bound between the check and the accept: nothing was debited (or the jewel debit was rolled back).
+            engine.CancelContract(engine.Store.Read(d => d.Contracts.FirstOrDefault(c => string.Equals(c.ContractId, contractId, StringComparison.OrdinalIgnoreCase))?.SellerLogin) ?? string.Empty, contractId, isAdmin: true, "An item is bound", now);
+            player.Logger.LogWarning("Escrow: contract {ContractId} holds an item bound since it was created; it is cancelled.", contractId);
+            await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
             return;
         }
 
@@ -1684,9 +1701,33 @@ public sealed class EscrowContractsPlugIn :
 
         var cfg = engine.Configuration;
         var deliveredCount = 0;
+        var refundsQueued = false;
 
         foreach (var delivery in deliveries)
         {
+            // K3: the goods of a paid sale with an item bound now are not given at all: the sale is undone (the buyer
+            // gets the full debit back, the seller the goods), checked before any of them moves.
+            if (delivery.Items.Any(i => i.StorageId != Guid.Empty)
+                && engine.IsPaidSaleDelivery(delivery)
+                && await AnyHeldItemBoundAsync(player, delivery.Items).ConfigureAwait(false))
+            {
+                if (engine.VoidBoundSale(delivery.DeliveryId, DateTime.UtcNow) is { } voided)
+                {
+                    player.Logger.LogError(
+                        "Escrow: contract {ContractId} was paid ({Amount} {Currency}) but an item is bound; the sale is undone, the goods go back to {Seller}. Buyer {Buyer} refunded: {Refunded}; seller payout taken back: {TakenBack}.",
+                        voided.ContractId,
+                        voided.Amount,
+                        voided.Currency,
+                        voided.SellerLogin,
+                        voided.BuyerLogin,
+                        voided.Refunded,
+                        voided.SellerPayoutTakenBack);
+                    refundsQueued |= voided.Refunded;
+                }
+
+                continue;
+            }
+
             // Credit goods FIRST; only remove the owed delivery after all credits succeed.
             var heldLeft = new List<EscrowItemSnapshot>();
             var boundBack = new List<EscrowItemSnapshot>();
@@ -1697,7 +1738,7 @@ public sealed class EscrowContractsPlugIn :
                 {
                     player.Logger.LogWarning("Escrow: the held item {Name} of delivery {DeliveryId} (storage {StorageId}) was given before.", snap.NameEn, delivery.DeliveryId, snap.StorageId);
                 }
-                else if (given == HeldItems.GiveResult.Bound && !string.IsNullOrWhiteSpace(snap.HeldByLogin))
+                else if (given == HeldItems.GiveResult.Bound)
                 {
                     boundBack.Add(snap);
                 }
@@ -1707,26 +1748,13 @@ public sealed class EscrowContractsPlugIn :
                 }
             }
 
-            // K3: an item bound while held goes back to the account which held it, in a delivery of its own; the rest
-            // of this delivery (Zen, jewels, coins, other items) goes on as usual and isn't held up by it.
+            // K3: an item bound while held goes back to the account which held it (or, with none recorded, is set aside
+            // for an admin); the rest of this delivery (Zen, jewels, coins, other items) goes on and isn't held up by it.
             if (boundBack.Count > 0)
             {
-                foreach (var group in boundBack.GroupBy(s => s.HeldByLogin, StringComparer.OrdinalIgnoreCase))
-                {
-                    engine.RestoreOwedDelivery(new EscrowOwedDelivery
-                    {
-                        DeliveryId = $"{delivery.DeliveryId}-bound-{group.Key}".ToLowerInvariant(),
-                        ContractId = delivery.ContractId,
-                        RecipientLogin = group.Key,
-                        ReasonEn = $"Bound item of escrow {delivery.ContractId} returned",
-                        ReasonVi = $"Hoàn trả vật phẩm đã khóa của hợp đồng {delivery.ContractId}",
-                        Items = group.ToList(),
-                        CreatedAtUtc = DateTime.UtcNow,
-                    });
-                }
-
+                engine.SetAsideBoundItems(delivery.DeliveryId, boundBack, DateTime.UtcNow);
                 delivery.Items = delivery.Items.Where(i => !boundBack.Contains(i)).ToList();
-                player.Logger.LogWarning("Escrow: {Count} bound item(s) of delivery {DeliveryId} were returned to the account which held them.", boundBack.Count, delivery.DeliveryId);
+                player.Logger.LogError("Escrow: {Count} bound item(s) of delivery {DeliveryId} (contract {ContractId}) were set aside, back to the account which held them or to the admin page.", boundBack.Count, delivery.DeliveryId, delivery.ContractId);
             }
 
             if (heldLeft.Count > 0)
@@ -1786,6 +1814,14 @@ public sealed class EscrowContractsPlugIn :
 
             engine.TakeOwedDelivery(delivery.DeliveryId);
             deliveredCount++;
+        }
+
+        if (refundsQueued)
+        {
+            // The refund of an undone sale is a delivery of its own: given in the same claim.
+            await this.SendStateAsync(player, true, "An item you bought is bound now and can't be yours; the sale was undone and you get your payment back.", "Vật phẩm bạn mua đã bị khóa nên không thể giao; giao dịch bị hủy và bạn được hoàn tiền.").ConfigureAwait(false);
+            await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
+            return;
         }
 
         if (!silentWhenEmpty || deliveredCount > 0)

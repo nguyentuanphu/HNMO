@@ -145,6 +145,43 @@ else
         </div>
     </section>
 
+    @if (this._stuck.Count > 0)
+    {
+        <section class="card mb-3 border-warning" id="market-stuck-bound">
+            <div class="card-body">
+                <h2 class="h5">@L("Bound items set aside", "Vật phẩm đã khóa đang tạm giữ")</h2>
+                <p class="text-muted">@L("These held items were bound after they were listed and have no account to go back to on their own (or their payment couldn't be found). They block nothing. Return each to the account which put it in.", "Các vật phẩm này bị khóa sau khi đăng bán và không tự trả về được (hoặc không tìm thấy khoản thanh toán). Chúng không chặn gì cả. Hãy trả từng món về tài khoản đã đăng.")</p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>@L("Item", "Vật phẩm")</th>
+                                <th>@L("Delivery", "Lượt giao")</th>
+                                <th>@L("Reason", "Lý do")</th>
+                                <th>@L("Held by (account id)", "Tài khoản giữ (id)")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var stuck in this._stuck)
+                            {
+                                <tr data-market-stuck="@stuck.Id">
+                                    <td>@stuck.Item.NameEn</td>
+                                    <td>@stuck.Id</td>
+                                    <td>@stuck.Reason</td>
+                                    <td>@stuck.Item.HeldByAccountId</td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(stuck.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnStuckAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    }
+
     <section class="card" id="market-audit">
         <div class="card-body">
             <h2 class="h5">@L("Recent audit log", "Nhật ký giao dịch gần đây")</h2>

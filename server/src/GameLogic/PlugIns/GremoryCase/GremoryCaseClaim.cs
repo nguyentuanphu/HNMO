@@ -219,6 +219,8 @@ public static class GremoryCaseClaim
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             activity?.RecordGrant(player, item, "GremoryCase");
 
+            GremoryCaseService.ForgetBoundOrigin(rewardId, logger);
+
             // K4: the origin is written only once the claim is committed; an uncommitted claim gives no item.
             if (giftTag is not null)
             {

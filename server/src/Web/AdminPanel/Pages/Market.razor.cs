@@ -28,9 +28,13 @@ public partial class Market : ComponentBase
     private string _bannedText = string.Empty;
     private List<MarketListing> _listings = [];
     private List<MarketAuditEntry> _audit = [];
+    private List<MarketPendingDelivery> _stuck = [];
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -70,9 +74,10 @@ public partial class Market : ComponentBase
             this._bannedText = string.Join(Environment.NewLine, configuration.BannedItems);
 
             var store = MarketStore.Open(configuration.FileName);
-            var snapshot = store.Read(d => (d.Listings.ToList(), d.AuditLog.Take(100).ToList()));
+            var snapshot = store.Read(d => (d.Listings.ToList(), d.AuditLog.Take(100).ToList(), d.StuckBoundDeliveries.ToList()));
             this._listings = snapshot.Item1;
             this._audit = snapshot.Item2;
+            this._stuck = snapshot.Item3;
         }
         catch (Exception ex)
         {
@@ -96,6 +101,29 @@ public partial class Market : ComponentBase
         if (engine.CancelListing("admin", listingId, isAdmin: true, "admin", DateTime.UtcNow))
         {
             this.ToastService.ShowSuccess(L("Listing canceled and item queued for seller claim.", "Đã hủy tin đăng và chuyển đồ về Kho chợ của người bán."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task ReturnStuckAsync(MarketPendingDelivery delivery)
+    {
+        if (this._configuration is not { } c)
+        {
+            return;
+        }
+
+        var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, delivery.Item.HeldByAccountId).ConfigureAwait(true);
+        if (login is null)
+        {
+            this.ToastService.ShowError(L("The account which held this item isn't known or no longer exists.", "Không tìm thấy tài khoản đã giữ vật phẩm này."));
+            return;
+        }
+
+        var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
+        if (engine.ReturnStuckDelivery(delivery.Id, login))
+        {
+            this.Logger.LogWarning("Item Market: an admin returned the bound held item of {DeliveryId} to {Login}.", delivery.Id, login);
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }

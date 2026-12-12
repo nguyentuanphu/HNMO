@@ -41,4 +41,10 @@ public sealed class EscrowStoreData
 
     /// <summary>Gets or sets latest Trade Credit circulation reconciliation report.</summary>
     public TradeCreditReconciliationReport? LastTradeCreditReconciliation { get; set; }
+
+    /// <summary>
+    /// Gets or sets held items found bound with nobody to give them back to (K3: no holder recorded, entries made
+    /// before). They block nothing; an admin returns them to the account which held them (escrow admin page).
+    /// </summary>
+    public List<EscrowOwedDelivery> StuckBoundItems { get; set; } = [];
 }

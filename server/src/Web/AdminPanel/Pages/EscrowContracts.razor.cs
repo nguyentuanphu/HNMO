@@ -33,6 +33,8 @@ public partial class EscrowContracts : ComponentBase
     private List<EscrowContract> _contracts = [];
     private List<EscrowReputationEntry> _reputations = [];
     private List<TradeCreditCashOutRequest> _tcCashOuts = [];
+    private List<EscrowOwedDelivery> _stuckBound = [];
+    private List<EscrowContract> _boundAlerts = [];
     private TradeCreditReconciliationReport? _tcReconciliation;
     private string _bannedItemsText = string.Empty;
     private string _adminReason = string.Empty;
@@ -127,6 +129,8 @@ public partial class EscrowContracts : ComponentBase
             engine.ExpireDueContracts(DateTime.UtcNow);
             this._contracts = engine.Store.Read(d => d.Contracts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
+            this._stuckBound = engine.PeekStuckBoundItems().ToList();
+            this._boundAlerts = engine.Store.Read(d => d.Contracts.Where(x => !string.IsNullOrWhiteSpace(x.BoundAlert)).ToList());
             var tcEngine = new EscrowTradeCreditEngine(this._configuration, engine.Store);
             this._tcReconciliation = tcEngine.Reconcile(DateTime.UtcNow);
             this._tcCashOuts = engine.Store.Read(d => d.TradeCreditCashOuts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
@@ -270,6 +274,24 @@ public partial class EscrowContracts : ComponentBase
         }
     }
 
+    private async Task ReturnStuckBoundAsync(EscrowOwedDelivery stuck)
+    {
+        var holderId = stuck.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
+        var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, holderId).ConfigureAwait(true);
+        if (login is null)
+        {
+            this.ToastService.ShowError(L("The account which held these items isn't known or no longer exists.", "Không tìm thấy tài khoản đã giữ các vật phẩm này."));
+            return;
+        }
+
+        if (this.ResolveEngine().ReturnStuckBoundItems(stuck.DeliveryId, login))
+        {
+            this.Logger.LogWarning("Escrow: an admin returned the bound held items of {DeliveryId} (contract {ContractId}) to {Login}.", stuck.DeliveryId, stuck.ContractId, login);
+            this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+    }
+
     private async Task ResolveDisputeAsync(string contractId, bool awardToBuyer)
     {
         var cfg = this._configuration ?? new EscrowConfiguration();
@@ -279,6 +301,14 @@ public partial class EscrowContracts : ComponentBase
             ? (awardToBuyer ? "Evidence accepted for buyer" : "Returned to seller")
             : this._adminReason.Trim();
         var (err, _, loser) = direct.ResolveDispute(contractId, awardToBuyer, note, DateTime.UtcNow);
+        if (err == "ItemBound")
+        {
+            this.Logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
+            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer by hand, then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua rồi hủy hợp đồng."));
+            await this.LoadAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (err != "Ok")
         {
             this.ToastService.ShowError(L($"Cannot resolve dispute ({err}).", $"Không thể xử lý tranh chấp ({err})."));
@@ -319,6 +349,11 @@ public partial class EscrowContracts : ComponentBase
         var host = new EscrowHostVndEngine(cfg, engine.Store);
         var txId = string.IsNullOrWhiteSpace(this._hostPayoutRef) ? $"ADM-{DateTime.UtcNow:yyyyMMddHHmmss}" : this._hostPayoutRef.Trim();
         var (err, _) = host.ConfirmHostPaymentReceived(contract.HostVnd?.PaymentReference, contract.PriceAmount, txId, DateTime.UtcNow);
+        if (err == "ItemBound")
+        {
+            this.Logger.LogError("Escrow: the host payment of contract {ContractId} was confirmed but an item is bound; nothing was released, the payment is owed back.", contract.ContractId);
+        }
+
         if (err == "Ok")
         {
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

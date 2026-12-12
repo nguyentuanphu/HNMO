@@ -238,6 +238,12 @@ public sealed class EscrowTradeCreditEngine
                 return (false, ("WrongBuyer", (EscrowContract?)null));
             }
 
+            // K3: an item bound now is not sold; nothing is debited (the in-game accept cancels the contract).
+            if (EscrowEngine.AnyItemBound(contract))
+            {
+                return (false, ("ItemBound", (EscrowContract?)null));
+            }
+
             if (this._cfg.HighValueThresholdCoins > 0
                 && contract.PriceAmount >= this._cfg.HighValueThresholdCoins
                 && !confirmHighValue)

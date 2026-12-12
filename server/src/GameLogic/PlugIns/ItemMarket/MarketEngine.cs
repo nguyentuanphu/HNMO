@@ -331,6 +331,10 @@ public sealed class MarketEngine
                     Item = listing.Item,
                     Reason = "Purchased",
                     CreatedAtUtc = now,
+                    ListingId = listing.Id,
+                    PaidCurrency = listing.Currency,
+                    PaidAmount = listing.Price,
+                    SellerLogin = listing.SellerLogin,
                 });
             }
 
@@ -493,6 +497,174 @@ public sealed class MarketEngine
 
             delivery.RecipientLogin = recipientLogin;
             delivery.Reason = reason;
+            return (true, true);
+        });
+    }
+
+    /// <summary>
+    /// K3: what the buyer paid for the purchase of <paramref name="delivery"/>: from the delivery, or (made before) from
+    /// the audit log. <c>null</c> when it isn't a purchase or the payment can't be found.
+    /// </summary>
+    /// <param name="delivery">The delivery.</param>
+    /// <returns>The payment.</returns>
+    public MarketPurchasePayment? FindPurchasePayment(MarketPendingDelivery delivery)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        if (!string.Equals(delivery.Reason, "Purchased", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var listingId = !string.IsNullOrEmpty(delivery.ListingId)
+            ? delivery.ListingId
+            : delivery.Id.StartsWith("buy:", StringComparison.Ordinal) ? delivery.Id[4..] : string.Empty;
+        if (delivery.PaidCurrency is { } currency && delivery.PaidAmount > 0)
+        {
+            return new MarketPurchasePayment(listingId, delivery.RecipientLogin, delivery.SellerLogin, currency, delivery.PaidAmount);
+        }
+
+        return this.Store.Read(data => data.AuditLog
+            .Where(a => a.Action == "Buy" && a.ListingId == listingId && a.GrossAmount > 0)
+            .Select(a => Enum.TryParse<MarketCurrency>(a.Currency, out var paid)
+                ? new MarketPurchasePayment(listingId, delivery.RecipientLogin, a.CounterpartyLogin, paid, a.GrossAmount)
+                : null)
+            .FirstOrDefault(p => p is not null));
+    }
+
+    /// <summary>
+    /// K3: undoes a sale whose item turned out bound after it was paid, in one store change: the delivery goes back to
+    /// the seller (or, with no holder recorded, to the stuck list for an admin), a Zen price is refunded to the buyer as
+    /// a payout of its own (<c>refund:&lt;listing&gt;</c>), and the seller's Zen payout is taken back when it wasn't paid
+    /// yet. A coin price is refunded by the caller before this (its grant is idempotent by reference). Done once: the
+    /// delivery is gone after it.
+    /// </summary>
+    /// <param name="deliveryId">The buyer's delivery.</param>
+    /// <param name="payment">The payment, from <see cref="FindPurchasePayment"/>; <c>null</c> when unknown.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <returns>Whether the seller's payout was taken back; <c>null</c> when the delivery was gone already.</returns>
+    public bool? VoidBoundPurchase(string deliveryId, MarketPurchasePayment? payment, DateTime utcNow)
+    {
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, (bool?)null);
+            }
+
+            data.PendingDeliveries.Remove(delivery);
+            var listingId = payment?.ListingId ?? delivery.ListingId;
+            var holder = !string.IsNullOrWhiteSpace(delivery.Item.HeldByLogin) ? delivery.Item.HeldByLogin : payment?.SellerLogin ?? string.Empty;
+            var back = new MarketPendingDelivery
+            {
+                Id = $"bound-return:{(string.IsNullOrEmpty(listingId) ? delivery.Id : listingId)}",
+                RecipientLogin = holder,
+                Item = delivery.Item,
+                Reason = payment is null ? "BoundNoRefundFound" : "ReturnedBound",
+                CreatedAtUtc = now,
+                ListingId = listingId,
+            };
+            if (string.IsNullOrWhiteSpace(holder) || payment is null)
+            {
+                // Nobody to give it back to, or no payment to refund: an admin decides (it blocks nothing).
+                data.StuckBoundDeliveries.Add(back);
+            }
+            else
+            {
+                data.PendingDeliveries.Add(back);
+            }
+
+            var sellerPayoutTakenBack = false;
+            if (payment is { Currency: MarketCurrency.Zen } zen)
+            {
+                if (!data.PendingZen.Any(z => z.Id == $"refund:{listingId}"))
+                {
+                    data.PendingZen.Add(new MarketPendingZen
+                    {
+                        Id = $"refund:{listingId}",
+                        SellerLogin = zen.BuyerLogin,
+                        NetZen = (int)Math.Min(int.MaxValue, zen.Amount),
+                        ListingId = listingId,
+                        CreatedAtUtc = now,
+                    });
+                }
+
+                sellerPayoutTakenBack = data.PendingZen.RemoveAll(z => z.Id == $"zen:{listingId}") > 0;
+            }
+
+            AddAudit(data, this.Configuration.MaxAuditEntries, new MarketAuditEntry
+            {
+                AtUtc = now,
+                Action = "BoundRefund",
+                ActorLogin = delivery.RecipientLogin,
+                CounterpartyLogin = holder,
+                ListingId = listingId,
+                ItemName = delivery.Item.NameEn,
+                ItemSerial = delivery.Item.Serial,
+                ItemValuable = delivery.Item.Valuable,
+                Currency = payment?.Currency.ToString() ?? string.Empty,
+                GrossAmount = (int)Math.Min(int.MaxValue, payment?.Amount ?? 0),
+                Source = "game",
+            });
+            return (true, (bool?)sellerPayoutTakenBack);
+        });
+    }
+
+    /// <summary>
+    /// K3: sets a delivery of a bound held item aside when there is nobody to give it back to (no holder recorded); it
+    /// no longer blocks the recipient's claim. An admin returns it (<see cref="ReturnStuckDelivery"/>).
+    /// </summary>
+    /// <param name="deliveryId">The delivery.</param>
+    /// <param name="reason">Why.</param>
+    public void SetAsideBoundDelivery(string deliveryId, string reason)
+    {
+        this.Store.Mutate(data =>
+        {
+            var delivery = data.PendingDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            data.PendingDeliveries.Remove(delivery);
+            delivery.Reason = reason;
+            data.StuckBoundDeliveries.Add(delivery);
+            return (true, true);
+        });
+    }
+
+    /// <summary>Gets the deliveries of bound held items set aside for an admin (K3).</summary>
+    /// <returns>The deliveries.</returns>
+    public IReadOnlyList<MarketPendingDelivery> PeekStuckDeliveries() => this.Store.Read(data => data.StuckBoundDeliveries.ToList());
+
+    /// <summary>
+    /// K3 (admin): gives a set-aside delivery back to <paramref name="recipientLogin"/> (the account which held the item,
+    /// found by its id), as a pending delivery it claims in game.
+    /// </summary>
+    /// <param name="deliveryId">The set-aside delivery.</param>
+    /// <param name="recipientLogin">The account's login.</param>
+    /// <returns><c>true</c>, if it was moved.</returns>
+    public bool ReturnStuckDelivery(string deliveryId, string recipientLogin)
+    {
+        if (string.IsNullOrWhiteSpace(recipientLogin))
+        {
+            return false;
+        }
+
+        return this.Store.Mutate(data =>
+        {
+            var delivery = data.StuckBoundDeliveries.FirstOrDefault(d => d.Id == deliveryId);
+            if (delivery is null)
+            {
+                return (false, false);
+            }
+
+            data.StuckBoundDeliveries.Remove(delivery);
+            delivery.RecipientLogin = recipientLogin;
+            delivery.Reason = "ReturnedByAdmin";
+            delivery.Id = $"admin-return:{delivery.Id}";
+            data.PendingDeliveries.Add(delivery);
             return (true, true);
         });
     }

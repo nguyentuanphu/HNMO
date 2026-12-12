@@ -104,15 +104,34 @@ public static class HeldItems
     /// <param name="player">The player whose context reads the storage.</param>
     /// <param name="storageId">The id of the storage holding the item; empty for records made before (never bound).</param>
     /// <returns><c>true</c>, if the held item is bound.</returns>
-    public static async ValueTask<bool> IsBoundNowAsync(Player player, Guid storageId)
+    public static ValueTask<bool> IsBoundNowAsync(Player player, Guid storageId)
     {
         ArgumentNullException.ThrowIfNull(player);
+        return IsBoundNowAsync(player.PersistenceContext, storageId, null);
+    }
+
+    /// <summary>
+    /// K3: whether a held item is bound now, read without a player (the website): by its serial when the record has one,
+    /// else by the item in its storage.
+    /// </summary>
+    /// <param name="context">The context which reads the storage.</param>
+    /// <param name="storageId">The id of the storage holding the item; empty for records made before.</param>
+    /// <param name="serial">The item's serial from the record; <c>null</c> when not known.</param>
+    /// <returns><c>true</c>, if the held item is bound.</returns>
+    public static async ValueTask<bool> IsBoundNowAsync(HNMO.Persistence.IContext context, Guid storageId, Guid? serial)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (serial is { } known && known != Guid.Empty && HNMO.Interfaces.GiftItemRegistry.IsBound(known))
+        {
+            return true;
+        }
+
         if (storageId == Guid.Empty)
         {
             return false;
         }
 
-        var storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
+        var storage = await context.GetByIdAsync<ItemStorage>(storageId).ConfigureAwait(false);
         return storage?.Items.FirstOrDefault() is { } item && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial);
     }
 

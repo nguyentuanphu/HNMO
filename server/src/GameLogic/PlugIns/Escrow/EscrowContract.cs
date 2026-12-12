@@ -100,6 +100,15 @@ public sealed class EscrowContract
     public string? CompletedCreateScope { get; set; }
 
     /// <summary>
+    /// Gets or sets the admin alert of a contract whose item turned out bound (K3): a completion refused (Direct or host
+    /// VND, admin) or a sale that couldn't be refunded in game. Empty when there is none.
+    /// </summary>
+    public string BoundAlert { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when the buyer was refunded because an item of the sale was bound (K3); once only.</summary>
+    public DateTime? BoundRefundAtUtc { get; set; }
+
+    /// <summary>
     /// A copy for a viewer without the other parties' login names (audit 2.8): a login name is half of an account's
     /// credentials, so a viewer sees only its own; the others are known by their character names.
     /// </summary>

@@ -75,7 +75,7 @@ public sealed class MarketPlugIn :
             ExcellentOptions = exMask,
             NameEn = en,
             NameVi = vi,
-            Serial = item.Serial,
+            Serial = item.EnsureSerial(),
             Valuable = ItemTraceHelper.IsValuable(item),
         };
     }
@@ -334,7 +334,7 @@ public sealed class MarketPlugIn :
 
         // K3: an item bound while it was listed is not sold: checked before any payment. The listing is taken down and
         // the item goes back to the seller's claim list.
-        if (await HeldItems.IsBoundNowAsync(player, listing.Item.StorageId).ConfigureAwait(false))
+        if (await HeldItems.IsBoundNowAsync(player.PersistenceContext, listing.Item.StorageId, listing.Item.Serial).ConfigureAwait(false))
         {
             engine.RestoreClaimedListing(listing);
             engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
@@ -447,12 +447,16 @@ public sealed class MarketPlugIn :
                 engine.CompleteDelivery(d.Id);
                 itemsGiven++;
             }
+            else if (result == HeldItems.GiveResult.Gone)
+            {
+                // The held item was given before (a claim ran twice, or a stop came before the delivery was taken out):
+                // the delivery is done and doesn't block the others.
+                engine.CompleteDelivery(d.Id);
+            }
             else if (result == HeldItems.GiveResult.Bound)
             {
-                // K3: the item was bound while held: it goes back to the account which held it, and the other
-                // deliveries go on.
-                engine.RedirectDelivery(d.Id, d.Item.HeldByLogin, "ReturnedBound");
-                player.Logger.LogWarning("Market: delivery {DeliveryId} holds a bound item; it is returned to {Seller}.", d.Id, d.Item.HeldByLogin);
+                // K3: the item was bound while held; the other deliveries go on.
+                await this.HandleBoundDeliveryAsync(player, engine, d).ConfigureAwait(false);
             }
             else
             {
@@ -495,6 +499,72 @@ public sealed class MarketPlugIn :
             ? $"Đã nhận {itemsGiven} vật phẩm và {zenGiven:N0} Zen; hãy dọn thêm túi đồ cho phần còn lại."
             : $"Đã nhận {itemsGiven} vật phẩm và {zenGiven:N0} Zen từ kho chợ.";
         await this.NotifyAsync(player, bagFull ? "BagFull" : "Claimed", en, vi).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// K3: a delivery whose held item is bound now. A purchase is undone: the buyer gets the price back (coins granted
+    /// here, idempotent by <c>market-refund:&lt;listing&gt;</c>; Zen as a payout of the same claim) and the item goes
+    /// back to the seller. Any other delivery goes back to the account which held the item, or is set aside for an admin
+    /// when none is recorded. Nothing here blocks the other deliveries.
+    /// </summary>
+    /// <param name="player">The recipient.</param>
+    /// <param name="engine">The engine.</param>
+    /// <param name="delivery">The delivery.</param>
+    /// <returns>A task.</returns>
+    private async ValueTask HandleBoundDeliveryAsync(Player player, MarketEngine engine, MarketPendingDelivery delivery)
+    {
+        if (string.Equals(delivery.Reason, "Purchased", StringComparison.Ordinal))
+        {
+            var payment = engine.FindPurchasePayment(delivery);
+            if (payment is { Currency: not MarketCurrency.Zen } coins)
+            {
+                var refunded = await MissionCoinGranter.GrantAsync(
+                    player.GameContext,
+                    new CoinGrant(coins.BuyerLogin, ToCoinType(coins.Currency), (int)Math.Min(int.MaxValue, coins.Amount), "Item Market refund: the item was bound", $"market-refund:{coins.ListingId}"),
+                    "HNMO Item Market").ConfigureAwait(false);
+                if (!refunded)
+                {
+                    // The delivery stays; the next claim tries the refund again (same reference, granted once).
+                    player.Logger.LogError("Market: listing {ListingId} was paid but its item is bound; the refund of {Amount} {Currency} to {Buyer} failed and is tried again at the next claim.", coins.ListingId, coins.Amount, coins.Currency, coins.BuyerLogin);
+                    return;
+                }
+            }
+
+            var sellerPayoutTakenBack = engine.VoidBoundPurchase(delivery.Id, payment, DateTime.UtcNow);
+            if (payment is null)
+            {
+                player.Logger.LogError("Market: delivery {DeliveryId} was a purchase whose item is bound, and its payment wasn't found; it is set aside for an admin to refund by hand.", delivery.Id);
+            }
+            else
+            {
+                player.Logger.LogError(
+                    "Market: listing {ListingId} was paid ({Amount} {Currency}) but its item is bound; the buyer {Buyer} is refunded and the item returned to {Seller}. Seller payout taken back: {TakenBack}.",
+                    payment.ListingId,
+                    payment.Amount,
+                    payment.Currency,
+                    payment.BuyerLogin,
+                    payment.SellerLogin,
+                    sellerPayoutTakenBack);
+                await this.NotifyAsync(
+                    player,
+                    "BoundRefund",
+                    $"{delivery.Item.NameEn} is bound now and can't be sold to you; you got {payment.Amount:N0} {payment.Currency} back.",
+                    $"{delivery.Item.NameVi} đã bị khóa nên không bán cho bạn được; bạn đã được hoàn {payment.Amount:N0} {payment.Currency}.").ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var login = player.Account?.LoginName ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(delivery.Item.HeldByLogin) && !string.Equals(delivery.Item.HeldByLogin, login, StringComparison.OrdinalIgnoreCase))
+        {
+            engine.RedirectDelivery(delivery.Id, delivery.Item.HeldByLogin, "ReturnedBound");
+            player.Logger.LogWarning("Market: delivery {DeliveryId} holds a bound item; it is returned to {Seller}.", delivery.Id, delivery.Item.HeldByLogin);
+            return;
+        }
+
+        engine.SetAsideBoundDelivery(delivery.Id, "BoundNoHolder");
+        player.Logger.LogError("Market: delivery {DeliveryId} holds a bound item and no account to return it to; it is set aside for an admin (market page).", delivery.Id);
     }
 
     /// <summary>Pays one of the market's one-off access fees for the player's account.</summary>
@@ -567,6 +637,13 @@ public sealed class MarketPlugIn :
     /// Gives the item of a listing or delivery: the real held item when the market keeps one, otherwise (listings made
     /// before) an item made from the record. Returns whether it's in the bag now (a held item is saved there at once).
     /// </summary>
+    private static CashShopCoinType ToCoinType(MarketCurrency currency) => currency switch
+    {
+        MarketCurrency.WCoinC => CashShopCoinType.WCoinC,
+        MarketCurrency.WCoinP => CashShopCoinType.WCoinP,
+        _ => CashShopCoinType.GoblinPoints,
+    };
+
     private static async ValueTask<bool> GiveItemAsync(Player player, MarketItemSnapshot item, string reference)
         => await GiveItemResultAsync(player, item, reference).ConfigureAwait(false) == HeldItems.GiveResult.Given;
 
@@ -580,8 +657,7 @@ public sealed class MarketPlugIn :
         var result = await HeldItems.GiveAsync(player, item.StorageId, item.HeldByAccountId).ConfigureAwait(false);
         if (result == HeldItems.GiveResult.Gone)
         {
-            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found.", reference, item.StorageId);
-            return HeldItems.GiveResult.Failed;
+            player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found; it was given before.", reference, item.StorageId);
         }
 
         return result;

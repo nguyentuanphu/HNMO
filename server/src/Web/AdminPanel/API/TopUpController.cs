@@ -294,6 +294,13 @@ public class TopUpController : Controller
 
         var engine = new EscrowHostVndEngine(cfg, EscrowStore.Open(cfg.FileName));
         var (err, matched) = engine.ConfirmHostPaymentReceived(memo, transfer.AmountVnd, $"{transfer.Provider}:{transfer.ProviderId}", DateTime.UtcNow);
+        if (err == "ItemBound")
+        {
+            // K3: the payment is recorded (refund owed) but nothing is released; the contract is frozen for an admin.
+            this._logger.LogError("Escrow: host VND payment for contract {ContractId} was received but an item is bound; nothing was released, the payment is owed back.", matched?.ContractId);
+            return true;
+        }
+
         if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed")
         {
             if (err == "Ok" && matched is not null)

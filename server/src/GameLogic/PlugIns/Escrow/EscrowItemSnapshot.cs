@@ -59,4 +59,10 @@ public sealed class EscrowItemSnapshot
     /// returned to it. Empty for entries made before.
     /// </summary>
     public string HeldByLogin { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the serial of the real item (K3): lets a completion that can't read the held storage (Direct VND,
+    /// host VND, admin) see whether the item is bound now. Empty for entries made before.
+    /// </summary>
+    public Guid? Serial { get; set; }
 }

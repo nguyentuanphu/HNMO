@@ -346,9 +346,6 @@ public sealed class JewelBankPlugIn :
         return given;
     }
 
-    /// <summary>Gets the saved marker of an account's bound Jewel Bank balance (K3): it holds the newest tag of the bound jewels that went in.</summary>
-    /// <param name="accountId">The account id.</param>
-    /// <returns>The marker's serial.</returns>
     /// <summary>
     /// K3: jewels of a bound balance never come out free. The balance's marker is written at each bound deposit; a
     /// balance without one (a record from elsewhere, or a lost marker) gets a marker binding them to this account.
@@ -368,6 +365,9 @@ public sealed class JewelBankPlugIn :
             "JewelBank");
     }
 
+    /// <summary>Gets the saved marker of an account's bound Jewel Bank balance (K3): it holds the newest tag of the bound jewels that went in.</summary>
+    /// <param name="accountId">The account id.</param>
+    /// <returns>The marker's serial.</returns>
     internal static Guid BoundBalanceKey(Guid accountId)
         => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("JewelBankBound", accountId);
 

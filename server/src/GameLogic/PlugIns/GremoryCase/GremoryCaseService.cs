@@ -144,6 +144,25 @@ public static class GremoryCaseService
     public static Guid BoundOriginKey(Guid rewardId) => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.PendingKey("GremoryCase", rewardId);
 
     /// <summary>
+    /// K3: closes the marker of a bound reward's original binding once the reward is claimed or removed (cap, expiry),
+    /// so no marker outlives its reward. Its trace stays.
+    /// </summary>
+    /// <param name="rewardId">The reward.</param>
+    /// <param name="logger">The logger.</param>
+    public static void ForgetBoundOrigin(Guid rewardId, ILogger logger)
+    {
+        try
+        {
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.TakePending(BoundOriginKey(rewardId));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Only a marker: a stale one does no harm (it is read only for this reward, which is gone).
+            logger.LogWarning(ex, "Gremory Case: the binding marker of reward {Reward} couldn't be closed.", rewardId);
+        }
+    }
+
+    /// <summary>
     /// Puts an item (e.g. an event reward which didn't fit in the bag) in the Gremory Case of the player's character and
     /// tells the player, also about the oldest rewards which went to keep the cap.
     /// </summary>

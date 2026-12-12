@@ -447,6 +447,12 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("AlreadyProcessed", (EscrowContract?)c));
             }
 
+            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The host payment confirmation", utcNow))
+            {
+                c.HostVnd.PaidAtUtc ??= utcNow;
+                return (true, ("ItemBound", (EscrowContract?)c));
+            }
+
             var hv = c.HostVnd;
             c.Status = EscrowContractStatus.Completed;
             c.ClosedAtUtc = utcNow;

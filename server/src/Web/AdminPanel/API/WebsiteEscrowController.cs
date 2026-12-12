@@ -23,6 +23,7 @@ using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Escrow Contracts website and account-page endpoints:
@@ -269,6 +270,14 @@ public sealed class WebsiteEscrowController(
 
         if (err == "ReplayDetected")
         {
+            return this.Conflict(new { error = err });
+        }
+
+        if (err == "ItemBound")
+        {
+            // K3: the webhook is refused before anything moves; the contract is frozen with an admin alert.
+            (this.HttpContext.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILogger<WebsiteEscrowController>)) as Microsoft.Extensions.Logging.ILogger)
+                ?.LogError("Escrow: the Direct VND webhook of contract {ContractId} was refused: an item is bound; the contract is frozen for an admin.", contractId);
             return this.Conflict(new { error = err });
         }
 
