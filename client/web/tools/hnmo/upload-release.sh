@@ -25,7 +25,7 @@
 # packageTarget; its signature when it has one, required when HNMO_REQUIRE_SIGNED_RELEASE=1 or when the main folder is
 # signed), its files go to files/<sha256> with the others, and its manifest (and signature) is stored as
 # releases/<version>/manifest-<target>.json(.sig), all of them before manifest.json, under the same write-once rule.
-# HNMO_REQUIRE_PER_OS=1 makes a missing one fail before anything is written. Without it (1.0.6: the release job passes
+# HNMO_REQUIRE_PER_OS=1 (or true, yes) makes a missing one fail before anything is written. Without it (1.0.6: the release job passes
 # the repository variable HNMO_REQUIRE_PER_OS, unset until 1.0.7) a release without them goes on with a warning.
 #
 # Exit codes: 0 done, 2 usage or secrets, 3 version_conflict, 4 the build and its manifest disagree, 5 signature missing
@@ -59,6 +59,10 @@ if [ "${HNMO_REQUIRE_CLIENT:-}" = 1 ] || [ "$client_present" = 1 ]; then
   fi
   archives+=(HNMO-client.zip HNMO-client.manifest.json HNMO-client.manifest.json.sig)
 fi
+case "$(printf '%s' "${HNMO_REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) HNMO_REQUIRE_PER_OS=1 ;;
+  *) HNMO_REQUIRE_PER_OS=0 ;;
+esac
 per_os=()  # the per-OS packages of this release (I7), by target
 for os_target in win-x64 macos linux-x64 linux-arm64; do
   if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json" ]; then

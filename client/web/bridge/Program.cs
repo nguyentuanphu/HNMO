@@ -23,9 +23,11 @@ using HNMO.Network.Xor;
 using Pipelines.Sockets.Unofficial;
 
 // The installer of an update (Updater.cs): a copy of this program in save/updates/runner, started by the launcher
-// before it stops HNMO; it swaps the files, starts HNMO again and goes back to the old version if that fails.
+// before it stops HNMO; it swaps the files, starts HNMO again and goes back to the old version if that fails. It holds
+// save/updates/runner/.in-use for its whole life: the system lets go of it however the installer ends (S1, M1).
 if (args.Length >= 2 && args[0] == "--apply-update")
 {
+    using var inUse = UpdateApplier.HoldRunnerLock(AppContext.BaseDirectory);
     var waitPid = args.Length >= 4 && args[2] == "--wait-pid" && int.TryParse(args[3], out var pid) ? pid : 0;
     Environment.ExitCode = await UpdateApplier.RunAsync(args[1], waitPid).ConfigureAwait(false);
     return;
@@ -34,8 +36,9 @@ if (args.Length >= 2 && args[0] == "--apply-update")
 // The installer that puts back the version from before an update never confirmed running (started below, SF1).
 if (args.Length >= 2 && args[0] == "--roll-back")
 {
+    using var inUse = UpdateApplier.HoldRunnerLock(AppContext.BaseDirectory);
     var waitPid = args.Length >= 4 && args[2] == "--wait-pid" && int.TryParse(args[3], out var pid) ? pid : 0;
-    Environment.ExitCode = await UpdateApplier.RollBackUnconfirmedAsync(args[1], waitPid).ConfigureAwait(false);
+    Environment.ExitCode = inUse is null ? 1 : await UpdateApplier.RollBackUnconfirmedAsync(args[1], waitPid).ConfigureAwait(false);
     return;
 }
 
@@ -44,11 +47,30 @@ var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
-// new version started by a running installer is left alone: the installer decides.
-if (!isToolCommand && UpdateApplier.FindUnconfirmed(hnmoFolder) is { } unconfirmed && UpdateApplier.TryStartRollBack(hnmoFolder, unconfirmed))
+// version started by a running installer is left alone: the installer decides. One start at a time looks (S3).
+if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates")))
 {
-    Console.WriteLine("An update was never confirmed running: HNMO goes back to the version from before it and starts again.");
-    return;
+    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30));
+    var (pendingKind, pendingFolder, pendingMarker) = UpdateApplier.CheckPending(hnmoFolder);
+    switch (pendingKind)
+    {
+        case UpdateApplier.PendingKind.RollingBack:
+            Console.WriteLine("HNMO is going back to the version from before an update; it starts again by itself.");
+            return;
+        case UpdateApplier.PendingKind.RollBack when UpdateApplier.TryStartRollBack(hnmoFolder, pendingFolder!):
+            Console.WriteLine("An update was never confirmed running: HNMO goes back to the version from before it and starts again.");
+            return;
+        case UpdateApplier.PendingKind.RollBack:
+        case UpdateApplier.PendingKind.GaveUp:
+            // M2: no loop. The tray shows its message for this exit code; the logs and the control page say what to do.
+            var gaveUp = pendingKind == UpdateApplier.PendingKind.GaveUp
+                ? UpdateApplier.GaveUpMessage(hnmoFolder, pendingFolder!, pendingMarker!)
+                : "An update was never confirmed running and the installer that goes back couldn't be started; start HNMO again to retry.";
+            UpdateApplier.ReportStartStopped(hnmoFolder, gaveUp);
+            Console.Error.WriteLine(gaveUp);
+            Environment.ExitCode = UpdateApplier.RollBackStoppedExitCode;
+            return;
+    }
 }
 
 // An update whose installer stopped half-way (killed, power cut): its journal puts the old files back before anything
