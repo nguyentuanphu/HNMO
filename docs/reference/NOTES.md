@@ -373,6 +373,40 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (bound items, review round 9)
+
+Negative controls, each fix taken out alone (148 tests of the affected suites):
+- disconnect without a save: 12 fail;
+- central gate: 3 fail;
+- clear at login: 1 fails;
+- time limit: 1 fails;
+- legacy receipt: 1 fails;
+- SF-b: 2 fail;
+- loop stop after Unknown: 0 fail. It is backed by the `SavesDisabled` break at the top of the loop and the check in `GiveGoodsOnceAsync`.
+
+`DatabasePoolLimitPostgreSqlTests` (from #581) needs a test server that allows more than 235 connections. With `max_connections=100` the shipped-limits case fails with 53300; at 300, all 5 pass.
+
+Owner decision (round 9), replacing the round-8 SF-4 bag reconcile. The reconcile let goods given with a lost answer be spent, moved, traded or dropped before the receipt check; `TakeGoodsBackAsync` only took back what was still in the bag (reproduced: 500 owed, 800 received). The new rule: an unknown outcome disconnects the player WITHOUT a save.
+- `AssetOperationCommitter.CommitAsync` returning null (the outcome can't be read) calls `MarkOutcomeLost`, which runs `Player.DisconnectWithoutSave`:
+  - `PlayerPersistence.SavesDisabled` is set, so every `SaveProgressAsync` of that context (periodic, logout, teardown) returns false and writes nothing;
+  - the player gets "The connection to the database was interrupted; please log in again." (VI: "Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.");
+  - then the player is disconnected.
+- The next login loads the character from the database: the goods are there when the commit went through. When it didn't, they aren't, and the delivery is still owed, guarded by its receipt.
+- The round-8 `SettleUnknownGiveAsync` and the reconciler set in `GiveGoodsOnceAsync` are removed. The Muun exchange keeps its own `SuspectReconciler` mechanism.
+- Central gate (MF-2): `CommitAsync` returns Refused while the account `IsUncertain` or the player's saves are off. This covers `TryAdjustJewelBankAsync` (escrow jewels), `MuunCompanion.CommitStateAndSaveAsync` and every other `CommitAsync` caller (Gremory, event rewards, combining leftovers, Jewel Bank).
+- The escrow and market claim loops stop after an Unknown outcome.
+- SF-a: the uncertain flag holds the operation id and since when. It is cleared:
+  - at a login (`Player.SetAccountAsync`, a fresh load; logged as a warning);
+  - when the disconnect without a save ends;
+  - after `UncertainLimit` (15 minutes), with an error log line naming the operation and the account.
+- SF-b: when the read-back after a lost answer finds this operation's receipt, escrow and market operations (source `escrow`, kind `escrow*` or `market*`) don't use `AcceptChangesOfCommittedOperation`. The player is disconnected without a save instead (the result is still Committed). Other kinds accept as before.
+- Gremory claims and every other `CommitAsync` user now also disconnect on an unknown outcome.
+- Nits:
+  - the admin texts name the refund tool: the Gift box / Mail page (Zen or coins; it asks for a reason and writes to the activity log);
+  - a legacy escrow item (no storage id) counts as held only while its delivery's goods receipt `escrow:claim-goods:<id>` isn't written (an unreadable receipt counts as held).
+- Follow-up, not fixed: direct `SaveChangesAsync` calls on separate item contexts (trade, player store, letters, dropped items) don't pass the gate. They only matter in the moment between the lost answer and the disconnect, which starts right away.
+- PostgreSQL-checked: with a lost answer, the database ends with the delivery's Zen once and one receipt, whether the receipt was written or not, even when the context's Zen was spent before. Negative control in the same fixture: the context saved anyway (a plain save) writes the Zen with no receipt, and the relog is given it again.
+
 ## Facts checked 13 Dec 2026 (bound items, review round 8)
 
 Negative control: with the MF-E, SF-A, SF-B (escrow and market), SF-3, SF-4 and confirmation fixes taken out, 8 of the 9 new test cases failed; the 9th (coins already given by their reference) passes either way.
@@ -384,7 +418,7 @@ Owner decision (round 8), replacing the round-5 rule: a paid sale whose held ite
 - SF-A: the receipt shortcut for a mark left by a stopped claim only applies to a seller-payout-shaped delivery (only Zen or jewels). A delivery with items or coins runs its claim again; each part is given once (held items by their storage, Zen/legacy items and jewels by their receipts, coins by the reference `escrow-owed:<id>`).
 - SF-3: `MissionCoinGranter.GrantOnceAsync` returns `CoinGrantResult` (Granted, AlreadyGranted, NoAccount, Invalid, Failed). A save that throws is read back by the reference (there means AlreadyGranted). The escrow claim goes on only on Granted/AlreadyGranted; otherwise the coins keep waiting. `GrantAsync` keeps its old meaning (true only when given now).
 - A jewel refund with a `Conflict` receipt counts as given, like the goods.
-- SF-4 (was on main): when a give's commit lost its answer, the goods stayed in the bag and the next ordinary save wrote them with no receipt; after a restart the delivery was given again. Now `GiveGoodsOnceAsync` (escrow deliveries and market Zen payouts) sets `Player.SuspectReconciler`, the mechanism the Muun exchange already used: every save and every give first reads the receipt with a context of its own. Written with this give's payload, the changes are accepted as saved. Not written, the goods leave the bag (items detached, Zen taken back). Unreadable, saves keep waiting. Follow-up, not fixed: accepting the changes as saved also accepts unrelated changes made between the lost answer and the read (same as the Muun exchange), and Zen spent meanwhile can't be fully taken back (logged as an error).
+- (Replaced in round 9 by disconnect-without-save, see "review round 9".) SF-4 (was on main): when a give's commit lost its answer, the goods stayed in the bag and the next ordinary save wrote them with no receipt; after a restart the delivery was given again. Now `GiveGoodsOnceAsync` (escrow deliveries and market Zen payouts) sets `Player.SuspectReconciler`, the mechanism the Muun exchange already used: every save and every give first reads the receipt with a context of its own. Written with this give's payload, the changes are accepted as saved. Not written, the goods leave the bag (items detached, Zen taken back). Unreadable, saves keep waiting. Follow-up, not fixed: accepting the changes as saved also accepts unrelated changes made between the lost answer and the read (same as the Muun exchange), and Zen spent meanwhile can't be fully taken back (logged as an error).
 - Admin pages: "Return to original account" asks for a confirmation when that account also has the payout by its own claim, and the activity-log entry says so. While the seller's payout is only marked by a claim, the badge reads "Payout claimed by the seller X (may still be in progress)".
 - Test hooks: the static `CommitOutcomeForTests` is replaced by the instance hooks `EscrowContractsPlugIn.CommitForTests` / `MarketPlugIn.CommitForTests` (they commit in place of `AssetOperationCommitter.CommitAsync`) and `EscrowContractsPlugIn.CoinGrantForTests`.
 
