@@ -497,6 +497,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
         foreach (var item in added)
         {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Mission, $"Mission reward {reference}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
 

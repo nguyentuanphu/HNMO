@@ -120,6 +120,31 @@ public class CharacterCreatedPlugInTest
         Assert.That(character.Inventory!.Items.Single().Durability, Is.EqualTo(255));
     }
 
+    /// <summary>K4: a new character's starting arrows get a Starting origin in the character's name.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StartingItemsGetAStartingOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var plugInManager = CreatePlugInManager(typeof(AddArrowsForFairyElf));
+            var character = this.CreateCharacter(FairyElfNumber);
+            character.Name = "NewElf";
+            this._account.LoginName = "k4new";
+
+            this.InvokePlugIns(plugInManager, character);
+
+            var origin = await K4Trace.OriginAsync(character.Inventory!.Items.Single()).ConfigureAwait(false);
+            Assert.That(origin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Starting));
+            Assert.That((origin!.OwnerAccount, origin.OwnerCharacter), Is.EqualTo(("k4new", "NewElf")));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     private static PlugInManager CreatePlugInManager(params Type[] activePlugIns)
     {
         // Like in the admin panel, all known plugins are registered and active, unless their configuration says otherwise.

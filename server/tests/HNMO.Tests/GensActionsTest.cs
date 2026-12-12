@@ -261,6 +261,35 @@ public class GensActionsTest
         Assert.That(player.GensMember.RewardClaimedAt, Is.Not.Null);
     }
 
+    /// <summary>K4: the gens reward items get a Gens origin.</summary>
+    [Test]
+    public async Task ClaimedRewardItemsGetAGensOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var configuration = CreateWholeMonthRewardConfiguration();
+            configuration.Rewards = new List<GensRankReward> { new() { Rank = 1, ItemGroup = 14, ItemNumber = 141, Count = 2 } };
+            var player = await CreatePlayerAsync(DuprianNpcNumber, configuration).ConfigureAwait(false);
+            AddRewardItemDefinition(player);
+            await this._actions.JoinAsync(player, GensType.Duprian).ConfigureAwait(false);
+            player.GensMember!.Rank = 1;
+
+            await this._actions.RequestRewardAsync(player, GensType.Duprian).ConfigureAwait(false);
+
+            var items = player.Inventory!.Items.Where(item => item.Definition is { Group: 14, Number: 141 }).ToList();
+            Assert.That(items, Has.Count.EqualTo(2));
+            foreach (var item in items)
+            {
+                Assert.That((await K4Trace.OriginAsync(item).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Gens));
+            }
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>
     /// Tests that an inactive reward item isn't given.
     /// </summary>

@@ -172,6 +172,37 @@ public class BotWingHandlerTest
         Assert.That(plan!.Value.Definition.Number, Is.EqualTo(expectedNumber));
     }
 
+    /// <summary>
+    /// K4: a bot advancing to its next wings writes a Delete move for the outgrown pair and a Bot origin for the new one.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask OutgrownWingsGetADeleteMoveAndNewWingsAnOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var regular = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(regular.GameContext).ConfigureAwait(false);
+            var firstTier = AddWingDefinition(bot, FirstTierWingNumber, Stats.PhysicalBaseDmg);
+            AddWingDefinition(bot, SecondTierWingNumber, Stats.PhysicalBaseDmg);
+            var outgrown = await WearWingsAsync(bot, firstTier, 0).ConfigureAwait(false);
+            var outgrownSerial = outgrown.EnsureSerial();
+            bot.Attributes![Stats.Level] = 280;
+
+            await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false);
+
+            var wings = bot.Inventory!.GetItem(InventoryConstants.WingsSlot);
+            Assert.That(wings?.Definition?.Number, Is.EqualTo(SecondTierWingNumber));
+            Assert.That((await K4Trace.OriginAsync(wings).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Bot));
+            Assert.That(await K4Trace.MovesAsync(outgrownSerial).ConfigureAwait(false), Is.EqualTo(new[] { HNMO.Interfaces.ItemMoveKinds.Delete }));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     private static ItemDefinition AddWingDefinition(Player player, short number, AttributeDefinition optionTarget, byte group = 12)
     {
         var definitionMock = new Mock<ItemDefinition>();

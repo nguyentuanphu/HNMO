@@ -1549,7 +1549,7 @@ public static class LegacyServerImportEngine
             {
                 account.Vault = persistenceContext.CreateNew<ItemStorage>();
                 account.Vault.Money = Math.Max(0, vaultRow.Money);
-                PopulateStorageFromBlob(account.Vault, vaultRow.ItemsBlob, persistenceContext, itemsByKey);
+                PopulateStorageFromBlob(account.Vault, vaultRow.ItemsBlob, persistenceContext, itemsByKey, $"Legacy server import ({snapshot.SourceVersion}), vault", row.LoginName, null);
             }
 
             accountsByLogin[row.LoginName] = account;
@@ -1589,7 +1589,7 @@ public static class LegacyServerImportEngine
 
             character.Inventory ??= persistenceContext.CreateNew<ItemStorage>();
             character.Inventory.Money = Math.Max(0, crow.Money);
-            PopulateStorageFromBlob(character.Inventory, crow.InventoryBlob, persistenceContext, itemsByKey);
+            PopulateStorageFromBlob(character.Inventory, crow.InventoryBlob, persistenceContext, itemsByKey, $"Legacy server import ({snapshot.SourceVersion}), inventory", ownerAccount.LoginName, crow.Name);
 
             ownerAccount.Characters.Add(character);
             charsByName[crow.Name] = character;
@@ -1639,7 +1639,10 @@ public static class LegacyServerImportEngine
         ItemStorage storage,
         byte[] blob,
         IContext context,
-        Dictionary<string, ItemDefinition> itemsByKey)
+        Dictionary<string, ItemDefinition> itemsByKey,
+        string sourceName,
+        string? ownerAccount,
+        string? ownerCharacter)
     {
         foreach (var decoded in LegacyFileParsers.ParseLegacyBinaryStorage(blob, LegacyFileParsers.ItemSlotSizeOf(blob)))
         {
@@ -1656,6 +1659,7 @@ public static class LegacyServerImportEngine
             item.HasSkill = decoded.HasSkill;
             AddLegacyOptions(context, item, decoded.HasLuck, decoded.OptionLevel, decoded.ExcellentFlags);
             storage.Items.Add(item);
+            ItemTraceHelper.RecordOriginFor(item, ItemOriginKinds.Import, sourceName, ownerAccount, ownerCharacter);
         }
     }
 

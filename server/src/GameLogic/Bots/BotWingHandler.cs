@@ -71,6 +71,7 @@ internal static class BotWingHandler
         // of the backpack, which is usually too crammed with loot for a wing's 5x3 footprint.
         if (inventory.GetItem(InventoryConstants.WingsSlot) is { } outgrown)
         {
+            ItemTraceHelper.RecordMove(outgrown, HNMO.Interfaces.ItemMoveKinds.Delete, player, details: $"Bot outgrew its wings (tier {plan.Tier} next)");
             await player.DestroyInventoryItemAsync(outgrown).ConfigureAwait(false);
             player.Logger.LogDebug("Bot '{Name}' discarded its outgrown wings '{Wings}'.", player.Name, outgrown);
         }

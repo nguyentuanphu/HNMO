@@ -177,6 +177,35 @@ public class IllusionTempleContextTest
 
     }
 
+    /// <summary>K4: the sacred relic given by the statue gets a MiniGame origin.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask TheRelicGetsAnOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var gameContext = CreateGameContext();
+            var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+            await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+            var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+            await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+            var player = players[0];
+            player.OpenedNpc = CreateStatueNpc(illusionTemple);
+
+            await illusionTemple.TalkToNpcStoneStatueAsync(player).ConfigureAwait(false);
+
+            var relic = player.Inventory!.Items.Single(IsRelicItem);
+            var origin = await K4Trace.OriginAsync(relic).ConfigureAwait(false);
+            Assert.That(origin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.MiniGame));
+            Assert.That(origin!.SourceDetail, Does.Contain("Illusion Temple"));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>
     /// When the relic carrier dies, the relic is dropped on the ground and can be picked up by another
     /// participant, who then becomes the new carrier.

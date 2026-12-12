@@ -382,6 +382,7 @@ public sealed class MultiVaultPlugIn :
             entity.HasSkill = itemSnap.HasSkill;
             entity.SocketCount = itemSnap.SocketCount;
             entity.ItemSlot = itemSnap.Slot;
+            entity.EnsureSerial(); // saved with the page, so the K4 origin written after the save matches
 
             foreach (var optSnap in itemSnap.Options)
             {
@@ -484,6 +485,11 @@ public sealed class MultiVaultPlugIn :
 
         if (fromLegacy)
         {
+            foreach (var restored in target.Items)
+            {
+                ItemTraceHelper.RecordOrigin(restored, HNMO.Interfaces.ItemOriginKinds.Import, $"Vault page {targetIndex + 1} restored from its older snapshot", player);
+            }
+
             this.RemoveStorageSnapshot(login, targetIndex);
         }
 

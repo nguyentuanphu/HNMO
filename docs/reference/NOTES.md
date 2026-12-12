@@ -215,6 +215,10 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 
 **Weekly gift summary counts claims (owner decision 12 Dec 2026):** a gift code counts what players got: each delivered claim (goods or coins) writes one `gift_code_claim` audit row in the name of the admin who saved the code (frontend `GameClaim`). `gift_code_save` rows are not summed any more, and `cashshop_set_balance` counts only an increase.
 
+**Multi-vault pages don't move items (12 Dec 2026):** switching a vault page swaps the whole `ItemStorage` the account points at (`account.Vault`); items stay in their own storage, so there is no K4 move to record. Only an older JSON page snapshot, restored once when its page is first opened, creates new items; those get an `Import` origin.
+
+**Legacy server import, item call site (12 Dec 2026):** player items come only from `PopulateStorageFromBlob` (inventory and vault blobs); they get an `Import` origin naming the source version and the owner. The importer's other item creations are merchant store templates, which have no serial and are not traced.
+
 **Market keeps the real item:** a market listing holds the real item (`HeldItems`), so the item's serial survives listing, cancel and sale. The K4 market moves use that serial.
 
 ## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)

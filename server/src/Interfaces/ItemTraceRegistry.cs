@@ -156,6 +156,21 @@ public static class ItemOriginKinds
     /// <summary>Made for a bot (starter gear, wings, arrows, potions).</summary>
     public const string Bot = "Bot";
 
+    /// <summary>A mission reward.</summary>
+    public const string Mission = "Mission";
+
+    /// <summary>A quality-of-life feature item (for example mining).</summary>
+    public const string Qol = "Qol";
+
+    /// <summary>A stack split or a jewel stack/unstack; the detail names the parent serial(s).</summary>
+    public const string Split = "Split";
+
+    /// <summary>A starting item of a new character.</summary>
+    public const string Starting = "Starting";
+
+    /// <summary>An item brought in from another server's data (legacy server import, an older vault page snapshot).</summary>
+    public const string Import = "Import";
+
     /// <summary>An item which existed before K4 tracking started (written once by the baseline step).</summary>
     public const string PreK4 = "PreK4";
 }

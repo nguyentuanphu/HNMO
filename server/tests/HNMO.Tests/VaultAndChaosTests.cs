@@ -326,11 +326,16 @@ public sealed class VaultAndChaosTests
         var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         backend.UpsertBatch([new HnmoFeatureRow(MultiVaultPlugIn.StorageFeatureKey, "olduser:1", JsonSerializer.Serialize(legacy, options), DateTime.UtcNow)], []);
 
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
         var plugIn = MultiVaultPlugIn.Get(context)!;
         var (ok1, _) = await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false);
         Assert.That(ok1, Is.True);
         Assert.That(player.Account.Vault.Money, Is.EqualTo(777));
         Assert.That(player.Account.Vault.Items.Single().Level, Is.EqualTo(9));
+
+        // K4: the restored item gets an Import origin (pages switched later move nothing, so they write no move).
+        Assert.That((await K4Trace.OriginAsync(player.Account.Vault.Items.Single()).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Import));
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
         var movedVault = player.Account.Vault;
         Assert.That(backend.LoadAll(MultiVaultPlugIn.StorageFeatureKey).Any(r => r.ScopeId == "olduser:1"), Is.False);
 

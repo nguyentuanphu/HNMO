@@ -56,6 +56,7 @@ public class AddInitialItemPlugInBase : ICharacterCreatedPlugIn
         if (this.CreateItem(persistenceContext, gameConfiguration, logger) is { } item)
         {
             createdCharacter.Inventory!.Items.Add(item);
+            HNMO.GameLogic.ItemTraceHelper.RecordOriginFor(item, HNMO.Interfaces.ItemOriginKinds.Starting, $"Starting item of a new character ({this.GetType().Name})", account.LoginName, createdCharacter.Name);
         }
     }
 

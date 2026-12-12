@@ -76,6 +76,27 @@ public static class ItemTraceHelper
         }
     }
 
+    /// <summary>Assigns a serial and queues an origin record for an item whose owner is known by name only (no player object).</summary>
+    /// <param name="item">The created item.</param>
+    /// <param name="sourceKind">Origin kind (see <see cref="ItemOriginKinds"/>).</param>
+    /// <param name="sourceDetail">Detail string.</param>
+    /// <param name="ownerAccount">The receiving account, if known.</param>
+    /// <param name="ownerCharacter">The receiving character, if known.</param>
+    public static void RecordOriginFor(Item? item, string sourceKind, string sourceDetail, string? ownerAccount, string? ownerCharacter)
+    {
+        try
+        {
+            if (CreateOrigin(item, sourceKind, sourceDetail, ownerAccount, ownerCharacter, null, null, null, null, null) is { } origin)
+            {
+                ItemTraceRegistry.RecordOrigin(origin);
+            }
+        }
+        catch
+        {
+            // Tracing never stops a game action.
+        }
+    }
+
     /// <summary>Queues the origin of an item that a game master, an admin or a gift created, from its K3 gift tag.</summary>
     /// <param name="item">The created item.</param>
     /// <param name="tag">The K3 gift tag (granted by, gift id, reason, source).</param>

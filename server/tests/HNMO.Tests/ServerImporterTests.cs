@@ -163,6 +163,7 @@ public class ServerImporterTests
         Assert.That(preview.UnmappedWarnings.Any(w => w.Contains("elemental", StringComparison.OrdinalIgnoreCase)), Is.True);
         Assert.That(config.ExperienceRate, Is.EqualTo(1.0f)); // Dry-run is non-destructive
 
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
         var applyResult = await LegacyServerImportEngine.ApplyImportAsync(options, context, config, this._backupDir, fakeDb).ConfigureAwait(false);
         Assert.That(File.Exists(applyResult.BackupFilePath), Is.True);
         Assert.That(config.ExperienceRate, Is.EqualTo(500.0f));
@@ -188,6 +189,14 @@ public class ServerImporterTests
         Assert.That(importedAccount.Vault?.Items.Count, Is.EqualTo(1));
         var importedChar = importedAccount.Characters.First();
         Assert.That(importedChar.Inventory?.Items.Count, Is.EqualTo(1));
+
+        // K4: imported items get an Import origin with the source and the owner.
+        var importOrigin = await K4Trace.OriginAsync(importedChar.Inventory!.Items.Single()).ConfigureAwait(false);
+        Assert.That(importOrigin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Import));
+        Assert.That(importOrigin!.SourceDetail, Does.StartWith("Legacy server import"));
+        Assert.That((importOrigin.OwnerAccount, importOrigin.OwnerCharacter), Is.EqualTo(("legacyuser1", "LegacyHero")));
+        Assert.That((await K4Trace.OriginAsync(importedAccount.Vault!.Items.Single()).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Import));
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
 
         var importedGuild = (await context.GetAsync<HNMO.DataModel.Entities.Guild>().ConfigureAwait(false)).First(g => g.Name == "OldGuild");
         Assert.That(importedGuild.Members.Count, Is.EqualTo(1));
