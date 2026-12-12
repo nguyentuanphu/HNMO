@@ -434,7 +434,7 @@ public partial class EscrowContracts : ComponentBase
         if (err == "ItemBound")
         {
             this.Logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
-            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer with the Gift box / Mail page (Zen or coins; it asks for a reason and is written to the activity log), then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua rồi hủy hợp đồng."));
+            this.ToastService.ShowError(L("An item is bound now: it can't go to the buyer. The contract is frozen; refund the buyer with the Gift box / Mail page (Zen or coins; it asks for a reason and is written to the activity log), then cancel it.", "Vật phẩm đã bị khóa nên không giao cho người mua được. Hợp đồng bị tạm khóa; hãy hoàn tiền cho người mua bằng trang Hộp thư quà tặng (Zen hoặc xu; trang yêu cầu lý do và được ghi vào nhật ký hoạt động), rồi hủy hợp đồng."));
             await this.LoadAsync().ConfigureAwait(true);
             return;
         }

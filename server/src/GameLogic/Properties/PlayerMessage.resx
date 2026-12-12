@@ -1087,6 +1087,9 @@ Inventory Extensions: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>The connection to the database was interrupted; please log in again.</value>
+  </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Your inventory has been extended. Select your character again to use the new space.</value>
   </data>

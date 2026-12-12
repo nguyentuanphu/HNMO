@@ -1,4 +1,4 @@
-﻿// <copyright file="EscrowConsistencyTests.cs" company="HNMO">
+// <copyright file="EscrowConsistencyTests.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -970,6 +970,107 @@ public sealed class EscrowConsistencyTests
         {
             AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromSeconds(2);
         }
+    }
+
+    /// <summary>
+    /// K3 round 10 (SF-1): a packet queued behind the running action (waiting for the player's persistence lock) isn't
+    /// handled once that action's commit lost its answer. Negative control: without the lost answer it is handled.
+    /// </summary>
+    /// <param name="lost">The running action's commit loses its answer.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task APacketQueuedBehindALostAnswerIsNotHandledAsync(bool lost)
+    {
+        var (_, _, buyer) = await this.CreatePairAsync().ConfigureAwait(false);
+        var inAction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishAction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var action = buyer.RunPersistenceExclusiveAsync(async () =>
+        {
+            inAction.SetResult();
+            await finishAction.Task.ConfigureAwait(false);
+            if (lost)
+            {
+                AssetOperationCommitter.MarkOutcomeLost(buyer, new AssetOperationRequest(Guid.NewGuid(), buyer.Account!.GetId(), "escrow-claim", "x", "game", "x", []));
+            }
+        }).AsTask();
+        await inAction.Task.ConfigureAwait(false);
+
+        var handled = 0;
+        var packet = Task.Run(async () => await buyer.HandlePacketExclusiveAsync(() =>
+        {
+            handled++;
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false));
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(handled, Is.Zero, "precondition: the packet waits for the lock");
+        finishAction.SetResult();
+        await action.ConfigureAwait(false);
+
+        Assert.That(await packet.ConfigureAwait(false), Is.EqualTo(!lost));
+        Assert.That(handled, Is.EqualTo(lost ? 0 : 1));
+        if (lost)
+        {
+            await buyer.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// K3 round 10 (MF-1 guard): the player's own persistence context is saved directly only through the gated paths
+    /// (<see cref="Player.SaveOwnContextAsync"/>, the progress save, <see cref="AssetOperationCommitter.CommitAsync"/>). A new
+    /// direct save of it elsewhere makes this test fail; route it through <see cref="Player.SaveOwnContextAsync"/>.
+    /// </summary>
+    [Test]
+    public void ThePlayersOwnContextIsSavedOnlyThroughTheGate()
+    {
+        var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "src", "HNMO.sln")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null, "the server folder");
+        var src = Path.Combine(folder!.FullName, "src");
+
+        // Allowed: the gate itself, the progress save (gated by SavesDisabled) and the coordinated-coin save it calls, the
+        // commit (gated centrally), and the admin panel's item table, which saves its own context, not a player's.
+        var allowed = new[]
+        {
+            Path.Combine("GameLogic", "Player.cs"),
+            Path.Combine("GameLogic", "PlayerPersistence.cs"),
+            Path.Combine("GameLogic", "AssetOperationCommitter.cs"),
+            Path.Combine("GameLogic", "Seasons", "SeasonSharedAccounts.cs"),
+            Path.Combine("Web", "Shared", "Components", "Form", "ItemTable.razor.cs"),
+        };
+        var direct = new System.Text.RegularExpressions.Regex(@"\bPersistenceContext\s*\.\s*SaveChanges(Async|WithAssetOperationAsync)\b");
+        var alias = new System.Text.RegularExpressions.Regex(@"\b(?:var|IPlayerContext|IContext)\s+(\w+)\s*=\s*\w+\.PersistenceContext\s*;");
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(src, file);
+            if (relative.Split(Path.DirectorySeparatorChar).Any(part => part is "obj" or "bin") || allowed.Contains(relative))
+            {
+                continue;
+            }
+
+            var text = File.ReadAllText(file);
+            if (direct.IsMatch(text))
+            {
+                offenders.Add(relative);
+                continue;
+            }
+
+            foreach (System.Text.RegularExpressions.Match match in alias.Matches(text))
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{match.Groups[1].Value}\s*\.\s*SaveChanges(Async|WithAssetOperationAsync)\b"))
+                {
+                    offenders.Add(relative);
+                    break;
+                }
+            }
+        }
+
+        Assert.That(offenders, Is.Empty, "direct saves of a player's own context outside the gate");
     }
 
     /// <summary>

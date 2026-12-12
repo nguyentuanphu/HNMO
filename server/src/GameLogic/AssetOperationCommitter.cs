@@ -1,4 +1,4 @@
-﻿// <copyright file="AssetOperationCommitter.cs" company="HNMO">
+// <copyright file="AssetOperationCommitter.cs" company="HNMO">
 // Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
 // </copyright>
 

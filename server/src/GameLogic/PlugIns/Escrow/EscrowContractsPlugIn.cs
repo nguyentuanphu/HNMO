@@ -664,9 +664,9 @@ public sealed class EscrowContractsPlugIn :
         var status = commit is not null
             ? await commit(player, request).ConfigureAwait(false)
             : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
-        if (status is null)
+        if (status is null && commit is not null)
         {
-            // SF-4 (round 9): disconnected without a save (CommitAsync did it already; once only).
+            // SF-4: a replaced commit (tests) whose outcome is lost; CommitAsync marks it itself.
             AssetOperationCommitter.MarkOutcomeLost(player, request);
         }
 
@@ -2095,8 +2095,12 @@ public sealed class EscrowContractsPlugIn :
                 // SF-4 (round 9): the outcome is unknown. The player is disconnected without a save, so the goods in this
                 // context can't be spent, moved or saved; the next login loads the character from the database, with the
                 // goods when the commit went through and without them (the delivery still owed, guarded by its receipt)
-                // when it didn't.
-                AssetOperationCommitter.MarkOutcomeLost(player, request);
+                // when it didn't. CommitAsync marked it already; a replaced commit (tests) is marked here.
+                if (commit is not null)
+                {
+                    AssetOperationCommitter.MarkOutcomeLost(player, request);
+                }
+
                 return GiveOutcome.Unknown;
             }
 

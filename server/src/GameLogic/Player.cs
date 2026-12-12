@@ -1536,6 +1536,60 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
+    /// <summary>
+    /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
+    /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
+    /// action is handled with the suspect context.
+    /// </summary>
+    public bool IsDroppingPackets => this._persistence.SavesDisabled;
+
+    /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> directly (K3 round 10, MF-1): the one gate for a direct save of
+    /// it outside <see cref="SaveProgressAsync"/> and <see cref="AssetOperationCommitter.CommitAsync"/>. It writes nothing
+    /// once a commit lost its answer (<see cref="DisconnectWithoutSave"/>). Call it while holding the persistence lock.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or the save failed.</returns>
+    public async ValueTask<bool> SaveOwnContextAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Handles a packet of this player while holding its persistence lock, unless its packets are dropped
+    /// (<see cref="IsDroppingPackets"/>): checked again once the lock is held, so a packet queued behind an action whose
+    /// commit lost its answer isn't handled (K3 round 10, SF-1).
+    /// </summary>
+    /// <param name="handle">Handles the packet.</param>
+    /// <returns><c>true</c> if the packet was handled.</returns>
+    public async ValueTask<bool> HandlePacketExclusiveAsync(Func<ValueTask> handle)
+    {
+        if (this.IsDroppingPackets)
+        {
+            return false;
+        }
+
+        return await this.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (this.IsDroppingPackets)
+            {
+                return false;
+            }
+
+            await handle().ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Turns this player's saves and packets off without disconnecting it (tests of the gates).</summary>
+    internal void DisableSavesForTests() => this._persistence.SavesDisabled = true;
+
     /// <summary>Gets the disconnect started by <see cref="DisconnectWithoutSave"/> (tests await it).</summary>
     internal Task? DisconnectWithoutSaveTask { get; private set; }
 
@@ -1554,6 +1608,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return;
         }
 
+        // Set before any await: from here on no save writes this context and no packet is handled (SF-1).
         this._persistence.SavesDisabled = true;
         this.Logger.LogError("Asset operation {Operation} of {Player}: its outcome was lost; the player is disconnected without a save and loads from the database at the next login.", operationId, this.Name);
 
@@ -1564,10 +1619,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 try
                 {
-                    var vietnamese = string.Equals(this.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-                    await this.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
-                        vietnamese ? "Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại." : "The connection to the database was interrupted; please log in again.",
-                        MessageType.BlueNormal)).ConfigureAwait(false);
+                    await this.ShowLocalizedBlueMessageAsync(nameof(Properties.PlayerMessage.DatabaseInterruptedLogInAgain)).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
