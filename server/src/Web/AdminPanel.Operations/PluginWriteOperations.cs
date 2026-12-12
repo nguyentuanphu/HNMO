@@ -91,6 +91,22 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         return this.ChangeAsync(id, patch is null ? before["active"]!.GetValue<bool>() : null, patch, apply, token, cancellationToken, "audit_revert", expected, entry.Id);
     }
 
+    /// <summary>
+    /// Gets the plug-ins whose settings hand out rewards (K3): the starter kit, missions, top-up milestones and the other
+    /// mission-like rewards. Only the host or a delegate may change them.
+    /// </summary>
+    internal static IReadOnlySet<string> RewardPlugIns { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "OnboardingPlugIn",
+        "MissionsPlugIn",
+        "TopUpMilestonesPlugIn",
+        "GiftCodesPlugIn",
+        "WorldBossesPlugIn",
+        "TopRacesPlugIn",
+        "LuckyNumberPlugIn",
+        "MountChainPlugIn",
+    };
+
     private static string Fingerprint(bool active, string? configuration)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { active, configuration }))));
 
@@ -105,6 +121,12 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         using var gate = apply ? await confirmations.Gate.LockAsync(cancellationToken).ConfigureAwait(false) : null;
         var pluginType = plugins.KnownPlugInTypes.FirstOrDefault(t => t.GUID == pluginId)
             ?? throw new AdminOperationException("Plugin not found in the installed plugin catalog.", AdminOperationErrorKind.InvalidInput);
+        if (RewardPlugIns.Contains(pluginType.Name))
+        {
+            // K3 (owner decision): reward settings (starter kit, mission and milestone rewards) are changed by the host
+            // or a delegate only, on every path (dedicated page, plug-in editor, MCP patch); the change is audited below.
+            await executor.Gifts.RequireHostOrDelegateAsync(actor, $"change the reward settings of {pluginType.Name}").ConfigureAwait(false);
+        }
         var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
         using var context = persistence.CreateNewContext();
         if (apply && context is IConfigurationEditContext editContext)

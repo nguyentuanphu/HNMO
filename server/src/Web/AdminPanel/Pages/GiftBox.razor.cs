@@ -35,6 +35,7 @@ public partial class GiftBox
     private int _zen;
     private bool _hasExpiry;
     private DateTime _expiresSydneyLocal = DateTime.UtcNow.AddDays(7);
+    private bool _isBound = true;
     private string _reason = string.Empty;
 
     private bool _busy;
@@ -65,6 +66,7 @@ public partial class GiftBox
             this.Logger.LogWarning(ex, "Could not load item definitions for Gift Box page.");
         }
 
+        this._isBound = AdminGiftAuthorityService.LoadHostSettings().GiftBoundByDefault;
         this._expiresSydneyLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow.AddDays(7), ResolveSydneyZone());
     }
 
@@ -138,7 +140,8 @@ public partial class GiftBox
             this._messageEn.Trim(),
             this._messageVi.Trim(),
             reward,
-            expiresUtc);
+            expiresUtc,
+            this._isBound);
     }
 
     private async Task PreviewAsync()

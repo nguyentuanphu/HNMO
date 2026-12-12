@@ -1,4 +1,4 @@
-﻿// <copyright file="MoveItemAction.cs" company="HNMO">
+// <copyright file="MoveItemAction.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -174,15 +174,16 @@ public class MoveItemAction
 
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
-            Storages.PersonalStore when !definition.IsPersonalStoreSellable => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+            Storages.PersonalStore when !definition.IsPersonalStoreSellable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };
     }
 
     private async ValueTask FullStackAsync(Player player, IStorage sourceStorage, Item sourceItem, Item targetItem)
     {
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([sourceItem]), [targetItem], "StackMerge");
         targetItem.Durability += sourceItem.Durability;
         await sourceStorage.RemoveItemAsync(sourceItem).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(sourceItem)).ConfigureAwait(false);
@@ -193,6 +194,7 @@ public class MoveItemAction
     private async ValueTask PartiallyStackAsync(Player player, Item sourceItem, Item targetItem)
     {
         var partialAmount = (byte)Math.Min(targetItem.MaximumStackSize() - targetItem.Durability, sourceItem.Durability);
+        BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([sourceItem]), [targetItem], "StackMerge");
         targetItem.Durability += partialAmount;
         sourceItem.Durability -= partialAmount;
         await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(sourceItem)).ConfigureAwait(false);

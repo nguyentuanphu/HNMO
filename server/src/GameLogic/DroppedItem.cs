@@ -318,6 +318,9 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
             }
         }
 
+        // K3: part of a bound stack went into this stack, so this stack is bound too.
+        PlayerActions.Items.BoundItemInheritance.BindResults(PlayerActions.Items.BoundItemInheritance.FindBound([this.Item]), [partialTarget], "PickupStack");
+
         player.Logger.LogInformation("Item '{0}' partially stacked on '{1}' of player '{2}', durability of the stack is now {3}.", this, partialTarget, player, partialTarget.Durability);
         await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(partialTarget, false)).ConfigureAwait(false);
     }
@@ -347,6 +350,9 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         }
 
         player.Logger.LogInformation("Item '{0}' got picked up by player '{1}'. Durability of available stack {2} increased to {3}", this, player, stackTarget, stackTarget.Durability);
+
+        // K3: a bound stack picked up into another stack makes that stack bound (it doesn't lose the binding).
+        PlayerActions.Items.BoundItemInheritance.BindResults(PlayerActions.Items.BoundItemInheritance.FindBound([this.Item]), [stackTarget], "PickupStack");
         this.DisposeAndDelete(null);
         if (player.GameContext.PlugInManager.GetPlugInPoint<PlugIns.IItemStackedPlugIn>() is { } itemStackedPlugIn)
         {

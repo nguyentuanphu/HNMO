@@ -155,12 +155,15 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// </returns>
     private async ValueTask<Item?> DoTheMixAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
+        // Read before the ingredients are destroyed: any bound ingredient makes every result bound.
+        var boundSource = BoundItemInheritance.FindBound(requiredItems.SelectMany(link => link.Items));
         foreach (var requiredItemLink in requiredItems)
         {
             await this.RequiredItemChangeAsync(player, requiredItemLink, true, false).ConfigureAwait(false);
         }
 
         var resultItems = await this.CreateOrModifyResultItemsAsync(requiredItems, player, socketSlot, successRate).ConfigureAwait(false);
+        BoundItemInheritance.BindResults(boundSource, resultItems, "ChaosMix");
         return resultItems.LastOrDefault();
     }
 

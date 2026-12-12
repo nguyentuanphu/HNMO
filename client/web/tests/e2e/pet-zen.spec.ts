@@ -62,10 +62,8 @@ test('a Panda picks up zen next to the hero', async ({ page }) => {
       expect(free, 'the bag has room for the item worn in the helper slot').not.toBeNull();
       await expect.poll(() => game(page, (g) => !g.inventory.items.has(8) && g.inventory.pendingMove === null), OPEN).toBe(true);
     }
-    // A fresh Panda from the game master's command, picked up with a single pickUp call and worn in slot 8.
-    // All in the page, with no round trips between the command, the drop and the pickup: a drop lies 20 s on the
-    // ground, and on a slow test machine one page round trip took longer than that (the drop was gone when picked up).
-    // A drop that went anyway is asked for again, a few times.
+    // A fresh Panda from the game master's command, worn in slot 8. Since K3 /item puts it straight into the game
+    // master's bag; the pickup below only matters for a server that still drops it on the ground.
     const inBag = await page.evaluate(async () => {
       const g = (window as unknown as Win).__game;
       const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,16 +114,10 @@ test('a Panda picks up zen next to the hero', async ({ page }) => {
   // Drop Box of Luck (14/11 +0, 50% chance to drop real zen via ItemBoxDroppedPlugIn) until a real zen drop appears.
   for (let attempt = 0; attempt < 15; attempt++) {
     if (await page.evaluate(() => (window as unknown as Win).__zenDrops.length > 0)) break;
-    const seen = await game(page, (g) => [...g.ground.drops.keys()]);
+    // /item puts the box straight into the game master's bag (K3: never onto the ground).
+    const boxesBefore = await game(page, (g) => [...g.inventory.items].filter(([s, it]) => s >= 12 && it.group === 14 && it.number === 11).length);
     await game(page, (g) => g.online.say('/item 14 11'));
-    await expect.poll(() => page.evaluate((prev) => {
-      const g = (window as unknown as Win).__game;
-      const drop = [...g.ground.drops.values()].find((d) => !prev.includes(d.id) && d.item?.group === 14 && d.item.number === 11);
-      if (!drop) return false;
-      g.ground.pickUp(drop);
-      return true;
-    }, seen), OPEN).toBe(true);
-    await expect.poll(() => game(page, (g) => [...g.inventory.items].some(([s, it]) => s >= 12 && it.group === 14 && it.number === 11)), OPEN).toBe(true);
+    await expect.poll(() => game(page, (g) => [...g.inventory.items].filter(([s, it]) => s >= 12 && it.group === 14 && it.number === 11).length), OPEN).toBeGreaterThan(boxesBefore);
     const boxSlot = await game(page, (g) => [...g.inventory.items].find(([s, it]) => s >= 12 && it.group === 14 && it.number === 11)![0]);
     await page.evaluate((slot) => { const g = (window as unknown as Win).__game; g.inventory.dropToGround(slot, g.hero.cell); }, boxSlot);
     await expect.poll(() => page.evaluate((slot) => !(window as unknown as Win).__game.inventory.items.has(slot), boxSlot), OPEN).toBe(true);

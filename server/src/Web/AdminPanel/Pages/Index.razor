@@ -67,6 +67,14 @@
     </div>
 }
 
+@if (!string.IsNullOrEmpty(this._auditChainWarning))
+{
+    <div id="dashboard-audit-chain-broken-notice" class="alert alert-danger py-2 mb-3" role="alert">@this._auditChainWarning</div>
+}
+else if (!string.IsNullOrEmpty(this._auditChainUnknown))
+{
+    <p id="dashboard-audit-chain-unknown-notice" class="small text-body-secondary mb-3" role="status">@this._auditChainUnknown</p>
+}
 @if (this._testAccountReviewAccounts.Count > 0)
 {
     <div id="dashboard-test-account-review-notice" class="alert alert-warning py-2 mb-3" role="alert">

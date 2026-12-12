@@ -238,6 +238,13 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     }
 
     /// <summary>
+    /// Writes the pending changes of the context. A page can check or audit the changes here first.
+    /// </summary>
+    /// <param name="context">The context with the pending changes.</param>
+    /// <returns>Whether something was saved.</returns>
+    protected virtual ValueTask<bool> SaveContextAsync(IContext context) => context.SaveChangesAsync();
+
+    /// <summary>
     /// Saves the changes.
     /// </summary>
     protected async Task SaveChangesAsync()
@@ -258,7 +265,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
             if (this._persistenceContext is { } context)
             {
-                var success = await context.SaveChangesAsync().ConfigureAwait(true);
+                var success = await this.SaveContextAsync(context).ConfigureAwait(true);
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
             }

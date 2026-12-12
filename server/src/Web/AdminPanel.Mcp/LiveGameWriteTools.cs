@@ -64,8 +64,9 @@ public sealed class LiveGameWriteTools
         [Description("Exact online character name.")] string characterName,
         [Description("Item group, number, level and configured options.")] ItemSpecification item,
         [Description("Apply only after approving the preview.")] bool apply = false,
-        [Description("Single-use token from the identical preview.")] string? confirmationToken = null)
-        => AdminToolExecution.ExecuteAsync(() => operations.GiveItemAsync(characterName, item, apply, confirmationToken, cancellationToken));
+        [Description("Single-use token from the identical preview.")] string? confirmationToken = null,
+        [Description("Why the item is given. Required (10 or more characters) for an admin the host delegated.")] string? reason = null)
+        => AdminToolExecution.ExecuteAsync(() => operations.GiveItemAsync(characterName, item, apply, confirmationToken, cancellationToken, reason));
 
     /// <summary>Preview or set a live regular or master level within configured limits, notifying the client and observers.</summary>
     /// <param name="operations">The shared live operations.</param>

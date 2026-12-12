@@ -1,4 +1,4 @@
-﻿// <copyright file="SetMasterLevelUpPointsChatCommandPlugIn.cs" company="HNMO">
+// <copyright file="SetMasterLevelUpPointsChatCommandPlugIn.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -55,6 +55,12 @@ public class SetMasterLevelUpPointsChatCommandPlugIn : ChatCommandPlugInBase<Set
         if (arguments.MasterLevelUpPoints < 0)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidMasterLevelUpPoints)).ConfigureAwait(false);
+            return;
+        }
+
+        // K3: host only (these commands have no reason field), and every use or refused use is logged.
+        if (!await Administration.GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter.Name, $"masterLevelUpPoints={arguments.MasterLevelUpPoints}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
             return;
         }
 

@@ -52,6 +52,12 @@ public class SetLevelChatCommandPlugIn : ChatCommandPlugInBase<SetLevelChatComma
             return;
         }
 
+        // K3: setting a level is a set-type change: the host's game accounts only, and every use or refused use is logged.
+        if (!await GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter.Name, $"level={arguments.Level}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
+            return;
+        }
+
         await GameMasterActions.SetLevelAsync(targetPlayer, arguments.Level, false).ConfigureAwait(false);
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SetLevelResult), arguments.Level).ConfigureAwait(false);
     }

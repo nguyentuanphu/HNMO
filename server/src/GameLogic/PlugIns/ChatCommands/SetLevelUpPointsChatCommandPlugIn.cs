@@ -1,4 +1,4 @@
-﻿// <copyright file="SetLevelUpPointsChatCommandPlugIn.cs" company="HNMO">
+// <copyright file="SetLevelUpPointsChatCommandPlugIn.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -51,6 +51,12 @@ public class SetLevelUpPointsChatCommandPlugIn : ChatCommandPlugInBase<SetLevelU
         if (arguments is null || arguments.LevelUpPoints < 0)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidLevelUpPoints)).ConfigureAwait(false);
+            return;
+        }
+
+        // K3: host only (these commands have no reason field), and every use or refused use is logged.
+        if (!await Administration.GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter.Name, $"levelUpPoints={arguments.LevelUpPoints}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
             return;
         }
 

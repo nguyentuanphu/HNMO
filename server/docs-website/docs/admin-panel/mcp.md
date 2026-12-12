@@ -259,6 +259,19 @@ Password and credential fields are excluded. A `Pending` outcome means the
 process stopped or its completion update failed: inspect current state before
 retrying. The game action and audit completion are separate operations.
 
+Completed entries are sealed into a SHA-256 hash chain: each entry gets the next
+place in the chain and the hash of the entry before it, and the database refuses
+to change or delete a sealed entry or to `TRUNCATE` the audit table. The
+Dashboard verifies the chain at most every five minutes and shows a red warning
+(and logs an error) when an entry was edited, inserted or removed from the
+middle. It shows "not verified" when the audit store has no chain (the demo
+mode or an unconfigured host); that is not the same as valid. The chain alone
+cannot tell that the newest entries were deleted or that the whole table was
+emptied, because what is left is still a valid chain. The database triggers
+block both, but a database superuser can switch triggers off, so keep the
+newest entry's sequence number and hash outside the database (for example with
+your backups) if you need to prove the history is complete.
+
 Server identifiers are scoped by server type. Select both from `server_overview`
 for `server_start` and `server_stop`. Remote listener commands may complete
 asynchronously; poll the overview for the resulting state. A broadcast is capped
