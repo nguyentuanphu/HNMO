@@ -511,6 +511,41 @@ internal class EscrowPostgreSqlTests
         Assert.That(await check.GetAssetOperationAsync(operation.OperationId).ConfigureAwait(false), savesOff ? Is.Null : Is.Not.Null, "the receipt");
     }
 
+    /// <summary>
+    /// #583 round 2 (SF-1): the block is checked once the context's save lock is held. A plain save and an asset commit
+    /// which were already waiting for the lock when the saves were turned off write nothing.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync()
+    {
+        const string login = "test2";
+        var player = await this.LoadAsync(login).ConfigureAwait(false);
+        var moneyBefore = await this.ReadMoneyAsync(login).ConfigureAwait(false);
+        var contextLock = (Nito.AsyncEx.AsyncLock)typeof(EntityFrameworkContextBase)
+            .GetField("_lock", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(player.PersistenceContext)!;
+        player.Money = (int)moneyBefore + 333;
+        var operation = new AssetOperationRequest(Guid.NewGuid(), player.Account!.GetId(), "guard-probe", "x", "game", "x", []);
+
+        Task<bool> save;
+        Task<AssetCommitStatus> commit;
+        using (await contextLock.LockAsync().ConfigureAwait(false))
+        {
+            save = Task.Run(async () => await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false));
+            commit = Task.Run(async () => await player.PersistenceContext.SaveChangesWithAssetOperationAsync(operation).ConfigureAwait(false));
+            await Task.Delay(300).ConfigureAwait(false);
+            Assert.That((save.IsCompleted, commit.IsCompleted), Is.EqualTo((false, false)), "precondition: both wait for the context's lock");
+            player.DisableSavesForTests();
+        }
+
+        Assert.That(await save.ConfigureAwait(false), Is.False, "the waiting save");
+        Assert.That(await commit.ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Refused), "the waiting commit");
+        Assert.That(await this.ReadMoneyAsync(login).ConfigureAwait(false), Is.EqualTo(moneyBefore), "nothing written");
+        using var check = this._contextProvider.CreateNewPlayerContext(this._configuration);
+        Assert.That(await check.GetAssetOperationAsync(operation.OperationId).ConfigureAwait(false), Is.Null, "no receipt");
+    }
+
     // Puts the delivery into the escrow store (again, with the same id, when it is given).
     private static EscrowOwedDelivery PutDelivery(EscrowContractsPlugIn plugIn, string login, string contractId, EscrowOwedDelivery? again)
     {

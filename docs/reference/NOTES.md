@@ -378,7 +378,9 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - The player's own context now refuses its saves itself. `ISaveBlockingContext` (Persistence) is implemented by `EntityFrameworkContextBase` and `InMemoryContext`, so by both player contexts.
   - `PlayerPersistence.DisableSaves` (called by `Player.DisconnectWithoutSave` and `DisableSavesForTests`) sets `SavesDisabled` and calls `BlockSaves()` on the player's `PersistenceContext`, before any await.
   - Once blocked, `SaveChangesAsync` returns false and `SaveChangesWithAssetOperationAsync` returns Refused, whoever calls them (a cast, an alias, a helper, a `.razor` page). The in-memory `SaveChanges()` returns false too.
-  - EF checks the block once the context's save lock is held, so a save waiting behind a running one doesn't write after the block.
+  - EF checks the block once the context's save lock is held, so a save waiting behind a running one doesn't write after the block. PostgreSQL-checked (`EscrowPostgreSqlTests.SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync`): with the context's `_lock` held, a queued `SaveChangesAsync` and a queued `SaveChangesWithAssetOperationAsync` return false / Refused once the saves are turned off before the lock is released; the Zen is unchanged and there is no receipt.
+  - The block starts at `AssetOperationCommitter.MarkOutcomeLost`, after the outcome read-back. While the read-back runs, the context isn't blocked yet; the guard then is the persistence-lock convention (`CommitAsync`'s caller holds the player's persistence lock, so no other save of the context runs meanwhile).
+  - `PlayerPersistence.DisableSaves` is atomic (`Interlocked.Exchange` on an int; of two callers only one starts the disconnect), and `SavesDisabled` is read with `Volatile.Read`. `InMemoryContext`'s blocked flag is volatile, like EF's.
   - Contexts that don't implement it (test mocks, the `SaveFailingContext` proxy) aren't blocked; a warning is logged, and only the gates guard them.
   - PostgreSQL-checked (`EscrowPostgreSqlTests.ABlockedPlayerContextWritesNothingAsync`): after the block, a plain save and an asset commit write nothing (Zen unchanged, no receipt row). With saves on, both write.
 - `SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync` is now internal and returns false at once when `player.SavesDisabled`, before the shared coin store is reached.
@@ -394,7 +396,9 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
   - the in-memory block made a no-op or ignored: `EverySaveOfABlockedContextIsRefusedAsync(True)` fails;
   - the EF block ignored: `ABlockedPlayerContextWritesNothingAsync(True)` fails;
   - the `SavesDisabled` check in the coordinated-coin save removed: `TheCoordinatedCoinSaveRefusesWhenSavesAreOffAsync(True)` fails;
-  - `RemotePlayer` calling the packet handler directly: `ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync(True)` fails.
+  - `RemotePlayer` calling the packet handler directly: `ARemotePlayerHandlesPacketsThroughTheExclusiveGateAsync(True)` fails;
+  - the EF block checked before the context's lock instead of after it: `SavesWaitingForTheContextLockAreRefusedAfterTheBlockAsync` fails.
+- Follow-up, not fixed: a trade completed by the partner writes the blocked player's trade items through the trade context (a context of its own, not blocked). It is safe: the blocked player's packets are dropped, and Zen moves as deltas. The trade receipt doesn't check `AssetOperationCommitter.IsUncertain`.
 
 ## Facts checked 13 Dec 2026 (bound items, review round 10)
 

@@ -10,6 +10,9 @@ namespace HNMO.Persistence;
 /// other way the implementation writes its tracked changes) writes nothing and reports a failure or a refusal, whoever
 /// calls it. A player's own context is blocked when an asset commit of the player lost its answer: the context may hold
 /// goods which aren't in the database, and the player is disconnected without a save (K3, round 9/10 follow-up).
+/// The block starts at <c>AssetOperationCommitter.MarkOutcomeLost</c>, after the outcome read-back; while the read-back
+/// runs, the context isn't blocked yet, and the guard is the persistence-lock convention (the committing flow holds the
+/// player's persistence lock, so no other save of the context runs meanwhile).
 /// </summary>
 public interface ISaveBlockingContext
 {

@@ -14,6 +14,9 @@ using Nito.Disposables;
 /// </summary>
 public class InMemoryContext : IContext, ISaveBlockingContext
 {
+    // Read by save flows of other threads.
+    private volatile bool _savesBlocked;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="InMemoryContext"/> class.
     /// </summary>
@@ -32,7 +35,7 @@ public class InMemoryContext : IContext, ISaveBlockingContext
     public bool HasChanges => false;
 
     /// <inheritdoc />
-    public bool SavesBlocked { get; private set; }
+    public bool SavesBlocked => this._savesBlocked;
 
     /// <summary>
     /// Gets the manager which holds the memory repositories.
@@ -49,7 +52,7 @@ public class InMemoryContext : IContext, ISaveBlockingContext
     }
 
     /// <inheritdoc />
-    public void BlockSaves() => this.SavesBlocked = true;
+    public void BlockSaves() => this._savesBlocked = true;
 
     /// <summary>
     /// Saves the changes of the context.

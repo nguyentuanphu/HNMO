@@ -43,6 +43,9 @@ internal sealed class PlayerPersistence
     /// </summary>
     private readonly AsyncLocal<bool> _lockHeld = new();
 
+    // 1 once the saves are off (see DisableSaves); an int for Interlocked.
+    private int _savesDisabled;
+
     /// <summary>
     /// Gets or sets the settlement of a commit whose outcome nobody could read: while it is set, the context holds changes which
     /// may or may not be in the database, so no save writes them. It runs before every save and returns <c>true</c> (and clears
@@ -51,11 +54,12 @@ internal sealed class PlayerPersistence
     public Func<ValueTask<bool>>? SuspectReconciler { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether this player's context must never be written again (K3 SF-4, round 9): a
+    /// Gets a value indicating whether this player's context must never be written again (K3 SF-4, round 9): a
     /// commit lost its answer, so the context may hold goods which aren't in the database; the player is disconnected
-    /// without a save and the next login loads the character from the database. Set by <see cref="DisableSaves"/>.
+    /// without a save and the next login loads the character from the database. Set by <see cref="DisableSaves"/>; read
+    /// volatile, since packet and save flows of other threads check it.
     /// </summary>
-    public bool SavesDisabled { get; private set; }
+    public bool SavesDisabled => Volatile.Read(ref this._savesDisabled) != 0;
 
     /// <summary>
     /// Turns this player's saves off for good (see <see cref="SavesDisabled"/>). The player's own context is blocked too
@@ -66,12 +70,12 @@ internal sealed class PlayerPersistence
     /// <returns><c>true</c> if the saves were on before.</returns>
     public bool DisableSaves()
     {
-        if (this.SavesDisabled)
+        // Atomic: of two concurrent callers, only one turns the saves off (and starts the disconnect).
+        if (Interlocked.Exchange(ref this._savesDisabled, 1) != 0)
         {
             return false;
         }
 
-        this.SavesDisabled = true;
         if (this._player.PersistenceContext is ISaveBlockingContext blocking)
         {
             blocking.BlockSaves();
