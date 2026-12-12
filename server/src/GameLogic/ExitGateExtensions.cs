@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Runtime.CompilerServices;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -11,6 +12,41 @@ using HNMO.Pathfinding;
 /// </summary>
 public static class ExitGateExtensions
 {
+    /// <summary>
+    /// The terrains read from map definitions, so that a placement doesn't build a new one each time. Kept with the
+    /// terrain data they were built from; when a map's terrain data is replaced, the terrain is built again.
+    /// </summary>
+    private static readonly ConditionalWeakTable<GameMapDefinition, Tuple<byte[], GameMapTerrain>> DefinitionTerrains = new();
+
+    /// <summary>
+    /// Gets a random landing point of the gate on which a character can stand. This is the placement for every character
+    /// which is put at a gate (warps, new characters, resets, moves off inactive or mini game maps, the arena
+    /// home, summons): a character placed on a blocked cell is warped again once its client is ready, and a walk
+    /// sent right then is dropped and put back.
+    /// </summary>
+    /// <param name="gate">The gate.</param>
+    /// <param name="terrain">The terrain of the running map; <c>null</c> to use the terrain of the gate's map definition.</param>
+    /// <returns>A random walkable cell of the gate; a random cell of it, if it has no walkable one or its terrain isn't known.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An upper bound of the gate is lower than its lower bound.</exception>
+    /// <remarks>
+    /// The cells are those <see cref="GetRandomPoint"/> may select (<see cref="GetPossibleLandingPoints"/>: differing
+    /// upper bounds are exclusive), the domain other code relies on, e.g. the bots' gate choice (<c>BotNavigator</c>
+    /// checks every one of these cells). <see cref="GameMapTerrain.GetWalkableCoordinate"/> isn't used because it
+    /// returns the first walkable cell, which would put every arriving character on the same cell.
+    /// </remarks>
+    public static Point GetRandomWalkablePoint(this ExitGate gate, GameMapTerrain? terrain = null)
+    {
+        var point = gate.GetRandomPoint();
+        terrain ??= GetDefinitionTerrain(gate.Map);
+        if (terrain is null || terrain.WalkMap[point.X, point.Y])
+        {
+            return point;
+        }
+
+        var walkable = gate.GetPossibleLandingPoints().Where(cell => terrain.WalkMap[cell.X, cell.Y]).ToList();
+        return walkable.Count == 0 ? point : walkable[Rand.NextInt(0, walkable.Count)];
+    }
+
     /// <summary>
     /// Gets a random point at the exit gate.
     /// </summary>
@@ -27,6 +63,28 @@ public static class ExitGateExtensions
         var maxXExclusive = GetExclusiveUpperBound(gate.X1, gate.X2, nameof(gate.X2));
         var maxYExclusive = GetExclusiveUpperBound(gate.Y1, gate.Y2, nameof(gate.Y2));
         return new Point((byte)Rand.NextInt(gate.X1, maxXExclusive), (byte)Rand.NextInt(gate.Y1, maxYExclusive));
+    }
+
+    /// <summary>
+    /// Gets the terrain of the map definition, built once per terrain data.
+    /// </summary>
+    /// <param name="definition">The map definition.</param>
+    /// <returns>The terrain; <c>null</c>, if there is no definition or it has no terrain data.</returns>
+    internal static GameMapTerrain? GetDefinitionTerrain(GameMapDefinition? definition)
+    {
+        if (definition?.TerrainData is not { } data)
+        {
+            return null;
+        }
+
+        if (DefinitionTerrains.TryGetValue(definition, out var cached) && ReferenceEquals(cached.Item1, data))
+        {
+            return cached.Item2;
+        }
+
+        var terrain = new GameMapTerrain(data);
+        DefinitionTerrains.AddOrUpdate(definition, Tuple.Create(data, terrain));
+        return terrain;
     }
 
     /// <summary>

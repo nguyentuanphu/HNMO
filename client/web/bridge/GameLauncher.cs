@@ -110,6 +110,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     ];
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
+
+    /// <summary>The <c>max_connections</c> the database runs with, given to the server programs; <c>null</c> if not known.</summary>
+    private int? _databaseMaxConnections;
+
+    /// <summary>Gets the <c>max_connections</c> the database runs with, as given to the server programs; <c>null</c> if not known.</summary>
+    internal int? DatabaseMaxConnections => this._databaseMaxConnections;
     private volatile LaunchProgressReporter? _progress;
     private volatile int _stage = options.Enabled ? (int)StartupStage.Starting : (int)StartupStage.Idle;
     private long _launchStartedTicks = DateTime.UtcNow.Ticks;
@@ -739,6 +745,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Still running from an earlier start whose window was closed hard: use it.
             logger.LogInformation("The database is still running from an earlier start; using it.");
             this._databaseStarted = true;
+            this._databaseMaxConnections = await this.ReadMaxConnectionsAsync(cancellationToken).ConfigureAwait(false);
             await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -753,17 +760,172 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._progress?.SetPhase(LaunchPhase.StartingDatabase, "Starting the database");
         logger.LogInformation("Starting the database on port {Port}...", options.DatabasePort);
         var logFile = Path.Combine(this.LogDirectory, "database.log");
-        // Only reachable from this computer.
-        var settings = $"-p {options.DatabasePort} -c listen_addresses=127.0.0.1";
-        if (!OperatingSystem.IsWindows())
+        Task StartAsync(int? maxConnections)
         {
-            // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
-            settings += $" -c unix_socket_directories='{this.DatabaseDirectory}'";
+            var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken));
         }
-        await WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken)).ConfigureAwait(false);
+
+        this._databaseMaxConnections = await StartWithConnectionLimitAsync(
+            StartAsync,
+            () => this.DatabaseRunningAsync(cancellationToken),
+            () => LogLength(logFile),
+            from => ReadLogFrom(logFile, from),
+            logger,
+            cancellationToken).ConfigureAwait(false);
+
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts the database with the highest connection limit of <see cref="DatabaseConnectionLimits.StartConnectionLimits"/>
+    /// this computer allows. Only a start which PostgreSQL's log shows failing on a system limit (shared memory or
+    /// semaphores, see <see cref="IsSystemLimitFailure"/>) is tried again, with the next lower limit, and after the last
+    /// one with PostgreSQL's own default. Any other failure is thrown at once, with the lines PostgreSQL logged.
+    /// </summary>
+    /// <param name="start">Starts the database with the specified <c>max_connections</c> (<c>null</c>: PostgreSQL's
+    /// default); throws <see cref="InvalidOperationException"/> when it fails.</param>
+    /// <param name="isRunning">Whether the database runs.</param>
+    /// <param name="logLength">The current length of the database log.</param>
+    /// <param name="readLogFrom">Reads the database log from the specified position.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The <c>max_connections</c> the database runs with.</returns>
+    internal static async Task<int> StartWithConnectionLimitAsync(
+        Func<int?, Task> start,
+        Func<Task<bool>> isRunning,
+        Func<long> logLength,
+        Func<long, string> readLogFrom,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        int?[] limits = [.. DatabaseConnectionLimits.StartConnectionLimits.Select(limit => (int?)limit), null];
+        for (var attempt = 0; ; attempt++)
+        {
+            var limit = limits[attempt];
+            var logStart = logLength();
+            try
+            {
+                await start(limit).ConfigureAwait(false);
+                return limit ?? DatabaseConnectionLimits.DefaultServerMaxConnections;
+            }
+            catch (InvalidOperationException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                var logged = readLogFrom(logStart);
+                if (limit is null
+                    || !IsSystemLimitFailure(logged)
+                    || await isRunning().ConfigureAwait(false))
+                {
+                    // Not a system limit (or it runs anyway, e.g. pg_ctl gave up waiting): a lower limit wouldn't help.
+                    var cause = LastLines(logged, 20);
+                    throw new InvalidOperationException(
+                        cause.Length == 0 ? ex.Message : $"{ex.Message.TrimEnd()} The database log says:{Environment.NewLine}{cause}",
+                        ex);
+                }
+
+                var next = limits[attempt + 1];
+                logger.LogWarning(
+                    "The database didn't start with max_connections={MaxConnections}, the computer's shared memory or semaphores don't allow it ({Reason}); starting it with {Next}.",
+                    limit,
+                    LastLines(logged, 3).ReplaceLineEndings(" "),
+                    next is { } nextLimit ? $"max_connections={nextLimit}" : "PostgreSQL's default");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether PostgreSQL's log shows a start which failed because of the computer's shared memory or semaphore limits,
+    /// which a lower <c>max_connections</c> can avoid (e.g. macOS: "could not create semaphores: No space left on
+    /// device", with "Failed system call was semget").
+    /// </summary>
+    /// <param name="log">The lines PostgreSQL logged.</param>
+    /// <returns><c>true</c>, if it does.</returns>
+    internal static bool IsSystemLimitFailure(string log)
+    {
+        bool Has(string text) => log.Contains(text, StringComparison.OrdinalIgnoreCase);
+        return Has("could not create semaphores")
+               || Has("could not create shared memory segment")
+               || (Has("No space left on device") && (Has("semget") || Has("shmget")));
+    }
+
+    private static string LastLines(string text, int count)
+    {
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return string.Join(Environment.NewLine, lines.Skip(Math.Max(0, lines.Length - count)));
+    }
+
+    private static long LogLength(string logFile)
+    {
+        try
+        {
+            return File.Exists(logFile) ? new FileInfo(logFile).Length : 0;
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+    }
+
+    private static string ReadLogFrom(string logFile, long position)
+    {
+        try
+        {
+            using var stream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stream.Seek(Math.Min(position, stream.Length), SeekOrigin.Begin);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>The <c>max_connections</c> of the running database; <c>null</c>, if it can't be read.</summary>
+    private async Task<int?> ReadMaxConnectionsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var psql = this.PostgresTool("psql");
+            var shown = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken).ConfigureAwait(false);
+            return int.TryParse(shown.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            logger.LogWarning("Couldn't read the running database's connection limit ({Reason}); the game servers use their usual pool sizes.", ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The settings PostgreSQL is started with (<c>pg_ctl start -o</c>). Given on the command line, they win over the
+    /// save folder's <c>postgresql.conf</c> (also over a value a host set there): a new save folder and one made by an
+    /// earlier version get the same limit at every start, and nothing in the save folder is written.
+    /// </summary>
+    /// <param name="port">The database port.</param>
+    /// <param name="databaseDirectory">The database directory (the socket's folder on Linux and macOS).</param>
+    /// <param name="maxConnections">The <c>max_connections</c> to start with; <c>null</c> for PostgreSQL's default.</param>
+    /// <returns>The settings.</returns>
+    internal static string DatabaseStartSettings(int port, string databaseDirectory, int? maxConnections)
+    {
+        // Only reachable from this computer.
+        var settings = $"-p {port} -c listen_addresses=127.0.0.1";
+        if (maxConnections is { } limit)
+        {
+            // Up to three server programs (Season 6.3, Season 9, the Arena) share this database server; their pools
+            // together stay well below this limit (DatabaseConnectionLimits). PostgreSQL's default is 100.
+            settings += $" {DatabaseConnectionLimits.StartSettingsFor(limit)}";
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux and macOS: keep the database's socket file in the save folder, not in a system folder.
+            settings += $" -c unix_socket_directories='{databaseDirectory}'";
+        }
+
+        return settings;
     }
 
     /// <summary>The database a season's program uses in the launcher's save game database: hnmo, hnmo_s9 or hnmo_arena.</summary>
@@ -875,6 +1037,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         };
         start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (this._databaseMaxConnections is { } maxConnections)
+        {
+            // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
+            start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
@@ -983,6 +1151,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             };
             start.Environment["ASPNETCORE_URLS"] = adminUrl;
             start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (this._databaseMaxConnections is { } maxConnections)
+            {
+                // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
+                start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
             start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
             ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);

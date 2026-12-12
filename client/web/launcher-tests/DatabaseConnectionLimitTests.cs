@@ -1,0 +1,360 @@
+// The connection limit the launcher starts the folder's PostgreSQL with (DatabaseConnectionLimits): set at every start on
+// the command line, so a new save folder and one made by an earlier version both get it, and the pools of all server
+// programs together stay well below it.
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+[NonParallelizable]
+public class DatabaseConnectionLimitTests
+{
+    /// <summary>The folder with initdb, pg_ctl and psql of a PostgreSQL to run the start tests with (not needed by the others).</summary>
+    private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
+
+    private const string TestPassword = "launcher-test";
+
+    private const string SemaphoreFailure = """
+        FATAL:  could not create semaphores: No space left on device
+        DETAIL:  Failed system call was semget(5432052, 17, 03600).
+        HINT:  This error does *not* mean that you have run out of disk space.
+        LOG:  database system is shut down
+        """;
+
+    [Test]
+    public void TheDatabaseStartsWithTheHigherConnectionLimit()
+    {
+        var settings = GameLauncher.DatabaseStartSettings(55432, "/tmp/hnmo-save/database", 300);
+        Assert.That(settings, Does.Contain("-c max_connections=300"));
+        Assert.That(settings, Does.Contain("-p 55432 -c listen_addresses=127.0.0.1"));
+        Assert.That(GameLauncher.DatabaseStartSettings(55432, "/tmp/hnmo-save/database", 150), Does.Contain("-c max_connections=150"));
+        Assert.That(GameLauncher.DatabaseStartSettings(55432, "/tmp/hnmo-save/database", null), Does.Not.Contain("max_connections"));
+        Assert.That(DatabaseConnectionLimits.StartConnectionLimits, Is.EqualTo(new[] { 300, 200, 150 }));
+    }
+
+    [Test]
+    public void AllProgramsPoolsStayWellBelowTheLimit()
+    {
+        // Season 6.3: 30 + 20 + 3 x 5 + 10. Season 9 and the Arena: the same in their own database, plus the admin
+        // panel's pool of 5 in the Season 6.3 database.
+        Assert.That(DatabaseConnectionLimits.PrimaryProgramConnections, Is.EqualTo(75));
+        Assert.That(DatabaseConnectionLimits.SecondaryProgramConnections, Is.EqualTo(80));
+        Assert.That(DatabaseConnectionLimits.AllProgramsConnections, Is.EqualTo(235));
+        Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(300), Is.EqualTo(235));
+
+        // Room for the launcher's own psql calls, backups and a host's own tools.
+        var usable = DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections;
+        Assert.That(usable - DatabaseConnectionLimits.AllProgramsConnections, Is.GreaterThanOrEqualTo(DatabaseConnectionLimits.MinimumHeadroom));
+    }
+
+    // A database which runs with a lower limit (a fallback start): the pools get smaller in proportion, so all programs
+    // still fit with a fifth of the connections or more left over.
+    [TestCase(200, 147)]
+    [TestCase(150, 103)]
+    [TestCase(100, 65)]
+    public void ThePoolsScaleDownToALowerLimit(int maxConnections, int expectedTotal)
+    {
+        var total = DatabaseConnectionLimits.AllProgramsConnectionsFor(maxConnections);
+        var usable = maxConnections - DatabaseConnectionLimits.ReservedConnections;
+        Assert.That(total, Is.EqualTo(expectedTotal));
+        Assert.That(usable - total, Is.GreaterThanOrEqualTo(usable / 5));
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.SmallPoolSize, maxConnections), Is.GreaterThanOrEqualTo(1));
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.AccountPoolSize, 4), Is.EqualTo(1), "never below one connection");
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.MainPoolSize, 500), Is.EqualTo(30), "never above the shipped size");
+    }
+
+    [TestCase("200", 200)]
+    [TestCase("100", 100)]
+    [TestCase(null, 300)]
+    [TestCase("", 300)]
+    [TestCase("lots", 300)]
+    [TestCase("2", 300)]
+    public void TheServerReadsTheLimitTheLauncherPasses(string? value, int expected)
+    {
+        Assert.That(DatabaseConnectionLimits.ParseServerConnections(value), Is.EqualTo(expected));
+    }
+
+    // A start which fails on the computer's shared memory or semaphores is tried with the next lower limit.
+    [TestCase(SemaphoreFailure)]
+    [TestCase("FATAL:  could not create shared memory segment: Cannot allocate memory\nDETAIL:  Failed system call was shmget(key=5432001, size=56, 03600).")]
+    [TestCase("FATAL:  could not create shared memory segment: Invalid argument")]
+    [TestCase("FATAL:  something: No space left on device\nDETAIL:  Failed system call was shmget(key=1, size=2, 03600).")]
+    public async Task ASystemLimitFailureTriesTheNextLowerLimitAsync(string logged)
+    {
+        var fake = new FakeStarts(failWith: limit => limit is 300 or 200 ? logged : null);
+
+        var started = await fake.StartAsync().ConfigureAwait(false);
+
+        Assert.That(started, Is.EqualTo(150));
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300, 200, 150 }));
+    }
+
+    [Test]
+    public async Task WhenNoLimitWorksTheDatabaseStartsWithPostgreSqlsDefaultAsync()
+    {
+        var fake = new FakeStarts(failWith: limit => limit is null ? null : SemaphoreFailure);
+
+        var started = await fake.StartAsync().ConfigureAwait(false);
+
+        Assert.That(started, Is.EqualTo(100));
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300, 200, 150, null }));
+    }
+
+    // Any other failure is not retried: the start fails at once, with what PostgreSQL logged.
+    [TestCase("FATAL:  lock file \"postmaster.pid\" already exists")]
+    [TestCase("FATAL:  data directory \"/save/database\" has invalid permissions")]
+    [TestCase("LOG:  could not bind IPv4 address \"127.0.0.1\": Address already in use")]
+    [TestCase("")]
+    public void AnyOtherFailureIsThrownAtOnceWithItsCause(string logged)
+    {
+        var fake = new FakeStarts(failWith: _ => logged);
+
+        var thrown = Assert.ThrowsAsync<InvalidOperationException>(() => fake.StartAsync());
+
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300 }));
+        Assert.That(thrown!.Message, Does.Contain("pg_ctl failed"));
+        Assert.That(thrown.Message, Does.Contain(logged));
+    }
+
+    [Test]
+    public void ASystemLimitFailureOfARunningDatabaseIsNotRetried()
+    {
+        var fake = new FakeStarts(failWith: _ => SemaphoreFailure) { Running = true };
+
+        Assert.ThrowsAsync<InvalidOperationException>(() => fake.StartAsync());
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300 }));
+    }
+
+    [Test]
+    public void ASystemLimitFailureWithPostgreSqlsDefaultIsThrown()
+    {
+        var fake = new FakeStarts(failWith: _ => SemaphoreFailure);
+
+        var thrown = Assert.ThrowsAsync<InvalidOperationException>(() => fake.StartAsync());
+        Assert.That(fake.Attempts, Is.EqualTo(new int?[] { 300, 200, 150, null }));
+        Assert.That(thrown!.Message, Does.Contain("could not create semaphores"));
+    }
+
+    // A new save folder: the launcher makes the database (initdb) and starts it with the limit.
+    [Test]
+    public async Task ANewSaveFolderRunsWithTheLimitAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        try
+        {
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(300), "given to the server programs");
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // A save folder made and started by an earlier version (PostgreSQL's default of 100): the next start has the limit,
+    // and its postgresql.conf is left as it was.
+    [Test]
+    public async Task AnExistingSaveFolderGetsTheLimitAtItsNextStartAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var database = Path.Combine(folder, "save", "database");
+        try
+        {
+            var passwordFile = Path.Combine(folder, "pw.txt");
+            await File.WriteAllTextAsync(passwordFile, TestPassword).ConfigureAwait(false);
+            Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+            var configBefore = await File.ReadAllTextAsync(Path.Combine(database, "postgresql.conf")).ConfigureAwait(false);
+            Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "old.log"), "-o", $"-p {port} -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
+            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("100"), "the earlier version's start");
+            Stop(bin, folder);
+
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(await ShowMaxConnectionsAsync(bin, port).ConfigureAwait(false), Is.EqualTo("300"));
+            Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(300), "given to the server programs");
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(database, "postgresql.conf")).ConfigureAwait(false), Is.EqualTo(configBefore), "nothing in the save folder is written");
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    // A database still running from an earlier start (here: the old way, with PostgreSQL's 100) is used as it is; the
+    // server programs get the limit it runs with, so their pools fit it.
+    [Test]
+    public async Task AStillRunningDatabaseGivesItsOwnLimitToTheServersAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder();
+        var launcher = NewLauncher(folder, bin, out var port);
+        var database = Path.Combine(folder, "save", "database");
+        try
+        {
+            var passwordFile = Path.Combine(folder, "pw.txt");
+            await File.WriteAllTextAsync(passwordFile, TestPassword).ConfigureAwait(false);
+            Run(bin, "initdb", "-D", database, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+            Run(bin, "pg_ctl", "start", "-D", database, "-l", Path.Combine(folder, "old.log"), "-o", $"-p {port} -c listen_addresses=127.0.0.1" + SocketSetting(database), "-w", "-t", "60");
+
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(100));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    private static string PostgresBin()
+    {
+        var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);
+        if (string.IsNullOrWhiteSpace(bin) || !File.Exists(Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl")))
+        {
+            Assert.Ignore($"Set {PostgresBinVariable} to a PostgreSQL bin folder (initdb, pg_ctl, psql) to run the database start tests.");
+        }
+
+        return bin!;
+    }
+
+    private static string NewFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"hnmo-pg-limit-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private static GameLauncher NewLauncher(string folder, string bin, out int port)
+    {
+        port = FreePort();
+        var options = new LauncherOptions
+        {
+            Enabled = true,
+            SavePath = Path.Combine(folder, "save"),
+            ServerPath = Path.Combine(folder, "server"),
+            PostgresPath = bin,
+            DatabasePort = port,
+            DatabasePassword = TestPassword,
+        };
+        return new GameLauncher(options, folder, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static string SocketSetting(string database) => OperatingSystem.IsWindows() ? string.Empty : $" -c unix_socket_directories='{database}'";
+
+    private static async Task<string> ShowMaxConnectionsAsync(string bin, int port)
+    {
+        var start = new ProcessStartInfo(Tool(bin, "psql"), ["-h", "127.0.0.1", "-p", port.ToString(), "-U", "postgres", "-d", "postgres", "-t", "-A", "-c", "SHOW max_connections;"])
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+        };
+        start.Environment["PGPASSWORD"] = TestPassword;
+        using var process = Process.Start(start)!;
+        var output = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        Assert.That(process.ExitCode, Is.Zero, await process.StandardError.ReadToEndAsync().ConfigureAwait(false));
+        return output.Trim();
+    }
+
+    private static void Stop(string bin, string folder)
+    {
+        var database = Path.Combine(folder, "save", "database");
+        if (File.Exists(Path.Combine(database, "postmaster.pid")))
+        {
+            Run(bin, "pg_ctl", "stop", "-D", database, "-m", "fast", "-w", "-t", "30");
+        }
+    }
+
+    private static void Delete(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A file still held for a moment after the stop; the temp folder is cleaned up later.
+        }
+    }
+
+    private static void Run(string bin, string tool, params string[] arguments)
+    {
+        using var process = Process.Start(new ProcessStartInfo(Tool(bin, tool), arguments)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+        })!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+
+        // Read only after a failure: the database server started by "pg_ctl start" keeps its output pipes open.
+        if (process.ExitCode != 0)
+        {
+            Assert.Fail($"{tool}: {error.Result}{output.Result}");
+        }
+    }
+
+    private static string Tool(string bin, string name) => Path.Combine(bin, OperatingSystem.IsWindows() ? name + ".exe" : name);
+
+    // Starts which fail with the given log text (null: the start works), as pg_ctl does.
+    private sealed class FakeStarts(Func<int?, string?> failWith)
+    {
+        private readonly StringBuilder _log = new("LOG:  an earlier start\n");
+
+        public List<int?> Attempts { get; } = [];
+
+        public bool Running { get; init; }
+
+        public Task<int> StartAsync() => GameLauncher.StartWithConnectionLimitAsync(
+            limit =>
+            {
+                this.Attempts.Add(limit);
+                if (failWith(limit) is { } logged)
+                {
+                    this._log.Append(logged).Append('\n');
+                    throw new InvalidOperationException("pg_ctl failed: pg_ctl: could not start server\nExamine the log output.");
+                }
+
+                return Task.CompletedTask;
+            },
+            () => Task.FromResult(this.Running),
+            () => this._log.Length,
+            from => this._log.ToString((int)from, this._log.Length - (int)from),
+            NullLogger.Instance,
+            CancellationToken.None);
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+}

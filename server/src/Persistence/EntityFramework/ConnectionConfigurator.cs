@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using HNMO.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -117,8 +118,69 @@ public static class ConnectionConfigurator
         where TContext : DbContext
     {
         Provider.Initialization?.WaitWithoutException();
-        return WithLockTimeout(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
+        return Effective(typeof(TContext), Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
     }
+
+    /// <summary>
+    /// Gets whether the configured connection string of the specified context type sets its pool size itself.
+    /// </summary>
+    /// <typeparam name="TContext">The type of the context.</typeparam>
+    /// <returns><c>true</c>, if the host set the pool size.</returns>
+    public static bool HostSetsPoolSize<TContext>()
+        where TContext : DbContext
+    {
+        Provider.Initialization?.WaitWithoutException();
+        return DatabaseConnectionLimits.SetsPoolSize(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString);
+    }
+
+    /// <summary>
+    /// Gets the pool size which a connection string of the specified context type gets, unless it sets one itself.
+    /// The pools of all contexts of all programs stay well below the connections the HNMO folder's PostgreSQL allows,
+    /// and smaller in proportion when the launcher started it with fewer, see <see cref="DatabaseConnectionLimits"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <returns>The pool size.</returns>
+    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.IsSecondary));
+
+    /// <summary>
+    /// Gets the pool size of the specified context type at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="secondaryProgram">Whether this is a Season 9 or Arena program, whose admin panel uses the Season 6.3
+    /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
+    /// <returns>The pool size.</returns>
+    public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
+    {
+        if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
+        {
+            return DatabaseConnectionLimits.AccountPoolSize;
+        }
+
+        if (contextType.IsAssignableTo(typeof(ConfigurationContext))
+            || contextType.IsAssignableTo(typeof(FriendContext))
+            || contextType.IsAssignableTo(typeof(GuildContext)))
+        {
+            return DatabaseConnectionLimits.SmallPoolSize;
+        }
+
+        if (secondaryProgram && contextType.Name == "AdminPanelContext")
+        {
+            return DatabaseConnectionLimits.AdminCrossDatabasePoolSize;
+        }
+
+        return DatabaseConnectionLimits.MainPoolSize;
+    }
+
+    /// <summary>
+    /// The connection string a context of the specified type connects with: the configured one, with the pool size of
+    /// its kind, the wait for a pool connection (<see cref="DatabaseConnectionLimits.PoolWaitSeconds"/>) and the lock
+    /// timeout, each unless the configured one sets it.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="connectionString">The configured connection string.</param>
+    /// <returns>The connection string.</returns>
+    public static string Effective(Type contextType, string connectionString)
+        => WithLockTimeout(DatabaseConnectionLimits.WithPoolWait(DatabaseConnectionLimits.WithPoolSize(connectionString, PoolSizeFor(contextType))));
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
     public const int DefaultLockTimeoutMs = 10_000;
@@ -194,7 +256,7 @@ public static class ConnectionConfigurator
             switch (setting.DatabaseEngine)
             {
                 case DatabaseEngine.Npgsql:
-                    optionsBuilder.UseNpgsql(WithLockTimeout(setting.ConnectionString!));
+                    optionsBuilder.UseNpgsql(Effective(type, setting.ConnectionString!));
                     optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
                     optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
                     return;
