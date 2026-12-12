@@ -96,6 +96,8 @@ public static class GmGiftCommandGate
 
         if (refusal is not null)
         {
+            // Also in the server log, so a refused command can be diagnosed without the GM's chat.
+            gameMaster.Logger.LogInformation("The gated GM command {command} of account {account} was refused: {refusal}", command, login, refusal);
             await gameMaster.ShowBlueMessageAsync($"{command}: {refusal}").ConfigureAwait(false);
             return false;
         }

@@ -112,15 +112,31 @@ public class K3HostAccountProtectionTests
         var anonymous = new AdminActor(string.Empty, "anonymous", "panel", [AdminRoles.Administrator]);
         var empty = new InMemoryAdminUserRepository();
 
-        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true).RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false);
-        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true).RequireHostAsync(anonymous, "grant VIP").ConfigureAwait(false);
+        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, new AdminAuditSettings { IsDemo = true }).RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false);
+        await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, new AdminAuditSettings { IsDemo = true }).RequireHostAsync(anonymous, "grant VIP").ConfigureAwait(false);
 
-        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: false)
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, new AdminAuditSettings { IsDemo = false })
             .RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false), "not the demo");
-        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), this._repo, isDemo: true)
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), this._repo, new AdminAuditSettings { IsDemo = true })
             .RequireHostOrDelegateAsync(anonymous, "change rewards").ConfigureAwait(false), "the demo with an admin user");
-        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, isDemo: true)
+        Assert.ThrowsAsync<AdminOperationException>(async () => await new AdminGiftAuthority(Mock.Of<IAdminAuditRepository>(), empty, new AdminAuditSettings { IsDemo = true })
             .AuthorizeAsync(anonymous, "a reason of ten", 1, 0).ConfigureAwait(false), "gifts");
+    }
+
+    /// <summary>
+    /// The one rule shared by the panel's access check and the K3 host checks: open only in the demo without admin
+    /// users. A normal start without admin users is not open.
+    /// </summary>
+    /// <param name="isDemo">Whether the server runs the in-memory demo.</param>
+    /// <param name="anyAdminUserExists">Whether an admin user exists.</param>
+    /// <param name="expected">Whether the panel is open without a sign-in.</param>
+    [TestCase(true, false, true)]
+    [TestCase(true, true, false)]
+    [TestCase(false, false, false)]
+    [TestCase(false, true, false)]
+    public void TheOpenDemoRuleIsSharedAndOnlyForTheDemo(bool isDemo, bool anyAdminUserExists, bool expected)
+    {
+        Assert.That(new AdminAuditSettings { IsDemo = isDemo }.IsOpenDemo(anyAdminUserExists), Is.EqualTo(expected));
     }
 
     /// <summary>
