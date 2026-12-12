@@ -230,7 +230,7 @@ export class MatchingWindow {
       </div>
       <div style="display:flex;gap:6px;margin-bottom:10px;">
         <input id="hnmo-match-query" type="text" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Filter by title or leader...', 'Lọc theo tiêu đề hoặc chủ phòng...'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-        <button type="button" id="hnmo-match-post" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Post My Listing', 'Đăng Tin'))}</button>
+        <button type="button" id="hnmo-match-post" disabled title="${escapeHtml(tx('Coming soon', 'Sắp ra mắt'))}" style="padding:4px 10px;border:1px solid #6d5528;background:rgba(0,0,0,0.4);color:#ffe9a8;opacity:0.5;cursor:not-allowed;">${escapeHtml(tx('Post My Listing (coming soon)', 'Đăng Tin (sắp ra mắt)'))}</button>
       </div>
       <div id="hnmo-match-list"></div>
     `;
@@ -241,21 +241,11 @@ export class MatchingWindow {
     });
     const input = body.querySelector<HTMLInputElement>('#hnmo-match-query')!;
     input.oninput = () => { this.query = input.value; this.renderList(body.querySelector('#hnmo-match-list')!); };
-    body.querySelector<HTMLButtonElement>('#hnmo-match-post')!.onclick = () => {
-      const leader = this.options.heroName() || 'Hero';
-      this.listings = [
-        {
-          id: `${this.tab}-${Date.now()}`,
-          kind: this.tab,
-          leader,
-          title: this.tab === 'party' ? tx('Hunting / Leveling Party', 'Nhóm Train / Săn Boss') : tx('Recruiting Active Members', 'Tuyển Thành Viên'),
-          minLevel: Math.max(1, this.options.level()),
-          note: tx('Whisper in game to join.', 'Nhắn tin trong game để tham gia.'),
-        },
-        ...this.listings.filter((entry) => !(entry.kind === this.tab && entry.leader === leader)),
-      ];
-      this.options.message(tx('Posted matching listing.', 'Đã đăng tin tìm nhóm / bang hội.'));
-      this.renderList(body.querySelector('#hnmo-match-list')!);
+    // The server has no matching listings yet: Post stays disabled ("coming soon") so it can never
+    // claim a listing was posted when nobody else can see it.
+    const post = body.querySelector<HTMLButtonElement>('#hnmo-match-post')!;
+    post.onclick = () => {
+      this.options.message(tx('Party / Guild matching is coming soon.', 'Tìm nhóm / bang hội sắp ra mắt.'));
     };
     this.renderList(body.querySelector('#hnmo-match-list')!);
   }

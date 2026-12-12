@@ -64,3 +64,10 @@ test('formatGremoryExpiry formats null, expired, and future timestamps', () => {
   assert.equal(formatGremoryExpiry(now - 1000, now), 'Expired');
   assert.equal(formatGremoryExpiry(now + 2 * 3600_000 + 15 * 60_000, now), '2h 15m left');
 });
+
+test('matching Post never reports a local-only listing as posted while the server has no matching', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(path.resolve(__dirname, '../src/ui/s9ExtraWindows.ts'), 'utf8');
+  assert.equal(src.includes('Posted matching listing.'), false, 'no false "posted" success');
+  assert.match(src, /id="hnmo-match-post" disabled/, 'Post is disabled until the server part lands');
+});
