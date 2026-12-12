@@ -80,6 +80,10 @@ internal sealed class PlayerPersistence
                     return false;
                 }
 
+                // The timed effects of consumed items are saved with the rest of the character, in the same save as the
+                // item which was used up for them.
+                await this._player.CaptureTimedEffectsAsync().ConfigureAwait(false);
+
                 if (HNMO.Persistence.SharedAccountStore.Current is HNMO.Persistence.ICoordinatedSharedCoinStore coordinatedStore
                     && this._player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 })
                 {

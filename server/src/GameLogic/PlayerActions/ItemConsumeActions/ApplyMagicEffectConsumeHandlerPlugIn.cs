@@ -66,7 +66,7 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
-        var effect = new MagicEffect(TimeSpan.FromSeconds(durationInSeconds), effectDefinition, boosts!);
+        var effect = new MagicEffect(TimeSpan.FromSeconds(durationInSeconds), effectDefinition, boosts!) { KeepsAcrossLogout = true };
         await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         return true;
     }

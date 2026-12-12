@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
     public partial class TradeContextModel
     {
         private TradeContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("f9bda505-f6a9-40af-a115-3ec17e685720"), entityTypeCount: 50)
+            : base(skipDetectChanges: false, modelId: new Guid("73bd57ab-0dcf-48ce-b487-18c8fb436eda"), entityTypeCount: 51)
         {
         }
 
@@ -35,6 +35,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
             var character = CharacterEntityType.Create(this);
             var characterDropItemGroup = CharacterDropItemGroupEntityType.Create(this);
             var characterQuestState = CharacterQuestStateEntityType.Create(this);
+            var characterTimedEffect = CharacterTimedEffectEntityType.Create(this);
             var constValueAttribute = ConstValueAttributeEntityType.Create(this);
             var crywolfData = CrywolfDataEntityType.Create(this);
             var dropItemGroupItemDefinition = DropItemGroupItemDefinitionEntityType.Create(this);
@@ -82,6 +83,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
             CharacterEntityType.CreateForeignKey1(character, account);
             CharacterDropItemGroupEntityType.CreateForeignKey1(characterDropItemGroup, character);
             CharacterQuestStateEntityType.CreateForeignKey1(characterQuestState, character);
+            CharacterTimedEffectEntityType.CreateForeignKey1(characterTimedEffect, character);
             GensAbuseEntityType.CreateForeignKey1(gensAbuse, character);
             GensAbuseEntityType.CreateForeignKey2(gensAbuse, character);
             GensMemberEntityType.CreateForeignKey1(gensMember, character);
@@ -117,6 +119,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForTradeContext
             CharacterEntityType.CreateAnnotations(character);
             CharacterDropItemGroupEntityType.CreateAnnotations(characterDropItemGroup);
             CharacterQuestStateEntityType.CreateAnnotations(characterQuestState);
+            CharacterTimedEffectEntityType.CreateAnnotations(characterTimedEffect);
             ConstValueAttributeEntityType.CreateAnnotations(constValueAttribute);
             CrywolfDataEntityType.CreateAnnotations(crywolfData);
             DropItemGroupItemDefinitionEntityType.CreateAnnotations(dropItemGroupItemDefinition);
