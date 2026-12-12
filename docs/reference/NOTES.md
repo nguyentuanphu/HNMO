@@ -269,8 +269,15 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
   byte), so the bytes on the wire are the ones its unit tests check; the build also regenerates the
   `SendHnmoGremoryCase*`, `SendHnmoMatchingCommand` and `SendHnmoStoreSearchRequest` bindings. Claim: `C1 18 F5 63`, the 16 bytes of the
   id's 32 hex digits in written order, then the auth code little-endian (`GameLogic/SeasonNine/S9ServerFeatures`).
-- Desktop keys on a Season 9 Realm: Alt+K Gremory Case, Alt+L Party / Guild Matching, Alt+S Personal Store Search,
-  Alt+E Event Inventory & MU Rummy (the event inventory part is "Coming soon": the server has none).
+- Desktop entry points on a Season 9 Realm: the window menu (U, or the HUD's window button) has a box of four rows
+  above its six: Gremory Case, Matching, Store Search, Event Inventory (owner's decision, 12 Dec 2026). Alt+K/L/S/E
+  stay as extra shortcuts behind one switch (`kSeasonNineAltShortcuts` in `UI/HUD/HotKey.cpp`) until the owner
+  decides. The event inventory part is "Coming soon": the server has none.
+- The server answers every Gremory claim with F5 64 and then a fresh F5 62 (`GremoryCaseService`), so the list
+  arrives right after a failed claim: the desktop keeps the claim's error shown across that list. A reward past its
+  `expiresAtUtc` has its Claim button disabled (the server would answer `gone`).
+- A store search answer with `partial: true` is `ok` and carries a notice ("only a part was searched") in
+  `message`: the desktop shows it as a neutral line, not an error.
 
 ## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
 

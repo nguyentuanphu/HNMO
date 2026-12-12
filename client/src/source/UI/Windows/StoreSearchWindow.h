@@ -58,5 +58,6 @@ private:
     int m_PendingOpenKey = -1;
     std::optional<GameLogic::SeasonNine::Features::StoreSearchResult> m_Result;
     Rml::String m_Status;
+    bool m_StatusError = false;
 };
 } // namespace mu::ui::window

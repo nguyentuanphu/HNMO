@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace GameLogic::SeasonNine::Features
 {
@@ -54,10 +56,37 @@ std::optional<std::int64_t> OptionalNumber(const json& obj, const char* name)
 
     if (it->is_number_float())
     {
-        return static_cast<std::int64_t>(it->get<double>());
+        // A double outside the int64 range (or NaN) has no defined cast: clamp it first.
+        const double value = it->get<double>();
+        if (std::isnan(value))
+        {
+            return std::nullopt;
+        }
+
+        constexpr double Lowest = -9223372036854775808.0; // -2^63, exact
+        constexpr double Highest = 9223372036854775808.0; // 2^63, the first double above the range
+        if (value <= Lowest)
+        {
+            return std::numeric_limits<std::int64_t>::min();
+        }
+
+        return value >= Highest ? std::numeric_limits<std::int64_t>::max() : static_cast<std::int64_t>(value);
     }
 
-    return it->is_number_unsigned() ? static_cast<std::int64_t>(it->get<std::uint64_t>()) : it->get<std::int64_t>();
+    if (it->is_number_unsigned())
+    {
+        const auto value = it->get<std::uint64_t>();
+        return value > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
+                   ? std::numeric_limits<std::int64_t>::max()
+                   : static_cast<std::int64_t>(value);
+    }
+
+    return it->get<std::int64_t>();
+}
+
+int ClampToInt(std::int64_t value)
+{
+    return static_cast<int>(std::clamp<std::int64_t>(value, INT32_MIN, INT32_MAX));
 }
 
 int Number(const json& obj, const char* name)
@@ -68,7 +97,7 @@ int Number(const json& obj, const char* name)
         return 0;
     }
 
-    return static_cast<int>(std::clamp<std::int64_t>(*value, INT32_MIN, INT32_MAX));
+    return ClampToInt(*value);
 }
 
 /// Leading and trailing white space removed.
@@ -371,8 +400,13 @@ void GremoryCaseModel::OnList(const GremoryList& list)
     if (list.ok)
     {
         m_rewards = list.rewards;
-        m_status = GremoryStatus::None;
-        m_statusMessage.clear();
+        // The server sends a fresh list right after every claim answer (F5 64, then F5 62): a failed claim's
+        // message stays until the player claims again or asks for the list.
+        if (m_status != GremoryStatus::ClaimFailed)
+        {
+            m_status = GremoryStatus::None;
+            m_statusMessage.clear();
+        }
     }
     else
     {
@@ -381,7 +415,8 @@ void GremoryCaseModel::OnList(const GremoryList& list)
     }
 }
 
-std::optional<std::array<std::uint8_t, 24>> GremoryCaseModel::BeginClaim(std::string_view id, std::int64_t nowMs)
+std::optional<std::array<std::uint8_t, 24>> GremoryCaseModel::BeginClaim(std::string_view id, std::int64_t nowMs,
+                                                                        std::int64_t nowUtcMs)
 {
     if (IsClaiming())
     {
@@ -389,7 +424,7 @@ std::optional<std::array<std::uint8_t, 24>> GremoryCaseModel::BeginClaim(std::st
     }
 
     const auto it = std::find_if(m_rewards.begin(), m_rewards.end(), [id](const GremoryReward& r) { return r.id == id; });
-    if (it == m_rewards.end())
+    if (it == m_rewards.end() || !IsGremoryClaimable(*it, nowUtcMs))
     {
         return std::nullopt;
     }
@@ -473,6 +508,11 @@ void GremoryCaseModel::EndClaim()
     m_claimDeadlineMs = 0;
 }
 
+bool IsGremoryClaimable(const GremoryReward& reward, std::int64_t nowUtcMs)
+{
+    return !GremoryExpiryOf(reward.expiresAtUtc, nowUtcMs).expired;
+}
+
 GremoryExpiry GremoryExpiryOf(const std::optional<std::int64_t>& expiresAtUtcMs, std::int64_t nowUtcMs)
 {
     GremoryExpiry expiry;
@@ -482,15 +522,19 @@ GremoryExpiry GremoryExpiryOf(const std::optional<std::int64_t>& expiresAtUtcMs,
     }
 
     expiry.hasExpiry = true;
-    const std::int64_t left = *expiresAtUtcMs - nowUtcMs;
-    if (left <= 0)
+    if (*expiresAtUtcMs <= nowUtcMs)
     {
         expiry.expired = true;
         return expiry;
     }
 
+    // The difference of two int64 values can pass the int64 range: count it unsigned, then cap it.
+    const std::uint64_t gap = static_cast<std::uint64_t>(*expiresAtUtcMs) - static_cast<std::uint64_t>(nowUtcMs);
+    const std::int64_t left = static_cast<std::int64_t>(
+        std::min<std::uint64_t>(gap, static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())));
+
     const std::int64_t totalMinutes = left / 60'000;
-    expiry.days = static_cast<int>(totalMinutes / (60 * 24));
+    expiry.days = ClampToInt(totalMinutes / (60 * 24));
     expiry.hours = static_cast<int>((totalMinutes % (60 * 24)) / 60);
     expiry.minutes = std::max(static_cast<int>(totalMinutes % 60), expiry.days == 0 && expiry.hours == 0 ? 1 : 0);
     return expiry;
@@ -569,12 +613,12 @@ bool ParseMatchingState(std::string_view text, MatchingState& out)
     out.message = Text(obj, "message");
     if (const auto id = OptionalNumber(obj, "myListingId"))
     {
-        out.myListingId = static_cast<int>(*id);
+        out.myListingId = ClampToInt(*id);
     }
 
     if (const auto id = OptionalNumber(obj, "myApplication"))
     {
-        out.myApplication = static_cast<int>(*id);
+        out.myApplication = ClampToInt(*id);
     }
 
     const auto listings = obj.find("listings");
@@ -716,5 +760,15 @@ bool ParseStoreSearchResult(std::string_view text, StoreSearchResult& out)
     }
 
     return true;
+}
+
+std::vector<MenuWindow> SeasonNineMenuRows(bool seasonNineRealm)
+{
+    if (!seasonNineRealm)
+    {
+        return {};
+    }
+
+    return {MenuWindow::GremoryCase, MenuWindow::Matching, MenuWindow::StoreSearch, MenuWindow::EventInventory};
 }
 } // namespace GameLogic::SeasonNine::Features

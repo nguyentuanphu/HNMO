@@ -136,11 +136,13 @@ public:
     /// A list was asked for (F5 61): any waiting claim is settled by the list that comes.
     void BeginRefresh();
 
-    /// F5 62.
+    /// F5 62. An ok list replaces the rows; a failed claim's status stays (the server answers every claim with
+    /// F5 64 and then this list).
     void OnList(const GremoryList& list);
 
-    /// Starts a claim of the reward; the packet to send, or nothing (another claim waits, no such row, bad id).
-    std::optional<std::array<std::uint8_t, 24>> BeginClaim(std::string_view id, std::int64_t nowMs);
+    /// Starts a claim of the reward; the packet to send, or nothing (another claim waits, no such row, the row's
+    /// expiry has passed, bad id). nowMs is the steady clock of the timeout, nowUtcMs the wall clock of the expiry.
+    std::optional<std::array<std::uint8_t, 24>> BeginClaim(std::string_view id, std::int64_t nowMs, std::int64_t nowUtcMs);
 
     /// F5 64. Removes the row only when ok. Returns true when it answered the waiting claim.
     bool OnClaimResult(const GremoryClaimResult& result);
@@ -177,6 +179,9 @@ struct GremoryExpiry
     int minutes = 0;
 };
 GremoryExpiry GremoryExpiryOf(const std::optional<std::int64_t>& expiresAtUtcMs, std::int64_t nowUtcMs);
+
+/// False once the reward's expiry has passed (the server would refuse it as gone); its Claim button is disabled.
+bool IsGremoryClaimable(const GremoryReward& reward, std::int64_t nowUtcMs);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Party / Guild matching
@@ -287,4 +292,19 @@ struct StoreSearchResult
 };
 
 bool ParseStoreSearchResult(std::string_view json, StoreSearchResult& out);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Window menu (U)
+
+/// The windows the window menu's Season 9 rows open, top to bottom.
+enum class MenuWindow
+{
+    GremoryCase,
+    Matching,
+    StoreSearch,
+    EventInventory,
+};
+
+/// The Season 9 rows of the window menu: all four on a Season 9 Realm, none elsewhere.
+std::vector<MenuWindow> SeasonNineMenuRows(bool seasonNineRealm);
 } // namespace GameLogic::SeasonNine::Features

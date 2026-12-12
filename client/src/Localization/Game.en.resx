@@ -9649,7 +9649,7 @@
     <value>Tormented Square</value>
   </data>
   <data name="S9 Gremory Title" xml:space="preserve">
-    <value>Gremory Case (Alt+K)</value>
+    <value>Gremory Case</value>
   </data>
   <data name="S9 Gremory Hint" xml:space="preserve">
     <value>Event rewards are held here temporarily before claiming into your inventory.</value>
@@ -9782,6 +9782,18 @@
   </data>
   <data name="S9 Event Inventory Title" xml:space="preserve">
     <value>Event Inventory &amp; MU Rummy</value>
+  </data>
+  <data name="S9 Menu Gremory" xml:space="preserve">
+    <value>Gremory Case</value>
+  </data>
+  <data name="S9 Menu Matching" xml:space="preserve">
+    <value>Matching</value>
+  </data>
+  <data name="S9 Menu Store Search" xml:space="preserve">
+    <value>Store Search</value>
+  </data>
+  <data name="S9 Menu Event Inventory" xml:space="preserve">
+    <value>Event Inventory</value>
   </data>
   <data name="S9 Event Inventory Section" xml:space="preserve">
     <value>Event Inventory</value>

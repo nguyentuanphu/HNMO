@@ -15,6 +15,22 @@
 	     A row click runs the row's action from C++ (windowmenu_select); the hover highlight and
 	     arrows are the row's own :hover. -->
 	<div id="screen" class="hud-board">
+		<!-- The Season 9 windows (S9 Realm only): their own box right above the six rows, in the
+		     same look; a row click runs windowmenu_select with the row's CWindowMenu::MenuEntry. -->
+		<div id="s9_panel" data-if="s9_rows.size > 0">
+			<div class="s9-back"></div>
+			<div class="s9-frame-up"></div>
+			<div class="s9-frame-middle"></div>
+			<div class="s9-frame-down"></div>
+			<div class="s9-lines"><div class="line"></div><div class="line"></div><div class="line"></div></div>
+			<div class="s9-rows">
+				<div class="menu-row" data-for="row : s9_rows" data-event-click="windowmenu_select(row.index)">
+					<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'">{{row.label}}</span>
+					<div class="arrow arrow-left"></div>
+					<div class="arrow arrow-right"></div>
+				</div>
+			</div>
+		</div>
 		<div id="panel">
 			<div id="back"></div>
 			<div id="frame_up"></div>

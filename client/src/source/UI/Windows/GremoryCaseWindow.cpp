@@ -127,7 +127,7 @@ void CGremoryCaseWindow::Refresh()
 
 void CGremoryCaseWindow::Claim(const Rml::String& id)
 {
-    const auto packet = m_Model.BeginClaim(id, s9::SteadyNowMs());
+    const auto packet = m_Model.BeginClaim(id, s9::SteadyNowMs(), s9::UtcNowMs());
     if (packet)
         s9::SendToGameServer(packet->data(), packet->size());
 }
@@ -292,7 +292,9 @@ void CGremoryCaseWindow::SyncRmlModel()
     {
         const bool pending = m_Model.PendingClaim() == reward->id;
         const Rml::String name = reward->level > 0 ? reward->name + " +" + std::to_string(reward->level) : reward->name;
-        visible.push_back({reward->id, name, MetaOf(*reward, nowUtc), pending ? claiming : claim, m_Model.IsClaiming()});
+        // A reward whose expiry has passed can't be claimed (the server would answer "gone").
+        const bool disabled = m_Model.IsClaiming() || !Features::IsGremoryClaimable(*reward, nowUtc);
+        visible.push_back({reward->id, name, MetaOf(*reward, nowUtc), pending ? claiming : claim, disabled});
     }
     SyncField(binder, &GremoryCaseRmlModel::items, "items", std::move(visible));
 }

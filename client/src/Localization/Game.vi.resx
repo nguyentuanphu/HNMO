@@ -44,7 +44,7 @@
     <value>Chức năng</value>
   </data>
   <data name="S9 Gremory Title" xml:space="preserve">
-    <value>Kho Thưởng Gremory (Alt+K)</value>
+    <value>Kho Thưởng Gremory</value>
   </data>
   <data name="S9 Gremory Hint" xml:space="preserve">
     <value>Phần thưởng sự kiện được giữ tạm tại đây trước khi nhận vào túi đồ.</value>
@@ -177,6 +177,18 @@
   </data>
   <data name="S9 Event Inventory Title" xml:space="preserve">
     <value>Túi Sự Kiện &amp; MU Rummy</value>
+  </data>
+  <data name="S9 Menu Gremory" xml:space="preserve">
+    <value>Kho Gremory</value>
+  </data>
+  <data name="S9 Menu Matching" xml:space="preserve">
+    <value>Tìm Nhóm</value>
+  </data>
+  <data name="S9 Menu Store Search" xml:space="preserve">
+    <value>Tìm Cửa Hàng</value>
+  </data>
+  <data name="S9 Menu Event Inventory" xml:space="preserve">
+    <value>Túi Sự Kiện</value>
   </data>
   <data name="S9 Event Inventory Section" xml:space="preserve">
     <value>Túi Sự Kiện</value>

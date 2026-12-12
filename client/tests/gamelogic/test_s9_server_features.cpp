@@ -1,6 +1,7 @@
 // Tests of the Season 9 server feature packets of the desktop windows (#570 on top of #573): the Gremory Case list,
 // claim and result (F5 61-66), Party / Guild matching (F5 67-69) and the personal store search (F5 6A/6B).
-// The JSON samples are written the way the server's System.Text.Json writes them (non-ASCII as \u escapes).
+// Most JSON samples carry non-ASCII as plain UTF-8 for reading; S9F17 has the \u escapes System.Text.Json really
+// writes (its default encoder escapes every non-ASCII character).
 
 #include "doctest.h"
 
@@ -8,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,8 @@ namespace
 {
 constexpr const char* IdA = "0123456789abcdef0123456789ABCDEF";
 constexpr const char* IdB = "ffeeddccbbaa99887766554433221100";
+// A wall clock before IdB's expiry (1766104800000), for the claims of the tests.
+constexpr std::int64_t NowUtc = 1765600000000;
 
 std::vector<std::uint8_t> C2(std::uint8_t subCode, const std::string& json)
 {
@@ -95,7 +99,7 @@ TEST_CASE("S9F02 the Gremory list parses every field the server writes [gamelogi
     CHECK(a.account);
     CHECK(a.source == 3);
     CHECK(a.sourceEn == "Blood Castle");
-    CHECK(a.sourceVi == "Huy\xE1\xBA\xBFt L\xC3\xA2u"); // the \u escapes come out as UTF-8
+    CHECK(a.sourceVi == "Huy\xE1\xBA\xBFt L\xC3\xA2u");
     CHECK(a.name == "Jewel of Bless");
     CHECK(a.group == 14);
     CHECK(a.number == 13);
@@ -179,14 +183,14 @@ TEST_CASE("S9F05 a claim removes its row only on an ok result [gamelogic][s9][gr
     CHECK(model.RewardsOf(false).size() == 1);
 
     // Sending the claim removes nothing.
-    const auto packet = model.BeginClaim(IdA, 1000);
+    const auto packet = model.BeginClaim(IdA, 1000, NowUtc);
     REQUIRE(packet.has_value());
     CHECK((*packet)[20] == 0xFF); // the row's own auth code goes out
     CHECK(model.IsClaiming());
     CHECK(model.Rewards().size() == 2);
 
     // One claim at a time.
-    CHECK_FALSE(model.BeginClaim(IdB, 1001).has_value());
+    CHECK_FALSE(model.BeginClaim(IdB, 1001, NowUtc).has_value());
 
     // An error answer keeps the row and shows the server's message.
     GremoryClaimResult result;
@@ -200,7 +204,7 @@ TEST_CASE("S9F05 a claim removes its row only on an ok result [gamelogic][s9][gr
     CHECK(model.StatusMessage() == "Not enough space in your bag.");
 
     // The ok answer removes exactly that row and clears the error.
-    REQUIRE(model.BeginClaim(IdA, 2000).has_value());
+    REQUIRE(model.BeginClaim(IdA, 2000, NowUtc).has_value());
     REQUIRE(ParseGremoryClaimResult(std::string(R"({"id":")") + IdA + R"(","ok":true,"error":"","message":"The reward is in your bag."})", result));
     CHECK(model.OnClaimResult(result));
     REQUIRE(model.Rewards().size() == 1);
@@ -215,7 +219,7 @@ TEST_CASE("S9F06 every claim error keeps the row [gamelogic][s9][gremory]")
         CAPTURE(error);
         GremoryCaseModel model;
         model.OnList(LoadedList());
-        REQUIRE(model.BeginClaim(IdB, 0).has_value());
+        REQUIRE(model.BeginClaim(IdB, 0, NowUtc).has_value());
         GremoryClaimResult result;
         REQUIRE(ParseGremoryClaimResult(std::string(R"({"id":")") + IdB + R"(","ok":false,"error":")" + error + R"(","message":"m"})", result));
         model.OnClaimResult(result);
@@ -226,7 +230,7 @@ TEST_CASE("S9F06 every claim error keeps the row [gamelogic][s9][gremory]")
     // A result missing "ok" is no success either.
     GremoryCaseModel model;
     model.OnList(LoadedList());
-    REQUIRE(model.BeginClaim(IdB, 0).has_value());
+    REQUIRE(model.BeginClaim(IdB, 0, NowUtc).has_value());
     GremoryClaimResult result;
     REQUIRE(ParseGremoryClaimResult(std::string(R"({"id":")") + IdB + R"("})", result));
     model.OnClaimResult(result);
@@ -237,7 +241,7 @@ TEST_CASE("S9F07 the claim button comes back after the timeout or a refresh [gam
 {
     GremoryCaseModel model(10'000);
     model.OnList(LoadedList());
-    REQUIRE(model.BeginClaim(IdA, 5'000).has_value());
+    REQUIRE(model.BeginClaim(IdA, 5'000, NowUtc).has_value());
     CHECK_FALSE(model.Tick(14'999));
     CHECK(model.IsClaiming());
     CHECK(model.Tick(15'000));
@@ -255,13 +259,13 @@ TEST_CASE("S9F07 the claim button comes back after the timeout or a refresh [gam
     CHECK(model.Rewards().size() == 1);
 
     // A refresh ends a waiting claim at once.
-    REQUIRE(model.BeginClaim(IdB, 20'000).has_value());
+    REQUIRE(model.BeginClaim(IdB, 20'000, NowUtc).has_value());
     model.BeginRefresh();
     CHECK_FALSE(model.IsClaiming());
     CHECK(model.IsLoading());
 
     // So does the list that answers it.
-    REQUIRE(model.BeginClaim(IdB, 30'000).has_value());
+    REQUIRE(model.BeginClaim(IdB, 30'000, NowUtc).has_value());
     model.OnList(LoadedList());
     CHECK_FALSE(model.IsClaiming());
     CHECK(model.Rewards().size() == 2);
@@ -270,7 +274,7 @@ TEST_CASE("S9F07 the claim button comes back after the timeout or a refresh [gam
 TEST_CASE("S9F08 a failed list keeps the rows it had, and a claim needs a listed row [gamelogic][s9][gremory]")
 {
     GremoryCaseModel model;
-    CHECK_FALSE(model.BeginClaim(IdA, 0).has_value()); // nothing listed yet
+    CHECK_FALSE(model.BeginClaim(IdA, 0, NowUtc).has_value()); // nothing listed yet
     model.OnList(LoadedList());
     GremoryList failed;
     REQUIRE(ParseGremoryList(R"({"ok":false,"error":"notLoaded","rewards":[],"message":"Try again later."})", failed));
@@ -278,7 +282,7 @@ TEST_CASE("S9F08 a failed list keeps the rows it had, and a claim needs a listed
     CHECK(model.Status() == GremoryStatus::LoadFailed);
     CHECK(model.StatusMessage() == "Try again later.");
     CHECK(model.Rewards().size() == 2);
-    CHECK_FALSE(model.BeginClaim("00000000000000000000000000000000", 0).has_value());
+    CHECK_FALSE(model.BeginClaim("00000000000000000000000000000000", 0, NowUtc).has_value());
 }
 
 TEST_CASE("S9F09 the Gremory notice reads a landed and a removed reward [gamelogic][s9][gremory]")
@@ -450,4 +454,152 @@ TEST_CASE("S9F15 the store search result gives seller, map and position [gamelog
     CHECK(result.error == "query");
     CHECK(result.results.empty());
     CHECK_FALSE(ParseStoreSearchResult("{oops", result));
+}
+
+TEST_CASE("S9F16 a failed claim's message stays across the list the server sends after it [gamelogic][s9][gremory]")
+{
+    GremoryCaseModel model;
+    model.OnList(LoadedList());
+    REQUIRE(model.BeginClaim(IdB, 0, NowUtc).has_value());
+
+    // The server answers a claim with F5 64, then a fresh F5 62 (GremoryCaseService).
+    GremoryClaimResult failed;
+    REQUIRE(ParseGremoryClaimResult(std::string(R"({"id":")") + IdB + R"(","ok":false,"error":"noSpace","message":"Not enough space in your bag."})", failed));
+    model.OnClaimResult(failed);
+    model.OnList(LoadedList());
+    CHECK(model.Status() == GremoryStatus::ClaimFailed);
+    CHECK(model.StatusMessage() == "Not enough space in your bag.");
+    CHECK(model.Rewards().size() == 2);
+
+    // The player's own refresh clears it.
+    model.BeginRefresh();
+    model.OnList(LoadedList());
+    CHECK(model.Status() == GremoryStatus::None);
+    CHECK(model.StatusMessage().empty());
+
+    // Negative control: after an ok claim the same list leaves no status at all.
+    REQUIRE(model.BeginClaim(IdB, 0, NowUtc).has_value());
+    GremoryClaimResult ok;
+    REQUIRE(ParseGremoryClaimResult(std::string(R"({"id":")") + IdB + R"(","ok":true,"message":"The reward is in your bag."})", ok));
+    model.OnClaimResult(ok);
+    model.OnList(LoadedList());
+    CHECK(model.Status() == GremoryStatus::None);
+    CHECK(model.StatusMessage().empty());
+}
+
+TEST_CASE("S9F17 the server's u-escapes, a surrogate pair among them, come out as UTF-8 [gamelogic][s9]")
+{
+    // Normal escaped strings: "\\u" is a backslash and a u in the JSON, as System.Text.Json writes them.
+    GremoryList list;
+    REQUIRE(ParseGremoryList(std::string("{\"ok\":true,\"rewards\":[{\"id\":\"") + IdA +
+                                 "\",\"auth\":7,\"storage\":\"account\",\"sourceEn\":\"Blood Castle\","
+                                 "\"sourceVi\":\"Huy\\u1EBFt L\\u00E2u\",\"name\":\"Ring \\uD83D\\uDC8D\"}]}",
+                             list));
+    REQUIRE(list.ok);
+    REQUIRE(list.rewards.size() == 1);
+    CHECK(list.rewards[0].sourceVi == "Huy\xE1\xBA\xBFt L\xC3\xA2u");
+    CHECK(list.rewards[0].name == "Ring \xF0\x9F\x92\x8D"); // U+1F48D from the pair
+
+    MatchingState state;
+    REQUIRE(ParseMatchingState("{\"kind\":\"party\",\"action\":\"post\",\"ok\":false,\"error\":\"title\","
+                               "\"message\":\"Ti\\u00EAu \\u0111\\u1EC1 qu\\u00E1 d\\u00E0i.\",\"listings\":[]}",
+                               state));
+    CHECK(state.message == "Ti\xC3\xAAu \xC4\x91\xE1\xBB\x81 qu\xC3\xA1 d\xC3\xA0i.");
+
+    StoreSearchResult result;
+    REQUIRE(ParseStoreSearchResult("{\"ok\":true,\"total\":1,\"results\":[{\"seller\":\"a\",\"store\":\"C\\u1EEDa h\\u00E0ng\","
+                                   "\"mapName\":\"Lorencia\",\"name\":\"x\",\"x\":1,\"y\":2}]}",
+                                   result));
+    REQUIRE(result.results.size() == 1);
+    CHECK(result.results[0].store == "C\xE1\xBB\xAD" "a h\xC3\xA0ng");
+
+    // Negative controls: a lone surrogate is broken JSON, and an escape is not read as its raw text.
+    CHECK_FALSE(ParseGremoryList(std::string("{\"ok\":true,\"rewards\":[{\"id\":\"") + IdA + "\",\"name\":\"\\uD83D\"}]}", list));
+    REQUIRE(ParseMatchingState("{\"ok\":true,\"message\":\"\\u00E2\"}", state));
+    CHECK(state.message != "\\u00E2");
+    CHECK(state.message == "\xC3\xA2");
+}
+
+TEST_CASE("S9F18 a second claim after a timeout gets a fresh 10 s deadline [gamelogic][s9][gremory]")
+{
+    GremoryCaseModel model; // the default 10 s
+    model.OnList(LoadedList());
+    REQUIRE(model.BeginClaim(IdA, 1'000, NowUtc).has_value());
+    CHECK(model.Tick(11'000));
+    CHECK(model.Status() == GremoryStatus::ClaimTimeout);
+
+    REQUIRE(model.BeginClaim(IdA, 50'000, NowUtc).has_value());
+    CHECK(model.Status() == GremoryStatus::None);
+    CHECK_FALSE(model.Tick(50'001)); // negative control: the old deadline (11 000) would end it here
+    CHECK_FALSE(model.Tick(59'999));
+    CHECK(model.IsClaiming());
+    CHECK(model.Tick(60'000));
+    CHECK_FALSE(model.IsClaiming());
+}
+
+TEST_CASE("S9F19 a reward whose expiry has passed can't be claimed [gamelogic][s9][gremory]")
+{
+    GremoryCaseModel model;
+    model.OnList(LoadedList());
+    const auto& b = model.Rewards()[1];
+    REQUIRE(b.id == IdB);
+    REQUIRE(b.expiresAtUtc == 1766104800000LL);
+
+    CHECK(IsGremoryClaimable(b, 1766104799999LL));
+    CHECK_FALSE(IsGremoryClaimable(b, 1766104800000LL)); // at the expiry it is gone
+    CHECK_FALSE(model.BeginClaim(IdB, 0, 1766104800000LL).has_value());
+    CHECK_FALSE(model.IsClaiming());
+
+    // Negative controls: a reward with no expiry stays claimable, and so does IdB before its time.
+    CHECK(IsGremoryClaimable(model.Rewards()[0], 9'000'000'000'000LL));
+    CHECK(model.BeginClaim(IdA, 0, 9'000'000'000'000LL).has_value());
+    model.BeginRefresh();
+    CHECK(model.BeginClaim(IdB, 0, 1766104799999LL).has_value());
+}
+
+TEST_CASE("S9F20 numbers out of range are clamped, not cast [gamelogic][s9]")
+{
+    MatchingState state;
+    REQUIRE(ParseMatchingState(R"({"ok":true,"myListingId":1e30,"myApplication":-1e30,"listings":[{"id":4294967296,"members":1e300,"maxMembers":-5e20,"minLevel":18446744073709551615}]})", state));
+    CHECK(state.myListingId == 2147483647);
+    CHECK(state.myApplication == -2147483647 - 1);
+    REQUIRE(state.listings.size() == 1);
+    CHECK(state.listings[0].id == 2147483647);
+    CHECK(state.listings[0].members == 2147483647);
+    CHECK(state.listings[0].maxMembers == -2147483647 - 1);
+    CHECK(state.listings[0].minLevel == 2147483647);
+
+    GremoryList list;
+    REQUIRE(ParseGremoryList(std::string(R"({"ok":true,"rewards":[{"id":")") + IdA +
+                                 R"(","auth":1,"level":1e300,"expiresAtUtc":1e300,"receivedAtUtc":-1e300}]})",
+                             list));
+    REQUIRE(list.rewards.size() == 1);
+    CHECK(list.rewards[0].level == 2147483647);
+    CHECK(list.rewards[0].expiresAtUtc == std::numeric_limits<std::int64_t>::max());
+    CHECK(list.rewards[0].receivedAtUtc == std::numeric_limits<std::int64_t>::min());
+
+    // The far expiry counts without overflow, and the days are capped.
+    const auto far = GremoryExpiryOf(std::numeric_limits<std::int64_t>::max(), -1);
+    CHECK_FALSE(far.expired);
+    CHECK(far.days == 2147483647);
+    CHECK(GremoryExpiryOf(std::numeric_limits<std::int64_t>::min(), 0).expired);
+
+    // Negative control: numbers in range pass unchanged.
+    REQUIRE(ParseMatchingState(R"({"ok":true,"myListingId":12,"listings":[{"id":7,"members":3.0,"maxMembers":10}]})", state));
+    CHECK(state.myListingId == 12);
+    CHECK(state.listings[0].members == 3);
+    CHECK(state.listings[0].maxMembers == 10);
+}
+
+TEST_CASE("S9F21 the window menu lists the four Season 9 windows on a Season 9 Realm only [gamelogic][s9]")
+{
+    const auto rows = SeasonNineMenuRows(true);
+    REQUIRE(rows.size() == 4);
+    CHECK(rows[0] == MenuWindow::GremoryCase);
+    CHECK(rows[1] == MenuWindow::Matching);
+    CHECK(rows[2] == MenuWindow::StoreSearch);
+    CHECK(rows[3] == MenuWindow::EventInventory);
+
+    // Negative control: no rows on another Realm.
+    CHECK(SeasonNineMenuRows(false).empty());
 }

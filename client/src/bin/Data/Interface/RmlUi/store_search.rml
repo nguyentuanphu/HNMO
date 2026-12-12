@@ -23,7 +23,7 @@
 				</div>
 			</div>
 			<div class="s9-note" data-if="status_text != ''">
-				<span class="sharp-text s9-error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
+				<span class="sharp-text" data-class-s9-error="status_error" data-class-s9-muted="!status_error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
 			</div>
 			<div class="s9-note" data-if="!searched">
 				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{intro_text}}</span>

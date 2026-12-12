@@ -26,6 +26,7 @@ struct StoreSearchRmlModel
     Rml::String searchButton;
     Rml::String introText;
     Rml::String statusText;
+    bool statusError = false; // an error (red); otherwise a neutral notice such as the partial search
     Rml::String emptyText;
     Rml::String moreText;
     Rml::String inspectLabel;

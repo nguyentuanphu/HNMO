@@ -90,7 +90,9 @@ bool CStoreSearchWindow::HandlePacket(const std::uint8_t* data, std::size_t size
     Features::StoreSearchResult result;
     if (Features::ParseStoreSearchResult(Features::PayloadJson(data, std::min(size, declared)), result))
     {
+        // An ok result's message is a notice (the "only a part was searched" one), not an error.
         m_Status = result.message;
+        m_StatusError = !result.ok;
         if (!result.ok)
             result.results.clear();
         m_Result = std::move(result);
@@ -104,6 +106,7 @@ void CStoreSearchWindow::Search()
     if (!packet)
     {
         m_Status = s9::Text(I18N::Game::S9StoreSearchTooShort);
+        m_StatusError = true;
         return;
     }
     m_Status.clear();
@@ -163,6 +166,7 @@ void CStoreSearchWindow::BindRmlModel(Rml::DataModelConstructor& c, StoreSearchR
     c.Bind("search_button", &model.searchButton);
     c.Bind("intro_text", &model.introText);
     c.Bind("status_text", &model.statusText);
+    c.Bind("status_error", &model.statusError);
     c.Bind("empty_text", &model.emptyText);
     c.Bind("more_text", &model.moreText);
     c.Bind("inspect_label", &model.inspectLabel);
@@ -213,6 +217,7 @@ void CStoreSearchWindow::SyncRmlModel()
     SyncField(binder, &StoreSearchRmlModel::searchButton, "search_button", s9::Text(I18N::Game::S9Search));
     SyncField(binder, &StoreSearchRmlModel::introText, "intro_text", s9::Text(I18N::Game::S9StoreSearchIntro));
     SyncField(binder, &StoreSearchRmlModel::statusText, "status_text", m_Status);
+    SyncField(binder, &StoreSearchRmlModel::statusError, "status_error", m_StatusError);
     SyncField(binder, &StoreSearchRmlModel::emptyText, "empty_text", s9::Text(I18N::Game::S9StoreSearchNone));
     SyncField(binder, &StoreSearchRmlModel::inspectLabel, "inspect_label", s9::Text(I18N::Game::S9StoreSearchInspect));
     SyncField(binder, &StoreSearchRmlModel::walkLabel, "walk_label", s9::Text(I18N::Game::S9StoreSearchWalk));
