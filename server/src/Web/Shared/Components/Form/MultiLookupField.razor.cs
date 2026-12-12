@@ -100,7 +100,7 @@ public partial class MultiLookupField<TObject> : IDisposable
         [NotNullWhen(false)] out string? validationErrorMessage)
     {
         result = default;
-        validationErrorMessage = $"{nameof(MultiLookupField<TObject>)} does not support string-based value parsing.";
+        validationErrorMessage = string.Format(System.Globalization.CultureInfo.CurrentCulture, Properties.Resources.LookupFieldNoStringParsing, nameof(MultiLookupField<TObject>));
         return false;
     }
 

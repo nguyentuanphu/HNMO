@@ -172,7 +172,7 @@ public class AdminUserManagementService
         var willBeAdmin = AdminRoles.HasAdministrator(role);
         if (wasAdmin != willBeAdmin && !await this.VerifyActingAdminSecretAsync(actorReauthSecret).ConfigureAwait(false))
         {
-            this._toastService.ShowError("Re-authentication with your password or 2FA code is required to change Administrator access.");
+            this._toastService.ShowError(Resources.AdminUsersReauthRequired);
             return;
         }
 
@@ -183,10 +183,10 @@ public class AdminUserManagementService
                 user.Roles = role;
                 break;
             case AdminUserMutationResult.LastAdministrator:
-                this._toastService.ShowError("Cannot remove the last active Administrator.");
+                this._toastService.ShowError(Resources.AdminUsersLastAdministrator);
                 break;
             case AdminUserMutationResult.NotFound:
-                this._toastService.ShowError("User no longer exists.");
+                this._toastService.ShowError(Resources.AdminUsersNoLongerExists);
                 break;
         }
     }
@@ -228,10 +228,10 @@ public class AdminUserManagementService
                 this._toastService.ShowError(Resources.CannotDeleteLastUser);
                 return false;
             case AdminUserMutationResult.CannotDeleteSelf:
-                this._toastService.ShowError("An Administrator cannot delete their own account.");
+                this._toastService.ShowError(Resources.AdminUsersCannotDeleteSelf);
                 return false;
             case AdminUserMutationResult.NotFound:
-                this._toastService.ShowError("User no longer exists.");
+                this._toastService.ShowError(Resources.AdminUsersNoLongerExists);
                 return false;
         }
 
@@ -289,7 +289,7 @@ public class AdminUserManagementService
             return true;
         }
 
-        this._toastService.ShowError("Only the host can change the host account.");
+        this._toastService.ShowError(Resources.AdminUsersHostOnly);
         return false;
     }
 

@@ -102,4 +102,13 @@
   <data name="NoMatchingMonsters" xml:space="preserve">
     <value>Không có quái nào khớp trên bản đồ này</value>
   </data>
+  <data name="MapObjectId" xml:space="preserve">
+    <value>Mã</value>
+  </data>
+  <data name="MapObjectPosition" xml:space="preserve">
+    <value>Vị trí</value>
+  </data>
+  <data name="MapObjectLevel" xml:space="preserve">
+    <value>Cấp</value>
+  </data>
 </root>

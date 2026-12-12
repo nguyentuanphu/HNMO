@@ -49,27 +49,27 @@
         <div class="card-header fw-bold">@Resources.HostSettingsPortsSection</div>
         <div class="card-body row g-3">
             <div class="col-md-3">
-                <label class="form-label" title="HTTP port for the web game bridge (default 8080)">Web port</label>
+                <label class="form-label" title="@Resources.HostSettingsWebPortHint">@Resources.HostSettingsWebPort</label>
                 <input id="web-port" type="number" class="form-control" @bind="this._settings.WebPort" />
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="Loopback HTTP port for the admin panel (default 8095)">Admin port</label>
+                <label class="form-label" title="@Resources.HostSettingsAdminPortHint">@Resources.HostSettingsAdminPort</label>
                 <input id="admin-port" type="number" class="form-control" @bind="this._settings.AdminPort" />
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="TCP port for the Connect Server (default 44406)">Connect server port</label>
+                <label class="form-label" title="@Resources.HostSettingsConnectPortHint">@Resources.HostSettingsConnectPort</label>
                 <input id="connect-port" type="number" class="form-control" @bind="this._settings.ConnectServerPort" />
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="PostgreSQL port on 127.0.0.1 (default 55432)">Database port</label>
+                <label class="form-label" title="@Resources.HostSettingsDatabasePortHint">@Resources.HostSettingsDatabasePort</label>
                 <input id="db-port" type="number" class="form-control" @bind="this._settings.DatabasePort" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="Public domain or IP players use to reach the web game">Public address</label>
+                <label class="form-label" title="@Resources.HostSettingsPublicAddressHint">@Resources.HostSettingsPublicAddress</label>
                 <input id="public-address" type="text" class="form-control" @bind="this._settings.PublicAddress" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="URL opened automatically when HNMO starts">Open browser URL</label>
+                <label class="form-label" title="@Resources.HostSettingsOpenBrowserUrlHint">@Resources.HostSettingsOpenBrowserUrl</label>
                 <input id="open-browser-url" type="text" class="form-control" @bind="this._settings.OpenBrowserUrl" />
             </div>
             <div class="col-md-6">
@@ -89,27 +89,27 @@
         <div class="card-header fw-bold">@Resources.HostSettingsBridgeSection</div>
         <div class="card-body row g-3">
             <div class="col-md-6">
-                <label class="form-label" title="Listening URLs for the web bridge (e.g. http://0.0.0.0:8080)">Web URLs</label>
+                <label class="form-label" title="@Resources.HostSettingsWebUrlsHint">@Resources.HostSettingsWebUrls</label>
                 <input id="web-urls" type="text" class="form-control" @bind="this._settings.WebUrls" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="Comma-separated hosts the WebSocket relay may connect to">Relay allowed hosts</label>
+                <label class="form-label" title="@Resources.HostSettingsRelayHostsHint">@Resources.HostSettingsRelayHosts</label>
                 <input id="relay-hosts" type="text" class="form-control" @bind="this._relayAllowedHostsText" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Path to web client static files">WebRoot</label>
+                <label class="form-label" title="@Resources.HostSettingsWebRootHint">WebRoot</label>
                 <input type="text" class="form-control" @bind="this._settings.WebRoot" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Path to game Data folder">DataPath</label>
+                <label class="form-label" title="@Resources.HostSettingsDataPathHint">DataPath</label>
                 <input type="text" class="form-control" @bind="this._settings.DataPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Path to vendor libraries">VendorPath</label>
+                <label class="form-label" title="@Resources.HostSettingsVendorPathHint">VendorPath</label>
                 <input type="text" class="form-control" @bind="this._settings.VendorPath" />
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="TCP connect timeout in seconds (1-120)">Relay timeout (s)</label>
+                <label class="form-label" title="@Resources.HostSettingsRelayTimeoutHint">@Resources.HostSettingsRelayTimeout</label>
                 <input type="number" class="form-control" @bind="this._settings.RelayConnectTimeoutSeconds" />
             </div>
             <div class="col-md-3">
@@ -119,19 +119,19 @@
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
                     <input id="relay-loopback" type="checkbox" class="form-check-input" @bind="this._settings.RelayAllowLoopback" />
-                    <label class="form-check-label" for="relay-loopback" title="Allow relay connections to 127.0.0.1 / ::1">Relay allow loopback</label>
+                    <label class="form-check-label" for="relay-loopback" title="@Resources.HostSettingsRelayLoopbackHint">@Resources.HostSettingsRelayLoopback</label>
                 </div>
             </div>
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
                     <input id="launcher-enabled" type="checkbox" class="form-check-input" @bind="this._settings.LauncherEnabled" />
-                    <label class="form-check-label" for="launcher-enabled" title="Start PostgreSQL and game server from the web bridge">Launcher enabled</label>
+                    <label class="form-check-label" for="launcher-enabled" title="@Resources.HostSettingsLauncherEnabledHint">@Resources.HostSettingsLauncherEnabled</label>
                 </div>
             </div>
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
                     <input id="season-nine-enabled" type="checkbox" class="form-check-input" @bind="this._settings.SeasonNineEnabled" />
-                    <label class="form-check-label" for="season-nine-enabled" title="The launcher also starts a Season 9 server (its own database, connect server port +100, admin panel on the next port; accounts and coins shared). Restart HNMO after changing it.">@Resources.SeasonNineButton</label>
+                    <label class="form-check-label" for="season-nine-enabled" title="@Resources.HostSettingsSeasonNineHint">@Resources.SeasonNineButton</label>
                 </div>
                 <div class="form-check">
                     <input id="arena-enabled" type="checkbox" class="form-check-input" @bind="this._settings.ArenaEnabled" />
@@ -140,19 +140,19 @@
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">
-                <label class="form-label" title="PostgreSQL bin directory">PostgresPath</label>
+                <label class="form-label" title="@Resources.HostSettingsPostgresPathHint">PostgresPath</label>
                 <input type="text" class="form-control" @bind="this._settings.PostgresPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Save directory containing hnmo-settings.json and database">SavePath</label>
+                <label class="form-label" title="@Resources.HostSettingsSavePathHint">SavePath</label>
                 <input type="text" class="form-control" @bind="this._settings.SavePath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Game server directory">ServerPath</label>
+                <label class="form-label" title="@Resources.HostSettingsServerPathHint">ServerPath</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerPath" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="Game server executable name">ServerProgram</label>
+                <label class="form-label" title="@Resources.HostSettingsServerProgramHint">ServerProgram</label>
                 <input type="text" class="form-control" @bind="this._settings.ServerProgram" />
             </div>
             <div class="col-md-6">
@@ -173,24 +173,24 @@
         <div class="card-header fw-bold">@Resources.HostSettingsDatabaseSection</div>
         <div class="card-body row g-3">
             <div class="col-md-4">
-                <label class="form-label" title="PostgreSQL hostname or IP">Database host</label>
+                <label class="form-label" title="@Resources.HostSettingsDatabaseHostHint">@Resources.HostSettingsDatabaseHost</label>
                 <input id="db-host" type="text" class="form-control" @bind="this._settings.DatabaseHost" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="PostgreSQL database name">Database name</label>
+                <label class="form-label" title="@Resources.HostSettingsDatabaseNameHint">@Resources.HostSettingsDatabaseName</label>
                 <input id="db-name" type="text" class="form-control" @bind="this._settings.DatabaseName" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" title="PostgreSQL username">Database user</label>
+                <label class="form-label" title="@Resources.HostSettingsDatabaseUserHint">@Resources.HostSettingsDatabaseUser</label>
                 <input id="db-user" type="text" class="form-control" @bind="this._settings.DatabaseUser" />
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="Current password is never displayed">Current database password</label>
+                <label class="form-label" title="@Resources.HostSettingsCurrentDatabasePasswordHint">@Resources.HostSettingsCurrentDatabasePassword</label>
                 <input id="db-password-masked" type="text" class="form-control" value="••••••••" readonly />
                 <div class="form-text">@Resources.HostSettingsPasswordMasked</div>
             </div>
             <div class="col-md-6">
-                <label class="form-label" title="Leave blank to keep current password">New database password</label>
+                <label class="form-label" title="@Resources.HostSettingsNewDatabasePasswordHint">@Resources.HostSettingsNewDatabasePassword</label>
                 <input id="db-password-new" type="password" class="form-control" @bind="this._newDatabasePassword" autocomplete="new-password" />
             </div>
         </div>
@@ -291,7 +291,7 @@
                 @Resources.HostSettingsRestartButton
             </button>
             <button type="button" class="btn btn-secondary" @onclick="() => this._confirmRestart = false" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintCancel">
-                Cancel
+                @Resources.Cancel
             </button>
         }
     </div>
