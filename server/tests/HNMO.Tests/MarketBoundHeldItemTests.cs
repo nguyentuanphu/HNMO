@@ -114,13 +114,13 @@ public sealed class MarketBoundHeldItemTests
     }
 
     /// <summary>
-    /// K3 (SF1): a paid purchase whose item is found bound at the claim (bound between the check and the delivery) is
-    /// undone: the buyer gets the Zen price back once, the seller's unpaid payout is taken back, and the seller gets the
-    /// item back. Before, the delivery went to the seller and the buyer was left out of pocket.
+    /// K3 round 8: a paid purchase whose item is found bound at the claim, with the Zen payout still waiting, is frozen
+    /// with that payout for an admin (code <c>BoundAfterSale</c>): nothing is refunded or undone automatically. The admin
+    /// returns the item to the seller; the payout then can't be released to them too.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task APaidPurchaseFoundBoundIsRefundedOnceAsync()
+    public async Task APaidPurchaseFoundBoundIsAlwaysFrozenAsync()
     {
         var (market, seller, buyer) = await this.CreateAsync().ConfigureAwait(false);
         var item = NewItem();
@@ -139,14 +139,23 @@ public sealed class MarketBoundHeldItemTests
         await market.ClaimAsync(buyer).ConfigureAwait(false);
         await market.ClaimAsync(buyer).ConfigureAwait(false);
 
-        Assert.That(buyer.Money, Is.EqualTo(1_000), "the price comes back once");
+        Assert.That(buyer.Money, Is.Zero, "nothing is refunded automatically");
+        Assert.That(market.GetEngine().PeekZenPayouts("k3-buyer"), Is.Empty);
         Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, item)), Is.False);
         Assert.That(market.GetEngine().PeekDeliveries("k3-buyer"), Is.Empty);
-        Assert.That(market.GetEngine().PeekZenPayouts("k3-seller"), Is.Empty, "the seller's unpaid payout is taken back");
+        Assert.That(market.GetEngine().PeekZenPayouts("k3-seller"), Is.Empty, "the seller's payout is frozen");
+        var alert = market.GetEngine().PeekBoundAlerts().Single();
+        Assert.That((alert.ReasonCode, alert.PayoutClaimedBy, alert.FrozenPayout?.NetZen), Is.EqualTo(("BoundAfterSale", string.Empty, (int?)900)));
 
         await market.ClaimAsync(seller).ConfigureAwait(false);
-        Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.True, "the item went back");
-        Assert.That(seller.Money, Is.Zero, "the seller is paid nothing");
+        Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.False, "the frozen item isn't claimable");
+        Assert.That(seller.Money, Is.Zero, "the frozen payout isn't claimable");
+
+        Assert.That(market.GetEngine().ReturnBoundAlertItem(alert.Id, "k3-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.Done));
+        Assert.That(market.GetEngine().ReleaseBoundAlertPayout(alert.Id), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.WouldGetBoth), "never both");
+        await market.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(seller.Inventory.Items.Any(i => ReferenceEquals(i, item)), Is.True, "the item went back by the admin");
+        Assert.That(seller.Money, Is.Zero);
     }
 
     /// <summary>
@@ -416,23 +425,21 @@ public sealed class MarketBoundHeldItemTests
     public async Task APayoutWithAnUnknownOutcomeKeepsItsMarkAsync(bool throwAfterCommit)
     {
         var (market, seller, buyer, _) = await this.PaidBoundPurchaseAsync(payoutClaimId: string.Empty).ConfigureAwait(false);
-        HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn.CommitOutcomeForTests = (request, status) =>
-            request.Kind != "market-zen-payout" ? status : throwAfterCommit ? throw new InvalidOperationException("after the commit") : null;
-        try
+        market.CommitForTests = async (player, request) =>
         {
-            if (throwAfterCommit)
-            {
-                Assert.ThrowsAsync<InvalidOperationException>(async () => await market.ClaimAsync(seller).ConfigureAwait(false));
-            }
-            else
-            {
-                await market.ClaimAsync(seller).ConfigureAwait(false);
-            }
-        }
-        finally
+            var status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+            return request.Kind != "market-zen-payout" ? status : throwAfterCommit ? throw new InvalidOperationException("after the commit") : null;
+        };
+        if (throwAfterCommit)
         {
-            HNMO.GameLogic.PlugIns.Escrow.EscrowContractsPlugIn.CommitOutcomeForTests = null;
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await market.ClaimAsync(seller).ConfigureAwait(false));
         }
+        else
+        {
+            await market.ClaimAsync(seller).ConfigureAwait(false);
+        }
+
+        market.CommitForTests = null;
 
         Assert.That(seller.Money, Is.EqualTo(900), "precondition: the commit went through");
         Assert.That(market.GetEngine().PeekZenPayouts("k3-seller").Single().ClaimId, Is.Not.Empty, "the mark stays");
@@ -448,6 +455,35 @@ public sealed class MarketBoundHeldItemTests
         var alert = market.GetEngine().PeekBoundAlerts().Single();
         Assert.That((alert.ReasonCode, alert.PayoutClaimedBy), Is.EqualTo(("PayoutClaimed", "k3-seller")));
         Assert.That(alert.FrozenPayout, Is.Null);
+    }
+
+    /// <summary>
+    /// K3 round 8 (SF-B): a purchase whose payment isn't found and whose seller payout isn't among the unclaimed payouts
+    /// (claimed already) is frozen with the seller recorded as having the payout, whatever the code: the item doesn't go
+    /// back to the seller while the alert is open.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AFrozenSaleWhosePayoutWasClaimedKeepsTheItemFromTheSellerAsync()
+    {
+        var (market, seller, buyer) = await this.CreateAsync().ConfigureAwait(false);
+        var item = NewItem();
+        Assert.That(await seller.Inventory!.AddItemAsync(BagSlot, item).ConfigureAwait(false), Is.True);
+        var held = await HNMO.GameLogic.PlugIns.HeldItems.HoldAsync(seller, item).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var sellerId = HNMO.Persistence.ObjectExtensions.GetId(seller.Account!);
+        market.GetEngine().Store.Mutate(d =>
+        {
+            d.PendingDeliveries.Add(new MarketPendingDelivery { Id = "buy:L3", RecipientLogin = "k3-buyer", Item = new MarketItemSnapshot { StorageId = held!.Id, HeldByAccountId = sellerId, HeldByLogin = "k3-seller", Serial = item.Serial }, Reason = "Purchased", CreatedAtUtc = DateTime.UtcNow, ListingId = "L3" });
+            return (true, true);
+        });
+        Bind(item);
+
+        await market.ClaimAsync(buyer).ConfigureAwait(false);
+
+        var alert = market.GetEngine().PeekBoundAlerts().Single();
+        Assert.That((alert.ReasonCode, alert.PayoutClaimedBy), Is.EqualTo(("NoPaymentFound", "k3-seller")));
+        Assert.That(market.GetEngine().ReturnBoundAlertItem(alert.Id, "k3-seller"), Is.EqualTo(HNMO.GameLogic.PlugIns.BoundAdminResult.ClaimedByThem));
     }
 
     private async Task<(MarketPlugIn Market, Player Seller, Player Buyer, Item Item)> PaidBoundPurchaseAsync(string payoutClaimId)

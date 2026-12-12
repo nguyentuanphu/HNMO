@@ -87,6 +87,9 @@ public sealed class MarketPlugIn :
     /// <summary>Gets or sets a test hook run after a Zen payout was paid and before its claim ends (MF-C tests).</summary>
     internal Func<MarketPendingZen, ValueTask>? AfterZenPaidForTests { get; set; }
 
+    /// <summary>Gets or sets a test hook which commits a Zen payout in place of <see cref="AssetOperationCommitter.CommitAsync"/> (MF-D, SF-4 tests).</summary>
+    internal Func<Player, HNMO.Persistence.AssetOperationRequest, ValueTask<HNMO.Persistence.AssetCommitStatus?>>? CommitForTests { get; set; }
+
     /// <summary>Gets or creates the market engine for the current configuration.</summary>
     /// <returns>The engine.</returns>
     public MarketEngine GetEngine()
@@ -523,7 +526,8 @@ public sealed class MarketPlugIn :
                         $"market:zen-payout:{z.Id}",
                         "market-zen-payout",
                         z.Id,
-                        new GiftCodeOwedReward { Reference = z.Id, Zen = z.NetZen }).ConfigureAwait(false);
+                        new GiftCodeOwedReward { Reference = z.Id, Zen = z.NetZen },
+                        this.CommitForTests).ConfigureAwait(false);
                     if (outcome == GiveOutcome.Given)
                     {
                         zenGiven += z.NetZen;
@@ -555,8 +559,8 @@ public sealed class MarketPlugIn :
 
     /// <summary>
     /// K3: a delivery whose held item is bound now (the item is still held: the give found it in its storage). A
-    /// purchase is undone only when the market can undo it whole (<see cref="MarketEngine.ResolveBoundPurchase"/>);
-    /// otherwise nothing is refunded and the sale is frozen for an admin. Any other delivery goes back to the account
+    /// purchase is never undone automatically: nothing is refunded and the sale is frozen for an admin
+    /// (<see cref="MarketEngine.ResolveBoundPurchase"/>). Any other delivery goes back to the account
     /// which held the item, or is set aside for an admin when none is recorded. Nothing here blocks the other deliveries
     /// or creates Zen or coins.
     /// </summary>
@@ -574,39 +578,21 @@ public sealed class MarketPlugIn :
                 return;
             }
 
-            if (resolved.Voided)
-            {
-                player.Logger.LogError(
-                    "Market: listing {ListingId} was paid ({Amount} {Currency}) but its item is bound; the sale is undone: the buyer {Buyer} gets the Zen back, the seller's unclaimed payout is taken back and the item returned to {Seller}.",
-                    payment?.ListingId,
-                    resolved.Amount,
-                    resolved.Currency,
-                    resolved.BuyerLogin,
-                    resolved.SellerLogin);
-                await this.NotifyAsync(
-                    player,
-                    "BoundRefund",
-                    $"{delivery.Item.NameEn} is bound now and can't be sold to you; you got {resolved.Amount:N0} Zen back.",
-                    $"{delivery.Item.NameVi} đã bị khóa nên không bán cho bạn được; bạn đã được hoàn {resolved.Amount:N0} Zen.").ConfigureAwait(false);
-            }
-            else
-            {
-                player.Logger.LogError(
-                    "Market: delivery {DeliveryId} (listing {ListingId}) was paid ({Amount} {Currency}) by {Buyer} to {Seller} but its item is bound, and the sale can't be undone in the market ({Reason}); nothing is refunded, the sale is frozen for an admin.",
-                    delivery.Id,
-                    payment?.ListingId,
-                    resolved.Amount,
-                    resolved.Currency,
-                    resolved.BuyerLogin,
-                    resolved.SellerLogin,
-                    resolved.ReasonCode);
-                await this.NotifyAsync(
-                    player,
-                    "BoundFrozen",
-                    $"{delivery.Item.NameEn} is bound now and can't be given to you; the sale is held for an administrator, who will settle it.",
-                    $"{delivery.Item.NameVi} đã bị khóa nên không giao cho bạn được; giao dịch được giữ lại để quản trị viên xử lý.").ConfigureAwait(false);
-            }
-
+            // Round 8: never undone automatically; frozen for an admin, whatever was found.
+            player.Logger.LogError(
+                "Market: delivery {DeliveryId} (listing {ListingId}) was paid ({Amount} {Currency}) by {Buyer} to {Seller} but its item is bound ({Reason}); nothing is refunded, the sale is frozen for an admin.",
+                delivery.Id,
+                payment?.ListingId,
+                resolved.Amount,
+                resolved.Currency,
+                resolved.BuyerLogin,
+                resolved.SellerLogin,
+                resolved.ReasonCode);
+            await this.NotifyAsync(
+                player,
+                "BoundFrozen",
+                $"{delivery.Item.NameEn} is bound now and can't be given to you; the sale is held for an administrator, who will settle it.",
+                $"{delivery.Item.NameVi} đã bị khóa nên không giao cho bạn được; giao dịch được giữ lại để quản trị viên xử lý.").ConfigureAwait(false);
             return;
         }
 

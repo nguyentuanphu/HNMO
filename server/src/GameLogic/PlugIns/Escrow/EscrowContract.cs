@@ -104,8 +104,9 @@ public sealed class EscrowContract
     /// <summary>
     /// Gets or sets the code of the admin alert of a contract whose item turned out bound (K3); the admin page renders its
     /// text. <c>CompletionRefused</c>: a Direct/host VND or admin completion was refused; <c>CoinPrice</c>,
-    /// <c>OffPlatformPrice</c>, <c>PartlyDelivered</c>, <c>PayoutClaimed</c>, <c>BoundDuringClaim</c>: a paid sale that
-    /// couldn't be undone inside escrow, frozen with nothing refunded. Empty when there is none.
+    /// <c>OffPlatformPrice</c>, <c>PartlyDelivered</c>, <c>PayoutClaimed</c>, <c>BoundAfterSale</c>, <c>BoundDuringClaim</c>: a
+    /// paid sale whose item was found bound, frozen for an admin with nothing refunded (it is never undone automatically).
+    /// Empty when there is none.
     /// </summary>
     public string BoundAlertCode
     {
@@ -144,9 +145,6 @@ public sealed class EscrowContract
     /// empty when nobody has it. While the alert is open, the goods don't go back to that account (SF-B).
     /// </summary>
     public string BoundPayoutClaimedBy { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets when the sale was undone inside escrow because an item was bound (K3); once only.</summary>
-    public DateTime? BoundRefundAtUtc { get; set; }
 
     /// <summary>
     /// A copy for a viewer without the other parties' login names (audit 2.8): a login name is half of an account's

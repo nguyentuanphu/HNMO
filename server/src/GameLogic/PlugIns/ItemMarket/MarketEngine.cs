@@ -532,18 +532,18 @@ public sealed class MarketEngine
     }
 
     /// <summary>
-    /// K3: settles a paid sale whose held item turned out bound, in one store change. It is undone inside the market
-    /// only when that is complete: a Zen price whose seller payout (<c>zen:&lt;listing&gt;</c>) is still unclaimed. Then
-    /// the payout is taken back, the buyer gets the price back as a payout of its own (<c>refund:&lt;listing&gt;</c>)
-    /// and the item goes back to the account which held it. In every other case (a coin price, paid to the seller at the
-    /// buy; a Zen payout already claimed; no payment found) nothing is refunded: the delivery and any unclaimed seller
-    /// payout are frozen in a <see cref="MarketBoundAlert"/> for an admin, and the item stays held. Nothing here creates
-    /// Zen or coins. Done once: the delivery is gone after it.
+    /// K3 (round 8): freezes a paid sale whose held item turned out bound, in one store change. Nothing is ever refunded
+    /// or undone automatically: the delivery and the seller's unclaimed payout (<c>zen:&lt;listing&gt;</c>) go into a
+    /// <see cref="MarketBoundAlert"/> for an admin, who settles it with the audited actions, and the item stays held. A
+    /// payout being claimed (marked) stays with its claim: given, it is the seller's; not given, it is frozen when the claim
+    /// ends. The code tells the admin what was found: <c>NoPaymentFound</c>, <c>CoinPrice</c>, <c>PayoutClaimed</c>,
+    /// <c>NoHolder</c>, or <c>BoundAfterSale</c> (Zen price, payout waiting). Nothing here creates Zen or coins. Done once:
+    /// the delivery is gone after it.
     /// </summary>
     /// <param name="deliveryId">The buyer's delivery.</param>
     /// <param name="payment">The payment, from <see cref="FindPurchasePayment"/>; <c>null</c> when unknown.</param>
     /// <param name="utcNow">The time.</param>
-    /// <returns>What was done; <c>null</c> when the delivery was gone already.</returns>
+    /// <returns>What was frozen; <c>null</c> when the delivery was gone already.</returns>
     public MarketBoundResolution? ResolveBoundPurchase(string deliveryId, MarketPurchasePayment? payment, DateTime utcNow)
     {
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
@@ -556,70 +556,48 @@ public sealed class MarketEngine
             }
 
             var listingId = payment?.ListingId ?? delivery.ListingId;
-            // A payout marked by a running (or stopped) claim counts as claimed (MF-C): it is never taken back here.
+            // A payout marked by a running (or stopped) claim counts as claimed (MF-C): it isn't frozen here.
             var payout = data.PendingZen.FirstOrDefault(z => !string.IsNullOrEmpty(listingId) && z.Id == $"zen:{listingId}" && z.ClaimId.Length == 0);
             var seller = new[] { payment?.SellerLogin, delivery.SellerLogin, payout?.SellerLogin, delivery.Item.HeldByLogin }.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l)) ?? string.Empty;
             var holder = !string.IsNullOrWhiteSpace(delivery.Item.HeldByLogin) ? delivery.Item.HeldByLogin : seller;
+            var isCoin = payment is { Currency: not MarketCurrency.Zen };
             var reason = payment switch
             {
                 null => "NoPaymentFound",
-                { Currency: not MarketCurrency.Zen } => "CoinPrice",
+                _ when isCoin => "CoinPrice",
                 _ when payout is null => "PayoutClaimed",
                 _ when string.IsNullOrWhiteSpace(holder) => "NoHolder",
-                _ => string.Empty,
+                _ => "BoundAfterSale",
             };
 
             data.PendingDeliveries.Remove(delivery);
-            if (reason.Length == 0)
+            if (payout is not null)
             {
-                data.PendingZen.Remove(payout!);
-                data.PendingZen.Add(new MarketPendingZen
-                {
-                    Id = $"refund:{listingId}",
-                    SellerLogin = payment!.BuyerLogin,
-                    NetZen = (int)Math.Min(int.MaxValue, payment.Amount),
-                    ListingId = listingId,
-                    CreatedAtUtc = now,
-                });
-                data.PendingDeliveries.Add(new MarketPendingDelivery
-                {
-                    Id = $"bound-return:{listingId}",
-                    RecipientLogin = holder,
-                    Item = delivery.Item,
-                    Reason = "ReturnedBound",
-                    CreatedAtUtc = now,
-                    ListingId = listingId,
-                });
+                data.PendingZen.Remove(payout);
             }
-            else
-            {
-                // Can't be undone inside the market: refund nothing, freeze the sale (the item stays held, and so does an
-                // unclaimed seller payout) for an admin.
-                if (payout is not null)
-                {
-                    data.PendingZen.Remove(payout);
-                }
 
-                data.BoundAlerts.Add(new MarketBoundAlert
-                {
-                    Id = delivery.Id,
-                    ReasonCode = reason,
-                    ListingId = listingId,
-                    BuyerLogin = payment?.BuyerLogin ?? delivery.RecipientLogin,
-                    SellerLogin = seller,
-                    Currency = payment?.Currency,
-                    Amount = payment?.Amount ?? 0,
-                    AtUtc = now,
-                    Delivery = delivery,
-                    FrozenPayout = payout,
-                    PayoutClaimedBy = reason is "CoinPrice" or "PayoutClaimed" ? seller : string.Empty,
-                });
-            }
+            data.BoundAlerts.Add(new MarketBoundAlert
+            {
+                Id = delivery.Id,
+                ReasonCode = reason,
+                ListingId = listingId,
+                BuyerLogin = payment?.BuyerLogin ?? delivery.RecipientLogin,
+                SellerLogin = seller,
+                Currency = payment?.Currency,
+                Amount = payment?.Amount ?? 0,
+                AtUtc = now,
+                Delivery = delivery,
+                FrozenPayout = payout,
+
+                // SF-B: whatever the code, the seller has the payout when it isn't among the unclaimed payouts (claimed, or
+                // being claimed) or the price was coins (paid at the buy).
+                PayoutClaimedBy = payout is null || isCoin ? seller : string.Empty,
+            });
 
             AddAudit(data, this.Configuration.MaxAuditEntries, new MarketAuditEntry
             {
                 AtUtc = now,
-                Action = reason.Length == 0 ? "BoundRefund" : "BoundFrozen",
+                Action = "BoundFrozen",
                 ActorLogin = delivery.RecipientLogin,
                 CounterpartyLogin = seller,
                 ListingId = listingId,
@@ -630,7 +608,7 @@ public sealed class MarketEngine
                 GrossAmount = (int)Math.Min(int.MaxValue, payment?.Amount ?? 0),
                 Source = "game",
             });
-            return (true, (MarketBoundResolution?)new MarketBoundResolution(reason.Length == 0, reason, payment?.BuyerLogin ?? delivery.RecipientLogin, seller, payment?.Currency, payment?.Amount ?? 0));
+            return (true, (MarketBoundResolution?)new MarketBoundResolution(reason, payment?.BuyerLogin ?? delivery.RecipientLogin, seller, payment?.Currency, payment?.Amount ?? 0));
         });
     }
 

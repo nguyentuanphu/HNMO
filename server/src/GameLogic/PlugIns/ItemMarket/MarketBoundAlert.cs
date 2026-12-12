@@ -5,16 +5,15 @@
 namespace HNMO.GameLogic.PlugIns.ItemMarket;
 
 /// <summary>
-/// K3: a paid market sale whose item turned out bound and which couldn't be undone inside the market (a coin price paid
-/// to the seller at the buy, a Zen payout already claimed, or no payment found). Nothing was refunded: the item stays
-/// held and the seller's unclaimed payout, if any, is frozen with it until an admin settles the sale.
+/// K3: a paid market sale whose item turned out bound. It is never undone automatically: nothing was refunded, the item
+/// stays held and the seller's unclaimed payout, if any, is frozen with it until an admin settles the sale.
 /// </summary>
 public sealed class MarketBoundAlert
 {
     /// <summary>Gets or sets the alert id (the buyer's delivery id).</summary>
     public string Id { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the reason code: <c>CoinPrice</c>, <c>PayoutClaimed</c> or <c>NoPaymentFound</c>.</summary>
+    /// <summary>Gets or sets the reason code: <c>NoPaymentFound</c>, <c>CoinPrice</c>, <c>PayoutClaimed</c>, <c>NoHolder</c> or <c>BoundAfterSale</c>.</summary>
     public string ReasonCode { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the listing id; empty when not known.</summary>
