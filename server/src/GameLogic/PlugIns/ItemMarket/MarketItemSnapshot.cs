@@ -47,4 +47,10 @@ public sealed class MarketItemSnapshot
     /// empty for listings made before, whose item is made again from this record.
     /// </summary>
     public Guid StorageId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the account which put the item in (K3): a held item that became bound meanwhile goes back only to
+    /// this account (see <see cref="HeldItems.GiveAsync"/>). Empty for entries made before.
+    /// </summary>
+    public Guid HeldByAccountId { get; set; }
 }

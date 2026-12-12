@@ -100,6 +100,52 @@ public class PersonalStoreBuySpaceRaceTest
         });
     }
 
+    /// <summary>
+    /// K3: the item is bound while the buy waits for the store lock (the account editor can bind existing items): the
+    /// buy is refused under the lock and nothing is paid. A free item is bought.
+    /// </summary>
+    /// <param name="bound">Whether the item is bound meanwhile.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnItemBoundWhileTheBuyWaitsIsNotSoldAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext([]);
+            var buyer = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            var seller = await PlayerTestHelper.CreatePlayerAsync(buyer.GameContext).ConfigureAwait(false);
+            buyer.Money = 1_000_000;
+            var item = await PutIntoStoreAsync(seller).ConfigureAwait(false);
+            var action = new BuyRequestAction();
+
+            Task buy;
+            using (await seller.ShopStorage!.StoreLock.LockAsync().ConfigureAwait(false))
+            {
+                buy = action.BuyItemAsync(buyer, seller, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
+                Assert.That(buy.IsCompleted, Is.False, "the buy waits for the store lock");
+                if (bound)
+                {
+                    HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+                }
+            }
+
+            await buy.ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, item)), Is.EqualTo(!bound));
+                Assert.That(buyer.Money, Is.EqualTo(bound ? 1_000_000 : 1_000_000 - Price));
+                Assert.That(seller.ShopStorage.GetItem(InventoryConstants.FirstStoreItemSlotIndex), bound ? Is.SameAs(item) : Is.Null);
+            });
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
     private static async ValueTask FillInventoryButOneSlotAsync(Player player)
     {
         Item? last = null;

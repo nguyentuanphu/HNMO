@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.GremoryCase;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -153,6 +154,9 @@ public static class GremoryCaseService
             return new(false, Guid.Empty, [], "invalid");
         }
 
+        // K3: the case keeps the item's description, not the item: a bound item goes in as a bound reward (with its
+        // trace), so the item made when it's claimed is bound again.
+        var boundTag = item.Serial is { } serial && GiftItemRegistry.IsBound(serial) ? GiftItemRegistry.GetTag(serial) : null;
         var result = await GremoryCaseStore.AddAsync(
             player.GameContext.PersistenceContextProvider,
             player.GameContext.Configuration,
@@ -163,7 +167,7 @@ public static class GremoryCaseService
             GremoryCaseItem.From(item),
             source,
             expiresInDays,
-            gift: null,
+            gift: boundTag is null ? null : (true, boundTag.GrantedBy, string.IsNullOrWhiteSpace(boundTag.Reason) ? "Bound item" : boundTag.Reason),
             "game",
             player.Logger).ConfigureAwait(false);
         if (result.Added)

@@ -151,8 +151,12 @@ public class BoundLeakClosureTests
     [TestCase(false)]
     public async ValueTask ABoundDropIsOnlyForItsOwnerAsync(bool bound)
     {
-        var owner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var other = await PlayerTestHelper.CreatePlayerAsync(owner.GameContext).ConfigureAwait(false);
+        // The test configuration has no drop time: a drop's remove timer would fire at once, and a removed drop has no
+        // owners any more, so the result would depend on the timing (it failed in CI). The map gets a drop time first.
+        var context = GameContextTestHelper.CreateGameContext([]);
+        context.Configuration.ItemDropDuration = TimeSpan.FromMinutes(5);
+        var owner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var other = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         var item = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Box", Width = 1, Height = 1, Durability = 1 }, Durability = 1, Serial = Guid.NewGuid() };
         if (bound)
         {
@@ -169,16 +173,51 @@ public class BoundLeakClosureTests
         Assert.That(picked, Is.EqualTo(!bound));
     }
 
+    /// <summary>
+    /// K3: an item a player loses in a mini-game (Blood Castle's quest item, Illusion Temple's relic at death) is, when
+    /// bound, only for that player, even after the owner time; a free one is for anyone.
+    /// </summary>
+    /// <param name="bound">Whether the lost item is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask ABoundItemLostInAMiniGameIsOnlyForItsOwnerAsync(bool bound)
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        context.Configuration.ItemDropDuration = TimeSpan.FromMinutes(5);
+        var owner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var other = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var item = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Name = "Relic", Width = 1, Height = 1, Durability = 1 }, Durability = 1, Serial = Guid.NewGuid() };
+        if (bound)
+        {
+            Bind(item);
+        }
+
+        var drop = DroppedItem.LostBy(item, other.Position, other.CurrentMap!, owner);
+        typeof(DroppedItem).GetField("_dropTimestamp", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(drop, DateTime.UtcNow.AddHours(-1));
+
+        Assert.That((await drop.TryPickUpByAsync(other).ConfigureAwait(false)).Success, Is.EqualTo(!bound));
+        if (bound)
+        {
+            Assert.That((await drop.TryPickUpByAsync(owner).ConfigureAwait(false)).Success, Is.True, "its owner gets it back");
+        }
+    }
+
     private static async ValueTask<Player> CreateRegistrationPlayerAsync(DropItemGroup dropGroup)
     {
         var drops = new Mock<IDropGenerator>();
         drops.Setup(d => d.GenerateItemDrop(dropGroup)).Returns(() => new BasicModel.Item { Definition = dropGroup.PossibleItems.First(), Durability = 1 });
-        var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext(
+        var context = GameContextTestHelper.CreateGameContext(
             [
                 new HNMO.PlugIns.PlugInConfiguration { TypeId = typeof(GoldenArcherRegistrationStrategy).GUID, IsActive = true },
                 new HNMO.PlugIns.PlugInConfiguration { TypeId = typeof(ItemRegistrationFeaturePlugIn).GUID, IsActive = true },
             ],
-            dropGenerator: drops.Object)).ConfigureAwait(false);
+            dropGenerator: drops.Object);
+
+        // A drop time, so the reward drop isn't removed (and loses its owners) while the test looks at it.
+        context.Configuration.ItemDropDuration = TimeSpan.FromMinutes(5);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
         var config = new ItemRegistrationConfiguration
         {

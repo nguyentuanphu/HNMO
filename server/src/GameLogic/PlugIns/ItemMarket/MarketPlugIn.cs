@@ -232,6 +232,7 @@ public sealed class MarketPlugIn :
         }
 
         snapshot.StorageId = held.Id;
+        snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
         var listResult = engine.CreateListing(login, charName, snapshot, currency, price, DateTime.UtcNow, out var listing);
         if (listResult != MarketListResult.Success || listing is null)
         {
@@ -549,7 +550,7 @@ public sealed class MarketPlugIn :
             return await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(item)).ConfigureAwait(false);
         }
 
-        var result = await HeldItems.GiveAsync(player, item.StorageId).ConfigureAwait(false);
+        var result = await HeldItems.GiveAsync(player, item.StorageId, item.HeldByAccountId).ConfigureAwait(false);
         if (result == HeldItems.GiveResult.Gone)
         {
             player.Logger.LogWarning("Market: the held item of {Reference} (storage {StorageId}) was not found.", reference, item.StorageId);

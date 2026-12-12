@@ -29,6 +29,12 @@ public static class HeldItems
 
         /// <summary>Reading or saving failed; nothing changed.</summary>
         Failed,
+
+        /// <summary>
+        /// The item became bound while it was held, and the player isn't of the account which put it in (K3): it stays
+        /// held for the host to look at.
+        /// </summary>
+        Bound,
     }
 
     /// <summary>
@@ -89,7 +95,17 @@ public static class HeldItems
     /// <see cref="GiveResult.Gone"/> when no item is held under the id (it was given already);
     /// <see cref="GiveResult.Failed"/> when it couldn't be read or saved (nothing changed).
     /// </returns>
-    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId)
+    public static ValueTask<GiveResult> GiveAsync(Player player, Guid storageId) => GiveAsync(player, storageId, Guid.Empty);
+
+    /// <summary>
+    /// Gives the held item of <paramref name="storageId"/> into the player's bag and saves it there, unless it is bound
+    /// now and the player isn't of <paramref name="heldByAccountId"/>, the account which put it in (K3).
+    /// </summary>
+    /// <param name="player">The receiving player.</param>
+    /// <param name="storageId">The id of the storage holding the item.</param>
+    /// <param name="heldByAccountId">The account which put the item in; empty when not known (entries made before).</param>
+    /// <returns>What happened.</returns>
+    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId, Guid heldByAccountId)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.Inventory is not { } inventory || storageId == Guid.Empty)
@@ -111,6 +127,16 @@ public static class HeldItems
         if (storage is null || storage.Items.FirstOrDefault() is not { } item)
         {
             return GiveResult.Gone;
+        }
+
+        // K3: checked again when the item moves: an item can't be listed bound, but it may have been bound meanwhile (the
+        // account editor binds existing items). A bound item goes only back to the account which put it in.
+        if (heldByAccountId != Guid.Empty
+            && (player.Account is { } account ? HNMO.Persistence.ObjectExtensions.GetId(account) : Guid.Empty) != heldByAccountId
+            && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+        {
+            player.Logger.LogError("Held items: the item of storage {StorageId} is bound now; it isn't given to {Name}, of another account, and stays held.", storageId, player.Name);
+            return GiveResult.Bound;
         }
 
         if (inventory.CheckInvSpace(item) is not { } slot)

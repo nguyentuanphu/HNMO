@@ -888,6 +888,7 @@ public sealed class EscrowContractsPlugIn :
             }
 
             snapshot.StorageId = heldId;
+            snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
             heldItems.Add(held);
         }
 
@@ -1644,7 +1645,7 @@ public sealed class EscrowContractsPlugIn :
             var heldLeft = new List<EscrowItemSnapshot>();
             foreach (var snap in delivery.Items.Where(i => i.StorageId != Guid.Empty))
             {
-                var given = await HeldItems.GiveAsync(player, snap.StorageId).ConfigureAwait(false);
+                var given = await HeldItems.GiveAsync(player, snap.StorageId, snap.HeldByAccountId).ConfigureAwait(false);
                 if (given == HeldItems.GiveResult.Gone)
                 {
                     player.Logger.LogWarning("Escrow: the held item {Name} of delivery {DeliveryId} (storage {StorageId}) was given before.", snap.NameEn, delivery.DeliveryId, snap.StorageId);

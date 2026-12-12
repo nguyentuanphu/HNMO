@@ -92,6 +92,18 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public bool IsOwnerPickupPriorityActive => DateTime.UtcNow < this._dropTimestamp.Add(TimeUntilDropIsFree);
 
     /// <summary>
+    /// Makes the drop of an item a player loses (e.g. a mini-game's quest item at death). K3: a bound item never lies on
+    /// the ground for anyone: its dropper is its only owner.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="position">The position.</param>
+    /// <param name="map">The map.</param>
+    /// <param name="dropper">The player who lost it.</param>
+    /// <returns>The dropped item.</returns>
+    public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper)
+        => new(item, position, map, dropper, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) ? dropper.GetAsEnumerable() : null);
+
+    /// <summary>
     /// Tries to pick the item up by the specified player.
     /// </summary>
     /// <param name="player">The player.</param>
