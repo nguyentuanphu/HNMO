@@ -208,6 +208,89 @@ public class MountChainAuraTests
         Assert.That(player.MagicEffectList.ContainsEffect(MountChainPlugIn.BuffEffectNumber), Is.True);
     }
 
+    /// <summary>
+    /// K3: shards from salvaging a bound mount make the mount crafted with them bound; once the shards are spent, a
+    /// mount crafted from free shards is free. Free shards make a free mount.
+    /// </summary>
+    /// <param name="bound">Whether the salvaged mount is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ShardsFromABoundMountMakeABoundMountAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var login = bound ? "salvage-bound" : "salvage-free";
+            var (plugIn, player, _) = await this.CreateAsync(login).ConfigureAwait(false);
+            player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+            player.TryAddMoney(100_000_000);
+            var uniria = await AddMountAsync(player, 2, bound).ConfigureAwait(false);
+
+            await plugIn.SalvageDuplicateAsync(player, "horn-uniria").ConfigureAwait(false);
+            Assert.That(player.Inventory!.Items, Does.Not.Contain(uniria));
+            plugIn.GetEngine().AwardShards(login, 1);
+            await plugIn.CraftTierAsync(player, "horn-uniria").ConfigureAwait(false);
+
+            var made = player.Inventory.Items.Single(i => i.Definition is { Group: 13, Number: 2 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.EqualTo(bound));
+
+            // All shards are spent: new, free shards make a free mount.
+            await player.Inventory.RemoveItemAsync(made).ConfigureAwait(false);
+            plugIn.GetEngine().AwardShards(login, 3);
+            await plugIn.CraftTierAsync(player, "horn-uniria").ConfigureAwait(false);
+            var next = player.Inventory.Items.Single(i => i.Definition is { Group: 13, Number: 2 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(next.Serial), Is.False);
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K3: a bound previous-tier mount that goes into a craft makes the new mount bound.</summary>
+    /// <param name="bound">Whether the previous mount is bound.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABoundPreviousMountMakesABoundMountAsync(bool bound)
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        try
+        {
+            var login = bound ? "craft-bound" : "craft-free";
+            var (plugIn, player, _) = await this.CreateAsync(login).ConfigureAwait(false);
+            player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+            player.TryAddMoney(100_000_000);
+            await AddMountAsync(player, 2, bound).ConfigureAwait(false);
+            plugIn.GetEngine().AwardShards(login, 6);
+
+            await plugIn.CraftTierAsync(player, "dinorant").ConfigureAwait(false);
+
+            var made = player.Inventory!.Items.Single(i => i.Definition is { Group: 13, Number: 3 });
+            Assert.That(HNMO.Interfaces.GiftItemRegistry.IsBound(made.Serial), Is.EqualTo(bound));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    private static async Task<HNMO.DataModel.Entities.Item> AddMountAsync(Player player, short number, bool bound)
+    {
+        var item = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        item.Definition = player.GameContext.Configuration.Items.First(d => d.Group == 13 && d.Number == number);
+        item.Durability = 255;
+        var slot = player.Inventory!.CheckInvSpace(item)!.Value;
+        Assert.That(await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false), Is.True);
+        if (bound)
+        {
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+        }
+
+        return item;
+    }
+
     private static Monster CreateMonster(IGameContext gameContext, GameConfiguration configuration)
     {
         var map = new GameMap(configuration.Maps.First(), TimeSpan.FromMinutes(1), 8);

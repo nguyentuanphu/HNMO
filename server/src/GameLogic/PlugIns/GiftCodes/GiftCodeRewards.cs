@@ -106,6 +106,7 @@ public static class GiftCodeRewards
         }
 
         var added = new List<Item>();
+        var inherited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(reward.BoundSourceSerial);
         var bound = (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings()).GiftBoundByDefault;
         async ValueTask TakeBackAsync()
         {
@@ -167,6 +168,8 @@ public static class GiftCodeRewards
                         Reason: string.IsNullOrWhiteSpace(reward.Reason) ? $"Gift code {reward.Code}" : reward.Reason,
                         CreatedAtUtc: DateTimeOffset.UtcNow));
                 }
+                // K3: goods made from a bound item (a leftover combine, a mount craft) are bound, before they are in the bag.
+                HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(inherited, [temporary], "BoundReward");
                 var item = temporary.MakePersistent(player.PersistenceContext);
                 if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {

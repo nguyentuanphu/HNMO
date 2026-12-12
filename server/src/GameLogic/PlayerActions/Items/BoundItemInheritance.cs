@@ -91,6 +91,25 @@ public static class BoundItemInheritance
             CreatedAtUtc: source.CreatedAtUtc));
     }
 
+    /// <summary>
+    /// Saves a copy of <paramref name="source"/> under a serial of its own, for a reward that is delivered later from a
+    /// source that may change meanwhile (a pending marker that is cleared when the reward is made).
+    /// </summary>
+    /// <param name="source">The bound tag, or <see langword="null"/>.</param>
+    /// <param name="channel">What the reward is for.</param>
+    /// <returns>The copy, or <see langword="null"/> when <paramref name="source"/> is <see langword="null"/>.</returns>
+    public static GiftItemTag? Keep(GiftItemTag? source, string channel)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        var copy = source with { Serial = Guid.NewGuid(), Source = channel, Reason = $"Reward source of bound item {source.Serial:N}" };
+        GiftItemRegistry.Register(copy);
+        return copy;
+    }
+
     /// <summary>Takes the pending marker when the reward is given: returns its tag and clears it.</summary>
     /// <param name="key">The marker key from <see cref="PendingKey"/>.</param>
     /// <returns>The tag to bind the reward with, or <see langword="null"/> when no bound item was handed in.</returns>

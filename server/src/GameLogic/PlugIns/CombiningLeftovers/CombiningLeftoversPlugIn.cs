@@ -142,6 +142,8 @@ public sealed class CombiningLeftoversPlugIn :
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
+        // K3: read before the materials go; a bound material makes the output bound (also when it waits for room).
+        var boundSource = FindBoundMaterial(player, pickedSlots);
         await RemoveBagSlotsAsync(player, pickedSlots).ConfigureAwait(false);
 
         var success = recipe.SuccessRatePercent >= 100 || Random.Shared.Next(100) < recipe.SuccessRatePercent;
@@ -157,6 +159,7 @@ public sealed class CombiningLeftoversPlugIn :
                 Code = recipe.Id,
                 Zen = 0,
                 Items = [new GiftCodeItem { Group = recipe.OutputGroup, Number = recipe.OutputNumber, Level = recipe.OutputLevel }],
+                BoundSourceSerial = boundSource?.Serial,
             };
 
             var delivered = await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false);
@@ -232,6 +235,19 @@ public sealed class CombiningLeftoversPlugIn :
         }
 
         var offer = engine.Configuration.ExchangeOffers.First(o => o.Enabled && string.Equals(o.Id, offerId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        // K3: coins can leave the account (escrow, market, player shops), so bound materials are never turned into
+        // coins; item rewards of bound materials are bound.
+        var boundSource = FindBoundMaterial(player, pickedSlots);
+        if (boundSource is not null && offer.RewardCoins > 0)
+        {
+            const string boundEn = "Bound items can't be exchanged for coins. Move them out of your bag or pick another offer.";
+            const string boundVi = "Vật phẩm đã khóa không thể đổi lấy xu. Hãy cất chúng khỏi túi đồ hoặc chọn gói khác.";
+            await player.ShowBlueMessageAsync(IsVietnamese(player) ? boundVi : boundEn).ConfigureAwait(false);
+            await this.SendStateAsync(player, requested: true, ("error", boundEn, boundVi)).ConfigureAwait(false);
+            return;
+        }
+
         await RemoveBagSlotsAsync(player, pickedSlots).ConfigureAwait(false);
 
         // The materials, the coins (a grant of this player's own database context) and the reward (into the bag, or a
@@ -272,6 +288,7 @@ public sealed class CombiningLeftoversPlugIn :
                 Code = offer.Id,
                 Zen = offer.RewardZen,
                 Items = items,
+                BoundSourceSerial = boundSource?.Serial,
             };
 
             deliveredAll = await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false);
@@ -356,6 +373,11 @@ public sealed class CombiningLeftoversPlugIn :
         var cap = SeasonPlan.SeasonPlanPlugIn.GetCurrentMaxBoxLevel(gameContext);
         return cap > 0 ? cap : null;
     }
+
+    // The newest bound tag among the materials in the picked slots (K3), or null when none is bound.
+    internal static HNMO.Interfaces.GiftItemTag? FindBoundMaterial(Player player, IReadOnlyList<byte> slots)
+        => HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(
+            slots.Distinct().Select(slot => player.Inventory?.GetItem(slot)).OfType<Item>().ToList());
 
     internal static async ValueTask RemoveBagSlotsAsync(Player player, IReadOnlyList<byte> slots)
     {

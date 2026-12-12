@@ -9,6 +9,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.Views;
@@ -186,8 +187,24 @@ public sealed class MountChainPlugIn :
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
+        // K3: bound mounts that go in, or shards that came from salvaging bound mounts, make the new mount bound.
+        var shardKey = BoundShardsKey(player);
+        var boundSource = BoundItemInheritance.FindBound(consumedSlots.Distinct().Select(s => player.Inventory.GetItem(s)).OfType<Item>().ToList());
+        if (tier.ShardsRequired > 0)
+        {
+            boundSource = BoundItemInheritance.Newest(boundSource, BoundItemInheritance.FindBound(shardKey));
+        }
+
+        // The reward may wait for room (owed), and the shard marker may be cleared below: it keeps a copy of its own.
+        boundSource = BoundItemInheritance.Keep(boundSource, "MountCraft");
+
         await RemoveBagSlotsAsync(player, consumedSlots).ConfigureAwait(false);
         engine.CompleteCraft(login, tier, DateTime.UtcNow);
+        if (engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.Shards : 0) <= 0)
+        {
+            // The shards are all spent; later shards from free mounts stay free.
+            BoundItemInheritance.TakePending(shardKey);
+        }
 
         var reward = new GiftCodeOwedReward
         {
@@ -196,6 +213,7 @@ public sealed class MountChainPlugIn :
             Code = tier.Id,
             Zen = 0,
             Items = [new GiftCodeItem { Group = tier.ItemGroup, Number = tier.ItemNumber, Level = tier.ItemLevel }],
+            BoundSourceSerial = boundSource?.Serial,
         };
 
         var delivered = await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false);
@@ -291,6 +309,13 @@ public sealed class MountChainPlugIn :
         }
 
         var tier = engine.Configuration.Tiers.First(t => string.Equals(t.Id, tierId.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        // K3: shards from a bound mount are marked (a saved per-account marker), so a mount crafted with them is bound.
+        if (player.Inventory?.GetItem(slot) is { } salvaged)
+        {
+            BoundItemInheritance.AddPending(BoundShardsKey(player), BoundItemInheritance.FindBound([salvaged]), "MountSalvage");
+        }
+
         await RemoveBagSlotsAsync(player, [slot]).ConfigureAwait(false);
         var total = engine.AwardShards(player.Account.LoginName, tier.ShardsOnSalvage);
         var msgEn = $"Salvaged duplicate {tier.NameEn} for +{tier.ShardsOnSalvage} Shards (Total: {total}).";
@@ -318,6 +343,10 @@ public sealed class MountChainPlugIn :
         MountActionResult.NotUnlocked => ("Mount tier not unlocked on your account yet.", "Tài khoản chưa mở khóa bậc thú cưỡi này."),
         _ => ("Mount action failed.", "Không thể thực hiện."),
     };
+
+    // The saved marker that tells whether the account's Mount Shards came from salvaging a bound mount.
+    private static Guid BoundShardsKey(Player player)
+        => BoundItemInheritance.PendingKey("MountShards", player.Account?.GetId() ?? Guid.Empty);
 
     private static async ValueTask RemoveBagSlotsAsync(Player player, IReadOnlyList<byte> slots)
     {
