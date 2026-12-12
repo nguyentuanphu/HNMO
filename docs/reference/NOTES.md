@@ -373,6 +373,18 @@ Fixes on `feat/bound-lifecycle-hardening` after an independent review; each has 
 - Gremory Case: a bound item put in the case leaves a marker (`GremoryCaseService.BoundOriginKey`); the claimed item's tag keeps the original binding time, so the auto-unbind clock doesn't restart.
 - F7 window: a bound bag jewel's deposit button says "Deposit 1 (bound)" (`data-jb-deposit-bound`), free jewels of the same kind are offered first, and "Deposit all" counts the bound ones.
 
+## Facts checked 13 Dec 2026 (bound items, review round 4)
+
+Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has a test with a negative control.
+- Website market buy (`WebsiteMarketController.BuyLockedAsync`): checks `HeldItems.IsBoundNowAsync(context, storageId, serial)` right after the listing is claimed and before any debit. A bound item: the listing is put back and cancelled as admin, the item goes to the seller's deliveries, nobody is debited, the result is `ItemBound`. Before, the website sold it.
+- Market and escrow snapshots now carry the item serial; the bound check reads the registry by serial first, then the held storage.
+- A paid sale found bound at the buyer's claim is undone once, in one store change. Market (`MarketEngine.VoidBoundPurchase`): the delivery goes back to the holder (or the seller), a Zen price comes back to the buyer as pending Zen `refund:<listing>` and the seller's unpaid `zen:<listing>` is removed; a coin price is granted back first through `MissionCoinGranter` with reference `market-refund:<listing>` (idempotent). Escrow (`EscrowEngine.VoidBoundSale`, once per contract by `BoundRefundAtUtc`): the goods go back to the seller, the buyer gets `BuyerTotalDebit` back (Zen, jewels or coins) and the seller's unclaimed Zen/jewel payout is taken back. A Trade Credit or VND price, or a seller already paid, sets `BoundAlert` on the contract for the admin. Every case is logged at error level with the listing or contract id.
+- Off-platform money (Direct VND seller confirm and webhook, host VND payment, admin dispute award) is refused before anything moves when an item is bound (`EscrowEngine.RefuseBoundCompletionLocked`): the contract is frozen, `BoundAlert` is set, a host VND payout becomes `RefundOwed`. The webhook answers 409 `ItemBound`. Trade Credit accept and the atomic accept refuse with `ItemBound` too.
+- A bound held item with no holder recorded (or no payment found) no longer blocks a claim: market deliveries go to `StuckBoundDeliveries`, escrow items to `StuckBoundItems`; the rest is given. The admin Market and Escrow Contracts pages list them with "Return to original account", which finds the login by `HeldByAccountId`. A held item found gone counts as given in the market claim too.
+- In the escrow accept the bound check now comes after the frozen, party and target-buyer checks.
+- Gremory Case: the binding-time marker of a reward is closed on claim and when the reward is removed (cap, expiry).
+- Escrow jewel keys are found in the Jewel Bank configuration by item group/number (Bless 14:13, Soul 14:14, Chaos 12:15, Creation 14:22, Life 14:16); a renamed bank key keeps escrow working.
+
 ## Facts checked 12 Dec 2026 (CI gaps before 1.0.6)
 
 **Test database connections (PostgreSQL):**
