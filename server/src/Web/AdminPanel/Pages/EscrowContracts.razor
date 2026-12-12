@@ -406,7 +406,7 @@ else if (this._configuration is { } c)
                         @if (!string.IsNullOrWhiteSpace(dv.ReceiptBase64))
                         {
                             <div class="mb-2">
-                                <img src="data:@dv.ReceiptMime;base64,@dv.ReceiptBase64" alt="Receipt" style="max-height:180px;max-width:100%;border:1px solid #666;border-radius:4px;" />
+                                <img src="data:@dv.ReceiptMime;base64,@dv.ReceiptBase64" alt="@Resources.EscrowReceiptImage" style="max-height:180px;max-width:100%;border:1px solid #666;border-radius:4px;" />
                             </div>
                         }
                         @if (d.Status == EscrowContractStatus.Disputed)

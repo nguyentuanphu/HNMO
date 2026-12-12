@@ -22,6 +22,9 @@ public sealed class VietnameseResourcesTests
     [TestCase(typeof(WebsiteConfiguration))]
     [TestCase(typeof(LocalizedString))]
     [TestCase(typeof(DataInitializationBase))]
+    [TestCase(typeof(HNMO.Web.AdminPanel.Properties.Resources))]
+    [TestCase(typeof(HNMO.Web.Map.Properties.Resources))]
+    [TestCase(typeof(HNMO.Web.Shared.Properties.Resources))]
     public void NonemptyResourceTextsHaveVietnameseEntries(Type representativeType)
     {
         var assembly = representativeType.Assembly;
