@@ -354,3 +354,14 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - `quest3`'s first character is a level 400 Dark Knight with an excellent Kris +13 and Tomahawk +13 (`TestAccounts/Quest400.cs`), in Devias; no other web spec uses `quest3`.
 - After `/move lorencia` from Devias, walks sent right after the client had landed (`moveAndLand`: the client's `mapChanged` done, `ClientReadyAfterMapChange` sent) were sometimes still handled by the server as "requested to walk ... while changing maps", and about a second later the server put the hero back in town ("walked while changing maps; putting the client back"). Seen in 1 of 4 instrumented runs (that run still passed). Two other runs of the quest3 version had failed with no monster in view after the walk; their server logs have no such line, so their cause isn't known. `missions-live.spec.ts` now walks again until a monster is in view.
 - The character-stage delete test's lost click (CI: slot 4 never "selected") did not happen locally: 15 of 15 runs, and 10 of 10 with the CPU slowed down 10 times (CDP `Emulation.setCPUThrottlingRate`); in every run the point clicked was over the canvas and `slotAt` found slot 4.
+
+## Facts checked 13 Dec 2026 (K3/K4 gift audit contract)
+
+Read from the producers on main at 952cc00ec; `GiftAuditContract` (schema 1) holds the names and the reader.
+- Delivered when the row is written: `players_give_item`, `characters_add_item`, `admin_inventory_edit` (`itemCount` counts new and improved items), `cashshop_grant` (`coinCount`, `coinType`), `gift_code_claim` (written after the reward is delivered; `itemCount`, `coinCount`, no coin type).
+- `cashshop_set_balance`: its argument `coinCount` is the new balance; the gift is only the result's `amount` when above 0. Rows written through the admin operation executor serialise enums as names (`AdminAuditSanitizer` has `JsonStringEnumConverter`) and camelCase property names; the reader also takes a coin type written as a number.
+- `gm_command`: written when the command is allowed, before it runs. Only `/item` writes `itemCount` 1; `/setlevel`, level-up points, master level, money, resets and stats write 0 and 0. A host game account's row has `itemCount`/`coinCount`; a delegate's row is the reservation shape (`itemCount`, `coinCount`, `zenCount`, `pointCount`).
+- Obligations: `gift_box_send` (letters dispatched; their collection is not written to the admin audit) and `gift_code_save` (what the code can give; 0 for an unlimited code; carries the code `id`, saved again on every edit).
+- `gift_reservation`: a delegate's limit row; it repeats the gift's counts.
+- `characters_update` and `character_tools_edit_offline` carry no gift counts; Zen there is a new value.
+- Coin amounts of different types (`WCoinC`, `WCoinP`, `GoblinPoints`) were summed together in the weekly summary before; the dashboard said a gift code counts its most possible reward while the code counted claims.
