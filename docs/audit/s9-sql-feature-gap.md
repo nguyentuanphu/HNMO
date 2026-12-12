@@ -142,3 +142,12 @@ Personal store prices (HNMO: one currency per item instead of zen plus three jew
 - The timed-buff P0 comes from reading the code; confirm it in a game (use a seal, relog, check the buff) before fixing.
 - That the server calls the no-argument party-matching wipe at start is from the reviewer's brief; the SQL only shows the wipe.
 - The Gremory claim false success cannot be reached today because the window is never filled; it becomes P0 the moment someone wires `setItems` without a server claim.
+
+## Update 12 Dec 2026 (PR #573, branch feat/s9-server-gremory)
+
+The rows above are the audit as written. PR #573 builds four of them on the server; the CSV keeps the audit status.
+
+- Party matching and Guild matching: server board in the game server's memory (C1 F5 67, C2 F5 68, C2 F5 69), as the suite's wipe at start implies. The web Post now waits for the server's state, so the false success is gone. A guild join or accept needs level 6.
+- Gremory Case: rewards stored in the Realm's game database, a server-checked claim given once (C1 F5 61/63, C2 F5 62/64/66). Season 9 mini game item rewards that don't fit the bag go there. The web window removes a row only on the server's acknowledgement, which closes the false-success point under "Open points".
+- Personal store search: a server-wide search of open personal stores (C1 F5 6A, C2 F5 6B), never showing bound items.
+- Details and owner decisions: `docs/reference/NOTES.md`, sections of 12 Dec 2026 (Season 9 Gremory Case, matching and store search).

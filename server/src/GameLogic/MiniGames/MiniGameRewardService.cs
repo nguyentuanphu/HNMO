@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Collections.Concurrent;
 using HNMO.DataModel.Statistics;
+using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 
@@ -248,6 +249,25 @@ internal sealed class MiniGameRewardService
                 activity?.RecordGrant(player, inventoryItem, "MiniGame");
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
                 continue;
+            }
+
+            // Season 9: an item reward which doesn't fit in the bag waits in the character's Gremory Case instead of
+            // lying on the ground. A reward meant to be dropped (ItemDrop) is still dropped.
+            if (!drop && GremoryCaseService.KeepsMiniGameRewards)
+            {
+                var stored = await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseService.SourceOf(this._definition.Type), GremoryCaseService.EventRewardExpiryDays).ConfigureAwait(false);
+                if (stored.Added)
+                {
+                    this._logger.LogDebug("{context}: Reward {item} for {player} didn't fit in the bag; it waits in the Gremory Case.", this._owner, item, player);
+                    continue;
+                }
+
+                if (stored.Uncertain)
+                {
+                    // It may be in the case already: dropping it too could give it twice. The host checks the log.
+                    this._logger.LogError("{context}: Reward {item} for {player} may or may not be in the Gremory Case (reward {reward}); it wasn't dropped. The host should check it.", this._owner, item, player.Name, stored.Id);
+                    continue;
+                }
             }
 
             var droppedItem = new DroppedItem(item, player.RandomPosition, this._map, player, player.GetAsEnumerable());
