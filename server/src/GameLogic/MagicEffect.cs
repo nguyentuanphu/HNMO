@@ -96,6 +96,13 @@ public class MagicEffect : AsyncDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether the effect is kept across a logout and a server restart, with the rest of its
+    /// time (see <see cref="TimedEffectPersistence"/>). It's set for the timed effects of consumed items, like elixirs,
+    /// seals and scrolls.
+    /// </summary>
+    public bool KeepsAcrossLogout { get; init; }
+
+    /// <summary>
     /// Gets or sets the power up elements.
     /// </summary>
     public IEnumerable<ElementWithTarget> PowerUpElements { get; set; }

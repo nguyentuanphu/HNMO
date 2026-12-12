@@ -43,7 +43,7 @@ Priority: P0 = a false success or data loss today; P1 = visible but does not wor
 |---|---|---|---|---|---|
 | P0 | Party matching | both | missing | window, Post is a false success | texture only |
 | P0 | Guild matching | both | missing | window, Post is a false success | texture only |
-| P0 | Timed buffs kept across logout | both | missing (in memory) | buff strip until logout | same |
+| P0 | Timed buffs kept across logout | both | done (12 Dec 2026, `fix/timed-buffs-relog`) | buff strip until logout | same |
 | P1 | Gremory Case | S9 | partial (other paths) | Alt+K window, always empty | texture only |
 | P1 | Event inventory | both | missing | window title only | texture only |
 | P2 | Mu Rummy | both | done, opt-in (off by default) | /rummy buttons | texture only |
@@ -96,6 +96,9 @@ Objects: `PeriodBuffInfo`; `PeriodBuffInsert`, `PeriodBuffSelect`, `PeriodBuffDe
 - Per character: buff index, two effect types, duration and an absolute expire time. The server loads the rows at login, so the remaining time survives logout. A guild buff is deleted for every character by its index. Rows are deleted with the character.
 - HNMO: active effects exist only in memory (`server/src/GameLogic/MagicEffectsList.cs:22`), and all of them are cleared when the player leaves the world (`server/src/GameLogic/Player.cs:1484`). Buff items last 30 minutes (seals, scrolls, auras) or 10 days (elixirs) (`server/src/Persistence/Initialization/VersionSeasonSix/Items/BuffItems.cs:69-75`). A player who logs out or switches character loses the rest of a consumed item's time.
 - P0 as data loss. Found by reading code, not in a running game.
+- **Checked 12 Dec 2026 (real game logic on PostgreSQL):** confirmed. `TimedBuffRelogPostgreSqlTests` uses an Elixir of Strength and a Seal of Ascension through `ItemConsumeAction`, leaves through `Player.RemoveFromGameAsync` and enters again: on main (167ff9dcf) both were gone after the login and after a restart; a Greater Defense skill buff was dropped too, which is right.
+- **Correction:** in the suites the seals, scrolls and elixirs are period *items* of type 1 (`PeriodItemInfo`: one active per effect category, expiry = insert time + duration, so the time runs while offline), not `PeriodBuffInfo` rows. `PeriodBuffInfo` holds the `<Period>` buffs of `BuffEffectManager`: the five elemental tower buffs (7 days) and the resurrection penalty (90 s). Skill buffs (the `<General>` buffs) aren't stored and end at the logout.
+- **Fixed** in `fix/timed-buffs-relog`: table `data."CharacterTimedEffect"` (effect number, end in UTC, value) per character, written with every save, given back at login with the rest of the time; an effect which ended while offline is dropped.
 
 ### P1. Gremory Case (S9)
 

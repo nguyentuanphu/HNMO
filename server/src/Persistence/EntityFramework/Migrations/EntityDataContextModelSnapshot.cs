@@ -1305,6 +1305,31 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.ToTable("CharacterQuestState", "data");
                 });
 
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.CharacterTimedEffect", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CharacterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("EffectNumber")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<float>("Value")
+                        .HasColumnType("real");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CharacterId");
+
+                    b.ToTable("CharacterTimedEffect", "data");
+                });
+
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.ChatServerDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5219,6 +5244,14 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Navigation("RawLastFinishedQuest");
                 });
 
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.CharacterTimedEffect", b =>
+                {
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.Character", null)
+                        .WithMany("RawTimedEffects")
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.ChatServerEndpoint", b =>
                 {
                     b.HasOne("HNMO.Persistence.EntityFramework.Model.ChatServerDefinition", null)
@@ -6712,6 +6745,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Navigation("RawLetters");
 
                     b.Navigation("RawQuestStates");
+
+                    b.Navigation("RawTimedEffects");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.CharacterClass", b =>

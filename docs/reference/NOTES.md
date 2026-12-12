@@ -222,7 +222,7 @@ Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-featu
 
 **Party and guild matching:** in both suites, not only S9. Party-matching listings (and applicants) are deleted when the server starts (a no-argument procedure empties both tables). One listing per leader, one post per guild; an applicant waits on one listing or one guild at a time; joinable = level fits, class fits, fewer than 5 members, no password, same gens. HNMO has no server side; the web window's Post only makes a local listing and says "Posted" (a false success).
 
-**Timed buffs:** the suites keep buff expiry per character (`PeriodBuffInfo`), so seals and elixirs survive logout. HNMO keeps active effects only in memory and clears them when the player leaves the world (`Player.cs:1484`); elixirs last 10 days. Read in code, not yet seen in a game.
+**Timed buffs:** the suites keep buff expiry per character, so seals and elixirs survive logout (see the correction below: it's `PeriodItemInfo`, not `PeriodBuffInfo`). HNMO kept active effects only in memory and cleared them when the player left the world (`Player.cs:1484`); elixirs last 10 days. Confirmed on PostgreSQL on 12 Dec 2026 and fixed in `fix/timed-buffs-relog`.
 
 **Other facts:**
 - Event inventory: a 1024-byte blob per character; HNMO has none (event items go to the bag).
@@ -232,3 +232,19 @@ Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-featu
 - Battle Core (S9): at most 2 registered characters per account, rejoin blocked 180 s after a cancel.
 - Pentagram rows: position 0 = character, any other position = account-wide.
 - Arca Battle and Chaos Castle Survival now exist in HNMO (S9 events plug-in); `docs/audit/data/s9/diff-events-all.txt` still lists them as missing.
+
+## Facts checked 12 Dec 2026 (timed buffs across logout)
+
+**Suites (S6.3 and S9 alike):**
+- Seals, scrolls and elixirs are period *items* of type 1: `PeriodItemInfo` (`PeriodItemInsertEx`). One effect per `EffectCategory` is active (a new one sets `UsedInfo = 0` on the old row); the expiry is the insert time + the duration, so the time runs on while the character is offline.
+- `PeriodBuffInfo` holds only the `<Period>` buffs of `BuffEffectManager.xml`: the elemental tower buffs 179-183 (604,800 s) and the resurrection penalty 184 (90 s).
+- Skill buffs are `<General>` buffs and aren't stored: they end at the logout.
+- `Items/ItemOptionManager.xml` (S9) gives the item effect times: elixirs 864,000 s (10 days); Jack O'Lantern and Cherry Blossom items, Seal of Healing/Divinity, Master seals, Scroll of Battle/Strength/Healing and the talismans 1,800 s; Seal of Ascension/Wealth/Sustenance/Mobility and Scroll of Quickness..Mana `Time="0"` (the time of the cash item).
+
+**HNMO:**
+- Before the fix (main 167ff9dcf), `TimedBuffRelogPostgreSqlTests` on PostgreSQL: an Elixir of Strength used through `ItemConsumeAction` was gone after `RemoveFromGameAsync` and a login, a Seal of Ascension was gone after a restart.
+- After the fix, effects marked `MagicEffect.KeepsAcrossLogout` (set by `ApplyMagicEffectConsumeHandlerPlugIn` and the onboarding buff) are saved in `data."CharacterTimedEffect"` (effect number, `ExpiresAtUtc`, value; migration `AddCharacterTimedEffects`) by every progress save and at the logout, and given back at login by `TimedEffectPersistence.RestoreAsync`.
+- A character loaded from PostgreSQL has its `DateTime` values as **local time** (`DateTimeKind.Local`): the account is read as JSON, with the offset of the database session (`Australia/Sydney` on this PC). Convert with `ToUniversalTime()` before comparing with `DateTime.UtcNow`; without it the elixir came back 11 hours too long.
+- Running `dotnet ef` without the global tool: `dotnet exec --depsfile <DesignTime>.deps.json --additionalprobingpath %USERPROFILE%\.nuget\packages --runtimeconfig <DesignTime>.runtimeconfig.json %USERPROFILE%\.nuget\packages\microsoft.entityframeworkcore.tools.0.2	ools
+et8.0ny\ef.dll migrations add <Name> --assembly <DesignTime bin>\HNMO.Persistence.EntityFramework.dll --startup-assembly <DesignTime bin>\HNMO.Persistence.EntityFramework.DesignTime.dll --project-dir . --root-namespace HNMO.Persistence.EntityFramework --context EntityDataContext --output-dir Migrations` (and `dbcontext optimize ...` the same way), from `server/src/Persistence/EntityFramework`, after building `EntityFramework.DesignTime` without `-p:ci=true` (that switch skips the model generators).
+- A throwaway PostgreSQL cluster for tests must be made with `initdb -E UTF8 --locale=C`: the Windows default encoding (WIN1252) fails the data initialization with "character ... has no equivalent".

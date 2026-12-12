@@ -66,6 +66,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private readonly PlayerMovement _movement;
 
+    /// <summary>
+    /// The character whose kept timed effects (see <see cref="TimedEffectPersistence"/>) were given back to this player.
+    /// Until then, a save must not write the effects of the character, or it would remove its saved ones.
+    /// </summary>
+    private Character? _timedEffectsLoadedFor;
+
     private readonly PlayerSummon _summon;
 
     private readonly PlayerMapTransitions _mapTransitions;
@@ -1476,6 +1482,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this.OpenedNpc = null;
 
+        // The timed effects of consumed items are kept with the character, with the rest of their time, before they
+        // are cleared below.
+        await this._persistence.RunExclusiveAsync(async () =>
+        {
+            await this.CaptureTimedEffectsAsync().ConfigureAwait(false);
+            this._timedEffectsLoadedFor = null;
+        }).ConfigureAwait(false);
+
         await this.SetSelectedCharacterAsync(null).ConfigureAwait(false);
 
         // The client may stop to report that it's alive when it leaves the world, see ReportAlive.
@@ -1491,6 +1505,21 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             this.Logger.LogError(ex, "Couldn't save when leaving the game. Player: {player}", this);
         }
+    }
+
+    /// <summary>
+    /// Writes the timed effects of consumed items which are active on the player to its character, if they were given
+    /// back to the player when it entered the world with it (see <see cref="TimedEffectPersistence"/>).
+    /// </summary>
+    /// <returns>A task.</returns>
+    internal ValueTask CaptureTimedEffectsAsync()
+    {
+        if (this._timedEffectsLoadedFor is not { } character || !ReferenceEquals(character, this.SelectedCharacter))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return TimedEffectPersistence.CaptureAsync(this, character, DateTime.UtcNow);
     }
 
     /// <summary>
@@ -2425,6 +2454,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             TimeSpan.FromMilliseconds((double)int.MaxValue),
             GMEffect)).ConfigureAwait(false);
         }
+
+        // Give back the timed effects of consumed items (elixirs, seals, scrolls) with the rest of their time.
+        await TimedEffectPersistence.RestoreAsync(this, selectedCharacter, DateTime.UtcNow).ConfigureAwait(false);
+        this._timedEffectsLoadedFor = selectedCharacter;
 
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();
