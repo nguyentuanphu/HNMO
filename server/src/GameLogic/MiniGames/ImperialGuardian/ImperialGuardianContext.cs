@@ -484,6 +484,7 @@ public sealed class ImperialGuardianContext : MiniGameContext
         for (var i = 0; i < count; i++)
         {
             var item = new TemporaryItem { Definition = fragment, Durability = 1 };
+            ItemTraceHelper.RecordFloorDrop(item, HNMO.Interfaces.ItemOriginKinds.MiniGame, "Imperial Guardian fragment", this.Map.Definition?.Name.ValueInNeutralLanguage, boss.Definition.Designation.ValueInNeutralLanguage);
             var position = i == 0 ? boss.Position : this.Map.Terrain.GetRandomCoordinate(boss.Position, 1);
             await this.Map.AddAsync(new DroppedItem(item, position, this.Map, null, owners)).ConfigureAwait(false);
         }

@@ -163,6 +163,7 @@ internal sealed class BotStarterGearEquipper
         item.Durability = definition.Durability;
         item.ItemSlot = slot;
         this._inventory.Items.Add(item);
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot starter gear");
     }
 
     private void AddAmmunition()
@@ -178,6 +179,7 @@ internal sealed class BotStarterGearEquipper
         item.Durability = 255;
         item.ItemSlot = InventoryConstants.LeftHandSlot;
         this._inventory.Items.Add(item);
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot starter gear");
     }
 
     private void AddPotionStack(byte potionNumber, byte slot)
@@ -197,5 +199,6 @@ internal sealed class BotStarterGearEquipper
         item.Durability = Rand.NextInt(10, 16);
         item.ItemSlot = slot;
         this._inventory.Items.Add(item);
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot starter gear");
     }
 }

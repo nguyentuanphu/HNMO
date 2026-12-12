@@ -137,9 +137,10 @@ public static class TimedEffectPersistence
     /// the time with its offset, which the deserializer converts to the local time of the process), so it has to be
     /// converted before it's compared. This is safe in the ambiguous hour when the clocks go back: a local time made
     /// from an instant keeps which of the two occurrences it is, and <see cref="DateTime.ToUniversalTime"/> uses that
-    /// (tested in <c>TimedBuffRelogPostgreSqlTests</c>).
+    /// (tested in <c>TimedEffectTimeZoneTests</c>, which runs in a daylight saving zone on every machine, and in
+    /// <c>TimedBuffRelogPostgreSqlTests</c>).
     /// </summary>
-    private static DateTime AsUtc(DateTime value) => value.Kind switch
+    internal static DateTime AsUtc(DateTime value) => value.Kind switch
     {
         DateTimeKind.Local => value.ToUniversalTime(),
         DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),

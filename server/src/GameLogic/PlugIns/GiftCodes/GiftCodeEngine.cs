@@ -366,6 +366,8 @@ public sealed class GiftCodeEngine
                     CoinType = code.Reward.CoinType,
                     Amount = code.Reward.Coins,
                     Reason = string.Format(CultureInfo.InvariantCulture, "Gift code {0}", normalized),
+                    Code = normalized,
+                    GrantedBy = code.Reward.GrantedBy,
                 };
                 data.PendingCoins.Add(coins);
             }

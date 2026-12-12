@@ -29,6 +29,7 @@ public static class AdminNavHints
         ["banned-words"] = ("Words blocked in chat", "Từ bị chặn khi chat"),
         ["account-safety"] = ("Vault PIN, item lock", "Mã kho, khóa đồ"),
         ["duplicate-items"] = ("Frozen duplicate items", "Đồ nhân bản bị đóng băng"),
+        ["item-trace"] = ("Track valuable item origins", "Truy vết nguồn gốc vật phẩm"),
         ["bug-reports"] = ("Players' bug reports", "Báo lỗi của người chơi"),
         ["audit"] = ("What admins changed", "Quản trị đã đổi gì"),
         ["activity-log"] = ("Trades, coins, drops", "Giao dịch, coin, rớt đồ"),

@@ -147,6 +147,32 @@ public class PentagramTests
         Assert.That(player.Inventory.Items.Count(i => i.Definition == definitions.Pentagram), Is.EqualTo(1));
     }
 
+    /// <summary>K4: an errtel taken out of a pentagram gets a Pentagram origin.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AnErrtelTakenOutGetsAPentagramOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var (player, _, definitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+            await AddAsync(player, definitions.Pentagram, FirstBagSlot, PentagramElement.Water).ConfigureAwait(false);
+            var errtel = await AddAsync(player, definitions.Anger, FirstBagSlot + 3, PentagramElement.Water).ConfigureAwait(false);
+            Pentagram.WriteErrtel(errtel, new ErrtelInfo(221, PentagramElement.Water, [(0, 2)]));
+            Assert.That(await PentagramActions.EquipAsync(player, FirstBagSlot).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+            Assert.That(await PentagramActions.AttachErrtelAsync(player, (byte)(FirstBagSlot + 3), 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+
+            Assert.That(await PentagramActions.RemoveErrtelAsync(player, 0).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
+
+            var back = player.Inventory!.Items.Single(i => i.Definition == definitions.Anger);
+            Assert.That((await K4Trace.OriginAsync(back).ConfigureAwait(false))?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.Pentagram));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>Taking an errtel out with a full bag changes nothing.</summary>
     /// <returns>A task.</returns>
     [Test]

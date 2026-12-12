@@ -132,6 +132,13 @@ public class MoveItemAction
         }
 
         if (movement is not Movement.None
+            && fromStorage != toStorage
+            && (fromStorage == Storages.Vault || toStorage == Storages.Vault))
+        {
+            ItemTraceHelper.RecordMove(item, "Warehouse", player, details: $"{fromStorage}->{toStorage}");
+        }
+
+        if (movement is not Movement.None
             && player.PlayerState.CurrentState == PlayerState.NpcDialogOpened
             && player.TemporaryStorage is { } craftingStorage
             && (fromItemStorage == craftingStorage || toItemStorage == craftingStorage))

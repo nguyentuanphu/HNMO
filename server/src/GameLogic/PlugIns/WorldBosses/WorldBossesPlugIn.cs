@@ -455,6 +455,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
 
         foreach (var item in added)
         {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Reward, "World boss reward", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
 

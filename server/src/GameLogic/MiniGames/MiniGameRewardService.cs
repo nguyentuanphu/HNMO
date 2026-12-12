@@ -247,6 +247,7 @@ internal sealed class MiniGameRewardService
             {
                 var inventoryItem = inventory.GetItem(slot)!;
                 activity?.RecordGrant(player, inventoryItem, "MiniGame");
+                ItemTraceHelper.RecordOrigin(inventoryItem, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
                 await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
                 continue;
             }
@@ -274,6 +275,7 @@ internal sealed class MiniGameRewardService
             this._logger.LogDebug("{context}: Reward {item} for {player} has been dropped by players coordinates {position}.", this._owner, item, player, player.Position);
             await this._map.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordGrant(player, item, "MiniGame");
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
         }
     }
 

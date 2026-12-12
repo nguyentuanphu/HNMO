@@ -107,6 +107,8 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         part.ItemSlot = freeSlot;
         HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound([stack]), [part], "StackSplit");
         stack.Durability -= count;
+        var parentSerial = stack.EnsureSerial(); // saved below, so the split's origin can name it
+        part.EnsureSerial(); // saved with the part, so its origin (written after the save) names the saved item
         if (!await storage.AddItemAsync(freeSlot, part).ConfigureAwait(false) || !await player.SaveProgressAsync().ConfigureAwait(false))
         {
             // Back as it was: the stack keeps its pieces and the new item is gone.
@@ -119,6 +121,8 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             stack.Durability += count;
             return (false, vi ? "Không lưu được, chồng đồ vẫn như cũ." : "The split couldn't be saved; the stack is unchanged.");
         }
+
+        ItemTraceHelper.RecordOrigin(part, HNMO.Interfaces.ItemOriginKinds.Split, $"Split {count} off stack {parentSerial:N}", player);
 
         if (inVault)
         {

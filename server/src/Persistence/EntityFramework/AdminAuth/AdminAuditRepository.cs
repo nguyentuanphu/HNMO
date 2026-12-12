@@ -84,6 +84,18 @@ public sealed class AdminAuditRepository(IAdminUserRepository users) : IAdminAud
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<AdminAuditEntry>> ReadSucceededSinceAsync(DateTime sinceUtc, IReadOnlyCollection<string> operations, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureStorageAsync(cancellationToken).ConfigureAwait(false);
+        await using var context = new AdminPanelContext();
+        return await context.AdminAuditEntries.AsNoTracking()
+            .Where(e => e.StartedAt >= sinceUtc && e.Outcome == "Succeeded" && operations.Contains(e.Operation))
+            .OrderByDescending(e => e.StartedAt)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<string?> ReserveAsync(
         string principalId,
         string principalName,
