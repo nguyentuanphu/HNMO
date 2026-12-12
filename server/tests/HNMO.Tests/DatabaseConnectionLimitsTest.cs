@@ -81,20 +81,107 @@ public class DatabaseConnectionLimitsTest
     }
 
     /// <summary>
-    /// The distinct pools of one program with the shipped settings (contexts with the same connection string share one),
-    /// plus the shared database's, stay at <see cref="DatabaseConnectionLimits.PerProgramConnections"/>; three programs
-    /// stay well below the folder's PostgreSQL limit.
+    /// The pools of all programs with the shipped settings: Season 6.3 (contexts with the same connection string share
+    /// one pool) 75 connections; Season 9 and the Arena the same in their own database, plus the admin panel's pool in
+    /// the Season 6.3 database (5), 80 each; each program also the shared database's 10. Together 235, which leaves
+    /// at least <see cref="DatabaseConnectionLimits.MinimumHeadroom"/> of the 297 a non-superuser may open.
     /// </summary>
     [Test]
-    public void OneProgramsPoolsAddUpToThePerProgramConnections()
+    public void AllProgramsPoolsAddUpToTheModelledConnections()
     {
-        var pools = Shipped.Select(s => ConnectionConfigurator.Effective(s.Context, s.ConnectionString)).Distinct().ToList();
-        Assert.That(pools, Has.Count.EqualTo(5), "postgres, config, account, friend, guild");
-        var total = pools.Sum(p => new NpgsqlConnectionStringBuilder(p).MaxPoolSize) + DatabaseConnectionLimits.SharedDatabasePoolSize;
-        Assert.That(total, Is.EqualTo(DatabaseConnectionLimits.PerProgramConnections));
+        var seasonSix = ProgramPools(HnmoSeasonInstance.SeasonSix);
+        var seasonNine = ProgramPools(HnmoSeasonInstance.SeasonNine);
+        var arena = ProgramPools(HnmoSeasonInstance.Arena);
+        Assert.That(seasonSix, Has.Count.EqualTo(5), "postgres, config, account, friend, guild");
+        Assert.That(seasonNine, Has.Count.EqualTo(6), "the same in hnmo_s9, plus the admin panel's in hnmo");
+        Assert.That(seasonNine.Count(p => new NpgsqlConnectionStringBuilder(p).Database == "hnmo"), Is.EqualTo(1));
+        Assert.That(arena, Has.Count.EqualTo(6));
+
+        int Total(IReadOnlyList<string> pools) => pools.Sum(p => new NpgsqlConnectionStringBuilder(p).MaxPoolSize) + DatabaseConnectionLimits.SharedDatabasePoolSize;
+        Assert.That(Total(seasonSix), Is.EqualTo(DatabaseConnectionLimits.PrimaryProgramConnections).And.EqualTo(75));
+        Assert.That(Total(seasonNine), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections).And.EqualTo(80));
+        Assert.That(Total(arena), Is.EqualTo(DatabaseConnectionLimits.SecondaryProgramConnections));
+        var all = Total(seasonSix) + Total(seasonNine) + Total(arena);
+        Assert.That(all, Is.EqualTo(DatabaseConnectionLimits.AllProgramsConnections).And.EqualTo(235));
         Assert.That(
-            DatabaseConnectionLimits.ProgramsPerServer * total,
-            Is.LessThanOrEqualTo(DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections - 50));
+            all,
+            Is.LessThanOrEqualTo(DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections - DatabaseConnectionLimits.MinimumHeadroom));
+    }
+
+    /// <summary>The admin panel's pool is the main pool in Season 6.3, and a small one of its own in Season 9 and the Arena.</summary>
+    [Test]
+    public void TheAdminPanelsCrossDatabasePoolIsSmall()
+    {
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: false), Is.EqualTo(30));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(AdminPanelContext), secondaryProgram: true), Is.EqualTo(5));
+        Assert.That(ConnectionConfigurator.ShippedPoolSizeFor(typeof(EntityDataContext), secondaryProgram: true), Is.EqualTo(30));
+    }
+
+    /// <summary>
+    /// A wait of 60 seconds for a connection of the pool (Npgsql's <c>Timeout</c>, 15 seconds by default), unless the
+    /// host set one; the command timeout is a different setting.
+    /// </summary>
+    [Test]
+    public void ThePoolWaitIsSixtySecondsUnlessTheHostSetsOne()
+    {
+        foreach (var (context, connectionString) in Shipped)
+        {
+            Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(context, connectionString)).Timeout, Is.EqualTo(60), context.Name);
+        }
+
+        var hostSet = "Server=localhost;Port=5432;User Id=account;Password=account;Database=hnmo;timeout=7;Command Timeout=120;";
+        Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(AccountContext), hostSet)).Timeout, Is.EqualTo(7));
+        Assert.That(new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(AccountContext), hostSet)).CommandTimeout, Is.EqualTo(120));
+    }
+
+    /// <summary>
+    /// When the launcher started PostgreSQL with fewer connections (a computer whose system limits don't allow 300),
+    /// it passes the value, and the pools are smaller to fit.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void ThePoolsFitTheConnectionsTheLauncherStartedWith()
+    {
+        var before = Environment.GetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "150");
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(14));
+            Assert.That(PoolSizeOf(typeof(AccountContext)), Is.EqualTo(9));
+            Assert.That(PoolSizeOf(typeof(GuildContext)), Is.EqualTo(2));
+            Assert.That(DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize), Is.EqualTo(4));
+
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "100");
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(9));
+            Assert.That(PoolSizeOf(typeof(ConfigurationContext)), Is.EqualTo(1));
+            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(100), Is.LessThan(100 - DatabaseConnectionLimits.ReservedConnections));
+
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, "300");
+            Assert.That(PoolSizeOf(typeof(EntityDataContext)), Is.EqualTo(30));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DatabaseConnectionLimits.MaxConnectionsVariableName, before);
+        }
+
+        static int PoolSizeOf(Type context)
+            => new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(context, Shipped.First(s => s.Context == context).ConnectionString)).MaxPoolSize;
+    }
+
+    /// <summary>The distinct pools (connection strings) a program of the season opens with the shipped settings.</summary>
+    private static IReadOnlyList<string> ProgramPools(string season)
+    {
+        var secondary = season != HnmoSeasonInstance.SeasonSix;
+        return Shipped
+            .Select(s =>
+            {
+                var connectionString = secondary && s.Context != typeof(AdminPanelContext)
+                    ? ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString(season, s.ConnectionString)
+                    : s.ConnectionString;
+                return DatabaseConnectionLimits.WithPoolSize(connectionString, ConnectionConfigurator.ShippedPoolSizeFor(s.Context, secondary));
+            })
+            .Distinct()
+            .ToList();
     }
 
     private sealed class ShippedSettingProvider : IDatabaseConnectionSettingProvider

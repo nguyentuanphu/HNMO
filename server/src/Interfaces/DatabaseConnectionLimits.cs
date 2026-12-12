@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq;
@@ -21,6 +22,15 @@ public static class DatabaseConnectionLimits
 {
     /// <summary>The <c>max_connections</c> the launcher starts the folder's PostgreSQL with.</summary>
     public const int ServerMaxConnections = 300;
+
+    /// <summary>PostgreSQL's own <c>max_connections</c>, when nothing sets it.</summary>
+    public const int DefaultServerMaxConnections = 100;
+
+    /// <summary>
+    /// The environment variable through which the launcher tells the server programs the <c>max_connections</c> their
+    /// PostgreSQL runs with; the pools are made smaller to fit when it is below <see cref="ServerMaxConnections"/>.
+    /// </summary>
+    public const string MaxConnectionsVariableName = "HNMO_DB_MAX_CONNECTIONS";
 
     /// <summary>The connections PostgreSQL keeps for superusers (its default <c>superuser_reserved_connections</c>).</summary>
     public const int ReservedConnections = 3;
@@ -44,16 +54,100 @@ public static class DatabaseConnectionLimits
     public const int SharedDatabasePoolSize = 10;
 
     /// <summary>
-    /// Gets the most connections one program opens with the shipped connection settings: the main pool, the account
+    /// The pool of the admin panel's users in the Season 6.3 database, used by the Season 9 and Arena programs: their
+    /// own game data is in another database, so this is a pool of its own (one set of administrators for all seasons).
+    /// </summary>
+    public const int AdminCrossDatabasePoolSize = 5;
+
+    /// <summary>
+    /// How long, in seconds, an operation waits for a free connection of its pool (Npgsql's <c>Timeout</c>, which is
+    /// also the wait for a new connection): when all players are saved at once (a shutdown), many more saves than the
+    /// account pool's connections wait in turn, longer than Npgsql's 15 seconds.
+    /// </summary>
+    public const int PoolWaitSeconds = 60;
+
+    /// <summary>The connections which stay free at <see cref="ServerMaxConnections"/> when all programs use their whole pools.</summary>
+    public const int MinimumHeadroom = 50;
+
+    /// <summary>
+    /// Gets the <c>max_connections</c> values the launcher tries, from the highest. A computer whose system limits
+    /// (shared memory, semaphores) don't allow one gets the next; after the last, PostgreSQL's own default.
+    /// </summary>
+    public static IReadOnlyList<int> StartConnectionLimits { get; } = [ServerMaxConnections, 200, 150];
+
+    /// <summary>
+    /// Gets the most connections the Season 6.3 program opens with the shipped pool sizes: the main pool, the account
     /// pool, the configuration, friend and guild pools and the shared database's pool.
     /// </summary>
-    public static int PerProgramConnections => MainPoolSize + AccountPoolSize + (3 * SmallPoolSize) + SharedDatabasePoolSize;
+    public static int PrimaryProgramConnections => MainPoolSize + AccountPoolSize + (3 * SmallPoolSize) + SharedDatabasePoolSize;
+
+    /// <summary>
+    /// Gets the most connections a Season 9 or Arena program opens with the shipped pool sizes: the same pools as the
+    /// Season 6.3 program in its own database, plus the admin panel's pool in the Season 6.3 database.
+    /// </summary>
+    public static int SecondaryProgramConnections => PrimaryProgramConnections + AdminCrossDatabasePoolSize;
+
+    /// <summary>Gets the most connections of all programs together with the shipped pool sizes.</summary>
+    public static int AllProgramsConnections => PrimaryProgramConnections + ((ProgramsPerServer - 1) * SecondaryProgramConnections);
 
     /// <summary>
     /// Gets the arguments of <c>pg_ctl start -o</c> which set the connection limit. On the command line, they win over
     /// <c>postgresql.conf</c>, so they apply to a new save folder and to an existing one at its next start.
     /// </summary>
-    public static string ServerStartSettings => $"-c max_connections={ServerMaxConnections.ToString(CultureInfo.InvariantCulture)}";
+    public static string ServerStartSettings => StartSettingsFor(ServerMaxConnections);
+
+    /// <summary>
+    /// Gets the <c>max_connections</c> this program's PostgreSQL runs with, as the launcher passed it
+    /// (<see cref="MaxConnectionsVariableName"/>); <see cref="ServerMaxConnections"/> without it.
+    /// </summary>
+    public static int ServerConnections => ParseServerConnections(Environment.GetEnvironmentVariable(MaxConnectionsVariableName));
+
+    /// <summary>The arguments of <c>pg_ctl start -o</c> which set the specified connection limit.</summary>
+    /// <param name="maxConnections">The <c>max_connections</c>.</param>
+    /// <returns>The arguments.</returns>
+    public static string StartSettingsFor(int maxConnections) => $"-c max_connections={maxConnections.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Reads a <c>max_connections</c> value as the launcher passes it.</summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The value; <see cref="ServerMaxConnections"/>, if it isn't a usable number.</returns>
+    public static int ParseServerConnections(string? value)
+        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > ReservedConnections
+            ? parsed
+            : ServerMaxConnections;
+
+    /// <summary>
+    /// The pool size for a PostgreSQL with the specified <c>max_connections</c>: the shipped size at
+    /// <see cref="ServerMaxConnections"/> or above; below, smaller in the same proportion as the connections a non-superuser
+    /// may open (at least 1), so all programs together keep about the same share of headroom.
+    /// </summary>
+    /// <param name="shippedPoolSize">The pool size at <see cref="ServerMaxConnections"/>.</param>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The pool size.</returns>
+    public static int ScaledPoolSize(int shippedPoolSize, int serverConnections)
+    {
+        if (serverConnections >= ServerMaxConnections)
+        {
+            return shippedPoolSize;
+        }
+
+        var available = Math.Max(1, serverConnections - ReservedConnections);
+        return Math.Max(1, shippedPoolSize * available / (ServerMaxConnections - ReservedConnections));
+    }
+
+    /// <summary>The pool size for this program's PostgreSQL (<see cref="ServerConnections"/>).</summary>
+    /// <param name="shippedPoolSize">The pool size at <see cref="ServerMaxConnections"/>.</param>
+    /// <returns>The pool size.</returns>
+    public static int PoolSize(int shippedPoolSize) => ScaledPoolSize(shippedPoolSize, ServerConnections);
+
+    /// <summary>The most connections of all programs together for a PostgreSQL with the specified <c>max_connections</c>.</summary>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int AllProgramsConnectionsFor(int serverConnections)
+    {
+        int Pool(int size) => ScaledPoolSize(size, serverConnections);
+        var primary = Pool(MainPoolSize) + Pool(AccountPoolSize) + (3 * Pool(SmallPoolSize)) + Pool(SharedDatabasePoolSize);
+        return primary + ((ProgramsPerServer - 1) * (primary + Pool(AdminCrossDatabasePoolSize)));
+    }
 
     /// <summary>
     /// Whether the connection string sets the pool size itself (<c>Maximum Pool Size</c>, <c>Max Pool Size</c> or
@@ -111,6 +205,29 @@ public static class DatabaseConnectionLimits
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The connection string with <see cref="PoolWaitSeconds"/> as its <c>Timeout</c>, unless it sets one itself: a
+    /// value set by the host wins.
+    /// </summary>
+    /// <param name="connectionString">The connection string.</param>
+    /// <returns>The connection string with a timeout.</returns>
+    public static string WithPoolWait(string connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return connectionString;
+        }
+
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
+        if (builder.Keys.Cast<string>().Any(key => key.Trim().Equals("Timeout", StringComparison.OrdinalIgnoreCase)))
+        {
+            return connectionString;
+        }
+
+        builder["Timeout"] = PoolWaitSeconds.ToString(CultureInfo.InvariantCulture);
+        return builder.ConnectionString;
     }
 
     private static bool IsPoolSizeKey(string key)

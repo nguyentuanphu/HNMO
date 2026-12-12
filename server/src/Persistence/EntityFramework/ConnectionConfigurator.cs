@@ -4,12 +4,12 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using HNMO.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Nito.AsyncEx.Synchronous;
-using HNMO.Interfaces;
 using Npgsql;
 
 /// <summary>
@@ -135,12 +135,21 @@ public static class ConnectionConfigurator
 
     /// <summary>
     /// Gets the pool size which a connection string of the specified context type gets, unless it sets one itself.
-    /// The pools of all contexts of one program stay well below the connections the HNMO folder's PostgreSQL allows,
-    /// see <see cref="DatabaseConnectionLimits"/>.
+    /// The pools of all contexts of all programs stay well below the connections the HNMO folder's PostgreSQL allows,
+    /// and smaller in proportion when the launcher started it with fewer, see <see cref="DatabaseConnectionLimits"/>.
     /// </summary>
     /// <param name="contextType">The type of the context.</param>
     /// <returns>The pool size.</returns>
-    public static int PoolSizeFor(Type contextType)
+    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.IsSecondary));
+
+    /// <summary>
+    /// Gets the pool size of the specified context type at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="secondaryProgram">Whether this is a Season 9 or Arena program, whose admin panel uses the Season 6.3
+    /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
+    /// <returns>The pool size.</returns>
+    public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
     {
         if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
         {
@@ -154,18 +163,24 @@ public static class ConnectionConfigurator
             return DatabaseConnectionLimits.SmallPoolSize;
         }
 
+        if (secondaryProgram && contextType.Name == "AdminPanelContext")
+        {
+            return DatabaseConnectionLimits.AdminCrossDatabasePoolSize;
+        }
+
         return DatabaseConnectionLimits.MainPoolSize;
     }
 
     /// <summary>
     /// The connection string a context of the specified type connects with: the configured one, with the pool size of
-    /// its kind (unless it sets one) and the lock timeout (unless it sets one).
+    /// its kind, the wait for a pool connection (<see cref="DatabaseConnectionLimits.PoolWaitSeconds"/>) and the lock
+    /// timeout, each unless the configured one sets it.
     /// </summary>
     /// <param name="contextType">The type of the context.</param>
     /// <param name="connectionString">The configured connection string.</param>
     /// <returns>The connection string.</returns>
     public static string Effective(Type contextType, string connectionString)
-        => WithLockTimeout(DatabaseConnectionLimits.WithPoolSize(connectionString, PoolSizeFor(contextType)));
+        => WithLockTimeout(DatabaseConnectionLimits.WithPoolWait(DatabaseConnectionLimits.WithPoolSize(connectionString, PoolSizeFor(contextType))));
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
     public const int DefaultLockTimeoutMs = 10_000;

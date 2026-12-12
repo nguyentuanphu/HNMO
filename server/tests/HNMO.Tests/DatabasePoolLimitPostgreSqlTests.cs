@@ -84,8 +84,9 @@ internal class DatabasePoolLimitPostgreSqlTests
     }
 
     /// <summary>
-    /// 450 operations at once (150 per program) with the shipped pool sizes, against the shipped server limit: none is
-    /// refused, and the connections open at once stay at most the sum of the pools (225), more than the earlier 100.
+    /// 470 operations at once (150 per program, plus 10 of the admin panel in each of the Season 9 and Arena programs)
+    /// with the shipped pool sizes, against the shipped server limit: none is refused, and the connections open at once
+    /// stay at most the sum of the pools (235), more than the earlier 100.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -100,8 +101,8 @@ internal class DatabasePoolLimitPostgreSqlTests
         {
             Assert.That(refused, Is.Empty, "no operation is refused with 53300");
             Assert.That(failed, Is.Empty, "no connection fails");
-            Assert.That(done, Is.EqualTo(450));
-            Assert.That(peak, Is.LessThanOrEqualTo(DatabaseConnectionLimits.ProgramsPerServer * DatabaseConnectionLimits.PerProgramConnections));
+            Assert.That(done, Is.EqualTo(470));
+            Assert.That(peak, Is.LessThanOrEqualTo(DatabaseConnectionLimits.AllProgramsConnections));
             Assert.That(peak, Is.GreaterThan(EarlierServerConnections), "the operations really ran at once");
         });
     }
@@ -123,6 +124,73 @@ internal class DatabasePoolLimitPostgreSqlTests
         Assert.That(refused.Select(e => e.SqlState).Distinct(), Is.EqualTo(new[] { PostgresErrorCodes.TooManyConnections }));
     }
 
+    /// <summary>
+    /// A shutdown saves every player at once through the account pool (20 connections): 300 saves of 1.2 seconds each
+    /// take 18 seconds in turn, longer than Npgsql's default wait of 15 seconds for a pool connection. With the shipped
+    /// wait (60 seconds, <see cref="DatabaseConnectionLimits.PoolWaitSeconds"/>) every save completes.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ThreeHundredSavesAtOnceAllCompleteThroughTheAccountPoolAsync()
+    {
+        await this.CreateRoleAsync(DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections).ConfigureAwait(false);
+        var connectionString = ConnectionConfigurator.Effective(typeof(AccountContext), this.ConnectionString("s6", typeof(AccountContext), "account", shipped: false));
+        Assert.That(new NpgsqlConnectionStringBuilder(connectionString).Timeout, Is.EqualTo(DatabaseConnectionLimits.PoolWaitSeconds));
+
+        var (done, failed) = await this.SaveAllAsync(connectionString).ConfigureAwait(false);
+        TestContext.Out.WriteLine($"saved {done}, failed {failed.Count}");
+
+        Assert.That(failed, Is.Empty);
+        Assert.That(done, Is.EqualTo(SavesAtOnce));
+    }
+
+    /// <summary>The negative control: the same saves with Npgsql's default wait of 15 seconds; the last ones fail.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WithNpgsqlsDefaultWaitTheLastSavesFailAsync()
+    {
+        await this.CreateRoleAsync(DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections).ConfigureAwait(false);
+        var builder = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(typeof(AccountContext), this.ConnectionString("s6", typeof(AccountContext), "account", shipped: false)));
+        builder.Remove("Timeout");
+        Assert.That(builder.Timeout, Is.EqualTo(15), "Npgsql's default");
+
+        var (done, failed) = await this.SaveAllAsync(builder.ConnectionString).ConfigureAwait(false);
+        TestContext.Out.WriteLine($"saved {done}, failed {failed.Count}");
+
+        Assert.That(failed, Is.Not.Empty);
+        Assert.That(failed.First().Message, Does.Contain("pool"));
+    }
+
+    private const int SavesAtOnce = 300;
+
+    private async Task<(int Done, IReadOnlyCollection<NpgsqlException> Failed)> SaveAllAsync(string connectionString)
+    {
+        var failed = new ConcurrentBag<NpgsqlException>();
+        var done = 0;
+        var saves = Enumerable.Range(0, SavesAtOnce).Select(_ => Task.Run(async () =>
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(connectionString);
+                await connection.OpenAsync().ConfigureAwait(false);
+                await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = "SELECT pg_sleep(1.2)";
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+                await transaction.CommitAsync().ConfigureAwait(false);
+                Interlocked.Increment(ref done);
+            }
+            catch (NpgsqlException ex)
+            {
+                failed.Add(ex);
+            }
+        })).ToList();
+        await Task.WhenAll(saves).ConfigureAwait(false);
+        NpgsqlConnection.ClearAllPools();
+        return (done, failed.ToArray());
+    }
+
     private async Task<(IReadOnlyCollection<PostgresException> Refused, IReadOnlyCollection<NpgsqlException> Failed, int Peak, int Done)> RunAsync(bool shipped)
     {
         // Operations per pool of one program: the game data and the account pools are the busy ones.
@@ -142,7 +210,9 @@ internal class DatabasePoolLimitPostgreSqlTests
         var tasks = new List<Task>();
         foreach (var program in Programs)
         {
-            foreach (var (context, kind, operations) in work)
+            // Season 9 and the Arena: the admin panel's users are in the Season 6.3 database, a pool of its own.
+            var programWork = program == "s6" ? work : [.. work, (typeof(HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext), "admin", 10)];
+            foreach (var (context, kind, operations) in programWork)
             {
                 var connectionString = this.ConnectionString(program, context, kind, shipped);
                 for (var i = 0; i < operations; i++)
@@ -214,7 +284,6 @@ internal class DatabasePoolLimitPostgreSqlTests
             Database = this.DatabaseName,
             ApplicationName = $"{program}-{kind}",
             CommandTimeout = 120,
-            Timeout = 60,
         }.ConnectionString;
 
         if (!shipped)
@@ -224,7 +293,9 @@ internal class DatabasePoolLimitPostgreSqlTests
             return configured;
         }
 
-        var builder = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(context, configured));
+        // The pool size of the program's kind (this test process is not a Season 9 or Arena program itself).
+        var sized = DatabaseConnectionLimits.WithPoolSize(configured, ConnectionConfigurator.ShippedPoolSizeFor(context, program != "s6"));
+        var builder = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.Effective(context, sized));
         if (kind == "shared")
         {
             builder.MaxPoolSize = DatabaseConnectionLimits.SharedDatabasePoolSize;
