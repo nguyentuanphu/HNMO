@@ -4,8 +4,10 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.Globalization;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.Persistence;
@@ -28,8 +30,14 @@ public partial class OnboardingStarterKit : ComponentBase
     private readonly List<StarterKitItem> _kitItems = new();
     private readonly List<string> _errors = new();
     private readonly List<(int Number, string Name)> _classes = new();
+    private readonly Dictionary<(short Group, short Number), ItemDefinition> _itemByKey = new();
+    private IReadOnlyList<ItemDefinition> _itemDefinitions = Array.Empty<ItemDefinition>();
+    private IReadOnlyList<CharacterClass> _pickerClasses = Array.Empty<CharacterClass>();
+    private GameConfiguration? _gameConfiguration;
     private OnboardingConfiguration? _configuration;
     private MissionRewardText _finalReward = new();
+    private short _pickerClassNumber = -1;
+    private int _previewClassNumber;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -202,16 +210,91 @@ public partial class OnboardingStarterKit : ComponentBase
         }
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    /// <summary>
+    /// Adds a fitting +3 luck starter weapon for each creatable class in <paramref name="gameConfiguration"/>
+    /// that does not already have a weapon in <paramref name="kitItems"/>. Works for both S6.3 and S9.
+    /// </summary>
+    /// <param name="gameConfiguration">The loaded game configuration.</param>
+    /// <param name="kitItems">The target starter kit item list.</param>
+    /// <returns>The number of weapons added.</returns>
+    internal static int AddStarterWeaponsForAllClasses(GameConfiguration gameConfiguration, IList<StarterKitItem> kitItems)
+    {
+        ArgumentNullException.ThrowIfNull(gameConfiguration);
+        ArgumentNullException.ThrowIfNull(kitItems);
+
+        var activeWeapons = gameConfiguration.Items
+            .Where(i => i.IsActive
+                        && i.Group is >= 0 and <= 5
+                        && (i.ItemSlot?.ItemSlots.Contains(0) ?? true))
+            .ToList();
+
+        var added = 0;
+        foreach (var cls in gameConfiguration.CharacterClasses.Where(c => c.CanGetCreated).OrderBy(c => c.Number))
+        {
+            if (kitItems.Any(item => item.ClassNumber == cls.Number && item.Group is >= 0 and <= 5))
+            {
+                continue;
+            }
+
+            var weapon = activeWeapons
+                .Where(i => i.QualifiedCharacters.Any(q => q.Number == cls.Number))
+                .OrderBy(i => i.QualifiedCharacters.Count)
+                .ThenBy(i => i.DropLevel)
+                .ThenBy(i => i.Group)
+                .ThenBy(i => i.Number)
+                .FirstOrDefault();
+
+            if (weapon is null)
+            {
+                continue;
+            }
+
+            kitItems.Add(new StarterKitItem
+            {
+                Group = (short)weapon.Group,
+                Number = (short)weapon.Number,
+                Level = 3,
+                Luck = true,
+                Count = 1,
+                Durability = weapon.Durability,
+                ClassNumber = (short)cls.Number,
+            });
+            added++;
+        }
+
+        return added;
+    }
+
     private async Task LoadClassesAsync()
     {
         this._classes.Clear();
+        this._itemByKey.Clear();
+        this._itemDefinitions = Array.Empty<ItemDefinition>();
+        this._pickerClasses = Array.Empty<CharacterClass>();
+        this._gameConfiguration = null;
         try
         {
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-            this._classes.AddRange(gameConfiguration.CharacterClasses
+            this._gameConfiguration = gameConfiguration;
+            var creatable = gameConfiguration.CharacterClasses
                 .Where(c => c.CanGetCreated)
                 .OrderBy(c => c.Number)
-                .Select(c => ((int)c.Number, c.Name.ValueInNeutralLanguage ?? c.Number.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                .ToList();
+            this._pickerClasses = creatable;
+            this._classes.AddRange(creatable.Select(c =>
+                ((int)c.Number, c.Name.ToString() is { Length: > 0 } localized ? localized : c.Name.ValueInNeutralLanguage ?? c.Number.ToString(CultureInfo.InvariantCulture))));
+            this._itemDefinitions = gameConfiguration.Items
+                .Where(i => i.IsActive)
+                .OrderBy(i => i.Group)
+                .ThenBy(i => i.Number)
+                .ToList();
+            foreach (var def in gameConfiguration.Items)
+            {
+                this._itemByKey.TryAdd((def.Group, def.Number), def);
+            }
         }
         catch (Exception ex)
         {
@@ -225,6 +308,11 @@ public partial class OnboardingStarterKit : ComponentBase
             {
                 this._classes.Add((number, $"#{number}"));
             }
+        }
+
+        if (this._classes.Count > 0 && this._classes.All(c => c.Number != this._previewClassNumber))
+        {
+            this._previewClassNumber = this._classes[0].Number;
         }
     }
 
@@ -254,7 +342,87 @@ public partial class OnboardingStarterKit : ComponentBase
         this._rows.Insert(target, row);
     }
 
-    private void AddKitItem() => this._kitItems.Add(new StarterKitItem { Group = 14, Number = 1, Count = 1 });
+    private void AddKitItemFromPicker(ItemDefinition definition) =>
+        this._kitItems.Add(new StarterKitItem
+        {
+            Group = (short)definition.Group,
+            Number = (short)definition.Number,
+            Count = 1,
+            Durability = definition.Durability,
+            ClassNumber = this._pickerClassNumber,
+        });
+
+    private void AddStarterWeaponsForAllClasses()
+    {
+        if (this._gameConfiguration is null)
+        {
+            return;
+        }
+
+        var added = AddStarterWeaponsForAllClasses(this._gameConfiguration, this._kitItems);
+        if (added == 0)
+        {
+            this.ToastService.ShowInfo(L("All classes already have a starter weapon.", "Mọi lớp nhân vật đã có vũ khí khởi đầu."));
+        }
+    }
+
+    private string GetItemDisplayName(StarterKitItem item)
+    {
+        if (this._itemByKey.TryGetValue((item.Group, item.Number), out var def))
+        {
+            var localized = def.Name.ToString();
+            if (!string.IsNullOrWhiteSpace(localized))
+            {
+                return localized;
+            }
+
+            if (!string.IsNullOrWhiteSpace(def.Name.ValueInNeutralLanguage))
+            {
+                return def.Name.ValueInNeutralLanguage;
+            }
+        }
+
+        return $"{item.Group}:{item.Number}";
+    }
+
+    private IReadOnlyList<StarterKitItem> GetPreviewItemsForClass(int classNumber) =>
+        this._kitItems.Where(i => i.ClassNumber == -1 || i.ClassNumber == classNumber).ToList();
+
+    private string FormatKitItemSummary(StarterKitItem item)
+    {
+        var parts = new List<string> { this.GetItemDisplayName(item) };
+        if (item.Level > 0)
+        {
+            parts.Add($"+{item.Level}");
+        }
+
+        if (item.Skill)
+        {
+            parts.Add("Skill");
+        }
+
+        if (item.Luck)
+        {
+            parts.Add("Luck");
+        }
+
+        if (item.OptionLevel > 0)
+        {
+            parts.Add($"+{item.OptionLevel * 4} Opt");
+        }
+
+        if (item.ExcellentOptions > 0)
+        {
+            parts.Add($"Exc({item.ExcellentOptions})");
+        }
+
+        if (item.Count > 1)
+        {
+            parts.Add($"×{item.Count}");
+        }
+
+        return string.Join(" ", parts);
+    }
 
     private void RemoveKitItem(StarterKitItem item) => this._kitItems.Remove(item);
 

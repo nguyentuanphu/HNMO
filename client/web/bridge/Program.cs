@@ -512,6 +512,28 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
 });
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
+    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, launcherOptions.ConnectServerPort);
+    ctx.Response.Headers.CacheControl = "no-store";
+    ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
+    return Results.Text(json, "application/json; charset=utf-8");
+});
+app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
+{
+    await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var clientUrl = await ClientDownloadPage.ResolveClientUrlAsync(
+        clients.CreateClient(),
+        HNMO.Interfaces.DeveloperHubAddress.Url,
+        HNMO.Interfaces.DeveloperHubAddress.LatestRelease,
+        ctx.RequestAborted).ConfigureAwait(false);
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.Content(
+        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl),
+        "text/html; charset=utf-8");
+});
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
@@ -759,7 +781,7 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 Website.Map(app, portalOptions, app.Services.GetRequiredService<IHttpClientFactory>(), launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null, launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null);
 Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
 ControlEndpoints.Map(app, app.Services.GetRequiredService<GameLauncher>(), app.Services.GetRequiredService<ControlMaintenanceService>(), launcherOptions, contentRoot, webRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Logger, portalOptions, realmReadiness);
-HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)));
+HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
     webRoot,

@@ -7,6 +7,7 @@
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.AdminPanel.Components.Missions
+@using HNMO.Web.Shared.Components.ItemPicker
 
 <PageTitle>HNMO: @Resources.OnboardingAndStarterKit</PageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.OnboardingAndStarterKit" />
@@ -192,56 +193,150 @@ else
             </div>
 
             <h3 class="h6 mt-3">@Resources.OnboardingKitItems</h3>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="kit-items-on" @bind="kit.ItemsEnabled" />
-                <label class="form-check-label" for="kit-items-on">@Resources.MissionsOn</label>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="kit-items-on" @bind="kit.ItemsEnabled" />
+                    <label class="form-check-label" for="kit-items-on">@Resources.MissionsOn</label>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="kit-add-class-weapons" @onclick="this.AddStarterWeaponsForAllClasses">
+                    @L("Add a starter weapon for every class", "Thêm vũ khí khởi đầu (+3 Luck) cho mọi lớp nhân vật")
+                </button>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle" id="kit-items">
-                    <thead>
-                    <tr>
-                        <th>@Resources.OnboardingKitGroup</th>
-                        <th>@Resources.OnboardingKitNumber</th>
-                        <th>@Resources.OnboardingKitLevel</th>
-                        <th>@Resources.OnboardingKitCount</th>
-                        <th title="@Resources.OnboardingKitDurabilityHint">@Resources.OnboardingKitDurability</th>
-                        <th>@Resources.OnboardingKitSkill</th>
-                        <th>@Resources.OnboardingKitLuck</th>
-                        <th>@Resources.OnboardingKitOption</th>
-                        <th>@Resources.OnboardingKitExcellent</th>
-                        <th>@Resources.OnboardingKitClass</th>
-                        <th></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var item in this._kitItems)
-                    {
-                        <tr>
-                            <td><input class="form-control form-control-sm kit-group" style="width: 4rem" type="number" min="0" max="15" @bind="item.Group" aria-label="@Resources.OnboardingKitGroup" /></td>
-                            <td><input class="form-control form-control-sm kit-number" style="width: 5rem" type="number" min="0" max="511" @bind="item.Number" aria-label="@Resources.OnboardingKitNumber" /></td>
-                            <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="15" @bind="item.Level" aria-label="@Resources.OnboardingKitLevel" /></td>
-                            <td><input class="form-control form-control-sm kit-count" style="width: 4rem" type="number" min="1" max="50" @bind="item.Count" aria-label="@Resources.OnboardingKitCount" /></td>
-                            <td><input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="0" max="255" @bind="item.Durability" title="@Resources.OnboardingKitDurabilityHint" aria-label="@Resources.OnboardingKitDurability" /></td>
-                            <td><input class="form-check-input" type="checkbox" @bind="item.Skill" aria-label="@Resources.OnboardingKitSkill" /></td>
-                            <td><input class="form-check-input" type="checkbox" @bind="item.Luck" aria-label="@Resources.OnboardingKitLuck" /></td>
-                            <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="7" @bind="item.OptionLevel" aria-label="@Resources.OnboardingKitOption" /></td>
-                            <td><input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="0" max="63" @bind="item.ExcellentOptions" aria-label="@Resources.OnboardingKitExcellent" /></td>
-                            <td>
-                                <select class="form-select form-select-sm kit-class" @bind="item.ClassNumber" aria-label="@Resources.OnboardingKitClass">
-                                    <option value="-1">@Resources.OnboardingKitAllClasses</option>
-                                    @foreach (var (number, name) in this._classes)
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle" id="kit-items">
+                            <thead>
+                            <tr>
+                                <th>@L("Item", "Vật phẩm")</th>
+                                <th>+Lv</th>
+                                <th>@Resources.OnboardingKitCount</th>
+                                <th title="@Resources.OnboardingKitDurabilityHint">@Resources.OnboardingKitDurability</th>
+                                <th>@Resources.OnboardingKitSkill</th>
+                                <th>@Resources.OnboardingKitLuck</th>
+                                <th>@Resources.OnboardingKitOption</th>
+                                <th>@Resources.OnboardingKitExcellent</th>
+                                <th>@L("For class", "Cho lớp nhân vật")</th>
+                                <th></th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var item in this._kitItems)
+                            {
+                                <tr>
+                                    <td style="min-width: 11rem">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <img loading="lazy" src="@($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png")" alt="" style="width: 28px; height: 28px; object-fit: contain;" />
+                                            <div>
+                                                <div class="fw-semibold small kit-item-name">@this.GetItemDisplayName(item)</div>
+                                                <div class="text-muted" style="font-size: 0.72rem;">@(item.Group):@(item.Number)</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><input class="form-control form-control-sm" style="width: 3.75rem" type="number" min="0" max="15" @bind="item.Level" aria-label="@Resources.OnboardingKitLevel" /></td>
+                                    <td><input class="form-control form-control-sm kit-count" style="width: 3.75rem" type="number" min="1" max="50" @bind="item.Count" aria-label="@Resources.OnboardingKitCount" /></td>
+                                    <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="255" @bind="item.Durability" title="@Resources.OnboardingKitDurabilityHint" aria-label="@Resources.OnboardingKitDurability" /></td>
+                                    <td><input class="form-check-input" type="checkbox" @bind="item.Skill" aria-label="@Resources.OnboardingKitSkill" /></td>
+                                    <td><input class="form-check-input" type="checkbox" @bind="item.Luck" aria-label="@Resources.OnboardingKitLuck" /></td>
+                                    <td><input class="form-control form-control-sm" style="width: 3.75rem" type="number" min="0" max="7" @bind="item.OptionLevel" aria-label="@Resources.OnboardingKitOption" /></td>
+                                    <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="63" @bind="item.ExcellentOptions" aria-label="@Resources.OnboardingKitExcellent" /></td>
+                                    <td>
+                                        <select class="form-select form-select-sm kit-class" style="min-width: 8.5rem" @bind="item.ClassNumber" aria-label="@L("For class", "Cho lớp nhân vật")">
+                                            <option value="-1">@Resources.OnboardingKitAllClasses</option>
+                                            @foreach (var (number, name) in this._classes)
+                                            {
+                                                <option value="@number">@name</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveKitItem(item)">@Resources.Remove</button></td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="card bg-light-subtle border mt-3 mb-3" id="kit-preview">
+                        <div class="card-body py-2 px-3">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <strong class="small">@L("Preview: what a new character gets", "Xem trước: nhân vật mới nhận được gì")</strong>
+                                <div class="d-flex align-items-center gap-2">
+                                    <label class="form-label form-label-sm mb-0" for="kit-preview-class">@L("For class", "Cho lớp nhân vật"):</label>
+                                    <select id="kit-preview-class" class="form-select form-select-sm" style="width: auto;" @bind="this._previewClassNumber">
+                                        @foreach (var (number, name) in this._classes)
+                                        {
+                                            <option value="@number">@name</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            @if (!kit.Enabled)
+                            {
+                                <div class="text-warning small mb-1">@L("Starter kit is currently OFF.", "Bộ quà khởi đầu đang TẮT.")</div>
+                            }
+                            @{
+                                var previewItems = this.GetPreviewItemsForClass(this._previewClassNumber);
+                            }
+                            <div class="small">
+                                @if (kit.ItemsEnabled)
+                                {
+                                    <div class="mb-1">
+                                        <span class="fw-semibold">@L("Items:", "Vật phẩm:")</span>
+                                        @if (previewItems.Count == 0)
+                                        {
+                                            <span class="text-muted">@L("None", "Không có")</span>
+                                        }
+                                        else
+                                        {
+                                            <ul class="mb-1 ps-3">
+                                                @foreach (var pItem in previewItems)
+                                                {
+                                                    <li>@this.FormatKitItemSummary(pItem)</li>
+                                                }
+                                            </ul>
+                                        }
+                                    </div>
+                                }
+                                <div class="d-flex flex-wrap gap-3 text-muted">
+                                    @if (kit.ZenEnabled && kit.Zen > 0)
                                     {
-                                        <option value="@number">@name</option>
+                                        <span>Zen: <strong>@kit.Zen.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
                                     }
-                                </select>
-                            </td>
-                            <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveKitItem(item)">@Resources.Remove</button></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
+                                    @if (kit.CoinsEnabled && kit.Coins > 0)
+                                    {
+                                        <span>@kit.CoinType: <strong>@kit.Coins.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
+                                    }
+                                    @if (kit.PointsEnabled && kit.LevelUpPoints > 0)
+                                    {
+                                        <span>@Resources.OnboardingKitPoints: <strong>@kit.LevelUpPoints</strong></span>
+                                    }
+                                    @if (kit.ExperienceBuff.Enabled)
+                                    {
+                                        <span>@Resources.OnboardingKitBuff: <strong>@kit.ExperienceBuff.Minutes @L("min", "phút")</strong></span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="card">
+                        <div class="card-header py-2 d-flex align-items-center justify-content-between gap-2">
+                            <strong class="small">@L("Pick Starter Kit Item", "Chọn vật phẩm khởi đầu")</strong>
+                            <select id="kit-picker-class" class="form-select form-select-sm" style="width: auto;" @bind="this._pickerClassNumber" aria-label="@L("For class", "Cho lớp nhân vật")">
+                                <option value="-1">@Resources.OnboardingKitAllClasses</option>
+                                @foreach (var (number, name) in this._classes)
+                                {
+                                    <option value="@number">@name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="card-body">
+                            <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Classes="this._pickerClasses" Add="this.AddKitItemFromPicker" />
+                        </div>
+                    </div>
+                </div>
             </div>
-            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mb-3" id="kit-add" @onclick="this.AddKitItem">@Resources.OnboardingKitAddItem</button>
 
             <div class="row g-3">
                 <div class="col-md-4">

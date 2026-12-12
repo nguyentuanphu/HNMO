@@ -38,6 +38,7 @@ public partial class Index : IDisposable
     private string? _timeZoneNotice;
 
     private IReadOnlyList<WeeklyAdminGiftRow> _weeklyAdminGifts = [];
+    private IReadOnlyCollection<string> _testAccountReviewAccounts = [];
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
@@ -261,6 +262,7 @@ public partial class Index : IDisposable
             var settings = (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService)?.Load()
                 ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
+            this._testAccountReviewAccounts = settings?.TestAccountReviewAccounts ?? [];
         }
         catch (Exception ex)
         {

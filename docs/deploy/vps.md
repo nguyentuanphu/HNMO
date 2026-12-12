@@ -155,6 +155,7 @@ ServerRole=connect
 - Use the **name**, not the IP. The client looks the name up again on every connect (`DeferredTcpPipe.ConnectAsync`). After a server move, a fresh login and the in-game reconnect's rediscovery (commit 024dec2e1) reach the new address once DNS has changed.
 - The launcher's `hnmo-server.json` (`{"schemaVersion":1,"displayName":"HNMO","host":"play.example.com","port":44406}`) now passes the host name on to `Main.exe` (commit 5b0635c9f).
 - The desktop client has no Arena in this release: it shows only the Season 6.3 and Season 9 tabs.
+- **First-install limitation:** Official `HNMO-client.zip` releases are signed with Ed25519 (`HNMO-client.manifest.json` + `HNMO-client.manifest.json.sig`, `artifactType: "hnmo-desktop-client"`), but the Windows binaries do not carry an Authenticode certificate yet; Windows SmartScreen may prompt on first launch, so verify the SHA-256 / Ed25519 manifest before running. Home hosts without HTTPS on port 443 also cannot serve desktop realm lists directly (use the web game or place a reverse proxy with a valid certificate in front of the bridge).
 
 ### Metadata settings (tracker i173)
 

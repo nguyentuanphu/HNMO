@@ -62,6 +62,14 @@
       </div>
     </div>
 
+    <section id="firstRunProgressCard" class="card" style="display:block">
+      <h2 id="firstRunProgressTitle">Starting HNMO… 0%</h2>
+      <p id="firstRunProgressDetail" class="muted" style="margin:0 0 10px" data-copy="haWait">The database is starting. This takes a few minutes the first time; the form appears when it is ready.</p>
+      <div style="height:8px;background:var(--border,#2b3446);border-radius:999px;overflow:hidden">
+        <div id="firstRunProgressBar" style="height:100%;width:0%;background:var(--accent,#d4a84f);transition:width .25s ease"></div>
+      </div>
+    </section>
+
     <section id="hostAccountCard" class="card" style="display:none">
       <h2 data-copy="haTitle">Create the host account</h2>
       <p class="muted" style="margin:0 0 10px" data-copy="haHint">This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.</p>
@@ -86,7 +94,7 @@
       </form>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="statusTitle">Services &amp; Actions</h2>
       <div class="lights" style="margin-bottom:14px">
         <div class="light"><span id="dotDb" class="dot"></span><span data-i18n="svcDb">Database</span></div>
@@ -117,7 +125,7 @@
       <div id="tailscaleQr" style="margin-top:10px;max-width:160px;background:#fff;padding:6px;border-radius:6px;display:inline-block"></div>
     </section>
 
-    <section class="card control-main-card" id="websiteConnectionCard">
+    <section class="card control-main-card" style="display:none" id="websiteConnectionCard">
       <h2 data-copy="wcTitle">Website connection</h2>
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
         <div class="light" style="flex:1 1 220px"><span id="wcDot" class="dot"></span><span id="wcStatusText" data-copy="wcNotConnected">Not connected</span></div>
@@ -140,7 +148,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="systemTitle">Startup &amp; Service (VPS)</h2>
       <div class="row">
         <button type="button" id="btnAutoStart">Start HNMO when this computer starts: OFF</button>
@@ -148,7 +156,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card" id="diskCard">
+    <section class="card control-main-card" style="display:none" id="diskCard">
       <h2 data-i18n="diskTitle">Disk Usage &amp; Database Maintenance</h2>
       <div id="diskWarning" class="msg err" style="display:none"></div>
       <div id="diskSummary" style="color:var(--muted);font-size:0.9rem;margin-bottom:10px"></div>
@@ -158,7 +166,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="backupTitle">Backup &amp; Restore (Sydney time)</h2>
       <div class="row" style="margin-bottom:10px">
         <button type="button" id="btnBackup" class="primary" data-i18n="btnBackup">Backup now</button>
@@ -170,7 +178,7 @@
       </table>
     </section>
 
-    <section class="card control-main-card" id="retentionCard">
+    <section class="card control-main-card" style="display:none" id="retentionCard">
       <h2 data-i18n="retentionTitle">Log &amp; Backup Retention Settings</h2>
       <div class="grid2">
         <div><label data-i18n="lblMaxLogDays" data-copy-title="keepLogDays" title="Days to keep rotated .log.gz files">Log retention (days)</label><input id="cfgMaxLogDays" type="number" min="1" max="3650" value="14" /></div>
@@ -198,7 +206,7 @@
       </div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="updatesTitle">Updates</h2>
       <!-- Which source built this HNMO (version.json buildMetadata): installed now, running since the start, offered. -->
       <div id="buildInfo" style="margin-bottom:10px;font-size:0.9rem">
@@ -216,7 +224,7 @@
       <div id="updateInfo" style="color:var(--muted);font-size:0.9rem"></div>
     </section>
 
-    <section class="card" id="clientUpdateCard">
+    <section class="card control-main-card" style="display:none" id="clientUpdateCard">
       <h2 data-i18n="clientUpdateTitle">Desktop client updates</h2>
       <p data-i18n="clientUpdateHint" style="color:var(--muted);font-size:0.9rem">
         Place files to distribute inside the folder below, then publish a manifest for your host-branded launcher.
@@ -236,7 +244,7 @@
       <div id="clientUpdateInfo" style="color:var(--muted);font-size:0.9rem;margin-top:8px"></div>
     </section>
 
-    <section class="card control-main-card">
+    <section class="card control-main-card" style="display:none">
       <h2 data-i18n="logsTitle">Logs (View / Search / Download)</h2>
       <div class="row" style="margin-bottom:10px">
         <select id="logFileSelect" style="max-width:260px"><option value="all">All logs</option></select>
@@ -533,6 +541,7 @@
       haTitle: ["Create the host account", "Tạo tài khoản chủ máy chủ", "Host-Konto erstellen", "创建主机账户"],
       haHint: ["This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters. The e-mail stays private on this computer (only for password resets); no mail is sent to check it.", "Tài khoản này đăng nhập vào trang quản trị. Không có mật khẩu mặc định: hãy chọn tên và mật khẩu từ 12 ký tự. E-mail được giữ riêng trên máy này (chỉ để đặt lại mật khẩu); không có thư xác nhận nào được gửi.", "Mit diesem Konto melden Sie sich im Admin-Panel an. Es gibt kein Standardpasswort: Wählen Sie einen Namen und ein Passwort mit mindestens 12 Zeichen. Die E-Mail bleibt privat auf diesem Computer (nur für Passwort-Rücksetzungen); es wird keine Prüfmail gesendet.", "此账户用于登录管理面板。没有默认密码：请选择名称和至少 12 个字符的密码。电子邮件仅保存在本机（仅用于重置密码），不会发送验证邮件。"],
       haWait: ["The database is starting. This takes a few minutes the first time; the form appears when it is ready.", "Cơ sở dữ liệu đang khởi động. Lần đầu mất vài phút; biểu mẫu sẽ hiện khi sẵn sàng.", "Die Datenbank startet. Beim ersten Mal dauert das einige Minuten; das Formular erscheint, sobald sie bereit ist.", "数据库正在启动。首次需要几分钟；就绪后将显示表单。"],
+      firstRunStarting: ["Starting HNMO… {percent}%", "Đang khởi động HNMO… {percent}%", "HNMO wird gestartet… {percent}%", "正在启动 HNMO… {percent}%"],
       haName: ["Name", "Tên", "Name", "名称"],
       haEmail: ["E-mail (private)", "E-mail (riêng tư)", "E-Mail (privat)", "电子邮件（私密）"],
       haPassword: ["Password (12 or more characters)", "Mật khẩu (từ 12 ký tự)", "Passwort (mindestens 12 Zeichen)", "密码（至少 12 个字符）"],
@@ -1052,10 +1061,8 @@
           showMsg(lang === 'vi' ? 'Vui lòng nhập phiên bản.' : 'Please enter a version.', true);
           return;
         }
-        const res = await api('/api/control/client-update/publish', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version, minVersion, forceUpdate, brandName }),
+        const res = await api('/api/control/client-update/publish', 'POST', {
+          version, minVersion, forceUpdate, brandName,
         });
         showMsg(lang === 'vi'
           ? `Đã phát hành bản cập nhật client ${res.manifest.version} (${(res.manifest.files || []).length} tệp).`
@@ -1065,20 +1072,71 @@
     };
     // The host account: shown while no admin user exists (the control page is only for this computer).
     let hostAccountBusy = false;
+    let lastStartingPercent = 0;
+    function setControlMainVisible(visible) {
+      document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = visible ? '' : 'none'; });
+    }
+    async function refreshFirstRunProgress() {
+      const title = document.getElementById('firstRunProgressTitle');
+      const bar = document.getElementById('firstRunProgressBar');
+      const detail = document.getElementById('firstRunProgressDetail');
+      if (!title || !bar) return;
+      try {
+        const res = await fetch('/starting/progress', { cache: 'no-store' });
+        if (res.ok) {
+          const p = await res.json();
+          const pct = Math.max(0, Math.min(99, Number(p.percent ?? lastStartingPercent) || 0));
+          lastStartingPercent = pct;
+          title.textContent = copy('firstRunStarting', { percent: pct });
+          bar.style.width = `${pct}%`;
+          if (detail && p.text) detail.textContent = p.text;
+          return;
+        }
+      } catch { /* keep last progress */ }
+      title.textContent = copy('firstRunStarting', { percent: lastStartingPercent });
+    }
     async function refreshHostAccount() {
       const card = document.getElementById('hostAccountCard');
+      const progressCard = document.getElementById('firstRunProgressCard');
       try {
-        const res = await fetch('/api/control/host-account');
+        const res = await fetch('/api/control/host-account', { cache: 'no-store' });
+        if (!res.ok) throw new Error('host-account failed');
         const d = await res.json();
-        const show = res.ok && d.adminReachable && (d.needsFirstAccount || !d.databaseReady);
-        card.style.display = show ? 'block' : 'none';
-        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = show ? 'none' : ''; });
-        document.getElementById('haWait').style.display = d.databaseReady ? 'none' : 'block';
-        document.getElementById('haForm').style.display = d.databaseReady ? 'block' : 'none';
         card.dataset.adminUrl = d.adminUrl || '';
-      } catch {
+        // Setup is done once the host account exists: now (admin panel up), or noted earlier in host-account-ready.json
+        // (so an install from before K1 whose admin panel is down still gets the Control tools).
+        const setupDone = Boolean(d.setupComplete || d.hostAccountReady || (d.adminReachable && d.databaseReady && !d.needsFirstAccount));
+        const needsSetup = !setupDone;
+        if (needsSetup && (!d.adminReachable || !d.databaseReady)) {
+          if (progressCard) progressCard.style.display = 'block';
+          card.style.display = 'none';
+          setControlMainVisible(false);
+          await refreshFirstRunProgress();
+          return;
+        }
+        if (d.adminReachable && d.databaseReady && d.needsFirstAccount) {
+          if (progressCard) progressCard.style.display = 'none';
+          card.style.display = 'block';
+          document.getElementById('haWait').style.display = 'none';
+          document.getElementById('haForm').style.display = 'block';
+          setControlMainVisible(false);
+          return;
+        }
+        if (setupDone) {
+          if (progressCard) progressCard.style.display = 'none';
+          card.style.display = 'none';
+          setControlMainVisible(true);
+          return;
+        }
+        if (progressCard) progressCard.style.display = 'block';
         card.style.display = 'none';
-        document.querySelectorAll('.control-main-card').forEach((el) => { el.style.display = ''; });
+        setControlMainVisible(false);
+        await refreshFirstRunProgress();
+      } catch {
+        if (progressCard) progressCard.style.display = 'block';
+        card.style.display = 'none';
+        setControlMainVisible(false);
+        await refreshFirstRunProgress();
       }
     }
     const haDisclaimerCheck = document.getElementById('haDisclaimerCheck');
