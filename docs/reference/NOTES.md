@@ -233,6 +233,16 @@ Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-featu
 - Pentagram rows: position 0 = character, any other position = account-wide.
 - Arca Battle and Chaos Castle Survival now exist in HNMO (S9 events plug-in); `docs/audit/data/s9/diff-events-all.txt` still lists them as missing.
 
+## Facts checked 12 Dec 2026 (starter kit weapons, K2)
+
+Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the same results). Stats of a new character (level 1): Dark Wizard 18/18/15/30, Dark Knight 28/20/25/10, Fairy Elf 22/25/20/15, Magic Gladiator 26/26/26/26, Dark Lord 26/20/20/15 + 25 command, Summoner 21/21/18/23, Rage Fighter 32/27/25/20 (strength/agility/vitality/energy).
+- Short Sword (0:1) with Luck: a new Dark Knight, Magic Gladiator and Dark Lord can equip it at +0 only; the Rage Fighter at +0 and +1. The Short Sword has no skill, so a row with Skill on is refused as "InvalidOptions".
+- Short Bow (4:0) with Luck and its skill: a new Fairy Elf can equip it at +0 only (+1 needs more).
+- Skull Staff (5:0) needs 27 strength at +0 and 30 at +1. A new Dark Wizard has 18, so no level fits.
+- **No weapon fits a new Dark Wizard.** The closest is the Small Axe (1:0) +0, which needs 21 strength (3 short), then the Short Sword +0 (25, 7 short), then the Small Axe +1 (26, 8 short) and the Skull Staff +0 (27, 9 short). A new Summoner can equip the Small Axe +0 only.
+- The default kit (owner decisions, 12 Dec 2026): every class gets a weapon with Luck. Short Sword +0 without a skill for the Dark Knight, Magic Gladiator, Dark Lord and Rage Fighter; Short Bow +0 with its skill and arrows for the Fairy Elf; Small Axe +0 for the Summoner. All of these fit a new character on the S6.3 and S9 data. The Dark Wizard gets the Skull Staff +0 as an approved exception (`StarterKitItem.StatsFirst`): it needs 9 more strength, about level 2. The admin panel reports this as information, not as a conflict.
+- Existing installs: the data update `StarterKitWeaponsDefaultsUpdatePlugIn` replaces only the weapon rows that still exactly equal the earlier +3 defaults, and adds the other classes' weapons only when the whole kit was still the earlier default kit.
+
 ## Facts checked 12 Dec 2026 (timed buffs across logout)
 
 **Suites (S6.3 and S9 alike):**
