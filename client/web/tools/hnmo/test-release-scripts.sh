@@ -418,6 +418,57 @@ if command -v openssl > /dev/null; then
   unset PER_OS_TOOLS UPLOADER
 fi
 
+# ---------------------------------------------------------------- start scripts: a start stopped by an update (exit 75)
+# start-hnmo.sh starts HNMO in the background; a launcher that stops at once because of an update it can't go back from
+# (exit code 75) is told on this terminal, and the macOS entry points show an alert for it (S-B).
+fake_folder() { # <dir> <HNMO program body>
+  mkdir -p "$1/Data/Monsters" "$1/web" "$1/save/updates"
+  cp "$here/start-hnmo.sh" "$1/start-hnmo.sh"; chmod +x "$1/start-hnmo.sh"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1/web/HNMO"; chmod +x "$1/web/HNMO"
+}
+fake_folder "$tmp/s75" 'echo "HNMO couldn'"'"'t go back from the update to 1.0.7 by itself (2 tries)" >&2; exit 75'
+OUT="$(cd "$tmp/s75" && HNMO_START_WATCH_SECONDS=5 ./start-hnmo.sh 2>&1)"; RC=$?
+check "start stopped by an update: exit 75" "$RC" 75
+contains "start stopped by an update: says so" "$OUT" "could not go back from an update"
+contains "start stopped by an update: the launcher's own reason" "$OUT" "1.0.7 by itself"
+contains "start stopped by an update: where to look" "$OUT" "save/logs/update.log"
+check "start stopped by an update: no pid file left" "$(test -e "$tmp/s75/save/hnmo.pid" && echo left || echo gone)" gone
+
+fake_folder "$tmp/srun" 'sleep 30'
+started_at=$SECONDS
+OUT="$(cd "$tmp/srun" && HNMO_START_WATCH_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
+check "a start that runs: exit 0" "$RC" 0
+check "a start that runs: watched about a second only" "$(( SECONDS - started_at < 6 ))" 1
+lacks "a start that runs: no update message" "$OUT" "could not go back"
+kill "$(cat "$tmp/srun/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$tmp/osascript.log" > "$tmp/fake-osascript"; chmod +x "$tmp/fake-osascript"
+cp "$here/Start HNMO.command" "$tmp/s75/Start HNMO.command"; chmod +x "$tmp/s75/Start HNMO.command"
+: > "$tmp/osascript.log"
+OUT="$(HNMO_OSASCRIPT="$tmp/fake-osascript" HNMO_START_WATCH_SECONDS=5 "$tmp/s75/Start HNMO.command" 2>&1)"; RC=$?
+check "Start HNMO.command, start stopped by an update: exit 75" "$RC" 75
+contains "Start HNMO.command: an alert names update.log" "$(cat "$tmp/osascript.log")" "save/logs/update.log"
+
+app="$tmp/app/Start HNMO.app/Contents"; mkdir -p "$app/MacOS" "$app/Resources" "$tmp/apphome/Library/Application Support/HNMO"
+cp "$here/Start HNMO.app/Contents/MacOS/start" "$app/MacOS/start"; chmod +x "$app/MacOS/start"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$app/Resources/install-user-folder.sh"; chmod +x "$app/Resources/install-user-folder.sh"
+app_start() { # <exit code of the installed start-hnmo.sh>: sets RC and ALERT
+  printf '#!/usr/bin/env bash\nexit %s\n' "$1" > "$tmp/apphome/Library/Application Support/HNMO/start-hnmo.sh"
+  chmod +x "$tmp/apphome/Library/Application Support/HNMO/start-hnmo.sh"
+  : > "$tmp/osascript.log"
+  HOME="$tmp/apphome" HNMO_OSASCRIPT="$tmp/fake-osascript" "$app/MacOS/start" > /dev/null 2>&1; RC=$?
+  ALERT="$(cat "$tmp/osascript.log")"
+}
+app_start 75
+check "Start HNMO.app, start stopped by an update: exit 75" "$RC" 75
+contains "Start HNMO.app: the update alert names update.log" "$ALERT" "update.log"
+lacks "Start HNMO.app: not the install alert" "$ALERT" "official download"
+app_start 1
+check "Start HNMO.app, another failure: exit 1" "$RC" 1
+contains "Start HNMO.app, another failure: the install alert" "$ALERT" "official download"
+app_start 0
+check "Start HNMO.app, a start: exit 0 and no alert" "$RC:$ALERT" "0:"
+
 echo
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

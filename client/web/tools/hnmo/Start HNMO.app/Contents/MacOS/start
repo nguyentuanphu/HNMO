@@ -4,8 +4,15 @@ contents="$(cd "$(dirname "$0")/.." && pwd)" || exit 1
 resources="$contents/Resources"
 
 install_dir="$HOME/Library/Application Support/HNMO"
-if ! { "$resources/install-user-folder.sh" "$resources/HNMO.zip" "$install_dir" &&
-       "$install_dir/start-hnmo.sh"; }; then
-  /usr/bin/osascript -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for the browser to open. / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ trình duyệt mở."'
+osascript="${HNMO_OSASCRIPT:-/usr/bin/osascript}"
+status=0
+"$resources/install-user-folder.sh" "$resources/HNMO.zip" "$install_dir" && "$install_dir/start-hnmo.sh" || status=$?
+if [ "$status" -eq 75 ]; then
+  # An update HNMO can't go back from by itself (start-hnmo.sh exit code 75): its own message, not the install one.
+  "$osascript" -e 'display alert "HNMO did not start / HNMO chưa khởi động" message "HNMO could not go back from an update by itself. Open Library/Application Support/HNMO/save/logs/update.log in your home folder: it says what to do. / HNMO không tự quay lại được từ một bản cập nhật. Mở Library/Application Support/HNMO/save/logs/update.log trong thư mục người dùng để xem cách xử lý."'
+  exit 75
+fi
+if [ "$status" -ne 0 ]; then
+  "$osascript" -e 'display alert "HNMO could not start / HNMO chưa khởi động được" message "Open Start HNMO from the official download. If the first installation is already running, wait for the browser to open. / Hãy mở Start HNMO từ bản tải chính thức. Nếu đang cài đặt, hãy chờ trình duyệt mở."'
   exit 1
 fi
