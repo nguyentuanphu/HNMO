@@ -112,6 +112,7 @@ public static class AdminNavCatalog
                 new("season-plan", "events", "oi-spreadsheet", "Season Plan", "Lộ trình mùa giải", "Stage progressive feature unlocks (+9 -> Master -> C3 Wings).", "Mở khóa tính năng theo từng giai đoạn mùa giải.", "catchup", "content-activation", "worlds"),
                 new("gift-codes", "events", "oi-tag", "Gift Codes", "Gift Code", "Generate single/batch promo codes with EN/VI rules and items.", "Tạo mã quà tặng đơn hoặc hàng loạt kèm điều kiện & vật phẩm.", "topup-milestones", "missions-rewards", "community"),
                 new("gift-box", "events", "oi-inbox", "Gift Box & Mail", "Hòm quà & Thư", "Send in-game item/Zen/coin packages to players' Gift Box.", "Gửi thư kèm vật phẩm, Zen và coin vào Hòm quà người chơi.", "gift-codes", "missions-rewards", "accounts"),
+                new("gremory-case", "events", "oi-box", "Gremory Case", "Kho Thưởng Gremory", "Season 9: see a player's waiting rewards and give an item into the case.", "Season 9: xem phần thưởng đang chờ của người chơi và tặng vật phẩm vào kho.", "gift-box", "accounts", "gift-codes"),
             ]),
         new(
             "rules",

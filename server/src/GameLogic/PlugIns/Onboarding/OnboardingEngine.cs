@@ -63,17 +63,31 @@ public sealed class OnboardingEngine
     /// <returns>The stat points to add to the new character.</returns>
     public int CharacterCreated(string characterId, string login, string? name, DateTime nowUtc)
     {
+        var kit = this.Configuration.StarterKit;
+        bool claimAccount;
         lock (this.Store.Lock)
         {
             var state = this.GetOrCreate(characterId, login, name, nowUtc, true);
             state.CreatedHere = true;
-            var kit = this.Configuration.StarterKit;
-            if (!kit.Enabled || !this.Reserve(state, characterId, login))
+            if (!kit.Enabled || !this.CanReserve(state, characterId, login, out claimAccount))
             {
                 return 0;
             }
+        }
 
-            this.Store.Changed();
+        // Without the lock: a round trip to the database.
+        if (claimAccount && this.Store.TryClaim(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        {
+            return 0;
+        }
+
+        lock (this.Store.Lock)
+        {
+            if (this.Store.Data.Characters.TryGetValue(characterId, out var state))
+            {
+                this.Reserve(state, characterId, login, claimAccount);
+            }
+
             return kit.PointsEnabled ? Math.Max(0, kit.LevelUpPoints) : 0;
         }
     }
@@ -330,20 +344,67 @@ public sealed class OnboardingEngine
     public OnboardingOwedReward? TakeStarterKit(string characterId, string login, int classNumber, DateTime nowUtc)
     {
         var kit = this.Configuration.StarterKit;
+
+        // 1. What has to be claimed, under the lock, from this process's data.
+        bool claimAccount;
+        bool claimMoney;
+        var moneyGivenBefore = false;
         lock (this.Store.Lock)
         {
             if (!kit.Enabled
                 || !this.Store.Data.Characters.TryGetValue(characterId, out var state)
                 || state.Status == OnboardingStatus.NotEligible
-                || state.KitGiven
-                || !this.Reserve(state, characterId, login))
+                || state.KitGiven)
             {
                 return null;
             }
 
-            // Zen and coins once per account: not when another character of the account got its kit already.
-            var money = !kit.MoneyPerAccount || kit.PerAccount
-                || !this.Store.Data.Characters.Any(c => c.Key != characterId && c.Value.KitGiven && string.Equals(c.Value.Account, login, StringComparison.OrdinalIgnoreCase));
+            if (!this.CanReserve(state, characterId, login, out claimAccount))
+            {
+                return null;
+            }
+
+            // Zen and coins once per account: not when another character of the account got its kit already (in this
+            // process, or in another one: the account's money claim).
+            claimMoney = kit.MoneyPerAccount && !kit.PerAccount;
+            if (claimMoney && this.Store.Data.Characters.Any(c => c.Key != characterId && c.Value.KitGiven && string.Equals(c.Value.Account, login, StringComparison.OrdinalIgnoreCase)))
+            {
+                claimMoney = false;
+                moneyGivenBefore = true;
+            }
+        }
+
+        // 2. The claims, without the lock: each is a round trip to the database, which must not hold up every other
+        // player of this process. The claim rows decide between concurrent logins (also in this process, see
+        // OnboardingStore.TryClaim). In this order: a failure in between leaves claims of this character only, which
+        // its next login takes up again.
+        if (claimAccount && this.Store.TryClaim(AccountClaimKey(login), characterId, nowUtc) == OnboardingClaim.HeldByOther)
+        {
+            return null;
+        }
+
+        var money = !moneyGivenBefore && (!claimMoney || this.Store.TryClaim(MoneyClaimKey(login), characterId, nowUtc) != OnboardingClaim.HeldByOther);
+
+        // Once per character, also when another process on the same database handed it out since this store was read
+        // (a second login there, a reconnect to another game server process): the claim row decides.
+        var kitClaim = this.Store.TryClaim(KitClaimKey(characterId), characterId, nowUtc);
+
+        // 3. The data of this process, under the lock again.
+        lock (this.Store.Lock)
+        {
+            if (!this.Store.Data.Characters.TryGetValue(characterId, out var state))
+            {
+                return null;
+            }
+
+            this.Reserve(state, characterId, login, claimAccount);
+            if (kitClaim != OnboardingClaim.Claimed)
+            {
+                state.KitGiven = true;
+                this.Store.Changed();
+                return null;
+            }
+
             state.KitGiven = true;
             var reward = new OnboardingOwedReward
             {
@@ -458,6 +519,12 @@ public sealed class OnboardingEngine
         }
     }
 
+    private static string KitClaimKey(string characterId) => "kit|" + characterId;
+
+    private static string AccountClaimKey(string login) => "account|" + login.ToLowerInvariant();
+
+    private static string MoneyClaimKey(string login) => "money|" + login.ToLowerInvariant();
+
     private static StarterKitItem Copy(StarterKitItem i) => new()
     {
         Group = i.Group, Number = i.Number, Level = i.Level, Count = i.Count, Durability = i.Durability, Skill = i.Skill,
@@ -500,16 +567,32 @@ public sealed class OnboardingEngine
     }
 
     /// <summary>
-    /// Reserves the kit for the character: per character always, per account only for the account's first new character.
+    /// Determines, under the lock, whether the kit can be reserved for the character: per character always, per account
+    /// only for the account's first new character. The caller claims the account's kit without the lock when
+    /// <paramref name="claimAccount"/> is set (another process may have given it to another character since this store
+    /// was read), then calls <see cref="Reserve"/>.
     /// </summary>
-    private bool Reserve(OnboardingCharacterState state, string characterId, string login)
+    private bool CanReserve(OnboardingCharacterState state, string characterId, string login, out bool claimAccount)
     {
-        if (state.KitReserved)
+        claimAccount = false;
+        if (state.KitReserved || !this.Configuration.StarterKit.PerAccount)
         {
             return true;
         }
 
-        if (this.Configuration.StarterKit.PerAccount)
+        if (this.Store.Data.Accounts.TryGetValue(login, out var account) && account.KitCharacter is not null && account.KitCharacter != characterId)
+        {
+            return false;
+        }
+
+        claimAccount = true;
+        return true;
+    }
+
+    /// <summary>Reserves the kit for the character, under the lock, after its account's claim (if any) succeeded.</summary>
+    private void Reserve(OnboardingCharacterState state, string characterId, string login, bool claimAccount)
+    {
+        if (claimAccount)
         {
             if (!this.Store.Data.Accounts.TryGetValue(login, out var account))
             {
@@ -517,17 +600,11 @@ public sealed class OnboardingEngine
                 this.Store.Data.Accounts[login] = account;
             }
 
-            if (account.KitCharacter is not null && account.KitCharacter != characterId)
-            {
-                return false;
-            }
-
             account.KitCharacter = characterId;
         }
 
         state.KitReserved = true;
         this.Store.Changed();
-        return true;
     }
 
     private OnboardingStep? CurrentOf(OnboardingCharacterState state)

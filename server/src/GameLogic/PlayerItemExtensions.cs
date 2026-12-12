@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.AttributeSystem;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -23,15 +24,33 @@ public static class PlayerItemExtensions
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
-        foreach (var requirement in item.GetRequirements(player.GameContext.Configuration))
+        return UnmetRequirements(player.Attributes!, item, player.GameContext.Configuration).Count == 0
+               && item.Definition.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!);
+    }
+
+    /// <summary>
+    /// Gets the requirements of the item (see <see cref="ItemExtensions.GetRequirements"/>) which the attributes don't
+    /// meet. <see cref="CompliesRequirements(Player, Item)"/> checks the same, for a player in the game; this one also
+    /// serves where there's no player yet, e.g. a character which is about to be created.
+    /// </summary>
+    /// <param name="attributes">The attributes of the character.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The unmet requirements, each with the required value; empty when all are met.</returns>
+    public static IReadOnlyList<(AttributeDefinition Attr, int Value)> UnmetRequirements(IAttributeSystem attributes, Item item, GameConfiguration gameConfiguration)
+    {
+        item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
+
+        List<(AttributeDefinition Attr, int Value)>? unmet = null;
+        foreach (var requirement in item.GetRequirements(gameConfiguration))
         {
-            if (player.Attributes![requirement.Attr] < requirement.Value)
+            if (attributes[requirement.Attr] < requirement.Value)
             {
-                return false;
+                (unmet ??= new()).Add(requirement);
             }
         }
 
-        return item.Definition.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!);
+        return unmet ?? (IReadOnlyList<(AttributeDefinition Attr, int Value)>)Array.Empty<(AttributeDefinition Attr, int Value)>();
     }
 
     /// <summary>

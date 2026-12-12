@@ -175,6 +175,22 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// The preview of a kit which is off shows no reward at all, though its items, zen and coins are set.
+    /// </summary>
+    [Test]
+    public void ThePreviewOfADisabledKitShowsNoRewards()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#kit-preview-zen").Count > 0, LoadTimeout);
+        Assert.That(cut.FindAll("#kit-preview-nothing"), Is.Empty);
+
+        cut.InvokeAsync(() => cut.Find("#kit-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false })).GetAwaiter().GetResult();
+
+        cut.WaitForState(() => cut.FindAll("#kit-preview-nothing").Count == 1, LoadTimeout);
+        Assert.That(cut.FindAll("#kit-preview-items, #kit-preview-zen, #kit-preview-coins, #kit-preview-points, #kit-preview-buff"), Is.Empty);
+    }
+
+    /// <summary>
     /// The page reads the plug-in's row from the database, not from the panel's cached configuration, which can miss a
     /// row the game server added at its first start.
     /// </summary>

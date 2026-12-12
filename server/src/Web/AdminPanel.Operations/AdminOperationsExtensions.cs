@@ -70,6 +70,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<EventRewardsOperations>();
         services.AddScoped<ServerSettingsOperations>();
         services.AddScoped<GiftBoxAdminOperations>();
+        services.AddScoped<GremoryCaseAdminOperations>();
         services.AddScoped<BanAdminOperations>();
         services.AddScoped<NewsAdminOperations>();
         services.AddHostedService<GmGiftAuthorityRegistration>();
