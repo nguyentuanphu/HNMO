@@ -2,34 +2,46 @@
 #include "UI/Windows/MatchingWindow.h"
 
 #include "Audio/DSPlaySound.h"
-#include "Core/Utilities/StringUtils.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "I18N/All.h"
-#include "UI/HUD/ChatLogWindow.h"
 #include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlSyncField.h"
+#include "UI/Windows/S9FeatureShared.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
 #include <algorithm>
-#include <cctype>
-
-namespace
-{
-Rml::String LowerString(const Rml::String& text)
-{
-    Rml::String out = text;
-    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
-} // namespace
+#include <charconv>
 
 namespace mu::ui::window
 {
+namespace Features = GameLogic::SeasonNine::Features;
+
+namespace
+{
+std::optional<int> ParseLevel(const Rml::String& text)
+{
+    int value = 0;
+    const auto* begin = text.data();
+    const auto* end = text.data() + text.size();
+    while (begin != end && *begin == ' ')
+        ++begin;
+    const auto [ptr, ec] = std::from_chars(begin, end, value);
+    if (ec != std::errc() || ptr == begin)
+        return std::nullopt;
+    return value;
+}
+
+int HeroLevel()
+{
+    return CharacterAttribute != nullptr ? std::max<int>(1, CharacterAttribute->Level) : 1;
+}
+} // namespace
+
 CMatchingWindow::CMatchingWindow() = default;
 
 CMatchingWindow::~CMatchingWindow()
@@ -61,13 +73,23 @@ void CMatchingWindow::Release()
 void CMatchingWindow::OpenningProcess()
 {
     m_PendingClose = false;
-    m_PendingPost = false;
+    m_Status.clear();
+    auto& model = m_RmlView.GetModel();
+    const int level = HeroLevel();
+    model.minLevel = std::to_string(std::max(1, level - 50));
+    model.maxLevel = std::to_string(level + 50);
+    m_RmlView.MarkDirty("min_level");
+    m_RmlView.MarkDirty("max_level");
+    Features::MatchingCommand list;
+    list.action = "list";
+    list.q = model.query;
+    m_PendingCommands.push_back(std::move(list));
 }
 
 void CMatchingWindow::ClosingProcess()
 {
     m_PendingClose = false;
-    m_PendingPost = false;
+    m_PendingCommands.clear();
 }
 
 bool CMatchingWindow::UpdateMouseEvent()
@@ -86,6 +108,52 @@ bool CMatchingWindow::UpdateKeyEvent()
     return true;
 }
 
+bool CMatchingWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
+{
+    const auto kind = Features::ClassifyF5(data, size);
+    if (kind != Features::F5Packet::MatchingState && kind != Features::F5Packet::MatchingNotice)
+        return false;
+
+    const std::size_t declared = (static_cast<std::size_t>(data[1]) << 8) | data[2];
+    const auto json = Features::PayloadJson(data, std::min(size, declared));
+    if (kind == Features::F5Packet::MatchingState)
+    {
+        Features::MatchingState state;
+        if (!Features::ParseMatchingState(json, state) || state.guild != (m_ActiveTab == 1))
+            return true;
+        // Success only as the server says it.
+        if (state.ok && state.action == "post")
+            s9::ChatMessage(s9::Text(I18N::Game::S9MatchingPosted));
+        if (!state.ok && !state.message.empty())
+            s9::ChatMessage(state.message);
+        m_Status = state.ok ? Rml::String() : state.message;
+        m_State = std::move(state);
+    }
+    else
+    {
+        Features::MatchingNotice notice;
+        if (Features::ParseMatchingNotice(json, notice))
+        {
+            s9::ChatMessage(notice.message);
+            if (IsVisible())
+            {
+                Features::MatchingCommand list;
+                list.action = "list";
+                list.q = m_RmlView.GetModel().query;
+                m_PendingCommands.push_back(std::move(list));
+            }
+        }
+    }
+    return true;
+}
+
+void CMatchingWindow::Send(Features::MatchingCommand command)
+{
+    command.guild = m_ActiveTab == 1;
+    const auto packet = Features::BuildMatchingCommandPacket(command);
+    s9::SendToGameServer(packet.data(), packet.size());
+}
+
 bool CMatchingWindow::Update()
 {
     if (m_PendingClose)
@@ -99,22 +167,12 @@ bool CMatchingWindow::Update()
         return true;
     }
 
-    if (m_PendingPost)
+    if (!m_PendingCommands.empty())
     {
-        m_PendingPost = false;
-        const Rml::String leader = (Hero != nullptr && Hero->ID[0] != L'\0')
-            ? StringUtils::WideToNarrow(Hero->ID)
-            : "Hero";
-        const int level = CharacterAttribute != nullptr ? std::max<int>(1, CharacterAttribute->Level) : 1;
-        m_Listings.erase(std::remove_if(m_Listings.begin(), m_Listings.end(),
-                                        [this, &leader](const Listing& entry)
-                                        { return entry.kind == m_ActiveTab && entry.leader == leader; }),
-                         m_Listings.end());
-        m_Listings.insert(m_Listings.begin(),
-                          {m_ActiveTab, leader,
-                           m_ActiveTab == 0 ? "Hunting / Leveling Party" : "Recruiting Active Members", level});
-        if (g_pChatListBox != nullptr)
-            g_pChatListBox->AddText(L"", L"Posted matching listing.", TYPE_SYSTEM_MESSAGE);
+        auto commands = std::move(m_PendingCommands);
+        m_PendingCommands.clear();
+        for (auto& command : commands)
+            Send(std::move(command));
     }
 
     SyncRmlModel();
@@ -138,25 +196,104 @@ void CMatchingWindow::BindRmlModel(Rml::DataModelConstructor& c, MatchingRmlMode
     c.Bind("exit_tooltip", &model.exitTooltip);
     c.Bind("tab_party_label", &model.tabPartyLabel);
     c.Bind("tab_guild_label", &model.tabGuildLabel);
+    c.Bind("search_label", &model.searchLabel);
+    c.Bind("search_button", &model.searchButton);
+    c.Bind("listing_title_label", &model.listingTitleLabel);
+    c.Bind("level_label", &model.levelLabel);
     c.Bind("post_label", &model.postLabel);
+    c.Bind("own_text", &model.ownText);
+    c.Bind("remove_label", &model.removeLabel);
+    c.Bind("no_requests_text", &model.noRequestsText);
+    c.Bind("accept_label", &model.acceptLabel);
+    c.Bind("decline_label", &model.declineLabel);
+    c.Bind("status_text", &model.statusText);
     c.Bind("empty_text", &model.emptyText);
     c.Bind("query", &model.query);
+    c.Bind("post_title", &model.postTitle);
+    c.Bind("min_level", &model.minLevel);
+    c.Bind("max_level", &model.maxLevel);
     c.Bind("active_tab", &model.activeTab);
+    c.Bind("has_own_listing", &model.hasOwnListing);
 
     auto row = c.RegisterStruct<MatchingUiRow>();
+    row.RegisterMember("id", &MatchingUiRow::id);
     row.RegisterMember("title", &MatchingUiRow::title);
     row.RegisterMember("meta", &MatchingUiRow::meta);
+    row.RegisterMember("action", &MatchingUiRow::action);
+    row.RegisterMember("action_label", &MatchingUiRow::actionLabel);
     c.RegisterArray<std::vector<MatchingUiRow>>();
     c.Bind("listings", &model.listings);
 
-    c.BindEventCallback("matching_tab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+    auto applicant = c.RegisterStruct<MatchingApplicantUiRow>();
+    applicant.RegisterMember("name", &MatchingApplicantUiRow::name);
+    applicant.RegisterMember("meta", &MatchingApplicantUiRow::meta);
+    c.RegisterArray<std::vector<MatchingApplicantUiRow>>();
+    c.Bind("applicants", &model.applicants);
+
+    const auto list = [this]()
     {
-        if (!args.empty())
-            m_ActiveTab = args[0].Get<int>() == 1 ? 1 : 0;
+        Features::MatchingCommand command;
+        command.action = "list";
+        command.q = m_RmlView.GetModel().query;
+        m_PendingCommands.push_back(std::move(command));
+    };
+    c.BindEventCallback("matching_tab", [this, list](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+    {
+        if (args.empty())
+            return;
+        m_ActiveTab = args[0].Get<int>() == 1 ? 1 : 0;
+        m_State.reset();
+        m_Status.clear();
+        list();
+    });
+    c.BindEventCallback("matching_search", [list](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+    {
+        list();
     });
     c.BindEventCallback("matching_post", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
-        m_PendingPost = true;
+        const auto& m = m_RmlView.GetModel();
+        Features::MatchingCommand command;
+        command.action = "post";
+        command.title = m.postTitle;
+        command.minLevel = ParseLevel(m.minLevel).value_or(1);
+        command.maxLevel = ParseLevel(m.maxLevel).value_or(1000);
+        // The listing counts as posted only when the server's state says so.
+        m_PendingCommands.push_back(std::move(command));
+    });
+    c.BindEventCallback("matching_remove", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+    {
+        m_PendingCommands.push_back({"remove"});
+    });
+    c.BindEventCallback("matching_row", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+    {
+        if (args.size() < 2)
+            return;
+        const Rml::String action = args[0].Get<Rml::String>();
+        Features::MatchingCommand command;
+        if (action == "join")
+        {
+            command.action = "join";
+            command.id = args[1].Get<int>();
+        }
+        else if (action == "cancel")
+        {
+            command.action = "cancel";
+        }
+        else
+        {
+            return;
+        }
+        m_PendingCommands.push_back(std::move(command));
+    });
+    c.BindEventCallback("matching_answer", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+    {
+        if (args.size() < 2)
+            return;
+        Features::MatchingCommand command;
+        command.action = args[0].Get<int>() == 1 ? "accept" : "reject";
+        command.name = args[1].Get<Rml::String>();
+        m_PendingCommands.push_back(std::move(command));
     });
     c.BindEventCallback("matching_exit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
@@ -177,26 +314,60 @@ void CMatchingWindow::SyncRmlModel()
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
     auto& binder = m_RmlView.Binder();
 
-    SyncField(binder, &MatchingRmlModel::title, "title", Rml::String("Party / Guild Matching"));
-    SyncField(binder, &MatchingRmlModel::exitTooltip, "exit_tooltip",
-              StringUtils::WideToNarrow(I18N::Game::Close388));
-    SyncField(binder, &MatchingRmlModel::tabPartyLabel, "tab_party_label", Rml::String("Party"));
-    SyncField(binder, &MatchingRmlModel::tabGuildLabel, "tab_guild_label", Rml::String("Guild"));
-    SyncField(binder, &MatchingRmlModel::postLabel, "post_label", Rml::String("Post"));
-    SyncField(binder, &MatchingRmlModel::emptyText, "empty_text", Rml::String("No matching listings."));
+    SyncField(binder, &MatchingRmlModel::title, "title", s9::Text(I18N::Game::S9MatchingTitle));
+    SyncField(binder, &MatchingRmlModel::exitTooltip, "exit_tooltip", s9::Text(I18N::Game::Close388));
+    SyncField(binder, &MatchingRmlModel::tabPartyLabel, "tab_party_label", s9::Text(I18N::Game::S9MatchingPartyTab));
+    SyncField(binder, &MatchingRmlModel::tabGuildLabel, "tab_guild_label", s9::Text(I18N::Game::S9MatchingGuildTab));
+    SyncField(binder, &MatchingRmlModel::searchLabel, "search_label", s9::Text(I18N::Game::S9MatchingSearchLabel));
+    SyncField(binder, &MatchingRmlModel::searchButton, "search_button", s9::Text(I18N::Game::S9Search));
+    SyncField(binder, &MatchingRmlModel::listingTitleLabel, "listing_title_label",
+              s9::Text(I18N::Game::S9MatchingListingTitleLabel));
+    SyncField(binder, &MatchingRmlModel::levelLabel, "level_label", s9::Text(I18N::Game::S9MatchingLevelLabel));
+    SyncField(binder, &MatchingRmlModel::postLabel, "post_label", s9::Text(I18N::Game::S9MatchingPost));
+    SyncField(binder, &MatchingRmlModel::ownText, "own_text", s9::Text(I18N::Game::S9MatchingOwnListing));
+    SyncField(binder, &MatchingRmlModel::removeLabel, "remove_label", s9::Text(I18N::Game::S9MatchingRemove));
+    SyncField(binder, &MatchingRmlModel::noRequestsText, "no_requests_text", s9::Text(I18N::Game::S9MatchingNoRequests));
+    SyncField(binder, &MatchingRmlModel::acceptLabel, "accept_label", s9::Text(I18N::Game::S9MatchingAccept));
+    SyncField(binder, &MatchingRmlModel::declineLabel, "decline_label", s9::Text(I18N::Game::S9MatchingDecline));
+    SyncField(binder, &MatchingRmlModel::statusText, "status_text", m_Status);
+    SyncField(binder, &MatchingRmlModel::emptyText, "empty_text",
+              m_State ? s9::Text(I18N::Game::S9MatchingEmpty) : s9::Text(I18N::Game::S9Loading));
     SyncField(binder, &MatchingRmlModel::activeTab, "active_tab", m_ActiveTab);
+    SyncField(binder, &MatchingRmlModel::hasOwnListing, "has_own_listing", m_State && m_State->myListingId.has_value());
 
-    const Rml::String filter = LowerString(m_RmlView.GetModel().query);
-    std::vector<MatchingUiRow> filtered;
-    for (const auto& entry : m_Listings)
+    std::vector<MatchingUiRow> rows;
+    std::vector<MatchingApplicantUiRow> applicants;
+    if (m_State)
     {
-        if (entry.kind != m_ActiveTab)
-            continue;
-        if (!filter.empty() && LowerString(entry.title).find(filter) == Rml::String::npos &&
-            LowerString(entry.leader).find(filter) == Rml::String::npos)
-            continue;
-        filtered.push_back({entry.title, entry.leader + " (Lv " + std::to_string(entry.minLevel) + ")"});
+        const bool party = !m_State->guild;
+        for (const auto& listing : m_State->listings)
+        {
+            Rml::String meta = listing.guild.empty() ? Rml::String() : listing.guild + " - ";
+            meta += listing.leader + " - Lv " + std::to_string(listing.minLevel) + "-" + std::to_string(listing.maxLevel);
+            if (party)
+                meta += " - " + Features::PartySizeText(listing);
+            MatchingUiRow row{listing.id, listing.title, meta, "join", s9::Text(I18N::Game::S9MatchingJoin)};
+            if (listing.mine)
+            {
+                row.action = "mine";
+                row.actionLabel = s9::Text(I18N::Game::S9MatchingYours);
+            }
+            else if (m_State->myApplication == listing.id)
+            {
+                row.action = "cancel";
+                row.actionLabel = s9::Text(I18N::Game::S9MatchingCancelRequest);
+            }
+            rows.push_back(std::move(row));
+        }
+        for (const auto& applicant : m_State->applicants)
+        {
+            Rml::String meta = "Lv " + std::to_string(applicant.level);
+            if (!applicant.characterClass.empty())
+                meta += " - " + applicant.characterClass;
+            applicants.push_back({applicant.name, meta});
+        }
     }
-    SyncField(binder, &MatchingRmlModel::listings, "listings", std::move(filtered));
+    SyncField(binder, &MatchingRmlModel::listings, "listings", std::move(rows));
+    SyncField(binder, &MatchingRmlModel::applicants, "applicants", std::move(applicants));
 }
 } // namespace mu::ui::window

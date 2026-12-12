@@ -252,6 +252,36 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         }
         return false;
     }
+    // Season 9 Party / Guild Matching (Alt+L).
+    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('L'))
+    {
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MATCHING);
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return false;
+    }
+    // Season 9 Personal Store Search (Alt+S).
+    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('S'))
+    {
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_STORE_SEARCH);
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return false;
+    }
+    // Season 9 Event Inventory & MU Rummy (Alt+E).
+    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('E'))
+    {
+        if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm())
+        {
+            g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_EVENT_INVENTORY);
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return false;
+    }
     else if (mu::ui::window::IsPress('P'))
     {
         TogglePartyWindow();

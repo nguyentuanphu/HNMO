@@ -8,9 +8,11 @@ namespace mu::ui::window
 {
 struct StoreSearchUiRow
 {
-    int playerKey = 0;
-    Rml::String seller;
-    Rml::String title;
+    Rml::String name;
+    Rml::String where;
+    int sellerId = 0;
+    bool nearby = false; // in view: "Inspect"; otherwise "Walk there to buy"
+    bool excellent = false;
 
     bool operator==(const StoreSearchUiRow&) const = default;
 };
@@ -20,11 +22,17 @@ struct StoreSearchRmlModel
     float textPx = 0.f;
     Rml::String title;
     Rml::String exitTooltip;
-    Rml::String refreshLabel;
-    Rml::String inspectLabel;
+    Rml::String searchLabel;
+    Rml::String searchButton;
+    Rml::String introText;
+    Rml::String statusText;
     Rml::String emptyText;
+    Rml::String moreText;
+    Rml::String inspectLabel;
+    Rml::String walkLabel;
     Rml::String query;
+    bool searched = false;
 
-    std::vector<StoreSearchUiRow> stores;
+    std::vector<StoreSearchUiRow> results;
 };
 } // namespace mu::ui::window

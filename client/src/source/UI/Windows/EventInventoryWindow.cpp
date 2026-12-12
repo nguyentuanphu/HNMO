@@ -12,6 +12,7 @@
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlSyncField.h"
+#include "UI/Windows/S9FeatureShared.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
@@ -116,6 +117,9 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
     c.Bind("title", &model.title);
     c.Bind("exit_tooltip", &model.exitTooltip);
     c.Bind("hint_text", &model.hintText);
+    c.Bind("inventory_label", &model.inventoryLabel);
+    c.Bind("coming_soon_label", &model.comingSoonLabel);
+    c.Bind("coming_soon_text", &model.comingSoonText);
     c.Bind("btn_status_label", &model.btnStatusLabel);
     c.Bind("btn_combine_label", &model.btnCombineLabel);
     c.Bind("btn_start_label", &model.btnStartLabel);
@@ -180,17 +184,22 @@ void CEventInventoryWindow::SyncRmlModel()
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
     auto& binder = m_RmlView.Binder();
 
-    SyncField(binder, &EventInventoryRmlModel::title, "title", Rml::String("Event Inventory & MU Rummy"));
-    SyncField(binder, &EventInventoryRmlModel::exitTooltip, "exit_tooltip",
-              StringUtils::WideToNarrow(I18N::Game::Close388));
-    SyncField(binder, &EventInventoryRmlModel::hintText, "hint_text",
-              Rml::String("Combine Card Pieces and play MU Rummy via /rummy commands."));
-    SyncField(binder, &EventInventoryRmlModel::btnStatusLabel, "btn_status_label", Rml::String("Status"));
-    SyncField(binder, &EventInventoryRmlModel::btnCombineLabel, "btn_combine_label", Rml::String("Combine"));
-    SyncField(binder, &EventInventoryRmlModel::btnStartLabel, "btn_start_label", Rml::String("Start"));
-    SyncField(binder, &EventInventoryRmlModel::btnFinishLabel, "btn_finish_label", Rml::String("Finish"));
-    SyncField(binder, &EventInventoryRmlModel::selectPrompt, "select_prompt", Rml::String("Hand slots (pick 3):"));
-    SyncField(binder, &EventInventoryRmlModel::btnMatchLabel, "btn_match_label", Rml::String("Match 3 Cards"));
+    SyncField(binder, &EventInventoryRmlModel::title, "title", s9::Text(I18N::Game::S9EventInventoryTitle));
+    SyncField(binder, &EventInventoryRmlModel::exitTooltip, "exit_tooltip", s9::Text(I18N::Game::Close388));
+    // The event inventory has no server side yet: its part stays disabled ("Coming soon"). MU Rummy works through
+    // the server's /rummy commands (an opt-in plug-in).
+    SyncField(binder, &EventInventoryRmlModel::inventoryLabel, "inventory_label",
+              s9::Text(I18N::Game::S9EventInventorySection));
+    SyncField(binder, &EventInventoryRmlModel::comingSoonLabel, "coming_soon_label", s9::Text(I18N::Game::S9ComingSoon));
+    SyncField(binder, &EventInventoryRmlModel::comingSoonText, "coming_soon_text",
+              s9::Text(I18N::Game::S9EventInventoryComingSoon));
+    SyncField(binder, &EventInventoryRmlModel::hintText, "hint_text", s9::Text(I18N::Game::S9RummyHint));
+    SyncField(binder, &EventInventoryRmlModel::btnStatusLabel, "btn_status_label", s9::Text(I18N::Game::S9RummyStatus));
+    SyncField(binder, &EventInventoryRmlModel::btnCombineLabel, "btn_combine_label", s9::Text(I18N::Game::S9RummyCombine));
+    SyncField(binder, &EventInventoryRmlModel::btnStartLabel, "btn_start_label", s9::Text(I18N::Game::S9RummyStart));
+    SyncField(binder, &EventInventoryRmlModel::btnFinishLabel, "btn_finish_label", s9::Text(I18N::Game::S9RummyFinish));
+    SyncField(binder, &EventInventoryRmlModel::selectPrompt, "select_prompt", s9::Text(I18N::Game::S9RummySelect));
+    SyncField(binder, &EventInventoryRmlModel::btnMatchLabel, "btn_match_label", s9::Text(I18N::Game::S9RummyMatch));
     SyncField(binder, &EventInventoryRmlModel::canMatch, "can_match", m_SelectedSlots.size() == 3);
 
     std::vector<RummySlotUiRow> rows;

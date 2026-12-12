@@ -8,9 +8,11 @@ namespace mu::ui::window
 {
 struct GremoryCaseUiRow
 {
-    int id = 0;
+    Rml::String id;
     Rml::String name;
     Rml::String meta;
+    Rml::String claimLabel;
+    bool disabled = false;
 
     bool operator==(const GremoryCaseUiRow&) const = default;
 };
@@ -23,7 +25,8 @@ struct GremoryCaseRmlModel
     Rml::String hintText;
     Rml::String tabCharLabel;
     Rml::String tabAcctLabel;
-    Rml::String claimLabel;
+    Rml::String refreshLabel;
+    Rml::String statusText;
     Rml::String emptyText;
     int activeTab = 0;
 

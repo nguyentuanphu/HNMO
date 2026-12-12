@@ -2122,6 +2122,18 @@ CSystem* CSystem::GetInstance()
     return &s_NewUISystem;
 }
 
+bool CSystem::HandleSeasonNineFeaturePacket(const BYTE* data, int32_t size)
+{
+    if (data == nullptr || size <= 0)
+        return false;
+    const auto bytes = static_cast<std::size_t>(size);
+    if (m_pNewGremoryCaseWindow != nullptr && m_pNewGremoryCaseWindow->HandlePacket(data, bytes))
+        return true;
+    if (m_pNewMatchingWindow != nullptr && m_pNewMatchingWindow->HandlePacket(data, bytes))
+        return true;
+    return m_pNewStoreSearchWindow != nullptr && m_pNewStoreSearchWindow->HandlePacket(data, bytes);
+}
+
 CChatLogWindow* CSystem::GetUI_NewChatLogWindow() const
 {
     return m_pNewChatLogWindow;

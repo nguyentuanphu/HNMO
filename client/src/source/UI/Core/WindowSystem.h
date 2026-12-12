@@ -244,6 +244,10 @@ namespace mu::ui::window
         bool CreateChatCommandWindow();
 
     public:
+        // The Season 9 server feature answers (Gremory Case F5 62/64/66, matching F5 68/69, store search F5 6B):
+        // true when one of their windows took the packet.
+        bool HandleSeasonNineFeaturePacket(const BYTE* data, int32_t size);
+
         CChatInputBox* GetUI_NewChatInputBox() const;
         CChatLogWindow* GetUI_NewChatLogWindow() const;
         CSystemLogWindow* GetUI_NewSystemLogWindow() const;

@@ -43,4 +43,169 @@
   <data name="Help Function Column" xml:space="preserve">
     <value>Chức năng</value>
   </data>
+  <data name="S9 Gremory Title" xml:space="preserve">
+    <value>Kho Thưởng Gremory (Alt+K)</value>
+  </data>
+  <data name="S9 Gremory Hint" xml:space="preserve">
+    <value>Phần thưởng sự kiện được giữ tạm tại đây trước khi nhận vào túi đồ.</value>
+  </data>
+  <data name="S9 Gremory Character" xml:space="preserve">
+    <value>Nhân vật</value>
+  </data>
+  <data name="S9 Gremory Account" xml:space="preserve">
+    <value>Tài khoản</value>
+  </data>
+  <data name="S9 Gremory Claim" xml:space="preserve">
+    <value>Nhận</value>
+  </data>
+  <data name="S9 Gremory Claiming" xml:space="preserve">
+    <value>Đang nhận...</value>
+  </data>
+  <data name="S9 Gremory Refresh" xml:space="preserve">
+    <value>Làm mới</value>
+  </data>
+  <data name="S9 Gremory Empty" xml:space="preserve">
+    <value>Chưa có phần thưởng nào trong ngăn này.</value>
+  </data>
+  <data name="S9 Loading" xml:space="preserve">
+    <value>Đang tải...</value>
+  </data>
+  <data name="S9 Gremory Load Failed" xml:space="preserve">
+    <value>Không thể tải Kho Thưởng Gremory.</value>
+  </data>
+  <data name="S9 Gremory Claim Timeout" xml:space="preserve">
+    <value>Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.</value>
+  </data>
+  <data name="S9 Gremory Claim Failed" xml:space="preserve">
+    <value>Không nhận được phần thưởng.</value>
+  </data>
+  <data name="S9 Gremory No Expiry" xml:space="preserve">
+    <value>Không giới hạn</value>
+  </data>
+  <data name="S9 Gremory Expired" xml:space="preserve">
+    <value>Đã hết hạn</value>
+  </data>
+  <data name="S9 Gremory Days Left" xml:space="preserve">
+    <value>Còn %d ngày %d giờ</value>
+  </data>
+  <data name="S9 Gremory Hours Left" xml:space="preserve">
+    <value>Còn %d giờ %d phút</value>
+  </data>
+  <data name="S9 Gremory Minutes Left" xml:space="preserve">
+    <value>Còn %d phút</value>
+  </data>
+  <data name="S9 Gremory Bound" xml:space="preserve">
+    <value>Khoá</value>
+  </data>
+  <data name="S9 Matching Title" xml:space="preserve">
+    <value>Tìm Nhóm / Bang Hội</value>
+  </data>
+  <data name="S9 Matching Party Tab" xml:space="preserve">
+    <value>Tìm Nhóm</value>
+  </data>
+  <data name="S9 Matching Guild Tab" xml:space="preserve">
+    <value>Tìm Bang Hội</value>
+  </data>
+  <data name="S9 Search" xml:space="preserve">
+    <value>Tìm</value>
+  </data>
+  <data name="S9 Matching Search Label" xml:space="preserve">
+    <value>Tìm theo tiêu đề, chủ phòng hoặc bang:</value>
+  </data>
+  <data name="S9 Matching Listing Title Label" xml:space="preserve">
+    <value>Tiêu đề tin của bạn:</value>
+  </data>
+  <data name="S9 Matching Level Label" xml:space="preserve">
+    <value>Khoảng cấp:</value>
+  </data>
+  <data name="S9 Matching Post" xml:space="preserve">
+    <value>Đăng Tin</value>
+  </data>
+  <data name="S9 Matching Posted" xml:space="preserve">
+    <value>Tin của bạn đã được đăng.</value>
+  </data>
+  <data name="S9 Matching Own Listing" xml:space="preserve">
+    <value>Tin của bạn đang được đăng. Yêu cầu tham gia:</value>
+  </data>
+  <data name="S9 Matching Remove" xml:space="preserve">
+    <value>Gỡ tin của tôi</value>
+  </data>
+  <data name="S9 Matching No Requests" xml:space="preserve">
+    <value>Chưa có yêu cầu nào.</value>
+  </data>
+  <data name="S9 Matching Accept" xml:space="preserve">
+    <value>Nhận</value>
+  </data>
+  <data name="S9 Matching Decline" xml:space="preserve">
+    <value>Từ chối</value>
+  </data>
+  <data name="S9 Matching Yours" xml:space="preserve">
+    <value>Của bạn</value>
+  </data>
+  <data name="S9 Matching Cancel Request" xml:space="preserve">
+    <value>Hủy yêu cầu</value>
+  </data>
+  <data name="S9 Matching Join" xml:space="preserve">
+    <value>Xin tham gia</value>
+  </data>
+  <data name="S9 Matching Empty" xml:space="preserve">
+    <value>Chưa có tin tuyển nào phù hợp.</value>
+  </data>
+  <data name="S9 Store Search Title" xml:space="preserve">
+    <value>Tìm Cửa Hàng Cá Nhân</value>
+  </data>
+  <data name="S9 Store Search Intro" xml:space="preserve">
+    <value>Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.</value>
+  </data>
+  <data name="S9 Store Search Label" xml:space="preserve">
+    <value>Tên vật phẩm:</value>
+  </data>
+  <data name="S9 Store Search Too Short" xml:space="preserve">
+    <value>Nhập ít nhất 2 ký tự.</value>
+  </data>
+  <data name="S9 Store Search None" xml:space="preserve">
+    <value>Không có cửa hàng nào đang bán vật phẩm này.</value>
+  </data>
+  <data name="S9 Store Search Showing" xml:space="preserve">
+    <value>Hiện %d/%d. Hãy tìm cụ thể hơn để xem thêm.</value>
+  </data>
+  <data name="S9 Store Search Inspect" xml:space="preserve">
+    <value>Xem Hàng</value>
+  </data>
+  <data name="S9 Store Search Walk" xml:space="preserve">
+    <value>Đi đến để mua</value>
+  </data>
+  <data name="S9 Event Inventory Title" xml:space="preserve">
+    <value>Túi Sự Kiện &amp; MU Rummy</value>
+  </data>
+  <data name="S9 Event Inventory Section" xml:space="preserve">
+    <value>Túi Sự Kiện</value>
+  </data>
+  <data name="S9 Coming Soon" xml:space="preserve">
+    <value>Sắp ra mắt</value>
+  </data>
+  <data name="S9 Event Inventory Coming Soon" xml:space="preserve">
+    <value>Túi sự kiện chưa có trên máy chủ; vật phẩm sự kiện vào túi đồ.</value>
+  </data>
+  <data name="S9 Rummy Hint" xml:space="preserve">
+    <value>MU Rummy dùng lệnh /rummy của máy chủ, khi chủ máy chủ đã bật. Bài trên tay và điểm hiện trong khung chat.</value>
+  </data>
+  <data name="S9 Rummy Status" xml:space="preserve">
+    <value>Xem Trạng Thái</value>
+  </data>
+  <data name="S9 Rummy Combine" xml:space="preserve">
+    <value>Ghép Mảnh</value>
+  </data>
+  <data name="S9 Rummy Start" xml:space="preserve">
+    <value>Bắt Đầu Ván</value>
+  </data>
+  <data name="S9 Rummy Finish" xml:space="preserve">
+    <value>Kết Thúc &amp; Nhận</value>
+  </data>
+  <data name="S9 Rummy Select" xml:space="preserve">
+    <value>Chọn 3 ô bài (1-5) để ghép bộ:</value>
+  </data>
+  <data name="S9 Rummy Match" xml:space="preserve">
+    <value>Ghép 3 Lá Đã Chọn</value>
+  </data>
 </root>

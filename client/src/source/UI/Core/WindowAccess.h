@@ -17,6 +17,10 @@ void Hide(WindowId id);
 bool IsVisible(WindowId id);
 void HideAll();
 
+// The Season 9 server feature answers (Gremory Case, matching, store search): true when one of their windows took
+// the packet.
+bool HandleSeasonNineFeaturePacket(const unsigned char* data, int size);
+
 // The first element matching `selector` in a shown window's document, wherever its theme puts it;
 // null while the window is hidden or its document has no such element.
 Rml::Element* FindElement(WindowId id, const char* selector);

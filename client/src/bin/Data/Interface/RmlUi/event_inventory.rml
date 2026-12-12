@@ -15,6 +15,11 @@
 		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
 
 		<div class="s9-body">
+			<div class="s9-card s9-disabled-card">
+				<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{inventory_label}}</span></div>
+				<div class="s9-line"><span class="sharp-text s9-soon" data-style-font-size="text_px + 'px'">{{coming_soon_label}}</span></div>
+				<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{coming_soon_text}}</span></div>
+			</div>
 			<div class="s9-note">
 				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{hint_text}}</span>
 			</div>

@@ -20,6 +20,9 @@ struct EventInventoryRmlModel
     Rml::String title;
     Rml::String exitTooltip;
     Rml::String hintText;
+    Rml::String inventoryLabel;
+    Rml::String comingSoonLabel;
+    Rml::String comingSoonText;
     Rml::String btnStatusLabel;
     Rml::String btnCombineLabel;
     Rml::String btnStartLabel;

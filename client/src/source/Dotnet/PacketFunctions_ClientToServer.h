@@ -2666,4 +2666,45 @@ public:
     /// Causes reaction on server side: The server validates the session, collects safely under the player lock if requested and sends HnmoGiftBoxState.
     /// </remarks>
     void SendHnmoGiftBoxRequest(uint32_t requestId, const char16_t* json);
+
+    /// <summary>
+    /// Sends a HnmoGremoryCaseRequest to this connection.
+    /// </summary>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client when the Gremory Case window opens, and after a claim to refresh it.
+    /// Causes reaction on server side: The server loads the character's and the account's rewards of this Realm (expired ones are removed) and answers with HnmoGremoryCaseList (F5 62).
+    /// </remarks>
+    void SendHnmoGremoryCaseRequest();
+
+    /// <summary>
+    /// Sends a HnmoGremoryCaseClaim to this connection.
+    /// </summary>
+    /// <param name="rewardId">The reward's id: the 16 bytes of the 32 hex digits of the list's "id", in the order they are written.</param>
+    /// <param name="rewardIdByteLength">The length of <paramref name="rewardId"/> in bytes.
+    /// <param name="authCode">The reward's random auth code ("auth" of the list, 1 to 2147483647).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client when the player claims one reward of the Gremory Case window.
+    /// Causes reaction on server side: The server checks the reward (owner, Realm, expiry, auth code), the bag space and that the player isn't busy, then moves the item into the bag and consumes the reward in one database transaction. It answers with HnmoGremoryCaseClaimResult (F5 64) and a fresh HnmoGremoryCaseList (F5 62).
+    /// </remarks>
+    void SendHnmoGremoryCaseClaim(const BYTE* rewardId, uint32_t rewardIdByteLength, uint32_t authCode);
+
+    /// <summary>
+    /// Sends a HnmoMatchingCommand to this connection.
+    /// </summary>
+    /// <param name="json">Plain-ASCII JSON, at most 250 bytes: action (list, post, remove, join, cancel, applicants, accept, reject), kind (party or guild), and per action q (search text), title (at most 40 characters), minLevel, maxLevel, id (listing id) or name (applicant).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Party / Guild Matching window: search, post or remove a listing, ask to join, answer an applicant, cancel an application.
+    /// Causes reaction on server side: The server changes its in-memory listings (they are removed when the poster logs out and when the server restarts) and answers with HnmoMatchingState (F5 68). Players affected by the change get HnmoMatchingNotice (F5 69).
+    /// </remarks>
+    void SendHnmoMatchingCommand(const char16_t* json);
+
+    /// <summary>
+    /// Sends a HnmoStoreSearchRequest to this connection.
+    /// </summary>
+    /// <param name="query">The item name (or part of it) to search for, plain text, at most 40 characters.</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Personal Store Search window when the player searches.
+    /// Causes reaction on server side: The server searches the items of every open personal store on this server by item name (bound items are never listed) and answers with HnmoStoreSearchResult (F5 6B). Buying still means walking to the store.
+    /// </remarks>
+    void SendHnmoStoreSearchRequest(const char16_t* query);
 };

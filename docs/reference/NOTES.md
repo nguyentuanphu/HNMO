@@ -255,6 +255,23 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
   posts and joins: once per 3 seconds per player. A guild join or accept needs level 6, as a guild request by hand.
   A party listing shows the configured party size (`maxMembers`), not a fixed 5.
 
+## Facts checked 12 Dec 2026 (desktop client and the Season 9 server features, #570)
+
+- **C2 F5 62 has two meanings.** The server sends the skill cooldown snapshot (`SyncSkillCooldownsPlugIn`,
+  `{"c":[[skill,remainingMs,totalMs],...]}`) and the Gremory Case list (`{"ok":...,"rewards":[...]}`) with the same
+  header. A client must tell them apart by the JSON: the desktop's `ClassifyF5` takes a JSON object with `ok` or
+  `rewards` as the list and anything else as the snapshot. The web Gremory window reads every F5 62 as a list, so a
+  snapshot sets its "could not be loaded" status until the next list (the next open asks again).
+- The server writes these JSON answers with System.Text.Json's default encoder: non-ASCII text (Vietnamese messages,
+  `sourceVi`) arrives as `\uXXXX` escapes. Matching and store search use camelCase names and write `null` for an
+  absent `error`, `message`, `myListingId`, `myApplication` and `guild`.
+- The desktop sends F5 61/63/67/6A as raw C1 bytes through `Connection::Send` (the managed side sets the length
+  byte), so the bytes on the wire are the ones its unit tests check; the build also regenerates the
+  `SendHnmoGremoryCase*`, `SendHnmoMatchingCommand` and `SendHnmoStoreSearchRequest` bindings. Claim: `C1 18 F5 63`, the 16 bytes of the
+  id's 32 hex digits in written order, then the auth code little-endian (`GameLogic/SeasonNine/S9ServerFeatures`).
+- Desktop keys on a Season 9 Realm: Alt+K Gremory Case, Alt+L Party / Guild Matching, Alt+S Personal Store Search,
+  Alt+E Event Inventory & MU Rummy (the event inventory part is "Coming soon": the server has none).
+
 ## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
 
 Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-feature-gap.csv`. Names below have the vendor prefix stripped.

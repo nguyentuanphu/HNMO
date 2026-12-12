@@ -15,24 +15,35 @@
 		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
 
 		<div class="s9-body">
+			<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{search_label}}</span></div>
+			<input type="text" maxlength="40" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
 			<div class="s9-btn-row">
-				<div class="s9-btn" data-event-click="store_search_refresh">
-					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{refresh_label}}</span>
+				<div class="s9-btn" data-event-click="store_search_go">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{search_button}}</span>
 				</div>
 			</div>
-			<input type="text" class="text-field sharp-text s9-input" data-value="query" data-style-font-size="text_px + 'px'"/>
-			<div class="s9-note" data-if="stores.size == 0">
+			<div class="s9-note" data-if="status_text != ''">
+				<span class="sharp-text s9-error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
+			</div>
+			<div class="s9-note" data-if="!searched">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{intro_text}}</span>
+			</div>
+			<div class="s9-note" data-if="searched && results.size == 0">
 				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
 			</div>
+			<div class="s9-line" data-if="more_text != ''">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{more_text}}</span>
+			</div>
 			<div class="s9-list scroll-pane">
-				<div class="s9-row" data-for="s : stores">
-					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{s.title}}</span></div>
-					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{s.seller}}</span></div>
-					<div class="s9-btn-row">
-						<div class="s9-btn" data-event-click="store_search_open(s.player_key)">
+				<div class="s9-row" data-for="s : results">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-class-s9-excellent="s.excellent" data-style-font-size="text_px + 'px'">{{s.name}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{s.where}}</span></div>
+					<div class="s9-btn-row" data-if="s.nearby">
+						<div class="s9-btn" data-event-click="store_search_open(s.seller_id)">
 							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{inspect_label}}</span>
 						</div>
 					</div>
+					<div class="s9-line" data-if="!s.nearby"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{walk_label}}</span></div>
 				</div>
 			</div>
 		</div>
