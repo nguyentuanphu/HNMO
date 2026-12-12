@@ -36,6 +36,9 @@ public partial class EscrowContracts : ComponentBase
     private List<EscrowOwedDelivery> _stuckBound = [];
     private List<EscrowContract> _boundAlerts = [];
     private List<EscrowOwedDelivery> _frozenBound = [];
+    private IReadOnlySet<string> _payoutBeingClaimed = new HashSet<string>();
+    private string _confirmReturnId = string.Empty;
+    private string _confirmReturnLogin = string.Empty;
     private TradeCreditReconciliationReport? _tcReconciliation;
     private string _bannedItemsText = string.Empty;
     private string _adminReason = string.Empty;
@@ -101,7 +104,8 @@ public partial class EscrowContracts : ComponentBase
         "CompletionRefused" => L("A completion paid outside the game (Direct or host VND, or an admin award) was refused: an item is bound now. Refund the buyer by hand, then cancel the contract (the goods go back to the seller).", "Một lần hoàn tất thanh toán ngoài game (VND trực tiếp hoặc qua chủ server, hoặc admin xử lý) đã bị từ chối: vật phẩm đã bị khóa. Hãy hoàn tiền cho người mua thủ công rồi hủy hợp đồng (hàng trả về người bán)."),
         "CoinPrice" => L("Paid in coins, which the seller got at the accept: nothing was refunded. Settle the coins by hand, then return the goods or release the payout.", "Thanh toán bằng coin, người bán đã nhận khi chấp nhận: chưa hoàn gì. Hãy xử lý coin thủ công, rồi trả hàng hoặc giải phóng tiền."),
         "OffPlatformPrice" => L("Paid with Trade Credit or VND, which can't be refunded in game: nothing was refunded. Settle it by hand.", "Thanh toán bằng Trade Credit hoặc VND, không hoàn được trong game: chưa hoàn gì. Hãy xử lý thủ công."),
-        "PartlyDelivered" => L("Part of the goods was given already, so the sale can't be undone whole: nothing was refunded. Settle it by hand.", "Một phần hàng đã được giao nên không hủy trọn giao dịch được: chưa hoàn gì. Hãy xử lý thủ công."),
+        "PartlyDelivered" => L("Part of the goods was given already: nothing was refunded. Settle it by hand.", "Một phần hàng đã được giao: chưa hoàn gì. Hãy xử lý thủ công."),
+        "BoundAfterSale" => L("An item was bound after the sale: the goods and the seller's payout are frozen and nothing was refunded. Refund the buyer by hand and return the goods to the seller, or release the payout to the seller.", "Vật phẩm bị khóa sau khi bán: hàng và tiền của người bán bị giữ, chưa hoàn gì. Hãy hoàn tiền cho người mua thủ công và trả hàng cho người bán, hoặc giải phóng tiền cho người bán."),
         "PayoutClaimed" => L("The seller had claimed the payout already: nothing was refunded. Settle it by hand.", "Người bán đã nhận tiền: chưa hoàn gì. Hãy xử lý thủ công."),
         "BoundDuringClaim" => L("An item was bound while the goods were being given; the rest is frozen and nothing was refunded. Settle it by hand.", "Vật phẩm bị khóa trong lúc giao hàng; phần còn lại bị giữ và chưa hoàn gì. Hãy xử lý thủ công."),
         _ => code,
@@ -168,6 +172,7 @@ public partial class EscrowContracts : ComponentBase
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
             this._stuckBound = engine.PeekStuckBoundItems().ToList();
             this._frozenBound = engine.PeekFrozenBoundDeliveries().ToList();
+            this._payoutBeingClaimed = engine.ContractsWithPayoutBeingClaimed();
             var frozenContracts = this._frozenBound.Select(f => f.ContractId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             this._boundAlerts = engine.Store.Read(d => d.Contracts
                 .Where(x => x.BoundAlertCode.Length > 0 && (x.BoundAlertSettledAtUtc is null || frozenContracts.Contains(x.ContractId)))
@@ -337,7 +342,13 @@ public partial class EscrowContracts : ComponentBase
         }
     }
 
-    private async Task ReturnFrozenGoodsAsync(EscrowOwedDelivery frozen)
+    private void CancelReturnConfirmation()
+    {
+        this._confirmReturnId = string.Empty;
+        this._confirmReturnLogin = string.Empty;
+    }
+
+    private async Task ReturnFrozenGoodsAsync(EscrowOwedDelivery frozen, bool confirmed)
     {
         var holderId = frozen.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
         var login = await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, holderId).ConfigureAwait(true);
@@ -347,6 +358,18 @@ public partial class EscrowContracts : ComponentBase
             return;
         }
 
+        // Round 8: the account also has the payout (by its own claim; the alert is settled, or the return is refused): the
+        // admin confirms first, and the activity log says so.
+        var claimedBy = this._boundAlerts.FirstOrDefault(c => string.Equals(c.ContractId, frozen.ContractId, StringComparison.OrdinalIgnoreCase))?.BoundPayoutClaimedBy ?? string.Empty;
+        var alsoHasPayout = string.Equals(claimedBy, login, StringComparison.OrdinalIgnoreCase);
+        if (alsoHasPayout && !confirmed)
+        {
+            this._confirmReturnId = frozen.DeliveryId;
+            this._confirmReturnLogin = login;
+            return;
+        }
+
+        this.CancelReturnConfirmation();
         if (this.ResolveEngine().ReturnFrozenGoods(frozen.DeliveryId, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
             this.ToastService.ShowError(RefusalText(returned));
@@ -354,8 +377,10 @@ public partial class EscrowContracts : ComponentBase
         }
 
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
-        this.Logger.LogWarning("Escrow: admin {Admin} returned the frozen goods of {DeliveryId} (contract {ContractId}) to {Login}.", admin, frozen.DeliveryId, frozen.ContractId, login);
-        RecordBoundAction(admin, login, $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}.");
+        this.Logger.LogWarning("Escrow: admin {Admin} returned the frozen goods of {DeliveryId} (contract {ContractId}) to {Login}{AlsoPayout}.", admin, frozen.DeliveryId, frozen.ContractId, login, alsoHasPayout ? ", who also has the payout (confirmed)" : string.Empty);
+        RecordBoundAction(admin, login, alsoHasPayout
+            ? $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
+            : $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}.");
         this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
         await this.LoadAsync().ConfigureAwait(true);
     }

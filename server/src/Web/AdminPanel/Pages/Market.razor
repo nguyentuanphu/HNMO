@@ -160,7 +160,11 @@ else
                             @L("Seller", "Người bán"): <strong>@(string.IsNullOrEmpty(alert.SellerLogin) ? "?" : alert.SellerLogin)</strong> ·
                             @L("Paid", "Đã trả"): <strong>@(alert.Currency is null ? L("unknown", "không rõ") : $"{alert.Amount:N0} {alert.Currency}")</strong> ·
                             @SydneyTime(alert.AtUtc)
-                            @if (alert.PayoutClaimedBy.Length > 0)
+                            @if (alert.PayoutClaimedBy.Length > 0 && this._payoutBeingClaimed.Contains(alert.ListingId))
+                            {
+                                <span class="badge text-bg-warning ms-1" data-payout-claim="in-progress">@L($"Payout claimed by the seller {alert.PayoutClaimedBy} (may still be in progress)", $"Người bán {alert.PayoutClaimedBy} đã nhận tiền (có thể vẫn đang xử lý)")</span>
+                            }
+                            else if (alert.PayoutClaimedBy.Length > 0)
                             {
                                 <span class="badge text-bg-warning ms-1">@L($"Payout already paid to {alert.PayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.PayoutClaimedBy} qua lượt nhận")</span>
                             }
@@ -173,7 +177,15 @@ else
                         {
                             <div class="small ms-3">
                                 <span>@L("Frozen item", "Vật phẩm bị giữ"): @frozen.Item.NameEn</span>
-                                <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(frozen.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnAlertItemAsync(alert)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(frozen.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnAlertItemAsync(alert, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                @if (this._confirmReturnId == alert.Id)
+                                {
+                                    <div class="alert alert-warning small mt-1 mb-0 py-1" data-market-confirm-return="@alert.Id">
+                                        @L($"{this._confirmReturnLogin} also has the payout of this sale (by their own claim). Give them the item as well?", $"{this._confirmReturnLogin} cũng đã nhận tiền của giao dịch này (qua lượt nhận). Vẫn trả vật phẩm cho tài khoản này?")
+                                        <button type="button" class="btn btn-sm btn-danger ms-2" @onclick="() => this.ReturnAlertItemAsync(alert, true)">@L("Return anyway", "Vẫn trả về")</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @onclick="this.CancelReturnConfirmation">@L("Cancel", "Hủy")</button>
+                                    </div>
+                                }
                             </div>
                         }
                         @if (alert.FrozenPayout is { } payout)

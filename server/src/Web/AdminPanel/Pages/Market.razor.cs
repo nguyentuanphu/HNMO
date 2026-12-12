@@ -31,6 +31,9 @@ public partial class Market : ComponentBase
     private List<MarketAuditEntry> _audit = [];
     private List<MarketPendingDelivery> _stuck = [];
     private List<MarketBoundAlert> _boundAlerts = [];
+    private HashSet<string> _payoutBeingClaimed = new(StringComparer.Ordinal);
+    private string _confirmReturnId = string.Empty;
+    private string _confirmReturnLogin = string.Empty;
 
     [CascadingParameter]
     private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthenticationState { get; set; }
@@ -80,6 +83,7 @@ public partial class Market : ComponentBase
         "CoinPrice" => L("Paid in coins, which the seller got at the buy: nothing was refunded. Settle the coins by hand, then return the item.", "Thanh toán bằng coin, người bán đã nhận khi mua: chưa hoàn gì. Hãy xử lý coin thủ công, rồi trả vật phẩm."),
         "PayoutClaimed" => L("The seller had claimed the Zen already: nothing was refunded. Settle it by hand.", "Người bán đã nhận Zen: chưa hoàn gì. Hãy xử lý thủ công."),
         "NoPaymentFound" => L("The payment of this sale wasn't found: nothing was refunded. Check the audit log and settle it by hand.", "Không tìm thấy khoản thanh toán: chưa hoàn gì. Hãy xem nhật ký và xử lý thủ công."),
+        "BoundAfterSale" => L("The item was bound after the sale: the item and the seller's Zen are frozen and nothing was refunded. Refund the buyer by hand and return the item to the seller, or release the Zen to the seller.", "Vật phẩm bị khóa sau khi bán: vật phẩm và Zen của người bán bị giữ, chưa hoàn gì. Hãy hoàn tiền cho người mua thủ công và trả vật phẩm cho người bán, hoặc giải phóng Zen cho người bán."),
         "NoHolder" => L("No account is recorded to give the item back to: nothing was refunded. Settle it by hand.", "Không có tài khoản để trả vật phẩm: chưa hoàn gì. Hãy xử lý thủ công."),
         _ => code,
     };
@@ -125,6 +129,12 @@ public partial class Market : ComponentBase
                 .OrderBy(a => a.SettledAtUtc is not null)
                 .ThenByDescending(a => a.AtUtc)
                 .ToList());
+
+            // A seller payout marked by a claim: it may still be being paid.
+            this._payoutBeingClaimed = store.Read(d => d.PendingZen
+                .Where(z => z.ClaimId.Length > 0 && z.Id.StartsWith("zen:", StringComparison.Ordinal))
+                .Select(z => z.Id["zen:".Length..])
+                .ToHashSet(StringComparer.Ordinal));
             this._listings = snapshot.Item1;
             this._audit = snapshot.Item2;
             this._stuck = snapshot.Item3;
@@ -180,7 +190,13 @@ public partial class Market : ComponentBase
         }
     }
 
-    private async Task ReturnAlertItemAsync(MarketBoundAlert alert)
+    private void CancelReturnConfirmation()
+    {
+        this._confirmReturnId = string.Empty;
+        this._confirmReturnLogin = string.Empty;
+    }
+
+    private async Task ReturnAlertItemAsync(MarketBoundAlert alert, bool confirmed)
     {
         if (this._configuration is not { } c || alert.Delivery is not { } delivery)
         {
@@ -194,6 +210,17 @@ public partial class Market : ComponentBase
             return;
         }
 
+        // Round 8: the account also has the payout (by its own claim; the alert is settled, or the return is refused): the
+        // admin confirms first, and the activity log says so.
+        var alsoHasPayout = string.Equals(alert.PayoutClaimedBy, login, StringComparison.OrdinalIgnoreCase);
+        if (alsoHasPayout && !confirmed)
+        {
+            this._confirmReturnId = alert.Id;
+            this._confirmReturnLogin = login;
+            return;
+        }
+
+        this.CancelReturnConfirmation();
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
         if (engine.ReturnBoundAlertItem(alert.Id, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
         {
@@ -202,8 +229,10 @@ public partial class Market : ComponentBase
         }
 
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
-        this.Logger.LogWarning("Item Market: admin {Admin} returned the frozen item of {AlertId} (listing {ListingId}) to {Login}.", admin, alert.Id, alert.ListingId, login);
-        RecordBoundAction(admin, login, $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
+        this.Logger.LogWarning("Item Market: admin {Admin} returned the frozen item of {AlertId} (listing {ListingId}) to {Login}{AlsoPayout}.", admin, alert.Id, alert.ListingId, login, alsoHasPayout ? ", who also has the payout (confirmed)" : string.Empty);
+        RecordBoundAction(admin, login, alsoHasPayout
+            ? $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
+            : $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
         this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
         await this.LoadAsync().ConfigureAwait(true);
     }

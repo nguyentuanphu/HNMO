@@ -40,7 +40,11 @@ else if (this._configuration is { } c)
                             @L("Seller", "Người bán"): <strong>@alert.SellerLogin</strong> ·
                             @L("Paid", "Đã trả"): <strong>@((alert.BuyerTotalDebit > 0 ? alert.BuyerTotalDebit : alert.PriceAmount).ToString("N0")) @alert.PriceCurrency</strong> ·
                             @L("Seller's share", "Phần người bán"): @alert.NetSellerProceeds.ToString("N0")
-                            @if (alert.BoundPayoutClaimedBy.Length > 0)
+                            @if (alert.BoundPayoutClaimedBy.Length > 0 && this._payoutBeingClaimed.Contains(alert.ContractId))
+                            {
+                                <span class="badge text-bg-warning ms-1" data-payout-claim="in-progress">@L($"Payout claimed by the seller {alert.BoundPayoutClaimedBy} (may still be in progress)", $"Người bán {alert.BoundPayoutClaimedBy} đã nhận tiền (có thể vẫn đang xử lý)")</span>
+                            }
+                            else if (alert.BoundPayoutClaimedBy.Length > 0)
                             {
                                 <span class="badge text-bg-warning ms-1">@L($"Payout already paid to {alert.BoundPayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.BoundPayoutClaimedBy} qua lượt nhận")</span>
                             }
@@ -55,7 +59,15 @@ else if (this._configuration is { } c)
                                 @if (frozen.Items.Count > 0)
                                 {
                                     <span>@L("Frozen goods", "Hàng bị giữ"): @string.Join(", ", frozen.Items.Select(i => i.NameEn)) @(frozen.Zen > 0 ? $"+ {frozen.Zen:N0} Zen" : string.Empty)</span>
-                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (F9).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (F9).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    @if (this._confirmReturnId == frozen.DeliveryId)
+                                    {
+                                        <div class="alert alert-warning small mt-1 mb-0 py-1" data-escrow-confirm-return="@frozen.DeliveryId">
+                                            @L($"{this._confirmReturnLogin} also has the payout of this sale (by their own claim). Give them the goods as well?", $"{this._confirmReturnLogin} cũng đã nhận tiền của giao dịch này (qua lượt nhận). Vẫn trả hàng cho tài khoản này?")
+                                            <button type="button" class="btn btn-sm btn-danger ms-2" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, true)">@L("Return anyway", "Vẫn trả về")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @onclick="this.CancelReturnConfirmation">@L("Cancel", "Hủy")</button>
+                                        </div>
+                                    }
                                 }
                                 else
                                 {
