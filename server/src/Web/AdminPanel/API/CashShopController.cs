@@ -100,10 +100,26 @@ public class CashShopController : ControllerBase
         var coinType = request.CoinType!.Value;
 
         var clientName = this.User?.Identity?.Name;
+        if (amount > 0)
+        {
+            // K3: giving coins is for the host or an admin (or API key) the host delegated, with a reason.
+            try
+            {
+                var caller = await this._executor.RequireAsync(AdminRoles.CashShop, cancellationToken).ConfigureAwait(false);
+                await this._executor.Gifts.AuthorizeAsync(caller, request.Reason, 0, amount, cancellationToken).ConfigureAwait(false);
+            }
+            catch (AdminOperationException ex)
+            {
+                return ex.Kind == AdminOperationErrorKind.InvalidInput
+                    ? this.BadRequest(new ProblemDetails { Title = ex.Message })
+                    : this.StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = ex.Message });
+            }
+        }
+
         var result = await this._executor.ExecuteAsync(
             AdminRoles.CashShop,
             "cashshop_grant",
-            new { loginName, coinType = coinType.ToString(), amount, request.Reason, request.Reference },
+            new { loginName, coinType = coinType.ToString(), amount, request.Reason, request.Reference, itemCount = 0, coinCount = Math.Max(0, amount) },
             async actor =>
             {
                 var (grantStatus, createdGrant) = await this._coinService.GrantAsync(loginName, coinType, amount, request.Reason, request.Reference, actor.Name, cancellationToken).ConfigureAwait(false);

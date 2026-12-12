@@ -190,6 +190,17 @@ public sealed class MarketPlugIn :
             return;
         }
 
+        if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+        {
+            await this.NotifyAsync(
+                player,
+                "BoundGiftItem",
+                "Bound gift items cannot be listed on the market.",
+                "Vật phẩm quà tặng đã khóa không thể rao bán trên chợ.").ConfigureAwait(false);
+            await this.SendStateAsync(player, true).ConfigureAwait(false);
+            return;
+        }
+
         if (AccountSafetyPlugIn.Get(player.GameContext) is { } safety && await safety.RefuseLockedItemAsync(player, item).ConfigureAwait(false))
         {
             await this.SendStateAsync(player, true).ConfigureAwait(false);

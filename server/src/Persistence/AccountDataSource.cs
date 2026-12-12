@@ -27,6 +27,7 @@ public sealed class AccountDataSource : DataSourceBase<Account>
         { typeof(SkillEntry), a => a.Characters.SelectMany(c => c.LearnedSkills) },
         { typeof(CharacterQuestState), a => a.Characters.SelectMany(c => c.QuestStates) },
         { typeof(QuestMonsterKillRequirementState), a => a.Characters.SelectMany(c => c.QuestStates).SelectMany(q => q.RequirementStates) },
+        { typeof(CharacterTimedEffect), a => a.Characters.SelectMany(c => c.TimedEffects) },
     }.AsReadOnly();
 
     private readonly IDataSource<GameConfiguration> _gameConfigurationSource;

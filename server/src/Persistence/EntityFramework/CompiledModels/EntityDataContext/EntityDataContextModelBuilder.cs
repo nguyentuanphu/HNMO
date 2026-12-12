@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
     public partial class EntityDataContextModel
     {
         private EntityDataContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("075c1dc4-b15f-400b-88fe-b82fde54411d"), entityTypeCount: 131)
+            : base(skipDetectChanges: false, modelId: new Guid("d678e8fd-c0ec-4afe-967c-21c24f9e3723"), entityTypeCount: 132)
         {
         }
 
@@ -49,6 +49,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
             var characterClass = CharacterClassEntityType.Create(this);
             var characterDropItemGroup = CharacterDropItemGroupEntityType.Create(this);
             var characterQuestState = CharacterQuestStateEntityType.Create(this);
+            var characterTimedEffect = CharacterTimedEffectEntityType.Create(this);
             var chatServerDefinition = ChatServerDefinitionEntityType.Create(this);
             var chatServerEndpoint = ChatServerEndpointEntityType.Create(this);
             var combinationBonusRequirement = CombinationBonusRequirementEntityType.Create(this);
@@ -218,6 +219,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
             CharacterQuestStateEntityType.CreateForeignKey1(characterQuestState, questDefinition);
             CharacterQuestStateEntityType.CreateForeignKey2(characterQuestState, character);
             CharacterQuestStateEntityType.CreateForeignKey3(characterQuestState, questDefinition);
+            CharacterTimedEffectEntityType.CreateForeignKey1(characterTimedEffect, character);
             ChatServerEndpointEntityType.CreateForeignKey1(chatServerEndpoint, chatServerDefinition);
             ChatServerEndpointEntityType.CreateForeignKey2(chatServerEndpoint, gameClientDefinition);
             CombinationBonusRequirementEntityType.CreateForeignKey1(combinationBonusRequirement, itemOptionCombinationBonus);
@@ -439,6 +441,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.ForEntityDataContext
             CharacterClassEntityType.CreateAnnotations(characterClass);
             CharacterDropItemGroupEntityType.CreateAnnotations(characterDropItemGroup);
             CharacterQuestStateEntityType.CreateAnnotations(characterQuestState);
+            CharacterTimedEffectEntityType.CreateAnnotations(characterTimedEffect);
             ChatServerDefinitionEntityType.CreateAnnotations(chatServerDefinition);
             ChatServerEndpointEntityType.CreateAnnotations(chatServerEndpoint);
             CombinationBonusRequirementEntityType.CreateAnnotations(combinationBonusRequirement);

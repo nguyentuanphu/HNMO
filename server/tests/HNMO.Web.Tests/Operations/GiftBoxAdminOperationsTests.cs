@@ -34,6 +34,10 @@ public class GiftBoxAdminOperationsTests
     private bool _rejectRequested;
     private bool _rejectQueued;
 
+    /// <summary>Makes the shared test admin the host again.</summary>
+    [TearDown]
+    public void RestoreHost() => K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
+
     /// <summary>Creates isolated accounts, real confirmation/audit services and a controllable activity sink.</summary>
     /// <returns>The setup task.</returns>
     [SetUp]
@@ -52,6 +56,7 @@ public class GiftBoxAdminOperationsTests
         this._rows = new();
         this._audit = new();
         this._actor = new("host-id", "Host", "panel", [AdminRoles.Administrator]);
+        K3TestHostSetup.UseHost("Host");
         this._activities.Clear();
         this._rejectRequested = false;
         this._rejectQueued = false;

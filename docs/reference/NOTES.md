@@ -1,4 +1,4 @@
-# HNMO local reference (owner's PC, outside every repo)
+﻿# HNMO local reference (owner's PC, outside every repo)
 
 What local Claude checked in the desktop client data and in the server, so it isn't read again.
 Times are Sydney. The owner approved this folder for the repo on 4 Dec 2026 (docs/reference); still never name the client packs' vendor in anything pushed.
@@ -204,3 +204,106 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
 **`deferred_tcp_pipe` on this PC (late 4 Dec 2026):** it failed three times in a row, also run alone, with SocketException 10054 in `ServerCloseEndsInput`. It also logs "this computer loses the FIN of a half-closed loopback connection … (a network filter)". Earlier the same day it passed when run alone. No branch had changed `client/ClientLibrary` or `client/tests/network`, so treat it as this machine's network stack (VPN or filter), not as a code failure.
 
 **Web unit tests on a Windows checkout:** `launchers.test.mjs` fails because "macOS .command file must use LF line endings". The cause is the checkout's line endings (core.autocrlf), not the code.
+
+## Facts checked 12 Dec 2026 (Season 9 Gremory Case on the server)
+
+- HNMO's own packets (not the reference client's codes): C1 F5 61 asks for the list, C2 F5 62 answers (JSON, at most
+  50 per view), C1 F5 63 claims (16 bytes of the reward id in the order of its 32 hex digits, then a 32-bit
+  little-endian auth code), C2 F5 64 answers the claim, C2 F5 66 says a reward landed. F5 65 is kept free.
+- Storage numbers follow the reference model: account = 1, character = 2. A character sees the account storage and
+  its own character storage; at most 50 per view, the 51st reward removes the oldest of that view.
+- Rewards live in the Realm's own game database (asset operation rows of kind `gremory-case`), so the Season 6.3
+  and Season 9 Realms never see each other's rewards; each row also names its Realm and a row of another Realm is
+  "not found" (in-memory and PostgreSQL tests).
+- A claim takes the reward and saves the bag in one database transaction, under a fixed claim id: a double click,
+  two sessions at once, a reconnect and a restart give the item once (PostgreSQL tests, 12 Dec). A full bag, a busy
+  player (dead, NPC window, own store open) and a failed save leave the reward waiting.
+- Claim errors: notLoaded, notFound, gone, noSpace, busy (the reference's five) and saveFailed (HNMO's own).
+- Season 9 only: a mini game item reward (Blood Castle, Devil Square, Chaos Castle, Illusion Temple, other mini games)
+  which doesn't fit the bag goes to the character's case instead of being dropped on the ground. Item drop rewards
+  and the other owed-reward queues are unchanged.
+- Owner decisions 12 Dec 2026, built and tested the same day:
+  - The days an event reward waits are a host setting (`GremoryEventRewardDays`, 1-365, default 7), set on the admin
+    panel's Gremory Case page by the host or a gift delegate, audited as `gremory_case_settings_save`.
+  - Over 50 in a view: the oldest goes (as in the reference), but only after the new reward was written; the player
+    gets an F5 66 notice (`event: removed`) naming what went, and the admin give review names it first.
+  - Deleting a character removes its character-storage rewards (as in the reference); account rewards stay.
+- A reward's payload hash covers its id, storage, character, item, bound choice and source: the same id with another
+  payload is a conflict, never a second "added". An add whose answer is lost reads its receipt; if the database can't
+  tell, it is "uncertain", the mini game reward is not dropped as well, and the log tells the host.
+- A claim whose outcome nobody can read takes the item out of the bag in memory without deleting it, so no later save
+  writes it; the reward is claimable once again only if the claim did not go through.
+- A PostgreSQL cluster made by `initdb` on Windows without `-E UTF8` uses WIN1252; the Version 0.75 data then fails
+  with 22P05 on Vietnamese text. Test databases are made with `ENCODING 'UTF8' ... TEMPLATE template0`.
+
+## Facts checked 12 Dec 2026 (Season 9 matching and store search on the server)
+
+- Party/Guild matching: C1 F5 67 carries a JSON command (at most 250 bytes UTF-8: action list, post, remove, join,
+  cancel, applicants, accept, reject; kind party or guild; q, title (40 characters), minLevel, maxLevel, id, name).
+  The server answers with C2 F5 68 (the board for this player: listings (at most 50), own listing, own request,
+  applicants) and tells the other player with C2 F5 69 (event applied, accepted, rejected, removed).
+- The listings live only in the game server's memory: one per player and kind, gone at logout, character selection
+  and restart. Party: the poster is the party master or has no party; an accept makes the party (or adds to it) with
+  the same checks as a party request (Gens rule, events without parties, full party). Guild: only a guild master
+  posts; an accept adds the member through the guild server.
+- Personal Store search: C1 F5 6A (text, 2-40 characters) → C2 F5 6B (at most 50 results, total, truncated). It
+  searches the English and Vietnamese item names of every open personal store on the game server at that moment;
+  items without a price and bound (K3) items never appear. Buying still means walking to the store; the web window
+  offers "Inspect" only for a store in view.
+- Load limits (review of 12 Dec): the name is checked before the bound tag (which may ask the database); one search
+  looks at no more than 5000 store items (the answer says `partial`); a player searches once per 2 seconds. Matching
+  posts and joins: once per 3 seconds per player. A guild join or accept needs level 6, as a guild request by hand.
+  A party listing shows the configured party size (`maxMembers`), not a fixed 5.
+
+## Facts checked 12 Dec 2026 (suite SQL scripts, S9 and S6.3)
+
+Full audit: `docs/audit/s9-sql-feature-gap.md` and `docs/audit/data/s9-sql-feature-gap.csv`. Names below have the vendor prefix stripped.
+
+**Object counts:** S9 367 (main 251, battle database 69, events 19, ranking 26, class-unlock triggers 2); S6.3 288 (main 231, accounts database 10, events 19, ranking 26, triggers 2). No SQL Agent jobs in either suite. The events, ranking and trigger scripts are the same in both.
+
+**Gremory Case (`GremoryCase` table; `GremoryCase_AddItem`, `_GetItemList`, `_CheckUseItem`, `_DeleteItem`):**
+- One row per reward: account, character (null = account-wide), storage type (1 = account-wide, 2 = character), reward source, item fields (id, level, durability, 3 option bytes, excellent, set, socket count, main attribute, Muun evolution type and index), received date and expire date.
+- A reward is identified by item id + a per-storage GUID (the lowest free number in that character's view) + a random 31-bit auth code (1..1,999,999,999, unique in the table).
+- The claim checks those three, then deletes the row. The SQL never checks expiry.
+- A character sees its own rows plus the account rows.
+- 50 rewards per view; adding one more first deletes the oldest by received date.
+- HNMO has no such storage. The web Alt+K window is never filled (`setItems` has no caller).
+
+**Party and guild matching:** in both suites, not only S9. Party-matching listings (and applicants) are deleted when the server starts (a no-argument procedure empties both tables). One listing per leader, one post per guild; an applicant waits on one listing or one guild at a time; joinable = level fits, class fits, fewer than 5 members, no password, same gens. HNMO has no server side; the web window's Post only makes a local listing and says "Posted" (a false success).
+
+**Timed buffs:** the suites keep buff expiry per character, so seals and elixirs survive logout (see the correction below: it's `PeriodItemInfo`, not `PeriodBuffInfo`). HNMO kept active effects only in memory and cleared them when the player left the world (`Player.cs:1484`); elixirs last 10 days. Confirmed on PostgreSQL on 12 Dec 2026 and fixed in `fix/timed-buffs-relog`.
+
+**Other facts:**
+- Event inventory: a 1024-byte blob per character; HNMO has none (event items go to the bag).
+- NPC buy-back (S9 only): 5 slots per character, kept 24 h, rebuy at 110 %.
+- Chaos Castle Final gates: round type 1 needs rank 20 or better, type 2 rank 10 or better. Devil Square Final (pairs): type 2 rank 40 or better, type 3 rank 10 or better.
+- Blood Castle and Illusion Temple: 6 entries per character per day in the ranking database; the SQL never resets the count.
+- Battle Core (S9): at most 2 registered characters per account, rejoin blocked 180 s after a cancel.
+- Pentagram rows: position 0 = character, any other position = account-wide.
+- Arca Battle and Chaos Castle Survival now exist in HNMO (S9 events plug-in); `docs/audit/data/s9/diff-events-all.txt` still lists them as missing.
+
+## Facts checked 12 Dec 2026 (starter kit weapons, K2)
+
+Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the same results). Stats of a new character (level 1): Dark Wizard 18/18/15/30, Dark Knight 28/20/25/10, Fairy Elf 22/25/20/15, Magic Gladiator 26/26/26/26, Dark Lord 26/20/20/15 + 25 command, Summoner 21/21/18/23, Rage Fighter 32/27/25/20 (strength/agility/vitality/energy).
+- Short Sword (0:1) with Luck: a new Dark Knight, Magic Gladiator and Dark Lord can equip it at +0 only; the Rage Fighter at +0 and +1. The Short Sword has no skill, so a row with Skill on is refused as "InvalidOptions".
+- Short Bow (4:0) with Luck and its skill: a new Fairy Elf can equip it at +0 only (+1 needs more).
+- Skull Staff (5:0) needs 27 strength at +0 and 30 at +1. A new Dark Wizard has 18, so no level fits.
+- **No weapon fits a new Dark Wizard.** The closest is the Small Axe (1:0) +0, which needs 21 strength (3 short), then the Short Sword +0 (25, 7 short), then the Small Axe +1 (26, 8 short) and the Skull Staff +0 (27, 9 short). A new Summoner can equip the Small Axe +0 only.
+- The default kit (owner decisions, 12 Dec 2026): every class gets a weapon with Luck. Short Sword +0 without a skill for the Dark Knight, Magic Gladiator, Dark Lord and Rage Fighter; Short Bow +0 with its skill and arrows for the Fairy Elf; Small Axe +0 for the Summoner. All of these fit a new character on the S6.3 and S9 data. The Dark Wizard gets the Skull Staff +0 as an approved exception (`StarterKitItem.StatsFirst`): it needs 9 more strength, about level 2. The admin panel reports this as information, not as a conflict.
+- Existing installs: the data update `StarterKitWeaponsDefaultsUpdatePlugIn` replaces only the weapon rows that still exactly equal the earlier +3 defaults, and adds the other classes' weapons only when the whole kit was still the earlier default kit.
+
+## Facts checked 12 Dec 2026 (timed buffs across logout)
+
+**Suites (S6.3 and S9 alike):**
+- Seals, scrolls and elixirs are period *items* of type 1: `PeriodItemInfo` (`PeriodItemInsertEx`). One effect per `EffectCategory` is active (a new one sets `UsedInfo = 0` on the old row); the expiry is the insert time + the duration, so the time runs on while the character is offline.
+- `PeriodBuffInfo` holds only the `<Period>` buffs of `BuffEffectManager.xml`: the elemental tower buffs 179-183 (604,800 s) and the resurrection penalty 184 (90 s).
+- Skill buffs are `<General>` buffs and aren't stored: they end at the logout.
+- `Items/ItemOptionManager.xml` (S9) gives the item effect times: elixirs 864,000 s (10 days); Jack O'Lantern and Cherry Blossom items, Seal of Healing/Divinity, Master seals, Scroll of Battle/Strength/Healing and the talismans 1,800 s; Seal of Ascension/Wealth/Sustenance/Mobility and Scroll of Quickness..Mana `Time="0"` (the time of the cash item).
+
+**HNMO:**
+- Before the fix (main 167ff9dcf), `TimedBuffRelogPostgreSqlTests` on PostgreSQL: an Elixir of Strength used through `ItemConsumeAction` was gone after `RemoveFromGameAsync` and a login, a Seal of Ascension was gone after a restart.
+- After the fix, effects marked `MagicEffect.KeepsAcrossLogout` (set by `ApplyMagicEffectConsumeHandlerPlugIn` and the onboarding buff) are saved in `data."CharacterTimedEffect"` (effect number, `ExpiresAtUtc`, value; migration `AddCharacterTimedEffects`) by every progress save and at the logout, and given back at login by `TimedEffectPersistence.RestoreAsync`.
+- A character loaded from PostgreSQL has its `DateTime` values as **local time** (`DateTimeKind.Local`): the account is read as JSON, with the offset of the database session's time zone. Convert with `ToUniversalTime()` before comparing with `DateTime.UtcNow`; without it the elixir came back 11 hours too long. This is safe in the repeated hour when the clocks go back: a local `DateTime` made from an instant keeps which occurrence it is, and `ToUniversalTime()` uses that. Tested with an end in that hour: `TimedBuffRelogPostgreSqlTests.AnEndInTheRepeatedHourOfTheFallBackIsReadExactlyAsync` (ignored when the local zone has no DST, as in CI). `TimeZoneInfo.ConvertTimeToUtc` of the same time with Kind Unspecified would be one hour off.
+- A `System.Threading.Timer` period is at most `int.MaxValue` ms (about 24.8 days). `MagicEffect` re-arms its timer for longer effects (since `fix/timed-buffs-relog`); before that, a longer duration was cut to `int.MaxValue` ms by the cast (in .NET 9 and later a double-to-int cast saturates), so the effect ended after 24.8 days while `TimeLeft` still showed more.
+- Running `dotnet ef` without the global tool, from `server/src/Persistence/EntityFramework`, after building `EntityFramework.DesignTime` without `-p:ci=true` (that switch skips the model generators): `dotnet exec --depsfile <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.deps.json --runtimeconfig <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.runtimeconfig.json --additionalprobingpath <NuGet packages folder> <NuGet packages folder>/microsoft.entityframeworkcore.tools/10.0.2/tools/net8.0/any/ef.dll migrations add <Name> --assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.dll --startup-assembly <DesignTime bin>/HNMO.Persistence.EntityFramework.DesignTime.dll --project-dir . --root-namespace HNMO.Persistence.EntityFramework --context EntityDataContext --output-dir Migrations`. `dbcontext optimize` runs the same way. The NuGet packages folder is the user's global packages folder (`dotnet nuget locals global-packages --list`).
+- A throwaway PostgreSQL cluster for tests must be made with `initdb -E UTF8 --locale=C`: the Windows default encoding (WIN1252) fails the data initialization with "character ... has no equivalent".

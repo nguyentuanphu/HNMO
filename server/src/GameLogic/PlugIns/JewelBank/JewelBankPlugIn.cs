@@ -449,6 +449,12 @@ public sealed class JewelBankPlugIn :
                     continue;
                 }
 
+                // Bound gift jewels stay in the bag: the bank balance can go into escrow, so it holds only free jewels.
+                if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+                {
+                    continue;
+                }
+
                 targets.Add((item, cfg));
             }
         }
@@ -467,6 +473,12 @@ public sealed class JewelBankPlugIn :
             if (safety is not null && await safety.RefuseLockedItemAsync(player, item).ConfigureAwait(false))
             {
                 await this.SendStateAsync(player, true).ConfigureAwait(false);
+                return;
+            }
+
+            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            {
+                await this.NotifyAsync(player, "BoundGiftItem", "Bound gift jewels cannot go into the Jewel Bank.", "Ngọc quà tặng đã khóa không thể gửi vào Ngân hàng ngọc.").ConfigureAwait(false);
                 return;
             }
 

@@ -52,6 +52,12 @@ public class SetMasterLevelChatCommandPlugIn : ChatCommandPlugInBase<SetMasterLe
             return;
         }
 
+        // K3: setting a master level is a set-type change: the host's game accounts only, and every use or refused use is logged.
+        if (!await GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter.Name, $"masterLevel={arguments.MasterLevel}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
+            return;
+        }
+
         await GameMasterActions.SetLevelAsync(targetPlayer, arguments.MasterLevel, true).ConfigureAwait(false);
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SetMasterLevelResult), arguments.MasterLevel).ConfigureAwait(false);
     }

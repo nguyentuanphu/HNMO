@@ -1,4 +1,4 @@
-﻿// <copyright file="SetStatChatCommandPlugIn.cs" company="HNMO">
+// <copyright file="SetStatChatCommandPlugIn.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -59,6 +59,12 @@ public class SetStatChatCommandPlugIn : ChatCommandPlugInBase<SetStatChatCommand
         if (attribute.MaximumValue < 0 || arguments.Amount > attribute.MaximumValue)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidStatValueRange), arguments.StatType, attribute.MaximumValue).ConfigureAwait(false);
+            return;
+        }
+
+        // K3: host only (these commands have no reason field), and every use or refused use is logged.
+        if (!await Administration.GmGiftCommandGate.AuthorizeAsync(player, Command, targetPlayer.SelectedCharacter?.Name ?? string.Empty, $"{arguments.StatType}={arguments.Amount}", reason: null, itemCount: 0, coinCount: 0, hostOnly: true).ConfigureAwait(false))
+        {
             return;
         }
 

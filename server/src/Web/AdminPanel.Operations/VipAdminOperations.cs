@@ -148,6 +148,12 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             throw new AdminOperationException("A configured VIP level, valid duration and bounded operational reason are required.", AdminOperationErrorKind.InvalidInput);
         }
 
+        // K3: VIP pays cash-shop coins every day, so granting it is a gift that only the host may give.
+        if (!remove)
+        {
+            await executor.Gifts.RequireHostAsync(actor, "grant VIP", cancellationToken).ConfigureAwait(false);
+        }
+
         var arguments = new { loginName = normalized, operationId, levelId = remove ? 0 : levelId, days = remove ? 0 : days, remove, reason = attribution.Reason };
         var operation = remove ? "vip_remove" : "vip_grant";
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
