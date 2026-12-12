@@ -440,3 +440,9 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   (before: a blocked cell); `ExitGateExtensionsTest` for the helper's cells, fallback and cache.
 - `missions-live.spec.ts` without its walk retry, against a fresh `-demo` server for each run (Windows, CI's setup with
   spare ports): 10 of 10 passed on the first try; the server logs of all 10 have no "while changing maps" line.
+
+## Facts checked 13 Dec 2026 (updater rollback: host secret and status)
+
+- `save/host-setup.token` (the launcher's host secret, new at every start) is left out of save backups and never written back by a restore (`ControlOperations.IsLeftOutOfBackup`). Before, the updater's rollback restored the save while HNMO already ran again and put the older secret back: the tray and the host commands got HTTP 403 until the next start.
+- Save backups also leave out `*.lock` files: a restore over a lock file that a running program holds stopped half-way.
+- The installer writes `save/updates/last.json` through a temporary file and a move. The update status re-reads it whenever its write time or length changed, and counts a read only once it parsed (not while an update runs in that process). The installer writes its result after it started the new version, so the admin panel showed the previous update's result until a restart.

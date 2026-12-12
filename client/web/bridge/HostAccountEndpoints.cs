@@ -10,7 +10,7 @@ using System.Text.Json;
 /// <summary>The secret between the launcher and the admin panel it starts, and the file the host's command reads.</summary>
 internal static class HostSetupSecret
 {
-    public const string FileName = "host-setup.token";
+    public const string FileName = HNMO.Interfaces.ControlOperations.HostSetupTokenFileName;
     public const string EnvironmentVariableName = "HNMO_HOST_SETUP_TOKEN";
     public const string HeaderName = "X-HNMO-Host-Token";
 
