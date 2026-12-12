@@ -49,6 +49,10 @@
 					<div class="slot" data-window="command_list"></div>
 					<div class="slot" data-window="muun"></div>
 					<div class="slot" data-window="pentagram"></div>
+					<div class="slot" data-window="gremory_case"></div>
+					<div class="slot" data-window="event_inventory"></div>
+					<div class="slot" data-window="matching"></div>
+					<div class="slot" data-window="store_search"></div>
 					<div class="slot" data-window="gold_bowman"></div>
 					<div class="slot" data-window="gold_bowman_lena"></div>
 					<div class="slot" data-window="npc_dialogue"></div>

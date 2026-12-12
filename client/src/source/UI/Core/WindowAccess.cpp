@@ -9,6 +9,12 @@
 
 namespace UI::Windows
 {
+bool HandleSeasonNineFeaturePacket(const unsigned char* data, int size)
+{
+    auto* system = g_pNewUISystem;
+    return system != nullptr && system->HandleSeasonNineFeaturePacket(data, size);
+}
+
 void Show(WindowId id)
 {
     g_pNewUISystem->Show(id);

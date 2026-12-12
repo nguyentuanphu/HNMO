@@ -10,6 +10,8 @@ struct WindowMenuRowEntry
 {
     Rml::String label;
     int index = 0; // CWindowMenu::MenuEntry
+
+    bool operator==(const WindowMenuRowEntry& other) const { return label == other.label && index == other.index; }
 };
 
 struct WindowMenuRmlModel
@@ -17,5 +19,7 @@ struct WindowMenuRmlModel
     float textPx = 0.f; // native text size in physical px (RmlNativeTextSize.h)
 
     std::vector<WindowMenuRowEntry> rows;
+    // The Season 9 windows, in their own box above the six (empty off a Season 9 Realm).
+    std::vector<WindowMenuRowEntry> s9Rows;
 };
 } // namespace mu::ui::window

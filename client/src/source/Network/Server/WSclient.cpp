@@ -68,6 +68,7 @@
 #include "UI/Inventory/InventoryContents.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Scenes/SeasonNineSceneState.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -13982,6 +13983,14 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (!bIsC1C3 &&
+                 GameLogic::SeasonNine::Features::ClassifyF5(ReceiveBuffer, static_cast<std::size_t>(Size)) !=
+                     GameLogic::SeasonNine::Features::F5Packet::SkillCooldowns &&
+                 UI::Windows::HandleSeasonNineFeaturePacket(ReceiveBuffer, Size))
+        {
+            // Gremory Case, matching or store search (C2 F5 62/64/66/68/69/6B). F5 62 is also the skill cooldown
+            // snapshot, which ClassifyF5 tells apart by its JSON.
         }
         else if (subcode == 0x62)
         {

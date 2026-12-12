@@ -1,0 +1,57 @@
+<rml>
+<head>
+	<title>Gremory Case</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="gremory_case.rcss"/>
+</head>
+<body>
+	<div id="panel" data-model="gremory_case">
+		<div class="frame-piece frame-top"></div>
+		<div class="frame-piece frame-left"></div>
+		<div class="frame-piece frame-right"></div>
+		<div class="frame-piece frame-bottom"></div>
+
+		<span class="sharp-text s9-title" data-style-font-size="text_px + 'px'">{{title}}</span>
+
+		<div class="s9-body">
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-class-selected="active_tab == 0" data-event-click="gremory_tab(0)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_char_label}}</span>
+				</div>
+				<div class="s9-btn" data-class-selected="active_tab == 1" data-event-click="gremory_tab(1)">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{tab_acct_label}}</span>
+				</div>
+			</div>
+			<div class="s9-btn-row">
+				<div class="s9-btn" data-event-click="gremory_refresh">
+					<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{refresh_label}}</span>
+				</div>
+			</div>
+			<div class="s9-note">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{hint_text}}</span>
+			</div>
+			<div class="s9-note s9-status" data-if="status_text != ''">
+				<span class="sharp-text s9-error" data-style-font-size="text_px + 'px'">{{status_text}}</span>
+			</div>
+			<div class="s9-note" data-if="items.size == 0 && empty_text != ''">
+				<span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{empty_text}}</span>
+			</div>
+			<div class="s9-list scroll-pane">
+				<div class="s9-row" data-for="r : items">
+					<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{r.name}}</span></div>
+					<div class="s9-line"><span class="sharp-text s9-muted" data-style-font-size="text_px + 'px'">{{r.meta}}</span></div>
+					<div class="s9-btn-row">
+						<div class="s9-btn gremory-claim" data-class-disabled="r.disabled" data-event-click="gremory_claim(r.id)">
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{r.claim_label}}</span>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="gremory_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="gremory_exit"></div>
+	</div>
+</body>
+</rml>

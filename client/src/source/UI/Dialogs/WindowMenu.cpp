@@ -1,6 +1,8 @@
 
 #include "stdafx.h"
 #include "UI/Dialogs/WindowMenu.h"
+#include "GameLogic/SeasonNine/S9ServerFeatures.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "Audio/DSPlaySound.h"
@@ -10,6 +12,7 @@
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
+#include "UI/RmlBridge/RmlSyncField.h"
 #include "UI/RmlBridge/RmlTheme.h"
 
 #include <RmlUi/Core/ElementDocument.h>
@@ -25,6 +28,41 @@ const wchar_t* const* const kMenuLabels[] = {
     &I18N::Game::MoveM,     &I18N::Game::MapTab, &I18N::Game::GensInfoB,
 };
 static_assert(std::size(kMenuLabels) == CWindowMenu::MENU_MAX_INDEX, "one label per menu row");
+
+// The Season 9 rows of this Realm, with their labels and entries.
+std::vector<WindowMenuRowEntry> SeasonNineRows()
+{
+    using GameLogic::SeasonNine::Features::MenuWindow;
+    std::vector<WindowMenuRowEntry> rows;
+    for (const auto window : GameLogic::SeasonNine::Features::SeasonNineMenuRows(
+             GameLogic::SeasonNine::ClientState().IsSeasonNineRealm()))
+    {
+        switch (window)
+        {
+        case MenuWindow::GremoryCase:
+            rows.push_back({StringUtils::WideToNarrow(I18N::Game::S9MenuGremory), CWindowMenu::MENU_S9_GREMORY_CASE});
+            break;
+        case MenuWindow::Matching:
+            rows.push_back({StringUtils::WideToNarrow(I18N::Game::S9MenuMatching), CWindowMenu::MENU_S9_MATCHING});
+            break;
+        case MenuWindow::StoreSearch:
+            rows.push_back({StringUtils::WideToNarrow(I18N::Game::S9MenuStoreSearch), CWindowMenu::MENU_S9_STORE_SEARCH});
+            break;
+        case MenuWindow::EventInventory:
+            rows.push_back(
+                {StringUtils::WideToNarrow(I18N::Game::S9MenuEventInventory), CWindowMenu::MENU_S9_EVENT_INVENTORY});
+            break;
+        }
+    }
+    return rows;
+}
+
+// A Season 9 row opens (or closes) its window and closes the menu.
+void ToggleFromMenu(DWORD window)
+{
+    g_pNewUISystem->Hide(mu::ui::window::INTERFACE_WINDOW_MENU);
+    g_pNewUISystem->Toggle(window);
+}
 
 template <typename Model>
 void SyncFloat(RmlModelBinder<Model>& binder, float Model::* field, const char* name, float value)
@@ -154,6 +192,18 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
             g_pNewUISystem->Hide(mu::ui::window::INTERFACE_WINDOW_MENU);
         }
         break;
+    case MENU_S9_GREMORY_CASE:
+        ToggleFromMenu(mu::ui::window::INTERFACE_GREMORY_CASE);
+        break;
+    case MENU_S9_MATCHING:
+        ToggleFromMenu(mu::ui::window::INTERFACE_MATCHING);
+        break;
+    case MENU_S9_STORE_SEARCH:
+        ToggleFromMenu(mu::ui::window::INTERFACE_STORE_SEARCH);
+        break;
+    case MENU_S9_EVENT_INVENTORY:
+        ToggleFromMenu(mu::ui::window::INTERFACE_EVENT_INVENTORY);
+        break;
     default:
         break;
     }
@@ -168,6 +218,7 @@ void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, Win
     row.RegisterMember("index", &WindowMenuRowEntry::index);
     c.RegisterArray<std::vector<WindowMenuRowEntry>>();
     c.Bind("rows", &model.rows);
+    c.Bind("s9_rows", &model.s9Rows);
 
     c.BindEventCallback("windowmenu_select",
                         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
@@ -197,6 +248,8 @@ void mu::ui::window::CWindowMenu::SyncRmlModel()
     if (!IsVisible())
         return;
 
+    // The Realm (and so the Season 9 rows) is known only after the character enters the world.
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::s9Rows, "s9_rows", SeasonNineRows());
     SyncTransform();
 }
 
