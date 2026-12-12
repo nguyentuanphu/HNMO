@@ -33,6 +33,9 @@ public static class ControlOperations
     /// </summary>
     public static readonly IReadOnlyList<string> IdentityFileNames = [FolderIdentity.InstallIdFileName, HubFolderLimits.StateFileName];
 
+    /// <summary>How paths in the save folder compare: without case on Windows, as the file system does.</summary>
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
 
@@ -186,9 +189,10 @@ public static class ControlOperations
             throw new InstallIdChoiceRequiredException();
         }
 
-        var takeInstallId = !origin.FromOtherFolder || installId == InstallIdChoice.TakeBackup;
+        var takeIdentity = !origin.FromOtherFolder || installId == InstallIdChoice.TakeBackup;
         string? restoredSqlPath = null;
         var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var identity = IdentityEntries(fullSaveDir, zip);
         foreach (var entry in zip.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name))
@@ -203,34 +207,48 @@ public static class ControlOperations
                 continue;
             }
 
-            if (entry.FullName.StartsWith("save/", StringComparison.OrdinalIgnoreCase))
+            if (SaveRelativePath(fullSaveDir, entry) is not { } rel)
             {
-                var rel = entry.FullName["save/".Length..];
-                if (IsLeftOutOfBackup(rel))
-                {
-                    // Older backups held the updater's folder; restoring it would overwrite the running update helper.
-                    continue;
-                }
+                continue;
+            }
 
-                if (!takeInstallId && IdentityFileNames.Contains(rel, StringComparer.OrdinalIgnoreCase))
-                {
-                    // The host keeps this folder's own identity: only the data comes over.
-                    continue;
-                }
+            if (IsLeftOutOfBackup(rel))
+            {
+                // Older backups held the updater's folder; restoring it would overwrite the running update helper.
+                continue;
+            }
 
-                var dest = Path.GetFullPath(Path.Combine(fullSaveDir, rel));
-                if (!dest.StartsWith(fullSaveDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                {
-                    continue;
-                }
+            if (IdentityFileNames.Contains(rel, PathComparer))
+            {
+                // Written last, below, together (or not at all when the host keeps this folder's identity).
+                continue;
+            }
 
-                var dir = Path.GetDirectoryName(dest);
-                if (!string.IsNullOrEmpty(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
+            var dest = Path.Combine(fullSaveDir, rel);
+            var dir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-                entry.ExtractToFile(dest, overwrite: true);
+            entry.ExtractToFile(dest, overwrite: true);
+        }
+
+        if (takeIdentity && origin.BackupHasInstallId)
+        {
+            // The identity pair goes last, each file whole (temporary file, flushed, renamed): the hub state first, then the
+            // install id, which makes the folder the backup's server. A backup without a valid install id brings neither:
+            // its hub state would belong to no known server.
+            if (identity.TryGetValue(HubFolderLimits.StateFileName, out var hubState))
+            {
+                WriteWhole(Path.Combine(fullSaveDir, HubFolderLimits.StateFileName), ReadAll(hubState));
+            }
+
+            if (identity.TryGetValue(FolderIdentity.InstallIdFileName, out var installIdEntry)
+                && System.Text.Encoding.UTF8.GetString(ReadAll(installIdEntry)).Trim() is var id
+                && FolderIdentity.IsInstallId(id))
+            {
+                WriteWhole(Path.Combine(fullSaveDir, FolderIdentity.InstallIdFileName), System.Text.Encoding.UTF8.GetBytes(id));
             }
         }
 
@@ -506,18 +524,84 @@ public static class ControlOperations
 
     private static BackupOrigin OriginOf(string saveDirectory, ZipArchive zip)
     {
+        // The same entry the restore would write as save/install-id (any spelling: SAVE/install-id, save/Install-Id on
+        // Windows, save/./install-id...), so no other spelling slips past the question or past "keep this folder's".
         string? backupId = null;
-        var entry = zip.GetEntry("save/" + FolderIdentity.InstallIdFileName);
-        if (entry is not null)
+        if (IdentityEntries(Path.GetFullPath(saveDirectory), zip).TryGetValue(FolderIdentity.InstallIdFileName, out var entry))
         {
-            using var reader = new StreamReader(entry.Open());
-            var text = reader.ReadToEnd().Trim();
+            var text = System.Text.Encoding.UTF8.GetString(ReadAll(entry)).Trim();
             backupId = FolderIdentity.IsInstallId(text) ? text : null;
         }
 
         var thisId = FolderIdentity.ReadInstallId(saveDirectory);
         var fromOther = backupId is not null && !string.Equals(backupId, thisId, StringComparison.OrdinalIgnoreCase);
         return new BackupOrigin(fromOther, backupId is not null, thisId is not null);
+    }
+
+    /// <summary>
+    /// The path inside the save folder an archive entry would be written to (forward slashes), from the resolved
+    /// destination; <c>null</c> for an entry outside <c>save/</c> or one that resolves outside the save folder.
+    /// </summary>
+    private static string? SaveRelativePath(string fullSaveDir, ZipArchiveEntry entry)
+    {
+        if (string.IsNullOrEmpty(entry.Name) || !entry.FullName.StartsWith("save/", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var dest = Path.GetFullPath(Path.Combine(fullSaveDir, entry.FullName["save/".Length..]));
+        if (!dest.StartsWith(fullSaveDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return Path.GetRelativePath(fullSaveDir, dest).Replace(Path.DirectorySeparatorChar, '/');
+    }
+
+    /// <summary>The archive's entries that resolve to an identity file (<see cref="IdentityFileNames"/>); the last one wins.</summary>
+    private static Dictionary<string, ZipArchiveEntry> IdentityEntries(string fullSaveDir, ZipArchive zip)
+    {
+        var found = new Dictionary<string, ZipArchiveEntry>(PathComparer);
+        foreach (var entry in zip.Entries)
+        {
+            if (SaveRelativePath(fullSaveDir, entry) is { } rel && IdentityFileNames.FirstOrDefault(n => PathComparer.Equals(n, rel)) is { } name)
+            {
+                found[name] = entry;
+            }
+        }
+
+        return found;
+    }
+
+    private static byte[] ReadAll(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    /// <summary>Writes a file whole: a temporary file beside it, flushed to the disk, then renamed over it.</summary>
+    private static void WriteWhole(string path, byte[] bytes)
+    {
+        var temporary = path + ".restoring.tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
 
     private static void WriteRestoreLog(string saveDirectory, string backupFileName, BackupOrigin origin, InstallIdChoice choice)

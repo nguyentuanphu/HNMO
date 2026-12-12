@@ -105,6 +105,38 @@ public class DataProtectionKeyRestoreTests
         Assert.That(() => Protector(withoutKeys).Unprotect(protectedText), Throws.InstanceOf<CryptographicException>());
     }
 
+    /// <summary>
+    /// A key the save folder already has stays in use when an old key can't be copied: the save folder stays the key ring
+    /// (a value protected there since stays readable), and only an empty save folder falls back to the old one.
+    /// </summary>
+    [Test]
+    public void AFailedCopyKeepsAKeyFolderThatHasKeys()
+    {
+        var save = Path.Combine(this._root, "save");
+        var target = DataProtectionKeyFolder.PathIn(save);
+        string protectedText;
+        using (var current = BuildAuthServices(target))
+        {
+            protectedText = Protector(current).Protect(Secret);
+        }
+
+        var oldKeys = Path.Combine(this._root, "server", DataProtectionKeyFolder.OldFolderName);
+        Directory.CreateDirectory(oldKeys);
+        File.WriteAllText(Path.Combine(oldKeys, "key-old.xml"), "<?xml version=\"1.0\"?><key id=\"old\" />");
+        string folder;
+        IReadOnlyList<string> log;
+        using (new FileStream(Path.Combine(oldKeys, "key-old.xml"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            // Held open by something else: this old key can't be read, so it can't be copied this time.
+            folder = AdminPanelAuthExtensions.ResolveDataProtectionKeyDirectory(null, save, [oldKeys], out log);
+        }
+
+        Assert.That(folder, Is.EqualTo(target));
+        Assert.That(log, Has.Some.Contains("missing").And.Contains("key-old.xml"));
+        using var run = BuildAuthServices(folder);
+        Assert.That(Protector(run).Unprotect(protectedText), Is.EqualTo(Secret));
+    }
+
     /// <summary>A configured path (the docker images' mounted volume) is used as it is, with nothing copied.</summary>
     [Test]
     public void AConfiguredPathIsUsedAsItIs()

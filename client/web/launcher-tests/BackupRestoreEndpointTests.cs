@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -67,9 +69,10 @@ public class BackupRestoreEndpointTests
             Assert.That((await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("messageKey").GetString(), Is.EqualTo("installIdChoiceRequired"));
             Assert.That(File.Exists(Path.Combine(save, "hnmo-state.json")), Is.False);
 
-            // An unknown choice is refused too.
+            // An unknown choice is refused too, with its own message.
             var unknown = await host.PostAsJsonAsync("/api/control/restore", new { fileName = foreign.FileName, installId = "whatever" });
             Assert.That(unknown.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await unknown.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("messageKey").GetString(), Is.EqualTo("installIdChoiceInvalid"));
 
             // Keep this folder's own install id: the data comes, the id stays.
             var kept = await host.PostAsJsonAsync("/api/control/restore", new { fileName = foreign.FileName, installId = "keepThisFolder" });
@@ -100,5 +103,56 @@ public class BackupRestoreEndpointTests
             await app.StopAsync();
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
+    }
+
+    /// <summary>
+    /// The updater's rollback restores its own pre-update backup even when the update lost the folder's install id (the
+    /// backup then looks like another folder's): it sends "takeBackup", so the folder gets its own id back.
+    /// </summary>
+    [Test]
+    public async Task TheUpdatersRollbackRestoresWithTheInstallIdMissingAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-rollback-api-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "backups"));
+        File.WriteAllText(Path.Combine(save, FolderIdentity.InstallIdFileName), ThisInstallId);
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"before\":\"update\"}");
+        var backup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero));
+        File.Delete(Path.Combine(save, FolderIdentity.InstallIdFileName));
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"after\":\"update\"}");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        using var http = new HttpClient();
+        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+        ControlEndpoints.Map(app, null, null, options, root, root, http, NullLogger.Instance);
+        try
+        {
+            await app.StartAsync();
+            var port = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()).Port;
+            using var host = new HttpClient();
+            host.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
+
+            Assert.That(await UpdateApplier.PostRollbackRestoreAsync(host, port, backup.FileName), Is.True);
+            Assert.That(FolderIdentity.ReadInstallId(save), Is.EqualTo(ThisInstallId), "the folder's own id is back");
+            Assert.That(File.ReadAllText(Path.Combine(save, "hnmo-state.json")), Is.EqualTo("{\"before\":\"update\"}"));
+        }
+        finally
+        {
+            await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>A restore that needs the choice only once the game is stopped answers 409, as the check before does.</summary>
+    [Test]
+    public void AChoiceNeededAfterTheStopIsAConflict()
+    {
+        var conflict = ControlEndpoints.RestoreFailure(new InstallIdChoiceRequiredException(), NullLogger.Instance);
+        Assert.That(((IStatusCodeHttpResult)conflict).StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+        Assert.That(((IStatusCodeHttpResult)ControlEndpoints.RestoreFailure(new IOException("disk"), NullLogger.Instance)).StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
     }
 }

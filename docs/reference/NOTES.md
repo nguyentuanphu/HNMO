@@ -475,11 +475,18 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
   (`DataProtectionKeyFolder.PathIn`, the save folder of `HnmoSaveFolder.Default`). At every start
   (`AdminPanelAuthExtensions.ResolveDataProtectionKeyDirectory` -> `DataProtectionKeyFolder.Migrate`) each `*.xml` of
   `<working folder>/data-protection-keys` and `<program folder>/data-protection-keys` missing in the new folder is
-  copied to `<name>.copying.tmp`, its SHA-256 compared with the original, then renamed into place; a same-name file
-  with other bytes is kept (logged). Leftover `*.copying.tmp` files are deleted first. The old folder is never changed
-  (an older version after a rollback still uses it; a key it makes there is copied at the next start). The copy runs
-  under the lock `save/keys/data-protection-copy.lock` (30 s wait). If any key can't be copied, that run uses the old
-  folder. The lines are logged as "Admin panel key ring: ...".
+  copied to `<name>.copying.tmp` (written with a FileStream and `Flush(true)`), its SHA-256 compared with the
+  original, then renamed into place. A same-name file with other bytes is kept (logged) when it is whole XML; one that
+  is empty or not whole XML (cut short by a power loss) is replaced from the old folder ("Replaced the damaged key
+  file"). Leftover `*.copying.tmp` files are deleted first. The old folder is never changed (an older version after a
+  rollback still uses it; a key it makes there is copied at the next start). The copy runs under the lock
+  `save/keys/data-protection-copy.lock` (30 s wait). If a key can't be copied, that run uses the old folder only when
+  `save/keys/data-protection` has no `*.xml` at all; otherwise it uses the save folder and logs each old key still
+  missing there ("the old key ... is missing there"), and the next start tries again. The lines are logged as "Admin
+  panel key ring: ...".
+- A manual downgrade to 1.0.5 (not the updater's rollback) reads `server/data-protection-keys` only: values protected
+  by a key that 1.0.6 made later in `save/keys/data-protection` (new keys every 90 days, or the first key of a new
+  folder) can't be read there. This goes in the 1.0.6 release notes (PR #582 body; the repo has no release-notes file).
 - A configured `AdminPanel:Auth:DataProtectionKeyPath` is used as before (relative to the working folder), nothing
   copied. Both Dockerfiles (`Startup`, `Dapr/AdminPanel.Host`) set `ENV AdminPanel__Auth__DataProtectionKeyPath=
   /app/data-protection-keys`, and the compose files and the Helm admin panel set it too: in containers the key ring
@@ -511,7 +518,16 @@ Checked with `StarterKitWeapons.Check` on the S6.3 and S9 data (both give the sa
 - The install-id choice also decides `save/developer-hub.json` (the hub state for this server: report times, the last
   licence request with the host's name and contact, withdrawn licences, the error-report key, the hub's folder-limit
   switch, the hub-unreachable dates). `ControlOperations.IdentityFileNames` = `install-id`, `developer-hub.json`:
-  `KeepThisFolder` skips both, `TakeBackup` writes both. Other save files were checked (`host-settings.json`,
+  `KeepThisFolder` skips both, `TakeBackup` writes both. Whether an archive entry is an identity file is decided from
+  its resolved destination in the save folder (without case on Windows), and `OriginOf` finds the install id the same
+  way, so `SAVE/install-id`, `save/Install-Id` (Windows) or `save/./install-id` can't skip the question or slip past
+  "keep". Both files are held back and written last, each whole (temporary file, `Flush(true)`, rename): the hub state,
+  then the install id; a restore that fails half-way leaves this folder's own pair. An empty or invalid install id in a
+  backup is never written, and a backup without a valid install id brings no `developer-hub.json` either.
+- The updater's rollback restores its own pre-update backup with `installId: "takeBackup"`
+  (`UpdateApplier.PostRollbackRestoreAsync`), so a folder whose install id went missing during the update is still
+  rolled back. A restore that needs the choice only after the game was stopped answers 409 `installIdChoiceRequired`
+  (`ControlEndpoints.RestoreFailure`); an unknown `installId` value answers 400 `installIdChoiceInvalid`. Other save files were checked (`host-settings.json`,
   `hnmo-state.json`, `setup-complete.json`, `license.hnmo`, the website/game data files, `keys/`): they are data or
   settings, not the server's identity, and come over either way. The restore log line says "install id and hub state".
 - Folder code (owner, 13 Dec 2026): from 1.0.6 it is the first 16 hex digits of SHA-256 of the install id alone

@@ -98,15 +98,16 @@ public class DataProtectionKeyBackupTests
     }
 
     /// <summary>
-    /// When a key can't be copied, the result says so and names the old folder to use for this run: no key is lost and
-    /// the old folder keeps all of them.
+    /// When no key can be copied and the save folder has none, the result names the old folder to use for this run: no
+    /// key is lost and the old folder keeps all of them.
     /// </summary>
     [Test]
-    public void AFailedCopyFallsBackToTheOldFolder()
+    public void AFailedCopyIntoAnEmptyKeyFolderFallsBackToTheOldFolder()
     {
         var (old, target) = this.OldFolderWithTwoKeys();
 
-        // A folder in the place of one key file makes its rename fail.
+        // Folders in the place of the key files make their renames fail.
+        Directory.CreateDirectory(Path.Combine(target, "key-a.xml"));
         Directory.CreateDirectory(Path.Combine(target, "key-b.xml"));
 
         var result = DataProtectionKeyFolder.Migrate([old], target);
@@ -115,6 +116,42 @@ public class DataProtectionKeyBackupTests
         Assert.That(result.FallbackDirectory, Is.EqualTo(Path.GetFullPath(old)));
         Assert.That(result.Log, Has.Some.Contains("key-b.xml"));
         Assert.That(File.ReadAllText(Path.Combine(old, "key-b.xml")), Is.EqualTo(KeyB));
+        Assert.That(Directory.GetFiles(target, "*.tmp"), Is.Empty);
+    }
+
+    /// <summary>
+    /// When the save folder already has keys and one old key can't be copied, the run still uses the save folder (the
+    /// keys made there since stay in use) and logs the old key that is missing; the next start tries again.
+    /// </summary>
+    [Test]
+    public void AFailedCopyIntoAKeyFolderWithKeysKeepsTheKeyFolder()
+    {
+        var (old, target) = this.OldFolderWithTwoKeys();
+        Directory.CreateDirectory(Path.Combine(target, "key-b.xml"));
+
+        var result = DataProtectionKeyFolder.Migrate([old], target);
+
+        Assert.That(result.Complete, Is.False);
+        Assert.That(result.FallbackDirectory, Is.Null, "the save folder has key-a: it stays the key ring");
+        Assert.That(File.ReadAllText(Path.Combine(target, "key-a.xml")), Is.EqualTo(KeyA));
+        Assert.That(result.Log, Has.Some.Contains("missing").And.Contains("key-b.xml"));
+    }
+
+    /// <summary>A key file in the save folder that is empty or cut short (a power loss) is replaced from the old folder.</summary>
+    /// <param name="damaged">The damaged file's text.</param>
+    [TestCase("")]
+    [TestCase("<?xml version=\"1.0\" encoding=\"utf-8\"?><key id=\"a\" vers")]
+    public void ADamagedKeyFileIsRepairedFromTheOldFolder(string damaged)
+    {
+        var (old, target) = this.OldFolderWithTwoKeys();
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "key-a.xml"), damaged);
+
+        var result = DataProtectionKeyFolder.Migrate([old], target);
+
+        Assert.That(result.Complete, Is.True);
+        Assert.That(File.ReadAllText(Path.Combine(target, "key-a.xml")), Is.EqualTo(KeyA));
+        Assert.That(result.Log, Has.Some.Contains("Replaced the damaged key file"));
         Assert.That(Directory.GetFiles(target, "*.tmp"), Is.Empty);
     }
 
@@ -266,6 +303,114 @@ public class DataProtectionKeyBackupTests
         Assert.That(ControlOperations.InspectBackupOrigin(target, backup.FileName).FromOtherFolder, Is.False);
         ControlOperations.RestoreBackupZip(target, backup.FileName);
         Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(NewInstallId));
+    }
+
+    /// <summary>
+    /// Another spelling of <c>save/install-id</c> in the archive resolves to the same file, so it is found by the origin
+    /// check (the question can't be bypassed) and held back by "keep this folder's own" (the id can't slip in).
+    /// </summary>
+    /// <param name="installIdEntry">The entry's name.</param>
+    /// <param name="hubStateEntry">The hub state's entry name in the same spelling.</param>
+    [TestCase("SAVE/install-id", "SAVE/developer-hub.json")]
+    [TestCase("save/./install-id", "save/./developer-hub.json")]
+    [TestCase("save/Install-Id", "save/Developer-Hub.json")]
+    public void AnotherSpellingOfTheIdentityFilesCannotBypassTheChoice(string installIdEntry, string hubStateEntry)
+    {
+        if (!OperatingSystem.IsWindows() && installIdEntry.Contains("Install-Id", StringComparison.Ordinal))
+        {
+            Assert.Ignore("Names differ by case only on a case-insensitive file system (Windows).");
+        }
+
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
+        var backup = CraftBackup(target, (installIdEntry, OldInstallId), (hubStateEntry, "{\"HostName\":\"old server\"}"), ("save/hnmo-state.json", "{\"old\":true}"));
+
+        Assert.That(ControlOperations.InspectBackupOrigin(target, backup).FromOtherFolder, Is.True, "the question is asked");
+        Assert.That(() => ControlOperations.RestoreBackupZip(target, backup), Throws.InstanceOf<InstallIdChoiceRequiredException>());
+
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder);
+        Assert.That(File.ReadAllText(Path.Combine(target, FolderIdentity.InstallIdFileName)), Is.EqualTo(NewInstallId), "keep holds the id back");
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"), "and the hub state");
+        Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"), "the data comes");
+
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup);
+        Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(OldInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("old server"));
+        Assert.That(Directory.GetFiles(target, "*.tmp"), Is.Empty);
+    }
+
+    /// <summary>
+    /// The identity pair is written last: when the restore stops half-way (here a data file can't be written), the folder
+    /// keeps its own install id and hub state, so it never holds one server's id with the other's state.
+    /// </summary>
+    [Test]
+    public void TheIdentityFilesAreWrittenLast()
+    {
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
+        Directory.CreateDirectory(Path.Combine(target, "blocked.json"));
+        var backup = CraftBackup(
+            target,
+            ("save/install-id", OldInstallId),
+            ("save/developer-hub.json", "{\"HostName\":\"old server\"}"),
+            ("save/blocked.json", "{}"));
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.TakeBackup), Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+        Assert.That(FolderIdentity.ReadInstallId(target), Is.EqualTo(NewInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
+    }
+
+    /// <summary>
+    /// An empty or invalid install id in a backup is never written (the folder keeps its own, or makes one at the next
+    /// start), and a backup without a valid install id brings no hub state either.
+    /// </summary>
+    /// <param name="badId">The backup's install-id text.</param>
+    [TestCase("")]
+    [TestCase("not-an-id")]
+    public void AnInvalidInstallIdAndItsHubStateAreNotWritten(string badId)
+    {
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
+        var backup = CraftBackup(target, ("save/install-id", badId), ("save/developer-hub.json", "{\"HostName\":\"old server\"}"), ("save/hnmo-state.json", "{}"));
+
+        Assert.That(ControlOperations.InspectBackupOrigin(target, backup).FromOtherFolder, Is.False);
+        ControlOperations.RestoreBackupZip(target, backup);
+        Assert.That(File.ReadAllText(Path.Combine(target, FolderIdentity.InstallIdFileName)), Is.EqualTo(NewInstallId));
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
+        Assert.That(File.Exists(Path.Combine(target, "hnmo-state.json")), Is.True, "the data comes");
+
+        var fresh = Path.Combine(this._root, "fresh", "save");
+        Directory.CreateDirectory(Path.Combine(fresh, "backups"));
+        File.Copy(Path.Combine(target, "backups", backup), Path.Combine(fresh, "backups", backup));
+        ControlOperations.RestoreBackupZip(fresh, backup);
+        Assert.That(File.Exists(Path.Combine(fresh, FolderIdentity.InstallIdFileName)), Is.False, "no empty or invalid id file");
+        Assert.That(File.Exists(Path.Combine(fresh, HubFolderLimits.StateFileName)), Is.False);
+    }
+
+    /// <summary>A backup without an install id brings no hub state (it would belong to no known server).</summary>
+    [Test]
+    public void ABackupWithoutInstallIdBringsNoHubState()
+    {
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        File.WriteAllText(Path.Combine(target, HubFolderLimits.StateFileName), "{\"HostName\":\"this server\"}");
+        var backup = CraftBackup(target, ("save/developer-hub.json", "{\"HostName\":\"old server\"}"));
+
+        ControlOperations.RestoreBackupZip(target, backup);
+
+        Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"));
+    }
+
+    private static string CraftBackup(string saveDirectory, params (string Name, string Text)[] entries)
+    {
+        var name = $"crafted-{Guid.NewGuid():N}.zip";
+        using var zip = ZipFile.Open(Path.Combine(saveDirectory, "backups", name), ZipArchiveMode.Create);
+        foreach (var (entryName, text) in entries)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(entryName).Open());
+            writer.Write(text);
+        }
+
+        return name;
     }
 
     private (string Old, string Target) OldFolderWithTwoKeys()

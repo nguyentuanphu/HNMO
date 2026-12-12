@@ -609,7 +609,7 @@ internal static class ControlEndpoints
                     choice = InstallIdChoice.KeepThisFolder;
                     break;
                 default:
-                    return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceRequired" });
+                    return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceInvalid" });
             }
 
             try
@@ -649,8 +649,7 @@ internal static class ControlEndpoints
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Restore failed.");
-                return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
+                return RestoreFailure(ex, logger);
             }
         });
 
@@ -822,6 +821,25 @@ internal static class ControlEndpoints
                 manifest,
             });
         });
+    }
+
+    /// <summary>
+    /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the
+    /// game is stopped (it changed, or this folder lost its install id, between the check and the restore) is 409
+    /// <c>installIdChoiceRequired</c>, like the check before; anything else is 400 <c>restoreFailed</c>.
+    /// </summary>
+    /// <param name="ex">The failure.</param>
+    /// <param name="logger">The log.</param>
+    /// <returns>The answer.</returns>
+    internal static IResult RestoreFailure(Exception ex, ILogger logger)
+    {
+        if (ex is InstallIdChoiceRequiredException)
+        {
+            return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+        }
+
+        logger.LogError(ex, "Restore failed.");
+        return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
