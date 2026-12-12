@@ -80,7 +80,7 @@ public static class GameMapDefinitionExtensions
     /// <returns>The safezone gate of a map.</returns>
     public static ExitGate? GetSafezoneGate(this GameMapDefinition gameMapDefinition, GameMapTerrain? terrain = null)
     {
-        terrain ??= new GameMapTerrain(gameMapDefinition);
+        terrain ??= ExitGateExtensions.GetDefinitionTerrain(gameMapDefinition) ?? new GameMapTerrain(gameMapDefinition);
         return gameMapDefinition.ExitGates?.FirstOrDefault(g => g.IsSpawnGate && terrain.SafezoneMap[g.X1, g.Y1])
                ?? gameMapDefinition.ExitGates?.FirstOrDefault(g => g.IsSpawnGate);
     }

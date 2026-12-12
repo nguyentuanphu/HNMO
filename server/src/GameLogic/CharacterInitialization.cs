@@ -89,7 +89,7 @@ public static class CharacterInitialization
         character.CurrentMap = characterClass.HomeMap;
         if (character.CurrentMap?.ExitGates.Where(g => g.IsSpawnGate).SelectRandom() is { } spawnGate)
         {
-            var spawnPoint = spawnGate.GetRandomPoint();
+            var spawnPoint = spawnGate.GetRandomWalkablePoint();
             character.PositionX = spawnPoint.X;
             character.PositionY = spawnPoint.Y;
         }

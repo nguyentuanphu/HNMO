@@ -4,10 +4,13 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Threading;
+using HNMO.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Logging;
 using Nito.AsyncEx.Synchronous;
 using Npgsql;
 
@@ -117,7 +120,160 @@ public static class ConnectionConfigurator
         where TContext : DbContext
     {
         Provider.Initialization?.WaitWithoutException();
-        return WithLockTimeout(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
+        return Effective(typeof(TContext), Provider.GetConnectionSetting(typeof(TContext)).ConnectionString!);
+    }
+
+    /// <summary>
+    /// Gets whether the configured connection string of the specified context type sets its pool size itself.
+    /// </summary>
+    /// <typeparam name="TContext">The type of the context.</typeparam>
+    /// <returns><c>true</c>, if the host set the pool size.</returns>
+    public static bool HostSetsPoolSize<TContext>()
+        where TContext : DbContext
+    {
+        Provider.Initialization?.WaitWithoutException();
+        return DatabaseConnectionLimits.SetsPoolSize(Provider.GetConnectionSetting(typeof(TContext)).ConnectionString);
+    }
+
+    /// <summary>
+    /// Gets the pool size which a connection string of the specified context type gets, unless it sets one itself.
+    /// The pools of all contexts of all programs stay well below the connections the HNMO folder's PostgreSQL allows,
+    /// and smaller in proportion when the launcher started it with fewer, see <see cref="DatabaseConnectionLimits"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <returns>The pool size.</returns>
+    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.IsSecondary));
+
+    /// <summary>
+    /// Gets the pool size of the specified context type at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="secondaryProgram">Whether this is a Season 9 or Arena program, whose admin panel uses the Season 6.3
+    /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
+    /// <returns>The pool size.</returns>
+    public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
+    {
+        if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
+        {
+            return DatabaseConnectionLimits.AccountPoolSize;
+        }
+
+        if (contextType.IsAssignableTo(typeof(ConfigurationContext))
+            || contextType.IsAssignableTo(typeof(FriendContext))
+            || contextType.IsAssignableTo(typeof(GuildContext)))
+        {
+            return DatabaseConnectionLimits.SmallPoolSize;
+        }
+
+        if (secondaryProgram && contextType.Name == "AdminPanelContext")
+        {
+            return DatabaseConnectionLimits.AdminCrossDatabasePoolSize;
+        }
+
+        return DatabaseConnectionLimits.MainPoolSize;
+    }
+
+    /// <summary>
+    /// The connection string a context of the specified type connects with: the configured one, with the pool size of
+    /// its kind, the wait for a pool connection (<see cref="DatabaseConnectionLimits.PoolWaitSeconds"/>) and the lock
+    /// timeout, each unless the configured one sets it.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="connectionString">The configured connection string.</param>
+    /// <returns>The connection string.</returns>
+    public static string Effective(Type contextType, string connectionString)
+        => WithLockTimeout(DatabaseConnectionLimits.WithPoolWait(DatabaseConnectionLimits.WithPoolSize(connectionString, PoolSizeFor(contextType))));
+
+    /// <summary>
+    /// The connection string of the shared database (login tickets, Arena points, shared accounts and coins), built
+    /// from the owner's connection string: the shared database, a pool of its own (unless the host set a pool size)
+    /// and the wait for a pool connection (unless the host set a <c>Timeout</c>).
+    /// </summary>
+    /// <param name="ownerConnectionString">The owner's connection string, as the program connects with it.</param>
+    /// <param name="hostSetsPoolSize">Whether the host set the pool size in the configured connection string.</param>
+    /// <returns>The connection string of the shared database.</returns>
+    public static string SharedDatabaseConnectionString(string ownerConnectionString, bool hostSetsPoolSize)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(DatabaseConnectionLimits.WithPoolWait(ownerConnectionString));
+        builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
+        if (!hostSetsPoolSize)
+        {
+            builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Reads the <c>max_connections</c> of the configured PostgreSQL once at the start, when the launcher didn't pass
+    /// it (a host's own PostgreSQL, or a database whose limit the launcher couldn't read), so that the pools fit it
+    /// (<see cref="DatabaseConnectionLimits.DetectedServerConnections"/>). Call it before any context connects: the pool
+    /// sizes are part of the connection strings. When it can't be read, the pools for
+    /// <see cref="DatabaseConnectionLimits.ServerMaxConnections"/> are used, with a warning.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The <c>max_connections</c> read; <c>null</c>, if the launcher passed it or it couldn't be read.</returns>
+    public static async Task<int?> DetectServerConnectionsAsync(ILogger logger, CancellationToken cancellationToken = default)
+    {
+        if (DatabaseConnectionLimits.LauncherPassedServerConnections)
+        {
+            return null;
+        }
+
+        Provider.Initialization?.WaitWithoutException();
+        return await DetectServerConnectionsAsync(Provider.GetConnectionSetting(typeof(EntityDataContext)).ConnectionString, logger, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads the <c>max_connections</c> of the PostgreSQL of the connection string (in its database, or in
+    /// <c>postgres</c> while that doesn't exist yet), without a pool, and keeps it in
+    /// <see cref="DatabaseConnectionLimits.DetectedServerConnections"/>.
+    /// </summary>
+    /// <param name="connectionString">The owner's configured connection string.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The <c>max_connections</c> read; <c>null</c>, if it couldn't be read.</returns>
+    public static async Task<int?> DetectServerConnectionsAsync(string? connectionString, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Timeout = 5 };
+            int? shown = null;
+            foreach (var database in new[] { builder.Database, "postgres" }.Where(d => !string.IsNullOrEmpty(d)).Distinct())
+            {
+                builder.Database = database;
+                try
+                {
+                    await using var connection = new NpgsqlConnection(builder.ConnectionString);
+                    await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SHOW max_connections";
+                    var value = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
+                    shown = DatabaseConnectionLimits.TryParseServerConnections(value, out var parsed) ? parsed : null;
+                    break;
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+                {
+                    // The program's database doesn't exist yet (its first start): ask the maintenance database.
+                }
+            }
+
+            if (shown is { } maxConnections)
+            {
+                DatabaseConnectionLimits.DetectedServerConnections = maxConnections;
+                logger.LogInformation("PostgreSQL runs with max_connections={MaxConnections}; the connection pools fit it.", maxConnections);
+                return maxConnections;
+            }
+
+            logger.LogWarning("PostgreSQL's max_connections couldn't be read; the connection pools are sized for {MaxConnections}.", DatabaseConnectionLimits.ServerMaxConnections);
+            return null;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or ArgumentException or InvalidOperationException or TimeoutException)
+        {
+            logger.LogWarning(ex, "PostgreSQL's max_connections couldn't be read ({Reason}); the connection pools are sized for {MaxConnections}.", ex.Message, DatabaseConnectionLimits.ServerMaxConnections);
+            return null;
+        }
     }
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
@@ -194,7 +350,7 @@ public static class ConnectionConfigurator
             switch (setting.DatabaseEngine)
             {
                 case DatabaseEngine.Npgsql:
-                    optionsBuilder.UseNpgsql(WithLockTimeout(setting.ConnectionString!));
+                    optionsBuilder.UseNpgsql(Effective(type, setting.ConnectionString!));
                     optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
                     optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
                     return;
