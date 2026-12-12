@@ -102,6 +102,7 @@ public class SellItemToNpcAction
 
         player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToMerchantPlugIn>()?.ItemSold(player, item, player.OpenedNpc!);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordNpcSell(player, item, player.OpenedNpc?.Definition?.Designation ?? string.Empty, sellingPrice);
+        ItemTraceHelper.RecordMove(item, "Delete", player, details: $"SoldToNpc:{player.OpenedNpc?.Definition?.Designation};Price={sellingPrice}");
         return true;
     }
 }

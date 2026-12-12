@@ -56,6 +56,8 @@ public class AddInitialItemPlugInBase : ICharacterCreatedPlugIn
         if (this.CreateItem(persistenceContext, gameConfiguration, logger) is { } item)
         {
             createdCharacter.Inventory!.Items.Add(item);
+            // K4: the serial is assigned now, the origin is written once the character is saved (a taken name fails the save).
+            HNMO.GameLogic.ItemTraceHelper.RecordOriginAfterSave(item, HNMO.Interfaces.ItemOriginKinds.Starting, $"Starting item of a new character ({this.GetType().Name})", account.LoginName, createdCharacter.Name);
         }
     }
 

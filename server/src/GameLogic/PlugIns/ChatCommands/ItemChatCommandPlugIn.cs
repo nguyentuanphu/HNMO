@@ -77,7 +77,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             // The tag is written before the item exists: if it can't be written, no item is made, so a gift is never
             // tradable for lack of its tag.
             var serial = item.EnsureSerial();
-            GiftItemRegistry.Register(new GiftItemTag(
+            var giftTag = new GiftItemTag(
                 serial,
                 IsGift: true,
                 IsBound: settings.GiftBoundByDefault,
@@ -85,7 +85,8 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 Source: "GmChatCommand",
                 GrantedBy: actorLogin,
                 Reason: string.IsNullOrWhiteSpace(reason) ? "Host /item command" : reason,
-                CreatedAtUtc: DateTimeOffset.UtcNow));
+                CreatedAtUtc: DateTimeOffset.UtcNow);
+            GiftItemRegistry.Register(giftTag);
             var persistent = item.MakePersistent(gameMaster.PersistenceContext);
             if (!await inventory.AddItemAsync(slot, persistent).ConfigureAwait(false))
             {
@@ -97,6 +98,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             AuditCallback?.Invoke(actorLogin, serial, values, reason);
             await gameMaster.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
             ActivityLog.ActivityLogPlugIn.Get(gameMaster.GameContext)?.RecordGrant(gameMaster, persistent, "GameMaster");
+            ItemTraceHelper.RecordGiftOrigin(persistent, giftTag, gameMaster.Account?.LoginName, gameMaster.SelectedCharacter?.Name);
             await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCreatedResult), this.Key, persistent).ConfigureAwait(false);
         }
     }

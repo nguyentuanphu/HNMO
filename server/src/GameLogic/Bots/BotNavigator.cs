@@ -2032,6 +2032,10 @@ internal sealed class BotNavigator : AsyncDisposable
         {
             await this._player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
         }
+        else
+        {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot arrows", this._player);
+        }
     }
 
     private async ValueTask EnsurePotionStackAsync(int potionNumber)
@@ -2078,6 +2082,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 return;
             }
 
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot emergency potions", this._player);
             charges += stackSize;
         }
     }

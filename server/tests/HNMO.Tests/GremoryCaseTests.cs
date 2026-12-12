@@ -634,6 +634,81 @@ public sealed class GremoryCaseTests
     }
 
     /// <summary>
+    /// K4: a claim writes the item's origin only once it is committed. A claim whose save fails writes none; a gift
+    /// claim gets its gift origin (admin, gift id), an event reward a Gremory Case origin naming the reward and source.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AClaimWritesItsOriginOnlyOnceCommittedAsync()
+    {
+        ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+            var reward = await AddAsync(player, jewel, GremoryCaseStorage.Character).ConfigureAwait(false);
+            var gift = await AddAsync(player, jewel, GremoryCaseStorage.Account, gift: (true, "host", "Outage")).ConfigureAwait(false);
+            var rewardAuth = await this.AuthOfAsync(player, reward).ConfigureAwait(false);
+            var giftAuth = await this.AuthOfAsync(player, gift).ConfigureAwait(false);
+            var fails = true;
+            CashShopActionsTest.SaveFailingContext.Install(player, () => fails);
+
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, reward, rewardAuth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.SaveFailed));
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, gift, giftAuth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.SaveFailed));
+            await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            Assert.That(ItemTraceRegistry.EnqueuedCount, Is.Zero, "an uncommitted claim writes no origin");
+
+            fails = false;
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, reward, rewardAuth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+            var rewardItem = player.Inventory!.Items.Single(i => i.Definition == jewel);
+            var rewardOrigin = await K4Trace.OriginAsync(rewardItem).ConfigureAwait(false);
+            Assert.That(rewardOrigin?.SourceKind, Is.EqualTo(ItemOriginKinds.GremoryCase));
+            Assert.That(rewardOrigin!.SourceDetail, Does.Contain(reward.ToString("N")).And.Contain(nameof(GremoryCaseSource.BloodCastle)));
+            Assert.That((rewardOrigin.OwnerAccount, rewardOrigin.OwnerCharacter), Is.EqualTo((player.Account!.LoginName, player.SelectedCharacter!.Name)));
+
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, gift, giftAuth).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+            var giftItem = player.Inventory.Items.Single(i => i.Definition == jewel && i != rewardItem);
+            var giftOrigin = await K4Trace.OriginAsync(giftItem).ConfigureAwait(false);
+            Assert.That(giftOrigin?.AdminUser, Is.EqualTo("host"));
+            Assert.That(giftOrigin!.GiftId, Is.EqualTo(gift));
+            Assert.That(giftOrigin.Reason, Is.EqualTo("Outage"));
+            Assert.That(ItemTraceRegistry.IsAdminMade(giftItem.Serial), Is.True, "a gift counts as admin-made");
+        }
+        finally
+        {
+            ItemTraceRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>K4: a Season 9 mini game reward that waited in the case gets its origin (source and reward id) when it is claimed.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AMiniGameRewardFromTheCaseGetsAnOriginAsync()
+    {
+        ItemTraceRegistry.ResetForTests();
+        try
+        {
+            GremoryCaseService.KeepsMiniGameRewardsOverride = true;
+            var (player, jewel) = await CreatePlayerAsync().ConfigureAwait(false);
+            var fillers = await FillBagAsync(player).ConfigureAwait(false);
+            await GiveMiniGameRewardAsync(player, jewel).ConfigureAwait(false);
+            var entry = (await this.ListAsync(player).ConfigureAwait(false)).Single();
+            foreach (var filler in fillers)
+            {
+                await player.Inventory!.RemoveItemAsync(filler).ConfigureAwait(false);
+            }
+
+            Assert.That(await GremoryCaseClaim.ClaimAsync(player, entry.Id, entry.Reward.AuthCode).ConfigureAwait(false), Is.EqualTo(GremoryCaseClaimError.None));
+            var origin = await K4Trace.OriginAsync(player.Inventory!.Items.Single(i => i.Definition == jewel)).ConfigureAwait(false);
+            Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.GremoryCase));
+            Assert.That(origin!.SourceDetail, Does.Contain(entry.Id.ToString("N")).And.Contain(nameof(GremoryCaseSource.BloodCastle)));
+        }
+        finally
+        {
+            ItemTraceRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
     /// The claim's 16 id bytes are the reward id's 32 hex digits in written order (as the web client sends them), and
     /// the list writes the id as those 32 digits.
     /// </summary>

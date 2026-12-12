@@ -57,6 +57,36 @@ public sealed class ArenaShopTest
         Assert.That((await shop.BuyAsync(player, 999).ConfigureAwait(false)).En, Does.Contain("isn't in the shop"));
     }
 
+    /// <summary>K4: an item bought in the Arena shop gets an ArenaShop origin.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ABoughtItemGetsAnArenaShopOriginAsync()
+    {
+        HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        try
+        {
+            var shared = new FakeShared();
+            ArenaShared.Current = shared;
+            var context = GameContextTestHelper.CreateGameContext([]);
+            context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1 });
+            var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "k4buyer" };
+            var shop = new ArenaShopPlugIn();
+            var index = (shop.Configuration?.Items ?? ArenaShopConfiguration.DefaultItems()).FindIndex(i => i.Group == 14 && i.Number == 13);
+            shared.AddPoints("k4buyer", 80, 0, "2026-12-12");
+
+            var (bought, _) = await shop.BuyAsync(player, index).ConfigureAwait(false);
+
+            Assert.That(bought, Does.StartWith("Bought"));
+            var origin = await K4Trace.OriginAsync(player.Inventory!.Items.Single()).ConfigureAwait(false);
+            Assert.That(origin?.SourceKind, Is.EqualTo(HNMO.Interfaces.ItemOriginKinds.ArenaShop));
+        }
+        finally
+        {
+            HNMO.Interfaces.ItemTraceRegistry.ResetForTests();
+        }
+    }
+
     /// <summary>A ranked duel's result gives the winner 5 points and the loser 2, and keeps both ratings for the titles.</summary>
     /// <returns>The task.</returns>
     [Test]

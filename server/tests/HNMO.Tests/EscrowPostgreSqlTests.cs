@@ -34,6 +34,9 @@ internal class EscrowPostgreSqlTests
 {
     private const long DeliveryZen = 1000;
 
+    /// <summary>The most connections the test database's pool opens (PostgreSQL allows 100 by default).</summary>
+    private const int DatabasePoolSize = 50;
+
     private readonly string _databaseName = "hnmo_escrow_" + Guid.NewGuid().ToString("N");
     private readonly string _stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-pg-{Guid.NewGuid():N}.json");
     private IDisposable? _connectionSettings;
@@ -52,7 +55,12 @@ internal class EscrowPostgreSqlTests
         }
 
         var server = new NpgsqlConnectionStringBuilder(connectionString);
-        var databaseConnection = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={this._databaseName};Command Timeout=120;";
+
+        // The pool of the test database stays below PostgreSQL's default max_connections (100): Npgsql's default pool
+        // size is also 100, so 100 concurrent claims could open 100 connections, and with any other connection (another
+        // pool's idle one) the server refused the next with "53300: sorry, too many clients already". A server's pools
+        // queue for a free connection instead; the claims still run concurrently, each in its own context.
+        var databaseConnection = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={this._databaseName};Command Timeout=120;Maximum Pool Size={DatabasePoolSize};";
         this._connectionSettings = ConnectionConfigurator.UseTemporarily(new OneDatabaseSettingProvider(databaseConnection));
 
         if (!JsonConverterRegistry.Converters.OfType<LocalizedStringJsonConverter>().Any())
@@ -66,7 +74,8 @@ internal class EscrowPostgreSqlTests
         }
 
         // Only this database, with its unique name, is created; the maintenance database is only used to create it.
-        var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" };
+        // Not pooled: the connection is closed afterwards and doesn't take one of the server's connections during the test.
+        var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres", Pooling = false };
         await using (var connection = new NpgsqlConnection(maintenance.ConnectionString))
         {
             await connection.OpenAsync().ConfigureAwait(false);

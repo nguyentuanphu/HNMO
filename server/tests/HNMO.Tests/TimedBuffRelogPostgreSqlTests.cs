@@ -311,18 +311,21 @@ internal class TimedBuffRelogPostgreSqlTests
 
     /// <summary>
     /// An end in the hour which happens twice when the clocks go back (its first occurrence, in daylight saving time) is
-    /// read back as the same instant, although the loaded account has it as local time. It needs a local time zone (of
-    /// this process and of the database session) with daylight saving time; it's ignored otherwise.
+    /// read back as the same instant, although the loaded account has it as local time. It needs a local time zone of
+    /// this process with daylight saving time: where the machine's zone has none (the CI runners are in UTC), the test
+    /// runs in Sydney's zone (<see cref="LocalTimeZoneScope"/>). The database session's zone doesn't matter: PostgreSQL
+    /// gives the time with its offset.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task AnEndInTheRepeatedHourOfTheFallBackIsReadExactlyAsync()
     {
-        if (FirstOccurrenceInARepeatedHour(TimeZoneInfo.Local, DateTime.UtcNow) is not { } end)
-        {
-            Assert.Ignore("The local time zone has no daylight saving time.");
-            return;
-        }
+        using var zone = FirstOccurrenceInARepeatedHour(TimeZoneInfo.Local, DateTime.UtcNow) is null
+            ? LocalTimeZoneScope.Use(LocalTimeZoneScope.Sydney())
+            : null;
+        var end = FirstOccurrenceInARepeatedHour(TimeZoneInfo.Local, DateTime.UtcNow)
+            ?? throw new InvalidOperationException($"The local zone {TimeZoneInfo.Local.Id} has no repeated hour.");
+        TestContext.Out.WriteLine($"Local zone {TimeZoneInfo.Local.Id}; the end is {end:O} (UTC), {end.ToLocalTime():yyyy-MM-dd HH:mm} local, the first of the two.");
 
         var local = end.ToLocalTime();
         Assert.That(TimeZoneInfo.Local.IsAmbiguousTime(local), Is.True, "the end is in the repeated hour");

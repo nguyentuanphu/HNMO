@@ -232,6 +232,7 @@ public class BuyRequestAction
                 item,
                 price.Kind == ShopPriceKind.Zen ? price.Amount : 0,
                 price.Kind == ShopPriceKind.Zen ? null : $"{price.Amount} {player.GetCurrencyName(price)}");
+            ItemTraceHelper.RecordMove(item, "PersonalStore", requestedPlayer, player.Account?.LoginName, player.Name, $"Price={price.Amount} {price.Kind}");
         }
 
         if (itemSold)

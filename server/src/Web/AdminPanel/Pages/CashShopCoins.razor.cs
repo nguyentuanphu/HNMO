@@ -139,13 +139,19 @@ public partial class CashShopCoins : ComponentBase
             (CashShopCoinGrantStatus? Status, int Amount) outcome;
             if (this._input.SetBalance)
             {
-                outcome = await this.Executor.ExecuteAsync(
+                // The result (with the change "amount") goes into the audit; the weekly gift summary counts only an increase.
+                var changed = await this.Executor.ExecuteAsync(
                     AdminRoles.CashShop,
                     "cashshop_set_balance",
                     new { this.LoginName, coinType, balance = amount, this._input.Reason, itemCount = 0, coinCount = Math.Max(0, amount) },
-                    actor => this.CoinService.SetBalanceAsync(this.LoginName, coinType, amount, this._input.Reason, actor.Name),
+                    async actor =>
+                    {
+                        var (status, change) = await this.CoinService.SetBalanceAsync(this.LoginName, coinType, amount, this._input.Reason, actor.Name).ConfigureAwait(false);
+                        return new CashShopSetBalanceOutcome(status, change);
+                    },
                     default,
                     value => value.Status is null or CashShopCoinGrantStatus.Created).ConfigureAwait(true);
+                outcome = (changed.Status, changed.Amount);
             }
             else
             {

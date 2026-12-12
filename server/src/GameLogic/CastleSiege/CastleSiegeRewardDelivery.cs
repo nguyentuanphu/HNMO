@@ -32,6 +32,7 @@ internal static class CastleSiegeRewardDelivery
         item.Durability = item.IsStackable() ? 1 : rewardDefinition.Durability;
         if (await player.Inventory.AddItemAsync(item).ConfigureAwait(false))
         {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.CastleSiege, "Castle siege reward", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(
                     plugIn => plugIn.ItemAppearAsync(item))
                 .ConfigureAwait(false);

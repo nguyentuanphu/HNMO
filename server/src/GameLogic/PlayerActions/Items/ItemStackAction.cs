@@ -50,8 +50,10 @@ public class ItemStackAction
             }
 
             var boundSource = BoundItemInheritance.FindBound(jewels);
+            var parents = jewels.Select(j => j.EnsureSerial()).ToList();
             foreach (var jewel in jewels)
             {
+                ItemTraceHelper.RecordMove(jewel, HNMO.Interfaces.ItemMoveKinds.Delete, player, details: "Stacked into a jewel bundle");
                 await player.Inventory.RemoveItemAsync(jewel).ConfigureAwait(false);
                 await player.PersistenceContext.DeleteAsync(jewel).ConfigureAwait(false);
                 await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(jewel.ItemSlot)).ConfigureAwait(false);
@@ -63,6 +65,7 @@ public class ItemStackAction
             stacked.Durability = 1;
             BoundItemInheritance.BindResults(boundSource, [stacked], "JewelStack");
             await player.Inventory.AddItemAsync(stacked).ConfigureAwait(false);
+            ItemTraceHelper.RecordOrigin(stacked, HNMO.Interfaces.ItemOriginKinds.Stack, $"Jewel bundle stacked from {string.Join(", ", parents.Select(s => s.ToString("N")))}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(stacked)).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
@@ -121,6 +124,8 @@ public class ItemStackAction
         }
 
         var boundSource = BoundItemInheritance.FindBound([stacked]);
+        var parentSerial = stacked.EnsureSerial();
+        ItemTraceHelper.RecordMove(stacked, HNMO.Interfaces.ItemMoveKinds.Delete, player, details: "Unstacked into single jewels");
         await player.Inventory.RemoveItemAsync(stacked).ConfigureAwait(false);
         await player.PersistenceContext.DeleteAsync(stacked).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
@@ -132,6 +137,7 @@ public class ItemStackAction
             jewel.ItemSlot = freeSlot;
             BoundItemInheritance.BindResults(boundSource, [jewel], "JewelUnstack");
             await player.Inventory.AddItemAsync(freeSlot, jewel).ConfigureAwait(false);
+            ItemTraceHelper.RecordOrigin(jewel, HNMO.Interfaces.ItemOriginKinds.Split, $"Unstacked from jewel bundle {parentSerial:N}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
         }
 
