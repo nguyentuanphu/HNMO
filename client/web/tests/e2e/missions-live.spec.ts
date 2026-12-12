@@ -2,6 +2,11 @@
 // the daily kill mission to one monster (the running game uses it at once), the hero kills a monster,
 // the missions window shows the mission done, the claim pays its zen and the chat says so. The page
 // is put back afterwards. Run on a fresh, isolated demo server.
+//
+// The hero is quest3's first character, a level 400 Dark Knight with an excellent Kris +13 (TestAccounts/Quest400.cs),
+// which no other spec plays, so its daily missions are fresh. It used to be test5's level 51 Dark Knight: base stats,
+// a Small Axe +0 and not always full life, so a Bull Fighter took many blows and the packs north of Lorencia
+// sometimes killed it first ("You died."), back in town with no monster near, and the hunt timed out.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
 import { formValues, injectConfigFault, openAdmin, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
@@ -43,7 +48,7 @@ async function setKillTarget(page: Page, target: string): Promise<void> {
 
 async function playAndClaim(page: Page, rewardZen: number): Promise<void> {
   await page.keyboard.press('j');
-  // Out to the spiders north of Lorencia and kill one.
+  // Out to the Bull Fighters north of Lorencia and kill one.
   await page.evaluate(() => (window as unknown as Win).__game.online.say('/move lorencia'));
   await page.waitForTimeout(8_000);
   const nearest = () => page.evaluate(() => {
@@ -104,7 +109,7 @@ test('a mission set in the admin panel is done in the game and its claim pays', 
     await injectConfigFault('setup', info);
   }));
   await injectConfigFault('timeout', info);
-  await enterWorld(page, process.env.MISSIONS_ACCOUNT ?? 'test5');
+  await enterWorld(page, process.env.MISSIONS_ACCOUNT ?? 'quest3');
   await page.keyboard.press('j');
   const mission = () => page.evaluate(id => (window as unknown as Win).__game.missions.state?.missions.find(row => row.id === id), missionId);
   await expect.poll(async () => (await mission())?.target, { timeout: 60_000 }).toBe(Number(testTarget));
