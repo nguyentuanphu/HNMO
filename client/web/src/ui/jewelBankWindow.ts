@@ -159,7 +159,10 @@ export class JewelBankWindow {
     depAllBtn.className = 'hnmo-btn';
     depAllBtn.id = 'jb-deposit-all';
     depAllBtn.disabled = s.bagJewels.length === 0;
-    depAllBtn.textContent = tx(`Deposit all jewels from bag (${s.bagJewels.length})`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length})`);
+    const boundInBag = s.bagJewels.filter((b) => b.bound).length;
+    depAllBtn.textContent = boundInBag > 0
+      ? tx(`Deposit all jewels from bag (${s.bagJewels.length}, ${boundInBag} bound)`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length}, ${boundInBag} đã khóa)`)
+      : tx(`Deposit all jewels from bag (${s.bagJewels.length})`, `Gửi toàn bộ ngọc trong túi (${s.bagJewels.length})`);
     depAllBtn.addEventListener('click', () => {
       this.options.send('HnmoJewelBankCommand', { Action: CMD.DepositAll, Slot: 0, Amount: 0, Key: '' });
     });
@@ -212,12 +215,17 @@ export class JewelBankWindow {
         this.options.send('HnmoJewelBankCommand', { Action: CMD.Withdraw, Slot: 0, Amount: amount, Key: j.key });
       });
 
-      const bagMatch = s.bagJewels.find((b) => b.key === j.key);
+      // Free jewels are offered first; a bound one (K3) says it goes to the bound balance.
+      const bagMatch = s.bagJewels.find((b) => b.key === j.key && !b.bound) ?? s.bagJewels.find((b) => b.key === j.key);
       const depOneBtn = document.createElement('button');
       depOneBtn.type = 'button';
       depOneBtn.className = 'hnmo-btn';
       depOneBtn.disabled = !bagMatch;
-      depOneBtn.textContent = tx('Deposit 1', 'Gửi 1');
+      depOneBtn.textContent = bagMatch?.bound ? tx('Deposit 1 (bound)', 'Gửi 1 (đã khóa)') : tx('Deposit 1', 'Gửi 1');
+      if (bagMatch?.bound) {
+        depOneBtn.setAttribute('data-jb-deposit-bound', j.key);
+        depOneBtn.title = tx('This jewel is bound: it goes to the bound balance.', 'Ngọc này đã khóa: sẽ vào số dư ngọc khóa.');
+      }
       depOneBtn.addEventListener('click', () => {
         if (!bagMatch) return;
         this.options.send('HnmoJewelBankCommand', { Action: CMD.DepositSlot, Slot: bagMatch.slot, Amount: 1, Key: j.key });
