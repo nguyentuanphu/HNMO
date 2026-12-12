@@ -88,6 +88,7 @@ internal static class BotWingHandler
         }
 
         player.Logger.LogDebug("Bot '{Name}' earned its tier {Tier} wings: '{Wings}'.", player.Name, plan.Tier, wings);
+        ItemTraceHelper.RecordOrigin(wings, HNMO.Interfaces.ItemOriginKinds.Bot, $"Bot tier {plan.Tier} wings", player);
 
         try
         {

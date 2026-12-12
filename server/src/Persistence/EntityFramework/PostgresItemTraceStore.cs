@@ -248,7 +248,10 @@ public sealed class PostgresItemTraceStore(string connectionString) : IItemTrace
         return serials;
     }
 
-    private static NpgsqlParameter Text(string? value) => new() { Value = (object?)value ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text };
+    // PostgreSQL text can't hold NUL characters; they are removed so one such name doesn't fail the record.
+    private static NpgsqlParameter Text(string? value) => new() { Value = (object?)StripNul(value) ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text };
+
+    private static string? StripNul(string? value) => value is not null && value.Contains('\0', StringComparison.Ordinal) ? value.Replace("\0", string.Empty, StringComparison.Ordinal) : value;
 
     private static Guid? NullableGuid(NpgsqlDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetGuid(ordinal);
 

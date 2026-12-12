@@ -317,5 +317,6 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var item = temporary.MakePersistent(player.PersistenceContext);
         item.ItemSlot = entry.Slot;
         inventory.Items.Add(item);
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Arena, "Arena character template gear");
     }
 }

@@ -122,7 +122,11 @@ public class BuyNpcItemAction
             await player.Inventory.AddItemAsync(newItem).ConfigureAwait(false);
             player.GameContext.PlugInManager.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>()?.ItemBought(player, newItem, storeItem, merchant);
             PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordNpcBuy(player, newItem, merchant.Definition?.Designation ?? string.Empty, price);
-            ItemTraceHelper.RecordOrigin(newItem, HNMO.Interfaces.ItemOriginKinds.Shop, $"{merchant.Definition?.Designation}; price {price}", player);
+            ItemTraceHelper.RecordOrigin(
+                newItem,
+                purchase.ReplacementItem is null ? HNMO.Interfaces.ItemOriginKinds.Shop : HNMO.Interfaces.ItemOriginKinds.MossGamble,
+                purchase.ReplacementItem is null ? $"{merchant.Definition?.Designation}; price {price}" : $"{merchant.Definition?.Designation}: rolled for {storeItem.Definition?.Name}; price {price}",
+                player);
             if (purchasePlugIns is not null)
             {
                 await purchasePlugIns.AfterPurchaseAsync(player, merchant, purchase, newItem).ConfigureAwait(false);

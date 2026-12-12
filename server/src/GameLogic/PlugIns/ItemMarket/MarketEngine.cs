@@ -282,7 +282,21 @@ public sealed class MarketEngine
     public bool WithdrawListing(string listingId) =>
         this.Store.Mutate(data =>
         {
+            var listing = data.Listings.FirstOrDefault(l => l.Id == listingId);
             var removed = data.Listings.RemoveAll(l => l.Id == listingId) > 0;
+            if (removed && listing?.Item is { Serial: { } serial } item)
+            {
+                // K4: the List move was written with the listing; this one says it never went through.
+                TraceMarketMove(
+                    serial,
+                    item.Valuable,
+                    HNMO.Interfaces.ItemMoveKinds.MarketWithdrawn,
+                    listing.SellerLogin,
+                    null,
+                    $"Listing {listing.Id} withdrawn: the fee or the save failed; the item stays with the seller",
+                    DateTime.UtcNow);
+            }
+
             return (removed, removed);
         });
 
@@ -485,24 +499,48 @@ public sealed class MarketEngine
         });
     }
 
-    private static void AddAudit(MarketStoreData data, int cap, MarketAuditEntry entry)
+    private static void TraceMarketMove(Guid serial, bool valuable, string kind, string? actor, string? counterparty, string details, DateTime atUtc)
     {
-        data.AuditLog.Insert(0, entry);
-        if (entry.ItemSerial is { } serial && serial != Guid.Empty)
+        try
         {
-            // K4: every market step of a valuable item goes into its trace (queued; no database call here).
+            if (serial == Guid.Empty)
+            {
+                return;
+            }
+
             HNMO.Interfaces.ItemTraceRegistry.RecordMove(
                 new HNMO.Interfaces.ItemTraceEvent(
                     Guid.NewGuid(),
                     serial,
-                    HNMO.Interfaces.ItemMoveKinds.Market,
-                    entry.ActorLogin,
+                    kind,
+                    actor,
                     null,
-                    entry.CounterpartyLogin.Length > 0 ? entry.CounterpartyLogin : null,
+                    counterparty,
                     null,
-                    $"{entry.Action} listing {entry.ListingId}; {entry.GrossAmount} {entry.Currency}; via {entry.Source}",
-                    new DateTimeOffset(DateTime.SpecifyKind(entry.AtUtc, DateTimeKind.Utc))),
-                entry.ItemValuable);
+                    details,
+                    new DateTimeOffset(DateTime.SpecifyKind(atUtc, DateTimeKind.Utc))),
+                valuable);
+        }
+        catch
+        {
+            // Tracing never stops a market step.
+        }
+    }
+
+    private static void AddAudit(MarketStoreData data, int cap, MarketAuditEntry entry)
+    {
+        data.AuditLog.Insert(0, entry);
+        if (entry.ItemSerial is { } serial)
+        {
+            // K4: every market step of a valuable item goes into its trace (queued; no database call here).
+            TraceMarketMove(
+                serial,
+                entry.ItemValuable,
+                HNMO.Interfaces.ItemMoveKinds.Market,
+                entry.ActorLogin,
+                entry.CounterpartyLogin.Length > 0 ? entry.CounterpartyLogin : null,
+                $"{entry.Action} listing {entry.ListingId}; {entry.GrossAmount} {entry.Currency}; via {entry.Source}",
+                entry.AtUtc);
         }
 
         var max = Math.Max(10, cap);

@@ -593,6 +593,7 @@ internal sealed class Program : IDisposable
             .AddSingleton<IServerProvider, LocalServerProvider>()
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
+            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
             .AddHostedService<DeveloperHubWeeklyService>()
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
@@ -1233,6 +1234,7 @@ internal sealed class Program : IDisposable
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
+                await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
             }
 
             this._logger.Information("...initialization finished.");
@@ -1269,6 +1271,7 @@ internal sealed class Program : IDisposable
         if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
         {
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+            await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
         }
 
         return contextProvider;

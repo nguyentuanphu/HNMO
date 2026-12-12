@@ -48,47 +48,75 @@ public sealed class PostgresItemTraceScanner(string connectionString) : IItemTra
             return existing;
         }
 
-        DateTimeOffset result = default;
-        await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
-            connectionString,
-            async conn =>
+        // Its own advisory lock, not the shared bootstrap lock: the baseline can take a while on a big database and
+        // must not hold up schema updates of other processes.
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var key = PostgresBootstrap.ComputeAdvisoryLockKey(connectionString, "k4-baseline");
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(@key);", conn))
+        {
+            lockCmd.CommandTimeout = 0;
+            lockCmd.Parameters.AddWithValue("key", key);
+            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            if (await ReadBaselineAsync(conn, cancellationToken).ConfigureAwait(false) is { } other)
             {
-                if (await ReadBaselineAsync(conn, cancellationToken).ConfigureAwait(false) is { } other)
-                {
-                    result = other;
-                    return;
-                }
+                return other;
+            }
 
-                var now = DateTimeOffset.UtcNow;
-                await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-                await using (var cmd = new NpgsqlCommand(
-                    """
-                    INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, created_at_utc, item_group, item_number, item_level, item_name)
-                    SELECT DISTINCT ON (i."Serial") i."Serial", @kind, 'Existed before item tracking started', @now,
-                           coalesce(d."Group", 0), coalesce(d."Number", 0), i."Level", coalesce(d."Name", '')
-                    FROM data."Item" i
-                    LEFT JOIN config."ItemDefinition" d ON d."Id" = i."DefinitionId"
-                    WHERE i."Serial" IS NOT NULL
-                    ON CONFLICT (serial) DO NOTHING;
-                    INSERT INTO hnmo.item_trace_meta (key, value) VALUES (@key, @value) ON CONFLICT (key) DO NOTHING;
-                    """,
-                    conn,
-                    tx))
-                {
-                    cmd.CommandTimeout = 0;
-                    cmd.Parameters.AddWithValue("kind", ItemOriginKinds.PreK4);
-                    cmd.Parameters.AddWithValue("now", now.UtcDateTime);
-                    cmd.Parameters.AddWithValue("key", BaselineKey);
-                    cmd.Parameters.AddWithValue("value", now.ToString("O", CultureInfo.InvariantCulture));
-                    await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
+            bool giftTags;
+            await using (var check = new NpgsqlCommand("SELECT to_regclass('data.\"GiftItemTag\"') IS NOT NULL;", conn))
+            {
+                giftTags = (bool)(await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
+            }
 
-                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                result = now;
-            },
-            cancellationToken).ConfigureAwait(false);
-        return result;
+            var now = DateTimeOffset.UtcNow;
+            await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using (var cmd = new NpgsqlCommand(BaselineSql(giftTags), conn, tx))
+            {
+                cmd.CommandTimeout = 0;
+                cmd.Parameters.AddWithValue("kind", ItemOriginKinds.PreK4);
+                cmd.Parameters.AddWithValue("now", now.UtcDateTime);
+                cmd.Parameters.AddWithValue("key", BaselineKey);
+                cmd.Parameters.AddWithValue("value", now.ToString("O", CultureInfo.InvariantCulture));
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return now;
+        }
+        finally
+        {
+            await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key);", conn);
+            unlockCmd.Parameters.AddWithValue("key", key);
+            await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        }
     }
+
+    /// <summary>
+    /// The baseline, in one transaction: first every item without a serial gets one (the same items as the startup
+    /// serial step; merchant store templates are skipped), then every item gets a <see cref="ItemOriginKinds.PreK4"/>
+    /// origin. A K3 gift tag fills the admin, gift id and reason, so those gifts load as admin-made.
+    /// </summary>
+    private static string BaselineSql(bool giftTags) => $"""
+        {PostgresItemSerialDatabase.AssignSql};
+        INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, admin_user, gift_id, reason, created_at_utc, item_group, item_number, item_level, item_name)
+        SELECT DISTINCT ON (i."Serial") i."Serial", @kind,
+               {(giftTags ? "CASE WHEN g.\"Serial\" IS NULL THEN 'Existed before item tracking started' ELSE 'Existed before item tracking started; gift (' || g.\"Source\" || ')' END" : "'Existed before item tracking started'")},
+               {(giftTags ? "CASE WHEN g.\"Serial\" IS NULL THEN NULL ELSE coalesce(nullif(g.\"GrantedBy\", ''), '(unknown admin)') END" : "NULL")},
+               {(giftTags ? "g.\"GiftId\"" : "NULL::uuid")},
+               {(giftTags ? "nullif(g.\"Reason\", '')" : "NULL")},
+               @now, coalesce(d."Group", 0), coalesce(d."Number", 0), i."Level", coalesce(d."Name", '')
+        FROM data."Item" i
+        LEFT JOIN config."ItemDefinition" d ON d."Id" = i."DefinitionId"
+        {(giftTags ? "LEFT JOIN data.\"GiftItemTag\" g ON g.\"Serial\" = i.\"Serial\"" : string.Empty)}
+        WHERE i."Serial" IS NOT NULL
+        ON CONFLICT (serial) DO NOTHING;
+        INSERT INTO hnmo.item_trace_meta (key, value) VALUES (@key, @value) ON CONFLICT (key) DO NOTHING;
+        """;
 
     /// <inheritdoc />
     public async Task<ItemTraceScanResult> ScanAsync(int pageSize, int maxReported, string trigger, CancellationToken cancellationToken)

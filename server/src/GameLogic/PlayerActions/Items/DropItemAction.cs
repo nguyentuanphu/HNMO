@@ -95,7 +95,10 @@ public class DropItemAction
             item.EnsureSerial();
         }
 
-        ItemTraceHelper.RecordMove(item, "Drop", player, details: player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
+        if (ItemTraceHelper.IsValuable(item))
+        {
+            item.EnsureSerial(); // saved with the drop below; the K4 move is written once the item is on the floor
+        }
 
         await this.RemoveItemFromInventoryAsync(player, item).ConfigureAwait(false);
 
@@ -124,6 +127,7 @@ public class DropItemAction
         var wasItemPersisted = player.PersistenceContext.Detach(item);
         var droppedItem = new DroppedItem(item, target, player.CurrentMap!, player, owners, wasItemPersisted);
         await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
+        ItemTraceHelper.RecordMove(item, HNMO.Interfaces.ItemMoveKinds.Drop, player, details: player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         activity?.RecordDrop(player, item, player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         player.Logger.LogInformation("Item dropped: {Player} dropped '{DroppedItem}' from slot {Slot} (persisted: {Persisted}).", player, droppedItem, originalSlot, wasItemPersisted);
     }

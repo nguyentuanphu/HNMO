@@ -111,6 +111,7 @@ public sealed class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             return ("The purchase couldn't be saved; your points are back.", "Không lưu được giao dịch; điểm đã được hoàn lại.");
         }
 
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.ArenaShop, $"{entry.NameEn}; {entry.Price} arena points", player);
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         player.Logger.LogInformation("Arena shop: {Name} bought {Item} for {Price} arena points.", player.Name, entry.NameEn, entry.Price);
         return ($"Bought {entry.NameEn} for {entry.Price} arena points.", $"Đã mua {entry.NameVi} với {entry.Price} điểm Đấu trường.");

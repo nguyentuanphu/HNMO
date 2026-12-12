@@ -29,30 +29,54 @@ internal sealed class ItemTraceScanService : BackgroundService
         this._logger = logger;
     }
 
+    /// <summary>Gets or sets how long to wait before checking again while the scan isn't configured.</summary>
+    internal TimeSpan UnavailableWait { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Gets or sets the wait before the first scan.</summary>
+    internal TimeSpan FirstScanWait { get; set; } = FirstWait;
+
+    /// <summary>Gets or sets the wait between scans.</summary>
+    internal TimeSpan ScanInterval { get; set; } = Every;
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!ItemTraceScan.IsAvailable)
-        {
-            return;
-        }
-
         try
         {
             await Task.Yield();
-            try
-            {
-                var baseline = await ItemTraceScan.EnsureBaselineAsync(stoppingToken).ConfigureAwait(false);
-                this._logger.LogInformation("Item trace (K4): tracking baseline {Baseline:u}; items from before it are not reported.", baseline);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                this._logger.LogWarning(ex, "Item trace (K4): the baseline could not be written now; the first scan will try again.");
-            }
-
-            await Task.Delay(FirstWait, stoppingToken).ConfigureAwait(false);
+            var baselineWritten = false;
+            var firstScanAt = DateTime.UtcNow + this.FirstScanWait;
             while (!stoppingToken.IsCancellationRequested)
             {
+                // Checked every cycle: the database (and with it the scan) is configured after the host starts, and
+                // may change.
+                if (!ItemTraceScan.IsAvailable)
+                {
+                    await Task.Delay(this.UnavailableWait, stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (!baselineWritten)
+                {
+                    try
+                    {
+                        var baseline = await ItemTraceScan.EnsureBaselineAsync(stoppingToken).ConfigureAwait(false);
+                        baselineWritten = true;
+                        this._logger.LogInformation("Item trace (K4): tracking baseline {Baseline:u}; items from before it are not reported.", baseline);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        this._logger.LogWarning(ex, "Item trace (K4): the baseline could not be written now; the first scan will try again.");
+                    }
+                }
+
+                var wait = firstScanAt - DateTime.UtcNow;
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait, stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 var result = await ItemTraceScan.RunAsync("Scheduled", stoppingToken).ConfigureAwait(false);
                 if (result?.Error is { } error)
                 {
@@ -63,7 +87,7 @@ internal sealed class ItemTraceScanService : BackgroundService
                     this._logger.LogWarning("Item trace (K4): {Count} items have no origin record (made outside the game, or their origin write was dropped). See the Item trace page.", result.MissingCount);
                 }
 
-                await Task.Delay(Every, stoppingToken).ConfigureAwait(false);
+                firstScanAt = DateTime.UtcNow + this.ScanInterval;
             }
         }
         catch (OperationCanceledException)

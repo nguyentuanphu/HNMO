@@ -11,7 +11,8 @@ using Npgsql;
 /// </summary>
 public sealed class PostgresItemSerialDatabase : IItemSerialDatabase
 {
-    private const string AssignSql = """
+    /// <summary>Gives every stored item without a serial one; merchant store templates are skipped (also used by the K4 baseline).</summary>
+    internal const string AssignSql = """
         update data."Item" set "Serial" = gen_random_uuid()
         where "Serial" is null
           and "ItemStorageId" is not null

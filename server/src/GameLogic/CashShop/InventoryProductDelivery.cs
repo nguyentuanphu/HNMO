@@ -60,6 +60,7 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
     {
         foreach (var item in this._addedItems)
         {
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.CashShop, $"Cash shop product {product.ProductSequence}; price {product.Price}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
     }

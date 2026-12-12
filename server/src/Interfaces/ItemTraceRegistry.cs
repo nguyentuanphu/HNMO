@@ -129,6 +129,33 @@ public static class ItemOriginKinds
     /// <summary>Another feature's reward (Jewel Bank, guild/world boss missions, lucky number, milestones, ...).</summary>
     public const string Reward = "Reward";
 
+    /// <summary>Bought in the cash shop (delivered to the inventory).</summary>
+    public const string CashShop = "CashShop";
+
+    /// <summary>A castle siege reward.</summary>
+    public const string CastleSiege = "CastleSiege";
+
+    /// <summary>Made by the Muun system (Muun, Muun exchange or evolution).</summary>
+    public const string Muun = "Muun";
+
+    /// <summary>Made by the pentagram system (an errtel taken out of a pentagram).</summary>
+    public const string Pentagram = "Pentagram";
+
+    /// <summary>Rolled by the Moss merchant's gamble.</summary>
+    public const string MossGamble = "MossGamble";
+
+    /// <summary>Bought in the Arena shop with arena points.</summary>
+    public const string ArenaShop = "ArenaShop";
+
+    /// <summary>Arena gear the arena gives a character from its template.</summary>
+    public const string Arena = "Arena";
+
+    /// <summary>A Gens reward.</summary>
+    public const string Gens = "Gens";
+
+    /// <summary>Made for a bot (starter gear, wings, arrows, potions).</summary>
+    public const string Bot = "Bot";
+
     /// <summary>An item which existed before K4 tracking started (written once by the baseline step).</summary>
     public const string PreK4 = "PreK4";
 }
@@ -162,6 +189,9 @@ public static class ItemMoveKinds
 
     /// <summary>An admin improved the item (account editor).</summary>
     public const string AdminEdit = "AdminEdit";
+
+    /// <summary>The seller took the item back out of a market listing that couldn't be completed.</summary>
+    public const string MarketWithdrawn = "MarketWithdrawn";
 }
 
 /// <summary>
@@ -220,7 +250,15 @@ public static class ItemTraceRegistry
     /// <summary>The most records written in one batch.</summary>
     public const int MaxBatchSize = 500;
 
-    private const int MaxAdminMadeSerials = 200_000;
+    /// <summary>The most admin-made flags loaded from the store at start.</summary>
+    private const int AdminMadeLoadLimit = 1_000_000;
+
+    /// <summary>A warning is logged each time the flag set grows past another multiple of this; it is never cleared.</summary>
+    private const int AdminMadeWarningStep = 200_000;
+
+    /// <summary>The most single writes one failed batch may cost while it is split to find the records that fail.</summary>
+    private const int MaxSplitAttempts = 64;
+
 
     private static readonly InMemoryItemTraceStore DefaultStore = new();
     private static readonly ConcurrentDictionary<Guid, byte> AdminMadeSerials = new();
@@ -232,9 +270,15 @@ public static class ItemTraceRegistry
     private static long _written;
     private static long _dropped;
     private static long _failedAttempts;
+    private static int _adminMadeCount;
+    private static int _adminFlagsLoaded;
+    private static long _adminFlagsLastAttemptTicks;
 
     /// <summary>Gets or sets the delays between the retries of a failed batch; the batch is dropped after the last.</summary>
     public static IReadOnlyList<TimeSpan> RetryDelays { get; set; } = DefaultRetryDelays();
+
+    /// <summary>Gets or sets how often the writer tries again to load the admin-made flags while they aren't loaded.</summary>
+    internal static TimeSpan AdminFlagsRetryInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>Gets or sets the callback for write failures and drops (set by the host to its logger).</summary>
     public static Action<string, Exception?>? OnWriteProblem { get; set; }
@@ -263,20 +307,44 @@ public static class ItemTraceRegistry
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
-        _ = Task.Run(async () =>
+        Interlocked.Exchange(ref _adminFlagsLoaded, 0);
+        Interlocked.Exchange(ref _adminFlagsLastAttemptTicks, 0);
+        _ = Task.Run(() => LoadAdminMadeFlagsAsync(CancellationToken.None));
+    }
+
+    /// <summary>Gets a value indicating whether the admin-made flags were loaded from the current store.</summary>
+    public static bool AdminMadeFlagsLoaded => Volatile.Read(ref _adminFlagsLoaded) == 1;
+
+    /// <summary>
+    /// Loads the admin-made flags from the store. Called at <see cref="Configure"/>, by the host after the startup schema
+    /// step, and by the writer (at most once a minute) until a load succeeds, so a first load that ran before the tables
+    /// existed is repeated.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> if the flags are loaded.</returns>
+    public static async Task<bool> LoadAdminMadeFlagsAsync(CancellationToken cancellationToken = default)
+    {
+        var store = _store;
+        Interlocked.Exchange(ref _adminFlagsLastAttemptTicks, DateTime.UtcNow.Ticks);
+        try
         {
-            try
+            foreach (var serial in await store.GetAdminMadeSerialsAsync(AdminMadeLoadLimit, cancellationToken).ConfigureAwait(false))
             {
-                foreach (var serial in await store.GetAdminMadeSerialsAsync(MaxAdminMadeSerials, CancellationToken.None).ConfigureAwait(false))
-                {
-                    AdminMadeSerials.TryAdd(serial, 0);
-                }
+                AddAdminMade(serial);
             }
-            catch (Exception ex)
+
+            if (ReferenceEquals(store, _store))
             {
-                Report("K4 item trace: the admin-made item flags could not be loaded; until they are, older gift items count as valuable only by their own options.", ex);
+                Interlocked.Exchange(ref _adminFlagsLoaded, 1);
             }
-        });
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Report("K4 item trace: the admin-made item flags could not be loaded yet; the writer tries again. Until then, older gift items count as valuable only by their own options.", ex);
+            return false;
+        }
     }
 
     /// <summary>Resets to a fresh in-memory store and an empty queue (used by unit tests).</summary>
@@ -300,8 +368,12 @@ public static class ItemTraceRegistry
 
         DefaultStore.Clear();
         AdminMadeSerials.Clear();
+        Interlocked.Exchange(ref _adminMadeCount, 0);
+        Interlocked.Exchange(ref _adminFlagsLoaded, 0);
+        Interlocked.Exchange(ref _adminFlagsLastAttemptTicks, 0);
         _store = DefaultStore;
         RetryDelays = DefaultRetryDelays();
+        AdminFlagsRetryInterval = TimeSpan.FromMinutes(1);
         OnWriteProblem = null;
         Interlocked.Exchange(ref _enqueued, 0);
         Interlocked.Exchange(ref _written, 0);
@@ -357,14 +429,11 @@ public static class ItemTraceRegistry
             return;
         }
 
-        if (AdminMadeSerials.Count >= MaxAdminMadeSerials)
-        {
-            // Keep the flag set bounded; the origin rows stay in the database.
-            AdminMadeSerials.Clear();
-        }
-
-        AdminMadeSerials.TryAdd(serial, 0);
+        AddAdminMade(serial);
     }
+
+    /// <summary>Gets the number of admin-made flags held in memory (the set is never cleared).</summary>
+    public static int AdminMadeFlagCount => Volatile.Read(ref _adminMadeCount);
 
     /// <summary>Queues an item's origin (valuable items and potions/low items both get their origin). Never blocks or throws.</summary>
     /// <param name="origin">The origin metadata.</param>
@@ -494,8 +563,26 @@ public static class ItemTraceRegistry
                 Interlocked.Increment(ref _failedAttempts);
                 if (attempt >= delays.Count)
                 {
-                    Interlocked.Add(ref _dropped, count);
-                    Report($"K4 item trace: a batch of {count} trace records was dropped after {attempt + 1} failed writes ({DroppedCount} dropped so far).", ex);
+                    if (count == 1)
+                    {
+                        Interlocked.Add(ref _dropped, 1);
+                        Report($"K4 item trace: a trace record was dropped after {attempt + 1} failed writes ({DroppedCount} dropped so far).", ex);
+                        return;
+                    }
+
+                    // One bad record mustn't cost the whole batch: write it in halves, then single records, and drop
+                    // only what still fails (bounded, so a database that is down doesn't cost thousands of tries).
+                    Report($"K4 item trace: a batch of {count} trace records failed {attempt + 1} times; writing it in parts to keep the records that can be written.", ex);
+                    var records = new List<object>(count);
+                    records.AddRange(origins);
+                    records.AddRange(moves);
+                    var budget = MaxSplitAttempts;
+                    var dropped = await WriteInPartsAsync(records, () => budget-- > 0).ConfigureAwait(false);
+                    if (dropped > 0)
+                    {
+                        Report($"K4 item trace: {dropped} of {count} trace records were dropped ({DroppedCount} dropped so far).", null);
+                    }
+
                     return;
                 }
 
@@ -505,7 +592,92 @@ public static class ItemTraceRegistry
         }
     }
 
-    private static void Report(string message, Exception? exception)
+    /// <summary>Writes the records in halves, down to single records; returns how many were dropped.</summary>
+    private static async Task<int> WriteInPartsAsync(List<object> records, Func<bool> mayTry)
+    {
+        if (records.Count == 0)
+        {
+            return 0;
+        }
+
+        if (records.Count > 1)
+        {
+            var half = records.Count / 2;
+            return await WritePartAsync(records.GetRange(0, half), mayTry).ConfigureAwait(false)
+                + await WritePartAsync(records.GetRange(half, records.Count - half), mayTry).ConfigureAwait(false);
+        }
+
+        return await WritePartAsync(records, mayTry).ConfigureAwait(false);
+    }
+
+    private static async Task<int> WritePartAsync(List<object> part, Func<bool> mayTry)
+    {
+        if (!mayTry())
+        {
+            Interlocked.Add(ref _dropped, part.Count);
+            return part.Count;
+        }
+
+        try
+        {
+            await _store.WriteBatchAsync(part.OfType<ItemOriginRecord>().ToList(), part.OfType<ItemTraceEvent>().ToList(), CancellationToken.None).ConfigureAwait(false);
+            Interlocked.Add(ref _written, part.Count);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref _failedAttempts);
+            if (part.Count == 1)
+            {
+                Interlocked.Increment(ref _dropped);
+                Report($"K4 item trace: dropped the trace record {Describe(part[0])}.", ex);
+                return 1;
+            }
+
+            return await WriteInPartsAsync(part, mayTry).ConfigureAwait(false);
+        }
+    }
+
+    private static string Describe(object record) => record switch
+    {
+        ItemOriginRecord origin => $"origin of {origin.Serial:N} ({origin.SourceKind})",
+        ItemTraceEvent move => $"{move.EventKind} move of {move.Serial:N}",
+        _ => "(unknown)",
+    };
+
+    private static void AddAdminMade(Guid serial)
+    {
+        if (serial == Guid.Empty || !AdminMadeSerials.TryAdd(serial, 0))
+        {
+            return;
+        }
+
+        if (Interlocked.Increment(ref _adminMadeCount) % AdminMadeWarningStep == 0)
+        {
+            Report($"K4 item trace: {AdminMadeFlagCount} admin-made item flags are held in memory (about {AdminMadeFlagCount * 64L / 1_048_576} MB). They are kept; this is only a notice.", null);
+        }
+    }
+
+    private static async Task RetryAdminFlagsLoadIfDueAsync()
+    {
+        if (AdminMadeFlagsLoaded || ReferenceEquals(_store, DefaultStore))
+        {
+            return;
+        }
+
+        var last = Interlocked.Read(ref _adminFlagsLastAttemptTicks);
+        if (DateTime.UtcNow.Ticks - last < AdminFlagsRetryInterval.Ticks)
+        {
+            return;
+        }
+
+        await LoadAdminMadeFlagsAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>Reports a write problem to the host's logger (also used by <see cref="ItemTraceFlushService"/>).</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="exception">The exception, if any.</param>
+    internal static void Report(string message, Exception? exception)
     {
         try
         {
@@ -575,6 +747,7 @@ public static class ItemTraceRegistry
 
                 try
                 {
+                    await RetryAdminFlagsLoadIfDueAsync().ConfigureAwait(false);
                     await WriteWithRetriesAsync(origins, moves).ConfigureAwait(false);
                 }
                 finally

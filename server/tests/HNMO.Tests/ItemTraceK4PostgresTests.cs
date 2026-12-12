@@ -10,6 +10,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Npgsql;
 
 /// <summary>
@@ -121,6 +122,7 @@ public class ItemTraceK4PostgresTests
     [Test]
     public async Task TheScanReportsOnlyNewItemsWithoutAnOriginAsync()
     {
+        await this.ResetTraceAsync().ConfigureAwait(false);
         var old1 = await this.InsertItemAsync(Guid.NewGuid()).ConfigureAwait(false);
         await this.InsertItemAsync(Guid.NewGuid()).ConfigureAwait(false);
         await this.InsertItemAsync(null).ConfigureAwait(false);
@@ -165,7 +167,7 @@ public class ItemTraceK4PostgresTests
         Assert.That(ItemTraceRegistry.FailedAttemptCount, Is.EqualTo(2));
     }
 
-    private async Task<Guid> InsertItemAsync(Guid? serial)
+    private async Task<Guid> InsertItemAsync(Guid? serial, Guid? storageId = null)
     {
         await using var conn = new NpgsqlConnection(this._dbConn);
         await conn.OpenAsync().ConfigureAwait(false);
@@ -173,7 +175,7 @@ public class ItemTraceK4PostgresTests
         await using (var schema = new NpgsqlCommand(
             """
             SELECT column_name, data_type FROM information_schema.columns
-            WHERE table_schema = 'data' AND table_name = 'Item' AND is_nullable = 'NO' AND column_default IS NULL;
+            WHERE table_schema = 'data' AND table_name = 'Item' AND is_nullable = 'NO' AND column_default IS NULL AND column_name <> 'ItemStorageId';
             """,
             conn))
         {
@@ -185,8 +187,8 @@ public class ItemTraceK4PostgresTests
         }
 
         var id = Guid.NewGuid();
-        var names = new List<string> { "\"Serial\"" };
-        var values = new List<string> { "@serial" };
+        var names = new List<string> { "\"Serial\"", "\"ItemStorageId\"" };
+        var values = new List<string> { "@serial", "@storage" };
         foreach (var (name, type) in columns.Where(c => c.Name != "Serial"))
         {
             names.Add($"\"{name}\"");
@@ -203,6 +205,180 @@ public class ItemTraceK4PostgresTests
         await using var insert = new NpgsqlCommand($"INSERT INTO data.\"Item\" ({string.Join(", ", names)}) VALUES ({string.Join(", ", values)});", conn);
         insert.Parameters.AddWithValue("id", id);
         insert.Parameters.Add(new NpgsqlParameter("serial", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)serial ?? DBNull.Value });
+        insert.Parameters.Add(new NpgsqlParameter("storage", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)storageId ?? DBNull.Value });
+        await insert.ExecuteNonQueryAsync().ConfigureAwait(false);
+        return id;
+    }
+
+    /// <summary>
+    /// The baseline gives items without a serial one first (an item in a bag; a merchant store template and an item in
+    /// no storage keep none), then a PreK4 origin. A K3 gift from before K4 gets its admin, gift id and reason, and so
+    /// loads as admin-made.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheBaselineGivesSerialsAndKeepsK3GiftsAsync()
+    {
+        await this.ResetTraceAsync().ConfigureAwait(false);
+        var bag = await this.InsertStorageAsync().ConfigureAwait(false);
+        var noSerialInBag = await this.InsertItemAsync(null, bag).ConfigureAwait(false);
+        var noStorage = await this.InsertItemAsync(null).ConfigureAwait(false);
+        var gift = Guid.NewGuid();
+        var giftId = Guid.NewGuid();
+        await this.InsertItemAsync(gift, bag).ConfigureAwait(false);
+        new PostgresGiftItemStore(this._dbConn).Upsert(new GiftItemTag(gift, IsGift: true, IsBound: true, giftId, "GiftBox", "host-admin", "Launch winner", DateTimeOffset.UtcNow.AddDays(-3)));
+
+        await new PostgresItemTraceScanner(this._dbConn).EnsureBaselineAsync(CancellationToken.None).ConfigureAwait(false);
+
+        var assigned = await this.ScalarAsync<object>($"SELECT \"Serial\" FROM data.\"Item\" WHERE \"Id\" = '{noSerialInBag}'").ConfigureAwait(false);
+        Assert.That(assigned, Is.InstanceOf<Guid>(), "the item in the bag got a serial");
+        Assert.That(await this.ScalarAsync<long>($"SELECT count(*) FROM hnmo.item_origin WHERE serial = '{assigned}' AND source_kind = 'PreK4'").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this.ScalarAsync<object>($"SELECT \"Serial\" FROM data.\"Item\" WHERE \"Id\" = '{noStorage}'").ConfigureAwait(false), Is.EqualTo(DBNull.Value), "an item in no storage keeps none");
+        var origin = await new PostgresItemTraceStore(this._dbConn).TryGetOriginAsync(gift, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(origin!.SourceKind, Is.EqualTo(ItemOriginKinds.PreK4));
+        Assert.That(origin.AdminUser, Is.EqualTo("host-admin"));
+        Assert.That(origin.GiftId, Is.EqualTo(giftId));
+        Assert.That(origin.Reason, Is.EqualTo("Launch winner"));
+        Assert.That(await new PostgresItemTraceStore(this._dbConn).GetAdminMadeSerialsAsync(100, CancellationToken.None).ConfigureAwait(false), Does.Contain(gift));
+    }
+
+    /// <summary>The baseline has its own lock: it finishes while another process holds the shared bootstrap lock.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheBaselineDoesNotWaitForTheBootstrapLockAsync()
+    {
+        await this.ResetTraceAsync().ConfigureAwait(false);
+        await using var holder = new NpgsqlConnection(this._dbConn);
+        await holder.OpenAsync().ConfigureAwait(false);
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(@key);", holder))
+        {
+            lockCmd.Parameters.AddWithValue("key", PostgresBootstrap.ComputeAdvisoryLockKey(this._dbConn));
+            await lockCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        var baseline = new PostgresItemTraceScanner(this._dbConn).EnsureBaselineAsync(CancellationToken.None);
+        var finished = await Task.WhenAny(baseline, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false) == baseline;
+
+        await using (var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock_all();", holder))
+        {
+            await unlockCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        await baseline.ConfigureAwait(false);
+        Assert.That(finished, Is.True);
+    }
+
+    /// <summary>A record with a NUL character is stored without it, together with a good record of the same batch.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ANulCharacterDoesNotFailTheBatchAsync()
+    {
+        ItemTraceRegistry.Configure(new PostgresItemTraceStore(this._dbConn));
+        var good = Guid.NewGuid();
+        var nul = Guid.NewGuid();
+        ItemTraceRegistry.RecordOrigin(new ItemOriginRecord(good, ItemOriginKinds.Quest, "good", null, null, null, null, DateTimeOffset.UtcNow, 0, 0, 0, "x"));
+        ItemTraceRegistry.RecordOrigin(new ItemOriginRecord(nul, ItemOriginKinds.Quest, "bad\0name", null, null, null, null, DateTimeOffset.UtcNow, 0, 0, 0, "x\0y", null, "acc\0", "Hero\0"));
+        Assert.That(await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false), Is.True);
+
+        Assert.That(await ItemTraceRegistry.GetOriginAsync(good).ConfigureAwait(false), Is.Not.Null);
+        var stored = await ItemTraceRegistry.GetOriginAsync(nul).ConfigureAwait(false);
+        Assert.That(stored?.SourceDetail, Is.EqualTo("badname"));
+        Assert.That(ItemTraceRegistry.DroppedCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// The audit's <c>ReadSucceededSinceAsync</c> on PostgreSQL returns every succeeded row of the operations since the
+    /// time, also past one page, and the weekly summary counts claims and balance increases from it.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheAuditReadsTheWeekOnPostgresAsync()
+    {
+        var users = new Mock<HNMO.Persistence.AdminAuth.IAdminUserRepository>();
+        users.Setup(u => u.EnsureStorageAsync(It.IsAny<CancellationToken>())).Returns(ValueTask.FromResult(true));
+        var audit = new HNMO.Persistence.EntityFramework.AdminAuth.AdminAuditRepository(users.Object);
+        var now = DateTime.UtcNow;
+        var admin = $"k4-{Guid.NewGuid():N}"[..12];
+        for (var i = 0; i < 120; i++)
+        {
+            await audit.AddAsync(Entry(admin, "gift_box_send", now.AddMinutes(-i), "{\"itemCount\":1}", "{}")).ConfigureAwait(false);
+        }
+
+        await audit.AddAsync(Entry(admin, "gift_box_send", now.AddDays(-8), "{\"itemCount\":50}", "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-1), "{\"itemCount\":40}", "{}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "gift_code_save", now.AddHours(-2), "{\"itemCount\":40}", "{}")).ConfigureAwait(false);
+        await audit.AddAsync(HNMO.Web.AdminPanel.Operations.GiftCodeClaimAuditWriter.ToEntry(new GiftCodeClaim("r1:goods", "LAUNCH", admin, null, "acc", "Hero", 2, 0, now.AddHours(-3)))).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "cashshop_set_balance", now.AddHours(-4), "{\"coinCount\":9000}", "{\"status\":\"Created\",\"amount\":300}")).ConfigureAwait(false);
+        await audit.AddAsync(Entry(admin, "cashshop_set_balance", now.AddHours(-5), "{\"coinCount\":10}", "{\"status\":\"Created\",\"amount\":-500}")).ConfigureAwait(false);
+
+        var read = await audit.ReadSucceededSinceAsync(now.AddDays(-7), ["gift_box_send"]).ConfigureAwait(false);
+        Assert.That(read.Count(e => e.PrincipalName == admin), Is.EqualTo(120));
+
+        var row = (await HNMO.Web.AdminPanel.Operations.WeeklyAdminGiftSummary.BuildAsync(audit, now.AddMinutes(1)).ConfigureAwait(false)).Single(r => r.AdminName == admin);
+        Assert.That(row.ItemsGiven, Is.EqualTo(122), "120 gift box items and 2 claimed; the code's two saves count nothing");
+        Assert.That(row.CoinsGiven, Is.EqualTo(300), "only the increase of a balance change");
+    }
+
+    private static HNMO.Persistence.AdminAuth.AdminAuditEntry Entry(string admin, string operation, DateTime started, string arguments, string result) => new()
+    {
+        Id = Guid.NewGuid(),
+        StartedAt = started,
+        CompletedAt = started,
+        PrincipalId = admin,
+        PrincipalName = admin,
+        Frontend = "panel",
+        Operation = operation,
+        ArgumentsJson = arguments,
+        ResultJson = result,
+        Outcome = "Succeeded",
+    };
+
+    private async Task ResetTraceAsync()
+    {
+        await using var conn = new NpgsqlConnection(this._dbConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_trace_meta; DELETE FROM hnmo.item_trace_event; DELETE FROM hnmo.item_origin; DELETE FROM data.\"Item\";", conn);
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private async Task<T> ScalarAsync<T>(string sql)
+    {
+        await using var conn = new NpgsqlConnection(this._dbConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return (T)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!;
+    }
+
+    private async Task<Guid> InsertStorageAsync()
+    {
+        await using var conn = new NpgsqlConnection(this._dbConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        var columns = new List<(string Name, string Type)>();
+        await using (var schema = new NpgsqlCommand(
+            """
+            SELECT column_name, data_type FROM information_schema.columns
+            WHERE table_schema = 'data' AND table_name = 'ItemStorage' AND is_nullable = 'NO' AND column_default IS NULL;
+            """,
+            conn))
+        {
+            await using var reader = await schema.ExecuteReaderAsync().ConfigureAwait(false);
+            while (await reader.ReadAsync().ConfigureAwait(false))
+            {
+                columns.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        var id = Guid.NewGuid();
+        var names = columns.Select(c => $"\"{c.Name}\"").ToList();
+        var values = columns.Select(c => c.Name == "Id" ? "@id" : c.Type switch
+        {
+            "uuid" => "gen_random_uuid()",
+            "boolean" => "false",
+            "text" or "character varying" => "''",
+            _ => "0",
+        }).ToList();
+        await using var insert = new NpgsqlCommand($"INSERT INTO data.\"ItemStorage\" ({string.Join(", ", names)}) VALUES ({string.Join(", ", values)});", conn);
+        insert.Parameters.AddWithValue("id", id);
         await insert.ExecuteNonQueryAsync().ConfigureAwait(false);
         return id;
     }
