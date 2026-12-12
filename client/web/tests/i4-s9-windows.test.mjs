@@ -13,6 +13,7 @@ const {
   formatGremoryExpiry,
   gremoryIdBytes,
   gremoryItemsFromServer,
+  matchingCommand,
 } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/s9ExtraWindows.js')).href);
 
 test('decodeOzpOrPngBytes strips 4-byte duplicate PNG header from .OZP and preserves standard PNG', () => {
@@ -67,11 +68,23 @@ test('formatGremoryExpiry formats null, expired, and future timestamps', () => {
   assert.equal(formatGremoryExpiry(now + 2 * 3600_000 + 15 * 60_000, now), '2h 15m left');
 });
 
-test('matching Post never reports a local-only listing as posted while the server has no matching', async () => {
+test('matching Post never reports a listing as posted before the server says so', async () => {
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(path.resolve(__dirname, '../src/ui/s9ExtraWindows.ts'), 'utf8');
-  assert.equal(src.includes('Posted matching listing.'), false, 'no false "posted" success');
-  assert.match(src, /id="hnmo-match-post" disabled/, 'Post is disabled until the server part lands');
+  assert.equal(src.includes('Posted matching listing.'), false, 'no local "posted" success');
+  const handle = src.slice(src.indexOf('export class MatchingWindow'), src.indexOf('private command(action: string'));
+  assert.match(handle, /state\.ok && state\.action === 'post'/, 'the "on the board" message comes from the server state');
+  const post = src.slice(src.indexOf("post.onclick = () => {"), src.indexOf('own.append(post);'));
+  assert.equal(post.includes('this.options.message('), false, 'clicking Post says nothing by itself');
+});
+
+test('matchingCommand cuts texts to 40 characters and stays within 250 bytes', () => {
+  const json = matchingCommand({ action: 'post', kind: 'guild', title: 'Ă'.repeat(60), minLevel: 1, maxLevel: 400 });
+  const parsed = JSON.parse(json);
+  assert.equal(parsed.kind, 'guild');
+  assert.equal(Array.from(parsed.title).length, 40);
+  assert.ok(new TextEncoder().encode(json).length <= 250);
+  assert.deepEqual(JSON.parse(matchingCommand({ action: 'join', kind: 'party', id: 7 })), { action: 'join', kind: 'party', id: 7 });
 });
 
 test('gremoryIdBytes turns the 32 hex digits into 16 bytes in written order', () => {

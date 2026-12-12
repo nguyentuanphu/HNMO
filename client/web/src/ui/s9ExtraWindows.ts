@@ -64,13 +64,59 @@ export interface PersonalStoreEntry {
   title: string;
 }
 
+/** A listing as the server sends it (F5 68). */
 export interface MatchingListing {
-  id: string;
-  kind: 'party' | 'guild';
+  id: number;
   leader: string;
   title: string;
   minLevel: number;
-  note: string;
+  maxLevel: number;
+  members: number;
+  guild: string | null;
+  mine: boolean;
+}
+
+/** An applicant of the own listing (F5 68). */
+export interface MatchingApplicant {
+  name: string;
+  level: number;
+  class: string | null;
+}
+
+/** The matching board's state for this player (F5 68). */
+export interface MatchingState {
+  kind: 'party' | 'guild';
+  action: string;
+  ok: boolean;
+  error: string | null;
+  message: string | null;
+  listings: MatchingListing[];
+  myListingId: number | null;
+  myApplication: number | null;
+  applicants: MatchingApplicant[];
+}
+
+/** One item for sale found on the server (F5 6B). */
+export interface StoreSearchHit {
+  seller: string;
+  sellerId: number;
+  store: string;
+  map: number;
+  mapName: string;
+  x: number;
+  y: number;
+  name: string;
+  level: number;
+  excellent: boolean;
+  price: number;
+  currency: string;
+}
+
+/** Builds a matching command (F5 67): JSON of at most 250 bytes; the texts are cut to 40 characters. */
+export function matchingCommand(fields: { action: string; kind: 'party' | 'guild'; q?: string; title?: string; minLevel?: number; maxLevel?: number; id?: number; name?: string }): string {
+  const cut = (text: string | undefined) => (text === undefined ? undefined : Array.from(text.trim()).slice(0, 40).join(''));
+  const json = JSON.stringify({ ...fields, q: cut(fields.q), title: cut(fields.title) });
+  return new TextEncoder().encode(json).length <= 250 ? json : JSON.stringify({ action: fields.action, kind: fields.kind });
 }
 
 function tx(en: string, vi: string): string {
@@ -325,9 +371,10 @@ export class MatchingWindow {
   private readonly panel: HnmoPanel;
   private tab: 'party' | 'guild' = 'party';
   private query = '';
-  private listings: MatchingListing[] = [];
+  private state: MatchingState | null = null;
+  private status = '';
 
-  constructor(private readonly options: { heroName: () => string; level: () => number; message: (text: string) => void }) {
+  constructor(private readonly options: { level: () => number; message: (text: string) => void; send: SendPacket }) {
     this.panel = createHnmoPanel('hnmo-matching-panel', tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Party / Guild Matching', 'Tìm Nhóm / Bang Hội'));
@@ -336,67 +383,178 @@ export class MatchingWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void { this.panel.open(); this.command('list', { q: this.query }); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
+  /** F5 68 (state) and F5 69 (notice). Returns whether the packet was one of them. */
+  handle(bytes: Uint8Array): boolean {
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || (bytes[4] !== 0x68 && bytes[4] !== 0x69)) return false;
+    const parsed = read('ServerToClient', bytes[4] === 0x68 ? 'HnmoMatchingState' : 'HnmoMatchingNotice', bytes);
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(typeof parsed.Json === 'string' ? parsed.Json : '') as Record<string, unknown>;
+    } catch {
+      return true;
+    }
+    if (bytes[4] === 0x68) {
+      const state = data as unknown as MatchingState;
+      if (state.kind !== this.tab) return true;
+      this.state = state;
+      this.status = state.ok ? '' : state.message ?? '';
+      if (state.ok && state.action === 'post') this.options.message(tx('Your listing is on the board.', 'Tin của bạn đã được đăng.'));
+      if (!state.ok && state.message) this.options.message(state.message);
+    } else {
+      if (typeof data.message === 'string') this.options.message(data.message);
+      if (this.panel.isOpen()) this.command('list', { q: this.query });
+    }
+    if (this.panel.isOpen()) this.render();
+    return true;
+  }
+
+  private command(action: string, extra: { q?: string; title?: string; minLevel?: number; maxLevel?: number; id?: number; name?: string } = {}): void {
+    this.options.send('HnmoMatchingCommand', { Json: matchingCommand({ action, kind: this.tab, ...extra }) });
+  }
+
   private render(): void {
     const body = this.panel.body;
+    const state = this.state?.kind === this.tab ? this.state : null;
+    const level = Math.max(1, this.options.level());
     body.innerHTML = `
       <div style="display:flex;gap:8px;margin-bottom:10px;">
         <button type="button" class="hnmo-match-tab" data-tab="party">${escapeHtml(tx('Party Matching', 'Tìm Nhóm'))}</button>
         <button type="button" class="hnmo-match-tab" data-tab="guild">${escapeHtml(tx('Guild Matching', 'Tìm Bang Hội'))}</button>
       </div>
-      <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <input id="hnmo-match-query" type="text" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Filter by title or leader...', 'Lọc theo tiêu đề hoặc chủ phòng...'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-        <button type="button" id="hnmo-match-post" disabled title="${escapeHtml(tx('Coming soon', 'Sắp ra mắt'))}" style="padding:4px 10px;border:1px solid #6d5528;background:rgba(0,0,0,0.4);color:#ffe9a8;opacity:0.5;cursor:not-allowed;">${escapeHtml(tx('Post My Listing (coming soon)', 'Đăng Tin (sắp ra mắt)'))}</button>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="hnmo-match-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Search title, leader or guild...', 'Tìm theo tiêu đề, chủ phòng hoặc bang...'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
+        <button type="button" id="hnmo-match-search" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
+      <div id="hnmo-match-own" style="padding:6px 8px;border:1px solid #6d5528;margin-bottom:8px;"></div>
+      <div id="hnmo-match-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
       <div id="hnmo-match-list"></div>
     `;
+    body.querySelector<HTMLElement>('#hnmo-match-status')!.textContent = this.status;
     body.querySelectorAll<HTMLButtonElement>('.hnmo-match-tab').forEach((btn) => {
       const active = btn.dataset.tab === this.tab;
       btn.style.cssText = `padding:4px 10px;border:1px solid ${active ? '#f0d27a' : '#6d5528'};background:${active ? '#4a3817' : 'rgba(0,0,0,0.4)'};color:#ffe9a8;cursor:pointer;`;
-      btn.onclick = () => { this.tab = btn.dataset.tab === 'guild' ? 'guild' : 'party'; this.render(); };
+      btn.onclick = () => {
+        this.tab = btn.dataset.tab === 'guild' ? 'guild' : 'party';
+        this.state = null;
+        this.status = '';
+        this.command('list', { q: this.query });
+        this.render();
+      };
     });
     const input = body.querySelector<HTMLInputElement>('#hnmo-match-query')!;
-    input.oninput = () => { this.query = input.value; this.renderList(body.querySelector('#hnmo-match-list')!); };
-    // The server has no matching listings yet: Post stays disabled ("coming soon") so it can never
-    // claim a listing was posted when nobody else can see it.
-    const post = body.querySelector<HTMLButtonElement>('#hnmo-match-post')!;
-    post.onclick = () => {
-      this.options.message(tx('Party / Guild matching is coming soon.', 'Tìm nhóm / bang hội sắp ra mắt.'));
-    };
-    this.renderList(body.querySelector('#hnmo-match-list')!);
-  }
+    input.oninput = () => { this.query = input.value; };
+    input.onkeydown = (event) => { if (event.key === 'Enter') this.command('list', { q: this.query }); };
+    body.querySelector<HTMLButtonElement>('#hnmo-match-search')!.onclick = () => this.command('list', { q: this.query });
 
-  private renderList(container: HTMLElement): void {
-    const q = this.query.trim().toLowerCase();
-    const filtered = this.listings.filter((item) => item.kind === this.tab
-      && (!q || item.title.toLowerCase().includes(q) || item.leader.toLowerCase().includes(q)));
-    container.innerHTML = '';
-    if (filtered.length === 0) {
-      container.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx(
-        'No matching listings found.',
-        'Chưa có tin tuyển nào phù hợp.',
-      ))}</div>`;
+    const own = body.querySelector<HTMLElement>('#hnmo-match-own')!;
+    if (state?.myListingId) {
+      own.innerHTML = `<div style="margin-bottom:6px;">${escapeHtml(tx('Your listing is on the board. Requests to join:', 'Tin của bạn đang được đăng. Yêu cầu tham gia:'))}</div><div id="hnmo-match-applicants"></div>`;
+      const remove = button(tx('Remove my listing', 'Gỡ tin của tôi'), 'hnmo-match-remove');
+      remove.onclick = () => this.command('remove');
+      own.append(remove);
+      const applicants = own.querySelector<HTMLElement>('#hnmo-match-applicants')!;
+      if (state.applicants.length === 0) applicants.textContent = tx('No requests yet.', 'Chưa có yêu cầu nào.');
+      for (const applicant of state.applicants) {
+        const row = document.createElement('div');
+        row.className = 'hnmo-match-applicant';
+        row.dataset.name = applicant.name;
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;';
+        const label = document.createElement('span');
+        label.textContent = `${applicant.name} · Lv ${applicant.level}${applicant.class ? ` · ${applicant.class}` : ''}`;
+        const accept = button(tx('Accept', 'Nhận'), '');
+        accept.onclick = () => this.command('accept', { name: applicant.name });
+        const reject = button(tx('Decline', 'Từ chối'), '');
+        reject.onclick = () => this.command('reject', { name: applicant.name });
+        const actions = document.createElement('span');
+        actions.append(accept, reject);
+        row.append(label, actions);
+        applicants.append(row);
+      }
+    } else {
+      own.innerHTML = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input id="hnmo-match-title" type="text" maxlength="40" placeholder="${escapeHtml(tx('Title of your listing', 'Tiêu đề tin của bạn'))}" style="flex:1;min-width:140px;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
+          <label>${escapeHtml(tx('Level', 'Cấp'))} <input id="hnmo-match-min" type="number" min="1" max="1000" value="${Math.max(1, level - 50)}" style="width:60px;" /></label>
+          <label>- <input id="hnmo-match-max" type="number" min="1" max="1000" value="${level + 50}" style="width:60px;" /></label>
+        </div>`;
+      const post = button(tx('Post My Listing', 'Đăng Tin'), 'hnmo-match-post');
+      post.onclick = () => {
+        const title = own.querySelector<HTMLInputElement>('#hnmo-match-title')!.value;
+        const minLevel = Number(own.querySelector<HTMLInputElement>('#hnmo-match-min')!.value) || 1;
+        const maxLevel = Number(own.querySelector<HTMLInputElement>('#hnmo-match-max')!.value) || 1000;
+        // The listing counts as posted only when the server's state says so.
+        this.command('post', { title, minLevel, maxLevel });
+      };
+      own.append(post);
+    }
+
+    const list = body.querySelector<HTMLElement>('#hnmo-match-list')!;
+    const listings = state?.listings ?? [];
+    if (!state) {
+      list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
       return;
     }
-    for (const item of filtered) {
+    if (listings.length === 0) {
+      list.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx('No matching listings found.', 'Chưa có tin tuyển nào phù hợp.'))}</div>`;
+      return;
+    }
+    for (const item of listings) {
       const row = document.createElement('div');
-      row.style.cssText = 'padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
-      row.innerHTML = `<strong>${escapeHtml(item.title)}</strong> · ${escapeHtml(item.leader)} (Lv ${item.minLevel})<div style="font-size:12px;opacity:0.8;">${escapeHtml(item.note)}</div>`;
-      container.append(row);
+      row.className = 'hnmo-match-row';
+      row.dataset.listingId = String(item.id);
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
+      const info = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = item.title;
+      const detail = document.createElement('div');
+      detail.style.cssText = 'font-size:12px;opacity:0.8;';
+      detail.textContent = `${item.guild ? `${item.guild} · ` : ''}${item.leader} · Lv ${item.minLevel}-${item.maxLevel}${this.tab === 'party' ? ` · ${item.members}/5` : ''}`;
+      info.append(title, detail);
+      row.append(info);
+      if (item.mine) {
+        const mine = document.createElement('span');
+        mine.textContent = tx('Yours', 'Của bạn');
+        row.append(mine);
+      } else if (state.myApplication === item.id) {
+        const cancel = button(tx('Cancel request', 'Hủy yêu cầu'), '');
+        cancel.onclick = () => this.command('cancel');
+        row.append(cancel);
+      } else {
+        const join = button(tx('Ask to join', 'Xin tham gia'), '');
+        join.className = 'hnmo-match-join';
+        join.onclick = () => this.command('join', { id: item.id });
+        row.append(join);
+      }
+      list.append(row);
     }
   }
+}
+
+function button(text: string, id: string): HTMLButtonElement {
+  const element = document.createElement('button');
+  element.type = 'button';
+  if (id) element.id = id;
+  element.textContent = text;
+  element.style.cssText = 'margin-left:4px;padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;';
+  return element;
 }
 
 export class StoreSearchWindow {
   private readonly panel: HnmoPanel;
   private query = '';
+  private hits: StoreSearchHit[] = [];
+  private total = 0;
+  private searched = false;
+  private status = '';
 
   constructor(private readonly options: {
     nearbyStores: () => PersonalStoreEntry[];
     openStore: (playerId: number) => void;
+    send: SendPacket;
   }) {
     this.panel = createHnmoPanel('hnmo-store-search-panel', tx('Personal Store Search', 'Tìm Cửa Hàng Cá Nhân'));
     onLanguageChange(() => {
@@ -410,41 +568,90 @@ export class StoreSearchWindow {
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
+  /** F5 6B (search result). Returns whether the packet was it. */
+  handle(bytes: Uint8Array): boolean {
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x6b) return false;
+    const parsed = read('ServerToClient', 'HnmoStoreSearchResult', bytes);
+    try {
+      const data = JSON.parse(typeof parsed.Json === 'string' ? parsed.Json : '') as { ok: boolean; message: string | null; total: number; results: StoreSearchHit[] };
+      this.searched = true;
+      this.hits = data.ok && Array.isArray(data.results) ? data.results : [];
+      this.total = data.ok ? data.total : 0;
+      this.status = data.ok ? '' : data.message ?? '';
+    } catch {
+      return true;
+    }
+    if (this.panel.isOpen()) this.render();
+    return true;
+  }
+
+  private search(): void {
+    const query = Array.from(this.query.trim()).slice(0, 40).join('');
+    if (Array.from(query).length < 2) {
+      this.status = tx('Type at least 2 characters.', 'Nhập ít nhất 2 ký tự.');
+      this.render();
+      return;
+    }
+    this.options.send('HnmoStoreSearchRequest', { Query: query });
+  }
+
   private render(): void {
     const body = this.panel.body;
     body.innerHTML = `
       <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <input id="hnmo-store-query" type="text" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Search store title or seller...', 'Tìm tên cửa hàng hoặc người bán...'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-        <button type="button" id="hnmo-store-refresh" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Refresh', 'Làm Mới'))}</button>
+        <input id="hnmo-store-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Item name, e.g. Jewel of Bless', 'Tên vật phẩm, ví dụ Ngọc Ước Nguyện'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
+        <button type="button" id="hnmo-store-refresh" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
+      <div id="hnmo-store-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
       <div id="hnmo-store-results"></div>
     `;
+    body.querySelector<HTMLElement>('#hnmo-store-status')!.textContent = this.status;
     const input = body.querySelector<HTMLInputElement>('#hnmo-store-query')!;
-    input.oninput = () => { this.query = input.value; this.renderResults(body.querySelector('#hnmo-store-results')!); };
-    body.querySelector<HTMLButtonElement>('#hnmo-store-refresh')!.onclick = () => this.renderResults(body.querySelector('#hnmo-store-results')!);
-    this.renderResults(body.querySelector('#hnmo-store-results')!);
-  }
-
-  private renderResults(container: HTMLElement): void {
-    const matches = filterPersonalStores(this.options.nearbyStores(), this.query);
-    container.innerHTML = '';
-    if (matches.length === 0) {
-      container.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx(
-        'No nearby personal stores match your search.',
-        'Không có cửa hàng cá nhân nào gần đây khớp tìm kiếm.',
+    input.oninput = () => { this.query = input.value; };
+    input.onkeydown = (event) => { if (event.key === 'Enter') this.search(); };
+    body.querySelector<HTMLButtonElement>('#hnmo-store-refresh')!.onclick = () => this.search();
+    const container = body.querySelector<HTMLElement>('#hnmo-store-results')!;
+    if (!this.searched) {
+      container.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx(
+        'Search every open personal store on this server by item name. To buy, walk to the store.',
+        'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.',
       ))}</div>`;
       return;
     }
-    for (const store of matches) {
+    if (this.hits.length === 0) {
+      container.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx('No open store sells that item.', 'Không có cửa hàng nào đang bán vật phẩm này.'))}</div>`;
+      return;
+    }
+    if (this.total > this.hits.length) {
+      const more = document.createElement('div');
+      more.style.cssText = 'font-size:12px;opacity:0.8;margin-bottom:6px;';
+      more.textContent = tx(`Showing ${this.hits.length} of ${this.total}. Search more exactly to see the rest.`, `Hiện ${this.hits.length}/${this.total}. Hãy tìm cụ thể hơn để xem thêm.`);
+      container.append(more);
+    }
+    const nearby = new Set(this.options.nearbyStores().map((store) => store.id));
+    for (const hit of this.hits) {
       const row = document.createElement('div');
+      row.className = 'hnmo-store-hit';
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
-      row.innerHTML = `<div><strong>${escapeHtml(store.title)}</strong><div style="font-size:12px;opacity:0.8;">${escapeHtml(store.seller)}</div></div>`;
-      const openBtn = document.createElement('button');
-      openBtn.type = 'button';
-      openBtn.textContent = tx('Inspect', 'Xem Hàng');
-      openBtn.style.cssText = 'padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;';
-      openBtn.onclick = () => { this.options.openStore(store.id); };
-      row.append(openBtn);
+      const info = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${hit.currency}`;
+      if (hit.excellent) name.style.color = '#7cfc7c';
+      const where = document.createElement('div');
+      where.style.cssText = 'font-size:12px;opacity:0.8;';
+      where.textContent = `${hit.seller}${hit.store ? ` · ${hit.store}` : ''} · ${hit.mapName} (${hit.x}, ${hit.y})`;
+      info.append(name, where);
+      row.append(info);
+      if (nearby.has(hit.sellerId)) {
+        const open = button(tx('Inspect', 'Xem Hàng'), '');
+        open.onclick = () => { this.options.openStore(hit.sellerId); };
+        row.append(open);
+      } else {
+        const walk = document.createElement('span');
+        walk.style.cssText = 'font-size:12px;opacity:0.8;';
+        walk.textContent = tx('Walk there to buy', 'Đi đến để mua');
+        row.append(walk);
+      }
       container.append(row);
     }
   }

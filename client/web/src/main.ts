@@ -3076,11 +3076,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   connection.onPacket((bytes) => { gremoryCase.handle(bytes); });
   const rummyWindow = new EventInventoryRummyWindow({ sendChat: (text) => connection.send('ClientToServer', 'ChatMessage', { Message: text, Character: character.name }) });
-  const matchingWindow = new MatchingWindow({ heroName: () => character.name, level: () => stats.level, message: (text) => chat.add(text, 'system') });
+  const matchingWindow = new MatchingWindow({
+    level: () => stats.level,
+    message: (text) => chat.add(text, 'system'),
+    send: (name, fields) => connection.send('ClientToServer', name, fields),
+  });
   const storeSearch = new StoreSearchWindow({
     nearbyStores: () => state.personalShop?.nearbyOpenStores() ?? [],
     openStore: (playerId) => state.personalShop?.requestList(playerId),
+    send: (name, fields) => connection.send('ClientToServer', name, fields),
   });
+  connection.onPacket((bytes) => { matchingWindow.handle(bytes); storeSearch.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     if (event.key.toLowerCase() === 'k' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') {

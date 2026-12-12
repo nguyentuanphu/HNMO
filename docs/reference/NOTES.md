@@ -224,3 +224,18 @@ For Season 9 and Arena, each one moves into an `s9/` or `arena/` subfolder.
   drop rewards and the other owed-reward queues are unchanged.
 - A PostgreSQL cluster made by `initdb` on Windows without `-E UTF8` uses WIN1252; the Version 0.75 data then fails
   with 22P05 on Vietnamese text. Test databases are made with `ENCODING 'UTF8' ... TEMPLATE template0`.
+
+## Facts checked 12 Dec 2026 (Season 9 matching and store search on the server)
+
+- Party/Guild matching: C1 F5 67 carries a JSON command (at most 250 bytes UTF-8: action list, post, remove, join,
+  cancel, applicants, accept, reject; kind party or guild; q, title (40 characters), minLevel, maxLevel, id, name).
+  The server answers with C2 F5 68 (the board for this player: listings (at most 50), own listing, own request,
+  applicants) and tells the other player with C2 F5 69 (event applied, accepted, rejected, removed).
+- The listings live only in the game server's memory: one per player and kind, gone at logout, character selection
+  and restart. Party: the poster is the party master or has no party; an accept makes the party (or adds to it) with
+  the same checks as a party request (Gens rule, events without parties, full party). Guild: only a guild master
+  posts; an accept adds the member through the guild server.
+- Personal Store search: C1 F5 6A (text, 2-40 characters) → C2 F5 6B (at most 50 results, total, truncated). It
+  searches the English and Vietnamese item names of every open personal store on the game server at that moment;
+  items without a price and bound (K3) items never appear. Buying still means walking to the store; the web window
+  offers "Inspect" only for a store in view.
