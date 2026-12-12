@@ -86,8 +86,11 @@ internal sealed class HnmoUpdater
     /// <summary>The detached signature of manifest.json (tools/package-signing.py).</summary>
     public const string SignatureFileName = "manifest.json.sig";
 
-    /// <summary>Gets the per-OS package target for the running host.</summary>
-    /// <returns>win-x64, macos, linux-arm64 or linux-x64.</returns>
+    /// <summary>
+    /// Gets the per-OS package target of this computer (I7): the one the update check names, and the only one a portable
+    /// folder may move to.
+    /// </summary>
+    /// <returns>win-x64, macos (one package for Apple silicon and Intel), linux-arm64 or linux-x64.</returns>
     public static string CurrentHostTarget()
     {
         if (OperatingSystem.IsWindows())
@@ -375,12 +378,20 @@ internal sealed class HnmoUpdater
             return null;
         }
 
+        // A folder keeps its package target. The one exception (I7): a portable folder (every system's runtime) may move to
+        // the per-OS package of the computer it runs on; the files only the other systems need are then taken away by the
+        // plan like any other removed file (backed up, put back when the new version doesn't start).
         var installedTarget = PackageBuildInfo.Read(this._root).PackageTarget;
-        var migratingFromPortable = string.Equals(installedTarget, "portable", StringComparison.Ordinal);
-        if (installedTarget is not null && !migratingFromPortable && !string.Equals(installedTarget, signed.PackageTarget, StringComparison.Ordinal))
+        if (installedTarget is not null && !string.Equals(installedTarget, signed.PackageTarget, StringComparison.Ordinal))
         {
-            problem = $"the signed release is for {signed.PackageTarget}, this folder is {installedTarget}";
-            return null;
+            var hostTarget = CurrentHostTarget();
+            if (installedTarget != "portable" || !string.Equals(signed.PackageTarget, hostTarget, StringComparison.Ordinal))
+            {
+                problem = installedTarget == "portable"
+                    ? $"the signed release is for {signed.PackageTarget}, this folder is portable and this computer needs {hostTarget}"
+                    : $"the signed release is for {signed.PackageTarget}, this folder is {installedTarget}";
+                return null;
+            }
         }
 
         if (!UpdatePaths.FitsThisComputer(signed.Platform, signed.Architecture))
@@ -1127,7 +1138,10 @@ internal static class UpdateApplier
         StartHnmo(plan.Root);
         if (await WaitForHnmoAsync(plan.WebPort, plan.AdminPort).ConfigureAwait(false))
         {
-            Log($"HNMO {plan.ToVersion} runs.");
+            // The folders the update emptied (a portable folder that became per-OS: runtime/<other system>/...) go too, once
+            // the new version runs (a rollback before this point needs none of them: it moves files back into place).
+            var pruned = PruneEmptyFolders(plan.Root, plan.Removes);
+            Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}");
             WriteResult(saveDir, "done", $"Updated to HNMO {plan.ToVersion}.");
             return 0;
         }
@@ -1398,7 +1412,7 @@ internal static class UpdateApplier
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
-    private static void PutBack(List<(string Target, string? Backup)> moved)
+    internal static void PutBack(List<(string Target, string? Backup)> moved)
     {
         foreach (var (target, backup) in Enumerable.Reverse(moved))
         {
@@ -1411,6 +1425,54 @@ internal static class UpdateApplier
                 File.Delete(target); // a file the update added
             }
         }
+    }
+
+    /// <summary>
+    /// Takes away the folders that removed files left empty, from the deepest up, never the HNMO folder itself, the save
+    /// folder or anything outside the HNMO folder; a folder that still holds anything (a host's own file) stays.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="removed">The manifest paths the update took away.</param>
+    /// <returns>How many folders were taken away.</returns>
+    internal static int PruneEmptyFolders(string root, IEnumerable<string> removed)
+    {
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var save = rootFull + "save" + Path.DirectorySeparatorChar;
+        var folders = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in removed)
+        {
+            var full = HnmoUpdater.SafePath(root, path);
+            for (var dir = full is null ? null : Path.GetDirectoryName(full); dir is not null; dir = Path.GetDirectoryName(dir))
+            {
+                var withSeparator = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!withSeparator.StartsWith(rootFull, StringComparison.Ordinal) || withSeparator.Length <= rootFull.Length
+                    || withSeparator.StartsWith(save, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                folders.Add(dir);
+            }
+        }
+
+        var count = 0;
+        foreach (var dir in folders.OrderByDescending(d => d.Length))
+        {
+            try
+            {
+                if (Directory.Exists(dir) && !UpdatePaths.GoesThroughLink(root, dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir);
+                    count++;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // in use or not ours to take: it stays (empty folders are harmless)
+            }
+        }
+
+        return count;
     }
 
     private sealed record JournalEntry(string Target, string? Backup);

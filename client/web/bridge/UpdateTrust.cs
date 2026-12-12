@@ -364,7 +364,10 @@ internal static class UpdatePaths
         return false;
     }
 
-    /// <summary>Whether a package of this platform and architecture runs on this computer (portable: everywhere).</summary>
+    /// <summary>
+    /// Whether a package of this platform and architecture runs on this computer (portable: everywhere; the macOS package,
+    /// "macos"/"multi", carries the Apple silicon and the Intel runtime: every Mac).
+    /// </summary>
     /// <param name="platform">windows, linux, macos or portable.</param>
     /// <param name="architecture">x64, arm64, multi.</param>
     /// <returns><c>true</c> if it fits.</returns>
@@ -373,6 +376,11 @@ internal static class UpdatePaths
         if (platform == "portable")
         {
             return true;
+        }
+
+        if (platform == "macos" && architecture == "multi")
+        {
+            return OperatingSystem.IsMacOS();
         }
 
         var os = platform switch

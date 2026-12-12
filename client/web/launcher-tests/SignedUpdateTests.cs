@@ -180,13 +180,26 @@ public class SignedUpdateTests
     {
         var key = TestKey.Create();
         var hostTarget = HnmoUpdater.CurrentHostTarget();
-        this.Install("1.0.5", BaseFiles(), key, target: hostTarget);
-        var portableOffer = await this.Updater(new Hub(Release.Make("1.0.6", BaseFiles(), key, target: "portable")), key).StatusAsync(true, CancellationToken.None);
-        Assert.That(portableOffer.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19");
+        this.Install("1.0.6", BaseFiles(), key, target: hostTarget);
+        var portableOffer = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: "portable")), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(portableOffer.Available, Is.False);
+        Assert.That(portableOffer.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19: a per-OS folder never goes back to portable");
 
-        // I7 (i120): a 1.0.5 portable folder accepts the matching per-OS release, while still refusing a foreign OS.
-        this.Install("1.0.5", BaseFiles(), key, target: "portable");
-        var matchingPerOs = await this.Updater(new Hub(Release.Make("1.0.6", BaseFiles(), key, target: hostTarget)), key).StatusAsync(true, CancellationToken.None);
+        var otherPerOs = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: ForeignTarget())), key).StatusAsync(true, CancellationToken.None);
+        Assert.That(otherPerOs.Available, Is.False);
+        Assert.That(otherPerOs.OfferProblem, Does.Contain($"this folder is {hostTarget}"), "U19: nor to another system's package");
+
+        // I7 (i120): a portable folder takes only the per-OS release of this computer; another system's is refused, even
+        // one whose platform would pass the computer check (Linux of the other processor, for example).
+        this.Install("1.0.6", BaseFiles(), key, target: "portable");
+        foreach (var foreignTarget in new[] { "win-x64", "macos", "linux-x64", "linux-arm64" }.Where(t => t != hostTarget))
+        {
+            var foreignOffer = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: foreignTarget)), key).StatusAsync(true, CancellationToken.None);
+            Assert.That(foreignOffer.Available, Is.False, foreignTarget);
+            Assert.That(foreignOffer.OfferProblem, Does.Contain($"this folder is portable and this computer needs {hostTarget}"), foreignTarget);
+        }
+
+        var matchingPerOs = await this.Updater(new Hub(Release.Make("1.0.7", BaseFiles(), key, target: hostTarget)), key).StatusAsync(true, CancellationToken.None);
         Assert.That(matchingPerOs.OfferProblem, Is.Null);
         Assert.That(matchingPerOs.Available, Is.True);
 
@@ -197,28 +210,109 @@ public class SignedUpdateTests
     }
 
     [Test]
-    public async Task Portable105MigratesToPerOsAndRemovesOtherRuntimesWithRollbackAsync()
+    public void TheMacOsPackageFitsEveryMacAndNothingElse()
+    {
+        Assert.That(UpdatePaths.FitsThisComputer("macos", "multi"), Is.EqualTo(OperatingSystem.IsMacOS()));
+        Assert.That(UpdatePaths.FitsThisComputer("windows", "multi"), Is.False, "multi is the macOS package's only");
+        Assert.That(UpdatePaths.FitsThisComputer("portable", "multi"), Is.True);
+    }
+
+    [Test]
+    public async Task APortableFolderMovesToThisComputersPackageAndCanGoBackAsync()
     {
         var key = TestKey.Create();
-        var portableFiles = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
-        {
-            ["server/app.dll"] = new("dll v1"),
-            ["runtime/win-x64/dotnet.exe"] = new("win-rt", Exec: true),
-            ["runtime/linux-x64/dotnet"] = new("linux-rt", Exec: true),
-            ["runtime/osx-arm64/dotnet"] = new("osx-rt", Exec: true),
-        };
-        this.Install("1.0.5", portableFiles, key, target: "portable");
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.6", PortableFiles(), key, target: "portable");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), """{"host":"settings"}""");
+        Directory.CreateDirectory(Path.Combine(this._save, "database"));
+        File.WriteAllText(Path.Combine(this._save, "database", "PG_VERSION"), "16");
+        File.WriteAllText(Path.Combine(this._root, "license.hnmo"), "host licence (not in any manifest)");
 
-        var currentTarget = HnmoUpdater.CurrentHostTarget();
-        var perOsFiles = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
-        {
-            ["server/app.dll"] = new("dll v2"),
-            [$"runtime/{currentTarget}/dotnet"] = new("host-rt", Exec: true),
-        };
-        var release = Release.Make("1.0.6", perOsFiles, key, target: currentTarget);
-        var status = await this.Updater(new Hub(release), key).StatusAsync(true, CancellationToken.None);
-        Assert.That(status.Available, Is.True);
+        var release = Release.Make("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True, status.OfferProblem);
         Assert.That(status.OfferSigned, Is.True);
+        var before = this.Snapshot();
+
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        var otherSystems = PortableFiles().Keys.Where(p => !PerOsFiles(hostTarget).ContainsKey(p)).ToList();
+        Assert.That(plan.Removes, Is.EquivalentTo(otherSystems), "every file only the other systems need is taken away");
+        Assert.That(hub.Downloads, Does.Not.Contain("start-hnmo.sh"), "an unchanged file is not downloaded");
+
+        var moved = UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        foreach (var path in otherSystems)
+        {
+            Assert.That(File.Exists(Path.Combine(this._root, path)), Is.False, path);
+            Assert.That(File.Exists(Path.Combine(plan.BackupFolder, path)), Is.True, $"{path} is backed up");
+        }
+
+        foreach (var (path, spec) in PerOsFiles(hostTarget))
+        {
+            Assert.That(File.ReadAllText(Path.Combine(this._root, path)), Is.EqualTo(spec.Text), path);
+        }
+
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "manifest.json")), Is.EqualTo(release.Manifest));
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo(hostTarget), "the folder is now this computer's package");
+        Assert.That(PackageBuildInfo.Read(this._root).Version, Is.EqualTo("1.0.7"));
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "hnmo-settings.json")), Is.EqualTo("""{"host":"settings"}"""), "U14");
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "database", "PG_VERSION")), Is.EqualTo("16"), "U14");
+        Assert.That(File.Exists(Path.Combine(this._root, "license.hnmo")), Is.True);
+
+        // The new version didn't start: the installer puts every moved file back (the portable folder as it was).
+        UpdateApplier.PutBack(moved);
+        Assert.That(this.Snapshot(), Is.EqualTo(before), "rollback: the portable folder, its manifest and signature are back");
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo("portable"));
+
+        // Installed again and started: the folders the other systems' runtimes leave empty go too.
+        var retry = this.Updater(new Hub(release), key);
+        Assert.That((await retry.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var again = (await retry.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        UpdateApplier.ApplyFiles(again, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(UpdateApplier.PruneEmptyFolders(this._root, again.Removes), Is.GreaterThan(0));
+        foreach (var rid in new[] { "win-x64", "linux-x64", "linux-arm64", "osx-arm64", "osx-x64" })
+        {
+            var kept = PerOsFiles(hostTarget).Keys.Any(p => p.StartsWith($"runtime/{rid}/", StringComparison.Ordinal));
+            Assert.That(Directory.Exists(Path.Combine(this._root, "runtime", rid)), Is.EqualTo(kept), rid);
+        }
+
+        Assert.That(File.ReadAllText(Path.Combine(this._save, "database", "PG_VERSION")), Is.EqualTo("16"));
+    }
+
+    [Test]
+    public async Task AFolderThatIsAlreadyPerOsUpdatesAsBeforeAsync()
+    {
+        var key = TestKey.Create();
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        this.Install("1.0.7", PerOsFiles(hostTarget), key, target: hostTarget);
+        var next = Changed(PerOsFiles(hostTarget), "server/app.dll", "dll v3");
+        var release = Release.Make("1.0.8", next, key, target: hostTarget);
+        var hub = new Hub(release);
+        var updater = this.Updater(hub, key);
+        Assert.That((await updater.StatusAsync(true, CancellationToken.None)).Available, Is.True);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        Assert.That(plan.Copies.Select(c => c.Path), Is.EquivalentTo(new[] { "server/app.dll", "version.json" }));
+        Assert.That(plan.Removes, Is.Empty);
+        UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v3"));
+        Assert.That(PackageBuildInfo.Read(this._root).PackageTarget, Is.EqualTo(hostTarget));
+    }
+
+    [Test]
+    public void PruningKeepsFoldersWithHostFilesTheSaveFolderAndTheRoot()
+    {
+        Directory.CreateDirectory(Path.Combine(this._root, "runtime", "linux-x64", "shared"));
+        Directory.CreateDirectory(Path.Combine(this._root, "runtime", "osx-x64"));
+        File.WriteAllText(Path.Combine(this._root, "runtime", "osx-x64", "host-note.txt"), "mine");
+        Directory.CreateDirectory(Path.Combine(this._save, "empty"));
+        var count = UpdateApplier.PruneEmptyFolders(this._root, ["runtime/linux-x64/shared/a.dll", "runtime/osx-x64/dotnet", "save/empty/x", "../outside/x", "top.txt"]);
+        Assert.That(count, Is.EqualTo(2), "runtime/linux-x64/shared and runtime/linux-x64");
+        Assert.That(Directory.Exists(Path.Combine(this._root, "runtime", "linux-x64")), Is.False);
+        Assert.That(File.Exists(Path.Combine(this._root, "runtime", "osx-x64", "host-note.txt")), Is.True);
+        Assert.That(Directory.Exists(Path.Combine(this._save, "empty")), Is.True, "the save folder is never touched");
+        Assert.That(Directory.Exists(Path.Combine(this._root, "runtime")), Is.True, "runtime still holds osx-x64");
+        Assert.That(Directory.Exists(this._root), Is.True);
     }
 
     [Test]
@@ -555,6 +649,60 @@ public class SignedUpdateTests
         ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
         ["server/appsettings.json"] = new("""{"package":"default"}"""),
     };
+
+    /// <summary>A portable folder: every system's .NET runtime and PostgreSQL (package-hnmo.sh portable).</summary>
+    private static Dictionary<string, FileSpec> PortableFiles() => new(StringComparer.Ordinal)
+    {
+        ["server/app.dll"] = new("dll v1"),
+        ["web/HNMO.dll"] = new("portable web"),
+        ["runtime/win-x64/dotnet.exe"] = new("win-rt"),
+        ["runtime/win-x64/shared/Microsoft.NETCore.App/10.0.0/coreclr.dll"] = new("win-coreclr"),
+        ["runtime/linux-x64/dotnet"] = new("linux-x64-rt", Exec: true),
+        ["runtime/linux-arm64/dotnet"] = new("linux-arm64-rt", Exec: true),
+        ["runtime/osx-arm64/dotnet"] = new("osx-arm64-rt", Exec: true),
+        ["runtime/osx-x64/dotnet"] = new("osx-x64-rt", Exec: true),
+        ["postgres/bin/pg_ctl.exe"] = new("windows postgres"),
+        ["postgres/linux-x64/bin/pg_ctl"] = new("linux-x64 postgres", Exec: true),
+        ["postgres/linux-arm64/bin/pg_ctl"] = new("linux-arm64 postgres", Exec: true),
+        ["postgres/osx-arm64/bin/pg_ctl"] = new("osx-arm64 postgres", Exec: true),
+        ["postgres/osx-x64/bin/pg_ctl"] = new("osx-x64 postgres", Exec: true),
+        ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
+    };
+
+    /// <summary>The next version as one system's package (package-hnmo.sh win-x64 | macos | linux-x64 | linux-arm64).</summary>
+    private static Dictionary<string, FileSpec> PerOsFiles(string target)
+    {
+        var files = new Dictionary<string, FileSpec>(StringComparer.Ordinal)
+        {
+            ["server/app.dll"] = new("dll v2"),
+            ["start-hnmo.sh"] = new("#!/bin/sh", Exec: true),
+        };
+        switch (target)
+        {
+            case "win-x64":
+                files["web/HNMO.exe"] = new("self-contained web");
+                files["server/HNMO.Startup.exe"] = new("self-contained server");
+                files["postgres/bin/pg_ctl.exe"] = new("windows postgres");
+                break;
+            case "macos":
+                files["web/HNMO.dll"] = new("portable web");
+                files["runtime/osx-arm64/dotnet"] = new("osx-arm64-rt", Exec: true);
+                files["runtime/osx-x64/dotnet"] = new("osx-x64-rt", Exec: true);
+                files["postgres/osx-arm64/bin/pg_ctl"] = new("osx-arm64 postgres", Exec: true);
+                files["postgres/osx-x64/bin/pg_ctl"] = new("osx-x64 postgres", Exec: true);
+                break;
+            default:
+                files["web/HNMO"] = new("self-contained web", Exec: true);
+                files["server/HNMO.Startup"] = new("self-contained server", Exec: true);
+                files[$"postgres/{target}/bin/pg_ctl"] = new($"{target} postgres", Exec: true);
+                break;
+        }
+
+        return files;
+    }
+
+    /// <summary>A per-OS target that is not this computer's.</summary>
+    private static string ForeignTarget() => HnmoUpdater.CurrentHostTarget() == "win-x64" ? "linux-x64" : "win-x64";
 
     private static Dictionary<string, FileSpec> Changed(Dictionary<string, FileSpec> files, string path, string text)
     {

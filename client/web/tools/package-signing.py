@@ -130,8 +130,9 @@ def entries_of(folder: str, rel_dir: str) -> dict[str, str]:
 
 def required_files(target: str) -> list[str]:
     """The program files a package of this target must have (derived from how package-hnmo.sh publishes it)."""
-    if target == 'portable':
-        # Portable: framework-dependent; the app hosts of the build machine are removed, the .dll files start it.
+    if target in ('portable', 'macos'):
+        # Portable, and the macOS package (I7: built the same way with only the two macOS runtimes): framework-dependent;
+        # the app hosts of the build machine are removed, the .dll files start it.
         return ['server/HNMO.Startup.dll', 'web/HNMO.dll']
     if target.startswith('win-'):
         return ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe']
