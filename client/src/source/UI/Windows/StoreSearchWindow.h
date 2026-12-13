@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace mu::ui::window
 {
@@ -56,6 +57,7 @@ private:
     bool m_PendingClose = false;
     bool m_PendingSearch = false;
     int m_PendingOpenKey = -1;
+    std::string m_PendingOpenSeller;
     std::optional<GameLogic::SeasonNine::Features::StoreSearchResult> m_Result;
     Rml::String m_Status;
     bool m_StatusError = false;
