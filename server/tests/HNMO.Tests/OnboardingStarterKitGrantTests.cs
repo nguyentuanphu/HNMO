@@ -257,6 +257,36 @@ public sealed class OnboardingStarterKitGrantTests
         Assert.That(processB.Owed(characterId).Count(o => o.Kind == "kit"), Is.EqualTo(1), "owed reward must not be duplicated");
     }
 
+    /// <summary>
+    /// When an <c>onboarding.owed</c> row already exists in the database before <see cref="OnboardingEngine.TakeStarterKit"/>
+    /// runs, a crash before <see cref="OnboardingStore.SaveIfChanged"/> still preserves both the pre-existing reward and
+    /// the newly claimed starter kit reward.
+    /// </summary>
+    /// <param name="postgres">Whether the rows are kept in PostgreSQL (else in memory).</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CrashBetweenClaimAndSaveWithPreExistingOwedRowDoesNotLoseStarterKitReward(bool postgres)
+    {
+        var file = this.NewFile(postgres);
+        var configuration = new OnboardingConfiguration();
+        var processA = new OnboardingEngine(configuration, new OnboardingStore(file, Activated));
+        var characterId = this._run + "preowed-char";
+        var login = this._run + "preowed-acc";
+        processA.See(characterId, login, characterId, Now, 1, Now);
+        processA.Check(characterId, new OnboardingFacts(10, 0, 0, 0, false, 0, 0, false, 0), Now);
+        Save(processA);
+        var preExistingCount = processA.Owed(characterId).Count;
+        Assert.That(preExistingCount, Is.GreaterThan(0), "pre-existing owed row saved to backend");
+
+        var claimed = processA.TakeStarterKit(characterId, login, 0, Now);
+        Assert.That(claimed, Is.Not.Null);
+
+        // Simulate crash before Save(processA): open a fresh store on the same backend.
+        var processB = new OnboardingEngine(configuration, new OnboardingStore(file, Activated));
+        Assert.That(processB.Owed(characterId).Count(o => o.Kind == "kit"), Is.EqualTo(1), "starter kit owed reward survived crash despite pre-existing owed row");
+        Assert.That(processB.Owed(characterId).Count, Is.EqualTo(preExistingCount + 1), "pre-existing owed rewards preserved");
+    }
+
     private OnboardingOwedReward? Login(OnboardingEngine engine, string characterId, string login)
     {
         // The rows of all tests share the database: the ids of a test are its own.

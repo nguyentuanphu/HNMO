@@ -144,17 +144,17 @@ public sealed class OnboardingStore
         string characterId,
         IReadOnlyList<OnboardingOwedReward> owedList)
     {
-        var appends = this._stateStore is not null && this._rowBackend is IHnmoVersionedRowBackend
+        var upserts = this._stateStore is not null && this._rowBackend is IHnmoVersionedRowBackend
             ? new[] { new HnmoFeatureRow(FeatureOwed, characterId, JsonSerializer.Serialize(owedList, JsonOptions), nowUtc, null) }
             : Array.Empty<HnmoFeatureRow>();
-        return this.TryClaimCore(key, holder, nowUtc, appends);
+        return this.TryClaimCore(key, holder, nowUtc, upserts);
     }
 
     private OnboardingClaim TryClaimCore(
         string key,
         string holder,
         DateTime nowUtc,
-        IReadOnlyList<HnmoFeatureRow> appends)
+        IReadOnlyList<HnmoFeatureRow> upserts)
     {
         if (this._stateStore is null || this._rowBackend is not IHnmoVersionedRowBackend backend)
         {
@@ -168,7 +168,7 @@ public sealed class OnboardingStore
 
         var payload = JsonSerializer.Serialize(new ClaimPayload(holder, nowUtc), JsonOptions);
         var row = new HnmoFeatureRow(FeatureClaims, key, payload, nowUtc, null);
-        if (backend.TryCommit(new HnmoVersionedWrite(row, null), appends, []))
+        if (backend.TryCommit(new HnmoVersionedWrite(row, null), [], [], upserts))
         {
             return OnboardingClaim.Claimed;
         }

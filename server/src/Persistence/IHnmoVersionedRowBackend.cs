@@ -38,6 +38,24 @@ public interface IHnmoVersionedRowBackend : IHnmoPlayerStateRowBackend
     /// <param name="deletes">The keys to delete.</param>
     /// <returns><c>true</c> when committed; <c>false</c> on a version conflict (nothing written).</returns>
     bool TryCommit(HnmoVersionedWrite? write, IReadOnlyList<HnmoFeatureRow> appends, IReadOnlyList<(string Feature, string ScopeId)> deletes);
+
+    /// <summary>
+    /// Atomically applies <paramref name="write"/>, <paramref name="appends"/>, <paramref name="deletes"/>, and
+    /// <paramref name="upserts"/> in a single transaction.
+    /// </summary>
+    /// <param name="write">Optional versioned write.</param>
+    /// <param name="appends">Insert-if-absent rows.</param>
+    /// <param name="deletes">Rows to delete.</param>
+    /// <param name="upserts">Rows to insert or update.</param>
+    /// <returns><c>true</c> if the transaction committed.</returns>
+    bool TryCommit(
+        HnmoVersionedWrite? write,
+        IReadOnlyList<HnmoFeatureRow> appends,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        IReadOnlyList<HnmoFeatureRow> upserts)
+        => upserts.Count == 0
+            ? this.TryCommit(write, appends, deletes)
+            : throw new NotSupportedException("Backend does not support atomic upserts.");
 }
 
 /// <summary>A row with its version (incremented by every write; a new row has version 1).</summary>
