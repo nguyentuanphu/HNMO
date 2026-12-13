@@ -532,6 +532,7 @@ internal class TimedBuffRelogPostgreSqlTests
         var character = context.CreateNew<Character>();
         character.Name = login;
         character.CharacterSlot = 0;
+        character.CreateDate = DateTime.UtcNow.AddDays(-30);
         character.CharacterClass = templateCharacter.CharacterClass;
         character.CurrentMap = templateCharacter.CurrentMap;
         character.PositionX = templateCharacter.PositionX;
