@@ -835,6 +835,55 @@ internal static class ControlEndpoints
                 manifest,
             });
         });
+
+        app.MapPost("/api/auto-error", async (HttpContext ctx) =>
+        {
+            if (ctx.Request.ContentLength is > 512)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
+            var buffer = new char[513];
+            var read = await reader.ReadBlockAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+            if (read <= 0 || read > 512)
+            {
+                return Results.BadRequest();
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(new string(buffer, 0, read));
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    return Results.BadRequest();
+                }
+
+                var kind = root.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+                var fingerprint = root.TryGetProperty("fingerprint", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() : null;
+                var version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : string.Empty;
+                var browser = root.TryGetProperty("browser", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : string.Empty;
+                var os = root.TryGetProperty("os", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : string.Empty;
+                if (kind is not ("webgl" or "error" or "rejection" or "packet" or "disconnect") || string.IsNullOrWhiteSpace(fingerprint) || fingerprint.Length > 200)
+                {
+                    return Results.BadRequest();
+                }
+
+                app.Logger.LogWarning(
+                    "Web client pre-auth auto-error: kind={Kind} fingerprint={Fingerprint} version={Version} browser={Browser} os={Os}",
+                    kind,
+                    fingerprint,
+                    version,
+                    browser,
+                    os);
+                return Results.NoContent();
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
+        });
     }
 
     /// <summary>
