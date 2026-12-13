@@ -17,8 +17,25 @@ function makeWorker({ online = true, responses = {} } = {}) {
   const state = { online };
   const key = (request) => (typeof request === 'string' ? new URL(request, 'https://game.test').href : request.url);
   class FakeResponse {
-    constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.ok = this.status >= 200 && this.status < 300; this.headers = init.headers ?? {}; }
-    clone() { return new FakeResponse(this.body, { status: this.status, headers: this.headers }); }
+    constructor(body, init = {}) {
+      this.body = body;
+      this.status = init.status ?? 200;
+      this.ok = this.status >= 200 && this.status < 300;
+      const rawHeaders = init.headers ?? {};
+      this._rawHeaders = rawHeaders;
+      this.headers = typeof rawHeaders.get === 'function'
+        ? rawHeaders
+        : {
+            get(name) {
+              const target = String(name).toLowerCase();
+              for (const [k, v] of Object.entries(rawHeaders)) {
+                if (k.toLowerCase() === target) return String(v);
+              }
+              return null;
+            },
+          };
+    }
+    clone() { return new FakeResponse(this.body, { status: this.status, headers: this._rawHeaders }); }
     static error() { const r = new FakeResponse('', { status: 0 }); r.type = 'error'; return r; }
   }
   const events = [];
@@ -57,7 +74,9 @@ function makeWorker({ online = true, responses = {} } = {}) {
       fetches.push({ url, cache: init?.cache });
       if (!state.online) throw new TypeError('offline');
       const pathname = new URL(url).pathname;
-      return responses[pathname] ?? new FakeResponse(`network ${pathname}`);
+      return typeof responses[pathname] === 'function'
+        ? responses[pathname](FakeResponse)
+        : (responses[pathname] ?? new FakeResponse(`network ${pathname}`));
     },
   };
   vm.createContext(context);
@@ -165,4 +184,28 @@ test('install caches shell before skipWaiting and activate deletes old caches be
   await activateDone;
 
   assert.deepEqual(w.events, ['cache.addAll', 'skipWaiting', 'cache.delete:hnmo-shell-v1', 'clients.claim']);
+});
+
+test('remember skips responses with Cache-Control private or no-store, but caches public/normal ok responses', async () => {
+  const w = makeWorker({
+    responses: {
+      '/private.html': (FR) => new FR('secret', { headers: { 'Cache-Control': 'private, max-age=0' } }),
+      '/nostore.js': (FR) => new FR('ephemeral', { headers: { 'cache-control': 'no-cache, no-store' } }),
+      '/public.js': (FR) => new FR('cacheable', { headers: { 'Cache-Control': 'public, max-age=60' } }),
+    },
+  });
+  await w.dispatch(navigate(w, '/private.html'));
+  await w.dispatch(script(w, '/nostore.js'));
+  await w.dispatch(script(w, '/public.js'));
+  await settle();
+  assert.equal(await w.caches.match('/private.html'), undefined);
+  assert.equal(await w.caches.match('/nostore.js'), undefined);
+  assert.equal((await w.caches.match('/public.js'))?.body, 'cacheable');
+});
+
+test('eventAlertsWidget registers sw-alerts.js with its own /sw-alerts/ scope and does not block on root ready', () => {
+  const widgetSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/eventAlertsWidget.ts'), 'utf8');
+  assert.match(widgetSrc, /serviceWorker\.register\(\s*'\/sw-alerts\.js'\s*,\s*\{\s*scope:\s*'\/sw-alerts\/'\s*\}\s*\)/);
+  assert.match(widgetSrc, /serviceWorker\.getRegistration\(\s*'\/sw-alerts\/'\s*\)/);
+  assert.doesNotMatch(widgetSrc, /navigator\.serviceWorker\.ready/);
 });
