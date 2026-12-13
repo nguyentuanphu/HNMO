@@ -120,7 +120,11 @@ public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemSt
                 reader.IsDBNull(10) ? null : new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(10), DateTimeKind.Utc)));
         }
 
-        this.Remember(serial, result);
+        if (result is not null)
+        {
+            this.Remember(serial, result);
+        }
+
         return result;
     }
 
