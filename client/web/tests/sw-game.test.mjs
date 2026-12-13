@@ -166,3 +166,25 @@ test('install caches shell before skipWaiting and activate deletes old caches be
 
   assert.deepEqual(w.events, ['cache.addAll', 'skipWaiting', 'cache.delete:hnmo-shell-v1', 'clients.claim']);
 });
+
+test('install still calls skipWaiting when addAll fails and activate still calls clients.claim when delete fails', async () => {
+  const w = makeWorker();
+  await w.caches.open('hnmo-shell-v1');
+  const origOpen = w.caches.open.bind(w.caches);
+  w.caches.open = async (name) => {
+    const store = await origOpen(name);
+    store.addAll = async () => { throw new Error('quota exceeded'); };
+    return store;
+  };
+  w.caches.delete = async () => { throw new Error('delete failed'); };
+
+  let installDone;
+  w.listeners.install({ waitUntil: (promise) => { installDone = promise; } });
+  await installDone;
+
+  let activateDone;
+  w.listeners.activate({ waitUntil: (promise) => { activateDone = promise; } });
+  await activateDone;
+
+  assert.deepEqual(w.events, ['skipWaiting', 'clients.claim']);
+});
