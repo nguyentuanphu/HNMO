@@ -149,6 +149,7 @@ public sealed class HostDisclaimerTests
         ctx.ComponentFactories.AddStub<SeasonSwitcher>();
         ctx.ComponentFactories.AddStub<LanguageSwitch>();
         ctx.ComponentFactories.AddStub<HostClock>();
+        ctx.ComponentFactories.AddStub<HostUpdateBanner>();
         ctx.ComponentFactories.AddStub<ToastContainer>();
         ctx.ComponentFactories.AddStub<ModalContainer>();
         var serverProvider = new Mock<IServerProvider>();
