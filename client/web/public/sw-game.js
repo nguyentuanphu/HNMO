@@ -103,17 +103,19 @@ self.__hnmoSw = { CACHE_NAME, CACHE_PREFIX, classifyRequest, isOwnShellCache, an
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_URLS)).catch(() => undefined),
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_URLS))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => isOwnShellCache(key) && key !== CACHE_NAME).map((key) => caches.delete(key)))),
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => isOwnShellCache(key) && key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
