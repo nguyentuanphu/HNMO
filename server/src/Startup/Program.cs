@@ -70,6 +70,8 @@ internal sealed class Program : IDisposable
     private readonly IConfiguration _configuration;
 
     private IHost? _serverHost;
+    private CancellationTokenSource? _exitCts;
+    private WebApplication? _startingAdminHost;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -162,7 +164,7 @@ internal sealed class Program : IDisposable
         using var program = new Program();
         try
         {
-            await program.InitializeAsync(args).ConfigureAwait(false);
+            await program.InitializeAsync(args, exitCts).ConfigureAwait(false);
         }
         catch (Exception ex) when (FindStartupCancellation(ex) is { } cancellation)
         {
@@ -189,14 +191,18 @@ internal sealed class Program : IDisposable
     /// Initializes a new instance of the <see cref="Program"/> class.
     /// </summary>
     /// <param name="args">The command line args.</param>
-    public async Task InitializeAsync(string[] args)
+    /// <param name="exitCts">Optional cancellation source for process exit.</param>
+    public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
 
         this.VerifyBuildIntegrity();
         this.MoveOldStateFiles();
         this.ApplyPlayerLicense();
+
+        await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
 
         this._logger.Information("Creating host...");
         this._serverHost = await this.CreateHostAsync(args).ConfigureAwait(false);
@@ -213,28 +219,111 @@ internal sealed class Program : IDisposable
 
         if (autoStart)
         {
-            foreach (var chatServer in this._servers.OfType<ChatServer>())
-            {
-                await chatServer.StartAsync().ConfigureAwait(false);
-            }
-
-            foreach (var gameServer in this._gameServers.Values)
-            {
-                await gameServer.StartAsync().ConfigureAwait(false);
-            }
-
-            foreach (var connectServer in this._servers.OfType<IConnectServer>())
-            {
-                await connectServer.StartAsync().ConfigureAwait(false);
-            }
+            await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
         }
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        this.StopStartingAdminHostAsync().WaitAndUnwrapException();
         this._serverHost?.StopAsync().WaitAndUnwrapException();
         this._serverHost?.Dispose();
+    }
+
+    private async Task StartStartingAdminHostAsync(string[] args)
+    {
+        if (!this.IsAdminPanelEnabled(args))
+        {
+            return;
+        }
+
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        if (string.IsNullOrWhiteSpace(urls))
+        {
+            return;
+        }
+
+        try
+        {
+            var startedUtc = DateTimeOffset.UtcNow;
+            var realmName = HnmoSeasonInstance.IsArena
+                ? "Arena"
+                : HnmoSeasonInstance.IsSeasonNine
+                    ? "Season 9"
+                    : "Season 6.3";
+            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realmName;
+
+            var builder = WebApplication.CreateSlimBuilder();
+            Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(
+                builder.WebHost,
+                urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            builder.Logging.ClearProviders();
+            var app = builder.Build();
+            app.Map("/{**catchAll}", async (Microsoft.AspNetCore.Http.HttpContext context) =>
+            {
+                var elapsed = Math.Max(0, (int)(DateTimeOffset.UtcNow - startedUtc).TotalSeconds);
+                context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status503ServiceUnavailable;
+                context.Response.Headers.RetryAfter = "5";
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.ContentType = "text/html; charset=utf-8";
+                var html = $$"""
+                    <!doctype html>
+                    <html lang="en">
+                    <head>
+                      <meta charset="utf-8" />
+                      <meta name="viewport" content="width=device-width, initial-scale=1" />
+                      <meta http-equiv="refresh" content="5" />
+                      <title>HNMO — {{realmName}} is starting…</title>
+                      <style>
+                        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+                        .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+                        h1 { margin: 0 0 8px; font-size: 1.35rem; color: #f8fafc; }
+                        p { margin: 8px 0; line-height: 1.5; color: #cbd5e1; }
+                        .elapsed { font-variant-numeric: tabular-nums; color: #38bdf8; font-weight: 600; }
+                        .note { margin-top: 14px; padding-top: 12px; border-top: 1px solid #334155; font-size: .92rem; color: #94a3b8; }
+                      </style>
+                    </head>
+                    <body>
+                      <main class="card">
+                        <h1>{{realmName}} is starting… / {{realmNameVi}} đang khởi động…</h1>
+                        <p>Elapsed / Đã chạy: <span class="elapsed">{{elapsed}}s</span></p>
+                        <p>The first start of {{realmName}} sets up its save database and takes a few minutes. This page refreshes automatically every 5 seconds.</p>
+                        <p>Lần khởi động đầu tiên của {{realmNameVi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này tự động tải lại mỗi 5 giây.</p>
+                        <p class="note">Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.</p>
+                      </main>
+                    </body>
+                    </html>
+                    """;
+                await Microsoft.AspNetCore.Http.HttpResponseWritingExtensions.WriteAsync(context.Response, html, context.RequestAborted).ConfigureAwait(false);
+            });
+            await app.StartAsync().ConfigureAwait(false);
+            this._startingAdminHost = app;
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "Could not bind temporary starting page on {Urls}; continuing startup.", urls);
+        }
+    }
+
+    private async Task StopStartingAdminHostAsync()
+    {
+        if (this._startingAdminHost is not { } app)
+        {
+            return;
+        }
+
+        this._startingAdminHost = null;
+        try
+        {
+            await app.StopAsync().ConfigureAwait(false);
+            await app.DisposeAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>
@@ -598,7 +687,7 @@ internal sealed class Program : IDisposable
             .AddSingleton<IFriendNotifier, FriendNotifierToGameServer>()
             .AddSingleton<PlugInManager>()
             .AddSingleton<IServerProvider, LocalServerProvider>()
-            .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers))
+            .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers, this._logger))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
             .AddHostedService<DeveloperHubWeeklyService>()
@@ -663,6 +752,19 @@ internal sealed class Program : IDisposable
         // server containers) to get the plugins ready before the servers are restarted.
         host.Services.GetRequiredService<SetupService>().DatabaseInitialized += () => this.OnDatabaseInitializedAsync(host.Services);
 
+        await this.StopStartingAdminHostAsync().ConfigureAwait(false);
+
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() =>
+        {
+            try
+            {
+                this._exitCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        });
+
         this._logger.Information("Starting host...");
         var stopwatch = new Stopwatch();
         stopwatch.Start();
@@ -674,12 +776,13 @@ internal sealed class Program : IDisposable
         return host;
     }
 
-    private sealed class ServerRestartService(IHostApplicationLifetime lifetime, IList<IManageableServer> servers) : IServerRestartService
+    private sealed class ServerRestartService(IHostApplicationLifetime lifetime, IList<IManageableServer> servers, Serilog.ILogger logger) : IServerRestartService
     {
         public bool IsSupported => true;
 
         public async Task RequestRestartAsync(CancellationToken cancellationToken = default)
         {
+            logger.Information("Server restart requested; shutting down {Count} server(s)...", servers.Count);
             foreach (var server in servers)
             {
                 await server.ShutdownAsync().ConfigureAwait(false);

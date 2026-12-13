@@ -7,6 +7,9 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
@@ -17,16 +20,20 @@ using Microsoft.AspNetCore.Http;
 /// <summary>
 /// Unified Admin Panel page for inspecting and enabling Season 6.3, Season 9, and Arena.
 /// </summary>
-public partial class SeasonsPage
+public partial class SeasonsPage : IDisposable
 {
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason);
+
     private HostSettings? _settings;
     private IReadOnlyList<SeasonPanel> _panels = [];
+    private Dictionary<string, RealmLiveStatus> _realmStatuses = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _errors = [];
     private string? _statusMessage;
     private bool _initialSeasonNine;
     private bool _initialArena;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private CancellationTokenSource? _pollCts;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -45,7 +52,7 @@ public partial class SeasonsPage
     private bool SeasonNineDataAvailable { get; set; } = true;
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
@@ -53,6 +60,18 @@ public partial class SeasonsPage
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
         this.RefreshPanels();
+        if (this.IsHostComputer)
+        {
+            await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+            this.EnsurePollingIfStarting();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._pollCts?.Cancel();
+        this._pollCts?.Dispose();
     }
 
 
@@ -110,8 +129,8 @@ public partial class SeasonsPage
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/seasons/sync");
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/seasons/sync");
                 if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
                 {
                     req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
@@ -135,6 +154,176 @@ public partial class SeasonsPage
         this._needsRestart = seasonsChanged && !syncedWithLauncher;
         this._statusMessage = Resources.SeasonsSaved;
         this.RefreshPanels();
+        await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+        this.EnsurePollingIfStarting();
+    }
+
+    private async Task RestartRealmAsync(string season)
+    {
+        if (!this.IsHostComputer
+            || !int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            || launcherPort is < 1 or > 65535)
+        {
+            return;
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/realms/{Uri.EscapeDataString(season)}/restart");
+            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+            }
+
+            using var resp = await http.SendAsync(req).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+            {
+                var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+                this._statusMessage = isVi
+                    ? $"Đang khởi động lại {season.ToUpperInvariant()} (các realm khác vẫn chạy bình thường)."
+                    : $"Restarting {season.ToUpperInvariant()} (other running realms stay up).";
+            }
+        }
+        catch
+        {
+        }
+
+        await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+        this.EnsurePollingIfStarting();
+    }
+
+    private async Task FetchRealmStatusesAsync()
+    {
+        if (!int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            || launcherPort is < 1 or > 65535)
+        {
+            return;
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{launcherPort}/api/control/status");
+            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+            }
+
+            using var resp = await http.SendAsync(req).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream).ConfigureAwait(false);
+            if (!doc.RootElement.TryGetProperty("realmStatuses", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            var updated = new Dictionary<string, RealmLiveStatus>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in arr.EnumerateArray())
+            {
+                var season = item.TryGetProperty("season", out var sEl) ? sEl.GetString() : null;
+                var state = item.TryGetProperty("state", out var stEl) ? stEl.GetString() : null;
+                if (string.IsNullOrEmpty(season) || string.IsNullOrEmpty(state))
+                {
+                    continue;
+                }
+
+                int? elapsed = item.TryGetProperty("elapsedSeconds", out var eEl) && eEl.ValueKind == JsonValueKind.Number ? eEl.GetInt32() : null;
+                var firstStart = item.TryGetProperty("firstStartNote", out var fEl) && fEl.ValueKind == JsonValueKind.True;
+                var downReason = item.TryGetProperty("downReason", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null;
+                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason);
+            }
+
+            this._realmStatuses = updated;
+        }
+        catch
+        {
+        }
+    }
+
+    private void EnsurePollingIfStarting()
+    {
+        var anyStarting = this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting");
+        if (!anyStarting)
+        {
+            this._pollCts?.Cancel();
+            this._pollCts?.Dispose();
+            this._pollCts = null;
+            return;
+        }
+
+        if (this._pollCts is not null)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        this._pollCts = cts;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                {
+                    await this.FetchRealmStatusesAsync().ConfigureAwait(false);
+                    await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+                    if (!this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    private string FormatRealmState(string season, string fallback)
+    {
+        if (!this._realmStatuses.TryGetValue(season, out var live))
+        {
+            return fallback;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        var label = live.State switch
+        {
+            "starting" => isVi ? "Đang khởi động" : "Starting",
+            "ready" => isVi ? "Sẵn sàng" : "Ready",
+            "stopped" => isVi ? "Đã dừng" : "Stopped",
+            "restarting" => isVi ? "Đang khởi động lại" : "Restarting",
+            "off" => isVi ? "Đang tắt" : "Off",
+            _ => live.State,
+        };
+        if (live.State is "starting" or "restarting" && live.ElapsedSeconds is { } sec)
+        {
+            return $"{label} ({sec}s)";
+        }
+
+        return label;
+    }
+
+    private string RealmBadgeClass(string season, string fallbackClass)
+    {
+        if (!this._realmStatuses.TryGetValue(season, out var live))
+        {
+            return fallbackClass;
+        }
+
+        return live.State switch
+        {
+            "ready" => "text-bg-success",
+            "starting" or "restarting" => "text-bg-warning",
+            "stopped" => "text-bg-danger",
+            _ => "text-bg-secondary",
+        };
     }
 
     private async Task RestartAsync()

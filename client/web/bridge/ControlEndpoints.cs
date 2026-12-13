@@ -152,6 +152,7 @@ internal static class ControlEndpoints
                 webGameReason = s6Readiness?.Reason,
                 desktopReady = s6Readiness?.DesktopReady,
                 realms = readiness?.All() ?? [],
+                realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
                 tailscaleUrl,
                 tailscaleQrSvg,
                 database = dbUp,
@@ -274,12 +275,34 @@ internal static class ControlEndpoints
             var sync = await launcher.SyncSecondaryProgramsAsync(ctx.RequestAborted).ConfigureAwait(false);
             if (readiness is not null)
             {
-                await readiness.ProbeAllAsync(ctx.RequestAborted).ConfigureAwait(false);
+                _ = Task.Run(() => readiness.ProbeAllAsync(CancellationToken.None));
             }
 
             // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
             // "starting" and isn't offered to web players until its probe passes).
-            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [] });
+            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [], realmStatuses = launcher.RealmStatusSnapshots() });
+        });
+
+        app.MapPost("/api/control/realms/{season}/restart", (string season, HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var normalized = season.Trim().ToLowerInvariant();
+            if (normalized is not ("s6" or "s9" or "arena"))
+            {
+                return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            _ = Task.Run(() => launcher.RestartRealmAsync(normalized, CancellationToken.None));
+            return Results.Ok(new { ok = true, season = normalized });
         });
 
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
