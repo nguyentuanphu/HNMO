@@ -593,13 +593,14 @@ jobs:
           PACKAGE_MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
-          docker run --rm \
+          docker run --rm -i \
             -v "$PWD:/workspace" \
             -w /workspace \
+            -e CONTAINER_IMAGE \
             -e PACKAGE_MODE \
             -e HNMO_DEVELOPER_HUB=off \
             "$CONTAINER_IMAGE" \
-            bash -s <<'CONTAINER_EOF'
+            bash -s <<'CONTAINER_EOF' | tee container-start.log
           set -euo pipefail
           if command -v apt-get >/dev/null 2>&1; then
             export DEBIAN_FRONTEND=noninteractive
@@ -607,6 +608,13 @@ jobs:
             apt-get install -y -q curl procps python3 ca-certificates
             if [ "$PACKAGE_MODE" = "deb" ]; then
               apt-get install -y -q desktop-file-utils libglib2.0-bin ./HNMO-linux.deb
+            else
+              icu_pkg="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | head -n1)"
+              if [ -z "$icu_pkg" ]; then
+                echo "ERROR: Could not find libicu package in apt cache" >&2
+                exit 1
+              fi
+              apt-get install -y -q "$icu_pkg"
             fi
           elif command -v dnf >/dev/null 2>&1; then
             dnf install -y -q procps-ng python3 tar gzip libicu openssl-libs zlib
@@ -638,7 +646,19 @@ jobs:
             chown -R hnmo:hnmo /home/hnmo/pkg
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
           fi
+
+          printf '[smoke] container-start-ok %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE"
           CONTAINER_EOF
+      - name: Verify ${{ matrix.name }} container sentinel
+        env:
+          CONTAINER_IMAGE: ${{ matrix.image }}
+          PACKAGE_MODE: ${{ matrix.mode }}
+        run: |
+          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE}"
+          grep -Fqx "$expected" container-start.log || {
+            echo "ERROR: Missing sentinel '$expected' in container-start.log" >&2
+            exit 1
+          }
 
   macos-start:
     needs: macos-package
