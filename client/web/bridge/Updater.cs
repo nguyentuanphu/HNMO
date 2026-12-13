@@ -1123,21 +1123,30 @@ internal sealed class HnmoUpdater
         return string.Equals(await HashAsync(path).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool IsHubOrigin(string url)
+    {
+        var hub = DeveloperHubAddress.UpdateCheck;
+        return Uri.TryCreate(url, UriKind.Absolute, out var downloadUri)
+            && Uri.TryCreate(hub, UriKind.Absolute, out var hubUri)
+            && string.Equals(downloadUri.GetLeftPart(UriPartial.Authority), hubUri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task DownloadAsync(HttpClient http, string url, string target, string sha256, long expectedSize, string? bearerToken, string machineId, CancellationToken cancellationToken)
     {
         var part = target + ".part";
         var origin = new Uri(url).GetLeftPart(UriPartial.Authority);
+        var sendHubHeaders = IsHubOrigin(url);
         for (var attempt = 1; ; attempt++)
         {
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                if (!string.IsNullOrWhiteSpace(bearerToken))
+                if (sendHubHeaders && !string.IsNullOrWhiteSpace(bearerToken))
                 {
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
                 }
 
-                if (!string.IsNullOrWhiteSpace(machineId))
+                if (sendHubHeaders && !string.IsNullOrWhiteSpace(machineId))
                 {
                     request.Headers.TryAddWithoutValidation("X-HNMO-Machine", machineId);
                 }
