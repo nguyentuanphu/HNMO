@@ -1,4 +1,4 @@
-﻿// <copyright file="Player.cs" company="HNMO">
+// <copyright file="Player.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -1629,14 +1629,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 try
                 {
                     await this.DisconnectAsync().ConfigureAwait(false);
+                    AssetOperationCommitter.ClearUncertain(accountId, operationId);
                 }
                 catch (Exception ex)
                 {
                     this.Logger.LogError(ex, "Error while disconnecting {Player} without a save.", this.Name);
-                }
-                finally
-                {
-                    AssetOperationCommitter.ClearUncertain(accountId, operationId);
                 }
             });
         }

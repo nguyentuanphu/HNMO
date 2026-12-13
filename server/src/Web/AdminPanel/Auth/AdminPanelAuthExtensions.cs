@@ -252,16 +252,30 @@ public static class AdminPanelAuthExtensions
     /// <returns>The folder to keep the key ring in.</returns>
     public static string ResolveDataProtectionKeyDirectory(string? configuredPath, string saveDirectory, IEnumerable<string> oldDirectories, out IReadOnlyList<string> log)
     {
+        var path = ResolveDataProtectionKeyDirectoryWithMigration(configuredPath, saveDirectory, oldDirectories, out var migration);
+        log = migration.Log;
+        return path;
+    }
+
+    /// <summary>
+    /// Finds the folder of the data protection key ring and returns the full migration outcome.
+    /// </summary>
+    /// <param name="configuredPath">The configured path; <c>null</c> or empty for the default.</param>
+    /// <param name="saveDirectory">The HNMO folder's save folder.</param>
+    /// <param name="oldDirectories">The folders older versions kept the keys in.</param>
+    /// <param name="migration">The migration outcome.</param>
+    /// <returns>The folder to keep the key ring in.</returns>
+    internal static string ResolveDataProtectionKeyDirectoryWithMigration(string? configuredPath, string saveDirectory, IEnumerable<string> oldDirectories, out DataProtectionKeyFolder.MigrationResult migration)
+    {
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
-            log = [];
+            migration = new DataProtectionKeyFolder.MigrationResult(true, null, []);
             return Path.Combine(Directory.GetCurrentDirectory(), configuredPath);
         }
 
         var target = DataProtectionKeyFolder.PathIn(saveDirectory);
-        var result = DataProtectionKeyFolder.Migrate(oldDirectories, target);
-        log = result.Log;
-        return result.Complete || result.FallbackDirectory is null ? target : result.FallbackDirectory;
+        migration = DataProtectionKeyFolder.Migrate(oldDirectories, target);
+        return migration.Complete || migration.FallbackDirectory is null ? target : migration.FallbackDirectory;
     }
 
     /// <summary>
@@ -334,15 +348,15 @@ public static class AdminPanelAuthExtensions
     private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration)
     {
         var dataProtection = services.AddDataProtection().SetApplicationName("HNMO.AdminPanel");
-        IReadOnlyList<string> log = [];
+        DataProtectionKeyFolder.MigrationResult migration = new(true, null, []);
         DirectoryInfo? directory = null;
         try
         {
-            var keyPath = ResolveDataProtectionKeyDirectory(
+            var keyPath = ResolveDataProtectionKeyDirectoryWithMigration(
                 configuration["AdminPanel:Auth:DataProtectionKeyPath"],
                 HnmoSaveFolder.Default.Directory,
                 [Path.Combine(Directory.GetCurrentDirectory(), DataProtectionKeyFolder.OldFolderName), Path.Combine(AppContext.BaseDirectory, DataProtectionKeyFolder.OldFolderName)],
-                out log);
+                out migration);
             directory = new DirectoryInfo(keyPath);
             directory.Create();
 
@@ -353,11 +367,21 @@ public static class AdminPanelAuthExtensions
             File.Delete(probeFilePath);
 
             dataProtection.PersistKeysToFileSystem(directory);
-            return new DataProtectionKeyStorageStatus(directory.FullName, null) { MigrationLog = log };
+            return new DataProtectionKeyStorageStatus(directory.FullName, null)
+            {
+                MigrationLog = migration.Log,
+                MigrationIncomplete = !migration.Complete,
+                MissingLegacyKeys = migration.MissingLegacyKeys,
+            };
         }
         catch (Exception ex)
         {
-            return new DataProtectionKeyStorageStatus(directory?.FullName ?? configuration["AdminPanel:Auth:DataProtectionKeyPath"] ?? DataProtectionKeyFolder.RelativePath, ex) { MigrationLog = log };
+            return new DataProtectionKeyStorageStatus(directory?.FullName ?? configuration["AdminPanel:Auth:DataProtectionKeyPath"] ?? DataProtectionKeyFolder.RelativePath, ex)
+            {
+                MigrationLog = migration.Log,
+                MigrationIncomplete = !migration.Complete,
+                MissingLegacyKeys = migration.MissingLegacyKeys,
+            };
         }
     }
 
