@@ -118,7 +118,10 @@ public static class DataProtectionKeyFolder
                 log.Add($"The key ring stays in {target}; the old key {file} is missing there.");
             }
 
-            return new MigrationResult(false, null, log);
+            return new MigrationResult(false, null, log)
+            {
+                MissingLegacyKeys = missing.Select(Path.GetFileName).Where(static n => !string.IsNullOrEmpty(n)).Cast<string>().ToList(),
+            };
         }
 
         if (firstWithKeys is not null)
@@ -126,7 +129,10 @@ public static class DataProtectionKeyFolder
             log.Add($"{target} has no key yet; this run uses the old folder {firstWithKeys}.");
         }
 
-        return new MigrationResult(false, firstWithKeys, log);
+        return new MigrationResult(false, firstWithKeys, log)
+        {
+            MissingLegacyKeys = missing.Select(Path.GetFileName).Where(static n => !string.IsNullOrEmpty(n)).Cast<string>().ToList(),
+        };
     }
 
     private static bool HasKeyFiles(string directory) => HasKeyFiles(directory, unreadableMeansKeys: true);
@@ -223,5 +229,9 @@ public static class DataProtectionKeyFolder
     /// <param name="Complete">Whether every key file of the old folders is in the new folder now.</param>
     /// <param name="FallbackDirectory">When not complete: the old folder to use for this run, so no key is missing.</param>
     /// <param name="Log">What was done, one line per step, for the log.</param>
-    public sealed record MigrationResult(bool Complete, string? FallbackDirectory, IReadOnlyList<string> Log);
+    public sealed record MigrationResult(bool Complete, string? FallbackDirectory, IReadOnlyList<string> Log)
+    {
+        /// <summary>Gets the file names of legacy keys that could not be copied yet.</summary>
+        public IReadOnlyList<string> MissingLegacyKeys { get; init; } = [];
+    }
 }
