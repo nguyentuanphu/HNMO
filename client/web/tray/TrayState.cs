@@ -113,6 +113,46 @@ public static class TrayState
         return $"Local\\HNMO.Tray.{hash}";
     }
 
+    /// <summary>
+    /// The tray balloon of the host update flow (owner, 12 Dec 2026), once per version: the launcher's state
+    /// (save/updates/host-update.json) names a newer version not yet installed, and the tray hasn't shown it yet
+    /// (<paramref name="notifiedVersion"/>, kept by the tray in save/updates/tray-notified.txt).
+    /// </summary>
+    /// <param name="stateJson">The launcher's state file, or <c>null</c>.</param>
+    /// <param name="notifiedVersion">The version the tray last showed, or <c>null</c>.</param>
+    /// <param name="culture">The UI culture.</param>
+    /// <returns>The version and the text, or <c>null</c> when nothing is to be shown.</returns>
+    public static (string Version, string Text)? HostUpdateBalloon(string? stateJson, string? notifiedVersion, CultureInfo? culture = null)
+    {
+        if (string.IsNullOrWhiteSpace(stateJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(stateJson);
+            var root = doc.RootElement;
+            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var latest = Text("LatestVersion");
+            var phase = Text("Phase");
+            if (string.IsNullOrWhiteSpace(latest) || phase is not ("scheduled" or "countdown" or "refused" or "failed")
+                || string.Equals(latest, notifiedVersion?.Trim(), StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var text = phase is "refused" or "failed"
+                ? L($"HNMO {latest} is available, but it can't be installed here by itself. See the admin panel.", $"Đã có HNMO {latest}, nhưng không thể tự cài trên máy này. Xem trang quản trị.", culture)
+                : L($"HNMO {latest} is available. It installs by itself at the host's quiet time; the admin panel says when.", $"Đã có HNMO {latest}. Bản mới tự cài vào giờ yên tĩnh của máy chủ; trang quản trị cho biết giờ cài.", culture);
+            return (latest, text);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public static string StatusText(TrayStatus status, CultureInfo? culture = null) => status switch
     {
         TrayStatus.Starting => L("HNMO is starting...", "HNMO đang khởi động...", culture),

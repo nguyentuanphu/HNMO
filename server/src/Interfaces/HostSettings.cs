@@ -173,6 +173,12 @@ public sealed class HostSettings
     public string TimeZoneId { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the host's quiet time (HH:mm, 24 hours, in <see cref="TimeZoneId"/>): HNMO installs a newer version by
+    /// itself at this time, at most three days after it was seen (owner, 12 Dec 2026). Empty means 04:00.
+    /// </summary>
+    public string HostUpdateQuietTime { get; set; } = "04:00";
+
+    /// <summary>
     /// Gets or sets the UTC timestamp when the host accepted the software developer disclaimer.
     /// </summary>
     public DateTimeOffset? HostDisclaimerAcceptedAtUtc { get; set; }
@@ -232,8 +238,49 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
+    /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows
+    /// (InvariantGlobalization, as the launcher), where <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId(string, out string?)"/>
+    /// finds nothing.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> CommonIanaToWindows = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Asia/Ho_Chi_Minh"] = "SE Asia Standard Time",
+        ["Asia/Saigon"] = "SE Asia Standard Time",
+        ["Asia/Bangkok"] = "SE Asia Standard Time",
+        ["Asia/Jakarta"] = "SE Asia Standard Time",
+        ["Asia/Singapore"] = "Singapore Standard Time",
+        ["Asia/Kuala_Lumpur"] = "Singapore Standard Time",
+        ["Asia/Manila"] = "Singapore Standard Time",
+        ["Asia/Shanghai"] = "China Standard Time",
+        ["Asia/Hong_Kong"] = "China Standard Time",
+        ["Asia/Taipei"] = "Taipei Standard Time",
+        ["Asia/Tokyo"] = "Tokyo Standard Time",
+        ["Asia/Seoul"] = "Korea Standard Time",
+        ["Australia/Sydney"] = "AUS Eastern Standard Time",
+        ["Australia/Melbourne"] = "AUS Eastern Standard Time",
+        ["Australia/Canberra"] = "AUS Eastern Standard Time",
+        ["Australia/Brisbane"] = "E. Australia Standard Time",
+        ["Australia/Adelaide"] = "Cen. Australia Standard Time",
+        ["Australia/Darwin"] = "AUS Central Standard Time",
+        ["Australia/Perth"] = "W. Australia Standard Time",
+        ["Australia/Hobart"] = "Tasmania Standard Time",
+        ["Pacific/Auckland"] = "New Zealand Standard Time",
+        ["Europe/London"] = "GMT Standard Time",
+        ["Europe/Berlin"] = "W. Europe Standard Time",
+        ["Europe/Paris"] = "Romance Standard Time",
+        ["America/New_York"] = "Eastern Standard Time",
+        ["America/Chicago"] = "Central Standard Time",
+        ["America/Denver"] = "Mountain Standard Time",
+        ["America/Los_Angeles"] = "Pacific Standard Time",
+        ["America/Sao_Paulo"] = "E. South America Standard Time",
+        ["Etc/UTC"] = "UTC",
+        ["UTC"] = "UTC",
+    };
+
+    /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
-    /// keep Sydney schedules until the host picks another zone.
+    /// keep Sydney schedules until the host picks another zone. An id of the other kind (IANA on Windows, Windows on
+    /// Linux) is converted where the system can, else through a short list of common zones, before it falls back.
     /// </summary>
     /// <param name="timeZoneId">The configured timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
@@ -241,15 +288,25 @@ public sealed class HostSettings
     {
         if (!string.IsNullOrWhiteSpace(timeZoneId))
         {
-            try
+            var id = timeZoneId.Trim();
+            if (TryFind(id) is { } zone)
             {
-                return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
+                return zone;
             }
-            catch (TimeZoneNotFoundException)
+
+            if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out var windowsId) && TryFind(windowsId) is { } fromIana)
             {
+                return fromIana;
             }
-            catch (InvalidTimeZoneException)
+
+            if (TimeZoneInfo.TryConvertWindowsIdToIanaId(id, out var ianaId) && TryFind(ianaId) is { } fromWindows)
             {
+                return fromWindows;
+            }
+
+            if (CommonIanaToWindows.TryGetValue(id, out var listed) && TryFind(listed) is { } fromList)
+            {
+                return fromList;
             }
         }
 
@@ -265,6 +322,18 @@ public sealed class HostSettings
         }
 
         return TimeZoneInfo.Utc;
+    }
+
+    private static TimeZoneInfo? TryFind(string id)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -289,6 +358,13 @@ public sealed class HostSettings
             return false;
         }
     }
+
+    /// <summary>Whether a quiet time is empty (04:00) or a time of day like 04:00 or 4:30 (24 hours).</summary>
+    /// <param name="value">The setting.</param>
+    /// <returns><c>true</c> when valid.</returns>
+    public static bool IsValidQuietTime(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+        || TimeOnly.TryParseExact(value.Trim(), ["HH:mm", "H:mm"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,

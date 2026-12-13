@@ -812,3 +812,95 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   supported. Until then it is kept on purpose.
 - Stop sending `legacyFolder` once no 1.0.5 folder reports any more (the hub's take-over can stay).
 
+## Facts checked 13 Dec 2026 (host update flow, review round 2: signature kinds, order, what is left)
+
+- **Cross-kind signature (fixed).** The release key signs the update manifest and the integrity list with no prefix. Up
+  to 1.0.5, `IntegrityVerifier` read a missing `files` as an empty list and answered Ok. So a signed file-less JSON
+  (the first draft signed latest.json that way, as kind `manifest`) saved as `server/HNMO.integrity.json`/`.sig` would
+  make any changed folder report integrity OK and lift the integrity-based player cap. This also works against shipped
+  1.0.4/1.0.5, so **never publish an unprefixed signature over a file-less JSON**.
+- **The fix, in three places.**
+  - latest.json is now signed as hub kind `latest` over `HNMO-LATEST-V1` + a newline + its bytes (`LATEST_SIGN_DOMAIN` in
+    `package-signing.py`, `LatestReleaseFile.SignDomain`). The stored file stays plain JSON.
+  - The hub refuses `manifest`/`integrity` without a non-empty `files` (hub draft PR #45 on hnmobug, not deployed yet).
+  - `IntegrityVerifier` returns ManifestInvalid for a list with no files, or with an entry lacking path or sha256.
+- **The order at the quiet time.**
+  - From 30 minutes before the quiet time (phase `preparing`), the launcher asks the update check and downloads the files
+    (`HnmoUpdater.PrefetchAsync`, download only, no backup or plan). Nothing is said in the game.
+  - Once the files are downloaded and checked (phase `ready`), the players always get a full 10-minute countdown (10/5/1).
+  - Then the players are saved, and `Start` backs up and installs; the files are already staged.
+- **Other changes from the review.**
+  - A refusal is final: 403/404 from the update check, or an offer that fails its checks.
+  - "No offer" or a not-newer signed offer is `not-yet`: latest.json is read again, and the update is planned, 12 hours later.
+  - While the updater is downloading or installing, nothing times out. An update the host started is watched: it is not
+    counted as a try and gets no countdown.
+  - A `done` that falls back to the old version is a failed try. This covers the updater's rollback and #543's
+    "never confirmed" rollback.
+  - A signature that doesn't match its file is read again after 15 minutes, up to 4 times in a row.
+  - A signed older latest.json (`publish-latest-file.sh --withdraw`) drops a plan that is not yet counting down.
+  - `HNMO_LATEST_URL`: a Release build takes only `off`/`none`; any other address works in a Debug build only.
+  - update.log lines are stamped in the host's timezone, with its offset.
+  - `HostSettings.ResolveTimeZone` converts IANA and Windows ids. The launcher runs without ICU, so on Windows it falls
+    back to a list of common zones (`CommonIanaToWindows`) instead of Sydney.
+  - The 10/5-minute player text says "will be saved" (EN/VI/pt).
+- **Not done in round 2 (for the next agent):**
+  1. The banner is not yet authorised: `HostUpdateBanner.razor` should render only inside an AuthorizeView for
+     `AdminPolicies.Administrator`, and `RetryAsync` (and the popup-shown POST) should check the user first. Its bUnit
+     tests need `AddAuthorization()`.
+  2. `docs/release/latest-file-workflow.patch` is not reworked yet. It still needs to:
+     - apply on both main and #543's workflow (`origin/feat/i7-per-os-downloads`), or ship as two named variants;
+     - run only when the hub step really moved to this version (not rc 10);
+     - follow the new upload order, which the script already does (json first, then the signature).
+  3. `client/web/tests/host-update-e2e.py` still expects the old order (countdown, then the update check at the quiet
+     time). It was not run in round 2 and will fail as written. Rework it with `HNMO_TEST_HOST_UPDATE_UPDATER` (a Debug
+     stub of the updater: POST /prepare and /install, where 200 = ok, 403 = refused, 204 = not yet), and check that
+     prepare comes before notice 10.
+  4. The full server solution and the hub's deploy were not run in round 2. Before the release job can sign latest.json,
+     hub PR #45 must be deployed.
+
+## Facts checked 13 Dec 2026 (host update flow: latest file, quiet time, countdown)
+
+- The flow lives in the launcher: `client/web/bridge/HostUpdatePlanner.cs` (pure decisions, time given),
+  `HostUpdateService.cs` (state, actions), `HostUpdateWiring.cs` (settings, endpoints, Debug test switches),
+  `LatestReleaseFile.cs` (the static latest file). It only decides WHEN; the install is the existing updater
+  (`HnmoUpdater.StatusAsync(true)` = hub update-check with the licence, then `Start`, which backs up and applies).
+- State: `save/updates/host-update.json` (Format 1). `save/updates/` is left out of save backups
+  (`ControlOperations.IsLeftOutOfBackup`), so a rollback's restore keeps the schedule. Tray balloon memory:
+  `save/updates/tray-notified.txt`. Each step: `save/logs/update.log` ("Host update: ..."), the launcher log, and the
+  S6.3 admin panel's activity log (Administration, account "host") through `POST /api/host-setup/update-notice`.
+- Latest file: `https://download.hnmo.au/latest.json` + `latest.json.sig` (R2 root), read every 7 days after a good
+  read, 12 hours after a failed one (offline, 404, bad JSON, bad signature: quiet, `lastCheckProblem` only).
+  Format: `{"schemaVersion":1,"artifactType":"hnmo-latest","channel":"official","version","releaseDate","notes":{"en","vi"}}`,
+  signature = the manifest.json.sig format over the exact bytes, checked with `UpdateTrust.Embedded`. `HNMO_LATEST_URL`
+  overrides ("off" = no check); `HNMO_DEVELOPER_HUB=off` also turns it off. An older or same version never resets the
+  schedule (an old cached copy can't move it back).
+- Schedule: first quiet time after detection + 1 hour (so a host is warned before), capped at detection + 3 days.
+  Quiet time = `HostSettings.HostUpdateQuietTime` (default "04:00", HH:mm 24 h, validated) in `HostSettings.TimeZoneId`;
+  DST gap -> first minute after the gap, repeated hour -> the first one (`HostSettings.ConvertToUtc`). A quiet time
+  missed by more than 2 hours (machine off) moves to the next one; past the 3 days it installs at the next start after a
+  10-minute countdown. Changing the quiet time or timezone re-plans a schedule not yet counting down.
+- Countdown: notices at 10, 5, 1 minutes (a late start says the real minutes left first), players saved at 1 and again
+  at 0; then the install. Up to 3 tries (a restart on the old version or `last.json` failed/rolled-back counts);
+  then phase `failed`. A hub refusal (403/404, no offer, invalid offer) = phase `refused`: shown, never tried again by
+  itself; the host's Try again (`POST /api/control/host-update/retry`) re-plans at the next quiet time.
+- Endpoints (host token): `GET /api/control/host-update`, `POST /api/control/host-update/popup-shown {version}`,
+  `POST /api/control/host-update/retry`. The admin panel's `HostUpdateBanner` (MainLayout) calls them with
+  `HNMO_HOST_SETUP_TOKEN`; the launcher port comes from `HNMO_LAUNCHER_WEB_PORT`. The popup is noted at the launcher,
+  so it shows once for every admin and browser.
+- In-game text: PlayerMessage `HostUpdateRestartInMinutes` / `HostUpdateRestartNow` (EN + vi), golden + blue message;
+  `IGameServer.SendHostUpdateNoticeAsync` / `SaveAllPlayersAsync` are default interface methods (0) implemented in
+  `GameServer`.
+- Debug-only test switches (ignored by Release launchers): `HNMO_TEST_LATEST_KEY_FILE` (extra trusted PEM),
+  `HNMO_TEST_HOST_UPDATE_CLOCK` (ISO start instant), `HNMO_TEST_HOST_UPDATE_SPEED`, `HNMO_TEST_HOST_UPDATE_STEP_SECONDS`.
+  E2E: `py -3 client/web/tests/host-update-e2e.py` (ports 18411 stub storage, 18412 stub hub, 18480 launcher, 18495 demo
+  admin with HNMO_PORT_OFFSET=4300; about 3 minutes).
+- The launcher (bridge) is built with `InvariantGlobalization` (no ICU): on Windows it can't find IANA ids, so a
+  `TimeZoneId` like "Australia/Sydney" in hnmo-settings.json falls back to the Sydney default there; the admin panel's
+  timezone list stores Windows ids on Windows ("AUS Eastern Standard Time"), which it finds. The view and logs name the
+  zone with `HostUpdatePlanner.ZoneName`: IANA where known, else the system's display name
+  ("(UTC+10:00) Canberra, Melbourne, Sydney").
+- Release tooling: `client/web/tools/write-latest-file.py` (local key or `--remote-signer`, hub kind "manifest", which
+  only checks version == tag and channel == official) and `client/web/tools/hnmo/publish-latest-file.sh` (needs
+  `releases/<v>/manifest.json` on R2, refuses to move back: exit 10, sig first then file, max-age=300). Notes:
+  `docs/release/latest-notes.json` (its "version" must match, "TODO" is refused). Workflow step not applied:
+  `docs/release/latest-file-workflow.patch` (`git apply --check` passes on main cb16d8320).

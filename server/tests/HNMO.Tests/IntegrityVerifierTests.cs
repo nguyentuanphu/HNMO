@@ -136,6 +136,49 @@ public class IntegrityVerifierTests
         Assert.That(result.MismatchedFiles, Is.EqualTo(new[] { "version.json (changed)" }));
     }
 
+    /// <summary>
+    /// A signed JSON that lists no files is never a valid integrity list: no "files" (the shape of the host update
+    /// flow's latest.json), an empty list, or entries without a path or hash. Otherwise any signed file-less release
+    /// file saved as HNMO.integrity.json would verify any folder.
+    /// </summary>
+    /// <param name="json">The signed document.</param>
+    [TestCase("{\"schemaVersion\":1,\"artifactType\":\"hnmo-latest\",\"channel\":\"official\",\"version\":\"1.0.6\",\"releaseDate\":\"2026-12-14\"}")]
+    [TestCase("{\"buildStamp\":\"x\",\"files\":[]}")]
+    [TestCase("{\"files\":{}}")]
+    [TestCase("{\"files\":[{\"path\":\"server/HNMO.GameServer.dll\"}]}")]
+    [TestCase("{\"files\":[1]}")]
+    [TestCase("[]")]
+    public void SignedManifestWithoutFilesIsInvalid(string json)
+    {
+        var manifest = Encoding.UTF8.GetBytes(json);
+        var result = IntegrityVerifier.Verify(manifest, this.Sign(manifest), this._publicKeyPem, this.ReadFile);
+
+        Assert.That(result.Status, Is.EqualTo(IntegrityStatus.ManifestInvalid), json);
+        Assert.That(result.ShouldRefuseStartup(false), Is.True);
+    }
+
+    /// <summary>
+    /// The host update flow signs latest.json over "HNMO-LATEST-V1\n" + its bytes: that signature does not verify the
+    /// stored bytes as an integrity list, and (negative control) a list with one real file still verifies.
+    /// </summary>
+    [Test]
+    public void LatestFileSignatureIsNotAnIntegritySignature()
+    {
+        var latest = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"artifactType\":\"hnmo-latest\",\"channel\":\"official\",\"version\":\"1.0.6\",\"releaseDate\":\"2026-12-14\"}\n");
+        var prefixed = new byte[15 + latest.Length];
+        Encoding.UTF8.GetBytes("HNMO-LATEST-V1\n").CopyTo(prefixed, 0);
+        latest.CopyTo(prefixed, 15);
+        var signature = this.Sign(prefixed);
+
+        Assert.That(IntegrityVerifier.Verify(latest, signature, this._publicKeyPem, this.ReadFile).Status, Is.EqualTo(IntegrityStatus.SignatureInvalid));
+
+        // The signed bytes themselves saved as the list: the signature holds, but they are not a list.
+        Assert.That(IntegrityVerifier.Verify(prefixed, signature, this._publicKeyPem, this.ReadFile).Status, Is.EqualTo(IntegrityStatus.ManifestInvalid));
+        var one = new Dictionary<string, byte[]> { ["server/HNMO.GameServer.dll"] = this._files["server/HNMO.GameServer.dll"] };
+        var good = this.BuildManifest(one);
+        Assert.That(IntegrityVerifier.Verify(good, this.Sign(good), this._publicKeyPem, this.ReadFile).Status, Is.EqualTo(IntegrityStatus.Ok));
+    }
+
     private static byte[] ExportPublicKeyPem(AsymmetricKeyParameter publicKey)
     {
         using var writer = new StringWriter();

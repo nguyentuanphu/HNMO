@@ -240,3 +240,28 @@ bash client/web/tools/hnmo/test-release-scripts.sh
 - `client/web/tools/hnmo/integrity-pub.pem` is now the hub-held release key, key id `c98d42ed2e1127d3`. The hub made it on 8 Dec 2026, and `GET /api/release-key` returns the same PEM. Its private half never leaves the hub.
 - The previous build key (key id `2a5f31c533c2509e`) has a lost private half, so it can sign nothing new. It is kept as `legacy-build-pub.pem` **for licences only**: `PlayerLicense.CheckWithEmbeddedKeys` tries the build key, then the hub licence key, then this legacy key, so licences signed before 1.0.4 stay valid. The legacy key never verifies the build integrity or an update; the updater trust set is unchanged (`integrity-pub.pem` + `update-keys/`).
 - 1.0.4 itself is shipped **unsigned**. Installs on 1.0.3 (unsigned) accept it. From 1.0.4 on, the launcher trusts the new key, so 1.0.5 can be the first signed release (hub signing plus the workflow patch).
+
+## The latest file (host update flow, 12 Dec 2026)
+
+Every launcher reads `latest.json` + `latest.json.sig` at the root of the update storage once a week to learn that a newer
+version exists (no hub function call); the update itself still goes through the licence-gated update check.
+
+- `client/web/tools/write-latest-file.py --version <v> --notes docs/release/latest-notes.json --out latest-file
+  --remote-signer --official` writes the pair. It signs through `/api/release-sign` with kind `latest`, over
+  `HNMO-LATEST-V1` + a newline + the exact bytes of latest.json (`package-signing.py LATEST_SIGN_DOMAIN`); the stored
+  file stays plain JSON. The hub checks the prefix, `version` = the tag, `channel` = `official`, `artifactType` =
+  `hnmo-latest` and that there is no `files` (hub draft PR: kind `latest`; it must be deployed first). It verifies the
+  answer with the embedded key before writing. `docs/release/latest-notes.json` must name the same `version` and must
+  not say `TODO`.
+- **Why the prefix (must never be dropped):** the update manifest and the integrity list
+  (`server/HNMO.integrity.json` + `.sig`) are signed with the same release key and **no** prefix. Up to 1.0.5 the
+  server's integrity check read a missing `files` as an empty list, so any signed file-less JSON saved as the integrity
+  list would make a changed folder report "integrity OK" (and lift the integrity-based player cap). So: never sign a
+  file-less JSON without a prefix, with any kind. Since 1.0.6 the integrity check refuses a list with no files, and the
+  hub refuses kinds `manifest` and `integrity` without a non-empty `files` array.
+- `client/web/tools/hnmo/publish-latest-file.sh <v> latest-file` uploads it (latest.json first, then its signature) once
+  `releases/<v>/manifest.json` is on the storage, and never over a latest file that names a newer version (exit 10).
+  `publish-latest-file.sh --withdraw <older v> <folder>` is the only way back: a normal signed pair for the older
+  version, only when the storage names a newer one (else exit 11), printed as a warning.
+- The release job does not run these yet: `docs/release/latest-file-workflow.patch` adds the step after the hub step
+  (`git apply docs/release/latest-file-workflow.patch`). Its failure is a warning in the summary, not a failed release.

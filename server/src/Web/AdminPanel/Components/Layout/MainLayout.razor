@@ -129,6 +129,7 @@
         <ToastContainer />
 
         <article class="content px-4 py-3">
+            <HostUpdateBanner />
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
                 var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";

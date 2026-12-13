@@ -322,6 +322,10 @@ internal static class ControlEndpoints
         // The build this launcher runs (version.json when it started), kept apart from what is installed later.
         PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
         var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
+
+        // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
+        // the popup, and the install by itself at the host's quiet time through this updater.
+        HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

@@ -169,6 +169,39 @@ internal sealed class HnmoUpdater
         this.ReadLastResult();
     }
 
+    /// <summary>
+    /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
+    /// hub): "offered", "refused" (the hub answered 403 or 404: a withdrawn or unknown licence, no release for it),
+    /// "invalid" (the offer was refused here), "unreachable", or <c>null</c> before the first check; and the detail.
+    /// </summary>
+    public (string? Kind, string? Detail) LastCheck { get; private set; }
+
+    /// <summary>Gets a value indicating whether an update is downloading or installing right now.</summary>
+    public bool IsBusy
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._state is "downloading" or "installing";
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the hub's offer of a newer version is held (checked, ready to download).</summary>
+    public bool HasOffer
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return IsNewer(this._latest, this.CurrentVersion) && this._authorizedFiles is { Count: > 0 } && this._filesUrl is not null && !string.IsNullOrEmpty(this._updateToken);
+            }
+        }
+    }
+
+    private const string NotNewerProblem = "is not newer than the installed";
+
     /// <summary>Gets the version of this HNMO folder (version.json), or the program's own.</summary>
     public string CurrentVersion => ReadVersion(this._root) ?? typeof(HnmoUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
@@ -346,6 +379,7 @@ internal sealed class HnmoUpdater
     {
         var message = $"The offered update was refused: {problem}. HNMO stays on the installed version.";
         this.ClearAuthorizedOffer(message);
+        this.LastCheck = ("invalid", message);
         this._logger.LogWarning("HNMO update check: {Message}", message);
     }
 
@@ -376,7 +410,7 @@ internal sealed class HnmoUpdater
 
         if (!IsNewer(signed.Version, this.CurrentVersion))
         {
-            problem = $"the signed release {signed.Version} is not newer than the installed {this.CurrentVersion} (no downgrade or replay)";
+            problem = $"the signed release {signed.Version} {NotNewerProblem} {this.CurrentVersion} (no downgrade or replay)";
             return null;
         }
 
@@ -554,6 +588,7 @@ internal sealed class HnmoUpdater
         if (url.Length == 0)
         {
             this.ClearAuthorizedOffer();
+            this.LastCheck = ("unreachable", "update checks are off on this server");
             return;
         }
 
@@ -592,6 +627,7 @@ internal sealed class HnmoUpdater
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("refused", HubRefusal(response.StatusCode, answer));
                 return;
             }
 
@@ -609,6 +645,7 @@ internal sealed class HnmoUpdater
                 || filesEl.ValueKind != JsonValueKind.Array)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("none", "the hub offers no update");
                 return;
             }
 
@@ -631,6 +668,7 @@ internal sealed class HnmoUpdater
             if (files.Count == 0)
             {
                 this.ClearAuthorizedOffer();
+                this.LastCheck = ("none", "the hub offers no update");
                 return;
             }
 
@@ -673,6 +711,13 @@ internal sealed class HnmoUpdater
                 if (signed is null)
                 {
                     this.RefuseOffer(problem ?? "the signed manifest is invalid");
+                    if (problem is not null && problem.Contains(NotNewerProblem, StringComparison.Ordinal))
+                    {
+                        // Refused here (never installed), but for the host update flow it is "no newer offer yet", not a
+                        // refusal of the release: it asks again later.
+                        this.LastCheck = ("none", problem);
+                    }
+
                     return;
                 }
 
@@ -709,11 +754,92 @@ internal sealed class HnmoUpdater
                 this._signedOfferSignature = signature;
                 this._offerProblem = null;
             }
+
+            this.LastCheck = ("offered", manifestVersion);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
             this.ClearAuthorizedOffer();
+            this.LastCheck = ("unreachable", ex.Message);
             this._logger.LogInformation("HNMO update check: the hub can't be reached ({Message}); staying on current files.", ex.Message);
+        }
+    }
+
+    /// <summary>The hub's refusal as text: its HTTP status and, when it answered JSON, its error code.</summary>
+    private static string HubRefusal(HttpStatusCode status, string answer)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(answer);
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+            {
+                return $"HTTP {(int)status} {error.GetString()}";
+            }
+        }
+        catch (JsonException)
+        {
+            // not the hub's JSON
+        }
+
+        return $"HTTP {(int)status}";
+    }
+
+    /// <summary>
+    /// Downloads the offered update into save/updates/&lt;version&gt;/files and checks every file, without a backup, a plan
+    /// or a stop (the host update flow, before its in-game countdown). <see cref="Start"/> then finds the files in place.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation.</param>
+    /// <returns>Whether it is downloaded, and why not.</returns>
+    public async Task<(bool Ok, string Message)> PrefetchAsync(CancellationToken cancellationToken)
+    {
+        (UpdateManifest Next, string FilesUrl, string Token, ParsedManifest? Signed, byte[]? Signature)? offer;
+        lock (this._gate)
+        {
+            if (!this.CanUpdate)
+            {
+                return (false, "This HNMO folder can't update itself (no manifest.json): download the whole folder.");
+            }
+
+            if (this._state is "downloading" or "installing")
+            {
+                return (false, "An update is already running.");
+            }
+
+            offer = this.TakeOffer();
+            if (offer is null || !IsNewer(this._latest, this.CurrentVersion))
+            {
+                return (false, "No newer version is offered.");
+            }
+
+            this._state = "downloading";
+            this._percent = 0;
+            this._message = "Downloading the update (it installs at the host's quiet time)";
+        }
+
+        try
+        {
+            var http = this._clients.CreateClient(DownloadClientName);
+            http.Timeout = TimeSpan.FromMinutes(30);
+            await this.StagePlanAsync(http, offer.Value, skipBackup: true, cancellationToken, downloadOnly: true).ConfigureAwait(false);
+            lock (this._gate)
+            {
+                this._state = "idle";
+                this._percent = 0;
+                this._message = "The update is downloaded; it installs at the host's quiet time.";
+            }
+
+            return (true, "downloaded");
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
+            lock (this._gate)
+            {
+                this._state = "failed";
+                this._message = ex.Message;
+            }
+
+            return (false, ex.Message);
         }
     }
 
@@ -744,11 +870,12 @@ internal sealed class HnmoUpdater
         }
     }
 
-    private async Task<UpdatePlan> StagePlanAsync(
+    private async Task<UpdatePlan?> StagePlanAsync(
         HttpClient http,
         (UpdateManifest Next, string FilesUrl, string Token, ParsedManifest? Signed, byte[]? Signature) offer,
         bool skipBackup,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool downloadOnly = false)
     {
         var (next, filesUrl, bearerToken, signed, signature) = offer;
         var installed = JsonSerializer.Deserialize<UpdateManifest>(await File.ReadAllTextAsync(Path.Combine(this._root, "manifest.json"), cancellationToken).ConfigureAwait(false))
@@ -848,6 +975,11 @@ internal sealed class HnmoUpdater
             }
         }
 
+        if (downloadOnly)
+        {
+            return null; // the files are in place and checked; no backup, plan or manifest yet
+        }
+
         string? backupZip = null;
         if (!skipBackup)
         {
@@ -903,7 +1035,7 @@ internal sealed class HnmoUpdater
             var offer = this.TakeOffer() ?? throw new InvalidOperationException("No authorized update from the hub.");
             var http = this._clients.CreateClient(DownloadClientName);
             http.Timeout = TimeSpan.FromMinutes(30);
-            var plan = await this.StagePlanAsync(http, offer, skipBackup: false, CancellationToken.None).ConfigureAwait(false);
+            var plan = (await this.StagePlanAsync(http, offer, skipBackup: false, CancellationToken.None).ConfigureAwait(false))!;
             var planFile = Path.Combine(this._saveDir, "updates", plan.ToVersion, "plan.json");
 
             // The installer: a copy of this program, which isn't replaced while it runs.
