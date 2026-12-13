@@ -1962,6 +1962,85 @@ public class SignedUpdateTests
         }
     }
 
+    [Test]
+    public async Task CrossOriginStorageDownloadDoesNotSendHubTokenOrMachineHeaderAsync()
+    {
+        // R4 audit: when downloadBase points to external R2/CDN storage, never forward the hub's Bearer token or machine ID.
+        var key = TestKey.Create();
+        var baseFiles = BaseFiles();
+        this.Install("1.0.5", baseFiles, key, target: "portable");
+        var nextFiles = new Dictionary<string, FileSpec>(baseFiles)
+        {
+            ["HNMO.dll"] = new FileSpec("new-dll"),
+        };
+        var release = Release.Make("1.0.6", nextFiles, key, target: "portable");
+        var storageRequests = new List<HttpRequestMessage>();
+        var updater = new HnmoUpdater(
+            this._root,
+            this._save,
+            8080,
+            8095,
+            new CrossOriginStorageFactory(new Hub(release), storageRequests, release),
+            NullLogger.Instance,
+            () => "aaaa1111bbbb2222",
+            () => "cccc3333dddd4444",
+            new UpdateTrust([key.PublicPem]));
+
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True);
+        var plan = await updater.StageAuthorizedUpdateForTestAsync();
+        Assert.That(plan, Is.Not.Null);
+        Assert.That(storageRequests, Has.Count.GreaterThanOrEqualTo(1));
+        foreach (var req in storageRequests)
+        {
+            Assert.That(req.Headers.Authorization, Is.Null, "Bearer token must not leave the hub origin");
+            Assert.That(req.Headers.Contains("X-HNMO-Machine"), Is.False, "machine ID must not leave the hub origin");
+        }
+
+        Assert.That(HnmoUpdater.IsHubOrigin("https://hub.example/api/update-file?path=x"), Is.True);
+        Assert.That(HnmoUpdater.IsHubOrigin("https://download.hnmo.au/files/abc"), Is.False);
+    }
+
+    private sealed class CrossOriginStorageFactory(Hub hub, List<HttpRequestMessage> storageRequests, Release release) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new CrossOriginHandler(hub, storageRequests, release), disposeHandler: true);
+    }
+
+    private sealed class CrossOriginHandler(Hub hub, List<HttpRequestMessage> storageRequests, Release release) : HttpMessageHandler
+    {
+        private readonly Dictionary<string, byte[]> _byHash = release.Contents.ToDictionary(
+            kvp => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(kvp.Value)),
+            kvp => kvp.Value,
+            StringComparer.OrdinalIgnoreCase);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.Host == "download.hnmo.au")
+            {
+                storageRequests.Add(request);
+                var sha = request.RequestUri.AbsolutePath.Split('/').Last();
+                var bytes = this._byHash[sha];
+                var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+                resp.RequestMessage = request;
+                return resp;
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/api/update-check")
+            {
+                var orig = hub.Answer(request);
+                var json = System.Text.Json.Nodes.JsonNode.Parse(await orig.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false))!.AsObject();
+                json["downloadBase"] = "https://download.hnmo.au/files";
+                var replaced = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json.ToJsonString()) };
+                replaced.RequestMessage = request;
+                return replaced;
+            }
+
+            var response = hub.Answer(request);
+            response.RequestMessage = request;
+            return response;
+        }
+    }
+
     private sealed class StubFactory(Hub hub) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new Handler(hub), disposeHandler: true);
