@@ -90,7 +90,18 @@ public static class AdminGiftAuthorityService
     public static HostSettings LoadHostSettings()
     {
         var path = HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        return HostSettingsStore.TryLoad(path) ?? new HostSettings();
+        var loaded = HostSettingsStore.TryLoad(path);
+        if (loaded is null)
+        {
+            if (System.IO.File.Exists(path))
+            {
+                throw new System.IO.InvalidDataException($"Host settings at {path} could not be read; refusing to fall back to defaults.");
+            }
+
+            return new HostSettings();
+        }
+
+        return loaded;
     }
 
     /// <summary>Saves updated <see cref="HostSettings"/>.</summary>
