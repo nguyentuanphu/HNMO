@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using HNMO.Persistence;
 
 /// <summary>
@@ -18,7 +19,18 @@ public static class AssetOperationCommitter
     private const int OutcomeReadAttempts = 6;
 
     /// <summary>The accounts with an operation whose outcome couldn't be read (the database was unreachable), and since when.</summary>
-    private static readonly ConcurrentDictionary<Guid, (Guid OperationId, DateTime SinceUtc)> UncertainOperations = new();
+    private static readonly ConcurrentDictionary<Guid, UncertainEntry> UncertainOperations = new();
+
+    private static long _nextGeneration;
+
+    /// <summary>Gets or sets the clock used for expiry checks (tests inject a deterministic clock).</summary>
+    internal static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+    /// <summary>Optional test hook invoked between reading and removing in <see cref="ClearUncertain"/>.</summary>
+    internal static Action? BeforeClearUncertainRemoveForTests { get; set; }
+
+    /// <summary>Optional test hook invoked between reading an expired entry and removing it in <see cref="IsUncertain(Guid, ILogger?)"/>.</summary>
+    internal static Action? BeforeExpiredRemoveForTests { get; set; }
 
     /// <summary>Gets or sets the delay between reads of a lost outcome (tests make it short).</summary>
     internal static TimeSpan OutcomeReadDelay { get; set; } = TimeSpan.FromSeconds(2);
@@ -45,19 +57,19 @@ public static class AssetOperationCommitter
     /// <returns><c>true</c> while the account's asset operations must wait.</returns>
     public static bool IsUncertain(Guid accountId, ILogger? logger)
     {
-        if (!UncertainOperations.TryGetValue(accountId, out var open))
+        while (UncertainOperations.TryGetValue(accountId, out var open))
         {
-            return false;
-        }
+            if (UtcNow() - open.SinceUtc < UncertainLimit)
+            {
+                return true;
+            }
 
-        if (DateTime.UtcNow - open.SinceUtc < UncertainLimit)
-        {
-            return true;
-        }
-
-        if (UncertainOperations.TryRemove(new KeyValuePair<Guid, (Guid, DateTime)>(accountId, open)))
-        {
-            logger?.LogError("Asset operation {Operation} of account {Account}: its outcome was still unknown after {Limit}; the account's asset operations go on (the receipts guard every give). Check the operation in the admin asset log.", open.OperationId, accountId, UncertainLimit);
+            BeforeExpiredRemoveForTests?.Invoke();
+            if (UncertainOperations.TryRemove(new KeyValuePair<Guid, UncertainEntry>(accountId, open)))
+            {
+                logger?.LogError("Asset operation {Operation} of account {Account}: its outcome was still unknown after {Limit}; the account's asset operations go on (the receipts guard every give). Check the operation in the admin asset log.", open.OperationId, accountId, UncertainLimit);
+                return false;
+            }
         }
 
         return false;
@@ -68,7 +80,7 @@ public static class AssetOperationCommitter
     /// <param name="operationId">The operation.</param>
     /// <param name="sinceUtc">Since when.</param>
     internal static void SetUncertainForTests(Guid accountId, Guid operationId, DateTime sinceUtc)
-        => UncertainOperations[accountId] = (operationId, sinceUtc);
+        => UncertainOperations[accountId] = new UncertainEntry(operationId, sinceUtc, Interlocked.Increment(ref _nextGeneration));
 
     /// <summary>Lifts the wait of an account at a login: its character is loaded fresh from the database (SF-a).</summary>
     /// <param name="accountId">The account.</param>
@@ -99,7 +111,7 @@ public static class AssetOperationCommitter
     /// <param name="request">The operation.</param>
     public static void MarkOutcomeLost(Player player, AssetOperationRequest request)
     {
-        UncertainOperations[request.AccountId] = (request.OperationId, DateTime.UtcNow);
+        UncertainOperations[request.AccountId] = new UncertainEntry(request.OperationId, UtcNow(), Interlocked.Increment(ref _nextGeneration));
         player.DisconnectWithoutSave(request.AccountId, request.OperationId);
     }
 
@@ -128,10 +140,13 @@ public static class AssetOperationCommitter
     /// <param name="operationId">The operation whose outcome is known.</param>
     public static void ClearUncertain(Guid accountId, Guid operationId)
     {
-        if (UncertainOperations.TryGetValue(accountId, out var open) && open.OperationId == operationId)
+        if (!UncertainOperations.TryGetValue(accountId, out var open) || open.OperationId != operationId)
         {
-            UncertainOperations.TryRemove(accountId, out _);
+            return;
         }
+
+        BeforeClearUncertainRemoveForTests?.Invoke();
+        UncertainOperations.TryRemove(new KeyValuePair<Guid, UncertainEntry>(accountId, open));
     }
 
     /// <summary>
@@ -217,4 +232,6 @@ public static class AssetOperationCommitter
         MarkOutcomeLost(player, request);
         return null;
     }
+
+    private readonly record struct UncertainEntry(Guid OperationId, DateTime SinceUtc, long Generation);
 }
