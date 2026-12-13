@@ -593,13 +593,14 @@ jobs:
           PACKAGE_MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
-          docker run --rm \
+          docker run --rm -i \
             -v "$PWD:/workspace" \
             -w /workspace \
+            -e CONTAINER_IMAGE \
             -e PACKAGE_MODE \
             -e HNMO_DEVELOPER_HUB=off \
             "$CONTAINER_IMAGE" \
-            bash -s <<'CONTAINER_EOF'
+            bash -s <<'CONTAINER_EOF' | tee container-start.log
           set -euo pipefail
           if command -v apt-get >/dev/null 2>&1; then
             export DEBIAN_FRONTEND=noninteractive
@@ -638,7 +639,19 @@ jobs:
             chown -R hnmo:hnmo /home/hnmo/pkg
             su -s /bin/bash hnmo -c 'cd /workspace && HNMO_DEVELOPER_HUB=off client/web/tools/hnmo/smoke-unix-package.sh --folder /home/hnmo/pkg/HNMO'
           fi
+
+          printf '[smoke] container-start-ok %s %s\n' "$CONTAINER_IMAGE" "$PACKAGE_MODE"
           CONTAINER_EOF
+      - name: Verify ${{ matrix.name }} container sentinel
+        env:
+          CONTAINER_IMAGE: ${{ matrix.image }}
+          PACKAGE_MODE: ${{ matrix.mode }}
+        run: |
+          expected="[smoke] container-start-ok ${CONTAINER_IMAGE} ${PACKAGE_MODE}"
+          grep -Fqx "$expected" container-start.log || {
+            echo "ERROR: Missing sentinel '$expected' in container-start.log" >&2
+            exit 1
+          }
 
   macos-start:
     needs: macos-package
