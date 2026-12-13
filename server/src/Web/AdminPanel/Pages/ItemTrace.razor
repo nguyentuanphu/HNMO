@@ -14,6 +14,21 @@
     @L("Note: The host owns the computer and database, so a direct database edit cannot be stopped, only detected (audit hash chain and items with no origin record).", "Lưu ý: Chủ máy chủ sở hữu máy tính và cơ sở dữ liệu nên không thể chặn việc sửa trực tiếp DB, chỉ có thể phát hiện (chuỗi hash kiểm toán và vật phẩm không có nguồn gốc).")
 </div>
 
+@{
+    var traceWritten = ItemTraceRegistry.WrittenCount;
+    var traceDropped = ItemTraceRegistry.DroppedCount;
+}
+<div class="d-flex flex-wrap gap-3 small mb-2" id="it-trace-counters">
+    <span>@L("Written since start:", "Đã ghi từ lúc khởi động:") <strong id="it-written-count">@traceWritten</strong></span>
+    <span>@L("Dropped since start:", "Đã mất từ lúc khởi động:") <strong id="it-dropped-count" class="@(traceDropped > 0 ? "text-danger" : string.Empty)">@traceDropped</strong></span>
+</div>
+@if (traceDropped > 0)
+{
+    <div class="alert alert-danger py-2 small" role="alert" id="it-trace-drop-alert">
+        @L($"Warning: {traceDropped} item trace record(s) were dropped since the server started because the trace queue filled or database writes failed after retries. Check database health and server logs.", $"Cảnh báo: Đã mất {traceDropped} bản ghi truy vết vật phẩm từ lúc máy chủ khởi động do hàng đợi đầy hoặc ghi cơ sở dữ liệu thất bại sau các lần thử lại. Hãy kiểm tra cơ sở dữ liệu và nhật ký máy chủ.")
+    </div>
+}
+
 <section class="card mb-3">
     <div class="card-header py-2"><strong>@L("Search Item History", "Tìm lịch sử vật phẩm")</strong></div>
     <div class="card-body">

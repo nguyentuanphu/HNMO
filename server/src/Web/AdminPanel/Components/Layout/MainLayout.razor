@@ -1,4 +1,5 @@
 @using System.Globalization
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @using HNMO.Web.AdminPanel.Properties
@@ -19,6 +20,7 @@
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     private bool _isTwoFactorSetupPending;
+    private bool _isAdministrator;
 
     private AdminNavigationPreferences? _prefs;
 
@@ -40,6 +42,25 @@
     {
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
+        this._isAdministrator = await this.IsAdministratorAsync();
+    }
+
+    private async Task<bool> IsAdministratorAsync()
+    {
+        if (this.AuthenticationStateTask is null)
+        {
+            return false;
+        }
+
+        var authService = this.ServiceProvider.GetService<IAuthorizationService>();
+        if (authService is null)
+        {
+            return false;
+        }
+
+        var state = await this.AuthenticationStateTask;
+        return state.User.Identity?.IsAuthenticated is true
+            && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
 
     private static string L(string en, string vi) =>
@@ -130,6 +151,13 @@
 
         <article class="content px-4 py-3">
             <HostUpdateBanner />
+            @if (this._isAdministrator && HNMO.Interfaces.ItemTraceRegistry.DroppedCount is > 0 and var droppedTraceCount)
+            {
+                <div class="alert alert-danger" role="alert" id="item-trace-drop-banner">
+                    @L($"Item trace warning: {droppedTraceCount} trace record(s) were dropped since the server started. Check database health and logs.", $"Cảnh báo truy vết vật phẩm: Đã mất {droppedTraceCount} bản ghi truy vết từ lúc máy chủ khởi động. Hãy kiểm tra cơ sở dữ liệu và nhật ký.")
+                    <a class="btn btn-sm btn-light ms-2" href="item-trace">@L("Item trace", "Truy vết vật phẩm")</a>
+                </div>
+            }
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
                 var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
