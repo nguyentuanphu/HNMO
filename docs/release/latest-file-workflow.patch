@@ -1,20 +1,25 @@
 diff --git a/.github/workflows/hnmo-package.yml b/.github/workflows/hnmo-package.yml
-index 5e76585..4931209 100644
+index 5e765854a..39a24c7e2 100644
 --- a/.github/workflows/hnmo-package.yml
 +++ b/.github/workflows/hnmo-package.yml
-@@ -551,6 +551,37 @@ jobs:
+@@ -549,3 +549,5 @@ jobs:
+           case "$rc" in
+-            0) ;;
++            0)
++              # Exit 0 also means "no key or no hub address: nothing was sent". Only a real move lets the latest file follow.
++              if [ -n "$RELEASE_PUBLISH_KEY" ] && [ -n "$HUB_URL" ]; then echo "moved=1" >> "$GITHUB_OUTPUT"; fi ;;
              10|11) echo "The hub did not move to this version (see the warning above); the files are uploaded." ;;
-             *) exit "$rc" ;;
+@@ -553,2 +555,33 @@ jobs:
            esac
 +      # The host update flow's latest file (owner, 12 Dec 2026): latest.json + latest.json.sig at the root of the update
 +      # storage (https://download.hnmo.au/latest.json), read once a week by every HNMO launcher to learn that a newer
-+      # version exists. Signed through the hub's remote signer (kind "manifest": version = tag, channel = official) and
++      # version exists. Signed through the hub's remote signer (kind "latest", over the prefix HNMO-LATEST-V1 + newline; the hub change must be deployed first) and
 +      # verified with the embedded key; written only after the release is complete on R2 and the hub offers it, and never
 +      # for an older version than the one already there (exit 10: a notice). Notes: docs/release/latest-notes.json (its
 +      # "version" must be VERSION and it must not say TODO, or this step fails without writing anything).
 +      - name: Write the latest file for the hosts' update check
 +        id: latestfile
-+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' }}
++        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.hub.outcome == 'success' && steps.hub.outputs.moved == '1' }}
 +        continue-on-error: true
 +        env:
 +          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
@@ -38,18 +43,15 @@ index 5e76585..4931209 100644
 +            *) exit "$rc" ;;
 +          esac
        # The GitHub release page is a mirror of the same files (the old download link). Nothing is deleted first: the assets
-       # are replaced one by one and the tag is moved, so the page never disappears. Runs even when the hub step failed, as
-       # long as the upload succeeded; its own failure is reported by the last step.
-@@ -579,8 +610,12 @@ jobs:
-             echo "### HNMO $(tr -d '[:space:]' < VERSION)"
-             echo "- Upload to R2: ${{ steps.upload.outcome }}"
+@@ -581,4 +614,11 @@ jobs:
              echo "- Latest release on the hub: ${{ steps.hub.outcome }}"
 +            echo "- Latest file for the hosts' update check: ${{ steps.latestfile.outcome }}"
              echo "- GitHub release page (mirror): ${{ steps.mirror.outcome }}"
            } >> "$GITHUB_STEP_SUMMARY"
++          if [ "${{ steps.hub.outputs.moved }}" != 1 ]; then
++            echo "::notice::The latest file was not written: the hub did not move to this version (or no key or hub address is set)."
++          fi
 +          if [ "${{ steps.latestfile.outcome }}" = failure ]; then
 +            echo "::warning::The latest file (download.hnmo.au/latest.json) was not written: hosts learn about this version only at their next update check by hand. Fix docs/release/latest-notes.json or the secrets and run write-latest-file.py + publish-latest-file.sh again."
 +          fi
            if [ "${{ steps.mirror.outcome }}" = failure ]; then
-             echo "::error::Only the GitHub release page (the mirror) failed to update. The R2 upload is ${{ steps.upload.outcome }} and the hub step is ${{ steps.hub.outcome }}."
-             exit 1

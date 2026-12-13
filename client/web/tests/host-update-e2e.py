@@ -6,14 +6,15 @@
 Starts, all on 127.0.0.1:
   - a stub download storage on 18411 serving latest.json + latest.json.sig, signed by a throwaway key made here
     (tools/write-latest-file.py), trusted by the Debug launcher through HNMO_TEST_LATEST_KEY_FILE;
-  - a stub hub on 18412 whose /api/update-check answers 403 {"error":"licence_withdrawn"} (and counts the calls);
+  - a stub updater/hub on 18412 (HNMO_TEST_HOST_UPDATE_UPDATER): /prepare answers 200 ok (download + check before the
+    10-minute countdown) and /install answers 403 licence_withdrawn (and counts the calls);
   - a demo game server (server/src/Startup/bin/Debug/HNMO.Startup.dll -demo) with its admin panel on 18495;
   - the Debug launcher (client/web/bridge/bin/Debug/net10.0/HNMO.dll, launcher off) on 18480, its host update clock
     starting at 01:50 Sydney time on 14 Dec 2026 and running 30 times faster, the quiet time 03:00, a step every second.
 
-Checks: the latest file is found (banner, popup once, 03:00 schedule with the deadline), the countdown notices reach the
-admin panel (10, 5, 1 and 0 minutes), the update-check is asked exactly once at the quiet time, its refusal is shown
-(phase refused, the reason) and nothing loops afterwards; every step is in save/logs/update.log. Every process this
+Checks: the latest file is found (banner, popup once, 03:00 schedule with the deadline), /prepare runs before the
+countdown notices reach the admin panel (10, 5, 1 and 0 minutes), /install runs at the quiet time and its refusal is
+shown (phase refused, the reason) and nothing loops afterwards; every step is in save/logs/update.log. Every process this
 script starts is stopped by its PID (unless --keep: then the PIDs are printed and left running). Build first:
   dotnet build client/web/bridge/HNMO.Web.csproj ; dotnet build server/src/Startup/HNMO.Startup.csproj
 """
@@ -130,7 +131,14 @@ def main() -> int:
             def do_POST(self):
                 self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 hub_calls.append(self.path)
-                code, body = (403, b'{"error":"licence_withdrawn"}') if self.path == '/api/update-check' else (404, b'{}')
+                if self.path == '/prepare':
+                    code, body = 200, b'ok'
+                elif self.path == '/install':
+                    code, body = 403, b'licence_withdrawn'
+                elif self.path == '/api/update-check':
+                    code, body = 403, b'{"error":"licence_withdrawn"}'
+                else:
+                    code, body = 404, b'{}'
                 self.send_response(code); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
 
             do_GET = do_POST
@@ -154,6 +162,7 @@ def main() -> int:
         # The Debug launcher.
         bridge_env = dict(env, HNMO_HOST_SETUP_TOKEN=TOKEN, HNMO_DEVELOPER_HUB=f'http://127.0.0.1:{HUB_PORT}',
                           HNMO_LATEST_URL=f'http://127.0.0.1:{LATEST_PORT}/latest.json', HNMO_TEST_LATEST_KEY_FILE=str(pub),
+                          HNMO_TEST_HOST_UPDATE_UPDATER=f'http://127.0.0.1:{HUB_PORT}',
                           HNMO_TEST_HOST_UPDATE_CLOCK=CLOCK, HNMO_TEST_HOST_UPDATE_SPEED='30', HNMO_TEST_HOST_UPDATE_STEP_SECONDS='1')
         bridge_log = open(tmp / 'bridge.out', 'wb')
         procs.append(subprocess.Popen(['dotnet', str(BRIDGE_DLL), f'--urls=http://127.0.0.1:{WEB_PORT}', f'--HNMO:WebRoot={WEB / "public"}',
@@ -179,15 +188,23 @@ def main() -> int:
         final = wait_for('the update check at the quiet time', lambda: (lambda r: r[1] if r[1] and r[1].get('phase') in ('refused', 'failed', 'installing') else None)(request(base + '/api/control/host-update')), 360)
         check('the refused update is shown (phase refused)', bool(final) and final.get('phase') == 'refused', json.dumps(final))
         check('the reason names the hub refusal', bool(final) and '403' in (final.get('lastError') or '') and 'licence_withdrawn' in (final.get('lastError') or ''), json.dumps(final))
-        checks_at_end = hub_calls.count('/api/update-check')
-        check('the update check was asked exactly once', checks_at_end == 1, str(hub_calls))
+        prepares_at_end = hub_calls.count('/prepare')
+        installs_at_end = hub_calls.count('/install')
+        check('the update was prepared once before the countdown', prepares_at_end == 1, str(hub_calls))
+        check('the install was attempted once at the quiet time', installs_at_end == 1, str(hub_calls))
         time.sleep(20)  # 10 more test minutes
-        check('nothing loops after the refusal', hub_calls.count('/api/update-check') == checks_at_end and request(base + '/api/control/host-update')[1].get('phase') == 'refused', str(hub_calls))
+        check('nothing loops after the refusal',
+              hub_calls.count('/prepare') == prepares_at_end
+              and hub_calls.count('/install') == installs_at_end
+              and request(base + '/api/control/host-update')[1].get('phase') == 'refused',
+              str(hub_calls))
 
         log = (save / 'logs' / 'update.log').read_text(encoding='utf-8')
         for minutes in (10, 5, 1):
             check(f'the {minutes}-minute notice is logged', f'restarts for the update in {minutes} minute(s)' in log)
         check('the detection is logged', f'HNMO {latest} is available' in log)
+        check('prepare/download is logged before the 10-minute notice',
+              'downloaded and checked' in log and log.index('downloaded and checked') < log.index('restarts for the update in 10 minute(s)'))
         check('the refusal is logged', 'refused the update' in log)
         launcher_log = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in (save / 'logs').glob('launcher*.log'))
         launcher_log += (tmp / 'bridge.out').read_text(encoding='utf-8', errors='replace')

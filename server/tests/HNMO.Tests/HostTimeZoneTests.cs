@@ -59,14 +59,31 @@ public class HostTimeZoneTests
     [Test]
     public void CommonIanaToWindowsList_MatchesTheSystemZones()
     {
+        // Legacy link names: a system with the slim tzdata package (Ubuntu CI) has no file for them. They stay in the list for
+        // a host who typed one; the canonical zone of each is in the list too and is checked below.
+        var legacyLinks = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Asia/Saigon", "Australia/Canberra" };
+        var skipped = 0;
         foreach (var (iana, windows) in HNMO.Interfaces.HostSettings.CommonIanaToWindows)
         {
-            var byIana = TimeZoneInfo.FindSystemTimeZoneById(iana);
+            TimeZoneInfo byIana;
+            try
+            {
+                byIana = TimeZoneInfo.FindSystemTimeZoneById(iana);
+            }
+            catch (TimeZoneNotFoundException) when (legacyLinks.Contains(iana))
+            {
+                skipped++;
+                continue;
+            }
+
             var byWindows = OperatingSystem.IsWindows() ? TimeZoneInfo.FindSystemTimeZoneById(windows) : byIana;
             foreach (var when in new[] { new DateTime(2026, 1, 15, 12, 0, 0, DateTimeKind.Utc), new DateTime(2026, 7, 15, 12, 0, 0, DateTimeKind.Utc) })
             {
                 Assert.That(byWindows.GetUtcOffset(when), Is.EqualTo(byIana.GetUtcOffset(when)), $"{iana} -> {windows} at {when:yyyy-MM-dd}");
             }
         }
+
+        Assert.That(skipped, Is.LessThanOrEqualTo(legacyLinks.Count));
+        Assert.That(HNMO.Interfaces.HostSettings.CommonIanaToWindows.Keys, Does.Contain("Asia/Ho_Chi_Minh").And.Contain("Australia/Sydney"), "the canonical zones are checked, not skipped");
     }
 }

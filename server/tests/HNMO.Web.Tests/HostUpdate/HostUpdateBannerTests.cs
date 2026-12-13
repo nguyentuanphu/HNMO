@@ -11,6 +11,7 @@ using System.Text;
 using System.Threading;
 using Bunit;
 using HNMO.Web.AdminPanel.Components.Layout;
+using HNMO.Web.AdminPanel.Auth;
 
 /// <summary>
 /// The admin panel's host update banner and one-time popup (owner, 12 Dec 2026): the launcher's state is shown in
@@ -49,6 +50,7 @@ public sealed class HostUpdateBannerTests
         var launcher = new FakeLauncher(Scheduled.Replace("POPUP", "true", StringComparison.Ordinal));
         HostUpdateBanner.HttpForTests = new HttpClient(launcher);
         using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         var first = context.Render<HostUpdateBanner>();
         first.WaitForAssertion(() => Assert.That(first.FindAll("#host-update-popup"), Has.Count.EqualTo(1)));
         Assert.That(first.Find("#host-update-banner-text").TextContent, Does.Contain("2026-12-14 04:00").And.Contain("Australia/Sydney").And.Contain("1.0.6"));
@@ -75,6 +77,7 @@ public sealed class HostUpdateBannerTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         HostUpdateBanner.HttpForTests = new HttpClient(new FakeLauncher(Scheduled.Replace("POPUP", "true", StringComparison.Ordinal)));
         using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         var banner = context.Render<HostUpdateBanner>();
         banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-popup"), Has.Count.EqualTo(1)));
         Assert.That(banner.Find("#host-update-banner-text").TextContent, Does.StartWith("Đã có HNMO 1.0.6"));
@@ -89,6 +92,7 @@ public sealed class HostUpdateBannerTests
         var launcher = new FakeLauncher(Scheduled.Replace("POPUP", "false", StringComparison.Ordinal).Replace("\"phase\":\"scheduled\"", "\"phase\":\"refused\"", StringComparison.Ordinal).Replace("\"lastError\":null", "\"lastError\":\"HTTP 403 licence_withdrawn\"", StringComparison.Ordinal));
         HostUpdateBanner.HttpForTests = new HttpClient(launcher);
         using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         var banner = context.Render<HostUpdateBanner>();
         banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-retry"), Has.Count.EqualTo(1)));
         Assert.That(banner.Find("#host-update-banner").ClassList, Does.Contain("alert-danger"));
@@ -103,12 +107,54 @@ public sealed class HostUpdateBannerTests
     {
         HostUpdateBanner.HttpForTests = new HttpClient(new FakeLauncher(null));
         using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
         var none = context.Render<HostUpdateBanner>();
         Assert.That(none.Markup.Trim(), Is.Empty);
 
         HostUpdateBanner.HttpForTests = new HttpClient(new FakeLauncher("""{"current":"1.0.6","latest":null,"phase":"none","banner":false,"popup":false,"timeZone":"Australia/Sydney","quietTime":"04:00","attempts":0}"""));
         var current = context.Render<HostUpdateBanner>();
         Assert.That(current.Markup.Trim(), Is.Empty);
+    }
+
+    /// <summary>Only an administrator sees it: a viewer, an operator or nobody gets no banner, no popup, and the launcher is never asked.</summary>
+    [Test]
+    public void OnlyAnAdministratorSeesItAndTheLauncherIsNotAskedForOthers()
+    {
+        foreach (var user in new (string Name, string[] Policies, bool SignedIn)[] { ("anonymous", Array.Empty<string>(), false), ("viewer", new[] { AdminPolicies.Viewer, AdminPolicies.Operator }, true) })
+        {
+            var launcher = new FakeLauncher(Scheduled.Replace("POPUP", "true", StringComparison.Ordinal));
+            HostUpdateBanner.HttpForTests = new HttpClient(launcher);
+            using var context = new BunitContext();
+            var authorization = context.AddAuthorization();
+            if (user.SignedIn)
+            {
+                authorization.SetAuthorized(user.Name).SetPolicies(user.Policies);
+            }
+
+            var banner = context.Render<HostUpdateBanner>();
+            Thread.Sleep(300); // the first refresh runs after the first render
+            banner.Render();
+            Assert.That(banner.Markup.Trim(), Is.Empty, user.Name);
+            Assert.That(launcher.Calls, Is.Empty, "the launcher is not asked, and the popup is not marked as shown: " + user.Name);
+        }
+    }
+
+    /// <summary>Try again asks the launcher only for an administrator (the check is in the code too, not only in the markup).</summary>
+    [Test]
+    public void TryAgainChecksTheUserBeforeItAsksTheLauncher()
+    {
+        var launcher = new FakeLauncher(Scheduled.Replace("POPUP", "false", StringComparison.Ordinal).Replace("\"phase\":\"scheduled\"", "\"phase\":\"refused\"", StringComparison.Ordinal));
+        HostUpdateBanner.HttpForTests = new HttpClient(launcher);
+        using var context = new BunitContext();
+        var authorization = context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
+        var banner = context.Render<HostUpdateBanner>();
+        banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-retry"), Has.Count.EqualTo(1)));
+        var retry = banner.Find("#host-update-retry");
+
+        // The session lost the right (a stale page): the click reaches nothing.
+        authorization.SetNotAuthorized();
+        retry.Click();
+        Assert.That(launcher.Calls.Any(c => c.Path == "/api/control/host-update/retry"), Is.False);
     }
 
     private sealed class FakeLauncher(string? view) : HttpMessageHandler

@@ -5,8 +5,16 @@
 @using System.Globalization
 @using System.Net.Http
 @using System.Threading
+@using HNMO.Web.AdminPanel.Auth
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthenticationState
+@inject IAuthorizationService Authorization
 @implements IDisposable
 
+@* Administrators only (owner, review round 2): the update is the host's business. The markup is inside an AuthorizeView and
+   the launcher is asked (view, popup-shown, retry) only after the same policy was checked in code. *@
+<AuthorizeView Policy="@AdminPolicies.Administrator">
 @if (this._view is { Banner: true } view)
 {
     <div class="alert @(view.Phase is "refused" or "failed" ? "alert-danger" : "alert-info") d-flex flex-wrap align-items-center gap-2" role="status" id="host-update-banner" data-phase="@view.Phase">
@@ -49,8 +57,10 @@
         </div>
     </div>
 }
+</AuthorizeView>
 
 @code {
+    private bool _admin;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly CancellationTokenSource _stop = new();
     private View? _view;
@@ -150,10 +160,33 @@
         }
     }
 
+    private async Task<bool> IsAdministratorAsync()
+    {
+        // Fails closed: no user, no policy service or an error means no.
+        try
+        {
+            var state = await this.AuthenticationState.GetAuthenticationStateAsync().ConfigureAwait(true);
+            return state.User.Identity?.IsAuthenticated == true
+                && (await this.Authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     private async Task RefreshAsync()
     {
         try
         {
+            this._admin = await this.IsAdministratorAsync().ConfigureAwait(true);
+            if (!this._admin)
+            {
+                this._view = null;
+                this._popup = false;
+                return;
+            }
+
             using var request = Request(HttpMethod.Get, "/api/control/host-update");
             using var response = await (HttpForTests ?? Http).SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
@@ -183,6 +216,11 @@
     {
         try
         {
+            if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+            {
+                return; // only an administrator plans the update again
+            }
+
             using var request = Request(HttpMethod.Post, "/api/control/host-update/retry");
             using var response = await (HttpForTests ?? Http).SendAsync(request, this._stop.Token).ConfigureAwait(true);
         }
