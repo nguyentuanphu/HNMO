@@ -3002,7 +3002,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
   let vipEnabled = true;
-  void fetch('/api/website/settings/public').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
+  void fetch('/website/settings').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
     if (d && typeof d.vipEnabled === 'boolean') vipEnabled = d.vipEnabled;
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});
@@ -3910,7 +3910,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }
   const measurePing = () => {
     const start = performance.now();
-    void fetch('/api/website/settings', { method: 'HEAD', cache: 'no-store' })
+    void fetch('/website/settings', { method: 'HEAD', cache: 'no-store' })
       .then(() => { state.pingMs = Math.max(1, Math.round(performance.now() - start)); })
       .catch(() => { /* offline */ });
   };
