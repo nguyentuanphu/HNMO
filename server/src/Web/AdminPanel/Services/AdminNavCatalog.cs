@@ -20,8 +20,8 @@ public static class AdminNavCatalog
             "Dashboard",
             "Tổng quan",
             [
+                new("server-control", "dashboard", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Stop HNMO; start, stop and restart each realm and local service, backups, logs, ports and startup.", "Tắt HNMO; bật, tắt, khởi động lại từng cụm máy chủ và dịch vụ, sao lưu, nhật ký, cổng và khởi động cùng máy.", "host-settings", "server-logs", "state-retention"),
                 new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "servers", "worlds", "admin-guide"),
-                new("server-control", "dashboard", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Stop HNMO; start, stop and restart the local services, backups, ports and updates.", "Tắt HNMO; bật, tắt, khởi động lại dịch vụ trên máy, sao lưu, cổng và cập nhật.", "host-settings", "server-logs", "state-retention"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "chat-log", "activity-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
             ]),

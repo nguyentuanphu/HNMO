@@ -20,11 +20,55 @@ public enum TrayStatus
     Error,
 }
 
+/// <summary>Actions offered by the Windows tray menu and control window (R2: no separate control-page item).</summary>
+public enum TrayAction
+{
+    ControlWindow,
+    OpenGame,
+    OpenAdminPanel,
+    ShowLog,
+    CreateShortcuts,
+    Restart,
+    Stop,
+}
+
 /// <summary>Pure helper logic for the Windows tray app (ports, URLs, single-instance naming, EN/VI text).</summary>
 public static class TrayState
 {
     public const int DefaultWebPort = 8080;
     public const int DefaultAdminPort = 8095;
+
+    public static IReadOnlyList<TrayAction> ContextMenuActions { get; } =
+    [
+        TrayAction.ControlWindow,
+        TrayAction.OpenGame,
+        TrayAction.OpenAdminPanel,
+        TrayAction.ShowLog,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static IReadOnlyList<TrayAction> ControlWindowActions { get; } =
+    [
+        TrayAction.OpenGame,
+        TrayAction.OpenAdminPanel,
+        TrayAction.ShowLog,
+        TrayAction.CreateShortcuts,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static string ActionLabel(TrayAction action, CultureInfo? culture = null) => action switch
+    {
+        TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", culture),
+        TrayAction.OpenGame => L("Open the game", "Mở game", culture),
+        TrayAction.OpenAdminPanel => L("Open the admin panel", "Mở admin panel", culture),
+        TrayAction.ShowLog => L("Show the log", "Xem nhật ký", culture),
+        TrayAction.CreateShortcuts => L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu", culture),
+        TrayAction.Restart => L("Restart HNMO", "Khởi động lại HNMO", culture),
+        TrayAction.Stop => L("Stop HNMO", "Tắt HNMO", culture),
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
+    };
 
     public static bool IsVietnamese(CultureInfo? culture = null) =>
         (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
