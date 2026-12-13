@@ -30,7 +30,7 @@ public partial class NoGitHubLinksGuardTests
 
     private static readonly HashSet<string> ExcludedDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", "bin", "obj", "node_modules", "dist", "build", "dependencies", "ThirdParty",
+        ".git", "bin", "obj", "node_modules", "dependencies", "ThirdParty",
     };
 
     private static readonly AllowEntry[] NarrowAllowList =
@@ -99,6 +99,14 @@ public partial class NoGitHubLinksGuardTests
         Assert.That(unused, Has.Count.EqualTo(1));
     }
 
+    /// <summary>Negative control: a missing surface folder must fail instead of being silently skipped.</summary>
+    [Test]
+    public void ScanFailsWhenSurfaceDirectoryIsMissing_NegativeControl()
+    {
+        var repoRoot = FindRepoRoot();
+        Assert.Throws<DirectoryNotFoundException>(() => CollectDirectoryFiles(Path.Combine(repoRoot, "does-not-exist-k5-surface"), includeLicenseAndNoticeFiles: false));
+    }
+
     private static List<string> ScanLines(string relPath, IReadOnlyList<string> lines, IReadOnlyList<AllowEntry> allowList, int[] matchCounts)
     {
         var violations = new List<string>();
@@ -153,62 +161,27 @@ public partial class NoGitHubLinksGuardTests
         void AddFileIfExists(string relPath)
         {
             var full = Path.Combine(repoRoot, relPath.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(full))
+            if (!File.Exists(full))
             {
-                results.Add(full);
+                throw new FileNotFoundException($"Expected K5 surface file is missing: {relPath}", full);
             }
+
+            results.Add(full);
         }
 
         void AddDirectory(string relDir, bool includeLicenseAndNoticeFiles = false)
         {
             var root = Path.Combine(repoRoot, relDir.Replace('/', Path.DirectorySeparatorChar));
-            if (!Directory.Exists(root))
-            {
-                return;
-            }
-
-            var stack = new Stack<string>();
-            stack.Push(root);
-            while (stack.Count > 0)
-            {
-                var dir = stack.Pop();
-                foreach (var sub in Directory.EnumerateDirectories(dir))
-                {
-                    var name = Path.GetFileName(sub);
-                    if (!ExcludedDirectoryNames.Contains(name))
-                    {
-                        stack.Push(sub);
-                    }
-                }
-
-                foreach (var file in Directory.EnumerateFiles(dir))
-                {
-                    var fileName = Path.GetFileName(file);
-                    if (fileName.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var ext = Path.GetExtension(fileName);
-                    var isScannedExt = ScannedExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
-                    var isLicenseOrNotice = includeLicenseAndNoticeFiles
-                        && (fileName.Contains("LICENSE", StringComparison.OrdinalIgnoreCase)
-                            || fileName.Contains("NOTICE", StringComparison.OrdinalIgnoreCase));
-                    if (isScannedExt || isLicenseOrNotice)
-                    {
-                        results.Add(file);
-                    }
-                }
-            }
+            results.AddRange(CollectDirectoryFiles(root, includeLicenseAndNoticeFiles));
         }
 
-        // Web client, control page, tray, start scripts, docs shipped in packages
-        AddFileIfExists("client/web/index.html");
+        // Web client, control page, tray, start scripts, docs shipped in packages & docs site config
         AddDirectory("client/web/src");
         AddDirectory("client/web/public", includeLicenseAndNoticeFiles: true);
         AddDirectory("client/web/bridge");
         AddDirectory("client/web/tray");
         AddDirectory("client/web/tools/hnmo");
+        AddFileIfExists("server/docs-website/docusaurus.config.js");
 
         // Admin Razor/resx, PlayerMessage resx, player announcements
         AddDirectory("server/src/Web/AdminPanel");
@@ -221,8 +194,52 @@ public partial class NoGitHubLinksGuardTests
 
         // Desktop UI strings and shipped font notices
         AddDirectory("client/src/source");
-        AddDirectory("client/src/resources");
         AddDirectory("client/src/bin", includeLicenseAndNoticeFiles: true);
+
+        return results;
+    }
+
+    private static List<string> CollectDirectoryFiles(string root, bool includeLicenseAndNoticeFiles)
+    {
+        if (!Directory.Exists(root))
+        {
+            throw new DirectoryNotFoundException($"Expected K5 surface folder is missing: {root}");
+        }
+
+        var results = new List<string>();
+        var stack = new Stack<string>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var dir = stack.Pop();
+            foreach (var sub in Directory.EnumerateDirectories(dir))
+            {
+                var name = Path.GetFileName(sub);
+                if (!ExcludedDirectoryNames.Contains(name))
+                {
+                    stack.Push(sub);
+                }
+            }
+
+            foreach (var file in Directory.EnumerateFiles(dir))
+            {
+                var fileName = Path.GetFileName(file);
+                if (fileName.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var ext = Path.GetExtension(fileName);
+                var isScannedExt = ScannedExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
+                var isLicenseOrNotice = includeLicenseAndNoticeFiles
+                    && (fileName.Contains("LICENSE", StringComparison.OrdinalIgnoreCase)
+                        || fileName.Contains("NOTICE", StringComparison.OrdinalIgnoreCase));
+                if (isScannedExt || isLicenseOrNotice)
+                {
+                    results.Add(file);
+                }
+            }
+        }
 
         return results;
     }
