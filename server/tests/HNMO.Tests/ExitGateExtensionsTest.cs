@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using HNMO.GameLogic;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 
 /// <summary>
 /// Tests the placement-specific landing-point contract of exit gates.
@@ -137,6 +138,57 @@ public class ExitGateExtensionsTest
         map.TerrainData = newTerrainData;
         Assert.That(ExitGateExtensions.GetDefinitionTerrain(map), Is.Not.SameAs(terrain));
         Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomWalkablePoint()), Is.All.EqualTo(new Point(10, 20)));
+    }
+
+    /// <summary>
+    /// Every initialized exit gate across all maps must have valid bounds and at least one walkable cell.
+    /// </summary>
+    [Test]
+    public async Task AllInitializedExitGatesHaveAtLeastOneWalkableCellAsync()
+    {
+        var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        var init = new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(
+            provider,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        await init.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var ctx = provider.CreateNewTypedContext(typeof(HNMO.DataModel.Configuration.GameConfiguration), true);
+        var cfg = (await ctx.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).First();
+
+        var blocked = new List<string>();
+        foreach (var map in cfg.Maps.OrderBy(m => m.Number))
+        {
+            var terrain = map.TerrainData is { Length: > 0 } ? new GameMapTerrain(map.TerrainData) : null;
+            foreach (var gate in map.ExitGates)
+            {
+                if (terrain is null || gate.X2 < gate.X1 || gate.Y2 < gate.Y1)
+                {
+                    blocked.Add($"map={map.Number}({map.Name}) gate={gate.GetId()}");
+                    continue;
+                }
+
+                var maxX = gate.X2 == gate.X1 ? gate.X1 + 1 : gate.X2;
+                var maxY = gate.Y2 == gate.Y1 ? gate.Y1 + 1 : gate.Y2;
+                var hasWalkable = false;
+                for (int x = gate.X1; x < maxX && !hasWalkable; x++)
+                {
+                    for (int y = gate.Y1; y < maxY; y++)
+                    {
+                        if (terrain.WalkMap[x, y])
+                        {
+                            hasWalkable = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!hasWalkable)
+                {
+                    blocked.Add($"map={map.Number}({map.Name}) gate={gate.GetId()} ({gate.X1},{gate.Y1})..({gate.X2},{gate.Y2})");
+                }
+            }
+        }
+
+        Assert.That(blocked, Is.Empty, "Found fully blocked exit gate(s): " + string.Join("; ", blocked));
     }
 
     private static DataModel.Configuration.ExitGate CreateGate(byte x1, byte y1, byte x2, byte y2)
