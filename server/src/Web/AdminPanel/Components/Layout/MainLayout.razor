@@ -160,6 +160,13 @@
                         $"Một số khóa bảo vệ dữ liệu cũ chưa thể sao chép vào save/keys/data-protection ({missingKeys}). Dữ liệu bí mật hoặc phiên cũ dùng các khóa này có thể chưa đọc được cho đến khi sửa quyền tệp và khởi động lại máy chủ.")
                 </div>
             }
+            @if (this._isAdministrator && HNMO.Interfaces.ItemTraceRegistry.DroppedCount is > 0 and var droppedTraceCount)
+            {
+                <div class="alert alert-danger" role="alert" id="item-trace-drop-banner">
+                    @L($"Item trace warning: {droppedTraceCount} trace record(s) were dropped since the server started. Check database health and logs.", $"Cảnh báo truy vết vật phẩm: Đã mất {droppedTraceCount} bản ghi truy vết từ lúc máy chủ khởi động. Hãy kiểm tra cơ sở dữ liệu và nhật ký.")
+                    <a class="btn btn-sm btn-light ms-2" href="item-trace">@L("Item trace", "Truy vết vật phẩm")</a>
+                </div>
+            }
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
                 var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
