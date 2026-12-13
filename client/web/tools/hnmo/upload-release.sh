@@ -63,6 +63,14 @@ case "$(printf '%s' "${HNMO_REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" i
   1|true|yes) HNMO_REQUIRE_PER_OS=1 ;;
   *) HNMO_REQUIRE_PER_OS=0 ;;
 esac
+per_os_archives=(HNMO-windows-x64.zip HNMO-linux-x64.deb HNMO-linux-x64.tar.gz HNMO-linux-arm64.deb HNMO-linux-arm64.tar.gz)
+for pa in "${per_os_archives[@]}"; do
+  if [ -s "$downloads/$pa" ]; then
+    archives+=("$pa")
+  elif [ "${HNMO_REQUIRE_PER_OS:-}" = 1 ]; then
+    echo "::error::HNMO_REQUIRE_PER_OS=1 and per-OS archive $pa is missing or empty. Nothing was written."; exit 2
+  fi
+done
 per_os=()  # the per-OS packages of this release (I7), by target
 for os_target in win-x64 macos linux-x64 linux-arm64; do
   if [ -f "$downloads/per-os/$os_target/HNMO/manifest.json" ]; then
