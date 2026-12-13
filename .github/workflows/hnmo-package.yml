@@ -52,8 +52,16 @@ jobs:
       - name: Verify portable PostgreSQL glibc <= 2.34
         if: runner.os == 'Linux'
         run: |
+          if [ "${{ matrix.rid }}" = "linux-x64" ]; then
+            arch="x86-64"
+          elif [ "${{ matrix.rid }}" = "linux-arm64" ]; then
+            arch="aarch64"
+          else
+            echo "Unexpected Linux rid: ${{ matrix.rid }}" >&2
+            exit 2
+          fi
           bash client/web/tools/hnmo/check-glibc.sh --self-test
-          bash client/web/tools/hnmo/check-glibc.sh --max 2.34 "$RUNNER_TEMP/postgres"
+          bash client/web/tools/hnmo/check-glibc.sh --max 2.34 --arch "$arch" "$RUNNER_TEMP/postgres"
       - uses: actions/upload-artifact@v4
         with:
           name: postgres-${{ matrix.rid }}
@@ -199,6 +207,21 @@ jobs:
           python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8")); t=m["buildMetadata"]["packageTarget"]; assert t == sys.argv[2], t; print("target", t, "files", len(m["files"]))' HNMO/manifest.json "$TARGET"
           tar -cf "HNMO-$TARGET.tar" --exclude=HNMO/Data --exclude=HNMO/Data_S9 HNMO
           ls -la "HNMO-$TARGET.tar"
+      - name: Verify ${{ matrix.target }} package glibc <= 2.34
+        if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [ "$TARGET" = "linux-x64" ]; then
+            arch="x86-64"
+          else
+            arch="aarch64"
+          fi
+          rm -rf "$RUNNER_TEMP/glibc-check"
+          mkdir -p "$RUNNER_TEMP/glibc-check"
+          tar -xf "HNMO-$TARGET.tar" -C "$RUNNER_TEMP/glibc-check"
+          bash client/web/tools/hnmo/check-glibc.sh --max 2.34 --arch "$arch" "$RUNNER_TEMP/glibc-check"
+          rm -rf "$RUNNER_TEMP/glibc-check"
       - uses: actions/upload-artifact@v4
         with:
           name: HNMO-per-os-unsigned-${{ matrix.target }}
