@@ -320,7 +320,8 @@ public static class HostSetupEndpoints
 
             var hostName = request.HostName?.Trim() ?? string.Empty;
             var hostContact = request.HostContact?.Trim() ?? string.Empty;
-            if (hostName.Length > 0 || hostContact.Length > 0)
+            var heardFrom = HNMO.GameLogic.DeveloperHub.NormalizeHeardFrom(request.HeardFrom);
+            if (hostName.Length > 0 || hostContact.Length > 0 || heardFrom is not null)
             {
                 HNMO.GameLogic.DeveloperHub.ChangeState(s =>
                 {
@@ -332,6 +333,11 @@ public static class HostSetupEndpoints
                     if (hostContact.Length > 0)
                     {
                         s.HostContact = hostContact;
+                    }
+
+                    if (heardFrom is not null)
+                    {
+                        s.HeardFrom = heardFrom;
                     }
                 });
             }
@@ -371,6 +377,7 @@ public static class HostSetupEndpoints
     /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
     /// <param name="HostName">Optional host name saved for developer hub reports.</param>
     /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
+    /// <param name="HeardFrom">Optional allow-listed source tag saved for the first-setup report.</param>
     public sealed record FirstAccountRequest(
         string? Name,
         string? Email,
@@ -379,7 +386,8 @@ public static class HostSetupEndpoints
         bool DisclaimerAccepted = false,
         string? DisclaimerVersion = null,
         string? HostName = null,
-        string? HostContact = null);
+        string? HostContact = null,
+        string? HeardFrom = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>
